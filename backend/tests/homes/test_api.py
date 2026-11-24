@@ -1,4 +1,6 @@
 import uuid
+from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -11,7 +13,14 @@ from app.modules.accounts import codes, sessions
 from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.contact import Contact
 from app.modules.accounts.models import Membership, Person, Role
-from tests.accounts.test_api import maruf_body, sign_up_owner
+from app.modules.homes import service as homes_service
+from app.modules.homes.models import Room, RoomRent
+from tests.accounts.test_api import (
+    log_in_as_new,
+    maruf_body,
+    member_of_old_fort,
+    sign_up_owner,
+)
 from tests.conftest import MovableClock
 
 
@@ -252,3 +261,112 @@ def test_members_and_me_show_the_members_room(
         "Maruf": {"id": room_id, "name": "Room A"},
     }
     assert me["membership"]["room"] is None
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        pytest.param("GET", "/api/v1/rooms", id="list rooms"),
+        pytest.param("POST", "/api/v1/rooms", id="add a room"),
+        pytest.param("PATCH", "/api/v1/rooms/{room}", id="change a room"),
+        pytest.param("DELETE", "/api/v1/rooms/{room}", id="remove a room"),
+        pytest.param("PUT", "/api/v1/members/{member}/room", id="move someone"),
+    ],
+)
+def test_rooms_answer_403_for_a_member(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with Room A and Maruf, and Hijam logged in as a member
+    WHEN  Hijam lists, adds, changes or removes rooms, or moves Maruf
+    THEN  each answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.request(
+        method,
+        path.format(room=room_id, member=maruf_id),
+        json={"name": "Room Z", "rent": "1", "beds": 1, "room_id": room_id}
+        | {"on": "2026-11-21"},
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        pytest.param(
+            "PATCH", "/api/v1/rooms/{their_room}", {"beds": 3}, id="change their room"
+        ),
+        pytest.param("DELETE", "/api/v1/rooms/{their_room}", None, id="remove it"),
+        pytest.param(
+            "PUT",
+            "/api/v1/members/{maruf}/room",
+            {"room_id": "{their_room}", "on": "2026-11-21"},
+            id="move ours into their room",
+        ),
+        pytest.param(
+            "PUT",
+            "/api/v1/members/{karim}/room",
+            {"room_id": "{our_room}", "on": "2026-11-21"},
+            id="move their member into ours",
+        ),
+    ],
+)
+def test_another_homes_room_or_member_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, with Room A and Maruf; "Old
+          Fort" has Karim and its own Karim's Room
+    WHEN  the owner changes or removes Old Fort's room, moves Maruf into it,
+          or moves Karim into Room A
+    THEN  each answers 404, and Old Fort's room and Karim are unchanged
+    """
+    sign_up_owner(client, redis_client, clock)
+    ids = {
+        "our_room": add_room_a(client),
+        "maruf": client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"],
+    }
+    karim = member_of_old_fort(session)
+    their_room = Room(home_id=karim.home_id, name="Karim's Room", beds=2)
+    session.add(their_room)
+    session.flush()
+    session.add(
+        RoomRent(
+            home_id=karim.home_id,
+            room_id=their_room.id,
+            starts_on=date(2026, 1, 1),
+            amount=Decimal("5000.00"),
+        )
+    )
+    session.flush()
+    ids |= {"their_room": str(their_room.id), "karim": str(karim.id)}
+
+    response = client.request(
+        method,
+        path.format(**ids),
+        json={key: str(value).format(**ids) for key, value in body.items()}
+        if body
+        else None,
+    )
+
+    assert response.status_code == 404
+    session.refresh(their_room)
+    assert (their_room.beds, their_room.archived_at) == (2, None)
+    assert homes_service.room_of(session, karim) is None

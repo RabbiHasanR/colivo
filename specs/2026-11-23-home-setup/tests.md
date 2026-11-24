@@ -86,13 +86,13 @@ lists `MemberOut`'s fields, which now include `room`.
 
 ### B10 — A member can't change rooms or move anyone, and doesn't see Rooms
 
-- [x] T10.1 integration — a member gets 403 from `GET`/`POST /rooms`, `PATCH`/`DELETE /rooms/{id}` and `PUT /members/{id}/room` (parametrised)
+- [x] T10.1 integration — a member gets 403 from `GET`/`POST /rooms`, `PATCH`/`DELETE /rooms/{id}` and `PUT /members/{id}/room` (parametrised) ✅
 - [x] T10.2 web integration — the sidebar shows Home settings to the owner and managers, not to a member
 - [x] T10.3 web acceptance — a member opening `/settings/rooms` is sent home (`access-test.ts`)
 
 ### B11 — Another home's room or member can't be seen, changed or used (404)
 
-- [x] T11.1 integration — another home's room: `PATCH`, `DELETE`, and `PUT /members/{id}/room` with it; another home's member: `PUT /members/{id}/room` — all 404 and nothing changes (parametrised)
+- [x] T11.1 integration — another home's room: `PATCH`, `DELETE`, and `PUT /members/{id}/room` with it; another home's member: `PUT /members/{id}/room` — all 404 and nothing changes (parametrised) ✅
 
 ### B12 — The owner sets the home rules; Home settings shows them
 
