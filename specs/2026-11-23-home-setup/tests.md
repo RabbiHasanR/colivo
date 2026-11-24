@@ -89,8 +89,8 @@ loads the rooms.
 ### B10 — A member can't change rooms or move anyone, and doesn't see Rooms
 
 - [x] T10.1 integration — a member gets 403 from `GET`/`POST /rooms`, `PATCH`/`DELETE /rooms/{id}` and `PUT /members/{id}/room` (parametrised) ✅
-- [x] T10.2 web integration — the sidebar shows Home settings to the owner and managers, not to a member
-- [x] T10.3 web acceptance — a member opening `/settings/rooms` is sent home (`access-test.ts`)
+- [x] T10.2 web integration — the sidebar shows Home settings to the owner and managers, not to a member ✅
+- [x] T10.3 web acceptance — a member opening `/settings/rooms` is sent home (`access-test.ts`) ✅
 
 ### B11 — Another home's room or member can't be seen, changed or used (404)
 

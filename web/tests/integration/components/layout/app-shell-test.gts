@@ -3,6 +3,7 @@ import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import AppShell from 'colivo-web/components/layout/app-shell';
 import {
+  me,
   meIn,
   OUR_FLAT_ID,
   ourFlat,
@@ -83,5 +84,24 @@ module('Integration | Component | layout/app-shell', function (hooks) {
 
     assert.dom('[data-test-nav-profile]').hasAttribute('href', '/profile');
     assert.dom('[data-test-nav-profile]').includesText('Rabbi Hasan');
+  });
+
+  test('shows Home settings to the owner and managers, not to a member', async function (assert) {
+    // GIVEN the owner, a manager, and then a member, is logged in
+    // WHEN  the shell is rendered for each
+    // THEN  the owner and the manager see Home settings; the member doesn't
+    const session = this.owner.lookup('service:session');
+    const shown: Record<string, boolean> = {};
+    for (const role of ['owner', 'manager', 'member'] as const) {
+      session.me = me(role);
+      await render(
+        <template>
+          <AppShell>Page</AppShell>
+        </template>,
+      );
+      shown[role] = Boolean(document.querySelector('[data-test-nav-settings]'));
+    }
+
+    assert.deepEqual(shown, { owner: true, manager: true, member: false });
   });
 });
