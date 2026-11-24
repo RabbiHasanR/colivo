@@ -44,14 +44,14 @@ lists `MemberOut`'s fields, which now include `room`.
 
 - [x] T4.1 unit — `test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history` (still one `room_rent` row; `change_log` old 7,775 → new 8,000) ✅
 - [x] T4.2 integration — `PATCH /rooms/{id}` returns 200 with the changed room; 422 for a negative rent ✅
-- [x] T4.3 web integration — "Edit Room B" shows the room's values and saves the changes
+- [x] T4.3 web integration — "Edit Room B" shows the room's values and saves the changes ✅
 
 ### B5 — An empty room can be removed and stays on record; one with people can't
 
 - [x] T5.1 unit — `test_removing_an_empty_room_archives_it` (leaves the list, row kept, `change_log` delete) ✅
 - [x] T5.2 unit — `test_a_room_with_people_in_it_cannot_be_removed` (400 "Move its people to another room first.") ✅
 - [x] T5.3 integration — `DELETE /rooms/{id}` returns 200 with the archived room ✅
-- [x] T5.4 web integration — Remove room asks to confirm, then the room leaves the list; the 400 message shows in the dialog
+- [x] T5.4 web integration — Remove room asks to confirm, then the room leaves the list; the 400 message shows in the dialog ✅
 
 ### B6 — A member is put in a room when added or from the Edit tab, and moved from a date; the list and My profile show it
 

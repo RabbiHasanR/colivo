@@ -1,8 +1,15 @@
 import { module, test } from 'qunit';
-import { render } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { setupMsw } from 'colivo-web/tests/helpers/msw';
-import { room, roomA, roomB, roomsBody } from 'colivo-web/tests/helpers/rooms';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import {
+  room,
+  roomA,
+  roomB,
+  roomsApi,
+  roomsBody,
+} from 'colivo-web/tests/helpers/rooms';
 import RoomsPage from 'colivo-web/components/settings/rooms-page';
 
 module('Integration | Component | settings/rooms-page', function (hooks) {
@@ -61,5 +68,80 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert
       .dom('[data-test-room-row="Room A"] [data-test-room-each-pays]')
       .hasText('—');
+  });
+
+  test('"Edit Room B" shows the room\'s values and saves the changes', async function (assert) {
+    // GIVEN Room B at ৳7,775 with 2 beds
+    // WHEN  the owner presses Edit on Room B, changes its rent to 8000 and saves
+    // THEN  the form showed Room B's values, the change was sent, and the
+    //       list shows ৳8,000
+    const sent: unknown[] = [];
+    worker.use(
+      http.patch('*/api/v1/rooms/:id', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
+      ...roomsApi([roomB]),
+    );
+    const rooms = roomsBody([roomB]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    await click('[data-test-edit-room="Room B"]');
+    assert.dom('[data-test-room-form-title]').hasText('Edit Room B');
+    assert.dom('[data-test-room-name]').hasValue('Room B');
+    assert.dom('[data-test-room-rent]').hasValue('7775.00');
+    assert.dom('[data-test-room-beds]').hasValue('2');
+    await fillIn('[data-test-room-rent]', '8000');
+    await click('[data-test-room-submit]');
+
+    assert.deepEqual(sent, [{ name: 'Room B', rent: '8000', beds: 2 }]);
+    assert
+      .dom('[data-test-room-row="Room B"] [data-test-room-row-rent]')
+      .hasText('৳8,000');
+  });
+
+  test('Remove room asks to confirm, then the room leaves the list', async function (assert) {
+    // GIVEN Room A, with nobody in it
+    // WHEN  the owner opens Edit on Room A, presses Remove room and confirms
+    // THEN  a dialog asked "Remove Room A?", and Room A is no longer listed
+    worker.use(...roomsApi([roomA]));
+    const rooms = roomsBody([roomA]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    await click('[data-test-edit-room="Room A"]');
+    await click('[data-test-remove-room]');
+    assert
+      .dom('[data-test-remove-room-dialog]')
+      .hasAttribute('aria-label', 'Remove Room A?');
+    await click('[data-test-remove-room-confirm]');
+
+    assert.dom('[data-test-remove-room-dialog]').doesNotExist();
+    assert.dom('[data-test-room-row]').doesNotExist();
+  });
+
+  test('a room with people in it stays, and the dialog says why', async function (assert) {
+    // GIVEN Room B, with Hijam and Maruf; the API refuses to remove it (400)
+    // WHEN  the owner tries to remove Room B
+    // THEN  the dialog shows "Move its people to another room first." and
+    //       Room B is still listed
+    const refusal = 'Move its people to another room first.';
+    worker.use(
+      http.delete('*/api/v1/rooms/:id', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 400 },
+        ),
+      ),
+      ...roomsApi([roomB]),
+    );
+    const rooms = roomsBody([roomB]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    await click('[data-test-edit-room="Room B"]');
+    await click('[data-test-remove-room]');
+    await click('[data-test-remove-room-confirm]');
+
+    assert.dom('[data-test-remove-room-error]').hasText(refusal);
+    assert.dom('[data-test-room-row="Room B"]').exists();
   });
 });

@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
 import type { Room } from '../../services/rooms';
+import { formatTaka } from '../../utils/money';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Field from '../ui/field';
@@ -14,16 +15,23 @@ import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 
 interface RoomFormSignature {
-  Args: { room?: Room; onSaved: (room: Room) => void; onCancel?: () => void };
+  Args: {
+    room?: Room;
+    onSaved: (room: Room) => void;
+    /** Editing: shows Remove room, which the page confirms in a dialog. */
+    onRemove?: () => void;
+  };
 }
 
 /** "Add a room" or "Edit Room B" (colivo-design/web/WebSetRooms.html). */
 export default class RoomForm extends Component<RoomFormSignature> {
   @service declare rooms: RoomsService;
 
-  @tracked name = '';
-  @tracked rent = '';
-  @tracked beds = '';
+  // The room's own values when editing it; empty when adding one. The page
+  // makes a new form for each room, so these never carry over to another.
+  @tracked name = this.args.room?.name ?? '';
+  @tracked rent = this.args.room?.rent ?? '';
+  @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
@@ -47,13 +55,16 @@ export default class RoomForm extends Component<RoomFormSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.refusal = null;
+    const fields = {
+      name: this.name,
+      rent: this.rent,
+      beds: Number(this.beds),
+    };
     let saved: Room;
     try {
-      saved = await this.rooms.add({
-        name: this.name,
-        rent: this.rent,
-        beds: Number(this.beds),
-      });
+      saved = this.args.room
+        ? await this.rooms.update(this.args.room.id, fields)
+        : await this.rooms.add(fields);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -111,7 +122,27 @@ export default class RoomForm extends Component<RoomFormSignature> {
         {{#if this.refusal.message}}
           <FormError data-test-room-error>{{this.refusal.message}}</FormError>
         {{/if}}
-        <Button type="submit" @size="lg" data-test-room-submit>Add room</Button>
+        {{#if @room}}
+          <p class="text-[13px] leading-normal text-muted" data-test-room-note>
+            {{#if @room.each_pays}}Each person pays
+              {{formatTaka @room.each_pays}}.
+            {{/if}}A rent change here corrects this room's rent; dated rent
+            changes come later.
+          </p>
+        {{/if}}
+        <Button type="submit" @size="lg" data-test-room-submit>{{if
+            @room
+            "Save room"
+            "Add room"
+          }}</Button>
+        {{#if @onRemove}}
+          <Button
+            @variant="danger-link"
+            class="self-start"
+            data-test-remove-room
+            {{on "click" @onRemove}}
+          >Remove room</Button>
+        {{/if}}
       </Stack>
     </form>
   </template>

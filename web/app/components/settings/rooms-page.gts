@@ -1,11 +1,13 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
-import type { Rooms } from '../../services/rooms';
+import type { Room, Rooms } from '../../services/rooms';
 import Button from '../ui/button';
+import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
 import { formatTaka } from '../../utils/money';
 import { peopleText } from '../../utils/rooms';
@@ -32,18 +34,43 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
   @tracked reloaded: Rooms | null = null;
   /** Whether the "Add a room" form is open. */
   @tracked adding = false;
+  /** The room whose edit form is open, if any. */
+  @tracked editing: Room | null = null;
+  /** The room being removed (the dialog is open), if any. */
+  @tracked removing: Room | null = null;
+
+  @action askToRemove(): void {
+    this.removing = this.editing;
+  }
+
+  @action closeDialog(): void {
+    this.removing = null;
+  }
+
+  /** The room being edited, as a list of one: a new form for each room. */
+  get editingList(): Room[] {
+    return this.editing ? [this.editing] : [];
+  }
+
+  @action edit(room: Room): void {
+    this.adding = false;
+    this.editing = room;
+  }
 
   get shown(): Rooms {
     return this.reloaded ?? this.args.rooms;
   }
 
   @action startAdding(): void {
+    this.editing = null;
     this.adding = true;
   }
 
   @action
   async reload(): Promise<void> {
     this.adding = false;
+    this.editing = null;
+    this.removing = null;
     this.reloaded = await this.rooms.list();
   }
 
@@ -57,6 +84,9 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
               <th scope="col" class={{HEAD}}>People</th>
               <th scope="col" class="{{HEAD}} text-right">Rent</th>
               <th scope="col" class="{{HEAD}} text-right">Each pays</th>
+              <th scope="col" class={{HEAD}}><span
+                  class="sr-only"
+                >Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -77,6 +107,14 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                   class="{{CELL}} text-right"
                   data-test-room-each-pays
                 >{{eachPays room.each_pays}}</td>
+                <td class="{{CELL}} text-right">
+                  <Button
+                    @variant="link"
+                    aria-label="Edit {{room.name}}"
+                    data-test-edit-room={{room.name}}
+                    {{on "click" (fn this.edit room)}}
+                  >Edit</Button>
+                </td>
               </tr>
             {{/each}}
           </tbody>
@@ -92,15 +130,33 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                 data-test-rooms-total-rent
               >{{formatTaka this.shown.rent_total}}</td>
               <td class={{CELL}}></td>
+              <td class={{CELL}}></td>
             </tr>
           </tfoot>
         </table>
       </ScrollBox>
     </Card>
+    {{#each this.editingList key="id" as |room|}}
+      <Card class="flex flex-col gap-3 p-4" aria-labelledby="room-form-title">
+        <h2
+          id="room-form-title"
+          class="font-sans text-base font-semibold"
+          data-test-room-form-title
+        >Edit {{room.name}}</h2>
+        <RoomForm
+          @room={{room}}
+          @onSaved={{this.reload}}
+          @onRemove={{this.askToRemove}}
+        />
+      </Card>
+    {{/each}}
     {{#if this.adding}}
       <Card class="flex flex-col gap-3 p-4" aria-labelledby="room-form-title">
-        <h2 id="room-form-title" class="font-sans text-base font-semibold">Add a
-          room</h2>
+        <h2
+          id="room-form-title"
+          class="font-sans text-base font-semibold"
+          data-test-room-form-title
+        >Add a room</h2>
         <RoomForm @onSaved={{this.reload}} />
       </Card>
     {{else}}
@@ -109,6 +165,13 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
         data-test-add-room
         {{on "click" this.startAdding}}
       >+ Add a room</Button>
+    {{/if}}
+    {{#if this.removing}}
+      <RemoveRoomDialog
+        @room={{this.removing}}
+        @onDone={{this.reload}}
+        @onCancel={{this.closeDialog}}
+      />
     {{/if}}
   </template>
 }
