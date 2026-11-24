@@ -2,15 +2,19 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership, Person, Role
+from app.core.notifier import Channel
+from app.modules.accounts import service as accounts_service
+from app.modules.accounts.contact import Contact
+from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
+from app.modules.accounts.schemas import MemberIn
 from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
-from app.modules.homes.schemas import RoomIn, RoomPatch, SetupStep
-from tests.conftest import MovableClock, new_member
+from app.modules.homes.schemas import RoomAssignIn, RoomIn, RoomPatch, SetupStep
+from tests.conftest import FakeNotifier, MovableClock, new_member
 
 
 @pytest.mark.parametrize(
@@ -330,3 +334,161 @@ def test_a_room_with_people_in_it_cannot_be_removed(
         "Move its people to another room first.",
     )
     assert session.get_one(Room, room.id).archived_at is None
+
+
+def room_stays(
+    session: Session, member: Membership
+) -> list[tuple[str, date, date | None]]:
+    """The member's room stays, oldest first: (room name, from, to)."""
+    rows = session.exec(
+        select(Room.name, col(RoomAssignment.starts_on), col(RoomAssignment.ends_on))
+        .join(Room, col(Room.id) == RoomAssignment.room_id)
+        .where(RoomAssignment.membership_id == member.id)
+        .order_by(col(RoomAssignment.starts_on), col(RoomAssignment.created_at))
+    ).all()
+    return [(name, starts_on, ends_on) for name, starts_on, ends_on in rows]
+
+
+def test_adding_a_member_with_a_room_puts_them_in_it_from_their_join_date(
+    session: Session, owner: Membership, notifier: FakeNotifier, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B
+    WHEN  the owner adds Maruf, joining on 21 Nov 2026, in Room B
+    THEN  Maruf lives in Room B from 21 Nov
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+
+    maruf = accounts_service.add_member(
+        session,
+        notifier,
+        owner,
+        MemberIn.model_validate(
+            {
+                "name": "Maruf",
+                "contact": Contact(channel=Channel.SMS, value="+8801812345678"),
+                "joined_on": date(2026, 11, 21),
+                "room_id": room.id,
+            }
+        ),
+        clock(),
+    )
+
+    assert room_stays(session, maruf) == [("Room B", date(2026, 11, 21), None)]
+
+
+def maruf_in_room_a(
+    session: Session, owner: Membership, clock: MovableClock
+) -> tuple[Membership, Room]:
+    """Maruf, living in Room A from 1 Nov 2026; also returns an empty Room B."""
+    room_a = service.add_room(session, owner, room_b(name="Room A"), clock())
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    put_in_room(session, room_a, maruf)
+    return maruf, service.add_room(session, owner, room_b(), clock())
+
+
+def test_a_move_ends_the_old_room_and_starts_the_new_on_the_move_date(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in Room A from 1 Nov 2026
+    WHEN  the owner moves him to Room B on 20 Nov
+    THEN  his Room A stay ends on 20 Nov and his Room B stay starts then;
+          both are kept
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+
+    accounts_service.move_member(
+        session,
+        owner,
+        maruf.id,
+        RoomAssignIn(room_id=room.id, on=date(2026, 11, 20)),
+        clock(),
+    )
+
+    assert room_stays(session, maruf) == [
+        ("Room A", date(2026, 11, 1), date(2026, 11, 20)),
+        ("Room B", date(2026, 11, 20), None),
+    ]
+
+
+def test_no_room_takes_a_member_out_of_their_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in Room A from 1 Nov 2026
+    WHEN  the owner sets his room to none on 20 Nov
+    THEN  his Room A stay ends on 20 Nov and he is in no room
+    """
+    maruf, _ = maruf_in_room_a(session, owner, clock)
+
+    accounts_service.move_member(
+        session,
+        owner,
+        maruf.id,
+        RoomAssignIn(room_id=None, on=date(2026, 11, 20)),
+        clock(),
+    )
+
+    assert room_stays(session, maruf) == [
+        ("Room A", date(2026, 11, 1), date(2026, 11, 20))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("to_room_a", "on", "past_member", "detail"),
+    [
+        pytest.param(
+            True, date(2026, 11, 20), False, "They're already in Room A.", id="own room"
+        ),
+        pytest.param(
+            False,
+            date(2026, 11, 22),
+            False,
+            "A move starts today or earlier.",
+            id="future",
+        ),
+        pytest.param(
+            False,
+            date(2026, 10, 31),
+            False,
+            "A move can't start before their stay or their current room began.",
+            id="before their stay",
+        ),
+        pytest.param(
+            False, date(2026, 11, 20), True, "Reactivate them first.", id="past member"
+        ),
+    ],
+)
+def test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    to_room_a: bool,
+    on: date,
+    past_member: bool,
+    detail: str,
+) -> None:
+    """
+    GIVEN Maruf lives in Room A from 1 Nov 2026; today is 21 Nov in Dhaka
+    WHEN  he is moved to Room A, to Room B on 22 Nov or on 31 Oct, or moved
+          after being deactivated
+    THEN  it is refused with 400 and why; his room doesn't change
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+    if past_member:
+        maruf.status = MembershipStatus.INACTIVE
+        session.flush()
+    room_a_id = service.room_stay(session, maruf).room_id  # pyright: ignore[reportOptionalMemberAccess]
+
+    with pytest.raises(HTTPException) as refused:
+        accounts_service.move_member(
+            session,
+            owner,
+            maruf.id,
+            RoomAssignIn(room_id=room_a_id if to_room_a else room.id, on=on),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+    assert room_stays(session, maruf) == [("Room A", date(2026, 11, 1), None)]

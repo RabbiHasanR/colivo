@@ -9,10 +9,19 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership, MembershipStatus, Role
+from app.modules.accounts.models import (
+    Membership,
+    MembershipPeriod,
+    MembershipStatus,
+    Role,
+)
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
+    ALREADY_IN_ROOM,
+    MOVE_BEFORE_STAY,
+    MOVE_LATER,
+    MOVE_PAST_MEMBER,
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
     ROOM_NOT_FOUND,
@@ -24,6 +33,7 @@ from app.modules.homes.schemas import (
     RoomOut,
     RoomPatch,
     RoomPersonOut,
+    RoomRefOut,
     RoomsOut,
     SetupOut,
     SetupStep,
@@ -403,6 +413,141 @@ def remove_room(
     session.commit()
     session.refresh(room)
     return room
+
+
+def room_stay(session: Session, member: Membership) -> RoomAssignment | None:
+    """The room stay the member is in now, the one with no end yet.
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        The stay, or None when they are in no room.
+    """
+    return session.exec(
+        select(RoomAssignment).where(
+            RoomAssignment.membership_id == member.id,
+            col(RoomAssignment.ends_on).is_(None),
+        )
+    ).first()
+
+
+def room_of(session: Session, member: Membership) -> RoomRefOut | None:
+    """The room a member lives in now, for the members list and My profile.
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        The room's id and name, or None when they are in no room.
+    """
+    stay = room_stay(session, member)
+    if stay is None:
+        return None
+    room = session.get_one(Room, stay.room_id)
+    return RoomRefOut(id=room.id, name=room.name)
+
+
+def move_to_room(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    room_id: uuid.UUID | None,
+    on: date,
+    now: datetime,
+) -> None:
+    """Move a member to another room from ``on`` (not committed).
+
+    Their current stay ends on that date, and the new one starts on it.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager moving them.
+        member: Who moves.
+        room_id: The room they move to; None takes them out of their room.
+        on: The day of the move.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 for a past member, the room they are already in,
+            a day after today, or one before their stay or current room began.
+    """
+    if member.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, MOVE_PAST_MEMBER)
+    stay = room_stay(session, member)
+    if stay is not None and stay.room_id == room_id:
+        room = session.get_one(Room, room_id)
+        raise HTTPException(400, ALREADY_IN_ROOM.format(name=room.name))
+    if on > home_today(session, member.home_id, now):
+        raise HTTPException(400, MOVE_LATER)
+    if on < earliest_move(session, member, stay):
+        raise HTTPException(400, MOVE_BEFORE_STAY)
+    if stay is not None:
+        stay.ends_on = on
+    if room_id is not None:
+        seat(session, editor, member, room_id, on)
+
+
+def earliest_move(
+    session: Session, member: Membership, stay: RoomAssignment | None
+) -> date:
+    """The first day a member's move can be dated: their stay's or room's start.
+
+    Args:
+        session: The database session.
+        member: The member.
+        stay: Their current room stay, if any.
+
+    Returns:
+        The later of the start of their open stay in the home and of their
+        current room stay.
+    """
+    lived_from = session.exec(
+        select(col(MembershipPeriod.starts_on)).where(
+            MembershipPeriod.membership_id == member.id,
+            col(MembershipPeriod.ends_on).is_(None),
+        )
+    ).one()
+    return max(lived_from, stay.starts_on) if stay is not None else lived_from
+
+
+def seat(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    room_id: uuid.UUID,
+    on: date,
+) -> RoomAssignment:
+    """Put a member in one of the home's rooms from ``on`` (not committed).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager doing it.
+        member: Who moves in.
+        room_id: The room.
+        on: The first day they live there.
+
+    Returns:
+        The new room stay.
+    """
+    room = get_room(session, member.home_id, room_id, lock=True)
+    stay = RoomAssignment(
+        home_id=member.home_id, room_id=room.id, membership_id=member.id, starts_on=on
+    )
+    session.add(stay)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.ROOM_ASSIGNMENT,
+        entity_id=stay.id,
+        action=ChangeAction.CREATE,
+        new_values={"member": member.name, "room": room.name, "on": on.isoformat()},
+    )
+    return stay
 
 
 def current_rent(session: Session, room: Room) -> RoomRent:

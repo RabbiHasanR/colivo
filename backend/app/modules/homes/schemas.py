@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
@@ -41,6 +42,20 @@ class RoomPatch(BaseModel):
     name: RoomName | None = None
     rent: Money | None = None
     beds: Beds | None = None
+
+
+class RoomAssignIn(BaseModel):
+    """Move a member to a room from a date; no room takes them out of theirs."""
+
+    room_id: uuid.UUID | None
+    on: date
+
+
+class RoomRefOut(BaseModel):
+    """The room a member lives in."""
+
+    id: uuid.UUID
+    name: str
 
 
 class RoomPersonOut(BaseModel):

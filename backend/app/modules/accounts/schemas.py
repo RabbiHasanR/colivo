@@ -9,6 +9,7 @@ from app.core.notifier import Channel
 from app.core.schemas import ShortText
 from app.modules.accounts.contact import ContactIn
 from app.modules.accounts.models import MembershipStatus, Role
+from app.modules.homes.schemas import RoomRefOut
 
 
 class CodeErrorReason(StrEnum):
@@ -83,6 +84,8 @@ class MemberIn(BaseModel):
     contact: ContactIn
     joined_on: date
     role: Literal[Role.MEMBER, Role.MANAGER] = Role.MEMBER
+    # The room they live in from their join date (Phase 2); none if unset.
+    room_id: uuid.UUID | None = None
 
 
 class MemberUpdateIn(BaseModel):
@@ -127,6 +130,8 @@ class MemberOut(BaseModel):
     role: Role
     status: MembershipStatus
     joined_on: date | None
+    # The room they live in now (Phase 2); None for none.
+    room: RoomRefOut | None
     # Whether the owner or manager reading it may change their phone or email
     # (Phase 1c); never says why, so no other home is revealed.
     contact_editable: bool
@@ -151,6 +156,8 @@ class MeMembershipOut(BaseModel):
     added_by_name: str | None = None
     # Whether the first log-in check is done (FR-86).
     details_checked: bool = False
+    # The room they live in now (Phase 2), for My profile and the first check.
+    room: RoomRefOut | None = None
 
 
 class MeHomeOut(BaseModel):

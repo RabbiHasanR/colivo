@@ -1389,6 +1389,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "role",
         "status",
         "joined_on",
+        "room",
         "contact_editable",
     }
 

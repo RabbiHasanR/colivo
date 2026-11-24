@@ -46,6 +46,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes import service as homes_service
 from app.modules.homes.constants import DEFAULT_TIME_ZONE
 from app.modules.homes.models import Home
+from app.modules.homes.schemas import RoomAssignIn
 
 ALREADY_IN_THIS_HOME = "Already a member of this home."
 CHOOSE_HOME = "Choose a home."
@@ -291,6 +292,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             joined_on=joined_on(session, membership),
             added_by_name=adder.name if adder else None,
             details_checked=membership.details_checked_at is not None,
+            room=homes_service.room_of(session, membership),
         ),
         home=MeHomeOut.model_validate(home, from_attributes=True),
         homes=active_homes(session, person),
@@ -456,6 +458,8 @@ def add_member(
             home_id=adder.home_id, membership_id=member.id, starts_on=data.joined_on
         )
     )
+    if data.room_id is not None:
+        homes_service.seat(session, adder, member, data.room_id, data.joined_on)
     record_member_change(
         session,
         member,
@@ -476,6 +480,34 @@ def add_member(
         f"{adder.name} added you to {home.name} on Colivo. "
         "Log in with this phone or email and a one-time code.",
     )
+    return member
+
+
+def move_member(
+    session: Session,
+    editor: Membership,
+    member_id: uuid.UUID,
+    data: RoomAssignIn,
+    now: datetime,
+) -> Membership:
+    """Move a member to a room, or out of theirs, from a date (Phase 2).
+
+    The member's row is locked first; the room rules are the homes module's.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager moving them.
+        member_id: The member.
+        data: The room (or none) and the day of the move.
+        now: The current time.
+
+    Returns:
+        The member.
+    """
+    member = get_member(session, editor.home_id, member_id, lock=True)
+    homes_service.move_to_room(session, editor, member, data.room_id, data.on, now)
+    session.commit()
+    session.refresh(member)
     return member
 
 
@@ -519,6 +551,7 @@ def member_out(
         role=membership.role,
         status=membership.status,
         joined_on=joined_on(session, membership),
+        room=homes_service.room_of(session, membership),
         contact_editable=contact_refusal(session, viewer, membership) is None,
     )
 

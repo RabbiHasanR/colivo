@@ -41,6 +41,7 @@ from app.modules.accounts.schemas import (
     RoleIn,
     SignUpIn,
 )
+from app.modules.homes.schemas import RoomAssignIn
 
 router = CoreRouter()
 
@@ -221,6 +222,23 @@ def update_member(
     """Change a member's name or join date."""
     member = service.update_member(session, editor, member_id, data, clock())
     set_response_message(request, "Member changed")
+    response.status_code = 200
+    return service.member_out(session, member, editor)
+
+
+@router.put("/members/{member_id}/room")
+def move_member(
+    request: Request,
+    response: Response,
+    member_id: uuid.UUID,
+    data: RoomAssignIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MemberOut:
+    """Put a member in a room, move them, or take them out, from a date."""
+    member = service.move_member(session, editor, member_id, data, clock())
+    set_response_message(request, "Room changed")
     response.status_code = 200
     return service.member_out(session, member, editor)
 

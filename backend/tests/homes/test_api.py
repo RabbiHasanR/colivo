@@ -53,10 +53,6 @@ def test_setup_answers_403_for_a_member(
     assert response.status_code == 403
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: the owner adds a room and puts members in it (B1, B6)",
-)
 def test_owner_adds_a_room_and_puts_a_member_in_it(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -210,3 +206,49 @@ def test_remove_room_answers_200_with_the_archived_room(
         room_id,
     )
     assert client.get("/api/v1/rooms").json()["data"]["rooms"] == []
+
+
+def test_move_member_answers_200_with_their_new_room(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, with Room A and Maruf in no room
+    WHEN  PUT /api/v1/members/{id}/room puts Maruf in Room A on 21 Nov, and
+          then is sent without a date
+    THEN  the first answers 200 with Maruf in Room A; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+
+    moved = client.put(
+        f"/api/v1/members/{maruf_id}/room",
+        json={"room_id": room_id, "on": "2026-11-21"},
+    )
+    refused = client.put(f"/api/v1/members/{maruf_id}/room", json={"room_id": room_id})
+
+    assert moved.status_code == 200
+    assert moved.json()["data"]["room"] == {"id": room_id, "name": "Room A"}
+    assert refused.status_code == 422
+
+
+def test_members_and_me_show_the_members_room(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, in no room, and Maruf in Room A
+    WHEN  the members list and the owner's own details are read
+    THEN  Maruf's room is Room A, and the owner's is none in both
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+    client.post("/api/v1/members", json=maruf_body(room_id=room_id))
+
+    members = client.get("/api/v1/members").json()["data"]
+    me = client.get("/api/v1/me").json()["data"]
+
+    assert {member["name"]: member["room"] for member in members} == {
+        "Rabbi Hasan": None,
+        "Maruf": {"id": room_id, "name": "Room A"},
+    }
+    assert me["membership"]["room"] is None

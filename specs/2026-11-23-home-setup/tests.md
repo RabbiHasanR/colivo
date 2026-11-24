@@ -13,6 +13,10 @@ Agreed at Gate 2: `GET /rooms` returns `RoomsOut` (`rooms`, `people`,
 `rent_total`) instead of a list, so the All rooms row is added up in the
 backend, not the web.
 
+Earlier tests changed by this group (agreed API change, nothing weakened):
+`backend/tests/accounts/test_api.py::test_members_list_says_whose_log_in_can_be_changed`
+lists `MemberOut`'s fields, which now include `room`.
+
 ### B1 — The owner or a manager adds a room; Rooms shows its people, rent and what each pays
 
 - [x] T1.1 unit — `test_each_pays_divides_room_rent_by_the_people_in_it` (৳7,775 ÷ 2 = 3,887.50; ৳6,670 ÷ 3 = 2,223.33; nobody in it → None; parametrised) ✅
@@ -51,12 +55,12 @@ backend, not the web.
 
 ### B6 — A member is put in a room when added or from the Edit tab, and moved from a date; the list and My profile show it
 
-- [x] T6.1 unit — `test_adding_a_member_with_a_room_puts_them_in_it_from_their_join_date`
-- [x] T6.2 unit — `test_a_move_ends_the_old_room_and_starts_the_new_on_the_move_date` (both stays kept)
-- [x] T6.3 unit — `test_no_room_takes_a_member_out_of_their_room`
-- [x] T6.4 unit — `test_a_move_is_refused_for_their_own_room_a_future_date_a_date_before_their_stay_or_a_past_member` (400, parametrised)
-- [x] T6.5 integration — `PUT /members/{id}/room` returns 200 `MemberOut` with the room; 422 for a missing `on`
-- [x] T6.6 integration — `GET /members` and `GET /me` show the member's room (null when none)
+- [x] T6.1 unit — `test_adding_a_member_with_a_room_puts_them_in_it_from_their_join_date` ✅
+- [x] T6.2 unit — `test_a_move_ends_the_old_room_and_starts_the_new_on_the_move_date` (both stays kept) ✅
+- [x] T6.3 unit — `test_no_room_takes_a_member_out_of_their_room` ✅
+- [x] T6.4 unit — `test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past` (400, parametrised) ✅
+- [x] T6.5 integration — `PUT /members/{id}/room` returns 200 `MemberOut` with the room; 422 for a missing `on` ✅
+- [x] T6.6 integration — `GET /members` and `GET /me` show the member's room (null when none) ✅
 - [x] T6.7 web integration — Add a member sends the chosen room; a full room shows "(full)" and can't be chosen
 - [x] T6.8 web integration — Edit tab's Room and "Moves on" date send the move
 - [x] T6.9 web integration — members list shows each member's room, "—" for none
