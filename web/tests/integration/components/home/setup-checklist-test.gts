@@ -33,4 +33,21 @@ module('Integration | Component | home/setup-checklist', function (hooks) {
     assert.dom('[data-test-setup-step="rules"]').includesText('Set home rules');
     assert.dom('[data-test-setup-step="bills"]').includesText('Add bills');
   });
+
+  test('the rooms and rules steps open Rooms and Home settings', async function (assert) {
+    // GIVEN a new home whose rooms and rules aren't done
+    // WHEN  the setup checklist is rendered
+    // THEN  "Add rooms and rent" starts on Rooms, "Set home rules" on Home settings
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const steps = newHomeSetupBody.data?.steps ?? [];
+
+    await render(<template><SetupChecklist @steps={{steps}} /></template>);
+
+    assert
+      .dom('[data-test-setup-start="rooms"]')
+      .hasAttribute('href', '/settings/rooms');
+    assert
+      .dom('[data-test-setup-start="rules"]')
+      .hasAttribute('href', '/settings');
+  });
 });

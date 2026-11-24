@@ -25,6 +25,8 @@ const WORDS: Record<string, { title: string; hint: string }> = {
 /** The page each step is done on; a step's phase adds it with the page. */
 const ROUTES: Record<string, string> = {
   members: 'authenticated.members',
+  rooms: 'authenticated.settings.rooms',
+  rules: 'authenticated.settings',
 };
 
 function title(key: string): string {

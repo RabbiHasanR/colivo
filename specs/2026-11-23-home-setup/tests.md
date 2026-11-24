@@ -18,6 +18,9 @@ Earlier tests changed by this group (agreed API change, nothing weakened):
 lists `MemberOut`'s fields, which now include `room`. The web's
 `membersApi` helper also answers `GET /rooms` (empty), because Members now
 loads the rooms.
+`web/tests/acceptance/home-test.ts` › owner starts "Add members" from the setup
+checklist counted one "Start ›"; rooms and rules now have pages (B16), so it
+counts three and checks that bills still has none.
 
 ### B1 — The owner or a manager adds a room; Rooms shows its people, rent and what each pays
 
@@ -100,7 +103,7 @@ loads the rooms.
 
 - [x] T12.1 integration — `PUT /home/rules` saves them and `GET /home/rules` returns them, with `starts_on` ✅
 - [x] T12.2 unit — `test_a_home_has_no_rules_until_they_are_first_saved` (`GET` → null) ✅
-- [x] T12.3 web integration — home rules form shows the saved choices and saves new ones
+- [x] T12.3 web integration — home rules form shows the saved choices and saves new ones ✅
 
 ### B13 — Each save keeps the earlier rules with their date; two saves on one day keep one version
 
@@ -117,9 +120,9 @@ loads the rooms.
 ### B15 — Only the owner changes the home rules; a manager sees them read-only
 
 - [x] T15.1 integration — a manager and a member get 403 from `PUT /home/rules`; a member also from `GET` ✅
-- [x] T15.2 web integration — a manager sees the rules without Save rules
+- [x] T15.2 web integration — a manager sees the rules without Save rules ✅
 
 ### B16 — The checklist ticks rooms and rules once done, and each step opens its page (bills: group 4)
 
 - [x] T16.1 unit — `test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved` (an archived room doesn't count) ✅
-- [x] T16.2 web integration — the rooms and rules steps link to Rooms and Home settings
+- [x] T16.2 web integration — the rooms and rules steps link to Rooms and Home settings ✅

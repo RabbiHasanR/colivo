@@ -1,0 +1,51 @@
+import type { TOC } from '@ember/component/template-only';
+import { LinkTo } from '@ember/routing';
+import Card from '../ui/card';
+
+const ROW =
+  'flex min-h-touch flex-col justify-center gap-0.5 border-t border-divider px-4 py-2.5 first:border-t-0 hover:bg-page';
+
+/**
+ * The Sections list beside every settings page (colivo-design/web), with only
+ * the pages built so far; the others come with their phase.
+ */
+const SettingsSections: TOC<{ Element: HTMLElement }> = <template>
+  <Card
+    class="overflow-hidden"
+    aria-labelledby="settings-sections-title"
+    ...attributes
+  >
+    <h2
+      id="settings-sections-title"
+      class="px-4 pt-3.5 pb-2 text-xs font-medium text-muted"
+    >Sections</h2>
+    <nav aria-labelledby="settings-sections-title" data-test-settings-sections>
+      <LinkTo
+        @route="authenticated.settings.rooms"
+        class={{ROW}}
+        data-test-section="rooms"
+      >
+        <span class="text-sm font-semibold">Rooms</span>
+        <span class="text-[13px] text-muted">Rent and beds per room</span>
+      </LinkTo>
+      <LinkTo
+        @route="authenticated.members"
+        class={{ROW}}
+        data-test-section="members"
+      >
+        <span class="text-sm font-semibold">Members &amp; roles</span>
+        <span class="text-[13px] text-muted">Who lives here and what they do</span>
+      </LinkTo>
+      <LinkTo
+        @route="authenticated.settings.index"
+        class={{ROW}}
+        data-test-section="rules"
+      >
+        <span class="text-sm font-semibold">Home rules</span>
+        <span class="text-[13px] text-muted">Deposit, notice, rent changes</span>
+      </LinkTo>
+    </nav>
+  </Card>
+</template>;
+
+export default SettingsSections;
