@@ -68,9 +68,9 @@ lists `MemberOut`'s fields, which now include `room`.
 
 ### B7 — A room can't hold more people than its beds, and beds can't go below the people in it
 
-- [x] T7.1 unit — `test_a_full_room_refuses_another_member` (400 "Room B is full: 2 beds.", on a move and on Add a member)
-- [x] T7.2 unit — `test_beds_cannot_be_set_below_the_people_in_the_room` (400)
-- [x] T7.3 unit — `test_two_members_put_in_the_last_bed_at_once_only_one_gets_it` (two committed connections, cleaned up after; the room row lock)
+- [x] T7.1 unit — `test_a_full_room_refuses_another_member` (400 "Room B is full: 2 beds.", on a move and on Add a member) ✅
+- [x] T7.2 unit — `test_beds_cannot_be_set_below_the_people_in_the_room` (400) ✅
+- [x] T7.3 unit — `test_two_members_put_in_the_last_bed_at_once_only_one_gets_it` (two committed connections, cleaned up after; the room row lock) ✅
 - [x] T7.4 web integration — Edit tab shows "Room B is full: 2 beds." from a 400
 
 ### B8 — A member is in one room at a time; the history keeps both

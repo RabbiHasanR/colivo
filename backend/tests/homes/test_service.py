@@ -1,7 +1,10 @@
+import threading
+import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import Engine, text
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
@@ -492,3 +495,149 @@ def test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past
 
     assert (refused.value.status_code, refused.value.detail) == (400, detail)
     assert room_stays(session, maruf) == [("Room A", date(2026, 11, 1), None)]
+
+
+def full_room_b(session: Session, owner: Membership, clock: MovableClock) -> Room:
+    """Room B (2 beds) with Hijam and Maruf in it."""
+    room = service.add_room(session, owner, room_b(), clock())
+    for name, phone in (
+        ("Hijam Shusil", "+8801911223344"),
+        ("Maruf", "+8801812345678"),
+    ):
+        put_in_room(session, room, new_member(session, owner.home_id, name, phone))
+    return room
+
+
+@pytest.mark.parametrize("how", ["move", "add"])
+def test_a_full_room_refuses_another_member(
+    session: Session,
+    owner: Membership,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    how: str,
+) -> None:
+    """
+    GIVEN Room B has 2 beds, with Hijam and Maruf in it
+    WHEN  Rabbi is moved into Room B, or Karim is added in Room B
+    THEN  it is refused with 400 "Room B is full: 2 beds."
+    """
+    room = full_room_b(session, owner, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        if how == "move":
+            accounts_service.move_member(
+                session,
+                owner,
+                owner.id,
+                RoomAssignIn(room_id=room.id, on=date(2026, 11, 21)),
+                clock(),
+            )
+        else:
+            accounts_service.add_member(
+                session,
+                notifier,
+                owner,
+                MemberIn.model_validate(
+                    {
+                        "name": "Karim",
+                        "contact": Contact(channel=Channel.SMS, value="+8801611998877"),
+                        "joined_on": date(2026, 11, 21),
+                        "room_id": room.id,
+                    }
+                ),
+                clock(),
+            )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Room B is full: 2 beds.",
+    )
+
+
+def test_beds_cannot_be_set_below_the_people_in_the_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B has 2 beds, with Hijam and Maruf in it
+    WHEN  its beds are set to 1
+    THEN  it is refused with 400, and it keeps 2 beds
+    """
+    room = full_room_b(session, owner, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.update_room(session, owner, room.id, RoomPatch(beds=1), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Room B has 2 people in it; it needs at least 2 beds.",
+    )
+    assert session.get_one(Room, room.id).beds == 2
+
+
+def test_two_members_put_in_the_last_bed_at_once_only_one_gets_it(
+    engine: Engine,
+) -> None:
+    """
+    GIVEN a room with 1 empty bed and two members in no room, committed
+    WHEN  both are moved into it at the same moment, on two connections
+    THEN  one gets the bed and the other is refused "Room 1 is full: 1 bed."
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0001", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000001", Role.OWNER)
+        room = service.add_room(setup, owner, room_b(name="Room 1", beds=1), now)
+        movers = [
+            new_member(setup, home.id, f"Mover {n}", f"+880150000001{n}")
+            for n in (1, 2)
+        ]
+        setup.commit()
+        home_id, owner_id, room_id = home.id, owner.id, room.id
+        mover_ids = [mover.id for mover in movers]
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def move(mover_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            editor = own.get_one(Membership, owner_id)
+            start.wait()
+            try:
+                accounts_service.move_member(
+                    own,
+                    editor,
+                    mover_id,
+                    RoomAssignIn(room_id=room_id, on=date(2026, 11, 21)),
+                    now,
+                )
+                outcomes.append("moved in")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=move, args=(each,)) for each in mover_ids]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == ["Room 1 is full: 1 bed.", "moved in"]
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "room_assignment",
+                "room_rent",
+                "room",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(text("DELETE FROM person WHERE phone LIKE '+88015000000%'"))
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )

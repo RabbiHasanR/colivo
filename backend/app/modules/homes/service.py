@@ -19,9 +19,11 @@ from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
     ALREADY_IN_ROOM,
+    BEDS_BELOW_PEOPLE,
     MOVE_BEFORE_STAY,
     MOVE_LATER,
     MOVE_PAST_MEMBER,
+    ROOM_FULL,
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
     ROOM_NOT_FOUND,
@@ -348,6 +350,10 @@ def update_room(
 
     Returns:
         The changed room.
+
+    Raises:
+        HTTPException: 404 for another home's room; 409 for a name in use;
+            400 for fewer beds than the people in it.
     """
     room = get_room(session, editor.home_id, room_id, lock=True)
     rent = current_rent(session, room)
@@ -358,6 +364,11 @@ def update_room(
         old_values["name"], new_values["name"] = room.name, data.name
         room.name = data.name
     if data.beds is not None and data.beds != room.beds:
+        people = len(people_in(session, room))
+        if data.beds < people:
+            raise HTTPException(
+                400, BEDS_BELOW_PEOPLE.format(name=room.name, people=people)
+            )
         old_values["beds"], new_values["beds"] = room.beds, data.beds
         room.beds = data.beds
     if data.rent is not None and data.rent != rent.amount:
@@ -513,6 +524,18 @@ def earliest_move(
     return max(lived_from, stay.starts_on) if stay is not None else lived_from
 
 
+def beds_text(beds: int) -> str:
+    """Say how many beds: "1 bed", "2 beds".
+
+    Args:
+        beds: The number of beds.
+
+    Returns:
+        The count with the right word.
+    """
+    return f"{beds} bed" if beds == 1 else f"{beds} beds"
+
+
 def seat(
     session: Session,
     editor: Membership,
@@ -531,8 +554,17 @@ def seat(
 
     Returns:
         The new room stay.
+
+    Raises:
+        HTTPException: 404 for a room the home doesn't have; 400 when every
+            bed is taken. The room's row is locked first, so two people can't
+            both take its last bed.
     """
     room = get_room(session, member.home_id, room_id, lock=True)
+    if len(people_in(session, room)) >= room.beds:
+        raise HTTPException(
+            400, ROOM_FULL.format(name=room.name, beds=beds_text(room.beds))
+        )
     stay = RoomAssignment(
         home_id=member.home_id, room_id=room.id, membership_id=member.id, starts_on=on
     )
