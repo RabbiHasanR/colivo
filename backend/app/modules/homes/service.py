@@ -12,11 +12,12 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.constants import ROOM_NAME_TAKEN, SETUP_STEPS
+from app.modules.homes.constants import ROOM_NAME_TAKEN, ROOM_NOT_FOUND, SETUP_STEPS
 from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
 from app.modules.homes.schemas import (
     RoomIn,
     RoomOut,
+    RoomPatch,
     RoomPersonOut,
     RoomsOut,
     SetupOut,
@@ -179,6 +180,18 @@ def other_active_members(session: Session, home_id: uuid.UUID) -> int:
     ).one()
 
 
+def money_text(amount: Decimal) -> str:
+    """Money as the history keeps it: a string to the paisa, "8000.00".
+
+    Args:
+        amount: An amount in ৳.
+
+    Returns:
+        The amount with two decimals.
+    """
+    return str(amount.quantize(PAISA))
+
+
 def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
     """Today's date where the home is (NFR-10), not on the server.
 
@@ -227,7 +240,11 @@ def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) 
         entity=ChangeEntity.ROOM,
         entity_id=room.id,
         action=ChangeAction.CREATE,
-        new_values={"name": room.name, "rent": str(data.rent), "beds": room.beds},
+        new_values={
+            "name": room.name,
+            "rent": money_text(data.rent),
+            "beds": room.beds,
+        },
     )
     session.commit()
     session.refresh(room)
@@ -263,6 +280,89 @@ def check_room_name_free(
     taken = session.exec(query).first()
     if taken is not None:
         raise HTTPException(409, ROOM_NAME_TAKEN.format(name=taken))
+
+
+def get_room(
+    session: Session, home_id: uuid.UUID, room_id: uuid.UUID, *, lock: bool = False
+) -> Room:
+    """One of the home's rooms; another home's, or a removed one, is not found.
+
+    Args:
+        session: The database session.
+        home_id: The home asking.
+        room_id: The room.
+        lock: Lock its row until the transaction ends (``SELECT … FOR UPDATE``).
+
+    Returns:
+        The room.
+
+    Raises:
+        HTTPException: 404, never saying whether another home has it.
+    """
+    query = select(Room).where(
+        Room.id == room_id,
+        Room.home_id == home_id,
+        col(Room.archived_at).is_(None),
+    )
+    if lock:
+        query = query.with_for_update()
+    room = session.exec(query).first()
+    if room is None:
+        raise HTTPException(404, ROOM_NOT_FOUND)
+    return room
+
+
+def update_room(
+    session: Session,
+    editor: Membership,
+    room_id: uuid.UUID,
+    data: RoomPatch,
+    now: datetime,
+) -> Room:
+    """Change a room's name, rent or beds.
+
+    No month is closed before Phase 6, so a rent change corrects the room's
+    current rent in place; the old value stays in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager changing it.
+        room_id: The room.
+        data: The fields to change.
+        now: The current time (dated rent changes use it in Phase 6).
+
+    Returns:
+        The changed room.
+    """
+    room = get_room(session, editor.home_id, room_id, lock=True)
+    rent = current_rent(session, room)
+    old_values: dict[str, object] = {}
+    new_values: dict[str, object] = {}
+    if data.name is not None and data.name != room.name:
+        check_room_name_free(session, room.home_id, data.name, except_id=room.id)
+        old_values["name"], new_values["name"] = room.name, data.name
+        room.name = data.name
+    if data.beds is not None and data.beds != room.beds:
+        old_values["beds"], new_values["beds"] = room.beds, data.beds
+        room.beds = data.beds
+    if data.rent is not None and data.rent != rent.amount:
+        old_values["rent"] = money_text(rent.amount)
+        new_values["rent"] = money_text(data.rent)
+        rent.amount = data.rent
+    if new_values:
+        history.record_change(
+            session,
+            home_id=room.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ROOM,
+            entity_id=room.id,
+            action=ChangeAction.UPDATE,
+            old_values=old_values,
+            new_values=new_values,
+        )
+    session.commit()
+    session.refresh(room)
+    return room
 
 
 def current_rent(session: Session, room: Room) -> RoomRent:

@@ -35,6 +35,14 @@ class RoomIn(BaseModel):
     beds: Beds
 
 
+class RoomPatch(BaseModel):
+    """Changes to a room; a rent change corrects its current rent."""
+
+    name: RoomName | None = None
+    rent: Money | None = None
+    beds: Beds | None = None
+
+
 class RoomPersonOut(BaseModel):
     """Someone living in a room now."""
 

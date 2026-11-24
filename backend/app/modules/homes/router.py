@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import Request, Response
 
 from app.api.deps import OwnerOrManagerDep
@@ -6,7 +8,7 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes import service
-from app.modules.homes.schemas import RoomIn, RoomOut, SetupOut
+from app.modules.homes.schemas import RoomIn, RoomOut, RoomPatch, SetupOut
 
 router = CoreRouter()
 
@@ -37,4 +39,21 @@ def add_room(
     room = service.add_room(session, membership, data, clock())
     set_response_message(request, "Room added")
     response.status_code = 201
+    return service.room_out(session, room)
+
+
+@router.patch("/rooms/{room_id}")
+def update_room(
+    request: Request,
+    response: Response,
+    room_id: uuid.UUID,
+    data: RoomPatch,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RoomOut:
+    """Change a room's name, rent or beds (owner or manager)."""
+    room = service.update_room(session, membership, room_id, data, clock())
+    set_response_message(request, "Room saved")
+    response.status_code = 200
     return service.room_out(session, room)

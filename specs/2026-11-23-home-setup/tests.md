@@ -38,8 +38,8 @@ backend, not the web.
 
 ### B4 — The owner or a manager edits a room; a rent edit corrects the current rent and is kept in history
 
-- [x] T4.1 unit — `test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history` (still one `room_rent` row; `change_log` old 7,775 → new 8,000)
-- [x] T4.2 integration — `PATCH /rooms/{id}` returns 200 with the changed room; 422 for a negative rent
+- [x] T4.1 unit — `test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history` (still one `room_rent` row; `change_log` old 7,775 → new 8,000) ✅
+- [x] T4.2 integration — `PATCH /rooms/{id}` returns 200 with the changed room; 422 for a negative rent ✅
 - [x] T4.3 web integration — "Edit Room B" shows the room's values and saves the changes
 
 ### B5 — An empty room can be removed and stays on record; one with people can't

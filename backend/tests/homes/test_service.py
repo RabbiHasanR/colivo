@@ -2,13 +2,14 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, Person, Role
+from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service
-from app.modules.homes.models import Home, Room, RoomAssignment
-from app.modules.homes.schemas import RoomIn, SetupStep
+from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
+from app.modules.homes.schemas import RoomIn, RoomPatch, SetupStep
 from tests.conftest import MovableClock, new_member
 
 
@@ -255,3 +256,32 @@ def test_an_archived_rooms_name_can_be_used_again(
     assert [room.id for room in service.list_rooms(session, owner.home_id).rooms] == [
         new.id
     ]
+
+
+def test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B at ৳7,775
+    WHEN  the owner changes its rent to ৳8,000
+    THEN  it still has one rent row, now ৳8,000, and the history keeps
+          ৳7,775 → ৳8,000 with who changed it
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+
+    service.update_room(
+        session, owner, room.id, RoomPatch(rent=Decimal("8000.00")), clock()
+    )
+
+    rents = session.exec(select(RoomRent).where(RoomRent.room_id == room.id)).all()
+    assert [rent.amount for rent in rents] == [Decimal("8000.00")]
+    change = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == room.id, ChangeLog.action == ChangeAction.UPDATE
+        )
+    ).one()
+    assert (change.changed_by, change.old_values, change.new_values) == (
+        owner.id,
+        {"rent": "7775.00"},
+        {"rent": "8000.00"},
+    )

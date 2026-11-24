@@ -158,3 +158,34 @@ def test_add_room_answers_422_for_bad_beds_rent_or_name(
     )
 
     assert response.status_code == 422
+
+
+def add_room_a(client: TestClient) -> str:
+    """Add Room A (৳6,670, 1 bed) as the logged-in owner; return its id."""
+    response = client.post(
+        "/api/v1/rooms", json={"name": "Room A", "rent": "6670", "beds": 1}
+    )
+    return response.json()["data"]["id"]
+
+
+def test_update_room_answers_200_with_the_changed_room(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, and Room A (৳6,670, 1 bed)
+    WHEN  PATCH /api/v1/rooms/{id} renames it Room A1 with 2 beds and ৳7,000,
+          and then sends a negative rent
+    THEN  the first answers 200 with the changed room; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+
+    changed = client.patch(
+        f"/api/v1/rooms/{room_id}", json={"name": "Room A1", "beds": 2, "rent": "7000"}
+    )
+    refused = client.patch(f"/api/v1/rooms/{room_id}", json={"rent": "-5"})
+
+    assert changed.status_code == 200
+    room = changed.json()["data"]
+    assert (room["name"], room["beds"], room["rent"]) == ("Room A1", 2, "7000.00")
+    assert refused.status_code == 422
