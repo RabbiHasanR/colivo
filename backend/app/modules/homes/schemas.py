@@ -1,4 +1,17 @@
-from pydantic import BaseModel
+import uuid
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.core.schemas import Money
+from app.modules.homes.constants import ROOM_BEDS_MAX, ROOM_NAME_MAX
+
+RoomName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ROOM_NAME_MAX),
+]
+Beds = Annotated[int, Field(ge=1, le=ROOM_BEDS_MAX)]
 
 
 class SetupStep(BaseModel):
@@ -12,3 +25,38 @@ class SetupOut(BaseModel):
     """The new-home checklist, in order."""
 
     steps: list[SetupStep]
+
+
+class RoomIn(BaseModel):
+    """A new room: its name, total rent and beds (FR-02)."""
+
+    name: RoomName
+    rent: Money
+    beds: Beds
+
+
+class RoomPersonOut(BaseModel):
+    """Someone living in a room now."""
+
+    membership_id: uuid.UUID
+    name: str
+
+
+class RoomOut(BaseModel):
+    """A room, who is in it, and what each of them pays (FR-03)."""
+
+    id: uuid.UUID
+    name: str
+    rent: Decimal
+    beds: int
+    people: list[RoomPersonOut]
+    # Rent ÷ people in it, to the paisa; None while nobody is in it.
+    each_pays: Decimal | None
+
+
+class RoomsOut(BaseModel):
+    """The home's rooms, A to Z, and the All rooms row."""
+
+    rooms: list[RoomOut]
+    people: int
+    rent_total: Decimal

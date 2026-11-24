@@ -1,12 +1,14 @@
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership, Person, Role
 from app.modules.homes import service
-from app.modules.homes.models import Home
-from app.modules.homes.schemas import SetupStep
+from app.modules.homes.models import Home, Room, RoomAssignment
+from app.modules.homes.schemas import RoomIn, SetupStep
+from tests.conftest import MovableClock, new_member
 
 
 @pytest.mark.parametrize(
@@ -97,3 +99,120 @@ def test_members_step_is_done_once_another_member_is_active(session: Session) ->
     setup = service.get_setup(session, home.id)
 
     assert SetupStep(key="members", done=True) in setup.steps
+
+
+def put_in_room(session: Session, room: Room, member: Membership) -> None:
+    """Seat ``member`` in ``room`` from 1 Nov 2026, straight in the database."""
+    session.add(
+        RoomAssignment(
+            home_id=room.home_id,
+            room_id=room.id,
+            membership_id=member.id,
+            starts_on=date(2026, 11, 1),
+        )
+    )
+    session.flush()
+
+
+def room_b(**changes: object) -> RoomIn:
+    """Room B of the October sheet: ৳7,775 for 2 beds, with changes."""
+    return RoomIn.model_validate(
+        {"name": "Room B", "rent": Decimal("7775.00"), "beds": 2} | changes
+    )
+
+
+@pytest.mark.parametrize(
+    ("rent", "people", "each_pays"),
+    [
+        pytest.param("7775.00", 2, Decimal("3887.50"), id="two people"),
+        pytest.param("6670.00", 3, Decimal("2223.33"), id="rounded to the paisa"),
+        pytest.param("6670.00", 0, None, id="nobody in it"),
+    ],
+)
+def test_each_pays_divides_room_rent_by_the_people_in_it(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    rent: str,
+    people: int,
+    each_pays: Decimal | None,
+) -> None:
+    """
+    GIVEN a room with a rent and some people in it
+    WHEN  the home's rooms are listed
+    THEN  each person in it pays the rent divided by the people in it, to the
+          paisa; nobody pays for an empty room
+    """
+    room = service.add_room(session, owner, room_b(rent=Decimal(rent), beds=3), clock())
+    for number in range(people):
+        put_in_room(
+            session,
+            room,
+            new_member(
+                session, owner.home_id, f"Member {number}", f"+88018123456{number}"
+            ),
+        )
+
+    [listed] = service.list_rooms(session, owner.home_id).rooms
+
+    assert listed.each_pays == each_pays
+    assert len(listed.people) == people
+
+
+def test_rooms_total_counts_people_and_adds_rents(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room A (৳6,670, Rabbi in it), Room B (৳7,775, Hijam and Maruf in
+          it) and an archived Room C (৳1,000)
+    WHEN  the home's rooms are listed
+    THEN  the All rooms row has 3 people and ৳14,445; Room C isn't counted
+    """
+    room_a = service.add_room(
+        session, owner, room_b(name="Room A", rent=Decimal("6670.00"), beds=1), clock()
+    )
+    put_in_room(session, room_a, owner)
+    room = service.add_room(session, owner, room_b(), clock())
+    for name, phone in (
+        ("Hijam Shusil", "+8801911223344"),
+        ("Maruf", "+8801812345678"),
+    ):
+        put_in_room(session, room, new_member(session, owner.home_id, name, phone))
+    archived = service.add_room(
+        session, owner, room_b(name="Room C", rent=Decimal("1000.00")), clock()
+    )
+    archived.archived_at = clock()
+    session.flush()
+
+    rooms = service.list_rooms(session, owner.home_id)
+
+    assert (rooms.people, rooms.rent_total) == (3, Decimal("14445.00"))
+    assert [room.name for room in rooms.rooms] == ["Room A", "Room B"]
+
+
+@pytest.mark.parametrize(
+    ("now", "starts_on"),
+    [
+        pytest.param(
+            datetime(2026, 10, 20, 10, 0, tzinfo=UTC),
+            date(2026, 11, 1),
+            id="before the first month: from the first month",
+        ),
+        pytest.param(
+            datetime(2026, 12, 31, 19, 0, tzinfo=UTC),
+            date(2027, 1, 1),
+            id="later: from this month in Dhaka",
+        ),
+    ],
+)
+def test_a_new_rooms_rent_starts_this_month_or_the_homes_first_month(
+    session: Session, owner: Membership, now: datetime, starts_on: date
+) -> None:
+    """
+    GIVEN "Our Flat", whose first month is November 2026
+    WHEN  a room is added in October, or at 1 a.m. on 1 Jan 2027 in Dhaka
+    THEN  its rent starts in November, or in January 2027
+    """
+    room = service.add_room(session, owner, room_b(), now)
+
+    assert service.current_rent(session, room).starts_on == starts_on

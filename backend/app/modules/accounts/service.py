@@ -1,7 +1,6 @@
 import uuid
 from datetime import date, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from redis import Redis
 from sqlalchemy.exc import IntegrityError
@@ -803,7 +802,7 @@ def deactivate(
         raise HTTPException(403, MANAGER_FOR_OWNER)
     if member.status == MembershipStatus.INACTIVE:
         raise HTTPException(409, ALREADY_INACTIVE)
-    if data.on > home_today(session, member.home_id, now):
+    if data.on > homes_service.home_today(session, member.home_id, now):
         raise HTTPException(400, DEACTIVATE_LATER)
     stay = open_stay(session, member)
     if stay is not None and data.on < stay.starts_on:
@@ -840,21 +839,6 @@ def open_stay(session: Session, member: Membership) -> MembershipPeriod | None:
             col(MembershipPeriod.ends_on).is_(None),
         )
     ).first()
-
-
-def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
-    """Today's date where the home is (NFR-10), not on the server.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        now: The current time.
-
-    Returns:
-        The date in the home's time zone.
-    """
-    home = session.get_one(Home, home_id)
-    return now.astimezone(ZoneInfo(home.time_zone)).date()
 
 
 def reactivate(

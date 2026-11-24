@@ -97,3 +97,31 @@ def test_owner_adds_a_room_and_puts_a_member_in_it(
         "Maruf": "Room B",
         "Hijam Shusil": "Room B",
     }
+
+
+def test_add_room_answers_201_with_the_room(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/rooms adds Room A at ৳6,670 with 1 bed
+    THEN  it answers 201 with the room in the standard envelope, rent as a
+          string, nobody in it yet
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post(
+        "/api/v1/rooms", json={"name": "Room A", "rent": "6670", "beds": 1}
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["success"], body["message"]) == (True, "Room added")
+    room = body["data"]
+    assert (room["name"], room["rent"], room["beds"], room["people"]) == (
+        "Room A",
+        "6670.00",
+        1,
+        [],
+    )
+    assert room["each_pays"] is None

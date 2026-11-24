@@ -3,3 +3,20 @@ DEFAULT_TIME_ZONE = "Asia/Dhaka"
 
 # The new-home checklist, in order (FR-95). The web shows each step's words.
 SETUP_STEPS = ("home_created", "members", "rooms", "rules", "bills")
+
+# Rooms (Phase 2). A room name is shorter than other names; beds are capped
+# in the API to catch typos (the database only needs at least 1).
+ROOM_NAME_MAX = 40
+ROOM_BEDS_MAX = 50
+# Home rules: months of deposit and of notice (FR-28).
+RULE_MONTHS_MAX = 12
+
+ROOM_NAME_TAKEN = "There's already a room called {name}."
+ROOM_NOT_FOUND = "Room not found."
+ROOM_FULL = "{name} is full: {beds} beds."
+ROOM_HAS_PEOPLE = "Move its people to another room first."
+BEDS_BELOW_PEOPLE = "{name} has {people} people in it; it needs at least {people} beds."
+ALREADY_IN_ROOM = "They're already in {name}."
+MOVE_LATER = "A move starts today or earlier."
+MOVE_BEFORE_STAY = "A move can't start before their stay or their current room began."
+MOVE_PAST_MEMBER = "Reactivate them first."

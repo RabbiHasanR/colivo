@@ -15,10 +15,10 @@ backend, not the web.
 
 ### B1 — The owner or a manager adds a room; Rooms shows its people, rent and what each pays
 
-- [x] T1.1 unit — `test_each_pays_divides_room_rent_by_the_people_in_it` (৳7,775 ÷ 2 = 3,887.50; ৳6,670 ÷ 3 = 2,223.33; nobody in it → None; parametrised)
-- [x] T1.2 unit — `test_rooms_total_counts_people_and_adds_rents` (Room A + Room B → 3 people, ৳14,445; archived rooms left out)
-- [x] T1.3 unit — `test_a_new_rooms_rent_starts_this_month_or_the_homes_first_month`
-- [x] T1.4 integration — `POST /rooms` returns 201 with the room in the `StandardResponse` shape
+- [x] T1.1 unit — `test_each_pays_divides_room_rent_by_the_people_in_it` (৳7,775 ÷ 2 = 3,887.50; ৳6,670 ÷ 3 = 2,223.33; nobody in it → None; parametrised) ✅
+- [x] T1.2 unit — `test_rooms_total_counts_people_and_adds_rents` (Room A + Room B → 3 people, ৳14,445; archived rooms left out) ✅
+- [x] T1.3 unit — `test_a_new_rooms_rent_starts_this_month_or_the_homes_first_month` ✅
+- [x] T1.4 integration — `POST /rooms` returns 201 with the room in the `StandardResponse` shape ✅
 - [x] T1.5 web unit — `formatTaka` shows ৳6,670, ৳3,887.50 and ৳1,00,000 (paisa only when there are some; Bangladeshi grouping)
 - [x] T1.6 web integration — rooms page lists each room's people, rent and each pays ("—" for an empty room) and the All rooms row from the API's totals
 - [x] T1.7 web integration — room form "Add a room" sends name, rent and beds, and the list shows the new room

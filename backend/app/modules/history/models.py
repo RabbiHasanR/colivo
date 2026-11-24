@@ -14,6 +14,9 @@ class ChangeEntity(StrEnum):
 
     MEMBERSHIP = "membership"
     MEMBERSHIP_PERIOD = "membership_period"
+    ROOM = "room"
+    ROOM_ASSIGNMENT = "room_assignment"
+    HOME_RULES_VERSION = "home_rules_version"
 
 
 class ChangeAction(StrEnum):

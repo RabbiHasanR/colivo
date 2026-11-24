@@ -6,9 +6,10 @@ that is rolled back, so tests never see each other's data.
 """
 
 import re
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,8 @@ from app.core.database import get_session
 from app.core.notifier import Channel, get_notifier
 from app.core.redis import create_redis_client, get_redis
 from app.main import app
+from app.modules.accounts.models import Membership, MembershipPeriod, Person, Role
+from app.modules.homes.models import Home
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 # The test Redis database when TEST_REDIS_URL is unset.
@@ -175,3 +178,54 @@ def client(
     with TestClient(app, base_url="https://testserver") as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+# The October sheet's home, as a new home in November 2026 (Phase 2).
+OUR_FLAT_FIRST_MONTH = date(2026, 11, 1)
+
+
+@pytest.fixture
+def owner(session: Session) -> Membership:
+    """Rabbi Hasan, owner of "Our Flat" (first month November 2026).
+
+    He lives there from 1 Nov 2026. Made straight in the database, for
+    service tests that don't need sign-up.
+    """
+    home = Home(code="OF-4827", name="Our Flat", first_month=OUR_FLAT_FIRST_MONTH)
+    session.add(home)
+    session.flush()
+    return new_member(session, home.id, "Rabbi Hasan", "+8801712345678", Role.OWNER)
+
+
+def new_member(
+    session: Session,
+    home_id: uuid.UUID,
+    name: str,
+    phone: str,
+    role: Role = Role.MEMBER,
+    joined_on: date = OUR_FLAT_FIRST_MONTH,
+) -> Membership:
+    """Put a new person in a home as an active member, staying from ``joined_on``.
+
+    Args:
+        session: The test's session.
+        home_id: The home.
+        name: Their name there.
+        phone: Their phone, in E.164.
+        role: Their role.
+        joined_on: The start of their stay.
+
+    Returns:
+        The membership, flushed.
+    """
+    person = Person(phone=phone)
+    session.add(person)
+    session.flush()
+    member = Membership(home_id=home_id, person_id=person.id, name=name, role=role)
+    session.add(member)
+    session.flush()
+    session.add(
+        MembershipPeriod(home_id=home_id, membership_id=member.id, starts_on=joined_on)
+    )
+    session.flush()
+    return member

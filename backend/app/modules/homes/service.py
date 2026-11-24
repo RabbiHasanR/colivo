@@ -3,15 +3,27 @@ import secrets
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import SETUP_STEPS
-from app.modules.homes.models import Home
-from app.modules.homes.schemas import SetupOut, SetupStep
+from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
+from app.modules.homes.schemas import (
+    RoomIn,
+    RoomOut,
+    RoomPersonOut,
+    RoomsOut,
+    SetupOut,
+    SetupStep,
+)
+
+PAISA = Decimal("0.01")
 
 
 def month_start(day: date) -> date:
@@ -165,3 +177,161 @@ def other_active_members(session: Session, home_id: uuid.UUID) -> int:
             Membership.role != Role.OWNER,
         )
     ).one()
+
+
+def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
+    """Today's date where the home is (NFR-10), not on the server.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        now: The current time.
+
+    Returns:
+        The date in the home's time zone.
+    """
+    home = session.get_one(Home, home_id)
+    return now.astimezone(ZoneInfo(home.time_zone)).date()
+
+
+def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) -> Room:
+    """Add a room to the editor's home, with its rent (FR-02).
+
+    The rent applies from this month, or from the home's first month if that
+    is still to come.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding it.
+        data: The room's name, rent and beds.
+        now: The current time.
+
+    Returns:
+        The new room.
+    """
+    home = session.get_one(Home, editor.home_id)
+    starts_on = max(home.first_month, month_start(home_today(session, home.id, now)))
+    room = Room(home_id=home.id, name=data.name, beds=data.beds)
+    session.add(room)
+    session.flush()
+    session.add(
+        RoomRent(
+            home_id=home.id, room_id=room.id, starts_on=starts_on, amount=data.rent
+        )
+    )
+    history.record_change(
+        session,
+        home_id=home.id,
+        changed_by=editor.id,
+        entity=ChangeEntity.ROOM,
+        entity_id=room.id,
+        action=ChangeAction.CREATE,
+        new_values={"name": room.name, "rent": str(data.rent), "beds": room.beds},
+    )
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def current_rent(session: Session, room: Room) -> RoomRent:
+    """The room's latest rent row.
+
+    Args:
+        session: The database session.
+        room: The room.
+
+    Returns:
+        The rent row with the latest start.
+    """
+    return session.exec(
+        select(RoomRent)
+        .where(RoomRent.room_id == room.id)
+        .order_by(col(RoomRent.starts_on).desc())
+    ).first()  # pyright: ignore[reportReturnType]  (every room has a rent row)
+
+
+def people_in(session: Session, room: Room) -> list[RoomPersonOut]:
+    """Who lives in the room now, A to Z.
+
+    Args:
+        session: The database session.
+        room: The room.
+
+    Returns:
+        Their membership ids and names.
+    """
+    rows = session.exec(
+        select(Membership.id, Membership.name)
+        .join(RoomAssignment, col(RoomAssignment.membership_id) == Membership.id)
+        .where(
+            RoomAssignment.room_id == room.id,
+            col(RoomAssignment.ends_on).is_(None),
+        )
+        .order_by(func.lower(Membership.name))
+    ).all()
+    return [
+        RoomPersonOut(membership_id=member_id, name=name) for member_id, name in rows
+    ]
+
+
+def each_pays(rent: Decimal, people: int) -> Decimal | None:
+    """What each person in a room pays: rent ÷ people, to the paisa (BR-3).
+
+    Rounded half up for showing; statements (Phase 6) work from full precision
+    (BR-10).
+
+    Args:
+        rent: The room's total rent.
+        people: How many live in it.
+
+    Returns:
+        The share, or None for an empty room.
+    """
+    if people == 0:
+        return None
+    return (rent / people).quantize(PAISA, rounding=ROUND_HALF_UP)
+
+
+def room_out(session: Session, room: Room) -> RoomOut:
+    """Describe a room for the Rooms page.
+
+    Args:
+        session: The database session.
+        room: The room.
+
+    Returns:
+        Its name, rent, beds, people and what each pays.
+    """
+    rent = current_rent(session, room).amount
+    people = people_in(session, room)
+    return RoomOut(
+        id=room.id,
+        name=room.name,
+        rent=rent,
+        beds=room.beds,
+        people=people,
+        each_pays=each_pays(rent, len(people)),
+    )
+
+
+def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
+    """The home's rooms, A to Z, with the All rooms row.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        Each room, and the people and rent of all of them.
+    """
+    rooms = session.exec(
+        select(Room)
+        .where(Room.home_id == home_id, col(Room.archived_at).is_(None))
+        .order_by(func.lower(Room.name))
+    ).all()
+    described = [room_out(session, room) for room in rooms]
+    return RoomsOut(
+        rooms=described,
+        people=sum(len(room.people) for room in described),
+        rent_total=sum((room.rent for room in described), Decimal("0.00")),
+    )
