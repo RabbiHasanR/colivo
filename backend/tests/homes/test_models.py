@@ -1,10 +1,11 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.modules.homes.models import Home, Room
+from app.modules.homes.models import Home, Room, RoomRent
 
 
 def test_two_homes_cannot_share_a_code(session: Session) -> None:
@@ -43,4 +44,35 @@ def test_database_refuses_two_active_rooms_with_one_name(session: Session) -> No
     session.add(Room(home_id=home.id, name="ROOM B", beds=2))
 
     with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("beds", "amount", "starts_on"),
+    [
+        pytest.param(0, Decimal("7775.00"), date(2026, 11, 1), id="no beds"),
+        pytest.param(2, Decimal("-1.00"), date(2026, 11, 1), id="negative rent"),
+        pytest.param(2, Decimal("7775.00"), date(2026, 11, 2), id="not on the 1st"),
+    ],
+)
+def test_database_checks_room_beds_and_rent(
+    session: Session, beds: int, amount: Decimal, starts_on: date
+) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  a room with no beds, a negative rent, or a rent starting on another
+          day than the 1st is saved, past the API's checks
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    room = Room(home_id=home.id, name="Room B", beds=beds)
+    session.add(room)
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+        session.add(
+            RoomRent(
+                home_id=home.id, room_id=room.id, starts_on=starts_on, amount=amount
+            )
+        )
         session.flush()

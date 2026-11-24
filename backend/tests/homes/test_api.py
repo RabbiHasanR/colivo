@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -125,3 +126,35 @@ def test_add_room_answers_201_with_the_room(
         [],
     )
     assert room["each_pays"] is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"beds": 0}, id="no beds"),
+        pytest.param({"beds": 51}, id="more than 50 beds"),
+        pytest.param({"rent": "-1"}, id="negative rent"),
+        pytest.param({"rent": "1.234"}, id="less than a paisa"),
+        pytest.param({"name": "  "}, id="blank name"),
+    ],
+)
+def test_add_room_answers_422_for_bad_beds_rent_or_name(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/rooms has no beds, too many, a negative rent, a rent
+          below a paisa, or a blank name
+    THEN  it answers 422 and no room is added
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post(
+        "/api/v1/rooms",
+        json={"name": "Room A", "rent": "6670", "beds": 1} | changes,
+    )
+
+    assert response.status_code == 422

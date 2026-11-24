@@ -32,8 +32,8 @@ backend, not the web.
 
 ### B3 — A room needs at least 1 bed and a rent of ৳0 or more
 
-- [x] T3.1 integration — `POST /rooms` with 0 beds, 51 beds, rent −1, rent 1.234 or a blank name returns 422 (parametrised)
-- [x] T3.2 unit — `test_database_checks_room_beds_and_rent` (`test_models.py`: beds ≥ 1, `room_rent.amount` ≥ 0, `starts_on` on the 1st)
+- [x] T3.1 integration — `POST /rooms` with 0 beds, 51 beds, rent −1, rent 1.234 or a blank name returns 422 (parametrised) ✅
+- [x] T3.2 unit — `test_database_checks_room_beds_and_rent` (`test_models.py`: beds ≥ 1, `room_rent.amount` ≥ 0, `starts_on` on the 1st) ✅
 - [x] T3.3 web integration — room form shows the field's message from a 422
 
 ### B4 — The owner or a manager edits a room; a rent edit corrects the current rent and is kept in history
