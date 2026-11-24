@@ -75,13 +75,13 @@ lists `MemberOut`'s fields, which now include `room`.
 
 ### B8 — A member is in one room at a time; the history keeps both
 
-- [x] T8.1 unit — `test_database_refuses_two_open_room_stays_for_one_member` (`test_models.py`)
+- [x] T8.1 unit — `test_database_refuses_two_open_room_stays_for_one_member` (`test_models.py`) ✅
 - [ ] T8.2 unit — move history keeps both stays _(T6.2 checks both stays; a second test would test it twice, rule 7)_
 
 ### B9 — Deactivating takes a member out of their room; reactivating puts them in no room
 
-- [x] T9.1 unit — `test_deactivating_a_member_ends_their_room_stay_on_that_date`
-- [x] T9.2 unit — `test_a_reactivated_member_is_in_no_room`
+- [x] T9.1 unit — `test_deactivating_a_member_ends_their_room_stay_on_that_date` ✅
+- [x] T9.2 unit — `test_a_reactivated_member_is_in_no_room` ✅
 - [ ] T9.3 web integration — Edit tab shows "No room" after reactivation _(the list shows a null room as "—", T6.9)_
 
 ### B10 — A member can't change rooms or move anyone, and doesn't see Rooms

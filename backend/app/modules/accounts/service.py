@@ -810,7 +810,8 @@ def deactivate(
 ) -> Membership:
     """Deactivate a member from a date (FR-80, FR-92); they can't log in after.
 
-    Their open stay ends on that date. The member's row is locked first.
+    Their open stay, and their room stay (Phase 2), end on that date. The
+    member's row is locked first.
 
     Args:
         session: The database session.
@@ -842,6 +843,7 @@ def deactivate(
         raise HTTPException(400, DEACTIVATE_BEFORE_STAY)
     if stay is not None:
         stay.ends_on = data.on
+    homes_service.end_room_stay(session, member, data.on)
     record_member_change(
         session,
         member,

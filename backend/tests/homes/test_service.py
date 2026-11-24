@@ -12,7 +12,7 @@ from app.core.notifier import Channel
 from app.modules.accounts import service as accounts_service
 from app.modules.accounts.contact import Contact
 from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
-from app.modules.accounts.schemas import MemberIn
+from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
 from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
@@ -641,3 +641,42 @@ def test_two_members_put_in_the_last_bed_at_once_only_one_gets_it(
             cleanup.execute(
                 text("DELETE FROM home WHERE id = :home"), {"home": home_id}
             )
+
+
+def test_deactivating_a_member_ends_their_room_stay_on_that_date(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in Room A from 1 Nov 2026
+    WHEN  the owner deactivates him from 20 Nov
+    THEN  his Room A stay ends on 20 Nov, and Room A has nobody in it
+    """
+    maruf, _ = maruf_in_room_a(session, owner, clock)
+
+    accounts_service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 20)), clock()
+    )
+
+    assert room_stays(session, maruf) == [
+        ("Room A", date(2026, 11, 1), date(2026, 11, 20))
+    ]
+
+
+def test_a_reactivated_member_is_in_no_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lived in Room A until he was deactivated on 15 Nov 2026
+    WHEN  the owner reactivates him from 20 Nov
+    THEN  he is in no room until one is chosen
+    """
+    maruf, _ = maruf_in_room_a(session, owner, clock)
+    accounts_service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 15)), clock()
+    )
+
+    accounts_service.reactivate(
+        session, owner, maruf.id, ReactivateIn(on=date(2026, 11, 20)), clock()
+    )
+
+    assert service.room_of(session, maruf) is None

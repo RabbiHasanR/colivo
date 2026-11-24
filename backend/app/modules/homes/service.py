@@ -461,6 +461,19 @@ def room_of(session: Session, member: Membership) -> RoomRefOut | None:
     return RoomRefOut(id=room.id, name=room.name)
 
 
+def end_room_stay(session: Session, member: Membership, on: date) -> None:
+    """End the member's room stay on ``on``, as they leave (not committed).
+
+    Args:
+        session: The database session.
+        member: The member being deactivated.
+        on: The day their stay in the home ends.
+    """
+    stay = room_stay(session, member)
+    if stay is not None:
+        stay.ends_on = on
+
+
 def move_to_room(
     session: Session,
     editor: Membership,

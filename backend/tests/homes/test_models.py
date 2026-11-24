@@ -5,7 +5,8 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.modules.homes.models import Home, Room, RoomRent
+from app.modules.accounts.models import Membership, Person
+from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
 
 
 def test_two_homes_cannot_share_a_code(session: Session) -> None:
@@ -75,4 +76,32 @@ def test_database_checks_room_beds_and_rent(
                 home_id=home.id, room_id=room.id, starts_on=starts_on, amount=amount
             )
         )
+        session.flush()
+
+
+def test_database_refuses_two_open_room_stays_for_one_member(session: Session) -> None:
+    """
+    GIVEN Maruf lives in Room A, with no end date
+    WHEN  a second open stay, in Room B, is saved past the service
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    person = Person(phone="+8801812345678")
+    session.add(person)
+    session.flush()
+    maruf = Membership(home_id=home.id, person_id=person.id, name="Maruf")
+    rooms = [Room(home_id=home.id, name=name, beds=2) for name in ("Room A", "Room B")]
+    session.add_all([maruf, *rooms])
+    session.flush()
+    for room in rooms:
+        session.add(
+            RoomAssignment(
+                home_id=home.id,
+                room_id=room.id,
+                membership_id=maruf.id,
+                starts_on=date(2026, 11, 1),
+            )
+        )
+
+    with pytest.raises(IntegrityError):
         session.flush()
