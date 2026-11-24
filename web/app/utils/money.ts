@@ -1,0 +1,20 @@
+/**
+ * Group whole taka the Bangladeshi way: the last three digits, then pairs
+ * (1,00,000). Done on the digits, so no amount passes through a float.
+ */
+function groupDigits(digits: string): string {
+  const lastThree = digits.slice(-3);
+  const rest = digits.slice(0, -3);
+  if (!rest) return lastThree;
+  return `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${lastThree}`;
+}
+
+/**
+ * Money in ৳ as the API sends it ("3887.50"), formatted for showing
+ * (colivo-design: "৳6,670", "৳3,887.50"): paisa only when there are some.
+ */
+export function formatTaka(amount: string): string {
+  const [whole = '0', paisa = ''] = amount.split('.');
+  const cents = paisa.padEnd(2, '0').slice(0, 2);
+  return `৳${groupDigits(whole)}${cents === '00' ? '' : `.${cents}`}`;
+}

@@ -1,0 +1,58 @@
+import Service, { service } from '@ember/service';
+import {
+  addRoom,
+  listRooms,
+  removeRoom,
+  setMemberRoom,
+  updateRoom,
+  type Room,
+  type RoomChanges,
+  type RoomFields,
+  type Rooms,
+} from '../data/builders/rooms';
+import type { Member } from '../data/builders/members';
+import type Store from './store';
+
+// For components, which don't import the data layer.
+export type {
+  Room,
+  RoomChanges,
+  RoomFields,
+  Rooms,
+} from '../data/builders/rooms';
+
+/** The home's rooms, for the owner and managers (Phase 2). */
+export default class RoomsService extends Service {
+  @service declare store: Store;
+
+  async list(): Promise<Rooms> {
+    const { content } = await this.store.request<Rooms>(listRooms());
+    return content;
+  }
+
+  async add(fields: RoomFields): Promise<Room> {
+    const { content } = await this.store.request<Room>(addRoom(fields));
+    return content;
+  }
+
+  async update(id: string, changes: RoomChanges): Promise<Room> {
+    const { content } = await this.store.request<Room>(updateRoom(id, changes));
+    return content;
+  }
+
+  async remove(id: string): Promise<Room> {
+    const { content } = await this.store.request<Room>(removeRoom(id));
+    return content;
+  }
+
+  async moveMember(
+    memberId: string,
+    roomId: string | null,
+    on: string,
+  ): Promise<Member> {
+    const { content } = await this.store.request<Member>(
+      setMemberRoom(memberId, roomId, on),
+    );
+    return content;
+  }
+}

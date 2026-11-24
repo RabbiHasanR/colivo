@@ -23,9 +23,9 @@ lists `MemberOut`'s fields, which now include `room`.
 - [x] T1.2 unit — `test_rooms_total_counts_people_and_adds_rents` (Room A + Room B → 3 people, ৳14,445; archived rooms left out) ✅
 - [x] T1.3 unit — `test_a_new_rooms_rent_starts_this_month_or_the_homes_first_month` ✅
 - [x] T1.4 integration — `POST /rooms` returns 201 with the room in the `StandardResponse` shape ✅
-- [x] T1.5 web unit — `formatTaka` shows ৳6,670, ৳3,887.50 and ৳1,00,000 (paisa only when there are some; Bangladeshi grouping)
-- [x] T1.6 web integration — rooms page lists each room's people, rent and each pays ("—" for an empty room) and the All rooms row from the API's totals
-- [x] T1.7 web integration — room form "Add a room" sends name, rent and beds, and the list shows the new room
+- [x] T1.5 web unit — `formatTaka` shows ৳6,670, ৳3,887.50 and ৳1,00,000 (paisa only when there are some; Bangladeshi grouping) ✅
+- [x] T1.6 web integration — rooms page lists each room's people, rent and each pays ("—" for an empty room) and the All rooms row from the API's totals ✅
+- [x] T1.7 web integration — room form "Add a room" sends name, rent and beds, and the list shows the new room ✅
 
 ### B2 — Room names are unique in a home, ignoring case
 

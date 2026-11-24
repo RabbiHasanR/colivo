@@ -16,5 +16,9 @@ Router.map(function () {
     // My profile (Phase 1c): your name, phone and email.
     this.route('profile');
     this.route('welcome');
+    // Home settings (Phase 2): the hub, then one page per section.
+    this.route('settings', function () {
+      this.route('rooms');
+    });
   });
 });
