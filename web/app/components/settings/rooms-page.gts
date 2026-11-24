@@ -137,9 +137,9 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
       </ScrollBox>
     </Card>
     {{#each this.editingList key="id" as |room|}}
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="room-form-title">
+      <Card class="flex flex-col gap-3 p-4" aria-labelledby="edit-room-title">
         <h2
-          id="room-form-title"
+          id="edit-room-title"
           class="font-sans text-base font-semibold"
           data-test-room-form-title
         >Edit {{room.name}}</h2>
@@ -151,9 +151,9 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
       </Card>
     {{/each}}
     {{#if this.adding}}
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="room-form-title">
+      <Card class="flex flex-col gap-3 p-4" aria-labelledby="add-room-title">
         <h2
-          id="room-form-title"
+          id="add-room-title"
           class="font-sans text-base font-semibold"
           data-test-room-form-title
         >Add a room</h2>
