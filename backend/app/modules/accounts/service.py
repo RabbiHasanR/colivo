@@ -421,7 +421,8 @@ def add_member(
         session: The database session.
         notifier: Sends the SMS or email.
         adder: The owner or manager adding them.
-        data: The new member's name, phone or email, join date and role.
+        data: The new member's name, phone or email, join date, role and
+            room (from the join date).
         now: The current time.
 
     Returns:
@@ -431,7 +432,8 @@ def add_member(
         HTTPException: 409 when the person is already an active member of
             this home, was one (they are reactivated instead), or an active
             member already has the name. Being active in another home is
-            fine (Phase 1b).
+            fine (Phase 1b). 404 for a room the home doesn't have, 400 for a
+            full one (Phase 2).
     """
     person = find_person(session, data.contact)
     existing = person and membership_in(session, person, adder.home_id)

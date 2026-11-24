@@ -167,8 +167,8 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     """The new-home checklist of ``home_id`` (FR-95).
 
     The home exists, so "home created" is done; "members" is done once anyone
-    besides the owner is active. Rooms and rent, home rules and bills come in
-    Phase 2, which marks them done.
+    besides the owner is active; "rooms" once it has a room in use, and
+    "rules" once the owner has saved the home rules. Bills come in group 4.
 
     Args:
         session: The database session.
@@ -180,6 +180,10 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     done = {"home_created"}
     if other_active_members(session, home_id) > 0:
         done.add("members")
+    if list_rooms(session, home_id).rooms:
+        done.add("rooms")
+    if current_rules(session, home_id) is not None:
+        done.add("rules")
     return SetupOut(steps=[SetupStep(key=key, done=key in done) for key in SETUP_STEPS])
 
 

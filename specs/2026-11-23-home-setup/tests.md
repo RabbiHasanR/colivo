@@ -119,5 +119,5 @@ lists `MemberOut`'s fields, which now include `room`.
 
 ### B16 — The checklist ticks rooms and rules once done, and each step opens its page (bills: group 4)
 
-- [x] T16.1 unit — `test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved` (an archived room doesn't count)
+- [x] T16.1 unit — `test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved` (an archived room doesn't count) ✅
 - [x] T16.2 web integration — the rooms and rules steps link to Rooms and Home settings

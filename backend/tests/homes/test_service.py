@@ -762,3 +762,30 @@ def test_rules_saved_on_a_later_day_keep_the_earlier_version(
         (date(2026, 11, 24), 1),
     ]
     assert service.current_rules(session, owner.home_id).deposit_months == 1  # pyright: ignore[reportOptionalMemberAccess]
+
+
+def setup_done(session: Session, owner: Membership) -> set[str]:
+    """The setup checklist's done steps."""
+    steps = service.get_setup(session, owner.home_id).steps
+    return {step.key for step in steps if step.done}
+
+
+def test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat", new, whose only room was removed
+    WHEN  the owner adds a room, and then saves the home rules
+    THEN  "rooms" is done only once a room is in use, and "rules" once saved
+    """
+    removed = service.add_room(session, owner, room_b(name="Old room"), clock())
+    service.remove_room(session, owner, removed.id, clock())
+    before = setup_done(session, owner)
+
+    service.add_room(session, owner, room_b(), clock())
+    with_room = setup_done(session, owner)
+    service.save_rules(session, owner, our_rules(), clock())
+
+    assert "rooms" not in before
+    assert with_room - before == {"rooms"}
+    assert setup_done(session, owner) - with_room == {"rules"}
