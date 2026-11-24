@@ -12,7 +12,12 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.constants import ROOM_NAME_TAKEN, ROOM_NOT_FOUND, SETUP_STEPS
+from app.modules.homes.constants import (
+    ROOM_HAS_PEOPLE,
+    ROOM_NAME_TAKEN,
+    ROOM_NOT_FOUND,
+    SETUP_STEPS,
+)
 from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
 from app.modules.homes.schemas import (
     RoomIn,
@@ -360,6 +365,41 @@ def update_room(
             old_values=old_values,
             new_values=new_values,
         )
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def remove_room(
+    session: Session, editor: Membership, room_id: uuid.UUID, now: datetime
+) -> Room:
+    """Remove a room: it is archived, never deleted (FR-96).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager removing it.
+        room_id: The room.
+        now: The current time.
+
+    Returns:
+        The archived room.
+
+    Raises:
+        HTTPException: 400 while anyone lives in it.
+    """
+    room = get_room(session, editor.home_id, room_id, lock=True)
+    if people_in(session, room):
+        raise HTTPException(400, ROOM_HAS_PEOPLE)
+    room.archived_at = now
+    history.record_change(
+        session,
+        home_id=room.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.ROOM,
+        entity_id=room.id,
+        action=ChangeAction.DELETE,
+        old_values={"name": room.name},
+    )
     session.commit()
     session.refresh(room)
     return room

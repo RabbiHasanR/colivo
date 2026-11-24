@@ -285,3 +285,48 @@ def test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history(
         {"rent": "7775.00"},
         {"rent": "8000.00"},
     )
+
+
+def test_removing_an_empty_room_archives_it(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B, with nobody in it
+    WHEN  the owner removes it
+    THEN  it leaves the rooms list, its row is kept as archived, and the
+          history keeps the removal
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+
+    service.remove_room(session, owner, room.id, clock())
+
+    assert service.list_rooms(session, owner.home_id).rooms == []
+    assert session.get_one(Room, room.id).archived_at == clock()
+    removal = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == room.id, ChangeLog.action == ChangeAction.DELETE
+        )
+    ).one()
+    assert (removal.changed_by, removal.old_values) == (owner.id, {"name": "Room B"})
+
+
+def test_a_room_with_people_in_it_cannot_be_removed(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room A, with Rabbi in it
+    WHEN  the owner removes it
+    THEN  it is refused with 400 "Move its people to another room first.",
+          and the room stays
+    """
+    room = service.add_room(session, owner, room_b(name="Room A"), clock())
+    put_in_room(session, room, owner)
+
+    with pytest.raises(HTTPException) as refused:
+        service.remove_room(session, owner, room.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Move its people to another room first.",
+    )
+    assert session.get_one(Room, room.id).archived_at is None

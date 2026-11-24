@@ -189,3 +189,24 @@ def test_update_room_answers_200_with_the_changed_room(
     room = changed.json()["data"]
     assert (room["name"], room["beds"], room["rent"]) == ("Room A1", 2, "7000.00")
     assert refused.status_code == 422
+
+
+def test_remove_room_answers_200_with_the_archived_room(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, and Room A with nobody in it
+    WHEN  DELETE /api/v1/rooms/{id} removes it
+    THEN  it answers 200 with the room, and Rooms no longer lists it
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+
+    response = client.delete(f"/api/v1/rooms/{room_id}")
+
+    assert response.status_code == 200
+    assert (response.json()["message"], response.json()["data"]["id"]) == (
+        "Room removed",
+        room_id,
+    )
+    assert client.get("/api/v1/rooms").json()["data"]["rooms"] == []
