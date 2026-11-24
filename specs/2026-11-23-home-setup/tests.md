@@ -32,13 +32,13 @@ lists `MemberOut`'s fields, which now include `room`.
 - [x] T2.1 unit — `test_a_room_name_taken_in_any_case_is_refused` (409 "There's already a room called Room B.") ✅
 - [x] T2.2 unit — `test_an_archived_rooms_name_can_be_used_again` ✅
 - [x] T2.3 unit — `test_database_refuses_two_active_rooms_with_one_name` (`test_models.py`, past the service) ✅
-- [x] T2.4 web integration — room form shows "There's already a room called Room B." on a 409
+- [x] T2.4 web integration — room form shows "There's already a room called Room B." on a 409 ✅
 
 ### B3 — A room needs at least 1 bed and a rent of ৳0 or more
 
 - [x] T3.1 integration — `POST /rooms` with 0 beds, 51 beds, rent −1, rent 1.234 or a blank name returns 422 (parametrised) ✅
 - [x] T3.2 unit — `test_database_checks_room_beds_and_rent` (`test_models.py`: beds ≥ 1, `room_rent.amount` ≥ 0, `starts_on` on the 1st) ✅
-- [x] T3.3 web integration — room form shows the field's message from a 422
+- [x] T3.3 web integration — room form shows the field's message from a 422 ✅
 
 ### B4 — The owner or a manager edits a room; a rent edit corrects the current rent and is kept in history
 

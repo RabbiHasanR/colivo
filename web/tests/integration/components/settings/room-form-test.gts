@@ -41,4 +41,57 @@ module('Integration | Component | settings/room-form', function (hooks) {
     assert.deepEqual(sent, [{ name: 'Room A', rent: '6670', beds: 1 }]);
     assert.strictEqual((saved as Room | null)?.name, 'Room A');
   });
+
+  test('shows "There\'s already a room called Room B." when the name is taken', async function (assert) {
+    // GIVEN the home already has Room B; the API refuses the name with 409
+    // WHEN  the owner adds "room b"
+    // THEN  the form says so, and the page isn't told of a new room
+    const refusal = "There's already a room called Room B.";
+    worker.use(
+      http.post('*/api/v1/rooms', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 409 },
+        ),
+      ),
+    );
+    let saved = 0;
+    const onSaved = () => (saved += 1);
+    await render(<template><RoomForm @onSaved={{onSaved}} /></template>);
+
+    await fillInRoomA();
+    await fillIn('[data-test-room-name]', 'room b');
+    await click('[data-test-room-submit]');
+
+    assert.dom('[data-test-room-error]').hasText(refusal);
+    assert.strictEqual(saved, 0);
+  });
+
+  test("shows a field's message from a 422 next to that field", async function (assert) {
+    // GIVEN the API refuses 0 beds with 422
+    // WHEN  the owner adds a room with 0 beds
+    // THEN  the Beds field shows the API's message
+    worker.use(
+      http.post('*/api/v1/rooms', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Validation Error',
+            errors: ['body.beds: Input should be greater than or equal to 1'],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const onSaved = () => {};
+    await render(<template><RoomForm @onSaved={{onSaved}} /></template>);
+
+    await fillInRoomA();
+    await fillIn('[data-test-room-beds]', '0');
+    await click('[data-test-room-submit]');
+
+    assert
+      .dom('[data-test-field="beds"] [data-test-field-error]')
+      .hasText('Input should be greater than or equal to 1');
+  });
 });
