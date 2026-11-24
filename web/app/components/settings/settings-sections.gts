@@ -2,8 +2,9 @@ import type { TOC } from '@ember/component/template-only';
 import { LinkTo } from '@ember/routing';
 import Card from '../ui/card';
 
+// The current page's row is teal, as in the design (LinkTo adds `active`).
 const ROW =
-  'flex min-h-touch flex-col justify-center gap-0.5 border-t border-divider px-4 py-2.5 first:border-t-0 hover:bg-page';
+  'flex min-h-touch flex-col justify-center gap-0.5 border-t border-divider px-4 py-2.5 hover:bg-page [&.active]:bg-primary-tint [&.active>span:first-child]:text-primary';
 
 /**
  * The Sections list beside every settings page (colivo-design/web), with only
@@ -17,7 +18,7 @@ const SettingsSections: TOC<{ Element: HTMLElement }> = <template>
   >
     <h2
       id="settings-sections-title"
-      class="px-4 pt-3.5 pb-2 text-xs font-medium text-muted"
+      class="px-4 pt-4 pb-3 font-sans text-[17px] font-semibold"
     >Sections</h2>
     <nav aria-labelledby="settings-sections-title" data-test-settings-sections>
       <LinkTo

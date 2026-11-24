@@ -18,9 +18,16 @@ interface RoomFormSignature {
   Args: {
     room?: Room;
     onSaved: (room: Room) => void;
+    /** Editing: shows "+ Add a room" beside Save room, as in the design. */
+    onAdd?: () => void;
     /** Editing: shows Remove room, which the page confirms in a dialog. */
     onRemove?: () => void;
   };
+}
+
+/** A room's rent as the form shows it: "7775", no paisa when there are none. */
+function rentToType(rent: string | undefined): string {
+  return rent?.endsWith('.00') ? rent.slice(0, -3) : (rent ?? '');
 }
 
 /** "Add a room" or "Edit Room B" (colivo-design/web/WebSetRooms.html). */
@@ -30,7 +37,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
   // The room's own values when editing it; empty when adding one. The page
   // makes a new form for each room, so these never carry over to another.
   @tracked name = this.args.room?.name ?? '';
-  @tracked rent = this.args.room?.rent ?? '';
+  @tracked rent = rentToType(this.args.room?.rent);
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
@@ -76,20 +83,20 @@ export default class RoomForm extends Component<RoomFormSignature> {
   <template>
     <form data-test-room-form {{on "submit" this.submit}}>
       <Stack>
-        <Field
-          @label="Room name"
-          @errors={{get this.fieldErrors "name"}}
-          data-test-field="name"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            @value={{this.name}}
-            @onInput={{this.setName}}
-            data-test-room-name
-          />
-        </Field>
-        <div class="grid grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <Field
+            @label="Room name"
+            @errors={{get this.fieldErrors "name"}}
+            data-test-field="name"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              @value={{this.name}}
+              @onInput={{this.setName}}
+              data-test-room-name
+            />
+          </Field>
           <Field
             @label="Room rent (৳)"
             @errors={{get this.fieldErrors "rent"}}
@@ -119,30 +126,42 @@ export default class RoomForm extends Component<RoomFormSignature> {
             />
           </Field>
         </div>
-        {{#if this.refusal.message}}
-          <FormError data-test-room-error>{{this.refusal.message}}</FormError>
-        {{/if}}
         {{#if @room}}
-          <p class="text-[13px] leading-normal text-muted" data-test-room-note>
+          <p
+            class="rounded-xl bg-page px-3.5 py-3 text-sm leading-normal"
+            data-test-room-note
+          >
             {{#if @room.each_pays}}Each person pays
               {{formatTaka @room.each_pays}}.
             {{/if}}A rent change here corrects this room's rent; dated rent
             changes come later.
           </p>
         {{/if}}
-        <Button type="submit" @size="lg" data-test-room-submit>{{if
-            @room
-            "Save room"
-            "Add room"
-          }}</Button>
-        {{#if @onRemove}}
-          <Button
-            @variant="danger-link"
-            class="self-start"
-            data-test-remove-room
-            {{on "click" @onRemove}}
-          >Remove room</Button>
+        {{#if this.refusal.message}}
+          <FormError data-test-room-error>{{this.refusal.message}}</FormError>
         {{/if}}
+        <div class="flex flex-wrap items-center gap-2">
+          <Button type="submit" data-test-room-submit>{{if
+              @room
+              "Save room"
+              "Add room"
+            }}</Button>
+          {{#if @onAdd}}
+            <Button
+              @variant="secondary"
+              data-test-add-room
+              {{on "click" @onAdd}}
+            >+ Add a room</Button>
+          {{/if}}
+          {{#if @onRemove}}
+            <Button
+              @variant="danger-link"
+              class="ms-auto"
+              data-test-remove-room
+              {{on "click" @onRemove}}
+            >Remove room</Button>
+          {{/if}}
+        </div>
       </Stack>
     </form>
   </template>

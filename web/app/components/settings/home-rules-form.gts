@@ -10,7 +10,7 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
-import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
+import { choiceClasses } from '../ui/choice-classes';
 
 type RuleKey = keyof HomeRulesFields;
 
@@ -134,42 +134,50 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
       data-test-home-rules-form
       {{on "submit" this.submit}}
     >
-      {{#each this.rules as |rule|}}
-        <fieldset class="flex flex-col gap-1.5" data-test-rule={{rule.key}}>
-          <legend class="text-sm font-semibold">{{rule.title}}</legend>
-          <p class="text-[13px] text-muted">{{rule.hint}}</p>
-          <div class="{{SEGMENT_TRACK}} flex flex-wrap">
-            {{#each rule.choices as |choice|}}
-              <label
-                class="{{segmentClasses
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {{#each this.rules as |rule|}}
+          <fieldset
+            class="flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4"
+            data-test-rule={{rule.key}}
+          >
+            <legend
+              class="px-1 text-[15px] font-semibold"
+            >{{rule.title}}</legend>
+            <p class="text-[13px] text-muted">{{rule.hint}}</p>
+            <div class="flex flex-wrap gap-2">
+              {{#each rule.choices as |choice|}}
+                <label
+                  class={{choiceClasses
                     (eq choice.value (this.chosen rule.key))
                   }}
-                  min-h-touch flex-1 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-primary has-disabled:cursor-default"
-              >
-                <input
-                  type="radio"
-                  class="sr-only"
-                  name={{rule.key}}
-                  value={{choice.value}}
-                  checked={{eq choice.value (this.chosen rule.key)}}
-                  disabled={{if @canChange false true}}
-                  data-test-choice={{choice.value}}
-                  {{on "change" (fn this.choose rule.key choice.value)}}
-                />
-                {{choice.label}}
-              </label>
-            {{/each}}
-          </div>
-        </fieldset>
-      {{/each}}
+                >
+                  <input
+                    type="radio"
+                    class="sr-only"
+                    name={{rule.key}}
+                    value={{choice.value}}
+                    checked={{eq choice.value (this.chosen rule.key)}}
+                    disabled={{if @canChange false true}}
+                    data-test-choice={{choice.value}}
+                    {{on "change" (fn this.choose rule.key choice.value)}}
+                  />
+                  {{choice.label}}
+                </label>
+              {{/each}}
+            </div>
+          </fieldset>
+        {{/each}}
+      </div>
       {{#if this.refusal.message}}
         <FormError data-test-rules-error>{{this.refusal.message}}</FormError>
       {{/if}}
-      {{#if @canChange}}
-        <Button type="submit" @size="lg" data-test-save-rules>Save rules</Button>
-      {{/if}}
-      <p class="text-[13px] text-muted">Current members keep the rules from when
-        they joined.</p>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {{#if @canChange}}
+          <Button type="submit" data-test-save-rules>Save rules</Button>
+        {{/if}}
+        <p class="text-[13px] text-muted">Current members keep the rules from
+          when they joined.</p>
+      </div>
     </form>
   </template>
 }

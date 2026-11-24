@@ -89,7 +89,7 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     await click('[data-test-edit-room="Room B"]');
     assert.dom('[data-test-room-form-title]').hasText('Edit Room B');
     assert.dom('[data-test-room-name]').hasValue('Room B');
-    assert.dom('[data-test-room-rent]').hasValue('7775.00');
+    assert.dom('[data-test-room-rent]').hasValue('7775');
     assert.dom('[data-test-room-beds]').hasValue('2');
     await fillIn('[data-test-room-rent]', '8000');
     await click('[data-test-room-submit]');

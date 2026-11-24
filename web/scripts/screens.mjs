@@ -42,6 +42,7 @@ const owner = {
     joined_on: '2026-11-01',
     added_by_name: null,
     details_checked: true,
+    room: { id: 'r1', name: 'Room A' },
   },
   home,
   homes,
@@ -75,16 +76,53 @@ const API = {
     ],
   },
   members: [
-    member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01'),
+    member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01', {
+      room: { id: 'r1', name: 'Room A' },
+    }),
     // Hijam is also in another home, so only he changes his log-in.
     member('m2', 'Hijam Shusil', 'manager', 'active', '2026-11-05', {
       contact_editable: false,
+      room: { id: 'r2', name: 'Room B' },
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
+      room: { id: 'r2', name: 'Room B' },
     }),
     member('m4', 'Nafis Islam', 'member', 'inactive', '2026-09-01'),
   ],
+  // Phase 2: the October sheet's rooms (৳1,200 short of the landlord's rent).
+  rooms: {
+    rooms: [
+      {
+        id: 'r1',
+        name: 'Room A',
+        rent: '6670.00',
+        beds: 1,
+        people: [{ membership_id: 'm1', name: 'Rabbi Hasan' }],
+        each_pays: '6670.00',
+      },
+      {
+        id: 'r2',
+        name: 'Room B',
+        rent: '7775.00',
+        beds: 2,
+        people: [
+          { membership_id: 'm2', name: 'Hijam' },
+          { membership_id: 'm3', name: 'Maruf' },
+        ],
+        each_pays: '3887.50',
+      },
+    ],
+    people: 3,
+    rent_total: '14445.00',
+  },
+  'home/rules': {
+    deposit_months: 2,
+    notice_months: 2,
+    rent_split: 'equal',
+    rent_gap_policy: 'split_equally',
+    starts_on: '2026-11-21',
+  },
 };
 
 /**
@@ -120,6 +158,14 @@ const PAGES = [
     path: '/profile',
     loggedIn: true,
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
+  },
+  { name: 'settings', path: '/settings', loggedIn: true },
+  { name: 'rooms', path: '/settings/rooms', loggedIn: true },
+  {
+    name: 'room-edit',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-edit-room="Room B"]',
   },
   {
     name: 'member-edit-locked',
