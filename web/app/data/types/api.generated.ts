@@ -194,6 +194,26 @@ export interface paths {
         patch: operations["update_member_api_v1_members__member_id__patch"];
         trace?: never;
     };
+    "/api/v1/members/{member_id}/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move Member
+         * @description Put a member in a room, move them, or take them out, from a date.
+         */
+        put: operations["move_member_api_v1_members__member_id__room_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{member_id}/role": {
         parameters: {
             query?: never;
@@ -394,6 +414,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rooms
+         * @description The home's rooms with who is in them (owner or manager).
+         */
+        get: operations["list_rooms_api_v1_rooms_get"];
+        put?: never;
+        /**
+         * Add Room
+         * @description Add a room with its rent and beds (owner or manager).
+         */
+        post: operations["add_room_api_v1_rooms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{room_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Room
+         * @description Remove an empty room; it is archived (owner or manager).
+         */
+        delete: operations["remove_room_api_v1_rooms__room_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Room
+         * @description Change a room's name, rent or beds (owner or manager).
+         */
+        patch: operations["update_room_api_v1_rooms__room_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/home/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rules
+         * @description The home's rules; none until the owner first saves them.
+         */
+        get: operations["get_rules_api_v1_home_rules_get"];
+        /**
+         * Save Rules
+         * @description Save the home's rules, from today (owner only).
+         */
+        put: operations["save_rules_api_v1_home_rules_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -521,6 +613,35 @@ export interface components {
          */
         HomeRefusalReason: "choose_home" | "not_in_home";
         /**
+         * HomeRulesIn
+         * @description The home's rules (FR-28, FR-55): deposit, notice and rent changes.
+         */
+        HomeRulesIn: {
+            /** Deposit Months */
+            deposit_months: number;
+            /** Notice Months */
+            notice_months: number;
+            rent_split: components["schemas"]["RentSplit"];
+            rent_gap_policy: components["schemas"]["RentGapPolicy"];
+        };
+        /**
+         * HomeRulesOut
+         * @description The home's rules and the day they apply from.
+         */
+        HomeRulesOut: {
+            /** Deposit Months */
+            deposit_months: number;
+            /** Notice Months */
+            notice_months: number;
+            rent_split: components["schemas"]["RentSplit"];
+            rent_gap_policy: components["schemas"]["RentGapPolicy"];
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+        };
+        /**
          * LogInIn
          * @description Log in with a phone or email and the code sent to it.
          */
@@ -586,6 +707,7 @@ export interface components {
              * @default false
              */
             details_checked: boolean;
+            room?: components["schemas"]["RoomRefOut"] | null;
         };
         /**
          * MeOut
@@ -636,6 +758,8 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "manager";
+            /** Room Id */
+            room_id?: string | null;
         };
         /**
          * MemberOut
@@ -657,6 +781,7 @@ export interface components {
             status: components["schemas"]["MembershipStatus"];
             /** Joined On */
             joined_on: string | null;
+            room: components["schemas"]["RoomRefOut"] | null;
             /** Contact Editable */
             contact_editable: boolean;
         };
@@ -688,6 +813,18 @@ export interface components {
             on: string;
         };
         /**
+         * RentGapPolicy
+         * @description Who covers the gap when members' rent and the landlord's differ (BR-20).
+         * @enum {string}
+         */
+        RentGapPolicy: "split_equally" | "split_by_rent_share" | "home_fund" | "ask_members";
+        /**
+         * RentSplit
+         * @description How a landlord's rent change is shared by default (BR-19).
+         * @enum {string}
+         */
+        RentSplit: "equal" | "percent";
+        /**
          * Role
          * @description A member's role in their home (specs/data-model.md → Roles).
          * @enum {string}
@@ -703,6 +840,102 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "manager";
+        };
+        /**
+         * RoomAssignIn
+         * @description Move a member to a room from a date; no room takes them out of theirs.
+         */
+        RoomAssignIn: {
+            /** Room Id */
+            room_id: string | null;
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+        };
+        /**
+         * RoomIn
+         * @description A new room: its name, total rent and beds (FR-02).
+         */
+        RoomIn: {
+            /** Name */
+            name: string;
+            /** Rent */
+            rent: number | string;
+            /** Beds */
+            beds: number;
+        };
+        /**
+         * RoomOut
+         * @description A room, who is in it, and what each of them pays (FR-03).
+         */
+        RoomOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Rent */
+            rent: string;
+            /** Beds */
+            beds: number;
+            /** People */
+            people: components["schemas"]["RoomPersonOut"][];
+            /** Each Pays */
+            each_pays: string | null;
+        };
+        /**
+         * RoomPatch
+         * @description Changes to a room; a rent change corrects its current rent.
+         */
+        RoomPatch: {
+            /** Name */
+            name?: string | null;
+            /** Rent */
+            rent?: number | string | null;
+            /** Beds */
+            beds?: number | null;
+        };
+        /**
+         * RoomPersonOut
+         * @description Someone living in a room now.
+         */
+        RoomPersonOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * RoomRefOut
+         * @description The room a member lives in.
+         */
+        RoomRefOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * RoomsOut
+         * @description The home's rooms, A to Z, and the All rooms row.
+         */
+        RoomsOut: {
+            /** Rooms */
+            rooms: components["schemas"]["RoomOut"][];
+            /** People */
+            people: number;
+            /** Rent Total */
+            rent_total: string;
         };
         /**
          * ServiceStatus
@@ -791,6 +1024,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[HomeRulesOut] */
+        StandardResponse_HomeRulesOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["HomeRulesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[LogInOut] */
         StandardResponse_LogInOut_: {
             /** Success */
@@ -831,6 +1074,26 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[RoomOut] */
+        StandardResponse_RoomOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["RoomOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[RoomsOut] */
+        StandardResponse_RoomsOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["RoomsOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[SetupOut] */
         StandardResponse_SetupOut_: {
             /** Success */
@@ -838,6 +1101,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["SetupOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[Union[HomeRulesOut, NoneType]] */
+        StandardResponse_Union_HomeRulesOut__NoneType__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["HomeRulesOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -1294,6 +1567,43 @@ export interface operations {
             };
         };
     };
+    move_member_api_v1_members__member_id__room_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomAssignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     change_role_api_v1_members__member_id__role_put: {
         parameters: {
             query?: never;
@@ -1700,6 +2010,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_SetupOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_rooms_api_v1_rooms_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_room_api_v1_rooms_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_room_api_v1_rooms__room_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_room_api_v1_rooms__room_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rules_api_v1_home_rules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_Union_HomeRulesOut__NoneType__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_rules_api_v1_home_rules_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeRulesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeRulesOut_"];
                 };
             };
             /** @description Validation Error */

@@ -587,6 +587,77 @@
         }
       }
     },
+    "/api/v1/members/{member_id}/room": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Move Member",
+        "description": "Put a member in a room, move them, or take them out, from a date.",
+        "operationId": "move_member_api_v1_members__member_id__room_put",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomAssignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/members/{member_id}/role": {
       "put": {
         "tags": [
@@ -1267,6 +1338,365 @@
           }
         }
       }
+    },
+    "/api/v1/rooms": {
+      "post": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Add Room",
+        "description": "Add a room with its rent and beds (owner or manager).",
+        "operationId": "add_room_api_v1_rooms_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "List Rooms",
+        "description": "The home's rooms with who is in them (owner or manager).",
+        "operationId": "list_rooms_api_v1_rooms_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rooms/{room_id}": {
+      "patch": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Update Room",
+        "description": "Change a room's name, rent or beds (owner or manager).",
+        "operationId": "update_room_api_v1_rooms__room_id__patch",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Remove Room",
+        "description": "Remove an empty room; it is archived (owner or manager).",
+        "operationId": "remove_room_api_v1_rooms__room_id__delete",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home/rules": {
+      "get": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Get Rules",
+        "description": "The home's rules; none until the owner first saves them.",
+        "operationId": "get_rules_api_v1_home_rules_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HomeRulesOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Rules Api V1 Home Rules Get",
+                  "$ref": "#/components/schemas/StandardResponse_Union_HomeRulesOut__NoneType__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Save Rules",
+        "description": "Save the home's rules, from today (owner only).",
+        "operationId": "save_rules_api_v1_home_rules_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeRulesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeRulesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1524,6 +1954,74 @@
         "title": "HomeRefusalReason",
         "description": "Why a request was refused for the home it named (Phase 1b)."
       },
+      "HomeRulesIn": {
+        "properties": {
+          "deposit_months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Deposit Months"
+          },
+          "notice_months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Notice Months"
+          },
+          "rent_split": {
+            "$ref": "#/components/schemas/RentSplit"
+          },
+          "rent_gap_policy": {
+            "$ref": "#/components/schemas/RentGapPolicy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deposit_months",
+          "notice_months",
+          "rent_split",
+          "rent_gap_policy"
+        ],
+        "title": "HomeRulesIn",
+        "description": "The home's rules (FR-28, FR-55): deposit, notice and rent changes."
+      },
+      "HomeRulesOut": {
+        "properties": {
+          "deposit_months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Deposit Months"
+          },
+          "notice_months": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Notice Months"
+          },
+          "rent_split": {
+            "$ref": "#/components/schemas/RentSplit"
+          },
+          "rent_gap_policy": {
+            "$ref": "#/components/schemas/RentGapPolicy"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deposit_months",
+          "notice_months",
+          "rent_split",
+          "rent_gap_policy",
+          "starts_on"
+        ],
+        "title": "HomeRulesOut",
+        "description": "The home's rules and the day they apply from."
+      },
       "LogInIn": {
         "properties": {
           "contact": {
@@ -1657,6 +2155,16 @@
             "type": "boolean",
             "title": "Details Checked",
             "default": false
+          },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1772,6 +2280,18 @@
             ],
             "title": "Role",
             "default": "member"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
           }
         },
         "type": "object",
@@ -1834,6 +2354,16 @@
             ],
             "title": "Joined On"
           },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contact_editable": {
             "type": "boolean",
             "title": "Contact Editable"
@@ -1848,6 +2378,7 @@
           "role",
           "status",
           "joined_on",
+          "room",
           "contact_editable"
         ],
         "title": "MemberOut",
@@ -1909,6 +2440,26 @@
         "title": "ReactivateIn",
         "description": "Reactivate a member from the date charges start again (FR-92)."
       },
+      "RentGapPolicy": {
+        "type": "string",
+        "enum": [
+          "split_equally",
+          "split_by_rent_share",
+          "home_fund",
+          "ask_members"
+        ],
+        "title": "RentGapPolicy",
+        "description": "Who covers the gap when members' rent and the landlord's differ (BR-20)."
+      },
+      "RentSplit": {
+        "type": "string",
+        "enum": [
+          "equal",
+          "percent"
+        ],
+        "title": "RentSplit",
+        "description": "How a landlord's rent change is shared by default (BR-19)."
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -1936,6 +2487,235 @@
         ],
         "title": "RoleIn",
         "description": "Give or take away the Manager role; the owner's role never changes."
+      },
+      "RoomAssignIn": {
+        "properties": {
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "on"
+        ],
+        "title": "RoomAssignIn",
+        "description": "Move a member to a room from a date; no room takes them out of theirs."
+      },
+      "RoomIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rent"
+          },
+          "beds": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Beds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rent",
+          "beds"
+        ],
+        "title": "RoomIn",
+        "description": "A new room: its name, total rent and beds (FR-02)."
+      },
+      "RoomOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rent": {
+            "type": "string",
+            "title": "Rent"
+          },
+          "beds": {
+            "type": "integer",
+            "title": "Beds"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/RoomPersonOut"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "each_pays": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Each Pays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "rent",
+          "beds",
+          "people",
+          "each_pays"
+        ],
+        "title": "RoomOut",
+        "description": "A room, who is in it, and what each of them pays (FR-03)."
+      },
+      "RoomPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent"
+          },
+          "beds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beds"
+          }
+        },
+        "type": "object",
+        "title": "RoomPatch",
+        "description": "Changes to a room; a rent change corrects its current rent."
+      },
+      "RoomPersonOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "name"
+        ],
+        "title": "RoomPersonOut",
+        "description": "Someone living in a room now."
+      },
+      "RoomRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RoomRefOut",
+        "description": "The room a member lives in."
+      },
+      "RoomsOut": {
+        "properties": {
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomOut"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "rent_total": {
+            "type": "string",
+            "title": "Rent Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rooms",
+          "people",
+          "rent_total"
+        ],
+        "title": "RoomsOut",
+        "description": "The home's rooms, A to Z, and the All rooms row."
       },
       "ServiceStatus": {
         "type": "string",
@@ -2207,6 +2987,48 @@
         ],
         "title": "StandardResponse[HomeRefusalOut]"
       },
+      "StandardResponse_HomeRulesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeRulesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[HomeRulesOut]"
+      },
       "StandardResponse_LogInOut_": {
         "properties": {
           "success": {
@@ -2375,6 +3197,90 @@
         ],
         "title": "StandardResponse[MemberOut]"
       },
+      "StandardResponse_RoomOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[RoomOut]"
+      },
+      "StandardResponse_RoomsOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[RoomsOut]"
+      },
       "StandardResponse_SetupOut_": {
         "properties": {
           "success": {
@@ -2416,6 +3322,48 @@
           "message"
         ],
         "title": "StandardResponse[SetupOut]"
+      },
+      "StandardResponse_Union_HomeRulesOut__NoneType__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeRulesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[Union[HomeRulesOut, NoneType]]"
       },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {

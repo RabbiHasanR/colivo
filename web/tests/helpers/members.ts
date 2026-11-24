@@ -18,6 +18,7 @@ export function member(fields: Partial<Member> = {}): Member {
     role: 'member',
     status: 'active',
     joined_on: '2026-11-21',
+    room: null,
     contact_editable: true,
     ...fields,
   };
