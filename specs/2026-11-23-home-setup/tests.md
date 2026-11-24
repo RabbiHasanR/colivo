@@ -15,7 +15,9 @@ backend, not the web.
 
 Earlier tests changed by this group (agreed API change, nothing weakened):
 `backend/tests/accounts/test_api.py::test_members_list_says_whose_log_in_can_be_changed`
-lists `MemberOut`'s fields, which now include `room`.
+lists `MemberOut`'s fields, which now include `room`. The web's
+`membersApi` helper also answers `GET /rooms` (empty), because Members now
+loads the rooms.
 
 ### B1 — The owner or a manager adds a room; Rooms shows its people, rent and what each pays
 
@@ -61,17 +63,17 @@ lists `MemberOut`'s fields, which now include `room`.
 - [x] T6.4 unit — `test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past` (400, parametrised) ✅
 - [x] T6.5 integration — `PUT /members/{id}/room` returns 200 `MemberOut` with the room; 422 for a missing `on` ✅
 - [x] T6.6 integration — `GET /members` and `GET /me` show the member's room (null when none) ✅
-- [x] T6.7 web integration — Add a member sends the chosen room; a full room shows "(full)" and can't be chosen
-- [x] T6.8 web integration — Edit tab's Room and "Moves on" date send the move
-- [x] T6.9 web integration — members list shows each member's room, "—" for none
-- [x] T6.10 web integration — My profile's subtitle and the first log-in check show the room
+- [x] T6.7 web integration — Add a member sends the chosen room; a full room shows "(full)" and can't be chosen ✅
+- [x] T6.8 web integration — Edit tab's Room and "Moves on" date send the move ✅
+- [x] T6.9 web integration — members list shows each member's room, "—" for none ✅
+- [x] T6.10 web integration — My profile's subtitle and the first log-in check show the room ✅
 
 ### B7 — A room can't hold more people than its beds, and beds can't go below the people in it
 
 - [x] T7.1 unit — `test_a_full_room_refuses_another_member` (400 "Room B is full: 2 beds.", on a move and on Add a member) ✅
 - [x] T7.2 unit — `test_beds_cannot_be_set_below_the_people_in_the_room` (400) ✅
 - [x] T7.3 unit — `test_two_members_put_in_the_last_bed_at_once_only_one_gets_it` (two committed connections, cleaned up after; the room row lock) ✅
-- [x] T7.4 web integration — Edit tab shows "Room B is full: 2 beds." from a 400
+- [x] T7.4 web integration — Edit tab shows "Room B is full: 2 beds." from a 400 ✅
 
 ### B8 — A member is in one room at a time; the history keeps both
 

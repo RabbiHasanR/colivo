@@ -7,7 +7,9 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { ContactKind, Member } from '../../services/members';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
+import type { Rooms } from '../../services/rooms';
 import ContactEditor from '../contact/contact-editor';
+import RoomEditor from './room-editor';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -18,6 +20,8 @@ import TextInput from '../ui/text-input';
 interface EditMemberFormSignature {
   Args: {
     member: Member;
+    /** The home's rooms: shows the Room editor (Phase 2). */
+    rooms?: Rooms;
     onSaved: (member: Member) => void;
     /** Shows a Cancel button that closes the form without saving. */
     onCancel?: () => void;
@@ -169,6 +173,16 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
         </div>
       </Stack>
     </form>
+    {{#if @rooms}}
+      {{#each this.shownMember key="id" as |shown|}}
+        <RoomEditor
+          class="mt-4 border-t border-divider pt-4"
+          @member={{shown}}
+          @rooms={{@rooms}}
+          @onMoved={{@onSaved}}
+        />
+      {{/each}}
+    {{/if}}
     {{#each this.shownMember key="id" as |shown|}}
       <ContactEditor
         class="mt-4 border-t border-divider pt-4"

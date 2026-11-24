@@ -47,6 +47,7 @@ export default class MemberList extends Component<MemberListSignature> {
         <thead>
           <tr>
             <th scope="col" class={{HEAD}}>Name</th>
+            <th scope="col" class={{HEAD}}>Room</th>
             <th scope="col" class={{HEAD}}>Role</th>
             <th scope="col" class={{HEAD}}>Status</th>
             <th scope="col" class={{HEAD}}>Joined</th>
@@ -70,6 +71,11 @@ export default class MemberList extends Component<MemberListSignature> {
                   {{member.name}}
                 </span>
               </th>
+              <td class={{CELL}} data-test-member-room-name>{{if
+                  member.room
+                  member.room.name
+                  "—"
+                }}</td>
               <td class={{CELL}}><Tag @tone={{roleTone member.role}}>{{roleLabel
                     member.role
                   }}</Tag></td>

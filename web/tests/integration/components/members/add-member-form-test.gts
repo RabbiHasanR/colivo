@@ -1,10 +1,11 @@
 import { module, test } from 'qunit';
-import { click, fillIn, find, render } from '@ember/test-helpers';
+import { click, fillIn, find, render, select } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member, type Member } from 'colivo-web/tests/helpers/members';
 import { me, type Role } from 'colivo-web/tests/helpers/accounts';
+import { roomA, roomB, roomsBody } from 'colivo-web/tests/helpers/rooms';
 import AddMemberForm from 'colivo-web/components/members/add-member-form';
 
 /** Fill in Maruf: 01812 345678, joining 21 Nov 2026. */
@@ -127,5 +128,38 @@ module('Integration | Component | members/add-member-form', function (hooks) {
     assert
       .dom('[data-test-field="contact"] [data-test-field-error]')
       .hasText('Value error, Enter a phone number or an email.');
+  });
+
+  test('sends the chosen room; a full room says "(full)" and can\'t be chosen', async function (assert) {
+    // GIVEN Room A (1 bed, empty) and Room B (2 beds, Hijam and Maruf in it)
+    // WHEN  the owner fills in Maruf, chooses Room A and presses "Add member"
+    // THEN  Room A's id is sent; Room B is offered as "Room B (full)", disabled
+    const sent: Array<Record<string, unknown>> = [];
+    worker.use(
+      http.post('*/api/v1/members', async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(
+          { success: true, message: 'Member added', data: member() },
+          { status: 201 },
+        );
+      }),
+    );
+    const rooms = roomsBody([roomA, roomB]);
+    const onAdded = () => {};
+    await render(
+      <template>
+        <AddMemberForm @rooms={{rooms}} @onAdded={{onAdded}} />
+      </template>,
+    );
+
+    await fillInMaruf();
+    await select('[data-test-add-member-room]', roomA.id);
+    await click('[data-test-add-member-submit]');
+
+    assert.strictEqual(sent[0]?.['room_id'], roomA.id);
+    assert
+      .dom(`[data-test-add-member-room] option[value="${roomB.id}"]`)
+      .hasText('Room B (full)')
+      .isDisabled();
   });
 });

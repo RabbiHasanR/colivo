@@ -35,6 +35,23 @@ module('Integration | Component | profile/profile-page', function (hooks) {
       .hasValue('rabbi@example.com');
   });
 
+  test('the line under the name shows their room', async function (assert) {
+    // GIVEN Rabbi Hasan, owner, in Room A since 1 Nov 2026
+    // WHEN  My profile is shown
+    // THEN  the line under his name is "Owner · Room A · member since November 2026"
+    const session = this.owner.lookup('service:session');
+    session.me = me('owner', {
+      joined_on: '2026-11-01',
+      room: { id: '01a1fd00-0000-7000-8000-0000000000b1', name: 'Room A' },
+    });
+
+    await render(<template><ProfilePage /></template>);
+
+    assert
+      .dom('[data-test-profile-subtitle]')
+      .hasText('Owner · Room A · member since November 2026');
+  });
+
   test("shows just the role for an owner who doesn't live in the home", async function (assert) {
     // GIVEN Rabbi Hasan owns Our Flat but doesn't live there (no join date)
     // WHEN  My profile is shown

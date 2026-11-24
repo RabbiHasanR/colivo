@@ -78,6 +78,14 @@ export function membersApi(members: Member[] = [owner]) {
       if (params['channel'] === 'email') found.email = null;
       else found.phone = null;
     }),
+    // Members also loads the rooms (Phase 2); none unless a test adds some.
+    http.get('*/api/v1/rooms', () =>
+      HttpResponse.json({
+        success: true,
+        message: 'Rooms',
+        data: { rooms: [], people: 0, rent_total: '0.00' },
+      }),
+    ),
   ];
 }
 

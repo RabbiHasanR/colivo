@@ -69,13 +69,21 @@ export default class ProfilePage extends Component {
     return this.session.me?.person.email ?? null;
   }
 
-  /** "Owner · member since November 2026"; no date for an owner not living here. */
+  /**
+   * "Owner · Room A · member since November 2026"; no room for someone in
+   * none, no date for an owner not living here.
+   */
   get subtitle(): string {
     const membership = this.session.me?.membership;
     if (!membership) return '';
-    const role = roleLabel(membership.role);
     const since = membership.joined_on;
-    return since ? `${role} · member since ${formatMonth(since)}` : role;
+    return [
+      roleLabel(membership.role),
+      membership.room?.name,
+      since ? `member since ${formatMonth(since)}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   @action

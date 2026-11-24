@@ -73,6 +73,12 @@ export default class FirstLogInCheck extends Component<FirstLogInCheckSignature>
             · From
             {{formatDate @me.membership.joined_on}}
           {{/if}}</p>
+        {{#if @me.membership.room}}
+          <p class="text-sm">Room:
+            <span
+              data-test-first-log-in-room
+            >{{@me.membership.room.name}}</span></p>
+        {{/if}}
         {{#if @me.membership.added_by_name}}
           <p class="text-[13px] text-muted">Added by
             {{@me.membership.added_by_name}}</p>

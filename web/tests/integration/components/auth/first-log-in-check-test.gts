@@ -46,4 +46,22 @@ module('Integration | Component | auth/first-log-in-check', function (hooks) {
     assert.deepEqual(sent, [{ name: 'Maruf Hossain' }]);
     assert.true(checked);
   });
+
+  test('shows the room they were put in', async function (assert) {
+    // GIVEN Maruf was added to Our Flat in Room B
+    // WHEN  his first log-in check is shown
+    // THEN  it shows Room B with his role
+    const maruf = me('member', {
+      details_checked: false,
+      room: { id: '01a1fd00-0000-7000-8000-0000000000b2', name: 'Room B' },
+    });
+    const onChecked = () => {};
+    await render(
+      <template>
+        <FirstLogInCheck @me={{maruf}} @onChecked={{onChecked}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-first-log-in-room]').hasText('Room B');
+  });
 });

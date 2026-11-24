@@ -5,6 +5,8 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Member } from '../../services/members';
+import type RoomsService from '../../services/rooms';
+import type { Rooms } from '../../services/rooms';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { eq } from '../../utils/template';
@@ -17,13 +19,25 @@ import MemberTabs from './member-tabs';
 import ReactivateDialog from './reactivate-dialog';
 
 interface MembersPageSignature {
-  Args: { members: Member[] };
+  Args: {
+    members: Member[];
+    /** The home's rooms, for choosing where members live (Phase 2). */
+    rooms?: Rooms;
+  };
 }
 
 /** Members & roles (colivo-design/web/WebMembers.html). */
 export default class MembersPage extends Component<MembersPageSignature> {
   @service declare members: MembersService;
+  @service declare rooms: RoomsService;
   @service declare session: SessionService;
+
+  /** The rooms read again after a change; until then, the route's. */
+  @tracked reloadedRooms: Rooms | null = null;
+
+  get shownRooms(): Rooms | undefined {
+    return this.reloadedRooms ?? this.args.rooms;
+  }
 
   /** The list read again after a change; until then, the route's. */
   @tracked reloaded: Member[] | null = null;
@@ -47,6 +61,7 @@ export default class MembersPage extends Component<MembersPageSignature> {
     this.reactivating = null;
     this.formTab = 'add';
     this.reloaded = await this.members.list();
+    if (this.args.rooms) this.reloadedRooms = await this.rooms.list();
   }
 
   @action
@@ -148,6 +163,7 @@ export default class MembersPage extends Component<MembersPageSignature> {
               {{this.shownForEdit.name}}</h2>
             <EditMemberForm
               @member={{this.shownForEdit}}
+              @rooms={{this.shownRooms}}
               @onSaved={{this.reload}}
               @onCancel={{this.cancelEdit}}
               @onContactChanged={{this.contactChanged}}
@@ -157,7 +173,10 @@ export default class MembersPage extends Component<MembersPageSignature> {
               id="member-form-title"
               class="font-sans text-base font-semibold"
             >Add a member</h2>
-            <AddMemberForm @onAdded={{this.reload}} />
+            <AddMemberForm
+              @rooms={{this.shownRooms}}
+              @onAdded={{this.reload}}
+            />
           {{/if}}
         </Card>
       </div>

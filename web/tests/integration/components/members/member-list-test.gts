@@ -181,4 +181,25 @@ module('Integration | Component | members/member-list', function (hooks) {
     assert.dom('[data-test-edit-member="Maruf"]').exists();
     assert.dom('[data-test-edit-member="Rabbi Hasan"]').doesNotExist();
   });
+
+  test('shows each member\'s room, and "—" for none', async function (assert) {
+    // GIVEN the owner in no room, and Maruf in Room B
+    // WHEN  the members list is rendered
+    // THEN  Maruf's Room is "Room B" and the owner's "—"
+    const members = [
+      owner,
+      member({
+        room: { id: '01a1fd00-0000-7000-8000-0000000000b2', name: 'Room B' },
+      }),
+    ];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-member-room-name]')
+      .hasText('Room B');
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-member-room-name]')
+      .hasText('—');
+  });
 });
