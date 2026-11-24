@@ -6,7 +6,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership, Person
-from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
+from app.modules.homes.models import (
+    Home,
+    HomeRulesVersion,
+    RentGapPolicy,
+    RentSplit,
+    Room,
+    RoomAssignment,
+    RoomRent,
+)
 
 
 def test_two_homes_cannot_share_a_code(session: Session) -> None:
@@ -102,6 +110,58 @@ def test_database_refuses_two_open_room_stays_for_one_member(session: Session) -
                 starts_on=date(2026, 11, 1),
             )
         )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def rules(home: Home, **changes: object) -> HomeRulesVersion:
+    """A rules version of ``home`` from 21 Nov 2026, with changes."""
+    fields: dict[str, object] = {
+        "home_id": home.id,
+        "starts_on": date(2026, 11, 21),
+        "deposit_months": 2,
+        "notice_months": 2,
+        "rent_split": RentSplit.EQUAL,
+        "rent_gap_policy": RentGapPolicy.SPLIT_EQUALLY,
+    }
+    return HomeRulesVersion.model_validate(fields | changes)
+
+
+def test_database_refuses_two_rules_versions_from_one_date(session: Session) -> None:
+    """
+    GIVEN "Our Flat" has rules from 21 Nov 2026
+    WHEN  other rules from the same day are saved, past the service
+    THEN  the database refuses them
+    """
+    home = our_flat(session)
+    session.add(rules(home))
+    session.flush()
+
+    session.add(rules(home, deposit_months=1))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"deposit_months": 13}, id="deposit over 12"),
+        pytest.param({"deposit_months": -1}, id="negative deposit"),
+        pytest.param({"notice_months": 13}, id="notice over 12"),
+        pytest.param({"notice_months": -1}, id="negative notice"),
+    ],
+)
+def test_database_checks_deposit_and_notice_months(
+    session: Session, changes: dict[str, object]
+) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  rules with more than 12 or fewer than 0 months are saved, past the API
+    THEN  the database refuses them
+    """
+    session.add(rules(our_flat(session), **changes))
 
     with pytest.raises(IntegrityError):
         session.flush()

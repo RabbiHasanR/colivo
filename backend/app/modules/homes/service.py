@@ -29,8 +29,15 @@ from app.modules.homes.constants import (
     ROOM_NOT_FOUND,
     SETUP_STEPS,
 )
-from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
+from app.modules.homes.models import (
+    Home,
+    HomeRulesVersion,
+    Room,
+    RoomAssignment,
+    RoomRent,
+)
 from app.modules.homes.schemas import (
+    HomeRulesIn,
     RoomIn,
     RoomOut,
     RoomPatch,
@@ -697,3 +704,69 @@ def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
         people=sum(len(room.people) for room in described),
         rent_total=sum((room.rent for room in described), Decimal("0.00")),
     )
+
+
+def current_rules(session: Session, home_id: uuid.UUID) -> HomeRulesVersion | None:
+    """The home's latest rules (FR-28); None until the owner first saves them.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The latest rules version, or None.
+    """
+    return session.exec(
+        select(HomeRulesVersion)
+        .where(HomeRulesVersion.home_id == home_id)
+        .order_by(col(HomeRulesVersion.starts_on).desc())
+    ).first()
+
+
+def save_rules(
+    session: Session, owner: Membership, data: HomeRulesIn, now: datetime
+) -> HomeRulesVersion:
+    """Save the home's rules, applying from today (US-R1).
+
+    Earlier days' versions are kept, so each member keeps the rules in force
+    on their join date (BR-11); a second save on the same day changes that
+    day's version.
+
+    Args:
+        session: The database session.
+        owner: The owner saving them.
+        data: The rules.
+        now: The current time.
+
+    Returns:
+        The saved version.
+    """
+    today = home_today(session, owner.home_id, now)
+    latest = current_rules(session, owner.home_id)
+    old_values: dict[str, object] | None = None
+    if latest is not None and latest.starts_on == today:
+        version = latest
+        old_values = HomeRulesIn.model_validate(
+            version, from_attributes=True
+        ).model_dump(mode="json")
+        for field, value in data.model_dump().items():
+            setattr(version, field, value)
+    else:
+        version = HomeRulesVersion(
+            home_id=owner.home_id, starts_on=today, **data.model_dump()
+        )
+        session.add(version)
+        session.flush()
+    history.record_change(
+        session,
+        home_id=owner.home_id,
+        changed_by=owner.id,
+        entity=ChangeEntity.HOME_RULES_VERSION,
+        entity_id=version.id,
+        action=ChangeAction.CREATE if old_values is None else ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=data.model_dump(mode="json"),
+    )
+    session.commit()
+    session.refresh(version)
+    return version

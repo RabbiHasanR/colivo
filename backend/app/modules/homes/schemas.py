@@ -6,13 +6,15 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.schemas import Money
-from app.modules.homes.constants import ROOM_BEDS_MAX, ROOM_NAME_MAX
+from app.modules.homes.constants import ROOM_BEDS_MAX, ROOM_NAME_MAX, RULE_MONTHS_MAX
+from app.modules.homes.models import RentGapPolicy, RentSplit
 
 RoomName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=ROOM_NAME_MAX),
 ]
 Beds = Annotated[int, Field(ge=1, le=ROOM_BEDS_MAX)]
+RuleMonths = Annotated[int, Field(ge=0, le=RULE_MONTHS_MAX)]
 
 
 class SetupStep(BaseModel):
@@ -83,3 +85,18 @@ class RoomsOut(BaseModel):
     rooms: list[RoomOut]
     people: int
     rent_total: Decimal
+
+
+class HomeRulesIn(BaseModel):
+    """The home's rules (FR-28, FR-55): deposit, notice and rent changes."""
+
+    deposit_months: RuleMonths
+    notice_months: RuleMonths
+    rent_split: RentSplit
+    rent_gap_policy: RentGapPolicy
+
+
+class HomeRulesOut(HomeRulesIn):
+    """The home's rules and the day they apply from."""
+
+    starts_on: date

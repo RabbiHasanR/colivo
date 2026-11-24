@@ -370,3 +370,89 @@ def test_another_homes_room_or_member_answers_404(
     session.refresh(their_room)
     assert (their_room.beds, their_room.archived_at) == (2, None)
     assert homes_service.room_of(session, karim) is None
+
+
+OUR_RULES = {
+    "deposit_months": 2,
+    "notice_months": 2,
+    "rent_split": "equal",
+    "rent_gap_policy": "split_equally",
+}
+
+
+def test_owner_saves_the_home_rules_and_reads_them_back(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, with no rules yet
+    WHEN  PUT /api/v1/home/rules saves a 2-month deposit, 2-month notice, rent
+          changes shared equally and gaps split equally; then GET reads them
+    THEN  GET first answers null, and afterwards the rules from 21 Nov 2026
+    """
+    sign_up_owner(client, redis_client, clock)
+    before = client.get("/api/v1/home/rules")
+
+    saved = client.put("/api/v1/home/rules", json=OUR_RULES)
+    after = client.get("/api/v1/home/rules")
+
+    assert (before.status_code, before.json().get("data")) == (200, None)
+    assert saved.status_code == 200
+    assert after.json()["data"] == OUR_RULES | {"starts_on": "2026-11-21"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"deposit_months": 13}, id="deposit over 12"),
+        pytest.param({"notice_months": -1}, id="negative notice"),
+        pytest.param({"deposit_months": 1.5}, id="half a month"),
+        pytest.param({"rent_gap_policy": "landlord_pays"}, id="unknown policy"),
+    ],
+)
+def test_save_rules_answers_422_for_bad_months_or_policy(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  PUT /api/v1/home/rules has 13 or -1 months, 1.5 months, or an
+          unknown gap policy
+    THEN  it answers 422 and no rules are saved
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.put("/api/v1/home/rules", json=OUR_RULES | changes)
+
+    assert response.status_code == 422
+    assert client.get("/api/v1/home/rules").json().get("data") is None
+
+
+@pytest.mark.parametrize(
+    ("role", "method"),
+    [
+        pytest.param(Role.MANAGER, "PUT", id="manager saves"),
+        pytest.param(Role.MEMBER, "PUT", id="member saves"),
+        pytest.param(Role.MEMBER, "GET", id="member reads"),
+    ],
+)
+def test_home_rules_answer_403_unless_the_owner_saves_them(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    role: Role,
+    method: str,
+) -> None:
+    """
+    GIVEN "Our Flat", and Hijam logged in as a manager or a member
+    WHEN  Hijam saves the home rules, or a member reads them
+    THEN  it answers 403: only the owner saves them; managers may read them
+    """
+    sign_up_owner(client, redis_client, clock)
+    log_in_as_new(client, session, redis_client, clock, role=role)
+
+    response = client.request(method, "/api/v1/home/rules", json=OUR_RULES)
+
+    assert response.status_code == 403

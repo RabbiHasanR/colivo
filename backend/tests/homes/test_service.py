@@ -1,6 +1,6 @@
 import threading
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -15,8 +15,22 @@ from app.modules.accounts.models import Membership, MembershipStatus, Person, Ro
 from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
 from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service
-from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
-from app.modules.homes.schemas import RoomAssignIn, RoomIn, RoomPatch, SetupStep
+from app.modules.homes.models import (
+    Home,
+    HomeRulesVersion,
+    RentGapPolicy,
+    RentSplit,
+    Room,
+    RoomAssignment,
+    RoomRent,
+)
+from app.modules.homes.schemas import (
+    HomeRulesIn,
+    RoomAssignIn,
+    RoomIn,
+    RoomPatch,
+    SetupStep,
+)
 from tests.conftest import FakeNotifier, MovableClock, new_member
 
 
@@ -680,3 +694,71 @@ def test_a_reactivated_member_is_in_no_room(
     )
 
     assert service.room_of(session, maruf) is None
+
+
+def test_a_home_has_no_rules_until_they_are_first_saved(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN "Our Flat", new, whose owner hasn't saved any rules
+    WHEN  its rules are read
+    THEN  there are none
+    """
+    assert service.current_rules(session, owner.home_id) is None
+
+
+def our_rules(**changes: object) -> HomeRulesIn:
+    """A 2-month deposit and notice, rent changes and gaps shared equally."""
+    fields: dict[str, object] = {
+        "deposit_months": 2,
+        "notice_months": 2,
+        "rent_split": RentSplit.EQUAL,
+        "rent_gap_policy": RentGapPolicy.SPLIT_EQUALLY,
+    }
+    return HomeRulesIn.model_validate(fields | changes)
+
+
+def rules_versions(session: Session, owner: Membership) -> list[tuple[date, int]]:
+    """The home's rules versions, oldest first: (from, deposit months)."""
+    rows = session.exec(
+        select(col(HomeRulesVersion.starts_on), col(HomeRulesVersion.deposit_months))
+        .where(HomeRulesVersion.home_id == owner.home_id)
+        .order_by(col(HomeRulesVersion.starts_on))
+    ).all()
+    return [(starts_on, months) for starts_on, months in rows]
+
+
+def test_two_saves_on_one_day_keep_one_version(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner saved a 2-month deposit today, 21 Nov 2026
+    WHEN  he saves a 1-month deposit an hour later
+    THEN  the home has one version, from 21 Nov, with a 1-month deposit
+    """
+    service.save_rules(session, owner, our_rules(), clock())
+    clock.advance(timedelta(hours=1))
+
+    service.save_rules(session, owner, our_rules(deposit_months=1), clock())
+
+    assert rules_versions(session, owner) == [(date(2026, 11, 21), 1)]
+
+
+def test_rules_saved_on_a_later_day_keep_the_earlier_version(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner saved a 2-month deposit on 21 Nov 2026
+    WHEN  he saves a 1-month deposit on 24 Nov
+    THEN  both versions are kept, and the 24 Nov one is the current rules
+    """
+    service.save_rules(session, owner, our_rules(), clock())
+    clock.advance(timedelta(days=3))
+
+    service.save_rules(session, owner, our_rules(deposit_months=1), clock())
+
+    assert rules_versions(session, owner) == [
+        (date(2026, 11, 21), 2),
+        (date(2026, 11, 24), 1),
+    ]
+    assert service.current_rules(session, owner.home_id).deposit_months == 1  # pyright: ignore[reportOptionalMemberAccess]

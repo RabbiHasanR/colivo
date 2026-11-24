@@ -96,25 +96,25 @@ lists `MemberOut`'s fields, which now include `room`.
 
 ### B12 — The owner sets the home rules; Home settings shows them
 
-- [x] T12.1 integration — `PUT /home/rules` saves them and `GET /home/rules` returns them, with `starts_on`
-- [x] T12.2 unit — `test_a_home_has_no_rules_until_they_are_first_saved` (`GET` → null)
+- [x] T12.1 integration — `PUT /home/rules` saves them and `GET /home/rules` returns them, with `starts_on` ✅
+- [x] T12.2 unit — `test_a_home_has_no_rules_until_they_are_first_saved` (`GET` → null) ✅
 - [x] T12.3 web integration — home rules form shows the saved choices and saves new ones
 
 ### B13 — Each save keeps the earlier rules with their date; two saves on one day keep one version
 
-- [x] T13.1 unit — `test_rules_saved_on_a_later_day_keep_the_earlier_version`
-- [x] T13.2 unit — `test_two_saves_on_one_day_keep_one_version`
-- [x] T13.3 unit — `test_database_refuses_two_rules_versions_from_one_date` (`test_models.py`)
+- [x] T13.1 unit — `test_rules_saved_on_a_later_day_keep_the_earlier_version` ✅
+- [x] T13.2 unit — `test_two_saves_on_one_day_keep_one_version` ✅
+- [x] T13.3 unit — `test_database_refuses_two_rules_versions_from_one_date` (`test_models.py`) ✅
 
 ### B14 — Deposit and notice months are whole numbers from 0 to 12
 
-- [x] T14.1 integration — `PUT /home/rules` with 13, −1, 1.5 or an unknown policy returns 422 (parametrised)
-- [x] T14.2 unit — `test_database_checks_deposit_and_notice_months` (`test_models.py`: 0–12)
+- [x] T14.1 integration — `PUT /home/rules` with 13, −1, 1.5 or an unknown policy returns 422 (parametrised) ✅
+- [x] T14.2 unit — `test_database_checks_deposit_and_notice_months` (`test_models.py`: 0–12) ✅
 - [ ] T14.3 web integration — form shows a 422 _(the form only offers the design's choices, 0–3 and 0–2, so it can't send a bad value)_
 
 ### B15 — Only the owner changes the home rules; a manager sees them read-only
 
-- [x] T15.1 integration — a manager and a member get 403 from `PUT /home/rules`; a member also from `GET`
+- [x] T15.1 integration — a manager and a member get 403 from `PUT /home/rules`; a member also from `GET` ✅
 - [x] T15.2 web integration — a manager sees the rules without Save rules
 
 ### B16 — The checklist ticks rooms and rules once done, and each step opens its page (bills: group 4)
