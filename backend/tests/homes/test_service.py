@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from sqlmodel import Session
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, Person, Role
 from app.modules.homes import service
@@ -216,3 +217,41 @@ def test_a_new_rooms_rent_starts_this_month_or_the_homes_first_month(
     room = service.add_room(session, owner, room_b(), now)
 
     assert service.current_rent(session, room).starts_on == starts_on
+
+
+def test_a_room_name_taken_in_any_case_is_refused(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has Room B
+    WHEN  another room called "room b" is added
+    THEN  it is refused with 409 "There's already a room called Room B."
+    """
+    service.add_room(session, owner, room_b(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_room(session, owner, room_b(name="room b"), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "There's already a room called Room B.",
+    )
+
+
+def test_an_archived_rooms_name_can_be_used_again(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" had a Room B, now removed (archived)
+    WHEN  a new Room B is added
+    THEN  it is added, and only the new one is listed
+    """
+    old = service.add_room(session, owner, room_b(), clock())
+    old.archived_at = clock()
+    session.flush()
+
+    new = service.add_room(session, owner, room_b(), clock())
+
+    assert [room.id for room in service.list_rooms(session, owner.home_id).rooms] == [
+        new.id
+    ]

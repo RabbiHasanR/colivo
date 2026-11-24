@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.modules.homes.models import Home
+from app.modules.homes.models import Home, Room
 
 
 def test_two_homes_cannot_share_a_code(session: Session) -> None:
@@ -17,6 +17,30 @@ def test_two_homes_cannot_share_a_code(session: Session) -> None:
     session.flush()
 
     session.add(Home(code="OF-4827", name="Old Fort", first_month=date(2026, 11, 1)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def our_flat(session: Session) -> Home:
+    """Save "Our Flat" (first month November 2026)."""
+    home = Home(code="OF-4827", name="Our Flat", first_month=date(2026, 11, 1))
+    session.add(home)
+    session.flush()
+    return home
+
+
+def test_database_refuses_two_active_rooms_with_one_name(session: Session) -> None:
+    """
+    GIVEN "Our Flat" has Room B
+    WHEN  another room called "ROOM B" is saved, past the service's check
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    session.add(Room(home_id=home.id, name="Room B", beds=2))
+    session.flush()
+
+    session.add(Room(home_id=home.id, name="ROOM B", beds=2))
 
     with pytest.raises(IntegrityError):
         session.flush()

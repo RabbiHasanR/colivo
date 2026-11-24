@@ -25,9 +25,9 @@ backend, not the web.
 
 ### B2 — Room names are unique in a home, ignoring case
 
-- [x] T2.1 unit — `test_a_room_name_taken_in_any_case_is_refused` (409 "There's already a room called Room B.")
-- [x] T2.2 unit — `test_an_archived_rooms_name_can_be_used_again`
-- [x] T2.3 unit — `test_database_refuses_two_active_rooms_with_one_name` (`test_models.py`, past the service)
+- [x] T2.1 unit — `test_a_room_name_taken_in_any_case_is_refused` (409 "There's already a room called Room B.") ✅
+- [x] T2.2 unit — `test_an_archived_rooms_name_can_be_used_again` ✅
+- [x] T2.3 unit — `test_database_refuses_two_active_rooms_with_one_name` (`test_models.py`, past the service) ✅
 - [x] T2.4 web integration — room form shows "There's already a room called Room B." on a 409
 
 ### B3 — A room needs at least 1 bed and a rent of ৳0 or more

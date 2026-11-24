@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.constants import SETUP_STEPS
+from app.modules.homes.constants import ROOM_NAME_TAKEN, SETUP_STEPS
 from app.modules.homes.models import Home, Room, RoomAssignment, RoomRent
 from app.modules.homes.schemas import (
     RoomIn,
@@ -210,6 +210,7 @@ def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) 
         The new room.
     """
     home = session.get_one(Home, editor.home_id)
+    check_room_name_free(session, home.id, data.name)
     starts_on = max(home.first_month, month_start(home_today(session, home.id, now)))
     room = Room(home_id=home.id, name=data.name, beds=data.beds)
     session.add(room)
@@ -231,6 +232,37 @@ def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) 
     session.commit()
     session.refresh(room)
     return room
+
+
+def check_room_name_free(
+    session: Session,
+    home_id: uuid.UUID,
+    name: str,
+    except_id: uuid.UUID | None = None,
+) -> None:
+    """Refuse a room name the home already uses, in any letter case.
+
+    Removed (archived) rooms free their names, as the unique index does.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        name: The wanted name.
+        except_id: A room that may keep its own name (when renaming it).
+
+    Raises:
+        HTTPException: 409 naming the room that has it.
+    """
+    query = select(Room.name).where(
+        Room.home_id == home_id,
+        func.lower(Room.name) == name.lower(),
+        col(Room.archived_at).is_(None),
+    )
+    if except_id is not None:
+        query = query.where(Room.id != except_id)
+    taken = session.exec(query).first()
+    if taken is not None:
+        raise HTTPException(409, ROOM_NAME_TAKEN.format(name=taken))
 
 
 def current_rent(session: Session, room: Room) -> RoomRent:
