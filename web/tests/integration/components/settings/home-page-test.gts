@@ -1,9 +1,18 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { homeDetails, nurul } from 'colivo-web/tests/helpers/contacts';
+import {
+  contactFilesApi,
+  homeApi,
+  pdfFile,
+  pngFile,
+  uploadLog,
+  uploadsApi,
+  viewUrl,
+} from 'colivo-web/tests/helpers/files';
 import HomePage from 'colivo-web/components/settings/home-page';
 
 module('Integration | Component | settings/home-page', function (hooks) {
@@ -132,5 +141,70 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-method-value="phone-0"]').hasValue('01711-234567');
     assert.dom('[data-test-home-save]').doesNotExist();
     assert.dom('[data-test-add-phone]').doesNotExist();
+  });
+
+  test("the owner adds the landlord's photo and a document", async function (assert) {
+    // GIVEN Our Flat, whose landlord Nurul Hossain has no photo or documents
+    // WHEN  the owner adds his photo, then "Lease agreement.pdf" (1.2 MB)
+    // THEN  his photo shows, and the document is listed with its type and size
+    const log = uploadLog();
+    const landlord = structuredClone(nurul);
+    const details = homeDetails({ landlord });
+    worker.use(
+      ...uploadsApi(log),
+      ...homeApi(details),
+      ...contactFilesApi([landlord], log),
+    );
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await triggerEvent('[data-test-landlord-photo] input', 'change', {
+      files: [pngFile('nurul.png')],
+    });
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('Lease agreement.pdf')],
+    });
+
+    assert
+      .dom('[data-test-landlord-photo] img')
+      .hasAttribute('src', viewUrl(log.finished[0]!));
+    assert
+      .dom('[data-test-document="Lease agreement.pdf"]')
+      .hasText('Lease agreement.pdf · PDF · 1.2 MB');
+  });
+
+  test("a manager sees the landlord's photo and documents with no buttons", async function (assert) {
+    // GIVEN Nurul Hossain, the landlord, with a photo and the lease
+    // WHEN  a manager opens Home & landlord
+    // THEN  the photo and the lease show, with nothing to add or remove
+    const details = homeDetails({
+      landlord: {
+        ...nurul,
+        photo_url: viewUrl('nurul'),
+        documents: [
+          {
+            id: 'lease',
+            filename: 'Lease agreement.pdf',
+            content_type: 'application/pdf',
+            size_bytes: 1258291,
+          },
+        ],
+      },
+    });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{false}} />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-landlord-photo] img')
+      .hasAttribute('src', viewUrl('nurul'));
+    assert.dom('[data-test-document="Lease agreement.pdf"]').exists();
+    assert.dom('[data-test-landlord-photo] input').doesNotExist();
+    assert.dom('[data-test-add-document]').doesNotExist();
+    assert.dom('[data-test-remove-document]').doesNotExist();
   });
 });

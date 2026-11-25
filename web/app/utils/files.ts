@@ -68,3 +68,21 @@ export function checkFile(
   }
   return null;
 }
+
+const TYPE_NAMES: Record<string, string> = {
+  'application/pdf': 'PDF',
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+};
+
+/** A file's type as people read it: "PDF", "JPEG". */
+export function fileTypeText(contentType: string): string {
+  return TYPE_NAMES[contentType] ?? contentType;
+}
+
+/** A file's size as people read it: "1.2 MB", "350 KB". */
+export function fileSizeText(bytes: number): string {
+  if (bytes >= MB) return `${(bytes / MB).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

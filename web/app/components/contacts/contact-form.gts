@@ -5,13 +5,19 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
-import type { Contact, ContactKind } from '../../services/contacts';
+import type {
+  Contact,
+  ContactDocument,
+  ContactKind,
+} from '../../services/contacts';
 import {
   draftsFrom,
   methodsToSend,
   type MethodDraft,
 } from '../../utils/contacts';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
+import DocumentList from '../files/document-list';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -53,6 +59,69 @@ export default class ContactForm extends Component<ContactFormSignature> {
   /** What was typed; a field not typed in shows the contact's value. */
   @tracked typed: Partial<Draft> = {};
   @tracked refusal: Refusal | null = null;
+  /** The contact as the API last answered (Edit: after a file change). */
+  @tracked current: Contact | null = null;
+  /** Add: the files to put on the contact once it is saved. */
+  @tracked pendingPhoto: Uploaded | null = null;
+  @tracked pendingDocuments: Uploaded[] = [];
+
+  get shown(): Contact | undefined {
+    return this.current ?? this.args.contact;
+  }
+
+  get photoUrl(): string | null {
+    return this.shown?.photo_url ?? null;
+  }
+
+  get photoLabel(): string {
+    if (this.photoUrl) return 'Change photo';
+    if (this.pendingPhoto) return `Photo ✓ ${this.pendingPhoto.name}`;
+    return '+ Photo (optional)';
+  }
+
+  get documents(): ContactDocument[] {
+    return this.shown?.documents ?? [];
+  }
+
+  /** Edit: on the contact at once. Add: kept until the contact is saved. */
+  @action
+  async setPhoto(uploaded: Uploaded): Promise<void> {
+    const { contact } = this.args;
+    if (contact) {
+      this.current = await this.contacts.setPhoto(contact.id, uploaded.id);
+    } else {
+      this.pendingPhoto = uploaded;
+    }
+  }
+
+  @action
+  async addDocument(uploaded: Uploaded): Promise<void> {
+    const { contact } = this.args;
+    if (contact) {
+      this.current = await this.contacts.addDocument(contact.id, uploaded.id);
+    } else {
+      this.pendingDocuments = [...this.pendingDocuments, uploaded];
+    }
+  }
+
+  @action
+  async removeDocument(document: ContactDocument): Promise<void> {
+    const { contact } = this.args;
+    if (!contact) return;
+    this.current = await this.contacts.removeDocument(contact.id, document.id);
+  }
+
+  /** Add: put the photo and documents on the contact just saved. */
+  async attachPending(saved: Contact): Promise<Contact> {
+    let latest = saved;
+    if (this.pendingPhoto) {
+      latest = await this.contacts.setPhoto(saved.id, this.pendingPhoto.id);
+    }
+    for (const document of this.pendingDocuments) {
+      latest = await this.contacts.addDocument(saved.id, document.id);
+    }
+    return latest;
+  }
 
   get kind(): ContactKind {
     return this.typed.kind ?? this.args.contact?.kind ?? 'cook';
@@ -133,7 +202,7 @@ export default class ContactForm extends Component<ContactFormSignature> {
     try {
       saved = this.args.contact
         ? await this.contacts.update(this.args.contact.id, fields)
-        : await this.contacts.add(fields);
+        : await this.attachPending(await this.contacts.add(fields));
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -200,6 +269,35 @@ export default class ContactForm extends Component<ContactFormSignature> {
           @onChange={{this.setMethods}}
           @errors={{this.methodErrors}}
         />
+        <FilePicker
+          @purpose="contact_photo"
+          @look={{if this.photoUrl "round" "dashed"}}
+          @label={{this.photoLabel}}
+          @imageUrl={{this.photoUrl}}
+          @onUploaded={{this.setPhoto}}
+          class="self-start"
+          data-test-contact-photo
+        />
+        {{#each this.pendingDocuments as |document|}}
+          <p class="text-[13px] text-muted" data-test-pending-document>
+            {{document.name}}
+            ✓
+          </p>
+        {{/each}}
+        {{#if @contact}}
+          <DocumentList
+            @documents={{this.documents}}
+            @onAdd={{this.addDocument}}
+            @onRemove={{this.removeDocument}}
+            @addLabel="+ Document (optional)"
+          />
+        {{else}}
+          <DocumentList
+            @documents={{this.documents}}
+            @onAdd={{this.addDocument}}
+            @addLabel="+ Document (optional)"
+          />
+        {{/if}}
         <Field
           @label="Note (optional)"
           @errors={{get this.fieldErrors "note"}}
@@ -214,8 +312,8 @@ export default class ContactForm extends Component<ContactFormSignature> {
           />
         </Field>
         <p class="text-[13px] leading-normal text-muted">Every member sees the
-          name and phones. Account ID and note are for the owner and managers
-          only.</p>
+          name and phones. Account ID, note and documents are for the owner and
+          managers only; documents are stored encrypted.</p>
         {{#if this.refusal.message}}
           <FormError
             data-test-contact-error

@@ -20,13 +20,33 @@ interface FilePickerSignature {
   Element: HTMLDivElement;
   Args: {
     purpose: FilePurpose;
-    /** The dashed button's words, e.g. "+ Add a photo (optional)". */
+    /** The button's words, e.g. "+ Add a photo (optional)". */
     label: string;
+    /**
+     * How it looks (colivo-design/web): a dashed button (the default), a
+     * 96×72 tile ("+" for home photos) or a 64px circle ("+ Photo").
+     */
+    look?: Look;
+    /** The current image, shown in the tile or circle instead of the words. */
+    imageUrl?: string | null;
     onUploaded: (uploaded: Uploaded) => void;
   };
 }
 
 const NOT_UPLOADED = "The file didn't upload. Try again.";
+
+type Look = 'dashed' | 'tile' | 'round';
+
+const LOOKS: Record<Look, string> = {
+  dashed:
+    'min-h-12 rounded-field border-[1.5px] border-check px-3.5 text-[13px] text-ink-soft',
+  tile: 'h-[72px] w-24 rounded-field border-[1.5px] border-check text-[22px] text-muted',
+  round: 'size-16 rounded-full border border-primary text-[11px] text-primary',
+};
+
+function lookClasses(look: Look = 'dashed'): string {
+  return `flex cursor-pointer items-center justify-center overflow-hidden border-dashed bg-surface font-semibold focus-within:outline-2 focus-within:outline-primary hover:bg-page ${LOOKS[look]}`;
+}
 
 /**
  * A dashed "+ …" button that uploads one chosen file straight to the
@@ -60,10 +80,18 @@ export default class FilePicker extends Component<FilePickerSignature> {
 
   <template>
     <div class="flex flex-col gap-1.5" ...attributes>
-      <label
-        class="flex min-h-12 cursor-pointer items-center justify-center rounded-field border-[1.5px] border-dashed border-check bg-surface px-3.5 text-[13px] font-semibold text-ink-soft focus-within:outline-2 focus-within:outline-primary hover:bg-page"
-      >
-        {{if this.uploading "Uploading…" @label}}
+      <label class={{lookClasses @look}}>
+        {{#if this.uploading}}
+          Uploading…
+        {{else if @imageUrl}}
+          <img
+            src={{@imageUrl}}
+            alt={{@label}}
+            class="size-full object-cover"
+          />
+        {{else}}
+          {{@label}}
+        {{/if}}
         <input
           type="file"
           class="sr-only"

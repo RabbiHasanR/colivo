@@ -9,6 +9,7 @@ import {
   rahima,
   speedNet,
 } from 'colivo-web/tests/helpers/contacts';
+import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import ContactsPage from 'colivo-web/components/contacts/contacts-page';
 
 module('Integration | Component | contacts/contacts-page', function (hooks) {
@@ -126,5 +127,54 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     assert
       .dom('[data-test-contact-row="SpeedNet"] [data-test-contact-bills]')
       .hasText('—');
+  });
+
+  test("shows each contact's documents by name; View opens one through its link", async function (assert) {
+    // GIVEN Rahima with two documents, nid.png and note.pdf
+    // WHEN  the owner opens Contacts and presses note.pdf
+    // THEN  both names show, and note.pdf opens in a new tab through its link
+    worker.use(...uploadsApi());
+    const tab = { location: { href: '' } };
+    const opened: unknown[] = [];
+    const realOpen = window.open.bind(window);
+    window.open = ((...args: unknown[]) => {
+      opened.push(args);
+      return tab;
+    }) as typeof window.open;
+    const document = (id: string, filename: string, type: string) => ({
+      id,
+      filename,
+      content_type: type,
+      size_bytes: 2048,
+    });
+    const current = [
+      {
+        ...rahima,
+        documents: [
+          document('nid', 'nid.png', 'image/png'),
+          document('note', 'note.pdf', 'application/pdf'),
+        ],
+      },
+    ];
+    const past: typeof current = [];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+      </template>,
+    );
+
+    try {
+      assert
+        .dom(
+          '[data-test-contact-row="Rahima Begum"] [data-test-contact-documents]',
+        )
+        .hasText('nid.png · note.pdf');
+      await click('[data-test-view-document="note.pdf"]');
+    } finally {
+      window.open = realOpen;
+    }
+
+    assert.strictEqual(opened.length, 1);
+    assert.strictEqual(tab.location.href, viewUrl('note'));
   });
 });

@@ -2,8 +2,11 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   addContact,
+  addContactDocument,
   endContact,
   listContacts,
+  removeContactDocument,
+  setContactPhoto,
   updateContact,
   type Contact,
   type ContactChanges,
@@ -16,6 +19,7 @@ import type Store from './store';
 export type {
   Contact,
   ContactChanges,
+  ContactDocument,
   ContactFields,
   ContactKind,
   PublicContact,
@@ -60,6 +64,28 @@ export default class ContactsService extends Service {
   async update(id: string, changes: ContactChanges): Promise<Contact> {
     const { content } = await this.store.request<Contact>(
       updateContact(id, changes),
+    );
+    return content;
+  }
+
+  /** Set a contact's photo, or remove it with null (Phase 2). */
+  async setPhoto(id: string, attachmentId: string | null): Promise<Contact> {
+    const { content } = await this.store.request<Contact>(
+      setContactPhoto(id, attachmentId),
+    );
+    return content;
+  }
+
+  async addDocument(id: string, attachmentId: string): Promise<Contact> {
+    const { content } = await this.store.request<Contact>(
+      addContactDocument(id, attachmentId),
+    );
+    return content;
+  }
+
+  async removeDocument(id: string, attachmentId: string): Promise<Contact> {
+    const { content } = await this.store.request<Contact>(
+      removeContactDocument(id, attachmentId),
     );
     return content;
   }

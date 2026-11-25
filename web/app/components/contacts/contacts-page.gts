@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
+import type UploadsService from '../../services/uploads';
 import type { Contact, PublicContact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { formatDate, formatDateRange } from '../../utils/dates';
@@ -59,6 +60,7 @@ function isLandlord(contact: Contact | PublicContact): boolean {
 /** Contacts (colivo-design/web/WebSetContacts.html). */
 export default class ContactsPage extends Component<ContactsPageSignature> {
   @service declare contacts: ContactsService;
+  @service declare uploads: UploadsService;
 
   /** The lists read again after a change; until then, the route's. */
   @tracked reloaded: { current: Contact[]; past: Contact[] } | null = null;
@@ -66,6 +68,11 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
   @tracked editing: Contact | null = null;
   /** The contact being marked as left (the dialog is open), if any. */
   @tracked ending: Contact | null = null;
+
+  /** Open a contact's document in a new tab, through its link. */
+  @action viewDocument(id: string): Promise<void> {
+    return this.uploads.open(id);
+  }
 
   @action askToEnd(contact: Contact): void {
     this.ending = contact;
@@ -191,6 +198,21 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                           {{#if contact.account_ref}}<p
                             >{{contact.account_ref}}</p>{{/if}}
                           {{#if contact.note}}<p>{{contact.note}}</p>{{/if}}
+                          {{#if contact.documents.length}}
+                            <p data-test-contact-documents>
+                              {{#each contact.documents as |document index|}}
+                                {{#if index}} · {{/if}}<button
+                                  type="button"
+                                  class="text-primary underline"
+                                  data-test-view-document={{document.filename}}
+                                  {{on
+                                    "click"
+                                    (fn this.viewDocument document.id)
+                                  }}
+                                >{{document.filename}}</button>
+                              {{/each}}
+                            </p>
+                          {{/if}}
                         {{/if}}
                       </td>
                       <td

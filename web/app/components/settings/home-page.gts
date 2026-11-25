@@ -4,6 +4,8 @@ import { action } from '@ember/object';
 import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
+import type ContactsService from '../../services/contacts';
+import type { ContactDocument } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
 import type { HomeDetails } from '../../services/home-details';
 import {
@@ -13,6 +15,8 @@ import {
 } from '../../utils/contacts';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
+import DocumentList from '../files/document-list';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import SettingsSections from './settings-sections';
 import Button from '../ui/button';
 import { LinkTo } from '@ember/routing';
@@ -48,6 +52,7 @@ interface Draft {
 /** Settings · Home & landlord (colivo-design/web/WebSetHome.html). */
 export default class HomePage extends Component<HomePageSignature> {
   @service declare homeDetails: HomeDetailsService;
+  @service declare contacts: ContactsService;
 
   /** The details read again after saving; until then, the route's. */
   @tracked saved: HomeDetails | null = null;
@@ -117,6 +122,35 @@ export default class HomePage extends Component<HomePageSignature> {
 
   @action setLandlordMethods(methods: MethodDraft[]): void {
     this.type({ landlordMethods: methods });
+  }
+
+  /** The landlord's photo or documents changed: read the home again. */
+  async reread(): Promise<void> {
+    this.saved = await this.homeDetails.read();
+  }
+
+  @action
+  async setLandlordPhoto(uploaded: Uploaded): Promise<void> {
+    const landlord = this.details.landlord;
+    if (!landlord) return;
+    await this.contacts.setPhoto(landlord.id, uploaded.id);
+    await this.reread();
+  }
+
+  @action
+  async addLandlordDocument(uploaded: Uploaded): Promise<void> {
+    const landlord = this.details.landlord;
+    if (!landlord) return;
+    await this.contacts.addDocument(landlord.id, uploaded.id);
+    await this.reread();
+  }
+
+  @action
+  async removeLandlordDocument(document: ContactDocument): Promise<void> {
+    const landlord = this.details.landlord;
+    if (!landlord) return;
+    await this.contacts.removeDocument(landlord.id, document.id);
+    await this.reread();
   }
 
   @action
@@ -198,21 +232,44 @@ export default class HomePage extends Component<HomePageSignature> {
           </Field>
           <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
             lease</h2>
-          <Field
-            @label="Landlord name"
-            @errors={{get this.fieldErrors "name"}}
-            data-test-field="landlord-name"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              class="sm:max-w-120"
-              readonly={{if @canChange false true}}
-              @value={{this.landlordName}}
-              @onInput={{this.setLandlordName}}
-              data-test-landlord-name
-            />
-          </Field>
+          <div class="flex flex-wrap items-end gap-3">
+            {{#if this.details.landlord}}
+              {{#if @canChange}}
+                <FilePicker
+                  @purpose="contact_photo"
+                  @look="round"
+                  @label="+ Photo"
+                  @imageUrl={{this.details.landlord.photo_url}}
+                  @onUploaded={{this.setLandlordPhoto}}
+                  data-test-landlord-photo
+                />
+              {{else if this.details.landlord.photo_url}}
+                <span
+                  class="size-16 overflow-hidden rounded-full"
+                  data-test-landlord-photo
+                ><img
+                    src={{this.details.landlord.photo_url}}
+                    alt="The landlord"
+                    class="size-full object-cover"
+                  /></span>
+              {{/if}}
+            {{/if}}
+            <Field
+              @label="Landlord name"
+              @errors={{get this.fieldErrors "name"}}
+              class="min-w-0 flex-[1_1_240px] sm:max-w-120"
+              data-test-field="landlord-name"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                readonly={{if @canChange false true}}
+                @value={{this.landlordName}}
+                @onInput={{this.setLandlordName}}
+                data-test-landlord-name
+              />
+            </Field>
+          </div>
           <ContactMethodsEditor
             class="sm:max-w-140"
             @methods={{this.landlordMethods}}
@@ -250,6 +307,21 @@ export default class HomePage extends Component<HomePageSignature> {
               />
             </Field>
           </div>
+          {{#if this.details.landlord}}
+            {{#if @canChange}}
+              <DocumentList
+                @documents={{this.details.landlord.documents}}
+                @onAdd={{this.addLandlordDocument}}
+                @onRemove={{this.removeLandlordDocument}}
+                data-test-landlord-documents
+              />
+            {{else}}
+              <DocumentList
+                @documents={{this.details.landlord.documents}}
+                data-test-landlord-documents
+              />
+            {{/if}}
+          {{/if}}
           <p class="text-[13px] leading-normal text-muted">Only the owner and
             managers see the landlord's details. The cook, internet and other
             providers are in

@@ -1,9 +1,27 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render, select } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { speedNet, type Contact } from 'colivo-web/tests/helpers/contacts';
+import {
+  rahima,
+  speedNet,
+  type Contact,
+} from 'colivo-web/tests/helpers/contacts';
+import {
+  contactFilesApi,
+  pdfFile,
+  pngFile,
+  uploadLog,
+  uploadsApi,
+  viewUrl,
+} from 'colivo-web/tests/helpers/files';
 import ContactForm from 'colivo-web/components/contacts/contact-form';
 
 module('Integration | Component | contacts/contact-form', function (hooks) {
@@ -95,5 +113,93 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
     await click('[data-test-contact-submit]');
 
     assert.dom('[data-test-methods-error]').hasText(notValid);
+  });
+
+  test('on Edit, a photo and a document are added at once', async function (assert) {
+    // GIVEN Rahima's edit form; the API takes uploads and contact files
+    // WHEN  the owner adds her photo, then "note.pdf"
+    // THEN  both are on her at once: the photo shows, the document is listed
+    const log = uploadLog();
+    const cook = structuredClone(rahima);
+    worker.use(...uploadsApi(log), ...contactFilesApi([cook], log));
+    const onSaved = () => {};
+    await render(
+      <template>
+        <ContactForm @contact={{cook}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    await triggerEvent('[data-test-contact-photo] input', 'change', {
+      files: [pngFile('rahima.png')],
+    });
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('note.pdf', 2048)],
+    });
+
+    assert
+      .dom('[data-test-contact-photo] img')
+      .hasAttribute('src', viewUrl(log.finished[0]!));
+    assert
+      .dom('[data-test-document="note.pdf"]')
+      .hasText('note.pdf · PDF · 2 KB');
+  });
+
+  test('on Add, the photo and documents are added right after the contact is saved', async function (assert) {
+    // GIVEN the API adds contacts and takes uploads and contact files
+    // WHEN  the owner fills in SpeedNet, adds a photo and "contract.pdf",
+    //       then "Add contact"
+    // THEN  the contact is added, then its photo and document go to it
+    const log = uploadLog();
+    const sent: string[] = [];
+    const added = structuredClone(speedNet);
+    worker.use(
+      ...uploadsApi(log),
+      http.post('*/api/v1/contacts', () => {
+        sent.push('add');
+        return HttpResponse.json(
+          { success: true, message: 'Contact added', data: added },
+          { status: 201 },
+        );
+      }),
+      http.put('*/api/v1/contacts/:id/photo', async ({ params, request }) => {
+        const body = (await request.json()) as { attachment_id: string };
+        sent.push(`photo ${String(params['id'])} ${body.attachment_id}`);
+        return HttpResponse.json({ success: true, message: 'ok', data: added });
+      }),
+      http.post(
+        '*/api/v1/contacts/:id/documents',
+        async ({ params, request }) => {
+          const body = (await request.json()) as { attachment_id: string };
+          sent.push(`document ${String(params['id'])} ${body.attachment_id}`);
+          return HttpResponse.json(
+            { success: true, message: 'ok', data: added },
+            { status: 201 },
+          );
+        },
+      ),
+    );
+    let saved: Contact | null = null;
+    const onSaved = (contact: Contact) => (saved = contact);
+    await render(<template><ContactForm @onSaved={{onSaved}} /></template>);
+
+    await fillIn('[data-test-contact-name]', 'SpeedNet');
+    await select('[data-test-contact-kind]', 'internet');
+    await fillIn('[data-test-contact-started-on]', '2025-01-01');
+    await triggerEvent('[data-test-contact-photo] input', 'change', {
+      files: [pngFile('speednet.png')],
+    });
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('contract.pdf')],
+    });
+    assert.dom('[data-test-pending-document]').hasText('contract.pdf ✓');
+    await click('[data-test-contact-submit]');
+
+    const [photo, contract] = log.finished;
+    assert.deepEqual(sent, [
+      'add',
+      `photo ${added.id} ${photo}`,
+      `document ${added.id} ${contract}`,
+    ]);
+    assert.strictEqual((saved as Contact | null)?.id, added.id);
   });
 });

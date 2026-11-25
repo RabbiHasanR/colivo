@@ -16,30 +16,27 @@ module('Acceptance | contact documents', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test.todo(
-    'acceptance: owner adds the lease to the landlord',
-    async function (assert) {
-      // GIVEN the owner of "Our Flat", whose landlord is Nurul Hossain
-      // WHEN  they add "Lease agreement.pdf" (1.2 MB) under Documents on
-      //       Home & landlord
-      // THEN  the landlord's documents show "Lease agreement.pdf · PDF · 1.2 MB"
-      const log = uploadLog();
-      const landlord = structuredClone(nurul);
-      worker.use(
-        loggedInAs('owner'),
-        ...uploadsApi(log),
-        ...homeApi(homeDetails({ landlord })),
-        ...contactFilesApi([landlord], log),
-      );
+  test('acceptance: owner adds the lease to the landlord', async function (assert) {
+    // GIVEN the owner of "Our Flat", whose landlord is Nurul Hossain
+    // WHEN  they add "Lease agreement.pdf" (1.2 MB) under Documents on
+    //       Home & landlord
+    // THEN  the landlord's documents show "Lease agreement.pdf · PDF · 1.2 MB"
+    const log = uploadLog();
+    const landlord = structuredClone(nurul);
+    worker.use(
+      loggedInAs('owner'),
+      ...uploadsApi(log),
+      ...homeApi(homeDetails({ landlord })),
+      ...contactFilesApi([landlord], log),
+    );
 
-      await visit('/settings/home');
-      await triggerEvent('[data-test-add-document] input', 'change', {
-        files: [pdfFile('Lease agreement.pdf')],
-      });
+    await visit('/settings/home');
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('Lease agreement.pdf')],
+    });
 
-      assert
-        .dom('[data-test-document="Lease agreement.pdf"]')
-        .hasText('Lease agreement.pdf · PDF · 1.2 MB');
-    },
-  );
+    assert
+      .dom('[data-test-document="Lease agreement.pdf"]')
+      .hasText('Lease agreement.pdf · PDF · 1.2 MB');
+  });
 });

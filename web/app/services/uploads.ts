@@ -36,6 +36,16 @@ export default class UploadsService extends Service {
     return content;
   }
 
+  /**
+   * Open a file in a new tab through a fresh link. The tab opens first, on
+   * the click, so browsers don't block it while the link is fetched.
+   */
+  async open(id: string): Promise<void> {
+    const tab = window.open('', '_blank');
+    const { url } = await this.link(id);
+    if (tab) tab.location.href = url;
+  }
+
   private async send(purpose: FilePurpose, file: File): Promise<string> {
     const { content: started } = await this.store.request<Upload>(
       startUpload({

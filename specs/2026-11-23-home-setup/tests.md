@@ -394,9 +394,9 @@ Earlier tests changed by this group:
 - [x] T45.6 integration — a contact document's link is 403 for a member, 200 for a manager; a non-landlord contact's photo link is 200 for a member, the landlord's 403 (parametrised) ✅
 - [x] T45.7 integration — `GET /contacts` as a member gives `photo_url` but no documents ✅
 - [x] T45.8 unit — `test_database_takes_a_file_for_one_record_only` (`test_models.py`: `contact_document.attachment_id` unique) ✅
-- [x] T45.9 web integration — the contact form uploads a photo and a document; on Edit they are linked at once, on Add right after saving
-- [x] T45.10 web integration — the contacts list shows each contact's documents by name; View opens one through its link
-- [x] T45.11 web integration — Home & landlord: the owner adds the landlord's photo and a document ("Lease agreement.pdf · PDF · 1.2 MB"); a manager sees them with no buttons
+- [x] T45.9 web integration — the contact form uploads a photo and a document; on Edit they are linked at once, on Add right after saving ✅
+- [x] T45.10 web integration — the contacts list shows each contact's documents by name; View opens one through its link ✅
+- [x] T45.11 web integration — Home & landlord: the owner adds the landlord's photo and a document ("Lease agreement.pdf · PDF · 1.2 MB"); a manager sees them with no buttons ✅
 
 ### B46 — The owner adds home photos; the owner or a manager sets one photo per room
 
