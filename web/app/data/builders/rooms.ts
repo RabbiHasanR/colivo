@@ -5,7 +5,10 @@ type Schemas = components['schemas'];
 /** The home's rooms and the All rooms row (`RoomsOut`). */
 export type Rooms = Schemas['RoomsOut'];
 export type Room = Schemas['RoomOut'];
-export type RoomFields = Schemas['RoomIn'];
+// The API defaults a missing rent to ৳0 (B53); openapi-typescript writes
+// fields with a default as required, so rent is made optional here.
+export type RoomFields = Omit<Schemas['RoomIn'], 'rent'> &
+  Partial<Pick<Schemas['RoomIn'], 'rent'>>;
 export type RoomChanges = Schemas['RoomPatch'];
 
 /** The home's rooms (owner and managers only). */

@@ -464,4 +464,4 @@ require; the rules form test's sent body gains `rent_basis: 'by_room'` (the API 
 ### B53 — Under Equal a room is added without a rent; edit doesn't touch it
 
 - [x] T53.1 integration — `test_add_room_without_a_rent_keeps_it_at_zero`: `POST /api/v1/rooms` without `rent` adds the room at ৳0 ✅
-- [x] T53.2 web integration — under Equal, Add room has no rent field and sends no rent; Edit doesn't show the rent or send it
+- [x] T53.2 web integration — under Equal, Add room has no rent field and sends no rent; Edit doesn't show the rent or send it ✅

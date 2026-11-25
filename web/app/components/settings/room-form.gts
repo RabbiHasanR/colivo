@@ -5,7 +5,7 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
-import type { Room } from '../../services/rooms';
+import type { Room, Rooms } from '../../services/rooms';
 import { formatTaka } from '../../utils/money';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker, { type Uploaded } from '../files/file-picker';
@@ -18,6 +18,8 @@ import TextInput from '../ui/text-input';
 interface RoomFormSignature {
   Args: {
     room?: Room;
+    /** How the home shares rent; under Everyone equally rooms have no rent. */
+    rentBasis?: Rooms['rent_basis'];
     onSaved: (room: Room) => void;
     /** Editing: shows "+ Add a room" beside Save room, as in the design. */
     onAdd?: () => void;
@@ -59,6 +61,11 @@ export default class RoomForm extends Component<RoomFormSignature> {
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
+  /** Rent by room: the form shows and sends the room's rent (B53). */
+  get byRoom(): boolean {
+    return this.args.rentBasis !== 'equal';
+  }
+
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
   }
@@ -81,7 +88,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
     this.refusal = null;
     const fields = {
       name: this.name,
-      rent: this.rent,
+      ...(this.byRoom ? { rent: this.rent } : {}),
       beds: Number(this.beds),
     };
     let saved: Room;
@@ -100,7 +107,10 @@ export default class RoomForm extends Component<RoomFormSignature> {
   <template>
     <form data-test-room-form {{on "submit" this.submit}}>
       <Stack>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div
+          class="grid grid-cols-1 gap-2.5
+            {{if this.byRoom 'sm:grid-cols-3' 'sm:grid-cols-2'}}"
+        >
           <Field
             @label="Room name"
             @errors={{get this.fieldErrors "name"}}
@@ -114,20 +124,22 @@ export default class RoomForm extends Component<RoomFormSignature> {
               data-test-room-name
             />
           </Field>
-          <Field
-            @label="Room rent (৳)"
-            @errors={{get this.fieldErrors "rent"}}
-            data-test-field="rent"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              @value={{this.rent}}
-              @onInput={{this.setRent}}
-              data-test-room-rent
-            />
-          </Field>
+          {{#if this.byRoom}}
+            <Field
+              @label="Room rent (৳)"
+              @errors={{get this.fieldErrors "rent"}}
+              data-test-field="rent"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                @value={{this.rent}}
+                @onInput={{this.setRent}}
+                data-test-room-rent
+              />
+            </Field>
+          {{/if}}
           <Field
             @label="Beds"
             @errors={{get this.fieldErrors "beds"}}
@@ -171,8 +183,8 @@ export default class RoomForm extends Component<RoomFormSignature> {
           >
             {{#if @room.each_pays}}Each person pays
               {{formatTaka @room.each_pays}}.
-            {{/if}}A rent change here corrects this room's rent; dated rent
-            changes come later.
+            {{/if}}{{#if this.byRoom}}A rent change here corrects this room's
+              rent; dated rent changes come later.{{/if}}
           </p>
         {{/if}}
         {{#if this.refusal.message}}

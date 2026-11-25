@@ -3,7 +3,7 @@ import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { roomA, type Room } from 'colivo-web/tests/helpers/rooms';
+import { roomA, roomB, type Room } from 'colivo-web/tests/helpers/rooms';
 import {
   pngFile,
   uploadLog,
@@ -142,5 +142,51 @@ module('Integration | Component | settings/room-form', function (hooks) {
 
     assert.deepEqual(sent, [log.finished[0], null]);
     assert.dom('[data-test-room-photo] img').doesNotExist();
+  });
+
+  test('under Everyone equally, Add and Edit neither show nor send a rent', async function (assert) {
+    // GIVEN "Our Flat" shares rent equally, and Room B exists
+    // WHEN  the owner adds Room C with 2 beds, then edits Room B's beds
+    // THEN  neither form has a rent field, and neither sends a rent
+    const sent: unknown[] = [];
+    worker.use(
+      http.post('*/api/v1/rooms', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { success: true, message: 'Room added', data: roomB },
+          { status: 201 },
+        );
+      }),
+      http.patch('*/api/v1/rooms/:id', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          success: true,
+          message: 'Room saved',
+          data: roomB,
+        });
+      }),
+    );
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @rentBasis="equal" @onSaved={{onSaved}} /></template>,
+    );
+    assert.dom('[data-test-room-rent]').doesNotExist();
+    await fillIn('[data-test-room-name]', 'Room C');
+    await fillIn('[data-test-room-beds]', '2');
+    await click('[data-test-room-submit]');
+    const room = roomB;
+    await render(
+      <template>
+        <RoomForm @room={{room}} @rentBasis="equal" @onSaved={{onSaved}} />
+      </template>,
+    );
+    assert.dom('[data-test-room-rent]').doesNotExist();
+    await fillIn('[data-test-room-beds]', '3');
+    await click('[data-test-room-submit]');
+
+    assert.deepEqual(sent, [
+      { name: 'Room C', beds: 2 },
+      { name: 'Room B', beds: 3 },
+    ]);
   });
 });

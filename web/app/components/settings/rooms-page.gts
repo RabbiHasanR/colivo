@@ -207,6 +207,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
           >
             <RoomForm
               @room={{room}}
+              @rentBasis={{this.shown.rent_basis}}
               @onSaved={{this.reload}}
               @onAdd={{this.startAdding}}
               @onRemove={{this.askToRemove}}
@@ -219,7 +220,10 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
               @onCancel={{this.closeForm}}
               data-test-room-form-title
             >
-              <RoomForm @onSaved={{this.reload}} />
+              <RoomForm
+                @rentBasis={{this.shown.rent_basis}}
+                @onSaved={{this.reload}}
+              />
             </FormCard>
           {{else}}
             <Button
