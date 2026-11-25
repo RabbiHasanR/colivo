@@ -13,6 +13,7 @@ import {
   twoHomes,
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import { roomsApi } from 'colivo-web/tests/helpers/rooms';
 
 module('Acceptance | choose a home', function (hooks) {
   setupApplicationTest(hooks);
@@ -66,6 +67,8 @@ module('Acceptance | choose a home', function (hooks) {
     worker.use(
       ...homesApi(homes, { loggedIn: true }),
       http.get('*/api/v1/members', () => homeRefusal(403, 'not_in_home')),
+      // Members loads the rooms too (Phase 2).
+      ...roomsApi(),
     );
     sessionStorage.setItem(TAB_HOME_KEY, GREEN_HOUSE_ID);
     await visit('/');

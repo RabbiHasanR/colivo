@@ -49,10 +49,14 @@ export function setupMsw(
   hooks.before(async function () {
     started ??= worker.start({
       quiet: true,
-      // MSW v3: onUnhandledFrame replaces v2's onUnhandledRequest.
+      // MSW v3: onUnhandledFrame replaces v2's onUnhandledRequest. Its
+      // defaults only print, then let the request go on to the real API;
+      // throwing fails it here, so a missing handler never reaches a
+      // running backend (or hangs when it is down).
       onUnhandledFrame({ frame, defaults }) {
         if (isApiRequest(frame)) {
           defaults.error();
+          throw new Error('No MSW handler for this API request.');
         }
       },
     });
