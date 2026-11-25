@@ -3,6 +3,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -21,7 +22,7 @@ from app.modules.accounts.models import (
     Role,
 )
 from app.modules.homes import service as homes_service
-from tests.conftest import FakeNotifier, MovableClock
+from tests.conftest import PNG, FakeNotifier, MovableClock, upload
 
 PHONE = "01712 345678"
 PHONE_E164 = "+8801712345678"
@@ -1875,3 +1876,52 @@ def test_removing_my_email_keeps_this_browser_logged_in(
     client.delete("/api/v1/me/contact/email")
 
     assert (me_with(client, laptop), me_with(client, other)) == (200, 401)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a manager adds an ID; only staff and the member see it",
+)
+def test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with Maruf and Hijam, both members
+    WHEN  the owner uploads Maruf's NID front and back and saves it as his ID
+    THEN  the members list shows Maruf's NID; Maruf sees his ID and can open
+          its front; Hijam can't open it (403)
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    client.post(
+        "/api/v1/members", json=maruf_body(name="Hijam Shusil", contact="01912 345678")
+    )
+    front = upload(client, "id_document", filename="front.png")
+    back = upload(client, "id_document", filename="back.png")
+
+    saved = client.put(
+        f"/api/v1/members/{maruf_id}/id-document",
+        json={
+            "doc_type": "nid",
+            "number": "1234567890",
+            "front_id": front,
+            "back_id": back,
+        },
+    )
+    listed = client.get("/api/v1/members").json()["data"]
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    own = client.get("/api/v1/me/id-document").json()["data"]
+    maruf_opens = client.get(f"/api/v1/attachments/{front}/link")
+    log_in_with(client, notifier, "01912 345678", "+8801912345678")
+    hijam_opens = client.get(f"/api/v1/attachments/{front}/link")
+
+    assert saved.status_code == 200
+    assert {m["name"]: m["id_document_type"] for m in listed}["Maruf"] == "nid"
+    assert (own["doc_type"], own["number"]) == ("nid", "1234567890")
+    assert maruf_opens.status_code == 200
+    assert httpx2.get(maruf_opens.json()["data"]["url"]).content == PNG
+    assert hijam_opens.status_code == 403

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -27,6 +28,7 @@ from app.core.notifier import Channel, get_notifier
 from app.core.redis import create_redis_client, get_redis
 from app.main import app
 from app.modules.accounts.models import Membership, MembershipPeriod, Person, Role
+from app.modules.files.storage import storage_client
 from app.modules.homes.models import Home
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -229,3 +231,69 @@ def new_member(
     )
     session.flush()
     return member
+
+
+@pytest.fixture(autouse=True)
+def storage_bucket(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Every test stores files in the test bucket, never the app's (Phase 2).
+
+    Signing upload and view links makes no request, so tests that only sign
+    need no MinIO; tests that store files also use ``clean_storage``.
+    """
+    bucket = settings.s3_test_bucket
+    if not bucket or bucket == settings.s3_bucket:
+        pytest.exit(
+            "S3_TEST_BUCKET must be set and differ from S3_BUCKET.", returncode=2
+        )
+    monkeypatch.setattr(settings, "s3_bucket", bucket)
+    return bucket
+
+
+@pytest.fixture
+def clean_storage(storage_bucket: str) -> Iterator[str]:
+    """The test bucket, emptied after the test (the real MinIO from Compose)."""
+    yield storage_bucket
+    client = storage_client()
+    listed = client.list_objects_v2(Bucket=storage_bucket)
+    for item in listed.get("Contents", []):
+        if key := item.get("Key"):
+            client.delete_object(Bucket=storage_bucket, Key=key)
+
+
+# A tiny real PNG (one pixel), for uploads.
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+
+def upload(
+    client: TestClient,
+    purpose: str,
+    content: bytes = PNG,
+    content_type: str = "image/png",
+    filename: str = "photo.png",
+) -> str:
+    """Upload a file as the logged-in person: start, POST to MinIO, finish.
+
+    Returns:
+        The attachment's id.
+    """
+    started = client.post(
+        "/api/v1/attachments",
+        json={
+            "purpose": purpose,
+            "content_type": content_type,
+            "size_bytes": len(content),
+            "filename": filename,
+        },
+    ).json()["data"]
+    posted = httpx2.post(
+        started["url"],
+        data=started["fields"],
+        files={"file": (filename, content, content_type)},
+    )
+    assert posted.status_code == 204, posted.text
+    finished = client.post(f"/api/v1/attachments/{started['id']}/finish")
+    assert finished.status_code == 200, finished.text
+    return started["id"]
