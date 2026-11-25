@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -21,7 +22,7 @@ from tests.accounts.test_api import (
     member_of_old_fort,
     sign_up_owner,
 )
-from tests.conftest import MovableClock
+from tests.conftest import PNG, MovableClock, upload
 
 
 def test_setup_answers_403_for_a_member(
@@ -554,3 +555,112 @@ def test_home_and_landlord_answer_403_unless_the_owner_changes_them(
     )
 
     assert response.status_code == 403
+
+
+def test_owner_adds_a_home_photo_and_a_manager_cannot(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded a photo of the home
+    WHEN  they add it; then a manager adds one
+    THEN  the owner's answers 201 with the photo listed, its link showing it;
+          the manager's 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    photo = upload(client, "home_photo")
+
+    added = client.post("/api/v1/home/photos", json={"attachment_id": photo})
+    log_in_as_new(client, session, redis_client, clock, role=Role.MANAGER)
+    refused = client.post("/api/v1/home/photos", json={"attachment_id": photo})
+
+    assert added.status_code == 201
+    [shown] = added.json()["data"]["photos"]
+    assert shown["id"] == photo
+    assert httpx2.get(shown["url"]).content == PNG
+    assert refused.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("whose", "role", "status"),
+    [
+        pytest.param("ours", Role.OWNER, 200, id="the owner"),
+        pytest.param("ours", Role.MEMBER, 403, id="a member"),
+        pytest.param("Old Fort's", Role.OWNER, 404, id="another home's room"),
+    ],
+)
+def test_a_room_photo_is_set_by_staff_of_its_home(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+    whose: str,
+    role: Role,
+    status: int,
+) -> None:
+    """
+    GIVEN Room B of "Our Flat", and a room of "Old Fort"
+    WHEN  the owner sets Room B's photo, a member does, or the owner sets
+          Old Fort's room's
+    THEN  200 with the photo's link; 403; 404
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = client.post(
+        "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
+    ).json()["data"]["id"]
+    photo = upload(client, "room_photo")
+    if whose == "Old Fort's":
+        theirs = Room(home_id=member_of_old_fort(session).home_id, name="Room 1")
+        session.add(theirs)
+        session.flush()
+        room_id = str(theirs.id)
+    if role == Role.MEMBER:
+        log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.put(
+        f"/api/v1/rooms/{room_id}/photo", json={"attachment_id": photo}
+    )
+
+    assert response.status_code == status
+    if status == 200:
+        assert httpx2.get(response.json()["data"]["photo_url"]).content == PNG
+
+
+@pytest.mark.parametrize("kind", ["home photo", "room photo", "profile photo"])
+def test_any_member_opens_home_room_and_profile_photos(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+    kind: str,
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added a home photo, Room B's photo and
+          their own profile photo
+    WHEN  a member asks for the link to one of them
+    THEN  it answers 200: these photos are for everyone in the home
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = client.post(
+        "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
+    ).json()["data"]["id"]
+    photos = {
+        "home photo": upload(client, "home_photo"),
+        "room photo": upload(client, "room_photo"),
+        "profile photo": upload(client, "profile_photo"),
+    }
+    client.post("/api/v1/home/photos", json={"attachment_id": photos["home photo"]})
+    client.put(
+        f"/api/v1/rooms/{room_id}/photo", json={"attachment_id": photos["room photo"]}
+    )
+    client.put("/api/v1/me/photo", json={"attachment_id": photos["profile photo"]})
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.get(f"/api/v1/attachments/{photos[kind]}/link")
+
+    assert response.status_code == 200

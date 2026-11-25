@@ -7,6 +7,7 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
+from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.homes import service
 from app.modules.homes.schemas import (
     HomeDetailsOut,
@@ -155,3 +156,34 @@ def update_home(
     set_response_message(request, "Home saved")
     response.status_code = 200
     return service.get_home_details(session, owner.home_id)
+
+
+@router.post("/home/photos")
+def add_home_photo(
+    request: Request,
+    response: Response,
+    data: DocumentIn,
+    owner: OwnerDep,
+    session: SessionDep,
+) -> HomeDetailsOut:
+    """Add a photo of the home (owner only)."""
+    service.add_home_photo(session, owner, data)
+    set_response_message(request, "Photo added")
+    response.status_code = 201
+    return service.get_home_details(session, owner.home_id)
+
+
+@router.put("/rooms/{room_id}/photo")
+def set_room_photo(
+    request: Request,
+    response: Response,
+    room_id: uuid.UUID,
+    data: PhotoIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> RoomOut:
+    """Set or remove a room's photo (owner or manager)."""
+    room = service.set_room_photo(session, editor, room_id, data)
+    set_response_message(request, "Photo saved")
+    response.status_code = 200
+    return service.room_out(session, room)

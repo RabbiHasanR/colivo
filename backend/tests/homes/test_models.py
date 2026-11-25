@@ -6,8 +6,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership, Person
+from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import (
     Home,
+    HomePhoto,
     HomeRulesVersion,
     RentGapPolicy,
     RentSplit,
@@ -15,6 +17,7 @@ from app.modules.homes.models import (
     RoomAssignment,
     RoomRent,
 )
+from tests.conftest import a_file
 
 
 def test_two_homes_cannot_share_a_code(session: Session) -> None:
@@ -162,6 +165,20 @@ def test_database_checks_deposit_and_notice_months(
     THEN  the database refuses them
     """
     session.add(rules(our_flat(session), **changes))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_database_takes_a_home_photo_once(session: Session, owner: Membership) -> None:
+    """
+    GIVEN a photo of "Our Flat" added to its photos
+    WHEN  the same file is added again, past the service
+    THEN  the database refuses it: a file belongs to one record
+    """
+    photo = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+    for _ in range(2):
+        session.add(HomePhoto(home_id=owner.home_id, attachment_id=photo.id))
 
     with pytest.raises(IntegrityError):
         session.flush()

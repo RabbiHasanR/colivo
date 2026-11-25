@@ -17,6 +17,9 @@ from app.modules.accounts.models import (
 )
 from app.modules.bills.models import BillCategory
 from app.modules.contacts import service as contacts_service
+from app.modules.files import service as files_service
+from app.modules.files.models import AttachmentPurpose
+from app.modules.files.schemas import DocumentIn, PhotoIn, PhotoOut
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
@@ -34,6 +37,7 @@ from app.modules.homes.constants import (
 from app.modules.homes.dates import home_today, month_start, next_month_start
 from app.modules.homes.models import (
     Home,
+    HomePhoto,
     HomeRent,
     HomeRulesVersion,
     Room,
@@ -674,6 +678,7 @@ def room_out(session: Session, room: Room) -> RoomOut:
         beds=room.beds,
         people=people,
         each_pays=each_pays(rent, len(people)),
+        photo_url=files_service.file_url(room.home_id, room.photo_id),
     )
 
 
@@ -870,6 +875,7 @@ def get_home_details(session: Session, home_id: uuid.UUID) -> HomeDetailsOut:
         rooms_total=rooms.rent_total,
         rent_gap=rooms.rent_gap,
         landlord=contacts_service.contact_out(session, landlord) if landlord else None,
+        photos=home_photos(session, home_id),
     )
 
 
@@ -887,3 +893,114 @@ def rent_gap(session: Session, home_id: uuid.UUID) -> Decimal | None:
         The gap, or None.
     """
     return list_rooms(session, home_id).rent_gap
+
+
+def home_photos(session: Session, home_id: uuid.UUID) -> list[PhotoOut]:
+    """The home's photos, oldest first; removed ones are left out.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        Each photo's file and a 5-minute link to it.
+    """
+    photos = session.exec(
+        select(HomePhoto)
+        .where(HomePhoto.home_id == home_id, col(HomePhoto.removed_at).is_(None))
+        .order_by(col(HomePhoto.created_at), col(HomePhoto.id))
+    ).all()
+    return [
+        PhotoOut(
+            id=photo.attachment_id,
+            url=files_service.link_to(home_id, photo.attachment_id),
+        )
+        for photo in photos
+    ]
+
+
+def record_home_change(
+    session: Session,
+    editor: Membership,
+    entity: ChangeEntity,
+    entity_id: uuid.UUID,
+    old_values: dict[str, object] | None,
+    new_values: dict[str, object] | None,
+) -> None:
+    """Keep a change to a home's or a room's photos in the history (B47)."""
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=entity,
+        entity_id=entity_id,
+        action=ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=new_values,
+    )
+
+
+def add_home_photo(session: Session, owner: Membership, data: DocumentIn) -> None:
+    """Add a photo of the home (FR-58), kept in the history (owner only).
+
+    Args:
+        session: The database session.
+        owner: The owner.
+        data: A finished home photo upload.
+
+    Raises:
+        HTTPException: 404 for another home's file; 400 for an unfinished
+            upload or another kind of file.
+    """
+    files_service.ready_attachment(
+        session, owner.home_id, data.attachment_id, AttachmentPurpose.HOME_PHOTO
+    )
+    session.add(HomePhoto(home_id=owner.home_id, attachment_id=data.attachment_id))
+    session.flush()
+    record_home_change(
+        session,
+        owner,
+        ChangeEntity.HOME,
+        owner.home_id,
+        None,
+        {"photo_id": str(data.attachment_id)},
+    )
+    session.commit()
+
+
+def set_room_photo(
+    session: Session, editor: Membership, room_id: uuid.UUID, data: PhotoIn
+) -> Room:
+    """Set or remove a room's one photo (FR-58), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        room_id: The room.
+        data: A finished room photo upload, or None to remove it.
+
+    Returns:
+        The room.
+
+    Raises:
+        HTTPException: 404 for another home's room or file; 400 for an
+            unfinished upload or another kind of file.
+    """
+    room = get_room(session, editor.home_id, room_id, lock=True)
+    if data.attachment_id is not None:
+        files_service.ready_attachment(
+            session, room.home_id, data.attachment_id, AttachmentPurpose.ROOM_PHOTO
+        )
+    record_home_change(
+        session,
+        editor,
+        ChangeEntity.ROOM,
+        room.id,
+        {"photo_id": room.photo_id and str(room.photo_id)},
+        {"photo_id": data.attachment_id and str(data.attachment_id)},
+    )
+    room.photo_id = data.attachment_id
+    session.add(room)
+    session.commit()
+    session.refresh(room)
+    return room

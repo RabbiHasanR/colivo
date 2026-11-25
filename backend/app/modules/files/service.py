@@ -24,6 +24,7 @@ from app.modules.files.constants import (
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.rules import PURPOSE_RULES, STAFF
 from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
+from app.modules.homes.models import HomePhoto, Room
 
 
 def check_file(uploader: Membership, data: UploadIn) -> None:
@@ -199,12 +200,30 @@ def is_contact_document(session: Session, attachment_id: uuid.UUID) -> bool:
     return found is not None
 
 
+def is_shared_photo(session: Session, attachment: Attachment) -> bool:
+    """Whether a file is a photo every member sees.
+
+    The home's (removed ones included), a room's, or someone's profile photo.
+    """
+    match attachment.purpose:
+        case AttachmentPurpose.HOME_PHOTO:
+            query = select(HomePhoto.id).where(HomePhoto.attachment_id == attachment.id)
+        case AttachmentPurpose.ROOM_PHOTO:
+            query = select(Room.id).where(Room.photo_id == attachment.id)
+        case AttachmentPurpose.PROFILE_PHOTO:
+            query = select(Membership.id).where(Membership.photo_id == attachment.id)
+        case _:
+            return False
+    return session.exec(query).first() is not None
+
+
 def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bool:
-    """Whether ``viewer`` may see one of their home's files (B38, B42, B45).
+    """Whether ``viewer`` may see one of their home's files (B38, B42, B45, B46).
 
     Who uploaded it may. Once a record uses it: an ID document's images the
     owner, managers and its member; a contact's documents the owner and
-    managers; a contact's photo any member, the landlord's only staff.
+    managers; a contact's photo any member, the landlord's only staff; the
+    home's, a room's and profile photos any member.
 
     Args:
         session: The database session.
@@ -229,7 +248,20 @@ def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bo
                 return False
             return staff or contact.kind != HomeContactKind.LANDLORD
         case _:
-            return False
+            return is_shared_photo(session, attachment)
+
+
+def link_to(home_id: uuid.UUID, attachment_id: uuid.UUID) -> str:
+    """A 5-minute link to one of a home's files (no request is made).
+
+    Args:
+        home_id: The file's home.
+        attachment_id: The file.
+
+    Returns:
+        The link.
+    """
+    return storage.presigned_view(storage.object_key(home_id, attachment_id))
 
 
 def file_url(home_id: uuid.UUID, attachment_id: uuid.UUID | None) -> str | None:
@@ -242,9 +274,7 @@ def file_url(home_id: uuid.UUID, attachment_id: uuid.UUID | None) -> str | None:
     Returns:
         The link, or None for no file.
     """
-    if attachment_id is None:
-        return None
-    return storage.presigned_view(storage.object_key(home_id, attachment_id))
+    return None if attachment_id is None else link_to(home_id, attachment_id)
 
 
 def view_link(
@@ -269,9 +299,7 @@ def view_link(
     if not may_view(session, viewer, attachment):
         raise HTTPException(403, NOT_YOURS_TO_SEE)
     return LinkOut(
-        url=storage.presigned_view(
-            storage.object_key(attachment.home_id, attachment.id)
-        ),
+        url=link_to(attachment.home_id, attachment.id),
         expires_at=now + VIEW_LIFETIME,
     )
 

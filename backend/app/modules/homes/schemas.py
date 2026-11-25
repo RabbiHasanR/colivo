@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.schemas import Money, ShortText
 from app.modules.contacts.schemas import ContactOut
+from app.modules.files.schemas import PhotoOut
 from app.modules.homes.constants import (
     ADDRESS_MAX,
     ROOM_BEDS_MAX,
@@ -87,6 +88,8 @@ class RoomOut(BaseModel):
     people: list[RoomPersonOut]
     # Rent ÷ people in it, to the paisa; None while nobody is in it.
     each_pays: Decimal | None
+    # A 5-minute link to the room's photo (Phase 2); None without one.
+    photo_url: str | None
 
 
 class RoomsOut(BaseModel):
@@ -142,3 +145,5 @@ class HomeDetailsOut(BaseModel):
     rooms_total: Decimal
     rent_gap: Decimal | None
     landlord: ContactOut | None
+    # The home's photos, oldest first (FR-58), each with a 5-minute link.
+    photos: list[PhotoOut]

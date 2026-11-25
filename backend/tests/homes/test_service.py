@@ -13,6 +13,8 @@ from app.modules.accounts import service as accounts_service
 from app.modules.accounts.contact import Contact
 from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
 from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
+from app.modules.files.models import AttachmentPurpose
+from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import (
@@ -33,7 +35,7 @@ from app.modules.homes.schemas import (
     RoomPatch,
     SetupStep,
 )
-from tests.conftest import FakeNotifier, MovableClock, new_member
+from tests.conftest import FakeNotifier, MovableClock, a_file, new_member
 
 
 @pytest.mark.parametrize(
@@ -891,3 +893,70 @@ def test_rent_gap_is_rooms_total_minus_landlord_rent(
 
     assert before is None
     assert service.rent_gap(session, owner.home_id) == Decimal("-1200.00")
+
+
+def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
+    """One record's history, oldest first."""
+    return list(
+        session.exec(
+            select(ChangeLog)
+            .where(ChangeLog.entity_id == entity_id)
+            .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+        ).all()
+    )
+
+
+def test_owner_adds_home_photos_in_order(session: Session, owner: Membership) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded two photos of the home
+    WHEN  they add both
+    THEN  Home & landlord shows them in that order, and the history keeps
+          each addition, by the owner
+    """
+    first, second = (
+        a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO) for _ in range(2)
+    )
+
+    for photo in (first, second):
+        service.add_home_photo(session, owner, DocumentIn(attachment_id=photo.id))
+
+    shown = service.get_home_details(session, owner.home_id)
+    assert [photo.id for photo in shown.photos] == [first.id, second.id]
+    assert [
+        (each.entity, each.changed_by, each.new_values)
+        for each in history_of(session, owner.home_id)
+    ] == [
+        (ChangeEntity.HOME, owner.id, {"photo_id": str(first.id)}),
+        (ChangeEntity.HOME, owner.id, {"photo_id": str(second.id)}),
+    ]
+
+
+def test_staff_set_and_remove_a_room_photo(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B; Hijam, a manager, uploaded a photo of it
+    WHEN  Hijam sets it as Room B's photo, then removes it
+    THEN  Room B showed the photo, then none; the history keeps both
+          changes, by Hijam
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
+    room = service.add_room(session, owner, room_b(), clock())
+    photo = a_file(session, hijam, purpose=AttachmentPurpose.ROOM_PHOTO)
+
+    with_photo = service.set_room_photo(
+        session, hijam, room.id, PhotoIn(attachment_id=photo.id)
+    )
+    shown = service.room_out(session, with_photo).photo_url
+    without = service.set_room_photo(
+        session, hijam, room.id, PhotoIn(attachment_id=None)
+    )
+
+    assert shown is not None
+    assert service.room_out(session, without).photo_url is None
+    assert [
+        (each.changed_by, each.new_values) for each in history_of(session, room.id)[1:]
+    ] == [
+        (hijam.id, {"photo_id": str(photo.id)}),
+        (hijam.id, {"photo_id": None}),
+    ]
