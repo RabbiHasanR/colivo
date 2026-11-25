@@ -6,6 +6,23 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { ourRules, type HomeRules } from 'colivo-web/tests/helpers/rooms';
 import HomeRulesForm from 'colivo-web/components/settings/home-rules-form';
 
+/** Collects the bodies `PUT /home/rules` is sent; answers like the API. */
+function savedRulesLog(): unknown[] {
+  const sent: unknown[] = [];
+  worker.use(
+    http.put('*/api/v1/home/rules', async ({ request }) => {
+      const fields = (await request.json()) as Omit<HomeRules, 'starts_on'>;
+      sent.push(fields);
+      return HttpResponse.json({
+        success: true,
+        message: 'Home rules saved',
+        data: { ...fields, starts_on: '2026-11-21' },
+      });
+    }),
+  );
+  return sent;
+}
+
 module('Integration | Component | settings/home-rules-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
@@ -90,5 +107,39 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
       .dom('[data-test-rule="deposit_months"] [data-test-choice="1"]')
       .isDisabled();
     assert.dom('[data-test-save-rules]').doesNotExist();
+  });
+
+  test('"How rent is shared" shows the saved way and saves Everyone equally', async function (assert) {
+    // GIVEN Our Flat's rules, which share rent by room
+    // WHEN  the owner chooses Everyone equally and presses Save rules
+    // THEN  By room was shown first, with when a change applies, and
+    //       Everyone equally is sent
+    const sent = savedRulesLog();
+    const rules = ourRules;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-rule="rent_basis"] [data-test-choice="by_room"]')
+      .isChecked();
+    assert
+      .dom('[data-test-rule="rent_basis"]')
+      .includesText('How rent is shared')
+      .includesText('Changes apply from the 1st of next month');
+    await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
+    await click('[data-test-save-rules]');
+
+    assert.strictEqual(
+      (sent[0] as { rent_basis?: string } | undefined)?.rent_basis,
+      'equal',
+    );
   });
 });

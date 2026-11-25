@@ -29,6 +29,15 @@ interface Rule {
 /** The rules and their words, from colivo-design/web/WebSettings.html. */
 const RULES: Rule[] = [
   {
+    key: 'rent_basis',
+    title: 'How rent is shared',
+    hint: 'Changes apply from the 1st of next month',
+    choices: [
+      { value: 'by_room', label: 'By room' },
+      { value: 'equal', label: 'Everyone equally' },
+    ],
+  },
+  {
     key: 'deposit_months',
     title: 'Deposit',
     hint: 'Months of rent a new member pays first',
