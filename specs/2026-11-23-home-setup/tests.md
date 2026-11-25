@@ -418,4 +418,4 @@ Earlier tests changed by this group:
 
 ### End-to-end (phase)
 
-- [x] E2E — `web/e2e/home-setup.spec.ts` › owner sets up the home and a member sees their room, ID and the cook (the journey in `plan.md`)
+- [x] E2E — `web/e2e/home-setup.spec.ts` › owner sets up the home and a member sees their room, ID and the cook (the journey in `plan.md`) ✅
