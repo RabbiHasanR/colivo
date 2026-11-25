@@ -1,0 +1,203 @@
+import { http, HttpResponse } from 'msw';
+import type { components } from 'colivo-web/data/types/api.generated';
+
+/** Typed API bodies for the home's contacts (Phase 2), shared by web tests. */
+type Schemas = components['schemas'];
+export type Contact = Schemas['ContactOut'];
+export type PublicContact = Schemas['ContactPublicOut'];
+export type ContactMethod = Schemas['ContactMethodOut'];
+type ContactFields = Schemas['ContactIn'];
+type ContactChanges = Schemas['ContactPatch'];
+type HomeDetails = Schemas['HomeDetailsOut'];
+
+/** A phone as the API sends it: E.164, and as shown (national). */
+export function phone(
+  value: string,
+  shown: string,
+  fields: Partial<ContactMethod> = {},
+): ContactMethod {
+  return {
+    kind: 'phone',
+    value,
+    shown,
+    label: null,
+    is_primary: true,
+    ...fields,
+  };
+}
+
+/** A contact of "Our Flat", with any field changed: Rahima, the cook. */
+export function contact(fields: Partial<Contact> = {}): Contact {
+  return {
+    id: '01a1fd00-0000-7000-8000-0000000000c1',
+    kind: 'cook',
+    name: 'Rahima Begum',
+    account_ref: null,
+    note: 'Comes 11 am and 7 pm, off on Friday',
+    started_on: '2026-10-01',
+    ended_on: null,
+    methods: [
+      phone('+8801911223344', '01911-223344', { label: 'Mobile' }),
+      {
+        kind: 'email',
+        value: 'rahima@example.com',
+        shown: 'rahima@example.com',
+        label: null,
+        is_primary: true,
+      },
+    ],
+    ...fields,
+  };
+}
+
+export const rahima = contact();
+
+export const speedNet = contact({
+  id: '01a1fd00-0000-7000-8000-0000000000c2',
+  kind: 'internet',
+  name: 'SpeedNet',
+  account_ref: 'SN-20417',
+  note: '40 Mbps',
+  started_on: '2025-01-01',
+  methods: [phone('+8809612000111', '09612-000111', { label: 'Support' })],
+});
+
+export const nurul = contact({
+  id: '01a1fd00-0000-7000-8000-0000000000c0',
+  kind: 'landlord',
+  name: 'Nurul Hossain',
+  note: null,
+  started_on: '2025-01-01',
+  methods: [
+    phone('+8801711234567', '01711-234567', { label: 'Mobile' }),
+    phone('+8801811765432', '01811-765432', {
+      label: 'bKash',
+      is_primary: false,
+    }),
+  ],
+});
+
+export const salma = contact({
+  id: '01a1fd00-0000-7000-8000-0000000000c3',
+  name: 'Salma Khatun',
+  note: 'Left for her village',
+  started_on: '2026-03-01',
+  ended_on: '2026-09-30',
+  methods: [phone('+8801311556677', '01311-556677', { label: 'Mobile' })],
+});
+
+/** A contact as a member sees it: name, kind and phones (FR-112). */
+export function asPublic(full: Contact): PublicContact {
+  return {
+    id: full.id,
+    kind: full.kind,
+    name: full.name,
+    phones: full.methods.filter((each) => each.kind === 'phone'),
+  };
+}
+
+/** Methods as typed in a form: the API's answer shows them back. */
+function methodsOut(fields: { methods?: ContactFields['methods'] | null }) {
+  return (fields.methods ?? []).map((each, index) =>
+    each.kind === 'phone'
+      ? phone(each.value, each.value, {
+          label: each.label ?? null,
+          is_primary: each.is_primary ?? index === 0,
+        })
+      : {
+          kind: 'email' as const,
+          value: each.value.toLowerCase(),
+          shown: each.value.toLowerCase(),
+          label: each.label ?? null,
+          is_primary: each.is_primary ?? true,
+        },
+  );
+}
+
+/**
+ * `GET`, `POST`, `PATCH` and `/end` on `/contacts` over an in-memory list,
+ * as the owner or a manager sees it: a change shows in the next list.
+ */
+export function contactsApi(contacts: Contact[] = []) {
+  const list = [...contacts];
+  const found = (id: unknown) => list.find((each) => each.id === id);
+  const answer = (data: Contact | Contact[]) =>
+    HttpResponse.json({ success: true, message: 'Contacts', data });
+  return [
+    http.get('*/api/v1/contacts', ({ request }) => {
+      const past = new URL(request.url).searchParams.get('status') === 'past';
+      return answer(list.filter((each) => (each.ended_on !== null) === past));
+    }),
+    http.post('*/api/v1/contacts', async ({ request }) => {
+      const fields = (await request.json()) as ContactFields;
+      const added = contact({
+        id: `01a1fd00-0000-7000-8000-0000000001c${list.length}`,
+        kind: fields.kind,
+        name: fields.name,
+        started_on: fields.started_on,
+        account_ref: fields.account_ref ?? null,
+        note: fields.note ?? null,
+        methods: methodsOut(fields),
+      });
+      list.push(added);
+      return HttpResponse.json(
+        { success: true, message: 'Contact added', data: added },
+        { status: 201 },
+      );
+    }),
+    http.patch('*/api/v1/contacts/:id', async ({ params, request }) => {
+      const changed = found(params['id']);
+      if (!changed) return HttpResponse.json({}, { status: 404 });
+      const fields = (await request.json()) as ContactChanges;
+      Object.assign(changed, {
+        ...(fields.name ? { name: fields.name } : {}),
+        ...(fields.kind ? { kind: fields.kind } : {}),
+        ...('note' in fields ? { note: fields.note ?? null } : {}),
+        ...('account_ref' in fields
+          ? { account_ref: fields.account_ref ?? null }
+          : {}),
+        ...(fields.methods ? { methods: methodsOut(fields) } : {}),
+      });
+      return answer(changed);
+    }),
+    http.post('*/api/v1/contacts/:id/end', async ({ params, request }) => {
+      const ended = found(params['id']);
+      if (!ended) return HttpResponse.json({}, { status: 404 });
+      ended.ended_on = (
+        (await request.json()) as { ended_on: string }
+      ).ended_on;
+      return answer(ended);
+    }),
+  ];
+}
+
+/** `GET /contacts` as a member sees it: current, not the landlord. */
+export function publicContactsApi(contacts: Contact[] = []) {
+  return [
+    http.get('*/api/v1/contacts', () =>
+      HttpResponse.json({
+        success: true,
+        message: 'Contacts',
+        data: contacts
+          .filter((each) => each.ended_on === null && each.kind !== 'landlord')
+          .map(asPublic),
+      }),
+    ),
+  ];
+}
+
+/** Our Flat on Home & landlord: rent ৳15,645, the rooms ৳14,445. */
+export function homeDetails(fields: Partial<HomeDetails> = {}): HomeDetails {
+  return {
+    name: 'Our Flat',
+    code: 'OF-4827',
+    area: 'Mirpur',
+    address: null,
+    lease_started_on: null,
+    rent: null,
+    rooms_total: '0.00',
+    rent_gap: null,
+    landlord: null,
+    ...fields,
+  };
+}

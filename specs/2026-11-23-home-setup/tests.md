@@ -130,7 +130,7 @@ counts three and checks that bills still has none.
 ## Group 3 — Home & landlord, and contacts
 
 Backend acceptance: `backend/tests/contacts/test_api.py::test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone`
-Web acceptance: `web/tests/acceptance/contacts-test.ts` › manager adds a cook and a member sees only the name and phone
+Web acceptance: `web/tests/acceptance/contacts-test.ts` › manager adds a cook and sees her on Contacts (a web acceptance test can't change who is logged in; the member's view is T26.2)
 
 Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 `rent_gap`, so the web's `roomsBody` helper sends them (null).
