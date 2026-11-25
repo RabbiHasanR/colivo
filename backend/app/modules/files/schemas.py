@@ -45,3 +45,31 @@ class LinkOut(BaseModel):
 
     url: str
     expires_at: datetime
+
+
+class PhotoIn(BaseModel):
+    """Set a photo (a finished upload), or remove it with null."""
+
+    attachment_id: uuid.UUID | None
+
+
+class DocumentIn(BaseModel):
+    """Add a document: a finished upload."""
+
+    attachment_id: uuid.UUID
+
+
+class DocumentOut(BaseModel):
+    """A record's document: open it through its link (owner and managers)."""
+
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+
+
+class PhotoOut(BaseModel):
+    """One of several photos, and a 5-minute link that shows it."""
+
+    id: uuid.UUID
+    url: str

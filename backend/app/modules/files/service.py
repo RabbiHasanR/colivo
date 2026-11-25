@@ -5,6 +5,7 @@ from sqlmodel import Session, col, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import IdDocument, Membership
+from app.modules.contacts.models import Contact, ContactDocument, HomeContactKind
 from app.modules.files import storage
 from app.modules.files.constants import (
     FILE_FOR_SOMETHING_ELSE,
@@ -183,11 +184,27 @@ def id_document_holder(session: Session, attachment_id: uuid.UUID) -> uuid.UUID 
     ).first()
 
 
-def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bool:
-    """Whether ``viewer`` may see one of their home's files (B38, B42).
+def photo_contact(session: Session, attachment_id: uuid.UUID) -> Contact | None:
+    """The contact whose photo a file is, if any."""
+    return session.exec(
+        select(Contact).where(Contact.photo_id == attachment_id)
+    ).first()
 
-    Who uploaded it may; an ID document's images also the owner, managers
-    and its member.
+
+def is_contact_document(session: Session, attachment_id: uuid.UUID) -> bool:
+    """Whether a file is a contact's document (removed ones included)."""
+    found = session.exec(
+        select(ContactDocument.id).where(ContactDocument.attachment_id == attachment_id)
+    ).first()
+    return found is not None
+
+
+def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bool:
+    """Whether ``viewer`` may see one of their home's files (B38, B42, B45).
+
+    Who uploaded it may. Once a record uses it: an ID document's images the
+    owner, managers and its member; a contact's documents the owner and
+    managers; a contact's photo any member, the landlord's only staff.
 
     Args:
         session: The database session.
@@ -199,10 +216,20 @@ def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bo
     """
     if attachment.created_by == viewer.id:
         return True
-    if attachment.purpose == AttachmentPurpose.ID_DOCUMENT:
-        holder = id_document_holder(session, attachment.id)
-        return holder is not None and (viewer.role in STAFF or viewer.id == holder)
-    return False
+    staff = viewer.role in STAFF
+    match attachment.purpose:
+        case AttachmentPurpose.ID_DOCUMENT:
+            holder = id_document_holder(session, attachment.id)
+            return holder is not None and (staff or viewer.id == holder)
+        case AttachmentPurpose.CONTACT_DOCUMENT:
+            return staff and is_contact_document(session, attachment.id)
+        case AttachmentPurpose.CONTACT_PHOTO:
+            contact = photo_contact(session, attachment.id)
+            if contact is None:
+                return False
+            return staff or contact.kind != HomeContactKind.LANDLORD
+        case _:
+            return False
 
 
 def file_url(home_id: uuid.UUID, attachment_id: uuid.UUID | None) -> str | None:

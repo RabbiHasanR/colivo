@@ -17,6 +17,7 @@ from app.modules.contacts.schemas import (
     ContactStatus,
     LandlordIn,
 )
+from app.modules.files.schemas import DocumentIn, PhotoIn
 
 router = CoreRouter()
 
@@ -102,3 +103,35 @@ def list_contacts(
     set_response_message(request, "Contacts")
     response.status_code = 200
     return service.list_contacts_for(session, membership, status)
+
+
+@router.put("/contacts/{contact_id}/photo")
+def set_contact_photo(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    data: PhotoIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> ContactOut:
+    """Set or remove a contact's photo (owner or manager; the landlord's: owner)."""
+    contact = service.set_contact_photo(session, editor, contact_id, data)
+    set_response_message(request, "Photo saved")
+    response.status_code = 200
+    return service.contact_out(session, contact)
+
+
+@router.post("/contacts/{contact_id}/documents")
+def add_contact_document(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    data: DocumentIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> ContactOut:
+    """Add a document to a contact (owner or manager; the landlord's: owner)."""
+    contact = service.add_contact_document(session, editor, contact_id, data)
+    set_response_message(request, "Document added")
+    response.status_code = 201
+    return service.contact_out(session, contact)

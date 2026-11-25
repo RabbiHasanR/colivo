@@ -1,10 +1,11 @@
+from collections.abc import Callable
 from datetime import date
 
 import pytest
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import Membership, Role
 from app.modules.contacts import service
 from app.modules.contacts.models import Contact, ContactMethod, HomeContactKind
 from app.modules.contacts.schemas import (
@@ -14,10 +15,12 @@ from app.modules.contacts.schemas import (
     ContactStatus,
     LandlordIn,
 )
+from app.modules.files.models import AttachmentPurpose
+from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import HomeDetailsPatch
-from tests.conftest import MovableClock
+from tests.conftest import MovableClock, a_file, new_member
 
 
 def methods_of(
@@ -381,3 +384,142 @@ def test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_land
         )
 
     assert (refused.value.status_code, refused.value.detail) == (400, detail)
+
+
+def contact_changes(session: Session, contact_id: object) -> list[ChangeLog]:
+    """The history of one contact, oldest first."""
+    return list(
+        session.exec(
+            select(ChangeLog)
+            .where(ChangeLog.entity_id == contact_id)
+            .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+        ).all()
+    )
+
+
+def test_staff_add_a_contacts_photo_and_documents(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook; Hijam, a manager, uploaded her photo, her
+          NID's front and a note from her
+    WHEN  Hijam sets the photo and adds the two documents
+    THEN  her contact has the photo and both documents, in order, and each
+          change is in her history, by Hijam
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
+    cook = service.add_contact(session, owner, rahima(), clock())
+    photo = a_file(session, hijam, purpose=AttachmentPurpose.CONTACT_PHOTO)
+    nid = a_file(
+        session, hijam, purpose=AttachmentPurpose.CONTACT_DOCUMENT, filename="nid.png"
+    )
+    note = a_file(
+        session,
+        hijam,
+        purpose=AttachmentPurpose.CONTACT_DOCUMENT,
+        filename="note.pdf",
+        content_type="application/pdf",
+    )
+
+    service.set_contact_photo(session, hijam, cook.id, PhotoIn(attachment_id=photo.id))
+    service.add_contact_document(
+        session, hijam, cook.id, DocumentIn(attachment_id=nid.id)
+    )
+    service.add_contact_document(
+        session, hijam, cook.id, DocumentIn(attachment_id=note.id)
+    )
+
+    shown = service.contact_out(session, session.get_one(Contact, cook.id))
+    assert shown.photo_url is not None
+    assert [doc.filename for doc in shown.documents] == ["nid.png", "note.pdf"]
+    changes = contact_changes(session, cook.id)[1:]
+    assert [(each.changed_by, each.new_values) for each in changes] == [
+        (hijam.id, {"photo_id": str(photo.id)}),
+        (hijam.id, {"document_id": str(nid.id)}),
+        (hijam.id, {"document_id": str(note.id)}),
+    ]
+
+
+def add_photo(session: Session, editor: Membership, contact: Contact) -> None:
+    """``editor`` sets a contact photo they uploaded on ``contact``."""
+    photo = a_file(session, editor, purpose=AttachmentPurpose.CONTACT_PHOTO)
+    service.set_contact_photo(
+        session, editor, contact.id, PhotoIn(attachment_id=photo.id)
+    )
+
+
+def add_document(session: Session, editor: Membership, contact: Contact) -> None:
+    """``editor`` adds a contact document they uploaded to ``contact``."""
+    document = a_file(session, editor, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+    service.add_contact_document(
+        session, editor, contact.id, DocumentIn(attachment_id=document.id)
+    )
+
+
+# Adds a file to a contact: (session, editor, contact).
+AddFile = Callable[[Session, Membership, Contact], None]
+
+
+@pytest.mark.parametrize("add", [add_photo, add_document], ids=["photo", "document"])
+def test_only_the_owner_adds_the_landlords_files(
+    session: Session, owner: Membership, clock: MovableClock, add: AddFile
+) -> None:
+    """
+    GIVEN Nurul Hossain, the landlord, and Hijam, a manager
+    WHEN  Hijam adds a photo or a document to Nurul
+    THEN  it is refused (403): the landlord's files are the owner's
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
+    landlord = service.set_landlord(session, owner, nurul(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        add(session, hijam, landlord)
+
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.parametrize("add", [add_photo, add_document], ids=["photo", "document"])
+def test_a_contact_who_has_left_takes_no_new_files(
+    session: Session, owner: Membership, clock: MovableClock, add: AddFile
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, left on 20 Nov 2026
+    WHEN  the owner adds a photo or a document to her
+    THEN  it is refused (400): a past contact's details stay as they were
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+    service.end_contact(
+        session, owner, cook.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        add(session, owner, cook)
+
+    assert refused.value.status_code == 400
+
+
+def test_a_contact_file_must_be_a_finished_upload_of_its_purpose(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook; the owner uploaded a profile photo
+    WHEN  the owner gives it to her as a document, then as her photo
+    THEN  both are refused (400): neither is a contact file
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+    profile = a_file(session, owner, purpose=AttachmentPurpose.PROFILE_PHOTO)
+    refused: list[int] = []
+
+    for add in (
+        lambda: service.add_contact_document(
+            session, owner, cook.id, DocumentIn(attachment_id=profile.id)
+        ),
+        lambda: service.set_contact_photo(
+            session, owner, cook.id, PhotoIn(attachment_id=profile.id)
+        ),
+    ):
+        with pytest.raises(HTTPException) as refusal:
+            add()
+        refused.append(refusal.value.status_code)
+
+    assert refused == [400, 400]

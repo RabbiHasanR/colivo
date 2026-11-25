@@ -103,6 +103,8 @@ class Room(TableBase, table=True):
         default=None,
         sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )
+    # One photo of the room (FR-58): helps new members see it.
+    photo_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
 
 
 class RoomRent(TableBase, table=True):
@@ -187,3 +189,27 @@ class HomeRent(TableBase, table=True):
     home_id: uuid.UUID = Field(foreign_key="home.id")
     starts_on: date
     amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
+
+
+class HomePhoto(TableBase, table=True):
+    """One of the home's photos (FR-58), added by the owner.
+
+    Removing one sets ``removed_at``; the row and the file stay (B47).
+    """
+
+    __table_args__ = (
+        # A file belongs to one record.
+        UniqueConstraint("attachment_id"),
+        Index(
+            "ix_home_photo_current",
+            "home_id",
+            postgresql_where=text("removed_at IS NULL"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    attachment_id: uuid.UUID = Field(foreign_key="attachment.id")
+    removed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )

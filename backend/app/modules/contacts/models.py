@@ -1,8 +1,17 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Text, false, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlmodel import Field
 
 from app.core.models import TableBase, check_in, short_text_check
@@ -65,6 +74,8 @@ class Contact(TableBase, table=True):
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     started_on: date
     ended_on: date | None = None
+    # Their photo (FR-109); members see it, except the landlord's.
+    photo_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
 
 
 class ContactMethod(TableBase, table=True):
@@ -99,4 +110,29 @@ class ContactMethod(TableBase, table=True):
         default=False,
         sa_type=Boolean,  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": false()},
+    )
+
+
+class ContactDocument(TableBase, table=True):
+    """A contact's document (FR-109, FR-112): the owner and managers see it.
+
+    Removing one sets ``removed_at``; the row and the file stay (B47).
+    """
+
+    __table_args__ = (
+        # A file belongs to one record.
+        UniqueConstraint("attachment_id"),
+        Index(
+            "ix_contact_document_current",
+            "contact_id",
+            postgresql_where=text("removed_at IS NULL"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    contact_id: uuid.UUID = Field(foreign_key="contact.id")
+    attachment_id: uuid.UUID = Field(foreign_key="attachment.id")
+    removed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )

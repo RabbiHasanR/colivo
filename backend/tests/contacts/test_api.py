@@ -15,7 +15,7 @@ from tests.accounts.test_api import (
     member_of_old_fort,
     sign_up_owner,
 )
-from tests.conftest import FakeNotifier, MovableClock, upload
+from tests.conftest import PNG, FakeNotifier, MovableClock, upload
 
 HIJAM_PHONE = "01912 345678"
 HIJAM_E164 = "+8801912345678"
@@ -256,7 +256,7 @@ def test_a_member_sees_current_contacts_names_kinds_and_phones_only(
     past = client.get("/api/v1/contacts", params={"status": "past"})
 
     [cook] = current.json()["data"]
-    assert set(cook) == {"id", "kind", "name", "phones"}
+    assert set(cook) == {"id", "kind", "name", "phones", "photo_url"}
     assert (cook["name"], cook["kind"]) == ("Rahima Begum", "cook")
     assert [phone["shown"] for phone in cook["phones"]] == ["01911-223344"]
     assert past.status_code == 403
@@ -337,10 +337,96 @@ def test_another_homes_contact_answers_404_and_is_never_listed(
     assert client.get("/api/v1/contacts").json().get("data", []) == []
 
 
-# A tiny PDF, for documents.
-LEASE_PDF = (
-    b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+def test_staff_set_a_contacts_photo_and_add_a_document(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Rahima Begum, the cook
+    WHEN  they set her photo, then add her NID as a document
+    THEN  the photo answers 200 with a photo link; the document 201 with it
+          listed by name
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    photo = upload(client, "contact_photo")
+    nid = upload(client, "contact_document", filename="nid.png")
+
+    with_photo = client.put(
+        f"/api/v1/contacts/{cook_id}/photo", json={"attachment_id": photo}
+    )
+    with_nid = client.post(
+        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": nid}
+    )
+
+    assert with_photo.status_code == 200
+    assert httpx2.get(with_photo.json()["data"]["photo_url"]).content == PNG
+    assert with_nid.status_code == 201
+    assert [doc["filename"] for doc in with_nid.json()["data"]["documents"]] == [
+        "nid.png"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("who", "method", "path", "body", "status"),
+    [
+        pytest.param(
+            "member", "PUT", "photo", {"attachment_id": None}, 403, id="member photo"
+        ),
+        pytest.param(
+            "member",
+            "POST",
+            "documents",
+            {"attachment_id": "01a1fd00-0000-7000-8000-000000000001"},
+            403,
+            id="member document",
+        ),
+        pytest.param(
+            "owner",
+            "POST",
+            "documents",
+            {"attachment_id": "01a1fd00-0000-7000-8000-000000000001"},
+            404,
+            id="another home's contact",
+        ),
+        pytest.param("owner", "POST", "documents", {}, 422, id="no attachment_id"),
+    ],
 )
+def test_contact_files_answer_403_404_and_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    who: str,
+    method: str,
+    path: str,
+    body: dict[str, object],
+    status: int,
+) -> None:
+    """
+    GIVEN "Our Flat" with Rahima Begum, the cook; "Old Fort" with its own cook
+    WHEN  a member changes Rahima's files; the owner adds a document to Old
+          Fort's cook; or sends no attachment_id
+    THEN  they answer 403, 404 and 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    if status == 404:
+        karim = member_of_old_fort(session)
+        theirs = Contact(
+            home_id=karim.home_id,
+            kind=HomeContactKind.COOK,
+            name="Amena",
+            started_on=date(2026, 1, 1),
+        )
+        session.add(theirs)
+        session.flush()
+        cook_id = str(theirs.id)
+    if who == "member":
+        log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.request(method, f"/api/v1/contacts/{cook_id}/{path}", json=body)
+
+    assert response.status_code == status
 
 
 def nurul_as_landlord(client: TestClient) -> str:
@@ -354,10 +440,99 @@ def nurul_as_landlord(client: TestClient) -> str:
     ).json()["data"]["id"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: the owner adds the lease; only staff can view it",
+@pytest.mark.parametrize(
+    ("file", "viewer", "status"),
+    [
+        pytest.param("cook document", "member", 403, id="a document, member"),
+        pytest.param("cook document", "manager", 200, id="a document, manager"),
+        pytest.param("cook photo", "member", 200, id="the cook's photo, member"),
+        pytest.param(
+            "landlord photo", "member", 403, id="the landlord's photo, member"
+        ),
+    ],
 )
+def test_contact_files_open_only_for_whom_they_are(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    file: str,
+    viewer: str,
+    status: int,
+) -> None:
+    """
+    GIVEN "Our Flat": the cook Rahima with a photo and a document, the
+          landlord Nurul with a photo; Hijam is a manager or a member
+    WHEN  Hijam asks for the link to one of those files
+    THEN  documents open for staff only; the cook's photo for any member;
+          the landlord's photo not for a member
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    landlord_id = nurul_as_landlord(client)
+    files = {
+        "cook photo": upload(client, "contact_photo"),
+        "landlord photo": upload(client, "contact_photo"),
+        "cook document": upload(client, "contact_document"),
+    }
+    client.put(
+        f"/api/v1/contacts/{cook_id}/photo", json={"attachment_id": files["cook photo"]}
+    )
+    client.put(
+        f"/api/v1/contacts/{landlord_id}/photo",
+        json={"attachment_id": files["landlord photo"]},
+    )
+    client.post(
+        f"/api/v1/contacts/{cook_id}/documents",
+        json={"attachment_id": files["cook document"]},
+    )
+    client.post(
+        "/api/v1/members",
+        json=maruf_body(name="Hijam Shusil", contact=HIJAM_PHONE, role=viewer),
+    )
+    log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
+
+    response = client.get(f"/api/v1/attachments/{files[file]}/link")
+
+    assert response.status_code == status
+
+
+def test_a_member_sees_a_contacts_photo_but_not_their_documents(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with a photo and a document; Maruf, a member
+    WHEN  Maruf reads the home's contacts
+    THEN  Rahima comes with a link to her photo, and no documents
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    photo = upload(client, "contact_photo")
+    client.put(f"/api/v1/contacts/{cook_id}/photo", json={"attachment_id": photo})
+    document = upload(client, "contact_document")
+    client.post(
+        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": document}
+    )
+    client.post("/api/v1/members", json=maruf_body())
+    log_in_with(client, notifier, "01812 345678", "+8801812345678")
+
+    [cook] = client.get("/api/v1/contacts").json()["data"]
+
+    assert httpx2.get(cook["photo_url"]).content == PNG
+    assert "documents" not in cook
+
+
+# A tiny PDF, for documents.
+LEASE_PDF = (
+    b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+)
+
+
 def test_owner_adds_the_lease_and_only_staff_can_view_it(
     client: TestClient,
     redis_client: Redis,

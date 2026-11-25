@@ -9,6 +9,7 @@ from app.core.schemas import ShortText
 from app.modules.accounts.contact import normalise_email, normalise_phone
 from app.modules.contacts.constants import ACCOUNT_REF_MAX, LABEL_MAX, NOTE_MAX
 from app.modules.contacts.models import HomeContactKind, MethodKind
+from app.modules.files.schemas import DocumentOut
 
 Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LABEL_MAX)
@@ -138,6 +139,10 @@ class ContactOut(BaseModel):
     methods: list[ContactMethodOut]
     # The names of the bills paid to them (FR-111), A to Z.
     bills: list[str]
+    # A 5-minute link to their photo (Phase 2); None without one.
+    photo_url: str | None
+    # Their documents, oldest first (owner and managers only, FR-112).
+    documents: list[DocumentOut]
 
 
 class ContactPublicOut(BaseModel):
@@ -147,3 +152,5 @@ class ContactPublicOut(BaseModel):
     kind: HomeContactKind
     name: str
     phones: list[ContactMethodOut]
+    # A 5-minute link to their photo (Phase 2); None without one.
+    photo_url: str | None

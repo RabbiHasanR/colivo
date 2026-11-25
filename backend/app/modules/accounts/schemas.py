@@ -10,7 +10,11 @@ from app.core.schemas import ShortText
 from app.modules.accounts.constants import ID_NUMBER_MAX
 from app.modules.accounts.contact import ContactIn
 from app.modules.accounts.models import IdDocType, MembershipStatus, Role
+from app.modules.files.schemas import PhotoIn
 from app.modules.homes.schemas import RoomRefOut
+
+# Shared with every record that has a photo (Phase 2).
+__all__ = ["PhotoIn"]
 
 
 class CodeErrorReason(StrEnum):
@@ -94,12 +98,6 @@ class IdDocumentIn(BaseModel):
     number: IdNumber
     front_id: uuid.UUID
     back_id: uuid.UUID | None = None
-
-
-class PhotoIn(BaseModel):
-    """Set a profile photo (a finished upload), or remove it with null."""
-
-    attachment_id: uuid.UUID | None
 
 
 class IdDocumentOut(BaseModel):

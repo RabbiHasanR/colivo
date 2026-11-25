@@ -11,6 +11,7 @@ from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
     LANDLORD_CHANGED_ON_HOME,
+    LANDLORD_FILES_FOR_OWNER,
     LANDLORD_ON_HOME,
     LEFT_BEFORE_START,
     LEFT_LATER,
@@ -18,6 +19,7 @@ from app.modules.contacts.constants import (
 )
 from app.modules.contacts.models import (
     Contact,
+    ContactDocument,
     ContactMethod,
     HomeContactKind,
     MethodKind,
@@ -33,6 +35,9 @@ from app.modules.contacts.schemas import (
     ContactStatus,
     LandlordIn,
 )
+from app.modules.files import service as files_service
+from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.schemas import DocumentIn, DocumentOut, PhotoIn
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import home_today
@@ -274,6 +279,8 @@ def contact_out(session: Session, contact: Contact) -> ContactOut:
         ended_on=contact.ended_on,
         methods=[method_out(each) for each in methods_of(session, contact.id)],
         bills=bills_paid_to(session, contact.id),
+        photo_url=files_service.file_url(contact.home_id, contact.photo_id),
+        documents=documents_of(session, contact.id),
     )
 
 
@@ -530,7 +537,154 @@ def list_contacts_for(
             kind=each.kind,
             name=each.name,
             phones=[phone for phone in each.methods if phone.kind == MethodKind.PHONE],
+            photo_url=each.photo_url,
         )
         for each in list_contacts(session, viewer, ContactStatus.CURRENT)
         if each.kind != HomeContactKind.LANDLORD
     ]
+
+
+def documents_of(session: Session, contact_id: uuid.UUID) -> list[DocumentOut]:
+    """A contact's documents, oldest first; removed ones are left out.
+
+    Args:
+        session: The database session.
+        contact_id: The contact.
+
+    Returns:
+        Each document's file: id, name, type and size.
+    """
+    files = session.exec(
+        select(Attachment)
+        .join(ContactDocument, col(ContactDocument.attachment_id) == Attachment.id)
+        .where(
+            ContactDocument.contact_id == contact_id,
+            col(ContactDocument.removed_at).is_(None),
+        )
+        .order_by(col(ContactDocument.created_at), col(ContactDocument.id))
+    ).all()
+    return [DocumentOut.model_validate(each, from_attributes=True) for each in files]
+
+
+def contact_for_files(
+    session: Session, editor: Membership, contact_id: uuid.UUID
+) -> Contact:
+    """A contact whose photo or documents ``editor`` changes (B45).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        contact_id: The contact.
+
+    Returns:
+        The contact, locked until the change is saved.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 403 for the
+            landlord's, unless ``editor`` is the owner; 400 for a contact who
+            has left (their details stay as they were, FR-110).
+    """
+    contact = get_contact(session, editor.home_id, contact_id, lock=True)
+    if contact.kind == HomeContactKind.LANDLORD and editor.role != Role.OWNER:
+        raise HTTPException(403, LANDLORD_FILES_FOR_OWNER)
+    if contact.ended_on is not None:
+        raise HTTPException(400, CONTACT_LEFT)
+    return contact
+
+
+def record_file_change(
+    session: Session,
+    editor: Membership,
+    contact: Contact,
+    old_values: dict[str, object] | None,
+    new_values: dict[str, object] | None,
+) -> None:
+    """Keep a change to a contact's photo or documents in the history (B47)."""
+    history.record_change(
+        session,
+        home_id=contact.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=contact.id,
+        action=ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=new_values,
+    )
+
+
+def set_contact_photo(
+    session: Session, editor: Membership, contact_id: uuid.UUID, data: PhotoIn
+) -> Contact:
+    """Set or remove a contact's photo (FR-109), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        contact_id: The contact.
+        data: A finished contact photo upload, or None to remove it.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact or file; 400 for an
+            unfinished upload or another kind of file.
+    """
+    contact = contact_for_files(session, editor, contact_id)
+    if data.attachment_id is not None:
+        files_service.ready_attachment(
+            session,
+            contact.home_id,
+            data.attachment_id,
+            AttachmentPurpose.CONTACT_PHOTO,
+        )
+    record_file_change(
+        session,
+        editor,
+        contact,
+        {"photo_id": contact.photo_id and str(contact.photo_id)},
+        {"photo_id": data.attachment_id and str(data.attachment_id)},
+    )
+    contact.photo_id = data.attachment_id
+    session.add(contact)
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def add_contact_document(
+    session: Session, editor: Membership, contact_id: uuid.UUID, data: DocumentIn
+) -> Contact:
+    """Add a document to a contact (FR-109), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        contact_id: The contact.
+        data: A finished contact document upload.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact or file; 400 for an
+            unfinished upload or another kind of file.
+    """
+    contact = contact_for_files(session, editor, contact_id)
+    files_service.ready_attachment(
+        session, contact.home_id, data.attachment_id, AttachmentPurpose.CONTACT_DOCUMENT
+    )
+    session.add(
+        ContactDocument(
+            home_id=contact.home_id,
+            contact_id=contact.id,
+            attachment_id=data.attachment_id,
+        )
+    )
+    session.flush()
+    record_file_change(
+        session, editor, contact, None, {"document_id": str(data.attachment_id)}
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact
