@@ -167,6 +167,11 @@ const API = {
     rent_total: '14445.00',
     landlord_rent: '15645.00',
     rent_gap: '-1200.00',
+    // Group 7: by room this month; Everyone equally saved for December.
+    rent_basis: 'by_room',
+    rent_basis_change: { rent_basis: 'equal', starts_on: '2026-12-01' },
+    members: 3,
+    share: null,
   },
   home: {
     name: 'Our Flat',
@@ -307,6 +312,7 @@ const API = {
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
+    rent_basis: 'by_room',
     rent_split: 'equal',
     rent_gap_policy: 'split_equally',
     starts_on: '2026-11-21',
@@ -337,6 +343,17 @@ API.contacts[1] = {
 API.rooms.rooms[1] = {
   ...API.rooms.rooms[1],
   photo_url: sampleImage('#e7f1fb', 'Room B'),
+};
+
+/** Rooms once December comes: the landlord's ৳15,645 shared by 4. */
+const ROOMS_EQUAL = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) => ({ ...room, each_pays: '3911.25' })),
+  rent_gap: null,
+  rent_basis: 'equal',
+  rent_basis_change: null,
+  members: 4,
+  share: '3911.25',
 };
 
 /**
@@ -375,6 +392,13 @@ const PAGES = [
   },
   { name: 'settings', path: '/settings', loggedIn: true },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
+  {
+    name: 'settings-equal',
+    path: '/settings',
+    loggedIn: true,
+    click:
+      '[data-test-rule="rent_basis"] label:has([data-test-choice="equal"])',
+  },
   { name: 'home-landlord', path: '/settings/home', loggedIn: true },
   { name: 'bills', path: '/settings/bills', loggedIn: true },
   { name: 'contacts', path: '/contacts', loggedIn: true },
@@ -383,6 +407,19 @@ const PAGES = [
     path: '/contacts',
     loggedIn: true,
     click: '[data-test-edit-contact="Rahima Begum"]',
+  },
+  {
+    name: 'rooms-equal',
+    path: '/settings/rooms',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+  },
+  {
+    name: 'room-edit-equal',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-edit-room="Room B"]',
+    api: { rooms: ROOMS_EQUAL },
   },
   {
     name: 'room-edit',
