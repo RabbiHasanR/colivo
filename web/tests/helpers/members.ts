@@ -20,6 +20,8 @@ export function member(fields: Partial<Member> = {}): Member {
     joined_on: '2026-11-21',
     room: null,
     contact_editable: true,
+    id_document_type: null,
+    photo_url: null,
     ...fields,
   };
 }

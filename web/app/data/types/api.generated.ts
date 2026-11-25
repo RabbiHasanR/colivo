@@ -214,6 +214,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{member_id}/id-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Id Document
+         * @description A member's current ID document, or none; past members' too.
+         */
+        get: operations["read_id_document_api_v1_members__member_id__id_document_get"];
+        /**
+         * Set Id Document
+         * @description Save a member's ID document: type, number, front and back images.
+         */
+        put: operations["set_id_document_api_v1_members__member_id__id_document_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/id-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read My Id Document
+         * @description Your own current ID document in this home, or none.
+         */
+        get: operations["read_my_id_document_api_v1_me_id_document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set My Photo
+         * @description Set or remove your own profile photo (a finished upload).
+         */
+        put: operations["set_my_photo_api_v1_me_photo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{member_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Member Photo
+         * @description Set or remove a member's profile photo (owner or manager).
+         */
+        put: operations["set_member_photo_api_v1_members__member_id__photo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{member_id}/role": {
         parameters: {
             query?: never;
@@ -645,10 +729,101 @@ export interface paths {
         patch: operations["update_bill_api_v1_bill_categories__bill_id__patch"];
         trace?: never;
     };
+    "/api/v1/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Upload
+         * @description Start an upload: where to POST the file (who may, by its purpose).
+         */
+        post: operations["start_upload_api_v1_attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/{attachment_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Upload
+         * @description Tell the API the file is uploaded; it checks it and marks it ready.
+         */
+        post: operations["finish_upload_api_v1_attachments__attachment_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/{attachment_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * View Link
+         * @description A link that opens the file for 5 minutes (whoever may see it).
+         */
+        get: operations["view_link_api_v1_attachments__attachment_id__link_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AttachmentOut
+         * @description An uploaded file: what it is for, what it is, and whether it is ready.
+         */
+        AttachmentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            purpose: components["schemas"]["AttachmentPurpose"];
+            status: components["schemas"]["AttachmentStatus"];
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Filename */
+            filename: string;
+        };
+        /**
+         * AttachmentPurpose
+         * @description What a file is for: its allowed types and size, who uploads and sees it.
+         * @enum {string}
+         */
+        AttachmentPurpose: "profile_photo" | "id_document" | "contact_photo" | "contact_document" | "home_photo" | "room_photo";
+        /**
+         * AttachmentStatus
+         * @description Whether the API has checked the uploaded object yet.
+         * @enum {string}
+         */
+        AttachmentStatus: "pending" | "ready";
         /**
          * BillCategoryIn
          * @description A new bill: name, group, estimate every month and whom it is paid to.
@@ -1061,6 +1236,56 @@ export interface components {
             starts_on: string;
         };
         /**
+         * IdDocType
+         * @description The kinds of ID a member can give (FR-60).
+         * @enum {string}
+         */
+        IdDocType: "nid" | "passport" | "driving_licence" | "birth_certificate" | "student_id";
+        /**
+         * IdDocumentIn
+         * @description A member's ID: its type and number, and the uploaded front and back.
+         *
+         *     The back may be left out for a passport only.
+         */
+        IdDocumentIn: {
+            doc_type: components["schemas"]["IdDocType"];
+            /** Number */
+            number: string;
+            /**
+             * Front Id
+             * Format: uuid
+             */
+            front_id: string;
+            /** Back Id */
+            back_id?: string | null;
+        };
+        /**
+         * IdDocumentOut
+         * @description A member's current ID document; its images open through their links.
+         */
+        IdDocumentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            doc_type: components["schemas"]["IdDocType"];
+            /** Number */
+            number: string;
+            /**
+             * Front Id
+             * Format: uuid
+             */
+            front_id: string;
+            /** Back Id */
+            back_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * LandlordIn
          * @description The home's landlord, edited on Home & landlord (owner only).
          */
@@ -1072,6 +1297,19 @@ export interface components {
              * @default []
              */
             methods: components["schemas"]["ContactMethodIn"][];
+        };
+        /**
+         * LinkOut
+         * @description A link that opens one file, and when it stops working.
+         */
+        LinkOut: {
+            /** Url */
+            url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /**
          * LogInIn
@@ -1140,6 +1378,8 @@ export interface components {
              */
             details_checked: boolean;
             room?: components["schemas"]["RoomRefOut"] | null;
+            /** Photo Url */
+            photo_url?: string | null;
         };
         /**
          * MeOut
@@ -1192,6 +1432,7 @@ export interface components {
             role: "member" | "manager";
             /** Room Id */
             room_id?: string | null;
+            id_document?: components["schemas"]["IdDocumentIn"] | null;
         };
         /**
          * MemberOut
@@ -1216,6 +1457,9 @@ export interface components {
             room: components["schemas"]["RoomRefOut"] | null;
             /** Contact Editable */
             contact_editable: boolean;
+            id_document_type: components["schemas"]["IdDocType"] | null;
+            /** Photo Url */
+            photo_url: string | null;
         };
         /**
          * MemberUpdateIn
@@ -1239,6 +1483,14 @@ export interface components {
          * @enum {string}
          */
         MethodKind: "phone" | "email";
+        /**
+         * PhotoIn
+         * @description Set a profile photo (a finished upload), or remove it with null.
+         */
+        PhotoIn: {
+            /** Attachment Id */
+            attachment_id: string | null;
+        };
         /**
          * ReactivateIn
          * @description Reactivate a member from the date charges start again (FR-92).
@@ -1426,6 +1678,16 @@ export interface components {
             /** Lives Here */
             lives_here: boolean;
         };
+        /** StandardResponse[AttachmentOut] */
+        StandardResponse_AttachmentOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["AttachmentOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[BillCategoryOut] */
         StandardResponse_BillCategoryOut_: {
             /** Success */
@@ -1503,6 +1765,26 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["HomeRulesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[IdDocumentOut] */
+        StandardResponse_IdDocumentOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["IdDocumentOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[LinkOut] */
+        StandardResponse_LinkOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["LinkOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -1586,6 +1868,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[Union[IdDocumentOut, NoneType]] */
+        StandardResponse_Union_IdDocumentOut__NoneType__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["IdDocumentOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]] */
         StandardResponse_Union_list_ContactOut___list_ContactPublicOut___: {
             /** Success */
@@ -1594,6 +1886,16 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["ContactOut"][] | components["schemas"]["ContactPublicOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[UploadOut] */
+        StandardResponse_UploadOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["UploadOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -1629,6 +1931,36 @@ export interface components {
             data?: components["schemas"]["MemberOut"][] | null;
             /** Errors */
             errors?: string[] | null;
+        };
+        /**
+         * UploadIn
+         * @description A file about to be uploaded: what it is for and what it is.
+         */
+        UploadIn: {
+            purpose: components["schemas"]["AttachmentPurpose"];
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Filename */
+            filename: string;
+        };
+        /**
+         * UploadOut
+         * @description Where to send the file: a presigned POST's address and form fields.
+         */
+        UploadOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
         };
         /** ValidationError */
         ValidationError: {
@@ -2075,6 +2407,179 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RoomAssignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_id_document_api_v1_members__member_id__id_document_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_Union_IdDocumentOut__NoneType__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_id_document_api_v1_members__member_id__id_document_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdDocumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_IdDocumentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_my_id_document_api_v1_me_id_document_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_Union_IdDocumentOut__NoneType__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_my_photo_api_v1_me_photo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MeOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_member_photo_api_v1_members__member_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoIn"];
             };
         };
         responses: {
@@ -3085,6 +3590,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_BillCategoryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_upload_api_v1_attachments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_UploadOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_upload_api_v1_attachments__attachment_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AttachmentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_link_api_v1_attachments__attachment_id__link_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_LinkOut_"];
                 };
             };
             /** @description Validation Error */

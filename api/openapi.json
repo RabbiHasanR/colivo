@@ -658,6 +658,337 @@
         }
       }
     },
+    "/api/v1/members/{member_id}/id-document": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Set Id Document",
+        "description": "Save a member's ID document: type, number, front and back images.",
+        "operationId": "set_id_document_api_v1_members__member_id__id_document_put",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdDocumentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_IdDocumentOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Read Id Document",
+        "description": "A member's current ID document, or none; past members' too.",
+        "operationId": "read_id_document_api_v1_members__member_id__id_document_get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdDocumentOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Id Document Api V1 Members  Member Id  Id Document Get",
+                  "$ref": "#/components/schemas/StandardResponse_Union_IdDocumentOut__NoneType__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/id-document": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Read My Id Document",
+        "description": "Your own current ID document in this home, or none.",
+        "operationId": "read_my_id_document_api_v1_me_id_document_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdDocumentOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read My Id Document Api V1 Me Id Document Get",
+                  "$ref": "#/components/schemas/StandardResponse_Union_IdDocumentOut__NoneType__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/photo": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Set My Photo",
+        "description": "Set or remove your own profile photo (a finished upload).",
+        "operationId": "set_my_photo_api_v1_me_photo_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MeOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{member_id}/photo": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Set Member Photo",
+        "description": "Set or remove a member's profile photo (owner or manager).",
+        "operationId": "set_member_photo_api_v1_members__member_id__photo_put",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/members/{member_id}/role": {
       "put": {
         "tags": [
@@ -2389,10 +2720,253 @@
           }
         }
       }
+    },
+    "/api/v1/attachments": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Start Upload",
+        "description": "Start an upload: where to POST the file (who may, by its purpose).",
+        "operationId": "start_upload_api_v1_attachments_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_UploadOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attachments/{attachment_id}/finish": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Finish Upload",
+        "description": "Tell the API the file is uploaded; it checks it and marks it ready.",
+        "operationId": "finish_upload_api_v1_attachments__attachment_id__finish_post",
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attachment Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AttachmentOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attachments/{attachment_id}/link": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "View Link",
+        "description": "A link that opens the file for 5 minutes (whoever may see it).",
+        "operationId": "view_link_api_v1_attachments__attachment_id__link_get",
+        "parameters": [
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attachment Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_LinkOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AttachmentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/AttachmentPurpose"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttachmentStatus"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "status",
+          "content_type",
+          "size_bytes",
+          "filename"
+        ],
+        "title": "AttachmentOut",
+        "description": "An uploaded file: what it is for, what it is, and whether it is ready."
+      },
+      "AttachmentPurpose": {
+        "type": "string",
+        "enum": [
+          "profile_photo",
+          "id_document",
+          "contact_photo",
+          "contact_document",
+          "home_photo",
+          "room_photo"
+        ],
+        "title": "AttachmentPurpose",
+        "description": "What a file is for: its allowed types and size, who uploads and sees it."
+      },
+      "AttachmentStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "ready"
+        ],
+        "title": "AttachmentStatus",
+        "description": "Whether the API has checked the uploaded object yet."
+      },
       "BillCategoryIn": {
         "properties": {
           "name": {
@@ -3459,6 +4033,105 @@
         "title": "HomeRulesOut",
         "description": "The home's rules and the day they apply from."
       },
+      "IdDocType": {
+        "type": "string",
+        "enum": [
+          "nid",
+          "passport",
+          "driving_licence",
+          "birth_certificate",
+          "student_id"
+        ],
+        "title": "IdDocType",
+        "description": "The kinds of ID a member can give (FR-60)."
+      },
+      "IdDocumentIn": {
+        "properties": {
+          "doc_type": {
+            "$ref": "#/components/schemas/IdDocType"
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Number"
+          },
+          "front_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Front Id"
+          },
+          "back_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_type",
+          "number",
+          "front_id"
+        ],
+        "title": "IdDocumentIn",
+        "description": "A member's ID: its type and number, and the uploaded front and back.\n\nThe back may be left out for a passport only."
+      },
+      "IdDocumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "doc_type": {
+            "$ref": "#/components/schemas/IdDocType"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "front_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Front Id"
+          },
+          "back_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "doc_type",
+          "number",
+          "front_id",
+          "back_id",
+          "created_at"
+        ],
+        "title": "IdDocumentOut",
+        "description": "A member's current ID document; its images open through their links."
+      },
       "LandlordIn": {
         "properties": {
           "name": {
@@ -3482,6 +4155,26 @@
         ],
         "title": "LandlordIn",
         "description": "The home's landlord, edited on Home & landlord (owner only)."
+      },
+      "LinkOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "title": "LinkOut",
+        "description": "A link that opens one file, and when it stops working."
       },
       "LogInIn": {
         "properties": {
@@ -3626,6 +4319,17 @@
                 "type": "null"
               }
             ]
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           }
         },
         "type": "object",
@@ -3753,6 +4457,16 @@
               }
             ],
             "title": "Room Id"
+          },
+          "id_document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdDocumentIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3828,6 +4542,27 @@
           "contact_editable": {
             "type": "boolean",
             "title": "Contact Editable"
+          },
+          "id_document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdDocType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           }
         },
         "type": "object",
@@ -3840,7 +4575,9 @@
           "status",
           "joined_on",
           "room",
-          "contact_editable"
+          "contact_editable",
+          "id_document_type",
+          "photo_url"
         ],
         "title": "MemberOut",
         "description": "A member of the home, for the owner and managers' members list."
@@ -3894,6 +4631,28 @@
         ],
         "title": "MethodKind",
         "description": "How a contact is reached."
+      },
+      "PhotoIn": {
+        "properties": {
+          "attachment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attachment_id"
+        ],
+        "title": "PhotoIn",
+        "description": "Set a profile photo (a finished upload), or remove it with null."
       },
       "ReactivateIn": {
         "properties": {
@@ -4313,6 +5072,48 @@
         "title": "SignUpIn",
         "description": "The owner's sign-up: who they are, their code and their new home."
       },
+      "StandardResponse_AttachmentOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[AttachmentOut]"
+      },
       "StandardResponse_BillCategoryOut_": {
         "properties": {
           "success": {
@@ -4648,6 +5449,90 @@
           "message"
         ],
         "title": "StandardResponse[HomeRulesOut]"
+      },
+      "StandardResponse_IdDocumentOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdDocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[IdDocumentOut]"
+      },
+      "StandardResponse_LinkOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[LinkOut]"
       },
       "StandardResponse_LogInOut_": {
         "properties": {
@@ -4985,6 +5870,48 @@
         ],
         "title": "StandardResponse[Union[HomeRulesOut, NoneType]]"
       },
+      "StandardResponse_Union_IdDocumentOut__NoneType__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdDocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[Union[IdDocumentOut, NoneType]]"
+      },
       "StandardResponse_Union_list_ContactOut___list_ContactPublicOut___": {
         "properties": {
           "success": {
@@ -5036,6 +5963,48 @@
           "message"
         ],
         "title": "StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]]"
+      },
+      "StandardResponse_UploadOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UploadOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[UploadOut]"
       },
       "StandardResponse_list_BillCategoryOut__": {
         "properties": {
@@ -5174,6 +6143,65 @@
           "message"
         ],
         "title": "StandardResponse[list[MemberOut]]"
+      },
+      "UploadIn": {
+        "properties": {
+          "purpose": {
+            "$ref": "#/components/schemas/AttachmentPurpose"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Size Bytes"
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purpose",
+          "content_type",
+          "size_bytes",
+          "filename"
+        ],
+        "title": "UploadIn",
+        "description": "A file about to be uploaded: what it is for and what it is."
+      },
+      "UploadOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "fields"
+        ],
+        "title": "UploadOut",
+        "description": "Where to send the file: a presigned POST's address and form fields."
       },
       "ValidationError": {
         "properties": {
