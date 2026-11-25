@@ -4470,6 +4470,9 @@
             "minimum": 0.0,
             "title": "Notice Months"
           },
+          "rent_basis": {
+            "$ref": "#/components/schemas/RentBasis"
+          },
           "rent_split": {
             "$ref": "#/components/schemas/RentSplit"
           },
@@ -4481,6 +4484,7 @@
         "required": [
           "deposit_months",
           "notice_months",
+          "rent_basis",
           "rent_split",
           "rent_gap_policy"
         ],
@@ -4501,6 +4505,9 @@
             "minimum": 0.0,
             "title": "Notice Months"
           },
+          "rent_basis": {
+            "$ref": "#/components/schemas/RentBasis"
+          },
           "rent_split": {
             "$ref": "#/components/schemas/RentSplit"
           },
@@ -4517,6 +4524,7 @@
         "required": [
           "deposit_months",
           "notice_months",
+          "rent_basis",
           "rent_split",
           "rent_gap_policy",
           "starts_on"
@@ -5180,6 +5188,34 @@
         "title": "ReactivateIn",
         "description": "Reactivate a member from the date charges start again (FR-92)."
       },
+      "RentBasis": {
+        "type": "string",
+        "enum": [
+          "by_room",
+          "equal"
+        ],
+        "title": "RentBasis",
+        "description": "How the home shares its rent (BR-3): by room, or everyone equally."
+      },
+      "RentBasisChangeOut": {
+        "properties": {
+          "rent_basis": {
+            "$ref": "#/components/schemas/RentBasis"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rent_basis",
+          "starts_on"
+        ],
+        "title": "RentBasisChangeOut",
+        "description": "A new way of sharing rent, waiting for its month (from the next 1st)."
+      },
       "RentGapPolicy": {
         "type": "string",
         "enum": [
@@ -5274,7 +5310,8 @@
                 "type": "string"
               }
             ],
-            "title": "Rent"
+            "title": "Rent",
+            "default": "0.00"
           },
           "beds": {
             "type": "integer",
@@ -5286,11 +5323,10 @@
         "type": "object",
         "required": [
           "name",
-          "rent",
           "beds"
         ],
         "title": "RoomIn",
-        "description": "A new room: its name, total rent and beds (FR-02)."
+        "description": "A new room: its name, total rent and beds (FR-02).\n\nRent may be left out when the home shares rent equally: it is ৳0 (B53)."
       },
       "RoomOut": {
         "properties": {
@@ -5480,6 +5516,34 @@
               }
             ],
             "title": "Rent Gap"
+          },
+          "rent_basis": {
+            "$ref": "#/components/schemas/RentBasis"
+          },
+          "rent_basis_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentBasisChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
           }
         },
         "type": "object",
@@ -5488,7 +5552,11 @@
           "people",
           "rent_total",
           "landlord_rent",
-          "rent_gap"
+          "rent_gap",
+          "rent_basis",
+          "rent_basis_change",
+          "members",
+          "share"
         ],
         "title": "RoomsOut",
         "description": "The home's rooms, A to Z, and the All rooms row."

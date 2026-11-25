@@ -430,7 +430,7 @@ Earlier tests changed (approved at Gate 2, 25 Nov 2026): `OUR_RULES` in
 and the rules fields in `test_service.py` gain `rent_basis` (now required);
 the rules 422 test gains an unknown `rent_basis` case; the web rules and
 rooms factories in `tests/helpers/` gain the new fields the generated types
-require. No assertion is loosened.
+require; the rules form test's sent body gains `rent_basis: 'by_room'` (the API now requires it; found at the contract step). No assertion is loosened.
 
 ### B49 — The owner chooses By room or Everyone equally; earlier rules keep By room
 

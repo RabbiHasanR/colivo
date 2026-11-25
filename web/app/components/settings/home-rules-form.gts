@@ -75,6 +75,7 @@ const RULES: Rule[] = [
 const NEW_HOME: HomeRulesFields = {
   deposit_months: 0,
   notice_months: 0,
+  rent_basis: 'by_room',
   rent_split: 'equal',
   rent_gap_policy: 'split_equally',
 };
@@ -98,6 +99,7 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
     ? {
         deposit_months: this.args.rules.deposit_months,
         notice_months: this.args.rules.notice_months,
+        rent_basis: this.args.rules.rent_basis,
         rent_split: this.args.rules.rent_split,
         rent_gap_policy: this.args.rules.rent_gap_policy,
       }

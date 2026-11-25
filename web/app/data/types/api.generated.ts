@@ -1371,6 +1371,7 @@ export interface components {
             deposit_months: number;
             /** Notice Months */
             notice_months: number;
+            rent_basis: components["schemas"]["RentBasis"];
             rent_split: components["schemas"]["RentSplit"];
             rent_gap_policy: components["schemas"]["RentGapPolicy"];
         };
@@ -1383,6 +1384,7 @@ export interface components {
             deposit_months: number;
             /** Notice Months */
             notice_months: number;
+            rent_basis: components["schemas"]["RentBasis"];
             rent_split: components["schemas"]["RentSplit"];
             rent_gap_policy: components["schemas"]["RentGapPolicy"];
             /**
@@ -1672,6 +1674,24 @@ export interface components {
             on: string;
         };
         /**
+         * RentBasis
+         * @description How the home shares its rent (BR-3): by room, or everyone equally.
+         * @enum {string}
+         */
+        RentBasis: "by_room" | "equal";
+        /**
+         * RentBasisChangeOut
+         * @description A new way of sharing rent, waiting for its month (from the next 1st).
+         */
+        RentBasisChangeOut: {
+            rent_basis: components["schemas"]["RentBasis"];
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+        };
+        /**
          * RentGapPolicy
          * @description Who covers the gap when members' rent and the landlord's differ (BR-20).
          * @enum {string}
@@ -1716,11 +1736,16 @@ export interface components {
         /**
          * RoomIn
          * @description A new room: its name, total rent and beds (FR-02).
+         *
+         *     Rent may be left out when the home shares rent equally: it is ৳0 (B53).
          */
         RoomIn: {
             /** Name */
             name: string;
-            /** Rent */
+            /**
+             * Rent
+             * @default 0.00
+             */
             rent: number | string;
             /** Beds */
             beds: number;
@@ -1801,6 +1826,12 @@ export interface components {
             landlord_rent: string | null;
             /** Rent Gap */
             rent_gap: string | null;
+            rent_basis: components["schemas"]["RentBasis"];
+            rent_basis_change: components["schemas"]["RentBasisChangeOut"] | null;
+            /** Members */
+            members: number;
+            /** Share */
+            share: string | null;
         };
         /**
          * ServiceStatus

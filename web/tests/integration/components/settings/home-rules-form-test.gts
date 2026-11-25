@@ -59,6 +59,7 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
       {
         deposit_months: 1,
         notice_months: 2,
+        rent_basis: 'by_room',
         rent_split: 'equal',
         rent_gap_policy: 'split_equally',
       },

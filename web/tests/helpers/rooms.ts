@@ -39,15 +39,24 @@ export const roomA: Room = room({
   beds: 1,
 });
 
-/** The rooms list as the API sends it, with the All rooms row added up. */
-export function roomsBody(list: Room[]): Rooms {
+/**
+ * The rooms list as the API sends it, with the All rooms row added up:
+ * rent by room unless `fields` says otherwise.
+ */
+export function roomsBody(list: Room[], fields: Partial<Rooms> = {}): Rooms {
   const total = list.reduce((sum, each) => sum + Number(each.rent), 0);
+  const people = list.reduce((sum, each) => sum + each.people.length, 0);
   return {
     rooms: [...list].sort((a, b) => a.name.localeCompare(b.name)),
-    people: list.reduce((sum, each) => sum + each.people.length, 0),
+    people,
     rent_total: total.toFixed(2),
     landlord_rent: null,
     rent_gap: null,
+    rent_basis: 'by_room',
+    rent_basis_change: null,
+    members: people,
+    share: null,
+    ...fields,
   };
 }
 
@@ -116,10 +125,11 @@ export function roomsApi(rooms: Room[] = []) {
   ];
 }
 
-/** Our Flat's rules: 2 months' deposit and notice, everything split equally. */
+/** Our Flat's rules: 2 months' deposit and notice, rent by room, changes equally. */
 export const ourRules: HomeRules = {
   deposit_months: 2,
   notice_months: 2,
+  rent_basis: 'by_room',
   rent_split: 'equal',
   rent_gap_policy: 'split_equally',
   starts_on: '2026-11-21',
