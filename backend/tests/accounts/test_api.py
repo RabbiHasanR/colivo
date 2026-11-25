@@ -1392,6 +1392,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "joined_on",
         "room",
         "contact_editable",
+        "id_document_type",
     }
 
 
@@ -1876,6 +1877,52 @@ def test_removing_my_email_keeps_this_browser_logged_in(
     client.delete("/api/v1/me/contact/email")
 
     assert (me_with(client, laptop), me_with(client, other)) == (200, 401)
+
+
+def nid_body(front_id: str, back_id: str | None) -> dict[str, Any]:
+    """Maruf's NID, number 1234567890, with these uploaded images."""
+    return {
+        "doc_type": "nid",
+        "number": "1234567890",
+        "front_id": front_id,
+        "back_id": back_id,
+    }
+
+
+def test_members_list_gives_each_members_id_document_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf with his NID, and Sumi with no ID
+    WHEN  they read the members list
+    THEN  Maruf's ID document type is "nid", and Sumi's is null
+    """
+    sign_up_owner(client, redis_client, clock)
+    nid = nid_body(upload(client, "id_document"), upload(client, "id_document"))
+    client.post("/api/v1/members", json=maruf_body(id_document=nid))
+    client.post("/api/v1/members", json=maruf_body(name="Sumi", contact="01912 345678"))
+
+    listed = client.get("/api/v1/members").json()["data"]
+
+    types = {each["name"]: each["id_document_type"] for each in listed}
+    assert (types["Maruf"], types["Sumi"]) == ("nid", None)
+
+
+def test_saving_an_id_document_answers_422_for_an_unknown_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf
+    WHEN  PUT /api/v1/members/{id}/id-document is sent with the type "voter_card"
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    voter_card = nid_body(str(uuid.uuid7()), None) | {"doc_type": "voter_card"}
+
+    response = client.put(f"/api/v1/members/{maruf_id}/id-document", json=voter_card)
+
+    assert response.status_code == 422
 
 
 @pytest.mark.xfail(

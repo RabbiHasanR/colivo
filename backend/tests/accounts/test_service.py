@@ -1,6 +1,7 @@
 import uuid
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from redis import Redis
@@ -13,6 +14,7 @@ from app.core.notifier import Channel
 from app.modules.accounts import codes, service, sessions
 from app.modules.accounts.contact import Contact, parse_contact
 from app.modules.accounts.models import (
+    IdDocument,
     Membership,
     MembershipPeriod,
     MembershipStatus,
@@ -27,6 +29,7 @@ from app.modules.accounts.schemas import (
     DeactivateIn,
     HomeRefusalOut,
     HomeRefusalReason,
+    IdDocumentIn,
     LogInIn,
     MemberIn,
     MemberUpdateIn,
@@ -35,10 +38,11 @@ from app.modules.accounts.schemas import (
     RoleIn,
     SignUpIn,
 )
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
-from tests.conftest import FakeNotifier, MovableClock
+from tests.conftest import TEST_NOW, FakeNotifier, MovableClock, a_file, new_member
 
 PHONE_E164 = "+8801712345678"
 
@@ -1846,3 +1850,135 @@ def test_removing_both_at_the_same_moment_answers_400_for_the_second(
         400,
         "They need a phone or an email to log in.",
     )
+
+
+def nid_of(front: Attachment, back: Attachment | None, **changes: Any) -> IdDocumentIn:
+    """Maruf's NID, number 1234567890, with these images, with changes."""
+    fields: dict[str, Any] = {
+        "doc_type": "nid",
+        "number": "1234567890",
+        "front_id": front.id,
+        "back_id": back and back.id,
+    }
+    return IdDocumentIn.model_validate(fields | changes)
+
+
+def id_documents_of(session: Session, member: Membership) -> list[IdDocument]:
+    """The member's ID documents, oldest first."""
+    return list(
+        session.exec(
+            select(IdDocument)
+            .where(IdDocument.membership_id == member.id)
+            .order_by(col(IdDocument.created_at), col(IdDocument.id))
+        ).all()
+    )
+
+
+def test_manager_adds_an_id_document_to_a_member(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; Hijam, a manager, uploaded the front
+          and back of Maruf's NID
+    WHEN  Hijam saves them as Maruf's NID, number 1234567890
+    THEN  Maruf has that ID document: NID, the number, the front and the back
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front, back = a_file(session, hijam), a_file(session, hijam)
+
+    service.set_id_document(session, hijam, maruf.id, nid_of(front, back), clock())
+
+    [saved] = id_documents_of(session, maruf)
+    assert (saved.doc_type, saved.number, saved.front_id, saved.back_id) == (
+        "nid",
+        "1234567890",
+        front.id,
+        back.id,
+    )
+
+
+def id_document_outcome(
+    session: Session, editor: Membership, member: Membership, data: IdDocumentIn
+) -> int | str:
+    """How saving an ID document ends: its type, or the refusal's code."""
+    try:
+        return service.set_id_document(
+            session, editor, member.id, data, TEST_NOW
+        ).doc_type
+    except HTTPException as refused:
+        return refused.status_code
+
+
+@pytest.mark.parametrize(
+    ("doc_type", "outcome"),
+    [
+        pytest.param("passport", "passport", id="a passport"),
+        pytest.param("nid", 400, id="an NID"),
+        pytest.param("driving_licence", 400, id="a driving licence"),
+    ],
+)
+def test_a_passport_needs_no_back_but_other_ids_do(
+    session: Session, owner: Membership, doc_type: str, outcome: int | str
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; the owner uploaded only a front
+    WHEN  the owner saves it as Maruf's passport, NID or driving licence
+    THEN  the passport is saved; the others are refused (400)
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front_only = nid_of(a_file(session, owner), None, doc_type=doc_type)
+
+    assert id_document_outcome(session, owner, maruf, front_only) == outcome
+
+
+@pytest.mark.parametrize(
+    ("front_of", "back_of"),
+    [
+        pytest.param(
+            {"status": AttachmentStatus.PENDING}, {}, id="an unfinished front"
+        ),
+        pytest.param(
+            {}, {"purpose": AttachmentPurpose.PROFILE_PHOTO}, id="a photo as the back"
+        ),
+    ],
+)
+def test_an_id_document_takes_only_finished_id_document_uploads(
+    session: Session,
+    owner: Membership,
+    front_of: dict[str, Any],
+    back_of: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; the owner's front upload is
+          unfinished, or the back is a profile photo
+    WHEN  the owner saves them as Maruf's NID
+    THEN  it is refused (400), and Maruf has no ID document
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front, back = a_file(session, owner, **front_of), a_file(session, owner, **back_of)
+
+    assert id_document_outcome(session, owner, maruf, nid_of(front, back)) == 400
+    assert id_documents_of(session, maruf) == []
+
+
+def test_adding_a_member_with_an_id_document_saves_it(
+    session: Session, owner: Membership, notifier: FakeNotifier, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded the front and back of Maruf's NID
+    WHEN  they add Maruf with that NID
+    THEN  Maruf has the NID as his ID document
+    """
+    front, back = a_file(session, owner), a_file(session, owner)
+
+    added = service.add_member(
+        session,
+        notifier,
+        owner,
+        maruf(id_document=nid_of(front, back)),
+        clock(),
+    )
+
+    [saved] = id_documents_of(session, added)
+    assert (saved.doc_type, saved.front_id, saved.back_id) == ("nid", front.id, back.id)

@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -28,6 +29,7 @@ from app.core.notifier import Channel, get_notifier
 from app.core.redis import create_redis_client, get_redis
 from app.main import app
 from app.modules.accounts.models import Membership, MembershipPeriod, Person, Role
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.storage import storage_client
 from app.modules.homes.models import Home
 
@@ -265,6 +267,28 @@ PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
 )
+
+
+def attachment(uploader: Membership, **changes: Any) -> Attachment:
+    """A ready PNG ID document image ``uploader`` uploaded, unless changed (unsaved)."""
+    fields: dict[str, Any] = {
+        "home_id": uploader.home_id,
+        "purpose": AttachmentPurpose.ID_DOCUMENT,
+        "status": AttachmentStatus.READY,
+        "content_type": "image/png",
+        "size_bytes": len(PNG),
+        "filename": "front.png",
+        "created_by": uploader.id,
+    }
+    return Attachment(**(fields | changes))
+
+
+def a_file(session: Session, uploader: Membership, **changes: Any) -> Attachment:
+    """``attachment``, saved straight in the database (no bytes stored)."""
+    saved = attachment(uploader, **changes)
+    session.add(saved)
+    session.flush()
+    return saved
 
 
 def upload(

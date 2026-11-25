@@ -13,7 +13,7 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.files.schemas import UploadIn
 from app.modules.files.storage import storage_client
 from app.modules.homes.models import Home
-from tests.conftest import PNG, new_member
+from tests.conftest import PNG, a_file, new_member
 
 MB = 1024 * 1024
 
@@ -138,27 +138,6 @@ def test_finish_checks_the_object_against_what_was_asked(
 
     finisher = owner if by_uploader else maruf
     assert finish_outcome(session, finisher, started.id) == outcome
-
-
-def a_file(
-    session: Session,
-    uploader: Membership,
-    purpose: AttachmentPurpose = AttachmentPurpose.ID_DOCUMENT,
-    status: AttachmentStatus = AttachmentStatus.READY,
-) -> Attachment:
-    """A PNG ``uploader`` uploaded, saved straight in the database."""
-    attachment = Attachment(
-        home_id=uploader.home_id,
-        purpose=purpose,
-        status=status,
-        content_type="image/png",
-        size_bytes=len(PNG),
-        filename="front.png",
-        created_by=uploader.id,
-    )
-    session.add(attachment)
-    session.flush()
-    return attachment
 
 
 def ready_outcome(

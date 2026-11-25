@@ -14,6 +14,7 @@ from sqlalchemy import (
 from sqlmodel import Field
 
 from app.core.models import TableBase, check_in, short_text_check
+from app.modules.accounts.constants import ID_NUMBER_MAX
 
 
 class Role(StrEnum):
@@ -112,3 +113,45 @@ class MembershipPeriod(TableBase, table=True):
     membership_id: uuid.UUID = Field(foreign_key="membership.id")
     starts_on: date
     ends_on: date | None = None
+
+
+class IdDocType(StrEnum):
+    """The kinds of ID a member can give (FR-60)."""
+
+    NID = "nid"
+    PASSPORT = "passport"
+    DRIVING_LICENCE = "driving_licence"
+    BIRTH_CERTIFICATE = "birth_certificate"
+    STUDENT_ID = "student_id"
+
+
+class IdDocument(TableBase, table=True):
+    """A member's ID (FR-60, FR-61); replacing one keeps the old, replaced.
+
+    Seen only by the owner, managers and the member themselves.
+    """
+
+    __table_args__ = (
+        check_in("doc_type", IdDocType),
+        short_text_check("number", max_length=ID_NUMBER_MAX),
+        # A passport has one photo page; every other ID has a back.
+        CheckConstraint("back_id IS NOT NULL OR doc_type = 'passport'", name="back"),
+        # One current ID per member; "ID missing" when there is none.
+        Index(
+            "uq_id_document_current",
+            "membership_id",
+            unique=True,
+            postgresql_where=text("replaced_at IS NULL"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    doc_type: IdDocType = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    number: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    front_id: uuid.UUID = Field(foreign_key="attachment.id")
+    back_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
+    replaced_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )

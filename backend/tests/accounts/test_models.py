@@ -1,18 +1,24 @@
+from contextlib import nullcontext
 from datetime import date
+from typing import Any
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from app.modules.accounts.models import (
+    IdDocType,
+    IdDocument,
     Membership,
     MembershipPeriod,
     MembershipStatus,
     Person,
     Role,
 )
+from app.modules.files.models import Attachment
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
+from tests.conftest import a_file
 
 LONG = "x" * 81
 
@@ -307,3 +313,36 @@ def test_database_allows_one_person_active_in_two_homes(session: Session) -> Non
         )
     ).one()
     assert active == 2
+
+
+def id_document(member: Membership, front: Attachment, **changes: Any) -> IdDocument:
+    """The member's NID with ``front`` and no back, unless changed."""
+    fields: dict[str, Any] = {
+        "home_id": member.home_id,
+        "membership_id": member.id,
+        "doc_type": IdDocType.NID,
+        "number": "1234567890",
+        "front_id": front.id,
+    }
+    return IdDocument(**(fields | changes))
+
+
+@pytest.mark.parametrize(
+    ("doc_type", "refused"),
+    [
+        pytest.param(IdDocType.NID, True, id="an NID"),
+        pytest.param(IdDocType.PASSPORT, False, id="a passport"),
+    ],
+)
+def test_database_needs_a_back_unless_a_passport(
+    session: Session, owner: Membership, doc_type: IdDocType, refused: bool
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded only a front
+    WHEN  it is saved as their NID or passport with no back, past the API
+    THEN  the database refuses the NID and keeps the passport
+    """
+    session.add(id_document(owner, a_file(session, owner), doc_type=doc_type))
+
+    with pytest.raises(IntegrityError) if refused else nullcontext():
+        session.flush()

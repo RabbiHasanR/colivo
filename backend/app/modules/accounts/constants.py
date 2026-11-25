@@ -23,3 +23,6 @@ PERSON_SESSIONS_PREFIX = "person_sessions"
 # The home a request acts in (Phase 1b): a home id, checked against the
 # logged-in person's active memberships; it only chooses among their homes.
 HOME_HEADER = "X-Colivo-Home"
+
+# ID documents (Phase 2, FR-60).
+ID_NUMBER_MAX = 40

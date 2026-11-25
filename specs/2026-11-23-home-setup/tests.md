@@ -293,6 +293,9 @@ Earlier tests changed by this group:
   gets the `/rooms` handler Members has needed since group 2. MSW 3 had
   passed the unhandled request on to the real backend; `tests/helpers/msw.ts`
   now fails it.
+- `backend/tests/accounts/test_api.py::test_members_list_says_whose_log_in_can_be_changed`
+  lists `MemberOut`'s fields, which now include `id_document_type` (agreed
+  at the sketch).
 
 Added while building (regression): `backend/tests/core/test_runtime.py::test_the_app_starts_without_the_dev_only_type_stubs`
 — `storage.py` imported the boto3 type stubs at run time, which the image
@@ -321,13 +324,14 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B40 — The owner or a manager adds a member's ID document; the list shows "NID ✓" or "ID missing"
 
-- [x] T40.1 unit — `test_manager_adds_an_id_document_to_a_member` (type, number, front, back)
-- [x] T40.2 unit — `test_a_passport_needs_no_back_but_other_ids_do` (400 for an NID with no back)
-- [x] T40.3 unit — `test_adding_a_member_with_an_id_document_saves_it`
-- [x] T40.4 integration — `GET /members` gives each member `id_document_type` (null when missing); `PUT /members/{id}/id-document` 422 for an unknown type
-- [x] T40.5 unit — `test_database_needs_a_back_unless_a_passport` (`test_models.py`)
+- [x] T40.1 unit — `test_manager_adds_an_id_document_to_a_member` (type, number, front, back) ✅
+- [x] T40.2 unit — `test_a_passport_needs_no_back_but_other_ids_do` (400 for an NID with no back) ✅
+- [x] T40.3 unit — `test_adding_a_member_with_an_id_document_saves_it` ✅
+- [x] T40.4 integration — `GET /members` gives each member `id_document_type` (null when missing); `PUT /members/{id}/id-document` 422 for an unknown type ✅
+- [x] T40.5 unit — `test_database_needs_a_back_unless_a_passport` (`test_models.py`) ✅
 - [x] T40.6 web integration — ID document fields send type, number, front and back (Add a member and the Edit tab)
 - [x] T40.7 web integration — the members list shows "NID ✓" or "ID missing"
+- [x] T40.8 unit — `test_an_id_document_takes_only_finished_id_document_uploads` (400 for an unfinished front, or a photo as the back; added while building: nothing else made the ID document use B39's check) ✅
 
 ### B41 — Replacing an ID keeps the old one; one current per member
 

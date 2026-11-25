@@ -29,6 +29,8 @@ from app.modules.accounts.schemas import (
     DeactivateIn,
     HomeChoiceOut,
     HomeRefusalOut,
+    IdDocumentIn,
+    IdDocumentOut,
     LogInIn,
     LogInOut,
     MemberIn,
@@ -241,6 +243,23 @@ def move_member(
     set_response_message(request, "Room changed")
     response.status_code = 200
     return service.member_out(session, member, editor)
+
+
+@router.put("/members/{member_id}/id-document")
+def set_id_document(
+    request: Request,
+    response: Response,
+    member_id: uuid.UUID,
+    data: IdDocumentIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> IdDocumentOut:
+    """Save a member's ID document: type, number, front and back images."""
+    document = service.set_id_document(session, editor, member_id, data, clock())
+    set_response_message(request, "ID document saved")
+    response.status_code = 200
+    return service.id_document_out(document)
 
 
 @router.patch("/me")

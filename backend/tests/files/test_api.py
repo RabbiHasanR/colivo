@@ -9,8 +9,7 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from tests.accounts.test_api import member_of_old_fort, sign_up_owner
-from tests.conftest import PNG, TEST_NOW, MovableClock, upload
-from tests.files.test_models import attachment
+from tests.conftest import PNG, TEST_NOW, MovableClock, attachment, upload
 
 
 def photo_body(**changes: Any) -> dict[str, Any]:

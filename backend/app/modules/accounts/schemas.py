@@ -1,14 +1,15 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from app.core.notifier import Channel
 from app.core.schemas import ShortText
+from app.modules.accounts.constants import ID_NUMBER_MAX
 from app.modules.accounts.contact import ContactIn
-from app.modules.accounts.models import MembershipStatus, Role
+from app.modules.accounts.models import IdDocType, MembershipStatus, Role
 from app.modules.homes.schemas import RoomRefOut
 
 
@@ -77,6 +78,36 @@ class SignUpIn(BaseModel):
     lives_here: bool
 
 
+IdNumber = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ID_NUMBER_MAX),
+]
+
+
+class IdDocumentIn(BaseModel):
+    """A member's ID: its type and number, and the uploaded front and back.
+
+    The back may be left out for a passport only.
+    """
+
+    doc_type: IdDocType
+    number: IdNumber
+    front_id: uuid.UUID
+    back_id: uuid.UUID | None = None
+
+
+class IdDocumentOut(BaseModel):
+    """A member's current ID document; its images open through their links."""
+
+    id: uuid.UUID
+    doc_type: IdDocType
+    number: str
+    front_id: uuid.UUID
+    back_id: uuid.UUID | None
+    # When it was saved ("uploaded").
+    created_at: datetime
+
+
 class MemberIn(BaseModel):
     """Add a member: who, how to reach them, from when, and their role."""
 
@@ -86,6 +117,8 @@ class MemberIn(BaseModel):
     role: Literal[Role.MEMBER, Role.MANAGER] = Role.MEMBER
     # The room they live in from their join date (Phase 2); none if unset.
     room_id: uuid.UUID | None = None
+    # Their ID, if the owner or manager has it now (FR-60, optional).
+    id_document: IdDocumentIn | None = None
 
 
 class MemberUpdateIn(BaseModel):
@@ -135,6 +168,8 @@ class MemberOut(BaseModel):
     # Whether the owner or manager reading it may change their phone or email
     # (Phase 1c); never says why, so no other home is revealed.
     contact_editable: bool
+    # Their current ID's type (Phase 2); None: "ID missing".
+    id_document_type: IdDocType | None
 
 
 class MePersonOut(BaseModel):

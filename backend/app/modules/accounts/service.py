@@ -13,6 +13,8 @@ from app.modules.accounts import codes, sessions
 from app.modules.accounts.constants import CODE_LIFETIME, CODE_RESEND_AFTER
 from app.modules.accounts.contact import Contact, partly_hidden
 from app.modules.accounts.models import (
+    IdDocType,
+    IdDocument,
     Membership,
     MembershipPeriod,
     MembershipStatus,
@@ -27,6 +29,8 @@ from app.modules.accounts.schemas import (
     HomeChoiceOut,
     HomeRefusalOut,
     HomeRefusalReason,
+    IdDocumentIn,
+    IdDocumentOut,
     LogInIn,
     LogInOut,
     MeHomeOut,
@@ -42,6 +46,8 @@ from app.modules.accounts.schemas import (
     SignUpIn,
 )
 from app.modules.bills import service as bills_service
+from app.modules.files import service as files_service
+from app.modules.files.models import AttachmentPurpose
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes import service as homes_service
@@ -74,6 +80,7 @@ SAME_CONTACT = "That's already their phone or email."
 SAME_CONTACT_YOURS = "That's already your phone or email."
 ONLY_THEY_CAN = "Only they can change their log-in, from My profile."
 REACTIVATE_FIRST = "Reactivate them first."
+BACK_NEEDED = "Add a photo of the back too; only a passport has one page."
 # Told to a phone or email that no longer logs in.
 CONTACT_REMOVED = (
     "This {kind} no longer logs in to your Colivo account. "
@@ -423,8 +430,8 @@ def add_member(
         session: The database session.
         notifier: Sends the SMS or email.
         adder: The owner or manager adding them.
-        data: The new member's name, phone or email, join date, role and
-            room (from the join date).
+        data: The new member's name, phone or email, join date, role, room
+            (from the join date) and ID document, if any.
         now: The current time.
 
     Returns:
@@ -435,7 +442,8 @@ def add_member(
             this home, was one (they are reactivated instead), or an active
             member already has the name. Being active in another home is
             fine (Phase 1b). 404 for a room the home doesn't have, 400 for a
-            full one (Phase 2).
+            full one (Phase 2). 400 or 404 for an ID document that
+            ``save_id_document`` refuses.
     """
     person = find_person(session, data.contact)
     existing = person and membership_in(session, person, adder.home_id)
@@ -464,6 +472,8 @@ def add_member(
     )
     if data.room_id is not None:
         homes_service.seat(session, adder, member, data.room_id, data.joined_on)
+    if data.id_document is not None:
+        save_id_document(session, member, data.id_document)
     record_member_change(
         session,
         member,
@@ -547,6 +557,7 @@ def member_out(
         ``viewer`` may change their log-in.
     """
     person = session.get_one(Person, membership.person_id)
+    document = current_id_document(session, membership)
     return MemberOut(
         id=membership.id,
         name=membership.name,
@@ -557,6 +568,7 @@ def member_out(
         joined_on=joined_on(session, membership),
         room=homes_service.room_of(session, membership),
         contact_editable=contact_refusal(session, viewer, membership) is None,
+        id_document_type=document.doc_type if document else None,
     )
 
 
@@ -1344,3 +1356,101 @@ def remove_member_contact(
         keep_token=keep_token,
     )
     return member
+
+
+def current_id_document(session: Session, member: Membership) -> IdDocument | None:
+    """The member's current ID document, if any (FR-60).
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        The one not replaced, or None: "ID missing".
+    """
+    return session.exec(
+        select(IdDocument).where(
+            IdDocument.membership_id == member.id,
+            col(IdDocument.replaced_at).is_(None),
+        )
+    ).first()
+
+
+def id_document_out(document: IdDocument) -> IdDocumentOut:
+    """Describe an ID document for its member, the owner and managers.
+
+    Args:
+        document: The ID document.
+
+    Returns:
+        Its type, number, images and when it was saved.
+    """
+    return IdDocumentOut.model_validate(document, from_attributes=True)
+
+
+def save_id_document(
+    session: Session, member: Membership, data: IdDocumentIn
+) -> IdDocument:
+    """Save ``data`` as the member's ID document (FR-60), not yet committed.
+
+    Args:
+        session: The database session.
+        member: The member.
+        data: The ID's type and number, and its uploaded front and back.
+
+    Returns:
+        The new ID document.
+
+    Raises:
+        HTTPException: 400 for an ID other than a passport with no back, or
+            an image that isn't a finished ID document upload; 404 for
+            another home's image.
+    """
+    if data.back_id is None and data.doc_type != IdDocType.PASSPORT:
+        raise HTTPException(400, BACK_NEEDED)
+    for image_id in (data.front_id, data.back_id):
+        if image_id is not None:
+            files_service.ready_attachment(
+                session, member.home_id, image_id, AttachmentPurpose.ID_DOCUMENT
+            )
+    document = IdDocument(
+        home_id=member.home_id,
+        membership_id=member.id,
+        doc_type=data.doc_type,
+        number=data.number,
+        front_id=data.front_id,
+        back_id=data.back_id,
+    )
+    session.add(document)
+    session.flush()
+    return document
+
+
+def set_id_document(
+    session: Session,
+    editor: Membership,
+    member_id: uuid.UUID,
+    data: IdDocumentIn,
+    now: datetime,
+) -> IdDocument:
+    """Save a member's ID document (FR-60): the owner or a manager.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager saving it.
+        member_id: The member, past members included.
+        data: The ID's type and number, and its uploaded front and back.
+        now: The current time.
+
+    Returns:
+        The member's ID document.
+
+    Raises:
+        HTTPException: 404 for another home's member or image; 400 as
+            ``save_id_document``.
+    """
+    member = get_member(session, editor.home_id, member_id)
+    document = save_id_document(session, member, data)
+    session.commit()
+    session.refresh(document)
+    return document

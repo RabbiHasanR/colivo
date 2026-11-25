@@ -5,22 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
-from app.modules.files.models import Attachment, AttachmentPurpose
-from tests.conftest import PNG
-
-
-def attachment(uploader: Membership, **changes: Any) -> Attachment:
-    """A ready PNG profile photo ``uploader`` uploaded, unless changed."""
-    fields: dict[str, Any] = {
-        "home_id": uploader.home_id,
-        "purpose": AttachmentPurpose.PROFILE_PHOTO,
-        "status": "ready",
-        "content_type": "image/png",
-        "size_bytes": len(PNG),
-        "filename": "rabbi.png",
-        "created_by": uploader.id,
-    }
-    return Attachment(**(fields | changes))
+from tests.conftest import attachment
 
 
 @pytest.mark.parametrize(
