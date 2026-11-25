@@ -9,6 +9,7 @@ import type { Me } from '../../services/session';
 import { formatDate } from '../../utils/dates';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { roleLabel } from '../../utils/roles';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Field from '../ui/field';
@@ -41,6 +42,21 @@ export default class FirstLogInCheck extends Component<FirstLogInCheckSignature>
 
   @action setName(value: string): void {
     this.typedName = value;
+  }
+
+  /** Whether a photo was added here (FR-86: optional). */
+  @tracked photoAdded = false;
+
+  get photoLabel(): string {
+    return this.photoAdded
+      ? 'Photo added ✓ · Change'
+      : '+ Add a photo (optional)';
+  }
+
+  @action
+  async setPhoto(uploaded: Uploaded): Promise<void> {
+    await this.session.setMyPhoto(uploaded.id);
+    this.photoAdded = true;
   }
 
   @action
@@ -103,6 +119,12 @@ export default class FirstLogInCheck extends Component<FirstLogInCheckSignature>
               data-test-first-log-in-name
             />
           </Field>
+          <FilePicker
+            @purpose="profile_photo"
+            @label={{this.photoLabel}}
+            @onUploaded={{this.setPhoto}}
+            data-test-first-log-in-photo
+          />
           {{#if this.refusal.message}}
             <FormError>{{this.refusal.message}}</FormError>
           {{/if}}

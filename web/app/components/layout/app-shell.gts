@@ -200,7 +200,11 @@ export default class AppShell extends Component<AppShellSignature> {
               class="flex min-h-touch items-center gap-2.5 rounded-xl bg-page p-2.5 hover:bg-line"
               data-test-nav-profile
             >
-              <Avatar @name={{this.session.me.membership.name}} @size="md" />
+              <Avatar
+                @name={{this.session.me.membership.name}}
+                @photoUrl={{this.session.me.membership.photo_url}}
+                @size="md"
+              />
               {{! One text for screen readers: "Rabbi Hasan · Owner". }}
               <span class="flex min-w-0 flex-col" data-test-shell-person>
                 <span

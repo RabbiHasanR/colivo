@@ -12,6 +12,7 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { roleLabel } from '../../utils/roles';
 import ContactEditor from '../contact/contact-editor';
 import IdDocumentRow from './id-document-row';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -39,6 +40,18 @@ export default class ProfilePage extends Component<ProfilePageSignature> {
 
   get nameErrors(): string[] {
     return this.nameRefusal?.fieldErrors['name'] ?? [];
+  }
+
+  /** "+ Add a photo", or "Change photo" once there is one (FR-59). */
+  get photoLabel(): string {
+    return this.session.me?.membership.photo_url
+      ? 'Change photo'
+      : '+ Add a photo';
+  }
+
+  @action
+  async setPhoto(uploaded: Uploaded): Promise<void> {
+    await this.session.setMyPhoto(uploaded.id);
   }
 
   get idDocument(): IdDocument | null {
@@ -123,7 +136,12 @@ export default class ProfilePage extends Component<ProfilePageSignature> {
       <h2 id="my-details-title" class="font-sans text-base font-semibold">My
         details</h2>
       <div class="flex items-center gap-3.5">
-        <Avatar @name={{this.name}} @size="lg" />
+        <Avatar
+          @name={{this.name}}
+          @photoUrl={{this.session.me.membership.photo_url}}
+          @size="lg"
+          data-test-profile-avatar
+        />
         <div class="flex min-w-0 flex-col gap-0.5">
           <span
             class="truncate text-lg font-semibold"
@@ -135,6 +153,13 @@ export default class ProfilePage extends Component<ProfilePageSignature> {
           >{{this.subtitle}}</span>
         </div>
       </div>
+      <FilePicker
+        @purpose="profile_photo"
+        @label={{this.photoLabel}}
+        @onUploaded={{this.setPhoto}}
+        class="self-start"
+        data-test-profile-photo
+      />
       <form
         class="flex flex-wrap items-end gap-2"
         {{on "submit" this.saveName}}

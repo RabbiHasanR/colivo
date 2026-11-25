@@ -62,3 +62,10 @@ export function removeMemberContact(id: string, kind: ContactKind) {
 export function setIdDocument(id: string, fields: IdDocumentFields) {
   return jsonRequest('PUT', `members/${id}/id-document`, fields);
 }
+
+/** Set a member's profile photo (a finished upload), or remove it with null. */
+export function setMemberPhoto(id: string, attachmentId: string | null) {
+  return jsonRequest('PUT', `members/${id}/photo`, {
+    attachment_id: attachmentId,
+  });
+}

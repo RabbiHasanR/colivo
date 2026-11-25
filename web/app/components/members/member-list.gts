@@ -68,6 +68,7 @@ export default class MemberList extends Component<MemberListSignature> {
                 <span class="inline-flex items-center gap-2.5">
                   <Avatar
                     @name={{member.name}}
+                    @photoUrl={{member.photo_url}}
                     @faded={{eq member.status "inactive"}}
                   />
                   {{member.name}}

@@ -8,6 +8,7 @@ import {
   removeMemberContact,
   requestMemberContactCode,
   setIdDocument,
+  setMemberPhoto,
   setMemberContact,
   updateMember,
   type ContactKind,
@@ -76,6 +77,14 @@ export default class MembersService extends Service {
   ): Promise<IdDocument> {
     const { content } = await this.store.request<IdDocument>(
       setIdDocument(id, fields),
+    );
+    return content;
+  }
+
+  /** Set a member's profile photo (owner and managers, Phase 2). */
+  async setPhoto(id: string, attachmentId: string): Promise<Member> {
+    const { content } = await this.store.request<Member>(
+      setMemberPhoto(id, attachmentId),
     );
     return content;
   }

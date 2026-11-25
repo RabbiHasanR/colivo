@@ -9,7 +9,7 @@ import {
   type LogInAnswer,
   type SignUpFields,
 } from '../data/builders/auth';
-import { getMe, updateMe, type Me } from '../data/builders/me';
+import { getMe, setMyPhoto, updateMe, type Me } from '../data/builders/me';
 import { ApiError, refusalReason } from '../utils/api-error';
 
 // For components, which don't import the data layer.
@@ -112,6 +112,13 @@ export default class SessionService extends Service {
   /** Fix your own name and finish the first log-in check (FR-86). */
   async updateMe(name: string): Promise<Me> {
     const { content } = await this.store.request<Me>(updateMe(name));
+    this.me = content;
+    return content;
+  }
+
+  /** Set your own profile photo (Phase 2); the app shows it at once. */
+  async setMyPhoto(attachmentId: string): Promise<Me> {
+    const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
     this.me = content;
     return content;
   }

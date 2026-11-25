@@ -1,9 +1,10 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me, meBody } from 'colivo-web/tests/helpers/accounts';
+import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import ProfilePage from 'colivo-web/components/profile/profile-page';
 
 module('Integration | Component | profile/profile-page', function (hooks) {
@@ -33,6 +34,32 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     assert
       .dom('[data-test-contact-input="email"]')
       .hasValue('rabbi@example.com');
+  });
+
+  test('adds your photo, which then shows instead of your initials', async function (assert) {
+    // GIVEN Maruf has no photo; the API takes uploads and saves photos
+    // WHEN  he adds a photo on My profile
+    // THEN  it is sent as his photo, and his avatar shows it
+    const log = uploadLog();
+    const photo = 'http://storage.test/colivo/view/maruf';
+    const sent: unknown[] = [];
+    worker.use(
+      ...uploadsApi(log),
+      http.put('*/api/v1/me/photo', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(meBody('member', { photo_url: photo }));
+      }),
+    );
+    const session = this.owner.lookup('service:session');
+    session.me = me('member');
+    await render(<template><ProfilePage /></template>);
+
+    await triggerEvent('[data-test-profile-photo] input', 'change', {
+      files: [pngFile('maruf.png')],
+    });
+
+    assert.deepEqual(sent, [{ attachment_id: log.finished[0] }]);
+    assert.dom('[data-test-profile-avatar] img').hasAttribute('src', photo);
   });
 
   test('the line under the name shows their room', async function (assert) {

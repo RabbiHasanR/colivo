@@ -78,3 +78,8 @@ export function removeMyContact(kind: ContactKind) {
 export function getMyIdDocument() {
   return apiRequest('GET', 'me/id-document');
 }
+
+/** Set your own profile photo (a finished upload), or remove it with null. */
+export function setMyPhoto(attachmentId: string | null) {
+  return jsonRequest('PUT', 'me/photo', { attachment_id: attachmentId });
+}

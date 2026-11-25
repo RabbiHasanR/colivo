@@ -357,8 +357,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 - [x] T44.1 unit — `test_a_member_sets_their_own_photo_and_staff_can_set_it` (`PUT /me/photo`, `PUT /members/{id}/photo`; history kept) ✅
 - [x] T44.2 integration — `GET /members` and `GET /me` give `photo_url`, a link that shows the photo; null without one; 403 for a member setting someone else's ✅
-- [x] T44.3 web integration — the avatar shows the photo instead of initials when there is one
-- [x] T44.4 web integration — My profile and the first log-in check let you add a photo
+- [x] T44.3 web integration — the avatar shows the photo instead of initials when there is one ✅
+- [x] T44.4 web integration — My profile, the first log-in check and the Edit tab let you add a photo (the Edit tab added while building: B44 sets it there too) ✅
 
 ### B48 — Unfinished uploads are removed after 24 hours; finished ones never
 

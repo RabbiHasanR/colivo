@@ -9,6 +9,7 @@ import type { ContactKind, Member } from '../../services/members';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import type { Rooms } from '../../services/rooms';
 import ContactEditor from '../contact/contact-editor';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import IdDocumentEditor from './id-document-editor';
 import RoomEditor from './room-editor';
 import Button from '../ui/button';
@@ -82,6 +83,20 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
     return this.args.member.status === 'active'
       ? 'Only they can change their log-in, from My profile.'
       : 'Reactivate them to change their log-in.';
+  }
+
+  /** "+ Add a photo", or "Change photo" once they have one (FR-59). */
+  get photoLabel(): string {
+    return this.args.member.photo_url ? 'Change photo' : '+ Add a photo';
+  }
+
+  @action
+  async setPhoto(uploaded: Uploaded): Promise<void> {
+    const changed = await this.members.setPhoto(
+      this.args.member.id,
+      uploaded.id,
+    );
+    this.args.onSaved(changed);
   }
 
   /** The member, as a list of one: the contact editor starts afresh per member. */
@@ -184,6 +199,13 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
         />
       {{/each}}
     {{/if}}
+    <FilePicker
+      @purpose="profile_photo"
+      @label={{this.photoLabel}}
+      @onUploaded={{this.setPhoto}}
+      class="mt-4 border-t border-divider pt-4"
+      data-test-member-photo
+    />
     {{#each this.shownMember key="id" as |shown|}}
       <IdDocumentEditor
         class="mt-4 border-t border-divider pt-4"

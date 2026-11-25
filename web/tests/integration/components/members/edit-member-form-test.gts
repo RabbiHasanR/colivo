@@ -1,9 +1,10 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member, type Member } from 'colivo-web/tests/helpers/members';
+import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import EditMemberForm from 'colivo-web/components/members/edit-member-form';
 
 module('Integration | Component | members/edit-member-form', function (hooks) {
@@ -45,6 +46,40 @@ module('Integration | Component | members/edit-member-form', function (hooks) {
       [maruf.id, { name: 'Maruf Hossain', joined_on: '2026-11-01' }],
     ]);
     assert.strictEqual((saved as Member | null)?.name, 'Maruf Hossain');
+  });
+
+  test("sets a member's photo from the Edit tab, then tells the page", async function (assert) {
+    // GIVEN Maruf has no photo; the API takes uploads and saves photos
+    // WHEN  the owner adds a photo on his Edit tab
+    // THEN  it is sent as Maruf's photo, and the page is told
+    const log = uploadLog();
+    const sent: unknown[] = [];
+    const maruf = member();
+    worker.use(
+      ...uploadsApi(log),
+      http.put('*/api/v1/members/:id/photo', async ({ params, request }) => {
+        sent.push([params['id'], await request.json()]);
+        return HttpResponse.json({
+          success: true,
+          message: 'Photo saved',
+          data: member({ photo_url: 'http://storage.test/colivo/view/maruf' }),
+        });
+      }),
+    );
+    let saved = 0;
+    const onSaved = () => (saved += 1);
+    await render(
+      <template>
+        <EditMemberForm @member={{maruf}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    await triggerEvent('[data-test-member-photo] input', 'change', {
+      files: [pngFile('maruf.png')],
+    });
+
+    assert.deepEqual(sent, [[maruf.id, { attachment_id: log.finished[0] }]]);
+    assert.strictEqual(saved, 1);
   });
 
   test('shows the log-in read-only for a member who is also in another home', async function (assert) {
