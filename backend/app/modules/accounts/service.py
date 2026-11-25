@@ -1388,6 +1388,28 @@ def id_document_out(document: IdDocument) -> IdDocumentOut:
     return IdDocumentOut.model_validate(document, from_attributes=True)
 
 
+def read_id_document(
+    session: Session, viewer: Membership, member_id: uuid.UUID
+) -> IdDocumentOut | None:
+    """A member's current ID document, past members' too (FR-61).
+
+    Args:
+        session: The database session.
+        viewer: The owner or a manager.
+        member_id: The member.
+
+    Returns:
+        The ID document, or None: "ID missing".
+
+    Raises:
+        HTTPException: 404 for another home's member.
+    """
+    document = current_id_document(
+        session, get_member(session, viewer.home_id, member_id)
+    )
+    return id_document_out(document) if document else None
+
+
 def save_id_document(
     session: Session, member: Membership, data: IdDocumentIn, now: datetime
 ) -> IdDocument:

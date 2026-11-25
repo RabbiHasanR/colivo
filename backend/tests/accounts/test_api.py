@@ -1925,10 +1925,137 @@ def test_saving_an_id_document_answers_422_for_an_unknown_type(
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a manager adds an ID; only staff and the member see it",
+HIJAM_PHONE = "01912 345678"
+HIJAM_E164 = "+8801912345678"
+
+
+def owner_adds_maruf_with_his_nid(client: TestClient) -> tuple[str, str, str]:
+    """The logged-in owner uploads Maruf's NID and adds him with it.
+
+    Returns:
+        Maruf's member id, and the ids of the NID's front and back.
+    """
+    front, back = upload(client, "id_document"), upload(client, "id_document")
+    body = maruf_body(id_document=nid_body(front, back))
+    return client.post("/api/v1/members", json=body).json()["data"]["id"], front, back
+
+
+def doc_type_read(response: httpx2.Response) -> tuple[int, str | None]:
+    """An answer's status and the ID document's type in it, if any."""
+    data = response.json().get("data") or {}
+    return response.status_code, data.get("doc_type")
+
+
+@pytest.mark.parametrize(
+    ("role", "method", "outcome"),
+    [
+        pytest.param("member", "GET", (403, None), id="a member reads it"),
+        pytest.param("member", "PUT", (403, None), id="a member saves one"),
+        pytest.param("manager", "GET", (200, "nid"), id="a manager reads it"),
+    ],
 )
+def test_only_the_owner_and_managers_read_or_save_a_members_id_document(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    role: str,
+    method: str,
+    outcome: tuple[int, str | None],
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; Hijam is a member or a
+          manager
+    WHEN  Hijam reads Maruf's ID document, or saves one for him
+    THEN  a member is refused (403); a manager reads the NID
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, front, back = owner_adds_maruf_with_his_nid(client)
+    hijam = maruf_body(name="Hijam", contact=HIJAM_PHONE, role=role)
+    client.post("/api/v1/members", json=hijam)
+    log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
+
+    response = client.request(
+        method, f"/api/v1/members/{maruf_id}/id-document", json=nid_body(front, back)
+    )
+
+    assert doc_type_read(response) == outcome
+
+
+def test_a_past_members_id_document_is_still_read_by_the_owner(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID, then deactivated
+    WHEN  the owner reads his ID document
+    THEN  it is still there: the NID (FR-61)
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, _, _ = owner_adds_maruf_with_his_nid(client)
+    client.post(f"/api/v1/members/{maruf_id}/deactivate", json={"on": "2026-11-21"})
+
+    response = client.get(f"/api/v1/members/{maruf_id}/id-document")
+
+    assert doc_type_read(response) == (200, "nid")
+
+
+@pytest.mark.parametrize(
+    ("hijam_role", "viewer", "status"),
+    [
+        pytest.param("member", (HIJAM_PHONE, HIJAM_E164), 403, id="another member"),
+        pytest.param("member", (MARUF_PHONE, MARUF_E164), 200, id="the member"),
+        pytest.param("manager", (HIJAM_PHONE, HIJAM_E164), 200, id="a manager"),
+    ],
+)
+def test_an_id_documents_images_open_only_for_the_owner_managers_and_the_member(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    hijam_role: str,
+    viewer: tuple[str, str],
+    status: int,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; Hijam is a member or a
+          manager
+    WHEN  Hijam, or Maruf, asks for the link to the NID's back
+    THEN  another member is refused (403); Maruf and a manager get it
+    """
+    sign_up_owner(client, redis_client, clock)
+    _, _, back = owner_adds_maruf_with_his_nid(client)
+    hijam = maruf_body(name="Hijam", contact=HIJAM_PHONE, role=hijam_role)
+    client.post("/api/v1/members", json=hijam)
+    log_in_with(client, notifier, *viewer)
+
+    response = client.get(f"/api/v1/attachments/{back}/link")
+
+    assert response.status_code == status
+
+
+def test_a_member_reads_their_own_id_document(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID
+    WHEN  Maruf reads his own ID document
+    THEN  it is his NID
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_adds_maruf_with_his_nid(client)
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+
+    response = client.get("/api/v1/me/id-document")
+
+    assert doc_type_read(response) == (200, "nid")
+
+
 def test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it(
     client: TestClient,
     redis_client: Redis,

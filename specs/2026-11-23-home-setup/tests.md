@@ -341,8 +341,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B42 — Only the owner and managers see ID images; a member only their own
 
-- [x] T42.1 integration — `GET /members/{id}/id-document` 403 for a member; works for a past member's ID; the ID images' links 403 for another member, 200 for the member and staff (parametrised)
-- [x] T42.2 integration — `GET /me/id-document` returns your own ID
+- [x] T42.1 integration — `GET /members/{id}/id-document` 403 for a member; works for a past member's ID; the ID images' links 403 for another member, 200 for the member and staff (parametrised) ✅
+- [x] T42.2 integration — `GET /me/id-document` returns your own ID ✅
 - [x] T42.3 web integration — My profile shows "ID document · NID · uploaded ✓" with View opening the front and back; "ID missing" without one
 
 ### B43 — ID documents are stored encrypted

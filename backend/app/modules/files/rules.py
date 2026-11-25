@@ -11,6 +11,9 @@ from app.modules.files.constants import (
 )
 from app.modules.files.models import AttachmentPurpose
 
+# The owner and managers: they upload most files, and see ID documents.
+STAFF = (Role.OWNER, Role.MANAGER)
+
 
 @dataclass(frozen=True)
 class PurposeRule:
@@ -21,7 +24,7 @@ class PurposeRule:
     # Shown when another type is chosen.
     type_message: str
     # Who may start one (requirements.md → API, group 5).
-    uploaders: tuple[Role, ...] = (Role.OWNER, Role.MANAGER)
+    uploaders: tuple[Role, ...] = STAFF
 
 
 IMAGE = PurposeRule(IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY)

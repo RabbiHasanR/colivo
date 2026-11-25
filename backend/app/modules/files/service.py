@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, col, or_, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import IdDocument, Membership
 from app.modules.files import storage
 from app.modules.files.constants import (
     FILE_FOR_SOMETHING_ELSE,
@@ -14,12 +14,13 @@ from app.modules.files.constants import (
     MB,
     NOT_UPLOADED,
     NOT_YOUR_UPLOAD,
+    NOT_YOURS_TO_SEE,
     NOT_YOURS_TO_UPLOAD,
     UPLOAD_DIFFERS,
     VIEW_LIFETIME,
 )
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
-from app.modules.files.rules import PURPOSE_RULES
+from app.modules.files.rules import PURPOSE_RULES, STAFF
 from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
 
 
@@ -160,6 +161,48 @@ def ready_attachment(
     return attachment
 
 
+def id_document_holder(session: Session, attachment_id: uuid.UUID) -> uuid.UUID | None:
+    """Whose ID document an image is, current or replaced.
+
+    Args:
+        session: The database session.
+        attachment_id: The image.
+
+    Returns:
+        The member's id, or None when no ID document uses it.
+    """
+    return session.exec(
+        select(IdDocument.membership_id).where(
+            or_(
+                col(IdDocument.front_id) == attachment_id,
+                col(IdDocument.back_id) == attachment_id,
+            )
+        )
+    ).first()
+
+
+def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bool:
+    """Whether ``viewer`` may see one of their home's files (B38, B42).
+
+    Who uploaded it may; an ID document's images also the owner, managers
+    and its member.
+
+    Args:
+        session: The database session.
+        viewer: Who wants to see it.
+        attachment: The file.
+
+    Returns:
+        True when they may.
+    """
+    if attachment.created_by == viewer.id:
+        return True
+    if attachment.purpose == AttachmentPurpose.ID_DOCUMENT:
+        holder = id_document_holder(session, attachment.id)
+        return holder is not None and (viewer.role in STAFF or viewer.id == holder)
+    return False
+
+
 def view_link(
     session: Session, viewer: Membership, attachment_id: uuid.UUID, now: datetime
 ) -> LinkOut:
@@ -175,9 +218,12 @@ def view_link(
         The link and when it stops working.
 
     Raises:
-        HTTPException: 404 for another home's file.
+        HTTPException: 404 for another home's file; 403 for one ``viewer``
+            may not see.
     """
     attachment = get_attachment(session, viewer.home_id, attachment_id)
+    if not may_view(session, viewer, attachment):
+        raise HTTPException(403, NOT_YOURS_TO_SEE)
     return LinkOut(
         url=storage.presigned_view(
             storage.object_key(attachment.home_id, attachment.id)

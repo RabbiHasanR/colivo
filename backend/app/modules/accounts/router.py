@@ -262,6 +262,35 @@ def set_id_document(
     return service.id_document_out(document)
 
 
+@router.get("/members/{member_id}/id-document")
+def read_id_document(
+    request: Request,
+    response: Response,
+    member_id: uuid.UUID,
+    viewer: OwnerOrManagerDep,
+    session: SessionDep,
+) -> IdDocumentOut | None:
+    """A member's current ID document, or none; past members' too."""
+    document = service.read_id_document(session, viewer, member_id)
+    set_response_message(request, "ID document")
+    response.status_code = 200
+    return document
+
+
+@router.get("/me/id-document")
+def read_my_id_document(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+) -> IdDocumentOut | None:
+    """Your own current ID document in this home, or none."""
+    document = service.read_id_document(session, membership, membership.id)
+    set_response_message(request, "Your ID document")
+    response.status_code = 200
+    return document
+
+
 @router.patch("/me")
 def update_me(
     request: Request,
