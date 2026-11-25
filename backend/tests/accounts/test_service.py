@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -34,6 +35,7 @@ from app.modules.accounts.schemas import (
     MemberIn,
     MemberUpdateIn,
     MeUpdateIn,
+    PhotoIn,
     ReactivateIn,
     RoleIn,
     SignUpIn,
@@ -2006,3 +2008,62 @@ def test_replacing_an_id_document_keeps_the_old_one_as_replaced(
         ("nid", clock()),
         ("passport", None),
     ]
+
+
+# Sets Maruf's photo: (session, maruf, a manager, the photo) → Maruf.
+PhotoSetter = Callable[[Session, Membership, Membership, PhotoIn], Membership]
+
+
+def by_himself(
+    session: Session, maruf: Membership, manager: Membership, data: PhotoIn
+) -> Membership:
+    """Maruf sets his own photo, as on My profile."""
+    return service.set_my_photo(session, maruf, data)
+
+
+def by_a_manager(
+    session: Session, maruf: Membership, manager: Membership, data: PhotoIn
+) -> Membership:
+    """A manager sets Maruf's photo, as on the Edit tab."""
+    return service.set_member_photo(session, manager, maruf.id, data)
+
+
+@pytest.mark.parametrize(
+    ("set_photo", "uploader"),
+    [
+        pytest.param(by_himself, "maruf", id="by himself"),
+        pytest.param(by_a_manager, "manager", id="by a manager"),
+    ],
+)
+def test_a_member_sets_their_own_photo_and_staff_can_set_it(
+    session: Session, owner: Membership, set_photo: PhotoSetter, uploader: str
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat", and Hijam, a manager; one of them
+          uploaded a photo of Maruf
+    WHEN  Maruf sets it as his photo, or Hijam does
+    THEN  it is Maruf's photo, and the change is in the history, by whoever
+          made it
+    """
+    people = {
+        "maruf": new_member(session, owner.home_id, "Maruf", "+8801812345678"),
+        "manager": new_member(
+            session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER
+        ),
+    }
+    maruf, setter = people["maruf"], people[uploader]
+    photo = a_file(session, setter, purpose=AttachmentPurpose.PROFILE_PHOTO)
+
+    set_photo(session, maruf, people["manager"], PhotoIn(attachment_id=photo.id))
+
+    change = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity_id == maruf.id)
+        .order_by(col(ChangeLog.created_at).desc())
+    ).first()
+    assert maruf.photo_id == photo.id
+    assert change is not None
+    assert (change.changed_by, change.new_values) == (
+        setter.id,
+        {"photo_id": str(photo.id)},
+    )

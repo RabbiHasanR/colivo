@@ -294,8 +294,8 @@ Earlier tests changed by this group:
   passed the unhandled request on to the real backend; `tests/helpers/msw.ts`
   now fails it.
 - `backend/tests/accounts/test_api.py::test_members_list_says_whose_log_in_can_be_changed`
-  lists `MemberOut`'s fields, which now include `id_document_type` (agreed
-  at the sketch).
+  lists `MemberOut`'s fields, which now include `id_document_type` and
+  `photo_url` (agreed at the sketch).
 
 Added while building (regression): `backend/tests/core/test_runtime.py::test_the_app_starts_without_the_dev_only_type_stubs`
 — `storage.py` imported the boto3 type stubs at run time, which the image
@@ -351,8 +351,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B44 — Profile photos, set by the member or by the owner or a manager; shown instead of initials
 
-- [x] T44.1 unit — `test_a_member_sets_their_own_photo_and_staff_can_set_it` (`PUT /me/photo`, `PUT /members/{id}/photo`; history kept)
-- [x] T44.2 integration — `GET /members` and `GET /me` give `photo_url`, a link that shows the photo; null without one; 403 for a member setting someone else's
+- [x] T44.1 unit — `test_a_member_sets_their_own_photo_and_staff_can_set_it` (`PUT /me/photo`, `PUT /members/{id}/photo`; history kept) ✅
+- [x] T44.2 integration — `GET /members` and `GET /me` give `photo_url`, a link that shows the photo; null without one; 403 for a member setting someone else's ✅
 - [x] T44.3 web integration — the avatar shows the photo instead of initials when there is one
 - [x] T44.4 web integration — My profile and the first log-in check let you add a photo
 

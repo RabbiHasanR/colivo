@@ -41,6 +41,7 @@ from app.modules.accounts.schemas import (
     MeOut,
     MePersonOut,
     MeUpdateIn,
+    PhotoIn,
     ReactivateIn,
     RoleIn,
     SignUpIn,
@@ -302,6 +303,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             added_by_name=adder.name if adder else None,
             details_checked=membership.details_checked_at is not None,
             room=homes_service.room_of(session, membership),
+            photo_url=files_service.file_url(membership.home_id, membership.photo_id),
         ),
         home=MeHomeOut.model_validate(home, from_attributes=True),
         homes=active_homes(session, person),
@@ -569,6 +571,7 @@ def member_out(
         room=homes_service.room_of(session, membership),
         contact_editable=contact_refusal(session, viewer, membership) is None,
         id_document_type=document.doc_type if document else None,
+        photo_url=files_service.file_url(membership.home_id, membership.photo_id),
     )
 
 
@@ -1485,3 +1488,76 @@ def set_id_document(
     session.commit()
     session.refresh(document)
     return document
+
+
+def set_photo(
+    session: Session, editor: Membership, member: Membership, data: PhotoIn
+) -> Membership:
+    """Set or remove a member's profile photo (FR-59), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: Who sets it: the member, or the owner or a manager.
+        member: Whose photo it is.
+        data: A finished profile photo upload, or None to remove it.
+
+    Returns:
+        The member.
+
+    Raises:
+        HTTPException: 404 for another home's file; 400 for an unfinished
+            upload or another kind of file.
+    """
+    if data.attachment_id is not None:
+        files_service.ready_attachment(
+            session, member.home_id, data.attachment_id, AttachmentPurpose.PROFILE_PHOTO
+        )
+    record_member_change(
+        session,
+        member,
+        changed_by=editor,
+        action=ChangeAction.UPDATE,
+        old_values={"photo_id": member.photo_id and str(member.photo_id)},
+        new_values={"photo_id": data.attachment_id and str(data.attachment_id)},
+    )
+    member.photo_id = data.attachment_id
+    session.add(member)
+    session.commit()
+    session.refresh(member)
+    return member
+
+
+def set_my_photo(session: Session, membership: Membership, data: PhotoIn) -> Membership:
+    """Set or remove your own profile photo (My profile, the first check).
+
+    Args:
+        session: The database session.
+        membership: The logged-in member.
+        data: A finished profile photo upload, or None to remove it.
+
+    Returns:
+        The member.
+    """
+    return set_photo(session, membership, membership, data)
+
+
+def set_member_photo(
+    session: Session, editor: Membership, member_id: uuid.UUID, data: PhotoIn
+) -> Membership:
+    """Set or remove a member's profile photo: the owner or a manager.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager.
+        member_id: The member.
+        data: A finished profile photo upload, or None to remove it.
+
+    Returns:
+        The member.
+
+    Raises:
+        HTTPException: 404 for another home's member.
+    """
+    return set_photo(
+        session, editor, get_member(session, editor.home_id, member_id), data
+    )

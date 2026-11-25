@@ -204,6 +204,21 @@ def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bo
     return False
 
 
+def file_url(home_id: uuid.UUID, attachment_id: uuid.UUID | None) -> str | None:
+    """A 5-minute link to a file a record shows to whoever reads it (a photo).
+
+    Args:
+        home_id: The file's home.
+        attachment_id: The file, if any.
+
+    Returns:
+        The link, or None for no file.
+    """
+    if attachment_id is None:
+        return None
+    return storage.presigned_view(storage.object_key(home_id, attachment_id))
+
+
 def view_link(
     session: Session, viewer: Membership, attachment_id: uuid.UUID, now: datetime
 ) -> LinkOut:

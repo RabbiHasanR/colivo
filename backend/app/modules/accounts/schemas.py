@@ -96,6 +96,12 @@ class IdDocumentIn(BaseModel):
     back_id: uuid.UUID | None = None
 
 
+class PhotoIn(BaseModel):
+    """Set a profile photo (a finished upload), or remove it with null."""
+
+    attachment_id: uuid.UUID | None
+
+
 class IdDocumentOut(BaseModel):
     """A member's current ID document; its images open through their links."""
 
@@ -170,6 +176,8 @@ class MemberOut(BaseModel):
     contact_editable: bool
     # Their current ID's type (Phase 2); None: "ID missing".
     id_document_type: IdDocType | None
+    # A 5-minute link to their profile photo (Phase 2); None: initials.
+    photo_url: str | None
 
 
 class MePersonOut(BaseModel):
@@ -193,6 +201,8 @@ class MeMembershipOut(BaseModel):
     details_checked: bool = False
     # The room they live in now (Phase 2), for My profile and the first check.
     room: RoomRefOut | None = None
+    # A 5-minute link to their profile photo (Phase 2); None: initials.
+    photo_url: str | None = None
 
 
 class MeHomeOut(BaseModel):

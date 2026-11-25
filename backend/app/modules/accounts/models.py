@@ -93,6 +93,8 @@ class Membership(TableBase, table=True):
         default=None,
         sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )
+    # Their profile photo in this home (FR-59, FR-86); initials without one.
+    photo_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
 
 
 class MembershipPeriod(TableBase, table=True):

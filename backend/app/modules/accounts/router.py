@@ -39,6 +39,7 @@ from app.modules.accounts.schemas import (
     MeOut,
     MePersonOut,
     MeUpdateIn,
+    PhotoIn,
     ReactivateIn,
     RoleIn,
     SignUpIn,
@@ -305,6 +306,37 @@ def update_me(
     set_response_message(request, "Details checked")
     response.status_code = 200
     return service.get_me(session, changed)
+
+
+@router.put("/me/photo")
+def set_my_photo(
+    request: Request,
+    response: Response,
+    data: PhotoIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+) -> MeOut:
+    """Set or remove your own profile photo (a finished upload)."""
+    changed = service.set_my_photo(session, membership, data)
+    set_response_message(request, "Photo saved")
+    response.status_code = 200
+    return service.get_me(session, changed)
+
+
+@router.put("/members/{member_id}/photo")
+def set_member_photo(
+    request: Request,
+    response: Response,
+    member_id: uuid.UUID,
+    data: PhotoIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> MemberOut:
+    """Set or remove a member's profile photo (owner or manager)."""
+    member = service.set_member_photo(session, editor, member_id, data)
+    set_response_message(request, "Photo saved")
+    response.status_code = 200
+    return service.member_out(session, member, editor)
 
 
 @router.put("/members/{member_id}/role")

@@ -1393,6 +1393,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "room",
         "contact_editable",
         "id_document_type",
+        "photo_url",
     }
 
 
@@ -2054,6 +2055,54 @@ def test_a_member_reads_their_own_id_document(
     response = client.get("/api/v1/me/id-document")
 
     assert doc_type_read(response) == (200, "nid")
+
+
+def test_members_list_and_me_give_a_link_to_the_photo(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" set their own photo; Maruf has none
+    WHEN  they read My profile and the members list
+    THEN  both give a link that opens the owner's photo; Maruf's is null
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put(
+        "/api/v1/me/photo", json={"attachment_id": upload(client, "profile_photo")}
+    )
+    add_maruf(client)
+
+    mine = client.get("/api/v1/me").json()["data"]["membership"]["photo_url"]
+    listed = client.get("/api/v1/members").json()["data"]
+
+    photos = {each["name"]: each["photo_url"] for each in listed}
+    assert httpx2.get(mine).content == PNG
+    assert httpx2.get(photos["Rabbi Hasan"]).content == PNG
+    assert photos["Maruf"] is None
+
+
+def test_a_member_cant_set_someone_elses_photo(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat", uploaded a photo
+    WHEN  he sets it as the owner's photo
+    THEN  it answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_id = owner_membership_id(client)
+    add_maruf(client)
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    photo = upload(client, "profile_photo")
+
+    response = client.put(
+        f"/api/v1/members/{owner_id}/photo", json={"attachment_id": photo}
+    )
+
+    assert response.status_code == 403
 
 
 def test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it(
