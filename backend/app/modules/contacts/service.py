@@ -15,7 +15,12 @@ from app.modules.contacts.constants import (
     LEFT_LATER,
     PAST_FOR_STAFF,
 )
-from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactMethod,
+    HomeContactKind,
+    MethodKind,
+)
 from app.modules.contacts.schemas import (
     ContactEndIn,
     ContactIn,
@@ -119,7 +124,7 @@ def active_landlord(session: Session, home_id: uuid.UUID) -> Contact | None:
     return session.exec(
         select(Contact).where(
             Contact.home_id == home_id,
-            Contact.kind == ContactKind.LANDLORD,
+            Contact.kind == HomeContactKind.LANDLORD,
             col(Contact.ended_on).is_(None),
         )
     ).first()
@@ -149,7 +154,7 @@ def set_landlord(
     if landlord is None:
         landlord = Contact(
             home_id=home.id,
-            kind=ContactKind.LANDLORD,
+            kind=HomeContactKind.LANDLORD,
             name=data.name,
             started_on=home.lease_started_on or home_today(session, home.id, now),
         )
@@ -243,7 +248,7 @@ def add_contact(
     Raises:
         HTTPException: 400 for the landlord, who is added on Home & landlord.
     """
-    if data.kind == ContactKind.LANDLORD:
+    if data.kind == HomeContactKind.LANDLORD:
         raise HTTPException(400, LANDLORD_ON_HOME)
     contact = Contact(
         home_id=editor.home_id,
@@ -328,7 +333,7 @@ def check_editable_here(contact: Contact) -> None:
     Raises:
         HTTPException: 400 and why.
     """
-    if contact.kind == ContactKind.LANDLORD:
+    if contact.kind == HomeContactKind.LANDLORD:
         raise HTTPException(400, LANDLORD_CHANGED_ON_HOME)
     if contact.ended_on is not None:
         raise HTTPException(400, CONTACT_LEFT)
@@ -354,7 +359,7 @@ def update_contact(
     """
     contact = get_contact(session, editor.home_id, contact_id, lock=True)
     check_editable_here(contact)
-    if data.kind == ContactKind.LANDLORD:
+    if data.kind == HomeContactKind.LANDLORD:
         raise HTTPException(400, LANDLORD_ON_HOME)
     old_values = contact_values(session, contact)
     for field in ("kind", "name", "started_on", "account_ref", "note"):
@@ -481,5 +486,5 @@ def list_contacts_for(
             phones=[phone for phone in each.methods if phone.kind == MethodKind.PHONE],
         )
         for each in list_contacts(session, viewer, ContactStatus.CURRENT)
-        if each.kind != ContactKind.LANDLORD
+        if each.kind != HomeContactKind.LANDLORD
     ]

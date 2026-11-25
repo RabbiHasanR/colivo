@@ -6,7 +6,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership
 from app.modules.contacts import service
-from app.modules.contacts.models import Contact, ContactKind, ContactMethod
+from app.modules.contacts.models import Contact, ContactMethod, HomeContactKind
 from app.modules.contacts.schemas import (
     ContactEndIn,
     ContactIn,
@@ -74,7 +74,7 @@ def test_owner_sets_the_landlord_then_changes_them(
     assert second.id == first.id
     landlords = session.exec(
         select(Contact).where(
-            Contact.home_id == owner.home_id, Contact.kind == ContactKind.LANDLORD
+            Contact.home_id == owner.home_id, Contact.kind == HomeContactKind.LANDLORD
         )
     ).all()
     assert [(each.name, each.started_on) for each in landlords] == [
@@ -286,7 +286,7 @@ def test_the_landlord_or_a_contact_who_left_cannot_be_edited_here(
         target.ended_on = date(2026, 11, 20)
         session.flush()
     patch = (
-        ContactPatch(kind=ContactKind.LANDLORD)
+        ContactPatch(kind=HomeContactKind.LANDLORD)
         if whom == "made landlord"
         else ContactPatch(note="Hi")
     )

@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, StringConstraints, model_validat
 from app.core.schemas import ShortText
 from app.modules.accounts.contact import normalise_email, normalise_phone
 from app.modules.contacts.constants import ACCOUNT_REF_MAX, LABEL_MAX, NOTE_MAX
-from app.modules.contacts.models import ContactKind, MethodKind
+from app.modules.contacts.models import HomeContactKind, MethodKind
 
 Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LABEL_MAX)
@@ -79,7 +79,7 @@ class LandlordIn(BaseModel):
 class ContactIn(BaseModel):
     """A new contact (FR-109); the landlord is added on Home & landlord."""
 
-    kind: ContactKind
+    kind: HomeContactKind
     name: ShortText
     started_on: date
     account_ref: AccountRef | None = None
@@ -94,7 +94,7 @@ class ContactPatch(BaseModel):
     ``note: null`` clears them.
     """
 
-    kind: ContactKind | None = None
+    kind: HomeContactKind | None = None
     name: ShortText | None = None
     started_on: date | None = None
     account_ref: AccountRef | None = None

@@ -6,7 +6,7 @@ from redis import Redis
 from sqlmodel import Session
 
 from app.modules.accounts.models import Role
-from app.modules.contacts.models import Contact, ContactKind
+from app.modules.contacts.models import Contact, HomeContactKind
 from tests.accounts.test_api import (
     log_in_as_new,
     log_in_with,
@@ -321,7 +321,7 @@ def test_another_homes_contact_answers_404_and_is_never_listed(
     karim = member_of_old_fort(session)
     their_cook = Contact(
         home_id=karim.home_id,
-        kind=ContactKind.COOK,
+        kind=HomeContactKind.COOK,
         name="Old Fort Cook",
         started_on=date(2026, 1, 1),
     )

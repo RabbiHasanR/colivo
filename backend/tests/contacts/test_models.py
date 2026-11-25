@@ -4,7 +4,12 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactMethod,
+    HomeContactKind,
+    MethodKind,
+)
 from app.modules.homes.models import Home
 
 
@@ -20,7 +25,7 @@ def contact(home: Home, **changes: object) -> Contact:
     """A contact of ``home``: Rahima Begum, the cook since 1 Oct 2026."""
     fields: dict[str, object] = {
         "home_id": home.id,
-        "kind": ContactKind.COOK,
+        "kind": HomeContactKind.COOK,
         "name": "Rahima Begum",
         "started_on": date(2026, 10, 1),
     }
@@ -34,10 +39,10 @@ def test_database_refuses_a_second_active_landlord(session: Session) -> None:
     THEN  the database refuses it
     """
     home = our_flat(session)
-    session.add(contact(home, kind=ContactKind.LANDLORD, name="Nurul Hossain"))
+    session.add(contact(home, kind=HomeContactKind.LANDLORD, name="Nurul Hossain"))
     session.flush()
 
-    session.add(contact(home, kind=ContactKind.LANDLORD, name="Someone Else"))
+    session.add(contact(home, kind=HomeContactKind.LANDLORD, name="Someone Else"))
 
     with pytest.raises(IntegrityError):
         session.flush()

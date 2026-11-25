@@ -14,7 +14,7 @@ from app.modules.contacts.constants import (
 )
 
 
-class ContactKind(StrEnum):
+class HomeContactKind(StrEnum):
     """Who a contact is to the home (FR-109)."""
 
     LANDLORD = "landlord"
@@ -41,7 +41,7 @@ class Contact(TableBase, table=True):
     """
 
     __table_args__ = (
-        check_in("kind", ContactKind),
+        check_in("kind", HomeContactKind),
         short_text_check("name", max_length=CONTACT_NAME_MAX),
         short_text_check("account_ref", optional=True, max_length=ACCOUNT_REF_MAX),
         short_text_check("note", optional=True, max_length=NOTE_MAX),
@@ -58,7 +58,7 @@ class Contact(TableBase, table=True):
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
-    kind: ContactKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    kind: HomeContactKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     name: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     # "Account or customer ID"; not `account_id`, which would read as a key.
     account_ref: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
