@@ -20,8 +20,15 @@ export function pngFile(name = 'front.png', size = 1024): File {
 export interface UploadLog {
   /** Each upload started: its id and what was asked. */
   started: Array<{ id: string } & UploadFields>;
+  /** The keys of the files the storage got, each with a file in the form. */
+  stored: string[];
   /** The ids of the uploads finished. */
   finished: string[];
+}
+
+/** An empty log for `uploadsApi`. */
+export function uploadLog(): UploadLog {
+  return { started: [], stored: [], finished: [] };
 }
 
 /**
@@ -29,7 +36,7 @@ export interface UploadLog {
  * `STORAGE_URL`), the POST to the storage itself, `POST
  * /attachments/:id/finish`, and `GET /attachments/:id/link`.
  */
-export function uploadsApi(log: UploadLog = { started: [], finished: [] }) {
+export function uploadsApi(log: UploadLog = uploadLog()) {
   const uploads = new Map<string, UploadFields>();
   return [
     http.post('*/api/v1/attachments', async ({ request }) => {
@@ -51,7 +58,14 @@ export function uploadsApi(log: UploadLog = { started: [], finished: [] }) {
         { status: 201 },
       );
     }),
-    http.post(STORAGE_URL, () => new HttpResponse(null, { status: 204 })),
+    http.post(STORAGE_URL, async ({ request }) => {
+      const form = await request.formData();
+      const key = form.get('key');
+      if (typeof key === 'string' && form.get('file') instanceof File) {
+        log.stored.push(key);
+      }
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.post('*/api/v1/attachments/:id/finish', ({ params }) => {
       const id = String(params['id']);
       const fields = uploads.get(id)!;

@@ -1,0 +1,64 @@
+/** What a file is for: the API's `AttachmentPurpose`. */
+export type FilePurpose =
+  | 'profile_photo'
+  | 'id_document'
+  | 'contact_photo'
+  | 'contact_document'
+  | 'home_photo'
+  | 'room_photo';
+
+/** As much of a chosen file as the check needs. */
+interface ChosenFile {
+  type: string;
+  size: number;
+}
+
+interface PurposeRule {
+  types: readonly string[];
+  maxBytes: number;
+  typeMessage: string;
+}
+
+const MB = 1024 * 1024;
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+const IMAGE: PurposeRule = {
+  types: IMAGE_TYPES,
+  maxBytes: 5 * MB,
+  typeMessage: 'Choose a JPEG, PNG or WebP image.',
+};
+
+/**
+ * What each purpose allows, as the API does (B37), so a wrong file is
+ * refused before it is sent; the API checks again.
+ */
+const RULES: Record<FilePurpose, PurposeRule> = {
+  profile_photo: IMAGE,
+  id_document: IMAGE,
+  contact_photo: IMAGE,
+  contact_document: {
+    types: ['application/pdf', ...IMAGE_TYPES],
+    maxBytes: 10 * MB,
+    typeMessage: 'Choose a PDF, or a JPEG, PNG or WebP image.',
+  },
+  home_photo: IMAGE,
+  room_photo: IMAGE,
+};
+
+/**
+ * Why `file` can't be uploaded for `purpose`, or null when it can.
+ *
+ * @param purpose What the file is for.
+ * @param file The chosen file's type and size.
+ * @returns The API's words for a wrong type or a file over the limit.
+ */
+export function checkFile(
+  purpose: FilePurpose,
+  file: ChosenFile,
+): string | null {
+  const rule = RULES[purpose];
+  if (!rule.types.includes(file.type)) return rule.typeMessage;
+  if (file.size > rule.maxBytes) {
+    return `That file is too big; the most is ${rule.maxBytes / MB} MB.`;
+  }
+  return null;
+}

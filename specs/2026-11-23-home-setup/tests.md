@@ -307,8 +307,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 - [x] T37.2 unit — `test_only_the_owner_or_a_manager_starts_an_id_document_upload` (403 for a member; a member may start their own profile photo) ✅
 - [x] T37.3 integration — `POST /attachments` returns 201 with the presigned POST's url and fields; 422 for a size of 0 or an unknown purpose ✅
 - [x] T37.4 unit — `test_the_presigned_post_refuses_a_bigger_file_or_another_type` (`test_storage.py`, against MinIO) ✅
-- [x] T37.5 web unit — the file picker's `checkFile` refuses a type or size its purpose doesn't allow, before any upload
-- [x] T37.6 web integration — the file picker uploads (start → storage → finish) and reports the attachment; shows the API's 400
+- [x] T37.5 web unit — the file picker's `checkFile` refuses a type or size its purpose doesn't allow, before any upload ✅
+- [x] T37.6 web integration — the file picker uploads (start → storage → finish) and reports the attachment; shows the API's 400 ✅
 
 ### B38 — A file is never public; it's viewed through a 5-minute link, only by someone allowed
 
