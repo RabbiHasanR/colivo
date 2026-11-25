@@ -414,7 +414,7 @@ Earlier tests changed by this group:
 - [x] T47.2 unit — `test_removing_a_home_photo_keeps_it_as_removed` ✅
 - [x] T47.3 integration — `DELETE /contacts/{id}/documents/{attachment_id}` and `DELETE /home/photos/{attachment_id}` return 200 without it; 404 for a file not on that record ✅
 - [ ] T47.4 unit — removing a contact or room photo _(the same `PUT … null` as T46.2; the history check is there)_
-- [x] T47.5 web integration — Remove takes a document and a home photo off the page
+- [x] T47.5 web integration — Remove takes a document and a home photo off the page ✅
 
 ### End-to-end (phase)
 

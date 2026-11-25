@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { get } from '@ember/helper';
+import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
@@ -135,6 +135,11 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   @action
+  async removeHomePhoto(id: string): Promise<void> {
+    this.saved = await this.homeDetails.removePhoto(id);
+  }
+
+  @action
   async setLandlordPhoto(uploaded: Uploaded): Promise<void> {
     const landlord = this.details.landlord;
     if (!landlord) return;
@@ -239,12 +244,23 @@ export default class HomePage extends Component<HomePageSignature> {
             <span class="text-xs text-muted">Home photos (optional)</span>
             <div class="flex flex-wrap gap-2">
               {{#each this.details.photos as |photo|}}
-                <img
-                  src={{photo.url}}
-                  alt="The home"
-                  class="h-[72px] w-24 rounded-field object-cover"
-                  data-test-home-photo
-                />
+                <span class="relative">
+                  <img
+                    src={{photo.url}}
+                    alt="The home"
+                    class="h-[72px] w-24 rounded-field object-cover"
+                    data-test-home-photo
+                  />
+                  {{#if @canChange}}
+                    <button
+                      type="button"
+                      aria-label="Remove this photo"
+                      class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
+                      data-test-remove-home-photo
+                      {{on "click" (fn this.removeHomePhoto photo.id)}}
+                    >×</button>
+                  {{/if}}
+                </span>
               {{/each}}
               {{#if @canChange}}
                 <FilePicker

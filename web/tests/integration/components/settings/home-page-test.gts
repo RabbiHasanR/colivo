@@ -240,4 +240,37 @@ module('Integration | Component | settings/home-page', function (hooks) {
     );
     assert.dom('[data-test-add-home-photo]').doesNotExist();
   });
+
+  test('Remove takes a document and a home photo off the page', async function (assert) {
+    // GIVEN the landlord's lease, and one photo of the home
+    // WHEN  the owner removes the lease, then the photo
+    // THEN  neither shows any more
+    const log = uploadLog();
+    const landlord = {
+      ...structuredClone(nurul),
+      documents: [
+        {
+          id: 'lease',
+          filename: 'Lease agreement.pdf',
+          content_type: 'application/pdf',
+          size_bytes: 1258291,
+        },
+      ],
+    };
+    const details = homeDetails({
+      landlord,
+      photos: [{ id: 'front-door', url: viewUrl('front-door') }],
+    });
+    worker.use(...homeApi(details), ...contactFilesApi([landlord], log));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await click('[data-test-remove-document="Lease agreement.pdf"]');
+    await click('[data-test-remove-home-photo]');
+
+    assert.dom('[data-test-document]').doesNotExist();
+    assert.dom('[data-test-home-photo]').doesNotExist();
+  });
 });
