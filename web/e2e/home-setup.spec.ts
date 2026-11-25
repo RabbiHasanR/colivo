@@ -58,7 +58,7 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
   const roomB = await rabbi
     .locator('[data-test-add-member-room] option', { hasText: 'Room B' })
     .getAttribute('value');
-  await rabbi.locator('[data-test-add-member-room]').selectOption(roomB!);
+  await rabbi.locator('[data-test-add-member-room]').selectOption(roomB);
   await rabbi.locator('[data-test-id-type]').selectOption('nid');
   await rabbi.locator('[data-test-id-number]').fill('1234567890');
   await rabbi
