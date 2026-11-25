@@ -138,3 +138,34 @@ def test_add_contact_answers_422_for_two_primary_phones(
 
     assert response.status_code == 422
     assert client.get("/api/v1/contacts").json().get("data") in (None, [])
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"methods": [{"kind": "phone", "value": "12"}]}, id="not a phone"),
+        pytest.param(
+            {"methods": [{"kind": "email", "value": "rahima at home"}]},
+            id="not an email",
+        ),
+        pytest.param({"name": "  "}, id="blank name"),
+        pytest.param({"kind": "plumber"}, id="unknown kind"),
+    ],
+)
+def test_add_contact_answers_422_for_a_bad_phone_email_name_or_kind(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    changes: dict[str, object],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/contacts has a phone or an email that isn't one, a blank
+          name or an unknown kind
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post("/api/v1/contacts", json=rahima(**changes))
+
+    assert response.status_code == 422

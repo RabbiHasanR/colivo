@@ -66,3 +66,32 @@ def test_database_refuses_two_primary_phones_for_one_contact(session: Session) -
 
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"),
+    [
+        pytest.param(MethodKind.PHONE, "01911223344", id="phone not in E.164"),
+        pytest.param(MethodKind.EMAIL, "Rahima@Example.com", id="email not lower case"),
+    ],
+)
+def test_database_checks_contact_phones_and_emails(
+    session: Session, kind: MethodKind, value: str
+) -> None:
+    """
+    GIVEN Rahima Begum
+    WHEN  a phone not in E.164, or an email not in lower case, is saved for
+          her past the API
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    cook = contact(home)
+    session.add(cook)
+    session.flush()
+
+    session.add(
+        ContactMethod(home_id=home.id, contact_id=cook.id, kind=kind, value=value)
+    )
+
+    with pytest.raises(IntegrityError):
+        session.flush()

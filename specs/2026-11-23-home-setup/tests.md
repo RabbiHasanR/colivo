@@ -177,8 +177,8 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B23 — A contact's phones and emails are checked like log-ins
 
-- [x] T23.1 integration — `POST /contacts` with a phone that isn't one, an email that isn't one, a blank name or an unknown kind returns 422 (parametrised)
-- [x] T23.2 unit — `test_database_checks_contact_phones_and_emails` (`test_models.py`: E.164, lower case)
+- [x] T23.1 integration — `POST /contacts` with a phone that isn't one, an email that isn't one, a blank name or an unknown kind returns 422 (parametrised) ✅
+- [x] T23.2 unit — `test_database_checks_contact_phones_and_emails` (`test_models.py`: E.164, lower case) ✅
 - [x] T23.3 web integration — the contact form shows a phone's 422 message
 
 ### B24 — The owner or a manager edits a contact, kept in history; the landlord only on Home & landlord
