@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -399,6 +399,52 @@ def test_owner_saves_the_home_rules_and_reads_them_back(
     assert (before.status_code, before.json().get("data")) == (200, None)
     assert saved.status_code == 200
     assert after.json()["data"] == OUR_RULES | {"starts_on": "2026-11-21"}
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: rent shared equally from the next 1st (B49-B51)"
+)
+def test_owner_shares_rent_equally_from_next_month(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", who lives there, three members, the
+          landlord's rent ৳15,645, and rules By room from 21 Nov 2026
+    WHEN  on 22 Nov the owner saves Everyone equally, and Rooms is read that
+          day and on 1 Dec
+    THEN  on 22 Nov rent is still By room, with Equal from 1 Dec 2026; on
+          1 Dec each of the 4 pays ৳3,911.25 and there is no gap
+    """
+    sign_up_owner(client, redis_client, clock)
+    for name, phone in [
+        ("Maruf", "+8801812345678"),
+        ("Hijam", "+8801912345678"),
+        ("Karim", "+8801512345678"),
+    ]:
+        client.post("/api/v1/members", json=maruf_body(name=name, contact=phone))
+    client.patch("/api/v1/home", json={"rent": "15645"})
+    client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "by_room"})
+    clock.advance(timedelta(days=1))
+
+    client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "equal"})
+    before = client.get("/api/v1/rooms").json()["data"]
+    clock.advance(timedelta(days=9))
+    after = client.get("/api/v1/rooms").json()["data"]
+
+    assert (before["rent_basis"], before["rent_basis_change"]) == (
+        "by_room",
+        {"rent_basis": "equal", "starts_on": "2026-12-01"},
+    )
+    assert {
+        key: after[key]
+        for key in ("rent_basis", "members", "share", "rent_gap", "rent_basis_change")
+    } == {
+        "rent_basis": "equal",
+        "members": 4,
+        "share": "3911.25",
+        "rent_gap": None,
+        "rent_basis_change": None,
+    }
 
 
 @pytest.mark.parametrize(
