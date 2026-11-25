@@ -15,48 +15,45 @@ module('Acceptance | rent basis', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test.todo(
-    'acceptance: owner shares rent equally and sees each share on Rooms',
-    async function (assert) {
-      // GIVEN the owner of "Our Flat", whose rules share rent by room; 4
-      //       members live there and the landlord's rent is ৳15,645
-      // WHEN  they choose Everyone equally, save the rules and open Rooms
-      // THEN  Everyone equally was sent, and Rooms shows the landlord's rent
-      //       shared by the 4 members: ৳3,911.25 each
-      const sent: unknown[] = [];
-      worker.use(
-        loggedInAs('owner'),
-        http.put('*/api/v1/home/rules', async ({ request }) => {
-          sent.push(await request.clone().json());
-          return undefined;
-        }),
-        ...homeRulesApi(ourRules),
-        http.get('*/api/v1/rooms', () =>
-          HttpResponse.json({
-            success: true,
-            message: 'Rooms',
-            data: roomsBody([{ ...roomB, each_pays: '3911.25' }], {
-              rent_basis: 'equal',
-              members: 4,
-              share: '3911.25',
-              landlord_rent: '15645.00',
-            }),
+  test('acceptance: owner shares rent equally and sees each share on Rooms', async function (assert) {
+    // GIVEN the owner of "Our Flat", whose rules share rent by room; 4
+    //       members live there and the landlord's rent is ৳15,645
+    // WHEN  they choose Everyone equally, save the rules and open Rooms
+    // THEN  Everyone equally was sent, and Rooms shows the landlord's rent
+    //       shared by the 4 members: ৳3,911.25 each
+    const sent: unknown[] = [];
+    worker.use(
+      loggedInAs('owner'),
+      http.put('*/api/v1/home/rules', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
+      ...homeRulesApi(ourRules),
+      http.get('*/api/v1/rooms', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Rooms',
+          data: roomsBody([{ ...roomB, each_pays: '3911.25' }], {
+            rent_basis: 'equal',
+            members: 4,
+            share: '3911.25',
+            landlord_rent: '15645.00',
           }),
-        ),
-      );
+        }),
+      ),
+    );
 
-      await visit('/settings');
-      await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
-      await click('[data-test-save-rules]');
-      await visit('/settings/rooms');
+    await visit('/settings');
+    await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
+    await click('[data-test-save-rules]');
+    await visit('/settings/rooms');
 
-      assert.strictEqual(
-        (sent[0] as { rent_basis?: string } | undefined)?.rent_basis,
-        'equal',
-      );
-      assert
-        .dom('[data-test-rooms-share]')
-        .hasText('Landlord rent ৳15,645 shared by 4 members: ৳3,911.25 each');
-    },
-  );
+    assert.strictEqual(
+      (sent[0] as { rent_basis?: string } | undefined)?.rent_basis,
+      'equal',
+    );
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText('Landlord rent ৳15,645 shared by 4 members: ৳3,911.25 each');
+  });
 });
