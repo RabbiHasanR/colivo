@@ -473,7 +473,7 @@ def add_member(
     if data.room_id is not None:
         homes_service.seat(session, adder, member, data.room_id, data.joined_on)
     if data.id_document is not None:
-        save_id_document(session, member, data.id_document)
+        save_id_document(session, member, data.id_document, now)
     record_member_change(
         session,
         member,
@@ -1389,14 +1389,17 @@ def id_document_out(document: IdDocument) -> IdDocumentOut:
 
 
 def save_id_document(
-    session: Session, member: Membership, data: IdDocumentIn
+    session: Session, member: Membership, data: IdDocumentIn, now: datetime
 ) -> IdDocument:
     """Save ``data`` as the member's ID document (FR-60), not yet committed.
+
+    The current one, if any, is kept as replaced (B41).
 
     Args:
         session: The database session.
         member: The member.
         data: The ID's type and number, and its uploaded front and back.
+        now: The current time.
 
     Returns:
         The new ID document.
@@ -1413,6 +1416,12 @@ def save_id_document(
             files_service.ready_attachment(
                 session, member.home_id, image_id, AttachmentPurpose.ID_DOCUMENT
             )
+    replaced = current_id_document(session, member)
+    if replaced is not None:
+        replaced.replaced_at = now
+        session.add(replaced)
+        # Before the new one, so one current ID per member holds throughout.
+        session.flush()
     document = IdDocument(
         home_id=member.home_id,
         membership_id=member.id,
@@ -1449,8 +1458,8 @@ def set_id_document(
         HTTPException: 404 for another home's member or image; 400 as
             ``save_id_document``.
     """
-    member = get_member(session, editor.home_id, member_id)
-    document = save_id_document(session, member, data)
+    member = get_member(session, editor.home_id, member_id, lock=True)
+    document = save_id_document(session, member, data, now)
     session.commit()
     session.refresh(document)
     return document

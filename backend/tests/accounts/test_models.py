@@ -346,3 +346,21 @@ def test_database_needs_a_back_unless_a_passport(
 
     with pytest.raises(IntegrityError) if refused else nullcontext():
         session.flush()
+
+
+def test_database_refuses_two_current_id_documents_for_one_member(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" has a current passport
+    WHEN  a second current one is saved, past the service
+    THEN  the database refuses it
+    """
+    passport = {"doc_type": IdDocType.PASSPORT}
+    session.add(id_document(owner, a_file(session, owner), **passport))
+    session.flush()
+
+    session.add(id_document(owner, a_file(session, owner), **passport))
+
+    with pytest.raises(IntegrityError):
+        session.flush()

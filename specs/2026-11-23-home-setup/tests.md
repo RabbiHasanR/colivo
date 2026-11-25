@@ -335,8 +335,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B41 — Replacing an ID keeps the old one; one current per member
 
-- [x] T41.1 unit — `test_replacing_an_id_document_keeps_the_old_one_as_replaced`
-- [x] T41.2 unit — `test_database_refuses_two_current_id_documents_for_one_member` (`test_models.py`)
+- [x] T41.1 unit — `test_replacing_an_id_document_keeps_the_old_one_as_replaced` ✅
+- [x] T41.2 unit — `test_database_refuses_two_current_id_documents_for_one_member` (`test_models.py`) ✅
 - [ ] T41.3 web integration — Edit tab replaces an ID _(the same fields and request as T40.6; the backend decides it's a replacement)_
 
 ### B42 — Only the owner and managers see ID images; a member only their own

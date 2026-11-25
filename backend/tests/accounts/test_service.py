@@ -1982,3 +1982,27 @@ def test_adding_a_member_with_an_id_document_saves_it(
 
     [saved] = id_documents_of(session, added)
     assert (saved.doc_type, saved.front_id, saved.back_id) == ("nid", front.id, back.id)
+
+
+def test_replacing_an_id_document_keeps_the_old_one_as_replaced(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's NID was saved on 21 Nov 2026
+    WHEN  the owner saves his passport an hour later
+    THEN  the NID is kept, replaced at that time, and the passport is current
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    nid = nid_of(a_file(session, owner), a_file(session, owner))
+    service.set_id_document(session, owner, maruf.id, nid, clock())
+    clock.advance(timedelta(hours=1))
+    passport = nid_of(a_file(session, owner), None, doc_type="passport")
+
+    service.set_id_document(session, owner, maruf.id, passport, clock())
+
+    assert [
+        (each.doc_type, each.replaced_at) for each in id_documents_of(session, maruf)
+    ] == [
+        ("nid", clock()),
+        ("passport", None),
+    ]
