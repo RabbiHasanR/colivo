@@ -1058,7 +1058,7 @@ is in `change_log`. Group 3 migration.
 ### bill_category _(Phase 2, planned)_
 
 A bill the home pays (FR-05, FR-100, FR-111). Household and Landlord rent
-are added to every home and can't be archived. Group 4 migration, which
+are added to every home and can't be archived; `starting` marks them. Group 4 migration, which
 inserts them for existing homes.
 
 | Column             | Type          | Null | Default | Constraint                                                       | Why                                          |
@@ -1070,10 +1070,12 @@ inserts them for existing homes.
 | paid_to_contact_id | uuid          | yes  | —       | FK `contact`                                                     | One payee (FR-111); a current contact when chosen |
 | default_estimate   | numeric(12,2) | yes  | —       | CHECK `default_estimate >= 0`                                    | Every month's estimate; null is "Actual only" (FR-100) |
 | archived_at        | timestamptz   | yes  | —       | —                                                                | Removed bills are archived                   |
+| starting | text | yes | — | CHECK in (`household`, `landlord_rent`) | Which starting bill this is; null for bills the home added. Not removable; Landlord rent is paid to the landlord. _(Added at group 4's sketch, 25 Nov 2026)_ |
 
 | Index                                                                  | Serves                                       |
 | ---------------------------------------------------------------------- | -------------------------------------------- |
 | `bill_category(home_id, lower(name)) WHERE archived_at IS NULL` UNIQUE | The bills list; names unique in a home       |
+| `bill_category(home_id, starting) WHERE starting IS NOT NULL` UNIQUE | One Household and one Landlord rent per home |
 
 ### attachment _(Phase 2, planned)_
 
