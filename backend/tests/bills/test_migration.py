@@ -6,10 +6,14 @@ from sqlalchemy import Engine, text
 
 from tests.conftest import ALEMBIC_INI
 
+# The revision just before bill categories (245a408a5cf7), named so later
+# revisions don't move it.
+BEFORE_BILLS = "c596cd206ce3"
+
 
 def test_migration_gives_existing_homes_the_two_starting_bills(engine: Engine) -> None:
     """
-    GIVEN a home made before bills existed (the database one revision back)
+    GIVEN a home made before bills existed (the database before that revision)
     WHEN  the bill categories revision is applied
     THEN  that home has Household and Landlord rent, marked as starting bills
     """
@@ -18,7 +22,7 @@ def test_migration_gives_existing_homes_the_two_starting_bills(engine: Engine) -
         try:
             config = Config(str(ALEMBIC_INI))
             config.attributes["connection"] = connection
-            command.downgrade(config, "-1")
+            command.downgrade(config, BEFORE_BILLS)
             home_id = uuid.uuid7()
             connection.execute(
                 text(

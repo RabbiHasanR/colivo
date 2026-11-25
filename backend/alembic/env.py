@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.modules.accounts import models as accounts_models  # noqa: F401
 from app.modules.bills import models as bills_models  # noqa: F401
 from app.modules.contacts import models as contacts_models  # noqa: F401
+from app.modules.files import models as files_models  # noqa: F401
 from app.modules.history import models as history_models  # noqa: F401
 from app.modules.homes import models as homes_models  # noqa: F401
 

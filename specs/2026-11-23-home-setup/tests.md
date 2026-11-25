@@ -284,12 +284,26 @@ Web acceptance: `web/tests/acceptance/id-document-test.ts` › manager adds a me
 Upload tests use the real MinIO test bucket (ours, like PostgreSQL); web
 tests mock the storage POST with MSW.
 
+Earlier tests changed by this group:
+
+- `backend/tests/bills/test_migration.py` downgraded `-1`, which was the
+  bills revision only while it was the newest; it now names the revision
+  before bills, so the files revision doesn't move it.
+- `web/tests/acceptance/choose-home-test.ts` › removed from the open home
+  gets the `/rooms` handler Members has needed since group 2. MSW 3 had
+  passed the unhandled request on to the real backend; `tests/helpers/msw.ts`
+  now fails it.
+
+Added while building (regression): `backend/tests/core/test_runtime.py::test_the_app_starts_without_the_dev_only_type_stubs`
+— `storage.py` imported the boto3 type stubs at run time, which the image
+doesn't have (`uv sync --no-dev`), so the backend crashed on start.
+
 ### B37 — Only allowed types and sizes, from someone allowed to upload them
 
-- [x] T37.1 unit — `test_an_upload_is_refused_outside_its_purposes_types_and_size` (400, parametrised: a PDF photo, a 6 MB photo, an `.exe`)
-- [x] T37.2 unit — `test_only_the_owner_or_a_manager_starts_an_id_document_upload` (403 for a member; a member may start their own profile photo)
-- [x] T37.3 integration — `POST /attachments` returns 201 with the presigned POST's url and fields; 422 for a size of 0 or an unknown purpose
-- [x] T37.4 unit — `test_the_presigned_post_refuses_a_bigger_file_or_another_type` (`test_storage.py`, against MinIO)
+- [x] T37.1 unit — `test_an_upload_is_refused_outside_its_purposes_types_and_size` (400, parametrised: a PDF photo, a 6 MB photo, an `.exe`) ✅
+- [x] T37.2 unit — `test_only_the_owner_or_a_manager_starts_an_id_document_upload` (403 for a member; a member may start their own profile photo) ✅
+- [x] T37.3 integration — `POST /attachments` returns 201 with the presigned POST's url and fields; 422 for a size of 0 or an unknown purpose ✅
+- [x] T37.4 unit — `test_the_presigned_post_refuses_a_bigger_file_or_another_type` (`test_storage.py`, against MinIO) ✅
 - [x] T37.5 web unit — the file picker's `checkFile` refuses a type or size its purpose doesn't allow, before any upload
 - [x] T37.6 web integration — the file picker uploads (start → storage → finish) and reports the attachment; shows the API's 400
 

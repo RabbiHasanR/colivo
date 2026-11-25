@@ -1,10 +1,16 @@
+import uuid
 from functools import cache
+from typing import TYPE_CHECKING
 
 import boto3
 from botocore.config import Config
-from mypy_boto3_s3 import S3Client
 
 from app.core.config import settings
+from app.modules.files.constants import UPLOAD_LIFETIME
+
+if TYPE_CHECKING:
+    # Dev-only stubs (boto3-stubs); the image has only runtime packages.
+    from mypy_boto3_s3 import S3Client
 
 
 def make_client(endpoint_url: str | None) -> S3Client:
@@ -56,3 +62,44 @@ def signing_client() -> S3Client:
         A client for the public storage address, made once.
     """
     return make_client(settings.s3_public_endpoint_url or settings.s3_endpoint_url)
+
+
+def object_key(home_id: uuid.UUID, attachment_id: uuid.UUID) -> str:
+    """The bucket key of a file: ``homes/<home_id>/<attachment_id>``.
+
+    Args:
+        home_id: The file's home.
+        attachment_id: The file's attachment.
+
+    Returns:
+        The key.
+    """
+    return f"homes/{home_id}/{attachment_id}"
+
+
+def presigned_upload(
+    key: str, content_type: str, size_bytes: int
+) -> tuple[str, dict[str, str]]:
+    """Sign a POST that uploads one file straight to the bucket (no request).
+
+    The policy makes the storage itself refuse a bigger file or another type.
+
+    Args:
+        key: Where the file goes.
+        content_type: The only type it may have.
+        size_bytes: The most bytes it may have.
+
+    Returns:
+        The address to POST to and the form fields to send with the file.
+    """
+    post = signing_client().generate_presigned_post(
+        Bucket=settings.s3_bucket,
+        Key=key,
+        Fields={"Content-Type": content_type},
+        Conditions=[
+            ["content-length-range", 1, size_bytes],
+            {"Content-Type": content_type},
+        ],
+        ExpiresIn=int(UPLOAD_LIFETIME.total_seconds()),
+    )
+    return post["url"], post["fields"]
