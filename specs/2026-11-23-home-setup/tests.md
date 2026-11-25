@@ -126,3 +126,89 @@ counts three and checks that bills still has none.
 
 - [x] T16.1 unit — `test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved` (an archived room doesn't count) ✅
 - [x] T16.2 web integration — the rooms and rules steps link to Rooms and Home settings ✅
+
+## Group 3 — Home & landlord, and contacts
+
+Backend acceptance: `backend/tests/contacts/test_api.py::test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone`
+Web acceptance: `web/tests/acceptance/contacts-test.ts` › manager adds a cook and a member sees only the name and phone
+
+Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
+`rent_gap`, so the web's `roomsBody` helper sends them (null).
+
+### B17 — The owner changes the home's name, address, lease start and the landlord's rent
+
+- [x] T17.1 unit — `test_landlord_rent_starts_this_month_or_the_first_month_and_a_change_corrects_it` (one `home_rent` row; history old → new)
+- [x] T17.2 unit — `test_home_detail_changes_are_kept_in_history` (name, address, lease start)
+- [x] T17.3 integration — `PATCH /home` returns 200 with the changed details; 422 for an address over 200 characters or a negative rent
+- [x] T17.4 web integration — Home & landlord's home card shows the details and saves changes
+
+### B18 — The owner adds the landlord and edits them later; one active landlord
+
+- [x] T18.1 unit — `test_owner_sets_the_landlord_then_changes_them` (the same contact is updated; "since" = lease start)
+- [x] T18.2 unit — `test_database_refuses_a_second_active_landlord` (`test_models.py`)
+- [x] T18.3 integration — `PUT /home/landlord` returns 200 with the landlord; 422 for a blank name
+- [x] T18.4 web integration — the landlord card saves the name, phones and emails
+
+### B19 — Rooms and Home & landlord compare the rooms' total with the landlord's rent
+
+- [x] T19.1 unit — `test_rent_gap_is_rooms_total_minus_landlord_rent` (−1,200.00; None until a landlord rent is set)
+- [x] T19.2 integration — `GET /rooms` and `GET /home` carry `landlord_rent` and `rent_gap`
+- [x] T19.3 web unit — `gapText` says "৳1,200 short of landlord", "৳300 over landlord", "Matches the landlord's rent" (words from the API's sign)
+- [x] T19.4 web integration — the rooms page's All rooms row shows the gap text; none without a landlord rent
+
+### B20 — Only the owner changes Home & landlord; a manager sees it read-only
+
+- [x] T20.1 integration — a manager and a member get 403 from `PATCH /home` and `PUT /home/landlord`; a member also from `GET /home` (parametrised)
+- [x] T20.2 web integration — a manager sees Home & landlord without Save buttons, fields read-only
+
+### B21 — The owner or a manager adds a contact with kind, name, start, phones, emails, account ID and note
+
+- [x] T21.1 unit — `test_owner_adds_a_contact_with_phones_emails_and_details` (phones in E.164, emails lower case, labels kept)
+- [x] T21.2 unit — `test_the_landlord_cannot_be_added_as_a_contact` (400 "Add the landlord on Home & landlord.")
+- [x] T21.3 integration — `POST /contacts` returns 201 with each phone also `shown` as "01911-223344"
+- [x] T21.4 web integration — Add a contact sends kind, name, start, account ID, note, phones and emails
+- [x] T21.5 web integration — phones-and-emails editor: "+ Add phone" adds a row, × removes it, Primary moves to the chosen row
+
+### B22 — One primary phone and one primary email; the first is primary by default
+
+- [x] T22.1 unit — `test_the_first_phone_and_email_are_primary_unless_another_is_chosen`
+- [x] T22.2 integration — `POST /contacts` with two primary phones returns 422
+- [x] T22.3 unit — `test_database_refuses_two_primary_phones_for_one_contact` (`test_models.py`)
+
+### B23 — A contact's phones and emails are checked like log-ins
+
+- [x] T23.1 integration — `POST /contacts` with a phone that isn't one, an email that isn't one, a blank name or an unknown kind returns 422 (parametrised)
+- [x] T23.2 unit — `test_database_checks_contact_phones_and_emails` (`test_models.py`: E.164, lower case)
+- [x] T23.3 web integration — the contact form shows a phone's 422 message
+
+### B24 — The owner or a manager edits a contact, kept in history; the landlord only on Home & landlord
+
+- [x] T24.1 unit — `test_editing_a_contact_replaces_its_phones_and_keeps_the_old_in_history`
+- [x] T24.2 unit — `test_the_landlord_or_a_contact_who_left_cannot_be_edited_here` (400, parametrised)
+- [x] T24.3 integration — `PATCH /contacts/{id}` returns 200 with the contact; 422 for a bad email
+- [x] T24.4 web integration — Edit shows "Edit Rahima Begum" with her values and saves the changes
+
+### B25 — Mark as left with an end date: Past contacts, never deleted
+
+- [x] T25.1 unit — `test_marking_a_contact_as_left_moves_them_to_past` (row kept, `change_log`)
+- [x] T25.2 unit — `test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_landlord` (400, parametrised)
+- [x] T25.3 unit — `test_database_refuses_an_end_before_the_start` (`test_models.py`)
+- [x] T25.4 integration — `POST /contacts/{id}/end` returns 200; 422 without a date
+- [x] T25.5 web integration — Mark as left asks for the date, then the contact shows under Past
+
+### B26 — Every member sees names, kinds and phones of current contacts other than the landlord, and nothing else
+
+- [x] T26.1 integration — a member's `GET /contacts` has only current non-landlord contacts, each with name, kind and phones (no emails, account ID or note); `?status=past` is 403
+- [x] T26.2 web integration — a member's Contacts page is read-only: no Past, no buttons, no landlord
+
+### B27 — A member can't add, change or end a contact
+
+- [x] T27.1 integration — a member gets 403 from `POST /contacts`, `PATCH /contacts/{id}` and `POST /contacts/{id}/end` (parametrised)
+
+### B28 — Another home's contact can't be seen or changed (404)
+
+- [x] T28.1 integration — another home's contact: `PATCH` and `/end` are 404 and change nothing; it is never in this home's list
+
+### B29 — The sidebar's Contacts card names the cook and internet provider and the past count
+
+- [x] T29.1 web integration — the app shell's Contacts card shows "Cook Rahima · Internet SpeedNet · 1 past" to the owner, and no past count to a member
