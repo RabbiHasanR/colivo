@@ -275,3 +275,70 @@ four.
 - [x] T36.1 integration — a member gets 403 from `GET`/`POST /bill-categories`, `PATCH`/`DELETE /bill-categories/{id}` (parametrised) ✅
 - [x] T36.2 integration — another home's bill: `PATCH` and `DELETE` are 404 and change nothing ✅
 - [x] T36.3 web acceptance — a member opening `/settings/bills` is sent home (`access-test.ts`) ✅
+
+## Group 5 — Files, ID documents and profile photos
+
+Backend acceptance: `backend/tests/accounts/test_api.py::test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it`
+Web acceptance: `web/tests/acceptance/id-document-test.ts` › manager adds a member's ID document and the list shows it
+
+Upload tests use the real MinIO test bucket (ours, like PostgreSQL); web
+tests mock the storage POST with MSW.
+
+### B37 — Only allowed types and sizes, from someone allowed to upload them
+
+- [x] T37.1 unit — `test_an_upload_is_refused_outside_its_purposes_types_and_size` (400, parametrised: a PDF photo, a 6 MB photo, an `.exe`)
+- [x] T37.2 unit — `test_only_the_owner_or_a_manager_starts_an_id_document_upload` (403 for a member; a member may start their own profile photo)
+- [x] T37.3 integration — `POST /attachments` returns 201 with the presigned POST's url and fields; 422 for a size of 0 or an unknown purpose
+- [x] T37.4 unit — `test_the_presigned_post_refuses_a_bigger_file_or_another_type` (`test_storage.py`, against MinIO)
+- [x] T37.5 web unit — the file picker's `checkFile` refuses a type or size its purpose doesn't allow, before any upload
+- [x] T37.6 web integration — the file picker uploads (start → storage → finish) and reports the attachment; shows the API's 400
+
+### B38 — A file is never public; it's viewed through a 5-minute link, only by someone allowed
+
+- [x] T38.1 unit — `test_a_stored_file_has_no_public_url` (`test_storage.py`: the plain object URL is 403)
+- [x] T38.2 unit — `test_a_view_link_works_and_ends_after_five_minutes` (expiry 300 s, the link fetches the file)
+- [x] T38.3 integration — `GET /attachments/{id}/link` returns 200 with `url` and `expires_at`; 404 for another home's file
+
+### B39 — A record takes only a finished upload of its home and purpose
+
+- [x] T39.1 unit — `test_finish_checks_the_object_against_what_was_asked` (400 when nothing was uploaded; 403 for someone else's upload)
+- [x] T39.2 unit — `test_a_record_refuses_an_unfinished_another_purposes_or_another_homes_file` (400, 400, 404; parametrised)
+- [x] T39.3 unit — `test_database_checks_attachment_values` (`test_models.py`: size > 0, purpose and status)
+
+### B40 — The owner or a manager adds a member's ID document; the list shows "NID ✓" or "ID missing"
+
+- [x] T40.1 unit — `test_manager_adds_an_id_document_to_a_member` (type, number, front, back)
+- [x] T40.2 unit — `test_a_passport_needs_no_back_but_other_ids_do` (400 for an NID with no back)
+- [x] T40.3 unit — `test_adding_a_member_with_an_id_document_saves_it`
+- [x] T40.4 integration — `GET /members` gives each member `id_document_type` (null when missing); `PUT /members/{id}/id-document` 422 for an unknown type
+- [x] T40.5 unit — `test_database_needs_a_back_unless_a_passport` (`test_models.py`)
+- [x] T40.6 web integration — ID document fields send type, number, front and back (Add a member and the Edit tab)
+- [x] T40.7 web integration — the members list shows "NID ✓" or "ID missing"
+
+### B41 — Replacing an ID keeps the old one; one current per member
+
+- [x] T41.1 unit — `test_replacing_an_id_document_keeps_the_old_one_as_replaced`
+- [x] T41.2 unit — `test_database_refuses_two_current_id_documents_for_one_member` (`test_models.py`)
+- [ ] T41.3 web integration — Edit tab replaces an ID _(the same fields and request as T40.6; the backend decides it's a replacement)_
+
+### B42 — Only the owner and managers see ID images; a member only their own
+
+- [x] T42.1 integration — `GET /members/{id}/id-document` 403 for a member; works for a past member's ID; the ID images' links 403 for another member, 200 for the member and staff (parametrised)
+- [x] T42.2 integration — `GET /me/id-document` returns your own ID
+- [x] T42.3 web integration — My profile shows "ID document · NID · uploaded ✓" with View opening the front and back; "ID missing" without one
+
+### B43 — ID documents are stored encrypted
+
+- [x] T43.1 unit — `test_id_document_uploads_are_encrypted_with_the_kms_key` (`test_storage.py`: `aws:kms`; a profile photo isn't)
+
+### B44 — Profile photos, set by the member or by the owner or a manager; shown instead of initials
+
+- [x] T44.1 unit — `test_a_member_sets_their_own_photo_and_staff_can_set_it` (`PUT /me/photo`, `PUT /members/{id}/photo`; history kept)
+- [x] T44.2 integration — `GET /members` and `GET /me` give `photo_url`, a link that shows the photo; null without one; 403 for a member setting someone else's
+- [x] T44.3 web integration — the avatar shows the photo instead of initials when there is one
+- [x] T44.4 web integration — My profile and the first log-in check let you add a photo
+
+### B48 — Unfinished uploads are removed after 24 hours; finished ones never
+
+- [x] T48.1 unit — `test_clean_up_removes_unfinished_uploads_older_than_a_day` (row and object; a younger one and a ready one stay)
+- [x] T48.2 unit — `test_the_clean_up_command_reports_how_many_it_removed` (`python -m app.modules.files.cli clean-up`)

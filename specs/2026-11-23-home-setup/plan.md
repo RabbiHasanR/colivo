@@ -218,74 +218,95 @@ Docs, settings, local storage and empty modules. Commit:
 - Tests: `web/tests/integration/components/bills/*`,
   `web/tests/acceptance/bills-test.ts`.
 
-## 5. Files, ID documents and photos (slice 4)
+## 5. Files, ID documents and profile photos (slice 4)
 
-- **Behaviours:** B37–B48.
+Split from the planned group 5 at its sketch (25 Nov 2026): the file core,
+ID documents and profile photos here; contact, home and room files in
+group 6.
+
+- **Behaviours:** B37–B44, B48.
 - **Acceptance:**
   - Backend: `backend/tests/accounts/test_api.py::test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it`.
   - Web: `web/tests/acceptance/id-document-test.ts` › manager adds a
     member's ID document and the list shows it.
-- **Tables:** `attachment`, `id_document`, `contact_document`, `home_photo`;
-  `photo_id` on `membership`, `contact` and `room`; migration
-  `backend/alembic/versions/<rev>_files.py`.
+- **Tables:** `attachment`, `id_document`, `membership.photo_id`;
+  migration `backend/alembic/versions/<rev>_files.py`.
 
 ### Backend
 
 - `backend/app/modules/files/models.py`: `Attachment`,
-  `AttachmentPurpose`, `AttachmentStatus`, `HomePhoto`;
-  `contacts/models.py`: `ContactDocument`, `Contact.photo_id`;
-  `accounts/models.py`: `IdDocument`, `IdDocType`, `Membership.photo_id`;
-  `homes/models.py`: `Room.photo_id`; imports in `backend/alembic/env.py`;
-  the migration.
-- `backend/app/modules/files/storage.py`: `presigned_upload(key, type,
-  size, encrypted)` (a POST policy with `content-length-range`, the exact
-  content type, and SSE-KMS for sensitive purposes), `presigned_view(key)`
-  (about 5 minutes), `object_info(key)`. Tests run against the real MinIO
-  from Compose; it is ours, like PostgreSQL.
-- `backend/app/modules/files/service.py`: `start_upload(viewer, purpose,
-  …)` (role and the purpose's types and sizes), `finish_upload` (checks the
-  object), `view_link(viewer, attachment)` (each purpose's visibility
-  rule), `ready_attachment(home, id, purpose)` used by every record that
-  takes a file, `clean_up_pending(now)`.
-- `backend/app/modules/files/cli.py`: `uv run python -m
-  app.modules.files.cli clean-up` for B48.
+  `AttachmentPurpose`, `AttachmentStatus`; `accounts/models.py`:
+  `IdDocument`, `IdDocType`, `Membership.photo_id`; imports in
+  `backend/alembic/env.py`; the migration.
+- `backend/app/modules/files/storage.py`: `presigned_upload` (a POST
+  policy with the exact `content-length-range` and `Content-Type`, and
+  SSE-KMS for ID and contact documents; 10 minutes), `presigned_view`
+  (about 5 minutes), `object_info`. Tests use the real MinIO test bucket,
+  emptied after each test; CI's backend job starts MinIO.
+- `backend/app/modules/files/service.py`: `start_upload`, `finish_upload`,
+  `view_link` (each purpose's visibility rule), `ready_attachment`,
+  `clean_up_pending`; `files/cli.py`: `python -m app.modules.files.cli
+  clean-up` (B48).
 - `accounts/service.py`: `set_id_document` (replaces the current one),
-  `get_id_document`, `set_photo`; `contacts/service.py`: `set_contact_photo`,
-  `add_contact_document`, `remove_contact_document`; `homes/service.py`:
-  `add_home_photo`, `remove_home_photo`, `set_room_photo`; each with
-  `record_change`.
-- Schemas and routers as in [requirements.md → API](requirements.md#group-5--files-id-documents-and-photos).
-- Tests: `backend/tests/files/{test_service,test_api,test_storage}.py`,
-  plus the record tests in `backend/tests/{accounts,contacts,homes}/`.
+  `get_id_document`, `set_photo`; `MemberOut` gains `id_document_type` and
+  `photo_url`, `MeOut.membership` gains `photo_url` (5-minute links,
+  signed without a request); `POST /members` takes an optional ID document.
+- Routers: `/attachments…`, `/members/{id}/id-document`,
+  `/me/id-document`, `/members/{id}/photo`, `/me/photo`.
+- Tests: `backend/tests/files/{test_service,test_api,test_storage,test_models}.py`,
+  `backend/tests/accounts/{test_service,test_api}.py`.
 
 ### Contract
 
 - `make api-export`, `make api-types`. Commit
-  `chore(api): add files, ID documents and photos`.
+  `chore(api): update contract for files, ID documents and photos`.
 
 ### Web
 
 - `web/app/data/builders/files.ts` (start, finish, link) and
-  `web/app/services/uploads.ts` (start → POST the file to the presigned URL
-  with `fetch` and `FormData` → finish), the one place outside `data/` that
-  talks to storage; listed as a known exception if `eslint-plugin-boundaries`
-  needs it.
-- `web/app/components/ui/file-picker.gts` (button, type and size check
-  before upload, progress, error) and `web/app/components/ui/photo.gts`
-  (an image from a short-lived link, initials while loading); `avatar.gts`
-  shows the photo when there is one.
-- `web/app/components/members/id-document-fields.gts` on Add a member and
-  the Edit tab; the ID column on `member-list.gts`; photo on the Edit tab,
-  `profile/profile-page.gts` (photo and "ID document · NID · uploaded ✓"
-  with View), `auth/first-log-in-check.gts` ("Add a photo (optional)").
+  `web/app/data/storage.ts` (the browser's POST to the presigned URL);
+  `web/app/services/uploads.ts` (`upload(purpose, file)`).
+- `web/app/components/ui/file-picker.gts` (type and size checked before
+  upload, progress, error), `web/app/components/ui/photo.gts`; `avatar.gts`
+  shows `photo_url` when there is one.
+- `web/app/components/members/id-document-fields.gts` (Add a member, Edit
+  tab), `members/id-document-dialog.gts` (View); the members list's ID
+  column; photo on the Edit tab, My profile and the first log-in check.
+- Tests: `web/tests/integration/components/{ui,members,profile,auth}/…`,
+  `web/tests/acceptance/id-document-test.ts`; MSW mocks the storage POST.
+
+## 6. Contact, home and room files (slice 5)
+
+- **Behaviours:** B45–B47.
+- **Acceptance:**
+  - Backend: `backend/tests/contacts/test_api.py::test_owner_adds_the_lease_and_only_staff_can_view_it`.
+  - Web: `web/tests/acceptance/contact-documents-test.ts` › owner adds the
+    lease to the landlord.
+- **Tables:** `contact_document`, `home_photo`, `contact.photo_id`,
+  `room.photo_id`; migration `backend/alembic/versions/<rev>_contact_files.py`.
+
+### Backend
+
+- `contacts/models.py`: `ContactDocument`, `Contact.photo_id`;
+  `files/models.py`: `HomePhoto`; `homes/models.py`: `Room.photo_id`.
+- `contacts/service.py`: `set_contact_photo`, `add_contact_document`,
+  `remove_contact_document`; `homes/service.py`: `add_home_photo`,
+  `remove_home_photo`, `set_room_photo`; each with `record_change`;
+  `files/service.py` gains the three purposes' rules.
+- Routers: `/contacts/{id}/photo`, `/contacts/{id}/documents…`,
+  `/home/photos…`, `/rooms/{id}/photo`.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for contact, home and room files`.
+
+### Web
+
 - Contacts and Home & landlord: photo and document buttons; Rooms: room
   photo; Home & landlord: home photos.
-- Tests: `web/tests/integration/components/ui/file-picker-test.gts`,
-  `web/tests/integration/components/members/id-document-fields-test.gts`,
-  the touched pages' integration tests, `web/tests/acceptance/id-document-test.ts`.
-  MSW handles the storage POST as well as the API.
 
-### End-to-end
+### End-to-end (phase)
 
 - `web/e2e/home-setup.spec.ts`, beside `accounts.spec.ts`,
   `several-homes.spec.ts` and `change-contact.spec.ts` (all must keep
@@ -296,7 +317,8 @@ Docs, settings, local storage and empty modules. Commit:
   checklist shows every step done; the member logs in and sees their room,
   their ID document and the cook's phone, and not the landlord.
 
-## 6. Verify and document
+
+## 7. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under
