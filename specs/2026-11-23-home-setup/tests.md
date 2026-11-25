@@ -347,7 +347,7 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B43 — ID documents are stored encrypted
 
-- [x] T43.1 unit — `test_id_document_uploads_are_encrypted_with_the_kms_key` (`test_storage.py`: `aws:kms`; a profile photo isn't)
+- [x] T43.1 unit — `test_id_document_uploads_are_encrypted_with_the_kms_key` (`test_storage.py`: `aws:kms`; a profile photo isn't) ✅
 
 ### B44 — Profile photos, set by the member or by the owner or a manager; shown instead of initials
 

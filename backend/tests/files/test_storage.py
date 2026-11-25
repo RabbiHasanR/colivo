@@ -2,13 +2,19 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 import pytest
+from sqlmodel import Session
 
 from app.core.config import settings
-from app.modules.files import storage
+from app.modules.accounts.models import Membership
+from app.modules.files import service, storage
+from app.modules.files.models import AttachmentPurpose
+from app.modules.files.schemas import UploadIn
 from app.modules.files.storage import storage_client
 from tests.conftest import PNG
 
 KEY = "homes/test/photo"
+# The KMS key ID documents are encrypted with (S3_KMS_KEY_ID).
+KMS_KEY = settings.s3_kms_key_id or "unset"
 
 
 def stored_keys(bucket: str) -> list[str]:
@@ -78,3 +84,44 @@ def test_a_view_link_works_and_ends_after_five_minutes(clean_storage: str) -> No
 
     assert parse_qs(urlsplit(link).query)["X-Amz-Expires"] == ["300"]
     assert httpx2.get(link).content == PNG
+
+
+@pytest.mark.parametrize(
+    ("purpose", "encryption"),
+    [
+        pytest.param("id_document", ("aws:kms", True), id="an ID document"),
+        pytest.param("profile_photo", ("AES256", False), id="a profile photo"),
+    ],
+)
+def test_id_document_uploads_are_encrypted_with_the_kms_key(
+    session: Session,
+    owner: Membership,
+    clean_storage: str,
+    purpose: str,
+    encryption: tuple[str, bool],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat"
+    WHEN  they upload an ID document image, or a profile photo
+    THEN  the ID document is stored encrypted with Colivo's KMS key; the
+          photo only with the bucket's own encryption
+    """
+    data = UploadIn(
+        purpose=AttachmentPurpose(purpose),
+        content_type="image/png",
+        size_bytes=len(PNG),
+        filename="front.png",
+    )
+    started = service.start_upload(session, owner, data)
+
+    httpx2.post(
+        started.url,
+        data=started.fields,
+        files={"file": ("front.png", PNG, "image/png")},
+    )
+
+    stored = storage_client().head_object(
+        Bucket=clean_storage, Key=storage.object_key(owner.home_id, started.id)
+    )
+    key_id = stored.get("SSEKMSKeyId", "")
+    assert (stored.get("ServerSideEncryption"), key_id.endswith(KMS_KEY)) == encryption

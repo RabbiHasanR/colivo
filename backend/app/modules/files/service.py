@@ -74,6 +74,7 @@ def start_upload(session: Session, uploader: Membership, data: UploadIn) -> Uplo
         storage.object_key(attachment.home_id, attachment.id),
         data.content_type,
         data.size_bytes,
+        encrypted=PURPOSE_RULES[data.purpose].encrypted,
     )
     return UploadOut(id=attachment.id, url=url, fields=fields)
 

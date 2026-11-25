@@ -78,28 +78,48 @@ def object_key(home_id: uuid.UUID, attachment_id: uuid.UUID) -> str:
     return f"homes/{home_id}/{attachment_id}"
 
 
+def encryption_fields(encrypted: bool) -> dict[str, str]:
+    """The form fields that store a file with SSE-KMS under Colivo's key.
+
+    Args:
+        encrypted: Whether the file is sensitive (ID and contact documents).
+
+    Returns:
+        The fields, or none: the bucket's own encryption is enough.
+    """
+    if not encrypted:
+        return {}
+    fields = {"x-amz-server-side-encryption": "aws:kms"}
+    if settings.s3_kms_key_id:
+        fields["x-amz-server-side-encryption-aws-kms-key-id"] = settings.s3_kms_key_id
+    return fields
+
+
 def presigned_upload(
-    key: str, content_type: str, size_bytes: int
+    key: str, content_type: str, size_bytes: int, *, encrypted: bool = False
 ) -> tuple[str, dict[str, str]]:
     """Sign a POST that uploads one file straight to the bucket (no request).
 
-    The policy makes the storage itself refuse a bigger file or another type.
+    The policy makes the storage itself refuse a bigger file, another type,
+    or a sensitive file without its encryption.
 
     Args:
         key: Where the file goes.
         content_type: The only type it may have.
         size_bytes: The most bytes it may have.
+        encrypted: Store it with SSE-KMS under Colivo's key (B43).
 
     Returns:
         The address to POST to and the form fields to send with the file.
     """
+    fields = {"Content-Type": content_type} | encryption_fields(encrypted)
     post = signing_client().generate_presigned_post(
         Bucket=settings.s3_bucket,
         Key=key,
-        Fields={"Content-Type": content_type},
+        Fields=fields,
         Conditions=[
             ["content-length-range", 1, size_bytes],
-            {"Content-Type": content_type},
+            *({name: value} for name, value in fields.items()),
         ],
         ExpiresIn=int(UPLOAD_LIFETIME.total_seconds()),
     )

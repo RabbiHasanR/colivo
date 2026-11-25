@@ -25,6 +25,8 @@ class PurposeRule:
     type_message: str
     # Who may start one (requirements.md → API, group 5).
     uploaders: tuple[Role, ...] = STAFF
+    # Stored with SSE-KMS under Colivo's key, not only the bucket's (B43).
+    encrypted: bool = False
 
 
 IMAGE = PurposeRule(IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY)
@@ -34,10 +36,12 @@ PURPOSE_RULES: dict[AttachmentPurpose, PurposeRule] = {
     AttachmentPurpose.PROFILE_PHOTO: PurposeRule(
         IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY, uploaders=tuple(Role)
     ),
-    AttachmentPurpose.ID_DOCUMENT: IMAGE,
+    AttachmentPurpose.ID_DOCUMENT: PurposeRule(
+        IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY, encrypted=True
+    ),
     AttachmentPurpose.CONTACT_PHOTO: IMAGE,
     AttachmentPurpose.CONTACT_DOCUMENT: PurposeRule(
-        DOCUMENT_TYPES, DOCUMENT_MAX_BYTES, IMAGES_OR_PDF
+        DOCUMENT_TYPES, DOCUMENT_MAX_BYTES, IMAGES_OR_PDF, encrypted=True
     ),
     AttachmentPurpose.HOME_PHOTO: PurposeRule(
         IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY, uploaders=(Role.OWNER,)
