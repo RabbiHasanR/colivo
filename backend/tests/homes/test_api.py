@@ -489,3 +489,68 @@ def test_update_home_answers_200_with_the_changed_details(
         "15645.00",
     )
     assert (too_long.status_code, negative.status_code) == (422, 422)
+
+
+def test_rooms_and_home_carry_the_landlord_rent_and_the_gap(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat": Room A at ৳6,670, the landlord's rent
+          ৳15,645 and the landlord Nurul Hossain
+    WHEN  GET /api/v1/rooms and GET /api/v1/home are read
+    THEN  both carry the landlord's rent and the gap, -৳8,975; Home & landlord
+          also carries the rooms' total and the landlord
+    """
+    sign_up_owner(client, redis_client, clock)
+    add_room_a(client)
+    client.patch("/api/v1/home", json={"rent": "15645"})
+    client.put("/api/v1/home/landlord", json={"name": "Nurul Hossain", "methods": []})
+
+    rooms = client.get("/api/v1/rooms").json()["data"]
+    home = client.get("/api/v1/home").json()["data"]
+
+    assert (rooms["landlord_rent"], rooms["rent_gap"]) == ("15645.00", "-8975.00")
+    assert (home["rent"], home["rooms_total"], home["rent_gap"]) == (
+        "15645.00",
+        "6670.00",
+        "-8975.00",
+    )
+    assert home["landlord"]["name"] == "Nurul Hossain"
+
+
+@pytest.mark.parametrize(
+    ("role", "method", "path"),
+    [
+        pytest.param(Role.MANAGER, "PATCH", "/api/v1/home", id="manager changes home"),
+        pytest.param(
+            Role.MANAGER, "PUT", "/api/v1/home/landlord", id="manager sets landlord"
+        ),
+        pytest.param(Role.MEMBER, "PATCH", "/api/v1/home", id="member changes home"),
+        pytest.param(
+            Role.MEMBER, "PUT", "/api/v1/home/landlord", id="member sets landlord"
+        ),
+        pytest.param(Role.MEMBER, "GET", "/api/v1/home", id="member reads home"),
+    ],
+)
+def test_home_and_landlord_answer_403_unless_the_owner_changes_them(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    role: Role,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN "Our Flat", and Hijam logged in as a manager or a member
+    WHEN  Hijam changes the home or its landlord, or a member reads them
+    THEN  it answers 403: only the owner changes them; managers may read them
+    """
+    sign_up_owner(client, redis_client, clock)
+    log_in_as_new(client, session, redis_client, clock, role=role)
+
+    response = client.request(
+        method, path, json={"name": "Nurul Hossain", "methods": [], "rent": "1"}
+    )
+
+    assert response.status_code == 403

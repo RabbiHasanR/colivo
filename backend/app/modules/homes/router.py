@@ -128,6 +128,19 @@ def save_rules(
     return HomeRulesOut.model_validate(rules, from_attributes=True)
 
 
+@router.get("/home")
+def get_home(
+    request: Request,
+    response: Response,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+) -> HomeDetailsOut:
+    """The home and its landlord, for Home & landlord (owner or manager)."""
+    set_response_message(request, "Home")
+    response.status_code = 200
+    return service.get_home_details(session, membership.home_id)
+
+
 @router.patch("/home")
 def update_home(
     request: Request,

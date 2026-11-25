@@ -15,6 +15,7 @@ from app.modules.accounts.models import (
     MembershipStatus,
     Role,
 )
+from app.modules.contacts import service as contacts_service
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
@@ -666,10 +667,14 @@ def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
         .order_by(func.lower(Room.name))
     ).all()
     described = [room_out(session, room) for room in rooms]
+    rent_total = sum((room.rent for room in described), Decimal("0.00"))
+    landlord_rent = current_home_rent(session, home_id)
     return RoomsOut(
         rooms=described,
         people=sum(len(room.people) for room in described),
-        rent_total=sum((room.rent for room in described), Decimal("0.00")),
+        rent_total=rent_total,
+        landlord_rent=landlord_rent.amount if landlord_rent else None,
+        rent_gap=rent_total - landlord_rent.amount if landlord_rent else None,
     )
 
 
@@ -823,15 +828,36 @@ def get_home_details(session: Session, home_id: uuid.UUID) -> HomeDetailsOut:
         home_id: The home.
 
     Returns:
-        Its name, Home ID, area, address, lease start and landlord rent.
+        Its name, Home ID, area, address and lease start; the landlord's
+        rent, the rooms' total and the gap; and the landlord.
     """
     home = session.get_one(Home, home_id)
-    rent = current_home_rent(session, home_id)
+    rooms = list_rooms(session, home_id)
+    landlord = contacts_service.active_landlord(session, home_id)
     return HomeDetailsOut(
         name=home.name,
         code=home.code,
         area=home.area,
         address=home.address,
         lease_started_on=home.lease_started_on,
-        rent=rent.amount if rent else None,
+        rent=rooms.landlord_rent,
+        rooms_total=rooms.rent_total,
+        rent_gap=rooms.rent_gap,
+        landlord=contacts_service.contact_out(session, landlord) if landlord else None,
     )
+
+
+def rent_gap(session: Session, home_id: uuid.UUID) -> Decimal | None:
+    """Members' rent against the landlord's: rooms' total - landlord rent.
+
+    Negative means members pay less than the landlord asks (a shortfall,
+    US-C5); positive, more. None until the landlord's rent is set.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The gap, or None.
+    """
+    return list_rooms(session, home_id).rent_gap

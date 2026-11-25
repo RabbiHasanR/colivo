@@ -869,3 +869,25 @@ def test_home_detail_changes_are_kept_in_history(
             },
         )
     ]
+
+
+def test_rent_gap_is_rooms_total_minus_landlord_rent(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room A (৳6,670) and Room B (৳7,775): ৳14,445 in all
+    WHEN  the gap is read before and after the landlord's rent is set to ৳15,645
+    THEN  there is no gap before; after, it is -৳1,200 (members pay less)
+    """
+    service.add_room(
+        session, owner, room_b(name="Room A", rent=Decimal("6670")), clock()
+    )
+    service.add_room(session, owner, room_b(), clock())
+    before = service.rent_gap(session, owner.home_id)
+
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+
+    assert before is None
+    assert service.rent_gap(session, owner.home_id) == Decimal("-1200.00")

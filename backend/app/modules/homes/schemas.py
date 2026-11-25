@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.schemas import Money, ShortText
+from app.modules.contacts.schemas import ContactOut
 from app.modules.homes.constants import (
     ADDRESS_MAX,
     ROOM_BEDS_MAX,
@@ -94,6 +95,10 @@ class RoomsOut(BaseModel):
     rooms: list[RoomOut]
     people: int
     rent_total: Decimal
+    # The landlord's rent and rooms' total - it (negative: members pay less);
+    # None until the landlord's rent is set (US-C5).
+    landlord_rent: Decimal | None
+    rent_gap: Decimal | None
 
 
 class HomeRulesIn(BaseModel):
@@ -134,3 +139,6 @@ class HomeDetailsOut(BaseModel):
     lease_started_on: date | None
     # The landlord's current monthly rent; None until it is set.
     rent: Decimal | None
+    rooms_total: Decimal
+    rent_gap: Decimal | None
+    landlord: ContactOut | None

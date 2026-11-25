@@ -151,14 +151,14 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B19 — Rooms and Home & landlord compare the rooms' total with the landlord's rent
 
-- [x] T19.1 unit — `test_rent_gap_is_rooms_total_minus_landlord_rent` (−1,200.00; None until a landlord rent is set)
-- [x] T19.2 integration — `GET /rooms` and `GET /home` carry `landlord_rent` and `rent_gap`
+- [x] T19.1 unit — `test_rent_gap_is_rooms_total_minus_landlord_rent` (−1,200.00; None until a landlord rent is set) ✅
+- [x] T19.2 integration — `GET /rooms` and `GET /home` carry `landlord_rent` and `rent_gap` ✅
 - [x] T19.3 web unit — `gapText` says "৳1,200 short of landlord", "৳300 over landlord", "Matches the landlord's rent" (words from the API's sign)
 - [x] T19.4 web integration — the rooms page's All rooms row shows the gap text; none without a landlord rent
 
 ### B20 — Only the owner changes Home & landlord; a manager sees it read-only
 
-- [x] T20.1 integration — a manager and a member get 403 from `PATCH /home` and `PUT /home/landlord`; a member also from `GET /home` (parametrised)
+- [x] T20.1 integration — a manager and a member get 403 from `PATCH /home` and `PUT /home/landlord`; a member also from `GET /home` (parametrised) ✅
 - [x] T20.2 web integration — a manager sees Home & landlord without Save buttons, fields read-only
 
 ### B21 — The owner or a manager adds a contact with kind, name, start, phones, emails, account ID and note
