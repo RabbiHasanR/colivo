@@ -45,6 +45,8 @@ export function roomsBody(list: Room[]): Rooms {
     rooms: [...list].sort((a, b) => a.name.localeCompare(b.name)),
     people: list.reduce((sum, each) => sum + each.people.length, 0),
     rent_total: total.toFixed(2),
+    landlord_rent: null,
+    rent_gap: null,
   };
 }
 

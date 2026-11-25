@@ -486,6 +486,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home
+         * @description The home and its landlord, for Home & landlord (owner or manager).
+         */
+        get: operations["get_home_api_v1_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Home
+         * @description Change the home's name, address, lease start or landlord rent (owner).
+         */
+        patch: operations["update_home_api_v1_home_patch"];
+        trace?: never;
+    };
+    "/api/v1/home/landlord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Landlord
+         * @description Save the home's landlord: name, phones and emails (owner only).
+         */
+        put: operations["set_landlord_api_v1_home_landlord_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Contacts
+         * @description The home's contacts, as the one asking may see them (FR-112).
+         *
+         *     Everything for the owner and managers; for members, the names, kinds and
+         *     phones of current contacts other than the landlord.
+         */
+        get: operations["list_contacts_api_v1_contacts_get"];
+        put?: never;
+        /**
+         * Add Contact
+         * @description Add a contact: cook, provider, caretaker… (owner or manager).
+         */
+        post: operations["add_contact_api_v1_contacts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Contact
+         * @description Change a contact; phones and emails are replaced (owner or manager).
+         */
+        patch: operations["update_contact_api_v1_contacts__contact_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Contact
+         * @description Mark a contact as left from a date; they move to Past (owner or manager).
+         */
+        post: operations["end_contact_api_v1_contacts__contact_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -552,11 +663,147 @@ export interface components {
             code: string;
         };
         /**
+         * ContactEndIn
+         * @description Mark a contact as left from a date (FR-110).
+         */
+        ContactEndIn: {
+            /**
+             * Ended On
+             * Format: date
+             */
+            ended_on: string;
+        };
+        /**
+         * ContactIn
+         * @description A new contact (FR-109); the landlord is added on Home & landlord.
+         */
+        ContactIn: {
+            kind: components["schemas"]["HomeContactKind"];
+            /** Name */
+            name: string;
+            /**
+             * Started On
+             * Format: date
+             */
+            started_on: string;
+            /** Account Ref */
+            account_ref?: string | null;
+            /** Note */
+            note?: string | null;
+            /**
+             * Methods
+             * @default []
+             */
+            methods: components["schemas"]["ContactMethodIn"][];
+        };
+        /**
          * ContactKind
          * @description Which way to log in a change is about: the phone or the email.
          * @enum {string}
          */
         ContactKind: "phone" | "email";
+        /**
+         * ContactMethodIn
+         * @description A phone or an email of a contact, checked like a log-in's.
+         */
+        ContactMethodIn: {
+            kind: components["schemas"]["MethodKind"];
+            /** Value */
+            value: string;
+            /** Label */
+            label?: string | null;
+            /**
+             * Is Primary
+             * @default false
+             */
+            is_primary: boolean;
+        };
+        /**
+         * ContactMethodOut
+         * @description A phone or email; ``shown`` is how to show it ("01711-234567").
+         */
+        ContactMethodOut: {
+            kind: components["schemas"]["MethodKind"];
+            /** Value */
+            value: string;
+            /** Shown */
+            shown: string;
+            /** Label */
+            label: string | null;
+            /** Is Primary */
+            is_primary: boolean;
+        };
+        /**
+         * ContactOut
+         * @description A contact, with everything the owner and managers may see (FR-109).
+         */
+        ContactOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Account Ref */
+            account_ref: string | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Started On
+             * Format: date
+             */
+            started_on: string;
+            /** Ended On */
+            ended_on: string | null;
+            /** Methods */
+            methods: components["schemas"]["ContactMethodOut"][];
+        };
+        /**
+         * ContactPatch
+         * @description Changes to a contact; only the fields sent change.
+         *
+         *     ``methods`` replaces all their phones and emails; ``account_ref: null`` or
+         *     ``note: null`` clears them.
+         */
+        ContactPatch: {
+            kind?: components["schemas"]["HomeContactKind"] | null;
+            /** Name */
+            name?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Account Ref */
+            account_ref?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Methods */
+            methods?: components["schemas"]["ContactMethodIn"][] | null;
+        };
+        /**
+         * ContactPublicOut
+         * @description A contact as every member sees it: name, kind and phones (FR-112).
+         */
+        ContactPublicOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Phones */
+            phones: components["schemas"]["ContactMethodOut"][];
+        };
+        /**
+         * ContactStatus
+         * @description Which contacts to list: current ones, or past ones (FR-110).
+         * @enum {string}
+         */
+        ContactStatus: "current" | "past";
         /**
          * DeactivateIn
          * @description Deactivate a member from a date: today or earlier (FR-92).
@@ -600,6 +847,52 @@ export interface components {
             role: components["schemas"]["Role"];
         };
         /**
+         * HomeContactKind
+         * @description Who a contact is to the home (FR-109).
+         * @enum {string}
+         */
+        HomeContactKind: "landlord" | "cook" | "internet" | "electricity" | "gas" | "caretaker" | "other";
+        /**
+         * HomeDetailsOut
+         * @description The home on Home & landlord (FR-28, FR-88).
+         */
+        HomeDetailsOut: {
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+            /** Area */
+            area: string | null;
+            /** Address */
+            address: string | null;
+            /** Lease Started On */
+            lease_started_on: string | null;
+            /** Rent */
+            rent: string | null;
+            /** Rooms Total */
+            rooms_total: string;
+            /** Rent Gap */
+            rent_gap: string | null;
+            landlord: components["schemas"]["ContactOut"] | null;
+        };
+        /**
+         * HomeDetailsPatch
+         * @description Changes to the home on Home & landlord; only the fields sent change.
+         *
+         *     ``address: null`` clears the address. A rent change corrects the
+         *     landlord's current rent (dated changes come in Phase 6).
+         */
+        HomeDetailsPatch: {
+            /** Name */
+            name?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Lease Started On */
+            lease_started_on?: string | null;
+            /** Rent */
+            rent?: number | string | null;
+        };
+        /**
          * HomeRefusalOut
          * @description The ``data`` of a 409 "Choose a home" or 403 "no longer a member".
          */
@@ -640,6 +933,19 @@ export interface components {
              * Format: date
              */
             starts_on: string;
+        };
+        /**
+         * LandlordIn
+         * @description The home's landlord, edited on Home & landlord (owner only).
+         */
+        LandlordIn: {
+            /** Name */
+            name: string;
+            /**
+             * Methods
+             * @default []
+             */
+            methods: components["schemas"]["ContactMethodIn"][];
         };
         /**
          * LogInIn
@@ -802,6 +1108,12 @@ export interface components {
          */
         MembershipStatus: "active" | "inactive";
         /**
+         * MethodKind
+         * @description How a contact is reached.
+         * @enum {string}
+         */
+        MethodKind: "phone" | "email";
+        /**
          * ReactivateIn
          * @description Reactivate a member from the date charges start again (FR-92).
          */
@@ -936,6 +1248,10 @@ export interface components {
             people: number;
             /** Rent Total */
             rent_total: string;
+            /** Landlord Rent */
+            landlord_rent: string | null;
+            /** Rent Gap */
+            rent_gap: string | null;
         };
         /**
          * ServiceStatus
@@ -1004,6 +1320,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[ContactOut] */
+        StandardResponse_ContactOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["ContactOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[HealthOut] */
         StandardResponse_HealthOut_: {
             /** Success */
@@ -1011,6 +1337,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["HealthOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[HomeDetailsOut] */
+        StandardResponse_HomeDetailsOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["HomeDetailsOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -1111,6 +1447,17 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["HomeRulesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]] */
+        StandardResponse_Union_list_ContactOut___list_ContactPublicOut___: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["ContactOut"][] | components["schemas"]["ContactPublicOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2212,6 +2559,249 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_HomeRulesOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_home_api_v1_home_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_home_api_v1_home_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeDetailsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_landlord_api_v1_home_landlord_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_contacts_api_v1_contacts_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ContactStatus"];
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_Union_list_ContactOut___list_ContactPublicOut___"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_contact_api_v1_contacts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_contact_api_v1_contacts__contact_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_contact_api_v1_contacts__contact_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactEndIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
                 };
             };
             /** @description Validation Error */

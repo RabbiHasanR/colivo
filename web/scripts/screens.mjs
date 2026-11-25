@@ -115,6 +115,8 @@ const API = {
     ],
     people: 3,
     rent_total: '14445.00',
+    landlord_rent: '15645.00',
+    rent_gap: '-1200.00',
   },
   'home/rules': {
     deposit_months: 2,

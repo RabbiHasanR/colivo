@@ -1697,6 +1697,453 @@
           }
         }
       }
+    },
+    "/api/v1/home": {
+      "get": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Get Home",
+        "description": "The home and its landlord, for Home & landlord (owner or manager).",
+        "operationId": "get_home_api_v1_home_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeDetailsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Update Home",
+        "description": "Change the home's name, address, lease start or landlord rent (owner).",
+        "operationId": "update_home_api_v1_home_patch",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeDetailsPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeDetailsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home/landlord": {
+      "put": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Set Landlord",
+        "description": "Save the home's landlord: name, phones and emails (owner only).",
+        "operationId": "set_landlord_api_v1_home_landlord_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LandlordIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Add Contact",
+        "description": "Add a contact: cook, provider, caretaker… (owner or manager).",
+        "operationId": "add_contact_api_v1_contacts_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "List Contacts",
+        "description": "The home's contacts, as the one asking may see them (FR-112).\n\nEverything for the owner and managers; for members, the names, kinds and\nphones of current contacts other than the landlord.",
+        "operationId": "list_contacts_api_v1_contacts_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ContactStatus",
+              "default": "current"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContactOut"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContactPublicOut"
+                      }
+                    }
+                  ],
+                  "title": "Response List Contacts Api V1 Contacts Get",
+                  "$ref": "#/components/schemas/StandardResponse_Union_list_ContactOut___list_ContactPublicOut___"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{contact_id}": {
+      "patch": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Update Contact",
+        "description": "Change a contact; phones and emails are replaced (owner or manager).",
+        "operationId": "update_contact_api_v1_contacts__contact_id__patch",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{contact_id}/end": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "End Contact",
+        "description": "Mark a contact as left from a date; they move to Past (owner or manager).",
+        "operationId": "end_contact_api_v1_contacts__contact_id__end_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactEndIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1831,6 +2278,81 @@
         "title": "ContactChangeIn",
         "description": "A new phone or email to log in with, and the code sent to it (Phase 1c)."
       },
+      "ContactEndIn": {
+        "properties": {
+          "ended_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Ended On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ended_on"
+        ],
+        "title": "ContactEndIn",
+        "description": "Mark a contact as left from a date (FR-110)."
+      },
+      "ContactIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/HomeContactKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "started_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Started On"
+          },
+          "account_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Ref"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/ContactMethodIn"
+            },
+            "type": "array",
+            "title": "Methods",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "started_on"
+        ],
+        "title": "ContactIn",
+        "description": "A new contact (FR-109); the landlord is added on Home & landlord."
+      },
       "ContactKind": {
         "type": "string",
         "enum": [
@@ -1839,6 +2361,282 @@
         ],
         "title": "ContactKind",
         "description": "Which way to log in a change is about: the phone or the email."
+      },
+      "ContactMethodIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MethodKind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "is_primary": {
+            "type": "boolean",
+            "title": "Is Primary",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "ContactMethodIn",
+        "description": "A phone or an email of a contact, checked like a log-in's."
+      },
+      "ContactMethodOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MethodKind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "shown": {
+            "type": "string",
+            "title": "Shown"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "is_primary": {
+            "type": "boolean",
+            "title": "Is Primary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "shown",
+          "label",
+          "is_primary"
+        ],
+        "title": "ContactMethodOut",
+        "description": "A phone or email; ``shown`` is how to show it (\"01711-234567\")."
+      },
+      "ContactOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "account_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Ref"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "started_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Started On"
+          },
+          "ended_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended On"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/ContactMethodOut"
+            },
+            "type": "array",
+            "title": "Methods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "account_ref",
+          "note",
+          "started_on",
+          "ended_on",
+          "methods"
+        ],
+        "title": "ContactOut",
+        "description": "A contact, with everything the owner and managers may see (FR-109)."
+      },
+      "ContactPatch": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeContactKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "started_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started On"
+          },
+          "account_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Ref"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "methods": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContactMethodIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Methods"
+          }
+        },
+        "type": "object",
+        "title": "ContactPatch",
+        "description": "Changes to a contact; only the fields sent change.\n\n``methods`` replaces all their phones and emails; ``account_ref: null`` or\n``note: null`` clears them."
+      },
+      "ContactPublicOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/ContactMethodOut"
+            },
+            "type": "array",
+            "title": "Phones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "phones"
+        ],
+        "title": "ContactPublicOut",
+        "description": "A contact as every member sees it: name, kind and phones (FR-112)."
+      },
+      "ContactStatus": {
+        "type": "string",
+        "enum": [
+          "current",
+          "past"
+        ],
+        "title": "ContactStatus",
+        "description": "Which contacts to list: current ones, or past ones (FR-110)."
       },
       "DeactivateIn": {
         "properties": {
@@ -1932,6 +2730,176 @@
         "title": "HomeChoiceOut",
         "description": "One of the person's active homes, for choosing or switching homes."
       },
+      "HomeContactKind": {
+        "type": "string",
+        "enum": [
+          "landlord",
+          "cook",
+          "internet",
+          "electricity",
+          "gas",
+          "caretaker",
+          "other"
+        ],
+        "title": "HomeContactKind",
+        "description": "Who a contact is to the home (FR-109)."
+      },
+      "HomeDetailsOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lease_started_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Started On"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent"
+          },
+          "rooms_total": {
+            "type": "string",
+            "title": "Rooms Total"
+          },
+          "rent_gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent Gap"
+          },
+          "landlord": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "code",
+          "area",
+          "address",
+          "lease_started_on",
+          "rent",
+          "rooms_total",
+          "rent_gap",
+          "landlord"
+        ],
+        "title": "HomeDetailsOut",
+        "description": "The home on Home & landlord (FR-28, FR-88)."
+      },
+      "HomeDetailsPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lease_started_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Started On"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent"
+          }
+        },
+        "type": "object",
+        "title": "HomeDetailsPatch",
+        "description": "Changes to the home on Home & landlord; only the fields sent change.\n\n``address: null`` clears the address. A rent change corrects the\nlandlord's current rent (dated changes come in Phase 6)."
+      },
       "HomeRefusalOut": {
         "properties": {
           "reason": {
@@ -2021,6 +2989,30 @@
         ],
         "title": "HomeRulesOut",
         "description": "The home's rules and the day they apply from."
+      },
+      "LandlordIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/ContactMethodIn"
+            },
+            "type": "array",
+            "title": "Methods",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "LandlordIn",
+        "description": "The home's landlord, edited on Home & landlord (owner only)."
       },
       "LogInIn": {
         "properties": {
@@ -2425,6 +3417,15 @@
         "title": "MembershipStatus",
         "description": "Whether a member may log in now."
       },
+      "MethodKind": {
+        "type": "string",
+        "enum": [
+          "phone",
+          "email"
+        ],
+        "title": "MethodKind",
+        "description": "How a contact is reached."
+      },
       "ReactivateIn": {
         "properties": {
           "on": {
@@ -2706,13 +3707,37 @@
           "rent_total": {
             "type": "string",
             "title": "Rent Total"
+          },
+          "landlord_rent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landlord Rent"
+          },
+          "rent_gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent Gap"
           }
         },
         "type": "object",
         "required": [
           "rooms",
           "people",
-          "rent_total"
+          "rent_total",
+          "landlord_rent",
+          "rent_gap"
         ],
         "title": "RoomsOut",
         "description": "The home's rooms, A to Z, and the All rooms row."
@@ -2903,6 +3928,48 @@
         ],
         "title": "StandardResponse[CodeSentOut]"
       },
+      "StandardResponse_ContactOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ContactOut]"
+      },
       "StandardResponse_HealthOut_": {
         "properties": {
           "success": {
@@ -2944,6 +4011,48 @@
           "message"
         ],
         "title": "StandardResponse[HealthOut]"
+      },
+      "StandardResponse_HomeDetailsOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeDetailsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[HomeDetailsOut]"
       },
       "StandardResponse_HomeRefusalOut_": {
         "properties": {
@@ -3364,6 +4473,58 @@
           "message"
         ],
         "title": "StandardResponse[Union[HomeRulesOut, NoneType]]"
+      },
+      "StandardResponse_Union_list_ContactOut___list_ContactPublicOut___": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContactOut"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContactPublicOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]]"
       },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {

@@ -83,7 +83,13 @@ export function membersApi(members: Member[] = [owner]) {
       HttpResponse.json({
         success: true,
         message: 'Rooms',
-        data: { rooms: [], people: 0, rent_total: '0.00' },
+        data: {
+          rooms: [],
+          people: 0,
+          rent_total: '0.00',
+          landlord_rent: null,
+          rent_gap: null,
+        },
       }),
     ),
   ];
