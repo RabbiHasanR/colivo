@@ -58,8 +58,22 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     status,
     joined_on: joinedOn,
     contact_editable: status === 'active',
+    id_document_type: null,
+    photo_url: null,
     ...changes,
   };
+}
+
+/** A sample profile photo as a data URL: a head and shoulders. */
+function samplePhoto() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#9fc3b8"/><circle cx="32" cy="25" r="12" fill="#f1d3b5"/><ellipse cx="32" cy="60" rx="22" ry="16" fill="#0e6656"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** A sample image as a data URL (no storage needed): a tinted square. */
+function sampleImage(colour, label) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${colour}"/><text x="160" y="108" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#17201d">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 /** A contact's phone or email as the API sends it. */
@@ -106,11 +120,14 @@ const API = {
   members: [
     member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01', {
       room: { id: 'r1', name: 'Room A' },
+      id_document_type: 'nid',
     }),
     // Hijam is also in another home, so only he changes his log-in.
     member('m2', 'Hijam Shusil', 'manager', 'active', '2026-11-05', {
       contact_editable: false,
       room: { id: 'r2', name: 'Room B' },
+      id_document_type: 'passport',
+      photo_url: samplePhoto(),
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
@@ -185,6 +202,7 @@ const API = {
         method('phone', '01811-765432', 'bKash', false),
         method('email', 'nurul.hossain@example.com', null, true),
       ],
+      bills: ['Landlord rent'],
     },
     {
       id: 'c1',
@@ -254,6 +272,23 @@ const API = {
     ),
     bill('b7', 'Service charge', 'postpaid', null, null),
   ],
+  // Phase 2, group 5: your own NID, and the links that open its images.
+  'me/id-document': {
+    id: 'd1',
+    doc_type: 'nid',
+    number: '1234567890',
+    front_id: 'front',
+    back_id: 'back',
+    created_at: '2026-11-21T10:00:00Z',
+  },
+  'attachments/front/link': {
+    url: sampleImage('#e7f1fb', 'NID front'),
+    expires_at: '2026-11-21T10:05:00Z',
+  },
+  'attachments/back/link': {
+    url: sampleImage('#f9eeda', 'NID back'),
+    expires_at: '2026-11-21T10:05:00Z',
+  },
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
@@ -315,6 +350,30 @@ const PAGES = [
     click: '[data-test-edit-room="Room B"]',
   },
   {
+    name: 'profile-id-view',
+    path: '/profile',
+    loggedIn: true,
+    click: '[data-test-id-document-view]',
+  },
+  {
+    name: 'first-check',
+    path: '/welcome',
+    loggedIn: true,
+    api: {
+      me: {
+        ...owner,
+        membership: {
+          ...owner.membership,
+          name: 'Maruf',
+          role: 'member',
+          added_by_name: 'Rabbi Hasan',
+          details_checked: false,
+          room: { id: 'r2', name: 'Room B' },
+        },
+      },
+    },
+  },
+  {
     name: 'member-edit-locked',
     path: '/members',
     loggedIn: true,
@@ -330,8 +389,12 @@ function json(status, body) {
   };
 }
 
-/** Answer the app's API calls from API; /me is 401 when nobody is logged in. */
-async function answerApi(page, loggedIn) {
+/**
+ * Answer the app's API calls from API, with a page's own answers first;
+ * /me is 401 when nobody is logged in.
+ */
+async function answerApi(page, loggedIn, overrides = {}) {
+  const answers = { ...API, ...overrides };
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());
     const past = url.searchParams.get('status') === 'past' ? '?past' : '';
@@ -341,13 +404,13 @@ async function answerApi(page, loggedIn) {
         json(401, { success: false, message: 'Log in first.', errors: [] }),
       );
     }
-    if (!(path in API)) {
+    if (!(path in answers)) {
       return route.fulfill(
         json(404, { success: false, message: `No sample for ${path}` }),
       );
     }
     return route.fulfill(
-      json(200, { success: true, message: 'ok', data: API[path] }),
+      json(200, { success: true, message: 'ok', data: answers[path] }),
     );
   });
 }
@@ -383,12 +446,12 @@ async function main() {
   const browser = await chromium.launch();
   try {
     await waitForServer();
-    for (const { name, path, loggedIn, click, fill } of PAGES) {
+    for (const { name, path, loggedIn, click, fill, api } of PAGES) {
       for (const width of WIDTHS) {
         const page = await browser.newPage({
           viewport: { width, height: 900 },
         });
-        await answerApi(page, loggedIn);
+        await answerApi(page, loggedIn, api);
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
         if (click) await page.click(click);
         if (fill) await page.fill(...fill);

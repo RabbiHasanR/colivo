@@ -5,7 +5,6 @@ import { on } from '@ember/modifier';
 import type { Member } from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
-import { formatDate } from '../../utils/dates';
 import { idTypeLabel } from '../../utils/id-documents';
 import { canChangeStatus, canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
@@ -52,7 +51,6 @@ export default class MemberList extends Component<MemberListSignature> {
             <th scope="col" class={{HEAD}}>Role</th>
             <th scope="col" class={{HEAD}}>Status</th>
             <th scope="col" class={{HEAD}}>ID</th>
-            <th scope="col" class={{HEAD}}>Joined</th>
             <th scope="col" class="{{HEAD}} text-right"><span
                 class="sr-only"
               >Actions</span></th>
@@ -93,7 +91,6 @@ export default class MemberList extends Component<MemberListSignature> {
                   <span class="text-owes">ID missing</span>
                 {{/if}}
               </td>
-              <td class={{CELL}}>{{formatDate member.joined_on}}</td>
               <td class="{{CELL}} text-right"><span
                   class="inline-flex justify-end gap-x-2"
                 >

@@ -298,6 +298,9 @@ Earlier tests changed by this group:
   `photo_url` (agreed at the sketch).
 - `web/tests/acceptance/profile-test.ts` starts with a `GET /me/id-document`
   handler (no ID): My profile now reads your ID document.
+- `web/tests/integration/components/members/member-list-test.gts` › shows each
+  member's name, role and status: no longer checks join dates, as the Joined
+  column gave way to the design's ID column (agreed at the design match).
 - `web/tests/unit/data/handlers-test.ts` gains a regression test: an answer
   with no `data` reads as null, not as the envelope (found while building).
 

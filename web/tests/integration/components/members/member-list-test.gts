@@ -11,10 +11,11 @@ module('Integration | Component | members/member-list', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("shows each member's name, role, status and join date", async function (assert) {
-    // GIVEN "Our Flat": its owner, and Maruf, a member since 21 Nov 2026
+  test("shows each member's name, role and status", async function (assert) {
+    // GIVEN "Our Flat": its owner, and Maruf, a member
     // WHEN  the members list is rendered
-    // THEN  each row shows the name, role, status and join date
+    // THEN  each row shows the name, role and status (the join date is on
+    //       the Edit tab: the list has the design's ID column instead)
     const members = [owner, member()];
 
     await render(<template><MemberList @members={{members}} /></template>);
@@ -23,13 +24,11 @@ module('Integration | Component | members/member-list', function (hooks) {
     assert
       .dom('[data-test-member-row="Rabbi Hasan"]')
       .includesText('Owner')
-      .includesText('Active')
-      .includesText('1 Nov 2026');
+      .includesText('Active');
     assert
       .dom('[data-test-member-row="Maruf"]')
       .includesText('Member')
-      .includesText('Active')
-      .includesText('21 Nov 2026');
+      .includesText('Active');
   });
 
   test('shows each member\'s ID: its type with ✓, or "ID missing"', async function (assert) {
