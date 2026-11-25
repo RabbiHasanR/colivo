@@ -1,5 +1,6 @@
 from datetime import date
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -14,7 +15,7 @@ from tests.accounts.test_api import (
     member_of_old_fort,
     sign_up_owner,
 )
-from tests.conftest import FakeNotifier, MovableClock
+from tests.conftest import FakeNotifier, MovableClock, upload
 
 HIJAM_PHONE = "01912 345678"
 HIJAM_E164 = "+8801912345678"
@@ -334,3 +335,69 @@ def test_another_homes_contact_answers_404_and_is_never_listed(
     session.refresh(their_cook)
     assert (their_cook.note, their_cook.ended_on) == (None, None)
     assert client.get("/api/v1/contacts").json().get("data", []) == []
+
+
+# A tiny PDF, for documents.
+LEASE_PDF = (
+    b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+)
+
+
+def nurul_as_landlord(client: TestClient) -> str:
+    """The logged-in owner saves Nurul Hossain as the landlord; returns his id."""
+    return client.put(
+        "/api/v1/home/landlord",
+        json={
+            "name": "Nurul Hossain",
+            "methods": [{"kind": "phone", "value": "01711234567", "label": "Mobile"}],
+        },
+    ).json()["data"]["id"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: the owner adds the lease; only staff can view it",
+)
+def test_owner_adds_the_lease_and_only_staff_can_view_it(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN "Our Flat", with Nurul Hossain as its landlord, Hijam as a manager
+          and Maruf as a member
+    WHEN  the owner uploads "Lease agreement.pdf" and adds it to Nurul
+    THEN  Nurul's documents list it; Hijam can open it, Maruf can't (403)
+    """
+    sign_up_owner(client, redis_client, clock)
+    nurul_id = nurul_as_landlord(client)
+    client.post(
+        "/api/v1/members",
+        json=maruf_body(name="Hijam Shusil", contact=HIJAM_PHONE, role="manager"),
+    )
+    client.post("/api/v1/members", json=maruf_body())
+    lease = upload(
+        client,
+        "contact_document",
+        content=LEASE_PDF,
+        content_type="application/pdf",
+        filename="Lease agreement.pdf",
+    )
+
+    added = client.post(
+        f"/api/v1/contacts/{nurul_id}/documents", json={"attachment_id": lease}
+    )
+    log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
+    hijam_opens = client.get(f"/api/v1/attachments/{lease}/link")
+    log_in_with(client, notifier, "01812 345678", "+8801812345678")
+    maruf_opens = client.get(f"/api/v1/attachments/{lease}/link")
+
+    assert added.status_code == 201
+    assert [doc["filename"] for doc in added.json()["data"]["documents"]] == [
+        "Lease agreement.pdf"
+    ]
+    assert hijam_opens.status_code == 200
+    assert httpx2.get(hijam_opens.json()["data"]["url"]).content == LEASE_PDF
+    assert maruf_opens.status_code == 403
