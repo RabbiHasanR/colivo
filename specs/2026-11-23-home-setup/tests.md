@@ -419,3 +419,48 @@ Earlier tests changed by this group:
 ### End-to-end (phase)
 
 - [x] E2E — `web/e2e/home-setup.spec.ts` › owner sets up the home and a member sees their room, ID and the cook (the journey in `plan.md`) ✅
+
+## Group 7 — How rent is shared
+
+Backend acceptance: `backend/tests/homes/test_api.py::test_owner_shares_rent_equally_from_next_month`
+Web acceptance: `web/tests/acceptance/rent-basis-test.ts` › owner shares rent equally and sees each share on Rooms
+
+Earlier tests changed (approved at Gate 2, 25 Nov 2026): `OUR_RULES` in
+`backend/tests/homes/test_api.py`, the `rules()` helper in `test_models.py`
+and the rules fields in `test_service.py` gain `rent_basis` (now required);
+the rules 422 test gains an unknown `rent_basis` case; the web rules and
+rooms factories in `tests/helpers/` gain the new fields the generated types
+require. No assertion is loosened.
+
+### B49 — The owner chooses By room or Everyone equally; earlier rules keep By room
+
+- [x] T49.1 integration — `test_owner_saves_the_home_rules_and_reads_them_back` _(changed: `OUR_RULES` gains `rent_basis`)_
+- [x] T49.2 integration — `PUT /api/v1/home/rules` answers 422 for an unknown `rent_basis` _(a new case in `test_save_rules_answers_422_for_bad_months_or_policy`)_
+- [x] T49.3 unit — `test_rules_saved_before_rent_basis_keep_by_room` (migration: a rules row from before the revision is `by_room` after upgrade)
+- [ ] T49.4 unit — database refuses an unknown `rent_basis` _(covered by `test_every_check_matches_its_enum`)_
+- [x] T49.5 web integration — "How rent is shared" shows the saved way and saves Everyone equally
+
+### B50 — Everyone equally: landlord rent ÷ active members, shown on Rooms
+
+- [x] T50.1 unit — `test_equal_share_divides_landlord_rent_by_active_members` (৳15,645 ÷ 4 → ৳3,911.25; an inactive member isn't counted, a member with no room is)
+- [x] T50.2 unit — `test_equal_share_is_none_until_the_landlord_rent_is_set`
+- [x] T50.3 unit — `test_under_equal_each_room_shows_the_share_and_no_gap` (a room with people: the share; an empty room: None; `rent_gap` None)
+- [x] T50.4 web integration — Rooms under Equal shows "Landlord rent ৳15,645 shared by 4 members: ৳3,911.25 each", with no Rent column and no rent total or gap
+- [x] T50.5 web integration — Rooms under Equal without the landlord's rent shows "—" and a link to Home & landlord
+- [ ] T50.6 integration — `GET /rooms` carries the new fields _(covered by the acceptance test)_
+
+### B51 — A change applies from the next 1st; a home's first rules apply at once
+
+- [x] T51.1 unit — `test_a_change_of_rent_basis_applies_from_the_next_first` (By room first on 21 Nov, Equal saved on 22 Nov: November By room, December Equal, and the change says Equal from 1 Dec; Equal saved on 1 Dec applies to December)
+- [x] T51.2 unit — `test_a_homes_first_rules_apply_at_once` (Equal first saved on 21 Nov: November is Equal)
+- [x] T51.3 unit — `test_a_home_without_rules_shares_rent_by_room`
+- [x] T51.4 web integration — Rooms shows "From 1 Dec 2026, rent is shared equally." for a pending change
+
+### B52 — Under Equal the two rent-change rules are hidden and kept
+
+- [x] T52.1 web integration — choosing Everyone equally hides both rent-change rules, and Save still sends their saved values
+
+### B53 — Under Equal a room is added without a rent; edit doesn't touch it
+
+- [x] T53.1 integration — `POST /api/v1/rooms` without `rent` adds the room at ৳0
+- [x] T53.2 web integration — under Equal, Add room has no rent field and sends no rent; Edit doesn't show the rent or send it
