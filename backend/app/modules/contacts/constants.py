@@ -5,3 +5,8 @@ NOTE_MAX = 500
 LABEL_MAX = 30
 
 LANDLORD_ON_HOME = "Add the landlord on Home & landlord."
+CONTACT_NOT_FOUND = "Contact not found."
+LANDLORD_CHANGED_ON_HOME = "Change the landlord on Home & landlord."
+CONTACT_LEFT = "They've left; their details stay as they were."
+LEFT_BEFORE_START = "They can't leave before they started."
+LEFT_LATER = "Leaving is today or earlier."

@@ -7,8 +7,14 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership
 from app.modules.contacts import service
 from app.modules.contacts.models import Contact, ContactKind, ContactMethod
-from app.modules.contacts.schemas import ContactIn, LandlordIn
-from app.modules.history.models import ChangeEntity, ChangeLog
+from app.modules.contacts.schemas import (
+    ContactEndIn,
+    ContactIn,
+    ContactPatch,
+    ContactStatus,
+    LandlordIn,
+)
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import HomeDetailsPatch
 from tests.conftest import MovableClock
@@ -207,3 +213,171 @@ def test_the_first_phone_and_email_are_primary_unless_another_is_chosen(
         if primary
     ]
     assert primaries == [("phone", primary_phone), ("email", "rahima@example.com")]
+
+
+def test_editing_a_contact_replaces_its_phones_and_keeps_the_old_in_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with one phone and an email
+    WHEN  the owner changes her note and replaces her phone with a new one
+    THEN  she has the new phone (and no email), the new note, and the
+          history keeps the old note and phones and emails
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+
+    service.update_contact(
+        session,
+        owner,
+        cook.id,
+        ContactPatch.model_validate(
+            {
+                "note": "Comes at 10 am",
+                "methods": [{"kind": "phone", "value": "01711-000000", "label": "New"}],
+            }
+        ),
+    )
+
+    assert session.get_one(Contact, cook.id).note == "Comes at 10 am"
+    assert [(kind, value) for kind, value, _, _ in methods_of(session, cook)] == [
+        ("phone", "+8801711000000")
+    ]
+    change = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == cook.id, ChangeLog.action == ChangeAction.UPDATE
+        )
+    ).one()
+    assert change.old_values is not None
+    assert change.old_values["note"] == "Comes 11 am and 7 pm, off on Friday"
+    assert [each["value"] for each in change.old_values["methods"]] == [
+        "+8801911223344",
+        "rahima@example.com",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("whom", "detail"),
+    [
+        pytest.param(
+            "landlord", "Change the landlord on Home & landlord.", id="landlord"
+        ),
+        pytest.param(
+            "left", "They've left; their details stay as they were.", id="left"
+        ),
+        pytest.param(
+            "made landlord", "Add the landlord on Home & landlord.", id="made landlord"
+        ),
+    ],
+)
+def test_the_landlord_or_a_contact_who_left_cannot_be_edited_here(
+    session: Session, owner: Membership, clock: MovableClock, whom: str, detail: str
+) -> None:
+    """
+    GIVEN the landlord Nurul Hossain, and Rahima Begum, the cook
+    WHEN  the landlord is edited as a contact, Rahima is edited after she
+          left, or Rahima is made the landlord
+    THEN  it is refused with 400 and why
+    """
+    if whom == "landlord":
+        target = service.set_landlord(session, owner, nurul(), clock())
+    else:
+        target = service.add_contact(session, owner, rahima(), clock())
+    if whom == "left":
+        target.ended_on = date(2026, 11, 20)
+        session.flush()
+    patch = (
+        ContactPatch(kind=ContactKind.LANDLORD)
+        if whom == "made landlord"
+        else ContactPatch(note="Hi")
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.update_contact(session, owner, target.id, patch)
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+
+
+def test_marking_a_contact_as_left_moves_them_to_past(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook since 1 Oct 2026
+    WHEN  the owner marks her as left on 20 Nov 2026
+    THEN  she is no longer current but listed under Past, with her details
+          kept; the history keeps the end date
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+
+    service.end_contact(
+        session, owner, cook.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+    current = service.list_contacts(session, owner, ContactStatus.CURRENT)
+    past = service.list_contacts(session, owner, ContactStatus.PAST)
+    assert current == []
+    assert [(each.name, each.ended_on, len(each.methods)) for each in past] == [
+        ("Rahima Begum", date(2026, 11, 20), 2)
+    ]
+    change = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == cook.id, ChangeLog.action == ChangeAction.UPDATE
+        )
+    ).one()
+    assert change.new_values == {"ended_on": "2026-11-20"}
+
+
+@pytest.mark.parametrize(
+    ("whom", "ended_on", "detail"),
+    [
+        pytest.param(
+            "cook",
+            date(2026, 9, 30),
+            "They can't leave before they started.",
+            id="before the start",
+        ),
+        pytest.param(
+            "cook", date(2026, 11, 22), "Leaving is today or earlier.", id="future"
+        ),
+        pytest.param(
+            "left",
+            date(2026, 11, 21),
+            "They've left; their details stay as they were.",
+            id="twice",
+        ),
+        pytest.param(
+            "landlord",
+            date(2026, 11, 21),
+            "Change the landlord on Home & landlord.",
+            id="landlord",
+        ),
+    ],
+)
+def test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_landlord(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    whom: str,
+    ended_on: date,
+    detail: str,
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook since 1 Oct 2026, and the landlord; today is
+          21 Nov 2026 in Dhaka
+    WHEN  Rahima is marked as left on 30 Sep or 22 Nov, or a second time, or
+          the landlord is marked as left
+    THEN  it is refused with 400 and why
+    """
+    if whom == "landlord":
+        target = service.set_landlord(session, owner, nurul(), clock())
+    else:
+        target = service.add_contact(session, owner, rahima(), clock())
+    if whom == "left":
+        target.ended_on = date(2026, 11, 20)
+        session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.end_contact(
+            session, owner, target.id, ContactEndIn(ended_on=ended_on), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)

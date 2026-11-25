@@ -183,17 +183,17 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B24 — The owner or a manager edits a contact, kept in history; the landlord only on Home & landlord
 
-- [x] T24.1 unit — `test_editing_a_contact_replaces_its_phones_and_keeps_the_old_in_history`
-- [x] T24.2 unit — `test_the_landlord_or_a_contact_who_left_cannot_be_edited_here` (400, parametrised)
-- [x] T24.3 integration — `PATCH /contacts/{id}` returns 200 with the contact; 422 for a bad email
+- [x] T24.1 unit — `test_editing_a_contact_replaces_its_phones_and_keeps_the_old_in_history` ✅
+- [x] T24.2 unit — `test_the_landlord_or_a_contact_who_left_cannot_be_edited_here` (400, parametrised) ✅
+- [x] T24.3 integration — `PATCH /contacts/{id}` returns 200 with the contact; 422 for a bad email ✅
 - [x] T24.4 web integration — Edit shows "Edit Rahima Begum" with her values and saves the changes
 
 ### B25 — Mark as left with an end date: Past contacts, never deleted
 
-- [x] T25.1 unit — `test_marking_a_contact_as_left_moves_them_to_past` (row kept, `change_log`)
-- [x] T25.2 unit — `test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_landlord` (400, parametrised)
-- [x] T25.3 unit — `test_database_refuses_an_end_before_the_start` (`test_models.py`)
-- [x] T25.4 integration — `POST /contacts/{id}/end` returns 200; 422 without a date
+- [x] T25.1 unit — `test_marking_a_contact_as_left_moves_them_to_past` (row kept, `change_log`) ✅
+- [x] T25.2 unit — `test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_landlord` (400, parametrised) ✅
+- [x] T25.3 unit — `test_database_refuses_an_end_before_the_start` (`test_models.py`) ✅
+- [x] T25.4 integration — `POST /contacts/{id}/end` returns 200; 422 without a date ✅
 - [x] T25.5 web integration — Mark as left asks for the date, then the contact shows under Past
 
 ### B26 — Every member sees names, kinds and phones of current contacts other than the landlord, and nothing else

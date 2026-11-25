@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, StringConstraints, model_validator
@@ -84,6 +85,34 @@ class ContactIn(BaseModel):
     account_ref: AccountRef | None = None
     note: Note | None = None
     methods: Methods = []
+
+
+class ContactPatch(BaseModel):
+    """Changes to a contact; only the fields sent change.
+
+    ``methods`` replaces all their phones and emails; ``account_ref: null`` or
+    ``note: null`` clears them.
+    """
+
+    kind: ContactKind | None = None
+    name: ShortText | None = None
+    started_on: date | None = None
+    account_ref: AccountRef | None = None
+    note: Note | None = None
+    methods: Methods | None = None
+
+
+class ContactEndIn(BaseModel):
+    """Mark a contact as left from a date (FR-110)."""
+
+    ended_on: date
+
+
+class ContactStatus(StrEnum):
+    """Which contacts to list: current ones, or past ones (FR-110)."""
+
+    CURRENT = "current"
+    PAST = "past"
 
 
 class ContactMethodOut(BaseModel):

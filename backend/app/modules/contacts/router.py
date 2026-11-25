@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import Request, Response
 
 from app.api.deps import OwnerDep, OwnerOrManagerDep
@@ -6,7 +8,13 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.contacts import service
-from app.modules.contacts.schemas import ContactIn, ContactOut, LandlordIn
+from app.modules.contacts.schemas import (
+    ContactEndIn,
+    ContactIn,
+    ContactOut,
+    ContactPatch,
+    LandlordIn,
+)
 
 router = CoreRouter()
 
@@ -40,4 +48,37 @@ def add_contact(
     contact = service.add_contact(session, editor, data, clock())
     set_response_message(request, "Contact added")
     response.status_code = 201
+    return service.contact_out(session, contact)
+
+
+@router.patch("/contacts/{contact_id}")
+def update_contact(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    data: ContactPatch,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> ContactOut:
+    """Change a contact; phones and emails are replaced (owner or manager)."""
+    contact = service.update_contact(session, editor, contact_id, data)
+    set_response_message(request, "Contact saved")
+    response.status_code = 200
+    return service.contact_out(session, contact)
+
+
+@router.post("/contacts/{contact_id}/end")
+def end_contact(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    data: ContactEndIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ContactOut:
+    """Mark a contact as left from a date; they move to Past (owner or manager)."""
+    contact = service.end_contact(session, editor, contact_id, data, clock())
+    set_response_message(request, "Marked as left")
+    response.status_code = 200
     return service.contact_out(session, contact)

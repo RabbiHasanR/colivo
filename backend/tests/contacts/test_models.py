@@ -95,3 +95,16 @@ def test_database_checks_contact_phones_and_emails(
 
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def test_database_refuses_an_end_before_the_start(session: Session) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  a contact who started on 1 Oct 2026 is saved as ending on 30 Sep,
+          past the service
+    THEN  the database refuses it
+    """
+    session.add(contact(our_flat(session), ended_on=date(2026, 9, 30)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()

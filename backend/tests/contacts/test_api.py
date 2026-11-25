@@ -169,3 +169,54 @@ def test_add_contact_answers_422_for_a_bad_phone_email_name_or_kind(
     response = client.post("/api/v1/contacts", json=rahima(**changes))
 
     assert response.status_code == 422
+
+
+def add_rahima(client: TestClient) -> str:
+    """Add Rahima Begum, the cook, as the logged-in owner; return her id."""
+    return client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+
+
+def test_update_contact_answers_200_with_the_contact(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, and Rahima Begum, the cook
+    WHEN  PATCH /api/v1/contacts/{id} changes her note, then sends an email
+          that isn't one
+    THEN  the first answers 200 with the new note; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    contact_id = add_rahima(client)
+
+    changed = client.patch(
+        f"/api/v1/contacts/{contact_id}", json={"note": "Comes at 10 am"}
+    )
+    refused = client.patch(
+        f"/api/v1/contacts/{contact_id}",
+        json={"methods": [{"kind": "email", "value": "nope"}]},
+    )
+
+    assert changed.status_code == 200
+    assert changed.json()["data"]["note"] == "Comes at 10 am"
+    assert refused.status_code == 422
+
+
+def test_end_contact_answers_200_and_needs_a_date(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in, and Rahima Begum, the cook
+    WHEN  POST /api/v1/contacts/{id}/end has no date, and then 20 Nov 2026
+    THEN  the first answers 422; the second 200 with her end date
+    """
+    sign_up_owner(client, redis_client, clock)
+    contact_id = add_rahima(client)
+
+    no_date = client.post(f"/api/v1/contacts/{contact_id}/end", json={})
+    ended = client.post(
+        f"/api/v1/contacts/{contact_id}/end", json={"ended_on": "2026-11-20"}
+    )
+
+    assert no_date.status_code == 422
+    assert ended.status_code == 200
+    assert ended.json()["data"]["ended_on"] == "2026-11-20"

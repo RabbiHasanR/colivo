@@ -1,18 +1,28 @@
 import uuid
 from datetime import datetime
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.contact import national_phone
 from app.modules.accounts.models import Membership
-from app.modules.contacts.constants import LANDLORD_ON_HOME
+from app.modules.contacts.constants import (
+    CONTACT_LEFT,
+    CONTACT_NOT_FOUND,
+    LANDLORD_CHANGED_ON_HOME,
+    LANDLORD_ON_HOME,
+    LEFT_BEFORE_START,
+    LEFT_LATER,
+)
 from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
 from app.modules.contacts.schemas import (
+    ContactEndIn,
     ContactIn,
     ContactMethodIn,
     ContactMethodOut,
     ContactOut,
+    ContactPatch,
+    ContactStatus,
     LandlordIn,
 )
 from app.modules.history import service as history
@@ -256,3 +266,182 @@ def add_contact(
     session.commit()
     session.refresh(contact)
     return contact
+
+
+def get_contact(
+    session: Session, home_id: uuid.UUID, contact_id: uuid.UUID, *, lock: bool = False
+) -> Contact:
+    """One of the home's contacts; another home's is not found.
+
+    Args:
+        session: The database session.
+        home_id: The home asking.
+        contact_id: The contact.
+        lock: Lock its row until the transaction ends.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404, never saying whether another home has it.
+    """
+    query = select(Contact).where(Contact.id == contact_id, Contact.home_id == home_id)
+    if lock:
+        query = query.with_for_update()
+    contact = session.exec(query).first()
+    if contact is None:
+        raise HTTPException(404, CONTACT_NOT_FOUND)
+    return contact
+
+
+def contact_values(session: Session, contact: Contact) -> dict[str, object]:
+    """A contact's details as the history keeps them.
+
+    Args:
+        session: The database session.
+        contact: The contact.
+
+    Returns:
+        Its kind, name, start, account ID, note, phones and emails.
+    """
+    return {
+        "kind": contact.kind,
+        "name": contact.name,
+        "started_on": contact.started_on.isoformat(),
+        "account_ref": contact.account_ref,
+        "note": contact.note,
+        "methods": method_values(methods_of(session, contact.id)),
+    }
+
+
+def check_editable_here(contact: Contact) -> None:
+    """Refuse changing the landlord, or a past contact, on Contacts.
+
+    The landlord is changed on Home & landlord; a contact who has left keeps
+    their details as they were (FR-110).
+
+    Args:
+        contact: The contact.
+
+    Raises:
+        HTTPException: 400 and why.
+    """
+    if contact.kind == ContactKind.LANDLORD:
+        raise HTTPException(400, LANDLORD_CHANGED_ON_HOME)
+    if contact.ended_on is not None:
+        raise HTTPException(400, CONTACT_LEFT)
+
+
+def update_contact(
+    session: Session, editor: Membership, contact_id: uuid.UUID, data: ContactPatch
+) -> Contact:
+    """Change a contact (FR-109); the old values stay in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager changing it.
+        contact_id: The contact.
+        data: The fields to change; ``methods`` replaces all of them.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 400 for the landlord,
+            a contact who has left, or making someone the landlord here.
+    """
+    contact = get_contact(session, editor.home_id, contact_id, lock=True)
+    check_editable_here(contact)
+    if data.kind == ContactKind.LANDLORD:
+        raise HTTPException(400, LANDLORD_ON_HOME)
+    old_values = contact_values(session, contact)
+    for field in ("kind", "name", "started_on", "account_ref", "note"):
+        if field in data.model_fields_set:
+            value = getattr(data, field)
+            if value is not None or field in ("account_ref", "note"):
+                setattr(contact, field, value)
+    if data.methods is not None:
+        replace_methods(session, contact, data.methods)
+    history.record_change(
+        session,
+        home_id=contact.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=contact.id,
+        action=ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=contact_values(session, contact),
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def end_contact(
+    session: Session,
+    editor: Membership,
+    contact_id: uuid.UUID,
+    data: ContactEndIn,
+    now: datetime,
+) -> Contact:
+    """Mark a contact as left (FR-110): they move to Past contacts, never deleted.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager marking them.
+        contact_id: The contact.
+        data: The day they stopped working with the home.
+        now: The current time.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 400 for the landlord,
+            one who already left, or a day before their start or after today.
+    """
+    contact = get_contact(session, editor.home_id, contact_id, lock=True)
+    check_editable_here(contact)
+    if data.ended_on < contact.started_on:
+        raise HTTPException(400, LEFT_BEFORE_START)
+    if data.ended_on > home_today(session, contact.home_id, now):
+        raise HTTPException(400, LEFT_LATER)
+    contact.ended_on = data.ended_on
+    history.record_change(
+        session,
+        home_id=contact.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=contact.id,
+        action=ChangeAction.UPDATE,
+        old_values={"ended_on": None},
+        new_values={"ended_on": data.ended_on.isoformat()},
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def list_contacts(
+    session: Session, viewer: Membership, status: ContactStatus
+) -> list[ContactOut]:
+    """The home's current or past contacts, A to Z, for the owner and managers.
+
+    Args:
+        session: The database session.
+        viewer: The owner or manager reading them.
+        status: Current contacts, or past ones.
+
+    Returns:
+        The contacts with everything about them.
+    """
+    ended = col(Contact.ended_on)
+    contacts = session.exec(
+        select(Contact)
+        .where(
+            Contact.home_id == viewer.home_id,
+            ended.is_(None) if status == ContactStatus.CURRENT else ended.is_not(None),
+        )
+        .order_by(func.lower(Contact.name))
+    ).all()
+    return [contact_out(session, each) for each in contacts]
