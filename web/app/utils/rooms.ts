@@ -1,3 +1,5 @@
+import { formatTaka } from './money';
+
 /** Who lives in a room: as much of the API's room as this file needs. */
 interface RoomPeople {
   people: Array<{ name: string }>;
@@ -42,4 +44,20 @@ export function roomChoices(
 export function peopleText(room: RoomPeople): string {
   const names = room.people.map((person) => person.name);
   return names.length ? `${names.length} · ${names.join(', ')}` : '0';
+}
+
+/** How the home shares its rent under Everyone equally, as Rooms needs it. */
+interface EqualShare {
+  landlord_rent: string | null;
+  members: number;
+  share: string | null;
+}
+
+/**
+ * The Rooms line under Everyone equally: "Landlord rent ৳15,645 shared by
+ * 4 members: ৳3,911.25 each".
+ */
+export function shareText(rooms: EqualShare): string {
+  const members = rooms.members === 1 ? '1 member' : `${rooms.members} members`;
+  return `Landlord rent ${formatTaka(rooms.landlord_rent ?? '0')} shared by ${members}: ${formatTaka(rooms.share ?? '0')} each`;
 }

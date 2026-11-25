@@ -197,4 +197,52 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('[data-test-room-row="Room B"]').exists();
     assert.deepEqual(sent, []);
   });
+
+  test('under Everyone equally, shows each share and no room rent or gap', async function (assert) {
+    // GIVEN "Our Flat" shares the landlord's ৳15,645 equally among 4
+    //       members; Room B has Hijam and Maruf
+    // WHEN  the rooms page is rendered
+    // THEN  it says "Landlord rent ৳15,645 shared by 4 members: ৳3,911.25
+    //       each"; Room B's people pay ৳3,911.25; there is no Rent column,
+    //       rent total or gap
+    const rooms = roomsBody([{ ...roomB, each_pays: '3911.25' }], {
+      rent_basis: 'equal',
+      members: 4,
+      share: '3911.25',
+      landlord_rent: '15645.00',
+    });
+
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText('Landlord rent ৳15,645 shared by 4 members: ৳3,911.25 each');
+    assert
+      .dom('[data-test-room-row="Room B"] [data-test-room-each-pays]')
+      .hasText('৳3,911.25');
+    assert.dom('[data-test-room-row-rent]').doesNotExist();
+    assert.dom('[data-test-rooms-total-rent]').doesNotExist();
+    assert.dom('[data-test-rooms-gap]').doesNotExist();
+  });
+
+  test('under Everyone equally without the landlord rent, shows "—" and where to set it', async function (assert) {
+    // GIVEN "Our Flat" shares rent equally among 4 members, and the
+    //       landlord's rent isn't set
+    // WHEN  the rooms page is rendered
+    // THEN  each pays "—", with a link to Home & landlord to set the rent
+    const rooms = roomsBody([roomB], {
+      rent_basis: 'equal',
+      members: 4,
+    });
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText("Each pays —. Set the landlord's rent on Home & landlord.");
+    assert
+      .dom('[data-test-rooms-share] a')
+      .hasAttribute('href', '/settings/home');
+  });
 });

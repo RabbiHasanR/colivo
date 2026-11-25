@@ -3,6 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
@@ -11,7 +12,7 @@ import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
 import SettingsSections from './settings-sections';
 import { formatTaka, gapText } from '../../utils/money';
-import { peopleText } from '../../utils/rooms';
+import { peopleText, shareText } from '../../utils/rooms';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
 import ScrollBox from '../ui/scroll-box';
@@ -63,6 +64,11 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     return this.reloaded ?? this.args.rooms;
   }
 
+  /** Rent by room: the rent column and the gap make sense (BR-3). */
+  get byRoom(): boolean {
+    return this.shown.rent_basis === 'by_room';
+  }
+
   @action startAdding(): void {
     this.editing = null;
     this.adding = true;
@@ -98,13 +104,28 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
             id="rooms-title"
             class="px-4 pt-4 pb-1 font-sans text-[17px] font-semibold"
           >Rooms</h2>
+          {{#unless this.byRoom}}
+            <p class="px-4 pb-1 text-[13px] text-muted" data-test-rooms-share>
+              {{#if this.shown.share}}
+                {{shareText this.shown}}
+              {{else}}
+                Each pays —. Set the landlord's rent on
+                <LinkTo
+                  @route="authenticated.settings.home"
+                  class="text-primary underline"
+                >Home &amp; landlord</LinkTo>.
+              {{/if}}
+            </p>
+          {{/unless}}
           <ScrollBox>
             <table class="w-full border-collapse text-sm tabular-nums">
               <thead>
                 <tr>
                   <th scope="col" class={{HEAD}}>Room</th>
                   <th scope="col" class={{HEAD}}>People</th>
-                  <th scope="col" class="{{HEAD}} text-right">Rent</th>
+                  {{#if this.byRoom}}
+                    <th scope="col" class="{{HEAD}} text-right">Rent</th>
+                  {{/if}}
                   <th scope="col" class="{{HEAD}} text-right">Each pays</th>
                   <th scope="col" class={{HEAD}}><span
                       class="sr-only"
@@ -124,10 +145,12 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     <td class={{CELL}} data-test-room-people>{{peopleText
                         room
                       }}</td>
-                    <td
-                      class="{{CELL}} text-right"
-                      data-test-room-row-rent
-                    >{{formatTaka room.rent}}</td>
+                    {{#if this.byRoom}}
+                      <td
+                        class="{{CELL}} text-right"
+                        data-test-room-row-rent
+                      >{{formatTaka room.rent}}</td>
+                    {{/if}}
                     <td
                       class="{{CELL}} text-right"
                       data-test-room-each-pays
@@ -150,13 +173,18 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     class={{CELL}}
                     data-test-rooms-total-people
                   >{{this.shown.people}}</td>
-                  <td
-                    class="{{CELL}} text-right"
-                    data-test-rooms-total-rent
-                  >{{formatTaka this.shown.rent_total}}</td>
-                  <td class="{{CELL}} text-right" data-test-rooms-gap>{{gapText
-                      this.shown.rent_gap
-                    }}</td>
+                  {{#if this.byRoom}}
+                    <td
+                      class="{{CELL}} text-right"
+                      data-test-rooms-total-rent
+                    >{{formatTaka this.shown.rent_total}}</td>
+                    <td
+                      class="{{CELL}} text-right"
+                      data-test-rooms-gap
+                    >{{gapText this.shown.rent_gap}}</td>
+                  {{else}}
+                    <td class={{CELL}}></td>
+                  {{/if}}
                   <td class={{CELL}}></td>
                 </tr>
               </tfoot>
