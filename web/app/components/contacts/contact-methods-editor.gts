@@ -73,7 +73,7 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
           data-test-methods={{section.kind}}
         >
           <legend class="mb-1.5 text-xs text-muted">{{section.title}}</legend>
-          {{#each (this.rows section.kind) as |row|}}
+          {{#each (this.rows section.kind) key="key" as |row|}}
             <div class="flex flex-col gap-1" data-test-method-row={{row.key}}>
               <div
                 class="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto]"

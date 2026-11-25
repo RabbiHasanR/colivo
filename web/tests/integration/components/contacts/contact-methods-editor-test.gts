@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, find, render } from '@ember/test-helpers';
 import { tracked } from '@glimmer/tracking';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import ContactMethodsEditor from 'colivo-web/components/contacts/contact-methods-editor';
@@ -49,6 +49,27 @@ module(
         host.methods.map((each) => [each.value, each.is_primary]),
         [['01811-765432', true]],
       );
+    });
+
+    test('typing in a phone keeps the focus in that box', async function (assert) {
+      // GIVEN the editor with one empty phone row
+      // WHEN  the owner types "01" into the phone
+      // THEN  the same box is still there and still has the focus
+      const host = new Host();
+      await render(
+        <template>
+          <ContactMethodsEditor
+            @methods={{host.methods}}
+            @onChange={{host.change}}
+          />
+        </template>,
+      );
+      const box = find('[data-test-method-value="phone-0"]');
+
+      await fillIn('[data-test-method-value="phone-0"]', '01');
+
+      assert.strictEqual(find('[data-test-method-value="phone-0"]'), box);
+      assert.dom('[data-test-method-value="phone-0"]').isFocused();
     });
   },
 );
