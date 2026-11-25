@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
+import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
@@ -13,6 +13,7 @@ import { formatDate, formatDateRange } from '../../utils/dates';
 import Button, { buttonClasses } from '../ui/button';
 import SettingsSections from '../settings/settings-sections';
 import Card from '../ui/card';
+import FormCard from '../ui/form-card';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import ContactForm from './contact-form';
@@ -64,6 +65,8 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
 
   /** The lists read again after a change; until then, the route's. */
   @tracked reloaded: { current: Contact[]; past: Contact[] } | null = null;
+  /** Whether the "Add a contact" form is open. */
+  @tracked adding = false;
   /** The contact whose edit form is open, if any. */
   @tracked editing: Contact | null = null;
   /** The contact being marked as left (the dialog is open), if any. */
@@ -96,16 +99,24 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
   }
 
   @action edit(contact: Contact): void {
+    this.adding = false;
     this.editing = contact;
   }
 
-  @action stopEditing(): void {
+  @action startAdding(): void {
+    this.editing = null;
+    this.adding = true;
+  }
+
+  /** Close the Add or Edit form without saving. */
+  @action closeForm(): void {
+    this.adding = false;
     this.editing = null;
   }
 
   @action
   async reload(): Promise<void> {
-    this.editing = null;
+    this.closeForm();
     this.ending = null;
     const [current, past] = await Promise.all([
       this.contacts.list('current'),
@@ -314,35 +325,30 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
             </ScrollBox>
           </Card>
           {{#each this.editingList key="id" as |contact|}}
-            <Card
-              class="flex flex-col gap-3 p-4"
-              aria-labelledby="edit-contact-title"
+            <FormCard
+              @title={{concat "Edit " contact.name}}
+              @onCancel={{this.closeForm}}
+              data-test-contact-form-title
             >
-              <div class="flex items-center justify-between gap-3">
-                <h2
-                  id="edit-contact-title"
-                  class="font-sans text-[17px] font-semibold"
-                  data-test-contact-form-title
-                >Edit {{contact.name}}</h2>
-                <Button
-                  @variant="link"
-                  {{on "click" this.stopEditing}}
-                >Cancel</Button>
-              </div>
               <ContactForm @contact={{contact}} @onSaved={{this.reload}} />
-            </Card>
+            </FormCard>
           {{else}}
-            <Card
-              class="flex flex-col gap-3 p-4"
-              aria-labelledby="add-contact-title"
-            >
-              <h2
-                id="add-contact-title"
-                class="font-sans text-[17px] font-semibold"
+            {{#if this.adding}}
+              <FormCard
+                @title="Add a contact"
+                @onCancel={{this.closeForm}}
                 data-test-contact-form-title
-              >Add a contact</h2>
-              <ContactForm @onSaved={{this.reload}} />
-            </Card>
+              >
+                <ContactForm @onSaved={{this.reload}} />
+              </FormCard>
+            {{else}}
+              <Button
+                @variant="outline"
+                class="self-start"
+                data-test-add-contact
+                {{on "click" this.startAdding}}
+              >+ Add a contact</Button>
+            {{/if}}
           {{/each}}
         {{/if}}
       </div>

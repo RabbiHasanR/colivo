@@ -76,6 +76,7 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
   await rabbi.goto('/settings');
   await rabbi.locator('[data-test-save-rules]').click();
   await rabbi.goto('/contacts');
+  await rabbi.locator('[data-test-add-contact]').click();
   await rabbi.locator('[data-test-contact-name]').fill('Rahima Begum');
   await rabbi.locator('[data-test-contact-kind]').selectOption('cook');
   await rabbi.locator('[data-test-contact-started-on]').fill(todayInDhaka());

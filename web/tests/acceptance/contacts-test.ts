@@ -16,6 +16,7 @@ module('Acceptance | contacts', function (hooks) {
     worker.use(loggedInAs('manager'), ...contactsApi([speedNet]));
 
     await visit('/contacts');
+    await click('[data-test-add-contact]');
     await select('[data-test-contact-kind]', 'cook');
     await fillIn('[data-test-contact-name]', 'Rahima Begum');
     await fillIn('[data-test-contact-started-on]', '2026-10-01');

@@ -106,7 +106,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     assert.dom('[data-test-contacts-past]').doesNotExist();
     assert.dom('[data-test-edit-contact]').doesNotExist();
     assert.dom('[data-test-end-contact]').doesNotExist();
-    assert.dom('[data-test-contact-form]').doesNotExist();
+    assert.dom('[data-test-add-contact]').doesNotExist();
   });
 
   test('shows the bills paid to each contact', async function (assert) {
@@ -176,5 +176,27 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
 
     assert.strictEqual(opened.length, 1);
     assert.strictEqual(tab.location.href, viewUrl('note'));
+  });
+
+  test('starts with "+ Add a contact"; it opens the form, and Cancel closes it', async function (assert) {
+    // GIVEN Rahima Begum, the cook
+    // WHEN  the owner opens Contacts, presses "+ Add a contact", then Cancel
+    // THEN  no form shows at first; the button opens "Add a contact"; Cancel
+    //       closes it and the button is back
+    const current = [rahima];
+    const past: typeof current = [];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-contact-form]').doesNotExist();
+    await click('[data-test-add-contact]');
+    assert.dom('[data-test-contact-form-title]').hasText('Add a contact');
+    await click('[data-test-form-cancel]');
+
+    assert.dom('[data-test-contact-form]').doesNotExist();
+    assert.dom('[data-test-add-contact]').exists();
   });
 });
