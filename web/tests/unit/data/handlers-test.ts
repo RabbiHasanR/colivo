@@ -51,6 +51,21 @@ module('Unit | Data | handlers', function () {
     assert.deepEqual(result, { database: 'ok', redis: 'ok' });
   });
 
+  test('envelope handler gives null for an answer with no data', async function (assert) {
+    // GIVEN an answer whose data is null, which the API leaves out
+    //       ({ success, message }), e.g. no ID document or no rules yet
+    // WHEN  it passes through the envelope handler
+    // THEN  null comes out, not the envelope
+    const handler = createEnvelopeHandler();
+
+    const result: unknown = await handler.request(
+      { request: {} },
+      respondWith({ success: true, message: 'Your ID document' }),
+    );
+
+    assert.strictEqual(result, null);
+  });
+
   test('error handler turns 422 "<loc>: <msg>" strings into field errors', async function (assert) {
     // GIVEN the API's 422 body: errors as "<loc>: <msg>" strings
     // WHEN  a request fails with it

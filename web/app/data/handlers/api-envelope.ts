@@ -9,8 +9,9 @@ import type { Handler, NextFn, RequestContext } from './types';
  * first resource (Phase 1).
  */
 export function unwrapData(body: unknown): unknown {
-  if (body !== null && typeof body === 'object' && 'data' in body) {
-    return body.data;
+  if (body !== null && typeof body === 'object' && 'success' in body) {
+    // The API leaves out a null data (exclude_none): "none" comes out null.
+    return 'data' in body ? body.data : null;
   }
   return body;
 }
