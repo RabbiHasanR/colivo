@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlmodel import Session
 from starlette.exceptions import HTTPException
@@ -15,10 +16,11 @@ from app.modules.files.constants import (
     NOT_YOUR_UPLOAD,
     NOT_YOURS_TO_UPLOAD,
     UPLOAD_DIFFERS,
+    VIEW_LIFETIME,
 )
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.rules import PURPOSE_RULES
-from app.modules.files.schemas import UploadIn, UploadOut
+from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
 
 
 def check_file(uploader: Membership, data: UploadIn) -> None:
@@ -156,3 +158,29 @@ def ready_attachment(
     if attachment.purpose != purpose:
         raise HTTPException(400, FILE_FOR_SOMETHING_ELSE)
     return attachment
+
+
+def view_link(
+    session: Session, viewer: Membership, attachment_id: uuid.UUID, now: datetime
+) -> LinkOut:
+    """Give a link that opens one of the home's files for 5 minutes (B38).
+
+    Args:
+        session: The database session.
+        viewer: Who wants to see it.
+        attachment_id: The file.
+        now: The current time.
+
+    Returns:
+        The link and when it stops working.
+
+    Raises:
+        HTTPException: 404 for another home's file.
+    """
+    attachment = get_attachment(session, viewer.home_id, attachment_id)
+    return LinkOut(
+        url=storage.presigned_view(
+            storage.object_key(attachment.home_id, attachment.id)
+        ),
+        expires_at=now + VIEW_LIFETIME,
+    )

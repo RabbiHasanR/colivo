@@ -309,9 +309,9 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B38 — A file is never public; it's viewed through a 5-minute link, only by someone allowed
 
-- [x] T38.1 unit — `test_a_stored_file_has_no_public_url` (`test_storage.py`: the plain object URL is 403)
-- [x] T38.2 unit — `test_a_view_link_works_and_ends_after_five_minutes` (expiry 300 s, the link fetches the file)
-- [x] T38.3 integration — `GET /attachments/{id}/link` returns 200 with `url` and `expires_at`; 404 for another home's file
+- [x] T38.1 unit — `test_a_stored_file_has_no_public_url` (`test_storage.py`: the plain object URL is 403) ✅
+- [x] T38.2 unit — `test_a_view_link_works_and_ends_after_five_minutes` (expiry 300 s, the link fetches the file) ✅
+- [x] T38.3 integration — `GET /attachments/{id}/link` returns 200 with `url` and `expires_at`; 404 for another home's file ✅
 
 ### B39 — A record takes only a finished upload of its home and purpose
 

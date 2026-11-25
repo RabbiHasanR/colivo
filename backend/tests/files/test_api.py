@@ -1,12 +1,16 @@
+from datetime import datetime, timedelta
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
+from sqlmodel import Session
 
 from app.core.config import settings
-from tests.accounts.test_api import sign_up_owner
-from tests.conftest import MovableClock
+from tests.accounts.test_api import member_of_old_fort, sign_up_owner
+from tests.conftest import PNG, TEST_NOW, MovableClock, upload
+from tests.files.test_models import attachment
 
 
 def photo_body(**changes: Any) -> dict[str, Any]:
@@ -64,3 +68,41 @@ def test_starting_an_upload_answers_422_for_a_bad_size_or_purpose(
     response = client.post("/api/v1/attachments", json=photo_body(**changes))
 
     assert response.status_code == 422
+
+
+def test_the_uploader_gets_a_view_link_that_ends_in_five_minutes(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded a photo
+    WHEN  they ask for its view link
+    THEN  it answers 200 with a link that opens the photo, ending 5 minutes
+          from now
+    """
+    sign_up_owner(client, redis_client, clock)
+    photo_id = upload(client, "profile_photo")
+
+    response = client.get(f"/api/v1/attachments/{photo_id}/link")
+
+    link = response.json()["data"]
+    assert response.status_code == 200
+    assert httpx2.get(link["url"]).content == PNG
+    assert datetime.fromisoformat(link["expires_at"]) == TEST_NOW + timedelta(minutes=5)
+
+
+def test_a_view_link_for_another_homes_file_answers_404(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in; Karim of "Old Fort" uploaded a photo
+    WHEN  the owner asks for its view link
+    THEN  it answers 404
+    """
+    sign_up_owner(client, redis_client, clock)
+    their_photo = attachment(member_of_old_fort(session))
+    session.add(their_photo)
+    session.flush()
+
+    response = client.get(f"/api/v1/attachments/{their_photo.id}/link")
+
+    assert response.status_code == 404

@@ -7,7 +7,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
-from app.modules.files.constants import UPLOAD_LIFETIME
+from app.modules.files.constants import UPLOAD_LIFETIME, VIEW_LIFETIME
 
 if TYPE_CHECKING:
     # Dev-only stubs (boto3-stubs); the image has only runtime packages.
@@ -122,3 +122,19 @@ def object_info(key: str) -> tuple[int, str] | None:
             return None
         raise
     return head["ContentLength"], head["ContentType"]
+
+
+def presigned_view(key: str) -> str:
+    """Sign a link that opens one file for about 5 minutes (no request).
+
+    Args:
+        key: The file's key.
+
+    Returns:
+        The link.
+    """
+    return signing_client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": settings.s3_bucket, "Key": key},
+        ExpiresIn=int(VIEW_LIFETIME.total_seconds()),
+    )

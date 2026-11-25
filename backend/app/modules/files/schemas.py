@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.modules.files.constants import FILENAME_MAX
-from app.modules.files.models import AttachmentPurpose
+from app.modules.files.models import AttachmentPurpose, AttachmentStatus
 
 Filename = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FILENAME_MAX)
@@ -26,3 +27,21 @@ class UploadOut(BaseModel):
     id: uuid.UUID
     url: str
     fields: dict[str, str]
+
+
+class AttachmentOut(BaseModel):
+    """An uploaded file: what it is for, what it is, and whether it is ready."""
+
+    id: uuid.UUID
+    purpose: AttachmentPurpose
+    status: AttachmentStatus
+    content_type: str
+    size_bytes: int
+    filename: str
+
+
+class LinkOut(BaseModel):
+    """A link that opens one file, and when it stops working."""
+
+    url: str
+    expires_at: datetime
