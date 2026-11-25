@@ -743,8 +743,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Kind */
-            kind: string;
+            kind: components["schemas"]["HomeContactKind"];
             /** Name */
             name: string;
             /** Account Ref */
@@ -791,8 +790,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Kind */
-            kind: string;
+            kind: components["schemas"]["HomeContactKind"];
             /** Name */
             name: string;
             /** Phones */

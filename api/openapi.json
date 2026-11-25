@@ -2446,8 +2446,7 @@
             "title": "Id"
           },
           "kind": {
-            "type": "string",
-            "title": "Kind"
+            "$ref": "#/components/schemas/HomeContactKind"
           },
           "name": {
             "type": "string",
@@ -2604,8 +2603,7 @@
             "title": "Id"
           },
           "kind": {
-            "type": "string",
-            "title": "Kind"
+            "$ref": "#/components/schemas/HomeContactKind"
           },
           "name": {
             "type": "string",

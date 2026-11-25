@@ -129,7 +129,7 @@ class ContactOut(BaseModel):
     """A contact, with everything the owner and managers may see (FR-109)."""
 
     id: uuid.UUID
-    kind: str
+    kind: HomeContactKind
     name: str
     account_ref: str | None
     note: str | None
@@ -142,6 +142,6 @@ class ContactPublicOut(BaseModel):
     """A contact as every member sees it: name, kind and phones (FR-112)."""
 
     id: uuid.UUID
-    kind: str
+    kind: HomeContactKind
     name: str
     phones: list[ContactMethodOut]
