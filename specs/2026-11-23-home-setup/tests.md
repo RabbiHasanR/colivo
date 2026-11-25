@@ -221,6 +221,11 @@ Web acceptance: `web/tests/acceptance/bills-test.ts` › manager adds a bill wit
 Agreed at group 4's sketch: `bill_category.starting` marks Household and
 Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
+Earlier tests changed by this group: `web/tests/acceptance/home-test.ts` ›
+owner starts "Add members" from the setup checklist counted three "Start ›"
+links (bills had no page); every step not done now has one, so it counts
+four.
+
 ### B30 — Every home has Household and Landlord rent; neither can be removed
 
 - [x] T30.1 unit — `test_sign_up_gives_the_home_household_and_landlord_rent` (Other / Rent, starting set, removable false) ✅
@@ -228,22 +233,22 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 - [x] T30.3 unit — `test_migration_gives_existing_homes_the_two_starting_bills` (`test_migration.py`: downgrade one, add a home, upgrade) ✅
 - [x] T30.4 unit — `test_database_refuses_a_second_household_for_one_home` (`test_models.py`) ✅
 - [x] T30.5 unit — `test_saving_the_landlord_makes_landlord_rent_paid_to_them` (only when it has no Paid to yet) ✅
-- [x] T30.6 web integration — bills page: Household and Landlord rent show no Remove bill in their edit form
+- [x] T30.6 web integration — bills page: Household and Landlord rent show no Remove bill in their edit form ✅
 
 ### B31 — The owner or a manager adds a bill; the list shows split, estimate and Paid to
 
 - [x] T31.1 unit — `test_owner_adds_a_bill_with_a_group_an_estimate_and_paid_to` ✅
 - [x] T31.2 integration — `GET /bill-categories` lists bills A to Z with split (by_room for rent, equal otherwise), estimate and Paid to with the contact's phone shown ✅
 - [x] T31.3 unit — `test_setup_ticks_bills_once_the_home_adds_one` (the starting two don't count; an archived one doesn't) ✅
-- [x] T31.4 web integration — bills page lists each bill's group, split, estimate ("Actual only" for none) and "Rahima Begum · 01911-223344"
-- [x] T31.5 web integration — Add a bill sends name, group, estimate and Paid to
-- [x] T31.6 web integration — the checklist's bills step opens Bills & categories
+- [x] T31.4 web integration — bills page lists each bill's group, split, estimate ("Actual only" for none) and "Rahima Begum · 01911-223344" ✅
+- [x] T31.5 web integration — Add a bill sends name, group, estimate and Paid to ✅
+- [x] T31.6 web integration — the checklist's bills step opens Bills & categories ✅
 
 ### B32 — Bill names are unique in a home, ignoring case
 
 - [x] T32.1 unit — `test_a_bill_name_taken_in_any_case_is_refused` (409; an archived bill's name is free) ✅
 - [x] T32.2 unit — `test_database_refuses_two_active_bills_with_one_name` (`test_models.py`) ✅
-- [x] T32.3 web integration — the bill form shows "There's already a bill called Cook." on a 409
+- [x] T32.3 web integration — the bill form shows "There's already a bill called Cook." on a 409 ✅
 
 ### B33 — An estimate is ৳0 or more; clearing it means "Actual only"
 
@@ -256,17 +261,17 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 - [x] T34.1 unit — `test_paid_to_must_be_a_current_contact` (400 for one who left; 404 for another home's) ✅
 - [x] T34.2 unit — `test_a_contact_who_left_stays_on_their_bills_marked_left` ✅
 - [x] T34.3 integration — `GET /contacts` gives each contact the bills paid to them ✅
-- [x] T34.4 web integration — bills page shows "Rahima Begum (left)"; Contacts shows "Bills paid to them"
+- [x] T34.4 web integration — bills page shows "Rahima Begum (left)"; Contacts shows "Bills paid to them" ✅
 
 ### B35 — Edit or remove a bill; kept on record and in history
 
 - [x] T35.1 unit — `test_editing_a_bill_keeps_the_old_estimate_in_history` ✅
 - [x] T35.2 unit — `test_removing_a_bill_archives_it` ✅
 - [x] T35.3 integration — `PATCH` returns 200 with the bill; `DELETE` returns 200 and it leaves the list; `PATCH` 422 for a negative estimate ✅
-- [x] T35.4 web integration — Edit shows the bill's values and saves; Remove bill asks to confirm, then it leaves the list
+- [x] T35.4 web integration — Edit shows the bill's values and saves; Remove bill asks to confirm, then it leaves the list ✅
 
 ### B36 — A member can't see or change bills (403); another home's bill or contact can't be used (404)
 
 - [x] T36.1 integration — a member gets 403 from `GET`/`POST /bill-categories`, `PATCH`/`DELETE /bill-categories/{id}` (parametrised) ✅
 - [x] T36.2 integration — another home's bill: `PATCH` and `DELETE` are 404 and change nothing ✅
-- [x] T36.3 web acceptance — a member opening `/settings/bills` is sent home (`access-test.ts`)
+- [x] T36.3 web acceptance — a member opening `/settings/bills` is sent home (`access-test.ts`) ✅

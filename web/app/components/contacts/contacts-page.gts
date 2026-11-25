@@ -41,6 +41,13 @@ function methodsOf(contact: Contact | PublicContact) {
   return isFull(contact) ? contact.methods : contact.phones;
 }
 
+/** The bills paid to a contact, "Cook, Gas", or "—" (FR-111). */
+function billsText(contact: Contact | PublicContact): string {
+  return isFull(contact) && contact.bills.length
+    ? contact.bills.join(', ')
+    : '—';
+}
+
 function isPhone(method: { kind: string }): boolean {
   return method.kind === 'phone';
 }
@@ -135,6 +142,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                   <th scope="col" class={{HEAD}}>Phones and emails</th>
                   {{#if @canChange}}
                     <th scope="col" class={{HEAD}}>Account ID, note</th>
+                    <th scope="col" class={{HEAD}}>Bills paid to them</th>
                     <th scope="col" class={{HEAD}}><span
                         class="sr-only"
                       >Actions</span></th>
@@ -185,6 +193,10 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                           {{#if contact.note}}<p>{{contact.note}}</p>{{/if}}
                         {{/if}}
                       </td>
+                      <td
+                        class="{{CELL}} text-[13px] text-muted"
+                        data-test-contact-bills
+                      >{{billsText contact}}</td>
                       <td class="{{CELL}} text-right whitespace-nowrap">
                         {{#if (isLandlord contact)}}
                           <LinkTo

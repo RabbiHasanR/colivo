@@ -20,6 +20,7 @@ Router.map(function () {
     this.route('welcome');
     // Home settings (Phase 2): the hub, then one page per section.
     this.route('settings', function () {
+      this.route('bills');
       this.route('home');
       this.route('rooms');
     });

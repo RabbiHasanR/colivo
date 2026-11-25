@@ -27,6 +27,7 @@ const ROUTES: Record<string, string> = {
   members: 'authenticated.members',
   rooms: 'authenticated.settings.rooms',
   rules: 'authenticated.settings',
+  bills: 'authenticated.settings.bills',
 };
 
 function title(key: string): string {

@@ -12,12 +12,13 @@ module('Acceptance | home', function (hooks) {
   test('owner starts "Add members" from the setup checklist', async function (assert) {
     // GIVEN the owner of a new home is logged in
     // WHEN  they press "Start ›" on the "Add members" step
-    // THEN  Members opens; steps without a page yet (bills) have no "Start ›"
+    // THEN  Members opens; every step not done has a "Start ›"
     worker.use(loggedInAs('owner'), ...membersApi());
 
     await visit('/');
-    assert.dom('[data-test-setup-start]').exists({ count: 3 });
-    assert.dom('[data-test-setup-start="bills"]').doesNotExist();
+    // Every step not done has its page now (Phase 2).
+    assert.dom('[data-test-setup-start]').exists({ count: 4 });
+    assert.dom('[data-test-setup-start="home_created"]').doesNotExist();
     await click('[data-test-setup-start="members"]');
 
     assert.strictEqual(currentURL(), '/members');

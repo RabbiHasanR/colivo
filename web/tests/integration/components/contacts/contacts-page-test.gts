@@ -107,4 +107,24 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     assert.dom('[data-test-end-contact]').doesNotExist();
     assert.dom('[data-test-contact-form]').doesNotExist();
   });
+
+  test('shows the bills paid to each contact', async function (assert) {
+    // GIVEN Rahima, to whom Cook is paid, and SpeedNet, paid nothing
+    // WHEN  Contacts is rendered for the owner
+    // THEN  Rahima's "Bills paid to them" says Cook; SpeedNet's is empty
+    const current = [{ ...rahima, bills: ['Cook'] }, speedNet];
+    const past: typeof current = [];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-contact-row="Rahima Begum"] [data-test-contact-bills]')
+      .hasText('Cook');
+    assert
+      .dom('[data-test-contact-row="SpeedNet"] [data-test-contact-bills]')
+      .hasText('—');
+  });
 });

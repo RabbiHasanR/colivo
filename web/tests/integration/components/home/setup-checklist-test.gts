@@ -50,4 +50,18 @@ module('Integration | Component | home/setup-checklist', function (hooks) {
       .dom('[data-test-setup-start="rules"]')
       .hasAttribute('href', '/settings');
   });
+
+  test('the bills step opens Bills & categories', async function (assert) {
+    // GIVEN a new home whose bills step isn't done
+    // WHEN  the setup checklist is rendered
+    // THEN  "Add bills" starts on Bills & categories
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const steps = newHomeSetupBody.data?.steps ?? [];
+
+    await render(<template><SetupChecklist @steps={{steps}} /></template>);
+
+    assert
+      .dom('[data-test-setup-start="bills"]')
+      .hasAttribute('href', '/settings/bills');
+  });
 });

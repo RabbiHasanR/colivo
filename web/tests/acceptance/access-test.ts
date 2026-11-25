@@ -67,4 +67,16 @@ module('Acceptance | access', function (hooks) {
     assert.strictEqual(currentURL(), '/');
     assert.dom('[data-test-rooms-page]').doesNotExist();
   });
+
+  test('a member opening Bills & categories is sent home', async function (assert) {
+    // GIVEN Maruf, a member, is logged in
+    // WHEN  he opens /settings/bills
+    // THEN  he lands on his home page instead
+    worker.use(loggedInAs('member'));
+
+    await visit('/settings/bills');
+
+    assert.strictEqual(currentURL(), '/');
+    assert.dom('[data-test-bills-page]').doesNotExist();
+  });
 });
