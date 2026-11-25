@@ -5,15 +5,16 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type UploadsService from '../../services/uploads';
 import { StorageError } from '../../services/uploads';
-import { checkFile, type FilePurpose } from '../../utils/files';
+import {
+  checkFile,
+  type FilePurpose,
+  type UploadedFile,
+} from '../../utils/files';
 import { refusalFrom } from '../../utils/refusal';
 import FormError from '../ui/form-error';
 
 /** A finished upload: its attachment and the chosen file's name. */
-export interface Uploaded {
-  id: string;
-  name: string;
-}
+export type Uploaded = UploadedFile;
 
 interface FilePickerSignature {
   Element: HTMLDivElement;

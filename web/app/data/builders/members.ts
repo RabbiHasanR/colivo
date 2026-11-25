@@ -9,6 +9,9 @@ export type MemberChanges = Schemas['MemberUpdateIn'];
 export type NewRole = Schemas['RoleIn']['role'];
 /** Which way to log in a change is about: `phone` or `email`. */
 export type ContactKind = Schemas['ContactKind'];
+/** A member's ID document, and what saving one sends (Phase 2). */
+export type IdDocument = Schemas['IdDocumentOut'];
+export type IdDocumentFields = Schemas['IdDocumentIn'];
 
 /** Everyone in the home (owner and managers only). */
 export function listMembers() {
@@ -53,4 +56,9 @@ export function setMemberContact(id: string, contact: string, code: string) {
 /** Stop a member logging in with their phone or their email. */
 export function removeMemberContact(id: string, kind: ContactKind) {
   return apiRequest('DELETE', `members/${id}/contact/${kind}`);
+}
+
+/** Save a member's ID document; their current one becomes replaced. */
+export function setIdDocument(id: string, fields: IdDocumentFields) {
+  return jsonRequest('PUT', `members/${id}/id-document`, fields);
 }

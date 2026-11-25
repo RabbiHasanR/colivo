@@ -329,8 +329,8 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 - [x] T40.3 unit — `test_adding_a_member_with_an_id_document_saves_it` ✅
 - [x] T40.4 integration — `GET /members` gives each member `id_document_type` (null when missing); `PUT /members/{id}/id-document` 422 for an unknown type ✅
 - [x] T40.5 unit — `test_database_needs_a_back_unless_a_passport` (`test_models.py`) ✅
-- [x] T40.6 web integration — ID document fields send type, number, front and back (Add a member and the Edit tab)
-- [x] T40.7 web integration — the members list shows "NID ✓" or "ID missing"
+- [x] T40.6 web integration — ID document fields send type, number, front and back (Add a member and the Edit tab) ✅
+- [x] T40.7 web integration — the members list shows "NID ✓" or "ID missing" ✅
 - [x] T40.8 unit — `test_an_id_document_takes_only_finished_id_document_uploads` (400 for an unfinished front, or a photo as the back; added while building: nothing else made the ID document use B39's check) ✅
 
 ### B41 — Replacing an ID keeps the old one; one current per member

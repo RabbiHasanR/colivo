@@ -1,11 +1,19 @@
 import { module, test } from 'qunit';
-import { click, fillIn, find, render, select } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  find,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member, type Member } from 'colivo-web/tests/helpers/members';
 import { me, type Role } from 'colivo-web/tests/helpers/accounts';
 import { roomA, roomB, roomsBody } from 'colivo-web/tests/helpers/rooms';
+import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import AddMemberForm from 'colivo-web/components/members/add-member-form';
 
 /** Fill in Maruf: 01812 345678, joining 21 Nov 2026. */
@@ -50,6 +58,79 @@ module('Integration | Component | members/add-member-form', function (hooks) {
       },
     ]);
     assert.strictEqual((added as Member | null)?.name, 'Maruf');
+  });
+
+  test("sends the member's ID document: type, number, front and back", async function (assert) {
+    // GIVEN the API adds members and takes uploads
+    // WHEN  the owner fills in Maruf, chooses NID, number 1234567890, and
+    //       uploads its front and back
+    // THEN  the new member is sent with that ID document
+    const log = uploadLog();
+    const sent: unknown[] = [];
+    worker.use(
+      ...uploadsApi(log),
+      http.post('*/api/v1/members', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { success: true, message: 'Member added', data: member() },
+          { status: 201 },
+        );
+      }),
+    );
+    const onAdded = () => {};
+    await render(<template><AddMemberForm @onAdded={{onAdded}} /></template>);
+
+    await fillInMaruf();
+    await select('[data-test-id-type]', 'nid');
+    await fillIn('[data-test-id-number]', '1234567890');
+    await triggerEvent('[data-test-id-front] input', 'change', {
+      files: [pngFile('front.png')],
+    });
+    await triggerEvent('[data-test-id-back] input', 'change', {
+      files: [pngFile('back.png')],
+    });
+    await click('[data-test-add-member-submit]');
+
+    const [front, back] = log.finished;
+    assert.deepEqual((sent[0] as { id_document: unknown }).id_document, {
+      doc_type: 'nid',
+      number: '1234567890',
+      front_id: front,
+      back_id: back,
+    });
+  });
+
+  test("shows the API's words under the ID number", async function (assert) {
+    // GIVEN the API refuses an ID document with no number (422)
+    // WHEN  the owner adds Maruf with an NID front and no number
+    // THEN  the API's words show under ID number
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/members', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Invalid input',
+            errors: [
+              'body.id_document.number: String should have at least 1 character',
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const onAdded = () => {};
+    await render(<template><AddMemberForm @onAdded={{onAdded}} /></template>);
+
+    await fillInMaruf();
+    await triggerEvent('[data-test-id-front] input', 'change', {
+      files: [pngFile('front.png')],
+    });
+    await click('[data-test-add-member-submit]');
+
+    assert
+      .dom('[data-test-field="id_number"]')
+      .includesText('String should have at least 1 character');
   });
 
   test('offers the Manager role to the owner only', async function (assert) {

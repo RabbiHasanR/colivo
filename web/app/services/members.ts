@@ -7,9 +7,12 @@ import {
   reactivateMember,
   removeMemberContact,
   requestMemberContactCode,
+  setIdDocument,
   setMemberContact,
   updateMember,
   type ContactKind,
+  type IdDocument,
+  type IdDocumentFields,
   type Member,
   type MemberChanges,
   type MemberFields,
@@ -20,6 +23,7 @@ import type Store from './store';
 // For components, which don't import the data layer.
 export type {
   ContactKind,
+  IdDocument,
   Member,
   MemberChanges,
   MemberFields,
@@ -61,6 +65,17 @@ export default class MembersService extends Service {
   async update(id: string, changes: MemberChanges): Promise<Member> {
     const { content } = await this.store.request<Member>(
       updateMember(id, changes),
+    );
+    return content;
+  }
+
+  /** Save a member's ID document (owner and managers, Phase 2). */
+  async setIdDocument(
+    id: string,
+    fields: IdDocumentFields,
+  ): Promise<IdDocument> {
+    const { content } = await this.store.request<IdDocument>(
+      setIdDocument(id, fields),
     );
     return content;
   }

@@ -6,6 +6,7 @@ import type { Member } from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
 import { formatDate } from '../../utils/dates';
+import { idTypeLabel } from '../../utils/id-documents';
 import { canChangeStatus, canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
 import { roleLabel, roleTone } from '../../utils/roles';
@@ -50,6 +51,7 @@ export default class MemberList extends Component<MemberListSignature> {
             <th scope="col" class={{HEAD}}>Room</th>
             <th scope="col" class={{HEAD}}>Role</th>
             <th scope="col" class={{HEAD}}>Status</th>
+            <th scope="col" class={{HEAD}}>ID</th>
             <th scope="col" class={{HEAD}}>Joined</th>
             <th scope="col" class="{{HEAD}} text-right"><span
                 class="sr-only"
@@ -82,6 +84,14 @@ export default class MemberList extends Component<MemberListSignature> {
               <td class={{CELL}}><Tag
                   @tone={{if (eq member.status "active") "teal" "grey"}}
                 >{{roleLabel member.status}}</Tag></td>
+              <td class={{CELL}} data-test-member-id>
+                {{#if member.id_document_type}}
+                  {{idTypeLabel member.id_document_type}}
+                  ✓
+                {{else}}
+                  <span class="text-owes">ID missing</span>
+                {{/if}}
+              </td>
               <td class={{CELL}}>{{formatDate member.joined_on}}</td>
               <td class="{{CELL}} text-right"><span
                   class="inline-flex justify-end gap-x-2"

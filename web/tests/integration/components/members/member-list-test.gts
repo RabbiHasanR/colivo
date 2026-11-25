@@ -32,6 +32,25 @@ module('Integration | Component | members/member-list', function (hooks) {
       .includesText('21 Nov 2026');
   });
 
+  test('shows each member\'s ID: its type with ✓, or "ID missing"', async function (assert) {
+    // GIVEN the owner gave an NID, Hijam a passport, and Maruf no ID yet
+    // WHEN  the members list is rendered
+    // THEN  the ID column shows "NID ✓", "Passport ✓" and "ID missing"
+    const members = [
+      member({ ...owner, id_document_type: 'nid' }),
+      member({ id: 'hijam', name: 'Hijam', id_document_type: 'passport' }),
+      member(),
+    ];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    const idOf = (name: string) =>
+      `[data-test-member-row="${name}"] [data-test-member-id]`;
+    assert.dom(idOf('Rabbi Hasan')).hasText('NID ✓');
+    assert.dom(idOf('Hijam')).hasText('Passport ✓');
+    assert.dom(idOf('Maruf')).hasText('ID missing');
+  });
+
   test('offers Deactivate only for members the viewer may deactivate', async function (assert) {
     // GIVEN "Our Flat": the owner, Hijam (a manager) and Maruf (a member)
     // WHEN  the owner, then a manager, looks at the list

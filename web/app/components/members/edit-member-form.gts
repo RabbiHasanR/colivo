@@ -9,6 +9,7 @@ import type { ContactKind, Member } from '../../services/members';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import type { Rooms } from '../../services/rooms';
 import ContactEditor from '../contact/contact-editor';
+import IdDocumentEditor from './id-document-editor';
 import RoomEditor from './room-editor';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -183,6 +184,13 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
         />
       {{/each}}
     {{/if}}
+    {{#each this.shownMember key="id" as |shown|}}
+      <IdDocumentEditor
+        class="mt-4 border-t border-divider pt-4"
+        @member={{shown}}
+        @onSaved={{@onSaved}}
+      />
+    {{/each}}
     {{#each this.shownMember key="id" as |shown|}}
       <ContactEditor
         class="mt-4 border-t border-divider pt-4"

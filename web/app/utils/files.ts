@@ -7,6 +7,12 @@ export type FilePurpose =
   | 'home_photo'
   | 'room_photo';
 
+/** A finished upload: its attachment's id and the chosen file's name. */
+export interface UploadedFile {
+  id: string;
+  name: string;
+}
+
 /** As much of a chosen file as the check needs. */
 interface ChosenFile {
   type: string;
