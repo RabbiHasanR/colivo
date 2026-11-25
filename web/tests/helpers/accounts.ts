@@ -217,6 +217,19 @@ export function homesApi(
 
 type MePerson = Schemas['MePersonOut'];
 
+/** `GET /me/id-document`: your own ID document, none by default (Phase 2). */
+export function myIdDocumentApi(
+  document: Schemas['IdDocumentOut'] | null = null,
+) {
+  return http.get('*/api/v1/me/id-document', () =>
+    HttpResponse.json({
+      success: true,
+      message: 'Your ID document',
+      ...(document ? { data: document } : {}),
+    }),
+  );
+}
+
 /**
  * `POST /me/contact/code`, `PUT /me/contact` and `DELETE /me/contact/:channel`
  * over one person starting as `person` (Phase 1c): any code is accepted, and

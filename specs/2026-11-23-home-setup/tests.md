@@ -296,6 +296,10 @@ Earlier tests changed by this group:
 - `backend/tests/accounts/test_api.py::test_members_list_says_whose_log_in_can_be_changed`
   lists `MemberOut`'s fields, which now include `id_document_type` and
   `photo_url` (agreed at the sketch).
+- `web/tests/acceptance/profile-test.ts` starts with a `GET /me/id-document`
+  handler (no ID): My profile now reads your ID document.
+- `web/tests/unit/data/handlers-test.ts` gains a regression test: an answer
+  with no `data` reads as null, not as the envelope (found while building).
 
 Added while building (regression): `backend/tests/core/test_runtime.py::test_the_app_starts_without_the_dev_only_type_stubs`
 — `storage.py` imported the boto3 type stubs at run time, which the image
@@ -343,7 +347,7 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 - [x] T42.1 integration — `GET /members/{id}/id-document` 403 for a member; works for a past member's ID; the ID images' links 403 for another member, 200 for the member and staff (parametrised) ✅
 - [x] T42.2 integration — `GET /me/id-document` returns your own ID ✅
-- [x] T42.3 web integration — My profile shows "ID document · NID · uploaded ✓" with View opening the front and back; "ID missing" without one
+- [x] T42.3 web integration — My profile shows "ID document · NID · uploaded ✓" with View opening the front and back; "ID missing" without one ✅
 
 ### B43 — ID documents are stored encrypted
 

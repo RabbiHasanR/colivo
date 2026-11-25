@@ -5,11 +5,13 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type { ContactKind } from '../../services/members';
 import type ProfileService from '../../services/profile';
+import type { IdDocument } from '../../services/profile';
 import type SessionService from '../../services/session';
 import { formatMonth } from '../../utils/months';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { roleLabel } from '../../utils/roles';
 import ContactEditor from '../contact/contact-editor';
+import IdDocumentRow from './id-document-row';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -21,7 +23,12 @@ import TextInput from '../ui/text-input';
  * My profile (colivo-design/web/WebProfile.html): who you are in this home,
  * and the phone and email you log in with everywhere (Phase 1c).
  */
-export default class ProfilePage extends Component {
+interface ProfilePageSignature {
+  /** Your ID document; none: "ID missing" (Phase 2). */
+  Args: { idDocument?: IdDocument | null };
+}
+
+export default class ProfilePage extends Component<ProfilePageSignature> {
   @service declare session: SessionService;
   @service declare profile: ProfileService;
 
@@ -32,6 +39,10 @@ export default class ProfilePage extends Component {
 
   get nameErrors(): string[] {
     return this.nameRefusal?.fieldErrors['name'] ?? [];
+  }
+
+  get idDocument(): IdDocument | null {
+    return this.args.idDocument ?? null;
   }
 
   get name(): string {
@@ -157,6 +168,7 @@ export default class ProfilePage extends Component {
         @onSave={{this.saveContact}}
         @onRemove={{this.removeContact}}
       />
+      <IdDocumentRow @document={{this.idDocument}} />
     </Card>
   </template>
 }

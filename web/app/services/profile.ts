@@ -1,18 +1,31 @@
 import Service, { service } from '@ember/service';
 import {
+  getMyIdDocument,
   removeMyContact,
   requestMyContactCode,
   setMyContact,
   type ContactKind,
+  type IdDocument,
   type MePerson,
 } from '../data/builders/me';
 import type SessionService from './session';
 import type Store from './store';
 
+// For components, which don't import the data layer.
+export type { IdDocument } from '../data/builders/me';
+
 /** Your own phone and email, changed on My profile (Phase 1c). */
 export default class ProfileService extends Service {
   @service declare store: Store;
   @service declare session: SessionService;
+
+  /** Your own ID document in this home, or null: "ID missing". */
+  async myIdDocument(): Promise<IdDocument | null> {
+    const { content } = await this.store.request<IdDocument | undefined>(
+      getMyIdDocument(),
+    );
+    return content ?? null;
+  }
 
   /** Send a code to your new phone or email. */
   async sendContactCode(contact: string): Promise<void> {
