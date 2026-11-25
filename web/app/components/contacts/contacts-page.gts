@@ -8,8 +8,9 @@ import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
 import type { Contact, PublicContact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
-import { formatDateRange } from '../../utils/dates';
-import Button from '../ui/button';
+import { formatDate, formatDateRange } from '../../utils/dates';
+import Button, { buttonClasses } from '../ui/button';
+import SettingsSections from '../settings/settings-sections';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
@@ -38,6 +39,10 @@ function isFull(contact: Contact | PublicContact): contact is Contact {
 /** A contact's phones and emails: all for the staff, phones for members. */
 function methodsOf(contact: Contact | PublicContact) {
   return isFull(contact) ? contact.methods : contact.phones;
+}
+
+function isPhone(method: { kind: string }): boolean {
+  return method.kind === 'phone';
 }
 
 function isLandlord(contact: Contact | PublicContact): boolean {
@@ -103,161 +108,212 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
         home deals with</p>
       <h1 class="text-3xl font-semibold">Contacts</h1>
     </header>
-    <Card class="overflow-hidden" aria-labelledby="current-contacts-title">
-      <h2
-        id="current-contacts-title"
-        class="px-4 pt-4 pb-1 font-sans text-[17px] font-semibold"
-      >Current · {{this.current.length}}</h2>
-      <ScrollBox>
-        <table
-          class="w-full border-collapse text-sm"
-          data-test-contacts-current
-        >
-          <thead>
-            <tr>
-              <th scope="col" class={{HEAD}}>Name</th>
-              <th scope="col" class={{HEAD}}>Kind</th>
-              <th scope="col" class={{HEAD}}>Phones and emails</th>
-              {{#if @canChange}}
-                <th scope="col" class={{HEAD}}>Account ID, note</th>
-                <th scope="col" class={{HEAD}}><span
-                    class="sr-only"
-                  >Actions</span></th>
-              {{/if}}
-            </tr>
-          </thead>
-          <tbody>
-            {{#each this.current as |contact|}}
-              <tr
-                class="border-t border-divider"
-                data-test-contact-row={{contact.name}}
-              >
-                <th
-                  scope="row"
-                  class="{{CELL}} font-medium"
-                >{{contact.name}}</th>
-                <td class={{CELL}}><Tag>{{kindLabel contact.kind}}</Tag></td>
-                <td class={{CELL}}>
-                  <ul class="flex flex-col gap-0.5">
-                    {{#each (methodsOf contact) as |method|}}
-                      <li>
-                        {{#if method.label}}<span
-                            class="text-xs text-muted"
-                          >{{method.label}}</span>{{/if}}
-                        <span class="tabular-nums">{{method.shown}}</span>
-                      </li>
-                    {{/each}}
-                  </ul>
-                </td>
-                {{#if @canChange}}
-                  <td class="{{CELL}} text-[13px] text-muted">
-                    {{#if (isFull contact)}}
-                      {{#if contact.account_ref}}<p
-                        >{{contact.account_ref}}</p>{{/if}}
-                      {{#if contact.note}}<p>{{contact.note}}</p>{{/if}}
-                    {{/if}}
-                  </td>
-                  <td class="{{CELL}} text-right whitespace-nowrap">
-                    {{#if (isLandlord contact)}}
-                      <LinkTo
-                        @route="authenticated.settings.home"
-                        class="text-[13px] font-semibold text-primary"
-                      >Edit on Home &amp; landlord</LinkTo>
-                    {{else if (isFull contact)}}
-                      <Button
-                        @variant="link"
-                        data-test-edit-contact={{contact.name}}
-                        {{on "click" (fn this.edit contact)}}
-                      >Edit</Button>
-                      <Button
-                        @variant="danger-link"
-                        data-test-end-contact={{contact.name}}
-                        {{on "click" (fn this.askToEnd contact)}}
-                      >Mark as left</Button>
-                    {{/if}}
-                  </td>
-                {{/if}}
-              </tr>
-            {{/each}}
-          </tbody>
-        </table>
-      </ScrollBox>
-    </Card>
-    {{#if @canChange}}
-      <Card class="overflow-hidden" aria-labelledby="past-contacts-title">
-        <div class="flex flex-wrap items-baseline gap-x-3 px-4 pt-4 pb-1">
-          <h2
-            id="past-contacts-title"
-            class="font-sans text-[17px] font-semibold"
-          >Past · {{this.past.length}}</h2>
-          <p class="text-[13px] text-muted">Never deleted; their details and
-            payments stay on record</p>
-        </div>
-        <ScrollBox>
-          <table class="w-full border-collapse text-sm" data-test-contacts-past>
-            <tbody>
-              {{#each this.past as |contact|}}
-                <tr
-                  class="border-t border-divider"
-                  data-test-contact-row={{contact.name}}
-                >
-                  <th scope="row" class="{{CELL}} font-medium">
-                    {{contact.name}}
-                    {{#if contact.ended_on}}
-                      <span
-                        class="block text-xs font-normal text-muted"
-                      >{{formatDateRange
-                          contact.started_on
-                          contact.ended_on
-                        }}</span>
-                    {{/if}}
-                  </th>
-                  <td class={{CELL}}><Tag>{{kindLabel contact.kind}}</Tag></td>
-                  <td class={{CELL}}>
-                    {{#each contact.methods as |method|}}
-                      <p class="tabular-nums">{{method.shown}}</p>
-                    {{/each}}
-                  </td>
-                  <td
-                    class="{{CELL}} text-[13px] text-muted"
-                  >{{contact.note}}</td>
+    <div class="flex flex-wrap items-start gap-4">
+      <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+        <Card class="overflow-hidden" aria-labelledby="current-contacts-title">
+          <div
+            class="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pt-4 pb-1"
+          >
+            <h2
+              id="current-contacts-title"
+              class="font-sans text-[17px] font-semibold"
+            >Current · {{this.current.length}}</h2>
+            {{#if @canChange}}
+              <p class="text-[13px] text-muted">Members see names and phones
+                only, without the landlord</p>
+            {{/if}}
+          </div>
+          <ScrollBox>
+            <table
+              class="w-full border-collapse text-sm"
+              data-test-contacts-current
+            >
+              <thead>
+                <tr>
+                  <th scope="col" class={{HEAD}}>Name</th>
+                  <th scope="col" class={{HEAD}}>Kind</th>
+                  <th scope="col" class={{HEAD}}>Phones and emails</th>
+                  {{#if @canChange}}
+                    <th scope="col" class={{HEAD}}>Account ID, note</th>
+                    <th scope="col" class={{HEAD}}><span
+                        class="sr-only"
+                      >Actions</span></th>
+                  {{/if}}
                 </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </ScrollBox>
-      </Card>
-      {{#each this.editingList key="id" as |contact|}}
-        <Card
-          class="flex flex-col gap-3 p-4"
-          aria-labelledby="edit-contact-title"
-        >
-          <h2
-            id="edit-contact-title"
-            class="font-sans text-[17px] font-semibold"
-            data-test-contact-form-title
-          >Edit {{contact.name}}</h2>
-          <ContactForm @contact={{contact}} @onSaved={{this.reload}} />
-          <Button
-            @variant="link"
-            class="self-start"
-            {{on "click" this.stopEditing}}
-          >Cancel</Button>
+              </thead>
+              <tbody>
+                {{#each this.current as |contact|}}
+                  <tr
+                    class="border-t border-divider"
+                    data-test-contact-row={{contact.name}}
+                  >
+                    <th scope="row" class="{{CELL}} font-semibold">
+                      {{contact.name}}
+                      {{#if (isFull contact)}}
+                        <span class="block text-xs font-normal text-muted">Since
+                          {{formatDate contact.started_on}}</span>
+                      {{/if}}
+                    </th>
+                    <td class={{CELL}}><Tag>{{kindLabel
+                          contact.kind
+                        }}</Tag></td>
+                    <td class={{CELL}}>
+                      <ul class="flex flex-col gap-0.5">
+                        {{#each (methodsOf contact) as |method|}}
+                          <li class="whitespace-nowrap">
+                            {{#if method.label}}<span
+                                class="text-xs text-muted"
+                              >{{method.label}}</span>{{/if}}
+                            {{#if (isPhone method)}}
+                              <span
+                                class="font-semibold text-primary tabular-nums"
+                              >{{method.shown}}</span>
+                            {{else}}
+                              <span
+                                class="text-xs text-muted"
+                              >{{method.shown}}</span>
+                            {{/if}}
+                          </li>
+                        {{/each}}
+                      </ul>
+                    </td>
+                    {{#if @canChange}}
+                      <td class="{{CELL}} text-[13px] text-muted">
+                        {{#if (isFull contact)}}
+                          {{#if contact.account_ref}}<p
+                            >{{contact.account_ref}}</p>{{/if}}
+                          {{#if contact.note}}<p>{{contact.note}}</p>{{/if}}
+                        {{/if}}
+                      </td>
+                      <td class="{{CELL}} text-right whitespace-nowrap">
+                        {{#if (isLandlord contact)}}
+                          <LinkTo
+                            @route="authenticated.settings.home"
+                            class={{buttonClasses "secondary"}}
+                          >Edit on Home &amp; landlord</LinkTo>
+                        {{else if (isFull contact)}}
+                          <span class="inline-flex gap-2">
+                            <Button
+                              @variant="secondary"
+                              data-test-edit-contact={{contact.name}}
+                              {{on "click" (fn this.edit contact)}}
+                            >Edit</Button>
+                            <Button
+                              @variant="danger-outline"
+                              data-test-end-contact={{contact.name}}
+                              {{on "click" (fn this.askToEnd contact)}}
+                            >Mark as left</Button>
+                          </span>
+                        {{/if}}
+                      </td>
+                    {{/if}}
+                  </tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </ScrollBox>
         </Card>
-      {{else}}
-        <Card
-          class="flex flex-col gap-3 p-4"
-          aria-labelledby="add-contact-title"
-        >
-          <h2
-            id="add-contact-title"
-            class="font-sans text-[17px] font-semibold"
-            data-test-contact-form-title
-          >Add a contact</h2>
-          <ContactForm @onSaved={{this.reload}} />
-        </Card>
-      {{/each}}
-    {{/if}}
+        {{#if @canChange}}
+          <Card class="overflow-hidden" aria-labelledby="past-contacts-title">
+            <div
+              class="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pt-4 pb-1"
+            >
+              <h2
+                id="past-contacts-title"
+                class="font-sans text-[17px] font-semibold"
+              >Past · {{this.past.length}}</h2>
+              <p class="text-[13px] text-muted">Never deleted; their details and
+                payments stay on record</p>
+            </div>
+            <ScrollBox>
+              <table
+                class="w-full border-collapse text-sm"
+                data-test-contacts-past
+              >
+                <thead>
+                  <tr>
+                    <th scope="col" class={{HEAD}}>Name</th>
+                    <th scope="col" class={{HEAD}}>Kind</th>
+                    <th scope="col" class={{HEAD}}>Phones and emails</th>
+                    <th scope="col" class={{HEAD}}>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{#each this.past as |contact|}}
+                    <tr
+                      class="border-t border-divider"
+                      data-test-contact-row={{contact.name}}
+                    >
+                      <th scope="row" class="{{CELL}} font-semibold">
+                        {{contact.name}}
+                        {{#if contact.ended_on}}
+                          <span
+                            class="block text-xs font-normal text-muted"
+                          >{{formatDateRange
+                              contact.started_on
+                              contact.ended_on
+                            }}</span>
+                        {{/if}}
+                      </th>
+                      <td class={{CELL}}><Tag>{{kindLabel
+                            contact.kind
+                          }}</Tag></td>
+                      <td class={{CELL}}>
+                        {{#each contact.methods as |method|}}
+                          <p class="whitespace-nowrap">
+                            {{#if method.label}}<span
+                                class="text-xs text-muted"
+                              >{{method.label}}</span>{{/if}}
+                            <span class="tabular-nums">{{method.shown}}</span>
+                          </p>
+                        {{/each}}
+                      </td>
+                      <td
+                        class="{{CELL}} text-[13px] text-muted"
+                      >{{contact.note}}</td>
+                    </tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </ScrollBox>
+          </Card>
+          {{#each this.editingList key="id" as |contact|}}
+            <Card
+              class="flex flex-col gap-3 p-4"
+              aria-labelledby="edit-contact-title"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <h2
+                  id="edit-contact-title"
+                  class="font-sans text-[17px] font-semibold"
+                  data-test-contact-form-title
+                >Edit {{contact.name}}</h2>
+                <Button
+                  @variant="link"
+                  {{on "click" this.stopEditing}}
+                >Cancel</Button>
+              </div>
+              <ContactForm @contact={{contact}} @onSaved={{this.reload}} />
+            </Card>
+          {{else}}
+            <Card
+              class="flex flex-col gap-3 p-4"
+              aria-labelledby="add-contact-title"
+            >
+              <h2
+                id="add-contact-title"
+                class="font-sans text-[17px] font-semibold"
+                data-test-contact-form-title
+              >Add a contact</h2>
+              <ContactForm @onSaved={{this.reload}} />
+            </Card>
+          {{/each}}
+        {{/if}}
+      </div>
+      {{#if @canChange}}
+        <SettingsSections class="min-w-0 flex-[1_1_280px]" />
+      {{/if}}
+    </div>
     {{#if this.ending}}
       <EndContactDialog
         @contact={{this.ending}}

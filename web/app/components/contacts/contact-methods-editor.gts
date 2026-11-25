@@ -74,55 +74,75 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
         >
           <legend class="mb-1.5 text-xs text-muted">{{section.title}}</legend>
           {{#each (this.rows section.kind) as |row|}}
-            <div
-              class="flex flex-wrap items-center gap-2"
-              data-test-method-row={{row.key}}
-            >
-              <TextInput
-                class="min-w-0 flex-[2_1_160px]"
-                aria-label={{if
-                  (eqKind section.kind "phone")
-                  "Phone number"
-                  "Email address"
-                }}
-                readonly={{@readOnly}}
-                @value={{row.draft.value}}
-                @onInput={{fn this.setValue row.at}}
-                data-test-method-value={{row.key}}
-              />
-              <TextInput
-                class="min-w-0 flex-[1_1_100px]"
-                placeholder="Label"
-                aria-label="Label"
-                readonly={{@readOnly}}
-                @value={{row.draft.label}}
-                @onInput={{fn this.setLabel row.at}}
-                data-test-method-label={{row.key}}
-              />
-              <label class="flex min-h-touch items-center gap-1.5 text-[13px]">
+            <div class="flex flex-col gap-1" data-test-method-row={{row.key}}>
+              <div
+                class="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto]"
+              >
+                <TextInput
+                  placeholder={{if
+                    (eqKind section.kind "phone")
+                    "Mobile"
+                    "Personal"
+                  }}
+                  aria-label="Label"
+                  readonly={{@readOnly}}
+                  @value={{row.draft.label}}
+                  @onInput={{fn this.setLabel row.at}}
+                  data-test-method-label={{row.key}}
+                />
+                <TextInput
+                  placeholder={{if
+                    (eqKind section.kind "phone")
+                    "01XXXXXXXXX"
+                    "name@example.com"
+                  }}
+                  aria-label={{if
+                    (eqKind section.kind "phone")
+                    "Phone number"
+                    "Email address"
+                  }}
+                  readonly={{@readOnly}}
+                  @value={{row.draft.value}}
+                  @onInput={{fn this.setValue row.at}}
+                  data-test-method-value={{row.key}}
+                />
+                {{#unless @readOnly}}
+                  <Button
+                    @variant="link"
+                    class="w-touch text-base text-muted"
+                    aria-label="Remove"
+                    data-test-method-remove={{row.key}}
+                    {{on "click" (fn this.remove row.at)}}
+                  >×</Button>
+                {{/unless}}
+              </div>
+              <label
+                class="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-muted has-focus-visible:outline-2 has-focus-visible:outline-primary has-disabled:cursor-default"
+              >
                 <input
                   type="radio"
+                  class="sr-only"
                   name="{{this.id}}-{{section.kind}}"
                   checked={{row.draft.is_primary}}
                   disabled={{@readOnly}}
                   data-test-method-primary={{row.key}}
                   {{on "change" (fn this.primary row.at)}}
                 />
-                Primary
+                {{#if row.draft.is_primary}}
+                  <span
+                    class="rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  >Primary</span>
+                  {{#if (eqKind section.kind "phone")}}used for calls and on
+                    Bills to pay{{/if}}
+                {{else}}{{#unless @readOnly}}
+                    <span class="font-semibold text-primary">Make primary</span>
+                  {{/unless}}{{/if}}
               </label>
-              {{#unless @readOnly}}
-                <Button
-                  @variant="link"
-                  aria-label="Remove"
-                  data-test-method-remove={{row.key}}
-                  {{on "click" (fn this.remove row.at)}}
-                >×</Button>
-              {{/unless}}
             </div>
           {{/each}}
           {{#unless @readOnly}}
             <Button
-              @variant="link"
+              @variant="dashed"
               class="self-start"
               data-test-add-phone={{if (eqKind section.kind "phone") true}}
               data-test-add-email={{if (eqKind section.kind "email") true}}

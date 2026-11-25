@@ -145,7 +145,7 @@ export default class ContactForm extends Component<ContactFormSignature> {
   <template>
     <form data-test-contact-form {{on "submit" this.submit}}>
       <Stack>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           <Field
             @label="Name"
             @errors={{get this.fieldErrors "name"}}
@@ -213,6 +213,9 @@ export default class ContactForm extends Component<ContactFormSignature> {
             data-test-contact-note
           />
         </Field>
+        <p class="text-[13px] leading-normal text-muted">Every member sees the
+          name and phones. Account ID and note are for the owner and managers
+          only.</p>
         {{#if this.refusal.message}}
           <FormError
             data-test-contact-error

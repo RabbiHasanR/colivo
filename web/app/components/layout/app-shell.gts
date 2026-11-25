@@ -187,7 +187,7 @@ export default class AppShell extends Component<AppShellSignature> {
           {{#if this.contactsLine}}
             <LinkTo
               @route="authenticated.contacts"
-              class="mt-3 flex min-h-touch flex-col justify-center gap-0.5 border-t border-divider px-3 pt-3 hover:text-primary"
+              class="mt-3 flex min-h-touch flex-col justify-center gap-0.5 rounded-field border-t border-divider px-3 py-2.5 hover:text-primary [&.active]:border-transparent [&.active]:bg-primary-tint [&.active>span:first-child]:text-primary"
               data-test-contacts-card
             >
               <span class="text-sm font-semibold">Contacts</span>

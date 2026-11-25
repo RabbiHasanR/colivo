@@ -62,6 +62,17 @@ function member(id, name, role, status, joinedOn, changes = {}) {
   };
 }
 
+/** A contact's phone or email as the API sends it. */
+function method(kind, shown, label, primary) {
+  return {
+    kind,
+    value: shown,
+    shown,
+    label,
+    is_primary: primary,
+  };
+}
+
 /** What the API answers, by path under /api/v1/. */
 const API = {
   me: owner,
@@ -118,6 +129,82 @@ const API = {
     landlord_rent: '15645.00',
     rent_gap: '-1200.00',
   },
+  home: {
+    name: 'Our Flat',
+    code: 'OF-4827',
+    area: 'Mirpur',
+    address: 'House 12, Road 5, Mirpur 10, Dhaka',
+    lease_started_on: '2025-01-01',
+    rent: '15645.00',
+    rooms_total: '14445.00',
+    rent_gap: '-1200.00',
+    landlord: {
+      id: 'c0',
+      kind: 'landlord',
+      name: 'Nurul Hossain',
+      account_ref: null,
+      note: null,
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '01711-234567', 'Mobile', true),
+        method('phone', '01811-765432', 'bKash', false),
+        method('email', 'nurul.hossain@example.com', null, true),
+      ],
+    },
+  },
+  contacts: [
+    {
+      id: 'c0',
+      kind: 'landlord',
+      name: 'Nurul Hossain',
+      account_ref: 'Lease no. 14/B',
+      note: null,
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '01711-234567', 'Mobile', true),
+        method('phone', '01811-765432', 'bKash', false),
+        method('email', 'nurul.hossain@example.com', null, true),
+      ],
+    },
+    {
+      id: 'c1',
+      kind: 'cook',
+      name: 'Rahima Begum',
+      account_ref: null,
+      note: 'Comes 11 am and 7 pm, off on Friday',
+      started_on: '2026-10-01',
+      ended_on: null,
+      methods: [method('phone', '01911-223344', 'Mobile', true)],
+    },
+    {
+      id: 'c2',
+      kind: 'internet',
+      name: 'SpeedNet',
+      account_ref: 'SN-20417',
+      note: '40 Mbps',
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '09612-000111', 'Support', true),
+        method('phone', '01511-445566', 'Line man', false),
+        method('email', 'support@speednet.example', null, true),
+      ],
+    },
+  ],
+  'contacts?past': [
+    {
+      id: 'c3',
+      kind: 'cook',
+      name: 'Salma Khatun',
+      account_ref: null,
+      note: 'Left for her village',
+      started_on: '2026-03-01',
+      ended_on: '2026-09-30',
+      methods: [method('phone', '01311-556677', 'Mobile', true)],
+    },
+  ],
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
@@ -163,6 +250,14 @@ const PAGES = [
   },
   { name: 'settings', path: '/settings', loggedIn: true },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
+  { name: 'home-landlord', path: '/settings/home', loggedIn: true },
+  { name: 'contacts', path: '/contacts', loggedIn: true },
+  {
+    name: 'contact-edit',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-edit-contact="Rahima Begum"]',
+  },
   {
     name: 'room-edit',
     path: '/settings/rooms',
@@ -188,10 +283,9 @@ function json(status, body) {
 /** Answer the app's API calls from API; /me is 401 when nobody is logged in. */
 async function answerApi(page, loggedIn) {
   await page.route('**/api/v1/**', (route) => {
-    const path = new URL(route.request().url()).pathname.replace(
-      '/api/v1/',
-      '',
-    );
+    const url = new URL(route.request().url());
+    const past = url.searchParams.get('status') === 'past' ? '?past' : '';
+    const path = url.pathname.replace('/api/v1/', '') + past;
     if (path === 'me' && !loggedIn) {
       return route.fulfill(
         json(401, { success: false, message: 'Log in first.', errors: [] }),

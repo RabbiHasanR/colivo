@@ -22,6 +22,14 @@ const SettingsSections: TOC<{ Element: HTMLElement }> = <template>
     >Sections</h2>
     <nav aria-labelledby="settings-sections-title" data-test-settings-sections>
       <LinkTo
+        @route="authenticated.settings.home"
+        class={{ROW}}
+        data-test-section="home"
+      >
+        <span class="text-sm font-semibold">Home &amp; landlord</span>
+        <span class="text-[13px] text-muted">Address, landlord, rent and lease</span>
+      </LinkTo>
+      <LinkTo
         @route="authenticated.settings.rooms"
         class={{ROW}}
         data-test-section="rooms"

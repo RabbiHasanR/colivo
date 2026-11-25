@@ -13,7 +13,9 @@ import {
 } from '../../utils/contacts';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
+import SettingsSections from './settings-sections';
 import Button from '../ui/button';
+import { LinkTo } from '@ember/routing';
 import Card from '../ui/card';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -144,125 +146,137 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   <template>
-    <form
-      class="flex flex-col gap-4"
-      data-test-home-page
-      {{on "submit" this.save}}
-    >
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="the-home-title">
-        <h2 id="the-home-title" class="font-sans text-[17px] font-semibold">The
-          home</h2>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
-          <Field
-            @label="Home name"
-            @errors={{get this.fieldErrors "name"}}
-            data-test-field="name"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              readonly={{if @canChange false true}}
-              @value={{this.name}}
-              @onInput={{this.setName}}
-              data-test-home-name
-            />
-          </Field>
-          <div class="flex flex-col gap-1.5">
-            <span class="text-xs text-muted">Home ID</span>
-            <span
-              class="flex h-[46px] items-center font-display text-lg font-semibold"
-              data-test-home-code
-            >{{this.details.code}}</span>
+    <header class="flex flex-col gap-1">
+      <p class="text-[13px] text-muted">Home settings · name, address, landlord
+        and lease</p>
+      <h1 class="text-3xl font-semibold">Home &amp; landlord</h1>
+    </header>
+    <div class="flex flex-wrap items-start gap-4">
+      <Card class="min-w-0 flex-[999_1_560px] p-4">
+        <form
+          class="flex flex-col gap-3"
+          data-test-home-page
+          {{on "submit" this.save}}
+        >
+          <h2 class="font-sans text-[17px] font-semibold">The home</h2>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Field
+              @label="Home name"
+              @errors={{get this.fieldErrors "name"}}
+              data-test-field="name"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                readonly={{if @canChange false true}}
+                @value={{this.name}}
+                @onInput={{this.setName}}
+                data-test-home-name
+              />
+            </Field>
+            <div class="flex flex-col gap-1.5">
+              <span class="text-xs text-muted">Home ID</span>
+              <span
+                class="flex h-[46px] items-center rounded-field border border-field bg-surface px-3 tabular-nums"
+                data-test-home-code
+              >{{this.details.code}}</span>
+            </div>
           </div>
-        </div>
-        <Field
-          @label="Address"
-          @errors={{get this.fieldErrors "address"}}
-          data-test-field="address"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            readonly={{if @canChange false true}}
-            @value={{this.address}}
-            @onInput={{this.setAddress}}
-            data-test-home-address
-          />
-        </Field>
-      </Card>
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="landlord-title">
-        <h2
-          id="landlord-title"
-          class="font-sans text-[17px] font-semibold"
-        >Landlord &amp; lease</h2>
-        <Field
-          @label="Landlord name"
-          @errors={{get this.fieldErrors "name"}}
-          data-test-field="landlord-name"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            readonly={{if @canChange false true}}
-            @value={{this.landlordName}}
-            @onInput={{this.setLandlordName}}
-            data-test-landlord-name
-          />
-        </Field>
-        <ContactMethodsEditor
-          @methods={{this.landlordMethods}}
-          @onChange={{this.setLandlordMethods}}
-          @readOnly={{if @canChange false true}}
-        />
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Field
-            @label="Monthly rent (৳)"
-            @errors={{get this.fieldErrors "rent"}}
-            data-test-field="rent"
+            @label="Address"
+            @errors={{get this.fieldErrors "address"}}
+            data-test-field="address"
             as |id|
           >
             <TextInput
               id={{id}}
-              inputmode="decimal"
               readonly={{if @canChange false true}}
-              @value={{this.rent}}
-              @onInput={{this.setRent}}
-              data-test-home-rent
+              @value={{this.address}}
+              @onInput={{this.setAddress}}
+              data-test-home-address
             />
           </Field>
+          <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
+            lease</h2>
           <Field
-            @label="Lease started"
-            @errors={{get this.fieldErrors "lease_started_on"}}
-            data-test-field="lease_started_on"
+            @label="Landlord name"
+            @errors={{get this.fieldErrors "name"}}
+            data-test-field="landlord-name"
             as |id|
           >
-            <DateInput
+            <TextInput
               id={{id}}
+              class="sm:max-w-120"
               readonly={{if @canChange false true}}
-              @value={{this.leaseStartedOn}}
-              @onInput={{this.setLease}}
-              data-test-home-lease
+              @value={{this.landlordName}}
+              @onInput={{this.setLandlordName}}
+              data-test-landlord-name
             />
           </Field>
-        </div>
+          <ContactMethodsEditor
+            class="sm:max-w-140"
+            @methods={{this.landlordMethods}}
+            @onChange={{this.setLandlordMethods}}
+            @readOnly={{if @canChange false true}}
+          />
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Field
+              @label="Monthly rent (৳)"
+              @errors={{get this.fieldErrors "rent"}}
+              data-test-field="rent"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                readonly={{if @canChange false true}}
+                @value={{this.rent}}
+                @onInput={{this.setRent}}
+                data-test-home-rent
+              />
+            </Field>
+            <Field
+              @label="Lease started"
+              @errors={{get this.fieldErrors "lease_started_on"}}
+              data-test-field="lease_started_on"
+              as |id|
+            >
+              <DateInput
+                id={{id}}
+                readonly={{if @canChange false true}}
+                @value={{this.leaseStartedOn}}
+                @onInput={{this.setLease}}
+                data-test-home-lease
+              />
+            </Field>
+          </div>
+          <p class="text-[13px] leading-normal text-muted">Only the owner and
+            managers see the landlord's details. The cook, internet and other
+            providers are in
+            <LinkTo
+              @route="authenticated.contacts"
+              class="text-primary underline"
+            >Contacts</LinkTo>.</p>
+          {{#if this.refusal.message}}
+            <FormError data-test-home-error>{{this.refusal.message}}</FormError>
+          {{/if}}
+          {{#if this.done}}
+            <p
+              class="text-sm text-primary"
+              role="status"
+              data-test-home-saved
+            >Saved.</p>
+          {{/if}}
+          {{#if @canChange}}
+            <Button
+              type="submit"
+              class="self-start"
+              data-test-home-save
+            >Save</Button>
+          {{/if}}
+        </form>
       </Card>
-      {{#if this.refusal.message}}
-        <FormError data-test-home-error>{{this.refusal.message}}</FormError>
-      {{/if}}
-      {{#if this.done}}
-        <p
-          class="text-sm text-primary"
-          role="status"
-          data-test-home-saved
-        >Saved.</p>
-      {{/if}}
-      {{#if @canChange}}
-        <Button
-          type="submit"
-          class="self-start"
-          data-test-home-save
-        >Save</Button>
-      {{/if}}
-    </form>
+      <SettingsSections class="min-w-0 flex-[1_1_280px]" />
+    </div>
   </template>
 }
