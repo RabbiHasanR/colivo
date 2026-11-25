@@ -207,4 +207,37 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-add-document]').doesNotExist();
     assert.dom('[data-test-remove-document]').doesNotExist();
   });
+
+  test('shows the home photos, and the owner adds one with the "+" tile', async function (assert) {
+    // GIVEN Our Flat with one photo; the API takes uploads and home photos
+    // WHEN  the owner adds another with the "+" tile
+    // THEN  both show as thumbnails, in order; a manager gets no tile
+    const log = uploadLog();
+    const details = homeDetails({
+      photos: [{ id: 'front-door', url: viewUrl('front-door') }],
+    });
+    worker.use(...uploadsApi(log), ...homeApi(details));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+      files: [pngFile('kitchen.png')],
+    });
+
+    const sources = [
+      ...document.querySelectorAll('[data-test-home-photo]'),
+    ].map((each) => each.getAttribute('src'));
+    assert.deepEqual(sources, [
+      viewUrl('front-door'),
+      viewUrl(log.finished[0]!),
+    ]);
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{false}} />
+      </template>,
+    );
+    assert.dom('[data-test-add-home-photo]').doesNotExist();
+  });
 });

@@ -39,3 +39,10 @@ export function setMemberRoom(
     on,
   });
 }
+
+/** Set a room's photo (a finished upload), or remove it with null. */
+export function setRoomPhoto(id: string, attachmentId: string | null) {
+  return jsonRequest('PUT', `rooms/${id}/photo`, {
+    attachment_id: attachmentId,
+  });
+}

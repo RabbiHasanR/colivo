@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import {
   addRoom,
   listRooms,
+  setRoomPhoto,
   removeRoom,
   setMemberRoom,
   updateRoom,
@@ -32,6 +33,14 @@ export default class RoomsService extends Service {
 
   async add(fields: RoomFields): Promise<Room> {
     const { content } = await this.store.request<Room>(addRoom(fields));
+    return content;
+  }
+
+  /** Set a room's photo, or remove it with null (Phase 2). */
+  async setPhoto(id: string, attachmentId: string | null): Promise<Room> {
+    const { content } = await this.store.request<Room>(
+      setRoomPhoto(id, attachmentId),
+    );
     return content;
   }
 

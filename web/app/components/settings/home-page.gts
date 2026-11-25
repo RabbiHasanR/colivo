@@ -130,6 +130,11 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   @action
+  async addHomePhoto(uploaded: Uploaded): Promise<void> {
+    this.saved = await this.homeDetails.addPhoto(uploaded.id);
+  }
+
+  @action
   async setLandlordPhoto(uploaded: Uploaded): Promise<void> {
     const landlord = this.details.landlord;
     if (!landlord) return;
@@ -230,6 +235,29 @@ export default class HomePage extends Component<HomePageSignature> {
               data-test-home-address
             />
           </Field>
+          <div class="flex flex-col gap-2">
+            <span class="text-xs text-muted">Home photos (optional)</span>
+            <div class="flex flex-wrap gap-2">
+              {{#each this.details.photos as |photo|}}
+                <img
+                  src={{photo.url}}
+                  alt="The home"
+                  class="h-[72px] w-24 rounded-field object-cover"
+                  data-test-home-photo
+                />
+              {{/each}}
+              {{#if @canChange}}
+                <FilePicker
+                  @purpose="home_photo"
+                  @look="tile"
+                  @label="+"
+                  @srLabel="Add home photo"
+                  @onUploaded={{this.addHomePhoto}}
+                  data-test-add-home-photo
+                />
+              {{/if}}
+            </div>
+          </div>
           <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
             lease</h2>
           <div class="flex flex-wrap items-end gap-3">

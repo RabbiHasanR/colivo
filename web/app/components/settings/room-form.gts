@@ -8,6 +8,7 @@ import type RoomsService from '../../services/rooms';
 import type { Room } from '../../services/rooms';
 import { formatTaka } from '../../utils/money';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
@@ -38,6 +39,22 @@ export default class RoomForm extends Component<RoomFormSignature> {
   // makes a new form for each room, so these never carry over to another.
   @tracked name = this.args.room?.name ?? '';
   @tracked rent = rentToType(this.args.room?.rent);
+  /** The room's photo link, as the API last answered (editing only). */
+  @tracked photoUrl: string | null = this.args.room?.photo_url ?? null;
+
+  @action
+  async setPhoto(uploaded: Uploaded): Promise<void> {
+    if (!this.args.room) return;
+    const changed = await this.rooms.setPhoto(this.args.room.id, uploaded.id);
+    this.photoUrl = changed.photo_url;
+  }
+
+  @action
+  async removePhoto(): Promise<void> {
+    if (!this.args.room) return;
+    const changed = await this.rooms.setPhoto(this.args.room.id, null);
+    this.photoUrl = changed.photo_url;
+  }
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
@@ -127,6 +144,27 @@ export default class RoomForm extends Component<RoomFormSignature> {
           </Field>
         </div>
         {{#if @room}}
+          <div class="flex flex-wrap items-center gap-3">
+            <FilePicker
+              @purpose="room_photo"
+              @look={{if this.photoUrl "tile" "dashed"}}
+              @label={{if
+                this.photoUrl
+                "Change photo"
+                "+ Room photo (optional) · helps new members see the room"
+              }}
+              @imageUrl={{this.photoUrl}}
+              @onUploaded={{this.setPhoto}}
+              data-test-room-photo
+            />
+            {{#if this.photoUrl}}
+              <Button
+                @variant="danger-link"
+                data-test-remove-room-photo
+                {{on "click" this.removePhoto}}
+              >Remove photo</Button>
+            {{/if}}
+          </div>
           <p
             class="rounded-xl bg-page px-3.5 py-3 text-sm leading-normal"
             data-test-room-note

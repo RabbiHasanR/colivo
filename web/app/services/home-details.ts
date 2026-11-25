@@ -1,6 +1,8 @@
 import Service, { service } from '@ember/service';
 import {
+  addHomePhoto,
   getHome,
+  removeHomePhoto,
   setLandlord,
   updateHome,
   type HomeChanges,
@@ -28,6 +30,21 @@ export default class HomeDetailsService extends Service {
   async change(changes: HomeChanges): Promise<HomeDetails> {
     const { content } = await this.store.request<HomeDetails>(
       updateHome(changes),
+    );
+    return content;
+  }
+
+  /** Add a photo of the home (Phase 2). */
+  async addPhoto(attachmentId: string): Promise<HomeDetails> {
+    const { content } = await this.store.request<HomeDetails>(
+      addHomePhoto(attachmentId),
+    );
+    return content;
+  }
+
+  async removePhoto(attachmentId: string): Promise<HomeDetails> {
+    const { content } = await this.store.request<HomeDetails>(
+      removeHomePhoto(attachmentId),
     );
     return content;
   }

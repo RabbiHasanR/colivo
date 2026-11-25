@@ -1,5 +1,6 @@
 import { SkipCache } from '@warp-drive/core/types/request';
 import { apiUrl } from '../config';
+import { apiRequest, jsonRequest } from './request';
 import type { components } from '../types/api.generated';
 
 /** The new-home checklist (`GET /home/setup`). */
@@ -47,4 +48,14 @@ export function updateHome(changes: HomeChanges) {
 /** Save the landlord: name, phones and emails (owner). */
 export function setLandlord(fields: LandlordFields) {
   return sendJson('PUT', 'home/landlord', fields);
+}
+
+/** Add a photo (a finished upload) of the home (owner only). */
+export function addHomePhoto(attachmentId: string) {
+  return jsonRequest('POST', 'home/photos', { attachment_id: attachmentId });
+}
+
+/** Take a photo off the home; it is kept, marked removed (owner only). */
+export function removeHomePhoto(attachmentId: string) {
+  return apiRequest('DELETE', `home/photos/${attachmentId}`);
 }

@@ -405,8 +405,8 @@ Earlier tests changed by this group:
 - [x] T46.3 integration — `POST /home/photos` 201 `HomeDetailsOut` with `photos` (`id`, `url`); 403 for a manager; `PUT /rooms/{id}/photo` 200 `RoomOut` with `photo_url`, 403 for a member, 404 for another home's room ✅
 - [x] T46.4 integration — a home, room or profile photo's link is 200 for any member of the home (profile photos added while building: requirements.md gives them the same rule) ✅
 - [x] T46.5 unit — `test_database_takes_a_home_photo_once` (`test_models.py`: `home_photo.attachment_id` unique) ✅
-- [x] T46.6 web integration — Home & landlord shows home photos as thumbnails and the owner adds one with the "+" tile
-- [x] T46.7 web integration — the room form adds "+ Room photo (optional)", then shows it with Remove
+- [x] T46.6 web integration — Home & landlord shows home photos as thumbnails and the owner adds one with the "+" tile ✅
+- [x] T46.7 web integration — the room form adds "+ Room photo (optional)", then shows it with Remove ✅
 
 ### B47 — Removing a document or photo takes it off its record and keeps it in history
 

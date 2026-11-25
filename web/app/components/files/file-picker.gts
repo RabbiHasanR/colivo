@@ -29,6 +29,8 @@ interface FilePickerSignature {
     look?: Look;
     /** The current image, shown in the tile or circle instead of the words. */
     imageUrl?: string | null;
+    /** What a screen reader says when the words are only "+". */
+    srLabel?: string;
     onUploaded: (uploaded: Uploaded) => void;
   };
 }
@@ -89,6 +91,9 @@ export default class FilePicker extends Component<FilePickerSignature> {
             alt={{@label}}
             class="size-full object-cover"
           />
+        {{else if @srLabel}}
+          <span aria-hidden="true">{{@label}}</span>
+          <span class="sr-only">{{@srLabel}}</span>
         {{else}}
           {{@label}}
         {{/if}}
