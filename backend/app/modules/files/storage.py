@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.core.config import settings
 from app.modules.files.constants import UPLOAD_LIFETIME
@@ -103,3 +104,21 @@ def presigned_upload(
         ExpiresIn=int(UPLOAD_LIFETIME.total_seconds()),
     )
     return post["url"], post["fields"]
+
+
+def object_info(key: str) -> tuple[int, str] | None:
+    """Read a stored file's size and type, without its bytes.
+
+    Args:
+        key: The file's key.
+
+    Returns:
+        Its size in bytes and its content type, or None when nothing is there.
+    """
+    try:
+        head = storage_client().head_object(Bucket=settings.s3_bucket, Key=key)
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") in {"404", "NoSuchKey"}:
+            return None
+        raise
+    return head["ContentLength"], head["ContentType"]

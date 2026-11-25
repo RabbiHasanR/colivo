@@ -1,10 +1,22 @@
+import uuid
+
 from sqlmodel import Session
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership
 from app.modules.files import storage
-from app.modules.files.constants import FILE_TOO_BIG, MB, NOT_YOURS_TO_UPLOAD
-from app.modules.files.models import Attachment
+from app.modules.files.constants import (
+    FILE_FOR_SOMETHING_ELSE,
+    FILE_NOT_FINISHED,
+    FILE_NOT_FOUND,
+    FILE_TOO_BIG,
+    MB,
+    NOT_UPLOADED,
+    NOT_YOUR_UPLOAD,
+    NOT_YOURS_TO_UPLOAD,
+    UPLOAD_DIFFERS,
+)
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.rules import PURPOSE_RULES
 from app.modules.files.schemas import UploadIn, UploadOut
 
@@ -61,3 +73,86 @@ def start_upload(session: Session, uploader: Membership, data: UploadIn) -> Uplo
         data.size_bytes,
     )
     return UploadOut(id=attachment.id, url=url, fields=fields)
+
+
+def get_attachment(
+    session: Session, home_id: uuid.UUID, attachment_id: uuid.UUID
+) -> Attachment:
+    """Find one of the home's files.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        attachment_id: The file.
+
+    Returns:
+        The attachment.
+
+    Raises:
+        HTTPException: 404 for an unknown file or another home's.
+    """
+    attachment = session.get(Attachment, attachment_id)
+    if attachment is None or attachment.home_id != home_id:
+        raise HTTPException(404, FILE_NOT_FOUND)
+    return attachment
+
+
+def finish_upload(
+    session: Session, uploader: Membership, attachment_id: uuid.UUID
+) -> Attachment:
+    """Mark an upload ready once the stored file is the one asked for (B39).
+
+    Args:
+        session: The database session.
+        uploader: Who started the upload.
+        attachment_id: The upload.
+
+    Returns:
+        The ready attachment.
+
+    Raises:
+        HTTPException: 404 for another home's file; 403 for someone else's
+            upload; 400 when nothing arrived, or its size or type differ.
+    """
+    attachment = get_attachment(session, uploader.home_id, attachment_id)
+    if attachment.created_by != uploader.id:
+        raise HTTPException(403, NOT_YOUR_UPLOAD)
+    stored = storage.object_info(storage.object_key(attachment.home_id, attachment.id))
+    if stored is None:
+        raise HTTPException(400, NOT_UPLOADED)
+    if stored != (attachment.size_bytes, attachment.content_type):
+        raise HTTPException(400, UPLOAD_DIFFERS)
+    attachment.status = AttachmentStatus.READY
+    session.add(attachment)
+    session.commit()
+    session.refresh(attachment)
+    return attachment
+
+
+def ready_attachment(
+    session: Session,
+    home_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    purpose: AttachmentPurpose,
+) -> Attachment:
+    """Find a finished file a record may use: same home, same purpose (B39).
+
+    Args:
+        session: The database session.
+        home_id: The record's home.
+        attachment_id: The file.
+        purpose: What the record uses it for.
+
+    Returns:
+        The ready attachment.
+
+    Raises:
+        HTTPException: 404 for another home's file; 400 for an unfinished
+            upload, or a file uploaded for another purpose.
+    """
+    attachment = get_attachment(session, home_id, attachment_id)
+    if attachment.status != AttachmentStatus.READY:
+        raise HTTPException(400, FILE_NOT_FINISHED)
+    if attachment.purpose != purpose:
+        raise HTTPException(400, FILE_FOR_SOMETHING_ELSE)
+    return attachment

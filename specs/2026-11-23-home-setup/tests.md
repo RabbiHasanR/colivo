@@ -315,9 +315,9 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B39 — A record takes only a finished upload of its home and purpose
 
-- [x] T39.1 unit — `test_finish_checks_the_object_against_what_was_asked` (400 when nothing was uploaded; 403 for someone else's upload)
-- [x] T39.2 unit — `test_a_record_refuses_an_unfinished_another_purposes_or_another_homes_file` (400, 400, 404; parametrised)
-- [x] T39.3 unit — `test_database_checks_attachment_values` (`test_models.py`: size > 0, purpose and status)
+- [x] T39.1 unit — `test_finish_checks_the_object_against_what_was_asked` (400 when nothing was uploaded; 403 for someone else's upload) ✅
+- [x] T39.2 unit — `test_a_record_refuses_an_unfinished_another_purposes_or_another_homes_file` (400, 400, 404; parametrised) ✅
+- [x] T39.3 unit — `test_database_checks_attachment_values` (`test_models.py`: size > 0, purpose and status) ✅
 
 ### B40 — The owner or a manager adds a member's ID document; the list shows "NID ✓" or "ID missing"
 
