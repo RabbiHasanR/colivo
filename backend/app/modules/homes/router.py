@@ -187,3 +187,19 @@ def set_room_photo(
     set_response_message(request, "Photo saved")
     response.status_code = 200
     return service.room_out(session, room)
+
+
+@router.delete("/home/photos/{attachment_id}")
+def remove_home_photo(
+    request: Request,
+    response: Response,
+    attachment_id: uuid.UUID,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> HomeDetailsOut:
+    """Take a photo off the home; it is kept, marked removed (owner only)."""
+    service.remove_home_photo(session, owner, attachment_id, clock())
+    set_response_message(request, "Photo removed")
+    response.status_code = 200
+    return service.get_home_details(session, owner.home_id)

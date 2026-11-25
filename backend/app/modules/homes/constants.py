@@ -23,3 +23,4 @@ MOVE_PAST_MEMBER = "Reactivate them first."
 
 # Home & landlord (Phase 2, group 3).
 ADDRESS_MAX = 200
+PHOTO_NOT_FOUND = "Photo not found."

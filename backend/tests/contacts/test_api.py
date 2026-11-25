@@ -527,6 +527,27 @@ def test_a_member_sees_a_contacts_photo_but_not_their_documents(
     assert "documents" not in cook
 
 
+def test_removing_a_contact_document_answers_without_it(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with one document
+    WHEN  the owner removes it, then removes it again
+    THEN  the first answers 200 with no documents; the second 404
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    nid = upload(client, "contact_document")
+    client.post(f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": nid})
+
+    removed = client.delete(f"/api/v1/contacts/{cook_id}/documents/{nid}")
+    again = client.delete(f"/api/v1/contacts/{cook_id}/documents/{nid}")
+
+    assert removed.status_code == 200
+    assert removed.json()["data"]["documents"] == []
+    assert again.status_code == 404
+
+
 # A tiny PDF, for documents.
 LEASE_PDF = (
     b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"

@@ -19,6 +19,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import (
     Home,
+    HomePhoto,
     HomeRent,
     HomeRulesVersion,
     RentGapPolicy,
@@ -960,3 +961,27 @@ def test_staff_set_and_remove_a_room_photo(
         (hijam.id, {"photo_id": str(photo.id)}),
         (hijam.id, {"photo_id": None}),
     ]
+
+
+def test_removing_a_home_photo_keeps_it_as_removed(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has one photo
+    WHEN  the owner removes it
+    THEN  it is no longer shown; its row stays, removed at that time, and
+          the history keeps the removal
+    """
+    photo = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+    service.add_home_photo(session, owner, DocumentIn(attachment_id=photo.id))
+
+    service.remove_home_photo(session, owner, photo.id, clock())
+
+    kept = session.exec(
+        select(HomePhoto).where(HomePhoto.attachment_id == photo.id)
+    ).one()
+    assert service.get_home_details(session, owner.home_id).photos == []
+    assert kept.removed_at == clock()
+    assert history_of(session, owner.home_id)[-1].old_values == {
+        "photo_id": str(photo.id)
+    }

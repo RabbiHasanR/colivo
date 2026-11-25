@@ -28,6 +28,7 @@ from app.modules.homes.constants import (
     MOVE_BEFORE_STAY,
     MOVE_LATER,
     MOVE_PAST_MEMBER,
+    PHOTO_NOT_FOUND,
     ROOM_FULL,
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
@@ -1004,3 +1005,39 @@ def set_room_photo(
     session.commit()
     session.refresh(room)
     return room
+
+
+def remove_home_photo(
+    session: Session, owner: Membership, attachment_id: uuid.UUID, now: datetime
+) -> None:
+    """Take a photo off the home (B47): it is kept, marked removed (owner only).
+
+    Args:
+        session: The database session.
+        owner: The owner.
+        attachment_id: The photo's file.
+        now: The current time.
+
+    Raises:
+        HTTPException: 404 for a file that isn't one of the home's photos.
+    """
+    photo = session.exec(
+        select(HomePhoto).where(
+            HomePhoto.home_id == owner.home_id,
+            HomePhoto.attachment_id == attachment_id,
+            col(HomePhoto.removed_at).is_(None),
+        )
+    ).first()
+    if photo is None:
+        raise HTTPException(404, PHOTO_NOT_FOUND)
+    photo.removed_at = now
+    session.add(photo)
+    record_home_change(
+        session,
+        owner,
+        ChangeEntity.HOME,
+        owner.home_id,
+        {"photo_id": str(attachment_id)},
+        None,
+    )
+    session.commit()

@@ -664,3 +664,23 @@ def test_any_member_opens_home_room_and_profile_photos(
     response = client.get(f"/api/v1/attachments/{photos[kind]}/link")
 
     assert response.status_code == 200
+
+
+def test_removing_a_home_photo_answers_without_it(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN "Our Flat" has one photo
+    WHEN  the owner removes it, then removes it again
+    THEN  the first answers 200 with no photos; the second 404
+    """
+    sign_up_owner(client, redis_client, clock)
+    photo = upload(client, "home_photo")
+    client.post("/api/v1/home/photos", json={"attachment_id": photo})
+
+    removed = client.delete(f"/api/v1/home/photos/{photo}")
+    again = client.delete(f"/api/v1/home/photos/{photo}")
+
+    assert removed.status_code == 200
+    assert removed.json()["data"]["photos"] == []
+    assert again.status_code == 404

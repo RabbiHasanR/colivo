@@ -135,3 +135,22 @@ def add_contact_document(
     set_response_message(request, "Document added")
     response.status_code = 201
     return service.contact_out(session, contact)
+
+
+@router.delete("/contacts/{contact_id}/documents/{attachment_id}")
+def remove_contact_document(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ContactOut:
+    """Take a document off a contact; it is kept, marked removed."""
+    contact = service.remove_contact_document(
+        session, editor, contact_id, attachment_id, clock()
+    )
+    set_response_message(request, "Document removed")
+    response.status_code = 200
+    return service.contact_out(session, contact)

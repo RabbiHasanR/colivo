@@ -410,9 +410,9 @@ Earlier tests changed by this group:
 
 ### B47 — Removing a document or photo takes it off its record and keeps it in history
 
-- [x] T47.1 unit — `test_removing_a_contact_document_keeps_it_as_removed` (`removed_at` set; the file and its row stay; listed no more)
-- [x] T47.2 unit — `test_removing_a_home_photo_keeps_it_as_removed`
-- [x] T47.3 integration — `DELETE /contacts/{id}/documents/{attachment_id}` and `DELETE /home/photos/{attachment_id}` return 200 without it; 404 for a file not on that record
+- [x] T47.1 unit — `test_removing_a_contact_document_keeps_it_as_removed` (`removed_at` set; the file and its row stay; listed no more) ✅
+- [x] T47.2 unit — `test_removing_a_home_photo_keeps_it_as_removed` ✅
+- [x] T47.3 integration — `DELETE /contacts/{id}/documents/{attachment_id}` and `DELETE /home/photos/{attachment_id}` return 200 without it; 404 for a file not on that record ✅
 - [ ] T47.4 unit — removing a contact or room photo _(the same `PUT … null` as T46.2; the history check is there)_
 - [x] T47.5 web integration — Remove takes a document and a home photo off the page
 

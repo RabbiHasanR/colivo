@@ -7,7 +7,12 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, Role
 from app.modules.contacts import service
-from app.modules.contacts.models import Contact, ContactMethod, HomeContactKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactDocument,
+    ContactMethod,
+    HomeContactKind,
+)
 from app.modules.contacts.schemas import (
     ContactEndIn,
     ContactIn,
@@ -15,7 +20,7 @@ from app.modules.contacts.schemas import (
     ContactStatus,
     LandlordIn,
 )
-from app.modules.files.models import AttachmentPurpose
+from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
@@ -523,3 +528,31 @@ def test_a_contact_file_must_be_a_finished_upload_of_its_purpose(
         refused.append(refusal.value.status_code)
 
     assert refused == [400, 400]
+
+
+def test_removing_a_contact_document_keeps_it_as_removed(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with her NID as a document
+    WHEN  the owner removes it
+    THEN  it is no longer listed; its link row stays, removed at that time,
+          the file stays, and the history keeps the removal
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+    nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+    service.add_contact_document(
+        session, owner, cook.id, DocumentIn(attachment_id=nid.id)
+    )
+
+    service.remove_contact_document(session, owner, cook.id, nid.id, clock())
+
+    kept = session.exec(
+        select(ContactDocument).where(ContactDocument.attachment_id == nid.id)
+    ).one()
+    assert service.documents_of(session, cook.id) == []
+    assert kept.removed_at == clock()
+    assert session.get(Attachment, nid.id) is not None
+    assert contact_changes(session, cook.id)[-1].old_values == {
+        "document_id": str(nid.id)
+    }

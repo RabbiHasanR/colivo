@@ -10,6 +10,7 @@ from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
+    DOCUMENT_NOT_FOUND,
     LANDLORD_CHANGED_ON_HOME,
     LANDLORD_FILES_FOR_OWNER,
     LANDLORD_ON_HOME,
@@ -684,6 +685,49 @@ def add_contact_document(
     session.flush()
     record_file_change(
         session, editor, contact, None, {"document_id": str(data.attachment_id)}
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def remove_contact_document(
+    session: Session,
+    editor: Membership,
+    contact_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    now: datetime,
+) -> Contact:
+    """Take a document off a contact (B47): it is kept, marked removed.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        contact_id: The contact.
+        attachment_id: The document's file.
+        now: The current time.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact, or a file that isn't
+            one of its documents.
+    """
+    contact = contact_for_files(session, editor, contact_id)
+    document = session.exec(
+        select(ContactDocument).where(
+            ContactDocument.contact_id == contact.id,
+            ContactDocument.attachment_id == attachment_id,
+            col(ContactDocument.removed_at).is_(None),
+        )
+    ).first()
+    if document is None:
+        raise HTTPException(404, DOCUMENT_NOT_FOUND)
+    document.removed_at = now
+    session.add(document)
+    record_file_change(
+        session, editor, contact, {"document_id": str(attachment_id)}, None
     )
     session.commit()
     session.refresh(contact)
