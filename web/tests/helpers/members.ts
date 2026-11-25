@@ -51,6 +51,7 @@ export function membersApi(members: Member[] = [owner]) {
         name: fields.name,
         role: fields.role ?? 'member',
         joined_on: fields.joined_on,
+        id_document_type: fields.id_document?.doc_type ?? null,
       });
       list.push(added);
       return HttpResponse.json(
