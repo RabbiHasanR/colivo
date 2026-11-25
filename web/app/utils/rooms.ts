@@ -1,3 +1,4 @@
+import { formatDate } from './dates';
 import { formatTaka } from './money';
 
 /** Who lives in a room: as much of the API's room as this file needs. */
@@ -60,4 +61,16 @@ interface EqualShare {
 export function shareText(rooms: EqualShare): string {
   const members = rooms.members === 1 ? '1 member' : `${rooms.members} members`;
   return `Landlord rent ${formatTaka(rooms.landlord_rent ?? '0')} shared by ${members}: ${formatTaka(rooms.share ?? '0')} each`;
+}
+
+/** A new way of sharing rent, waiting for its 1st. */
+interface RentBasisChange {
+  rent_basis: 'by_room' | 'equal';
+  starts_on: string;
+}
+
+/** "From 1 Dec 2026, rent is shared equally." (or "by room."). */
+export function rentBasisChangeText(change: RentBasisChange): string {
+  const way = change.rent_basis === 'equal' ? 'equally' : 'by room';
+  return `From ${formatDate(change.starts_on)}, rent is shared ${way}.`;
 }

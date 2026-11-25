@@ -12,7 +12,8 @@ import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
 import SettingsSections from './settings-sections';
 import { formatTaka, gapText } from '../../utils/money';
-import { peopleText, shareText } from '../../utils/rooms';
+import { peopleText, rentBasisChangeText, shareText } from '../../utils/rooms';
+import Notice from '../ui/notice';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
 import ScrollBox from '../ui/scroll-box';
@@ -95,6 +96,13 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     </header>
     <div class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+        {{#if this.shown.rent_basis_change}}
+          <Notice
+            @tone="success"
+            role="status"
+            data-test-rent-basis-change
+          >{{rentBasisChangeText this.shown.rent_basis_change}}</Notice>
+        {{/if}}
         <Card
           class="overflow-hidden"
           aria-labelledby="rooms-title"

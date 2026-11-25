@@ -455,7 +455,7 @@ require; the rules form test's sent body gains `rent_basis: 'by_room'` (the API 
 - [x] T51.2 unit — `test_a_homes_first_rules_apply_at_once` (Equal first saved on 21 Nov: November is Equal) ✅
 - [x] T51.3 unit — `test_a_home_without_rules_shares_rent_by_room` ✅
 - [x] T51.5 unit — `test_a_member_joining_later_isnt_counted_yet` (a stay that starts after today isn't counted; added while building B50, 25 Nov 2026) ✅
-- [x] T51.4 web integration — Rooms shows "From 1 Dec 2026, rent is shared equally." for a pending change
+- [x] T51.4 web integration — Rooms shows "From 1 Dec 2026, rent is shared equally." for a pending change ✅
 
 ### B52 — Under Equal the two rent-change rules are hidden and kept
 

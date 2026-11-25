@@ -245,4 +245,20 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
       .dom('[data-test-rooms-share] a')
       .hasAttribute('href', '/settings/home');
   });
+
+  test('says when a new way of sharing rent starts', async function (assert) {
+    // GIVEN "Our Flat" shares rent by room this month, and Everyone equally
+    //       was saved for 1 Dec 2026
+    // WHEN  the rooms page is rendered
+    // THEN  it says "From 1 Dec 2026, rent is shared equally."
+    const rooms = roomsBody([roomB], {
+      rent_basis_change: { rent_basis: 'equal', starts_on: '2026-12-01' },
+    });
+
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    assert
+      .dom('[data-test-rent-basis-change]')
+      .hasText('From 1 Dec 2026, rent is shared equally.');
+  });
 });
