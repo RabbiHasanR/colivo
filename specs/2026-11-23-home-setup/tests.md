@@ -166,8 +166,8 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 - [x] T21.1 unit — `test_owner_adds_a_contact_with_phones_emails_and_details` (phones in E.164, emails lower case, labels kept) ✅
 - [x] T21.2 unit — `test_the_landlord_cannot_be_added_as_a_contact` (400 "Add the landlord on Home & landlord.") ✅
 - [x] T21.3 integration — `POST /contacts` returns 201 with each phone also `shown` as "01911-223344" ✅
-- [x] T21.4 web integration — Add a contact sends kind, name, start, account ID, note, phones and emails
-- [x] T21.5 web integration — phones-and-emails editor: "+ Add phone" adds a row, × removes it, Primary moves to the chosen row
+- [x] T21.4 web integration — Add a contact sends kind, name, start, account ID, note, phones and emails ✅
+- [x] T21.5 web integration — phones-and-emails editor: "+ Add phone" adds a row, × removes it, Primary moves to the chosen row ✅
 
 ### B22 — One primary phone and one primary email; the first is primary by default
 
@@ -179,14 +179,14 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 - [x] T23.1 integration — `POST /contacts` with a phone that isn't one, an email that isn't one, a blank name or an unknown kind returns 422 (parametrised) ✅
 - [x] T23.2 unit — `test_database_checks_contact_phones_and_emails` (`test_models.py`: E.164, lower case) ✅
-- [x] T23.3 web integration — the contact form shows a phone's 422 message
+- [x] T23.3 web integration — the contact form shows a phone's 422 message ✅
 
 ### B24 — The owner or a manager edits a contact, kept in history; the landlord only on Home & landlord
 
 - [x] T24.1 unit — `test_editing_a_contact_replaces_its_phones_and_keeps_the_old_in_history` ✅
 - [x] T24.2 unit — `test_the_landlord_or_a_contact_who_left_cannot_be_edited_here` (400, parametrised) ✅
 - [x] T24.3 integration — `PATCH /contacts/{id}` returns 200 with the contact; 422 for a bad email ✅
-- [x] T24.4 web integration — Edit shows "Edit Rahima Begum" with her values and saves the changes
+- [x] T24.4 web integration — Edit shows "Edit Rahima Begum" with her values and saves the changes ✅
 
 ### B25 — Mark as left with an end date: Past contacts, never deleted
 
@@ -194,12 +194,12 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 - [x] T25.2 unit — `test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_landlord` (400, parametrised) ✅
 - [x] T25.3 unit — `test_database_refuses_an_end_before_the_start` (`test_models.py`) ✅
 - [x] T25.4 integration — `POST /contacts/{id}/end` returns 200; 422 without a date ✅
-- [x] T25.5 web integration — Mark as left asks for the date, then the contact shows under Past
+- [x] T25.5 web integration — Mark as left asks for the date, then the contact shows under Past ✅
 
 ### B26 — Every member sees names, kinds and phones of current contacts other than the landlord, and nothing else
 
 - [x] T26.1 integration — a member's `GET /contacts` has only current non-landlord contacts, each with name, kind and phones (no emails, account ID or note); `?status=past` is 403 ✅
-- [x] T26.2 web integration — a member's Contacts page is read-only: no Past, no buttons, no landlord
+- [x] T26.2 web integration — a member's Contacts page is read-only: no Past, no buttons, no landlord ✅
 
 ### B27 — A member can't add, change or end a contact
 

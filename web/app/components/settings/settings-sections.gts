@@ -38,6 +38,14 @@ const SettingsSections: TOC<{ Element: HTMLElement }> = <template>
         <span class="text-[13px] text-muted">Who lives here and what they do</span>
       </LinkTo>
       <LinkTo
+        @route="authenticated.contacts"
+        class={{ROW}}
+        data-test-section="contacts"
+      >
+        <span class="text-sm font-semibold">Contacts</span>
+        <span class="text-[13px] text-muted">Landlord, cook and providers</span>
+      </LinkTo>
+      <LinkTo
         @route="authenticated.settings.index"
         class={{ROW}}
         data-test-section="rules"

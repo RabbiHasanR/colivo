@@ -1,0 +1,110 @@
+import { module, test } from 'qunit';
+import { click, fillIn, render } from '@ember/test-helpers';
+import { http } from 'msw';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import {
+  asPublic,
+  contactsApi,
+  rahima,
+  speedNet,
+} from 'colivo-web/tests/helpers/contacts';
+import ContactsPage from 'colivo-web/components/contacts/contacts-page';
+
+module('Integration | Component | contacts/contacts-page', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test('Edit shows "Edit Rahima Begum" with her values and saves the changes', async function (assert) {
+    // GIVEN Rahima Begum, the cook, and SpeedNet
+    // WHEN  the owner presses Edit on Rahima, changes her note and saves
+    // THEN  the form showed her values, the change was sent, and the list
+    //       shows her new note
+    const sent: unknown[] = [];
+    worker.use(
+      http.patch('*/api/v1/contacts/:id', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
+      ...contactsApi([rahima, speedNet]),
+    );
+    const current = [rahima, speedNet];
+    const past: typeof current = [];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-edit-contact="Rahima Begum"]');
+    assert.dom('[data-test-contact-form-title]').hasText('Edit Rahima Begum');
+    assert.dom('[data-test-contact-name]').hasValue('Rahima Begum');
+    assert.dom('[data-test-method-value="phone-0"]').hasValue('01911-223344');
+    await fillIn('[data-test-contact-note]', 'Comes at 10 am');
+    await click('[data-test-contact-submit]');
+
+    assert.strictEqual(
+      (sent[0] as { note: string } | undefined)?.note,
+      'Comes at 10 am',
+    );
+    assert
+      .dom('[data-test-contact-row="Rahima Begum"]')
+      .includesText('Comes at 10 am');
+  });
+
+  test('Mark as left asks for the date, then the contact shows under Past', async function (assert) {
+    // GIVEN Rahima Begum, the cook, and SpeedNet
+    // WHEN  the owner marks Rahima as left on 20 Nov 2026
+    // THEN  a dialog asked for the date; Rahima moves to Past, "1 Oct – 20 Nov 2026"
+    worker.use(...contactsApi([rahima, speedNet]));
+    const current = [rahima, speedNet];
+    const past: typeof current = [];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-end-contact="Rahima Begum"]');
+    assert
+      .dom('[data-test-end-contact-dialog]')
+      .hasAttribute('aria-label', 'Mark Rahima Begum as left?');
+    await fillIn('[data-test-end-contact-on]', '2026-11-20');
+    await click('[data-test-end-contact-confirm]');
+
+    assert
+      .dom(
+        '[data-test-contacts-current] [data-test-contact-row="Rahima Begum"]',
+      )
+      .doesNotExist();
+    assert
+      .dom('[data-test-contacts-past] [data-test-contact-row="Rahima Begum"]')
+      .includesText('1 Oct – 20 Nov 2026');
+  });
+
+  test("a member's Contacts page is read-only: no Past, no buttons", async function (assert) {
+    // GIVEN the names, kinds and phones of Rahima and SpeedNet, as a member gets them
+    // WHEN  Contacts is rendered for a member
+    // THEN  both show with their phones, and there is no Past list, no Edit,
+    //       no Mark as left and no Add a contact
+    const current = [asPublic(rahima), asPublic(speedNet)];
+    await render(
+      <template>
+        <ContactsPage
+          @current={{current}}
+          @past={{null}}
+          @canChange={{false}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-contact-row]').exists({ count: 2 });
+    assert
+      .dom('[data-test-contact-row="SpeedNet"]')
+      .includesText('09612-000111');
+    assert.dom('[data-test-contacts-past]').doesNotExist();
+    assert.dom('[data-test-edit-contact]').doesNotExist();
+    assert.dom('[data-test-end-contact]').doesNotExist();
+    assert.dom('[data-test-contact-form]').doesNotExist();
+  });
+});

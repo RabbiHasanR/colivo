@@ -13,6 +13,8 @@ Router.map(function () {
   // Everything behind log-in; its index is the home page at "/".
   this.route('authenticated', { path: '' }, function () {
     this.route('members');
+    // The home's contacts (Phase 2): every member; changes for the staff.
+    this.route('contacts');
     // My profile (Phase 1c): your name, phone and email.
     this.route('profile');
     this.route('welcome');

@@ -21,6 +21,8 @@ interface ContactMethodsEditorSignature {
     onChange: (methods: MethodDraft[]) => void;
     /** Managers looking at the landlord: shown, not changed. */
     readOnly?: boolean;
+    /** The API's messages about the phones and emails (422). */
+    errors?: string[];
   };
 }
 
@@ -128,6 +130,12 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
             >{{section.add}}</Button>
           {{/unless}}
         </fieldset>
+      {{/each}}
+      {{#each @errors as |error|}}
+        <p
+          class="text-sm leading-snug text-owes-ink"
+          data-test-methods-error
+        >{{error}}</p>
       {{/each}}
     </div>
   </template>

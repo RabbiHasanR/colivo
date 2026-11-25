@@ -24,6 +24,16 @@ export function formatDate(isoDate: string | null | undefined): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
+/**
+ * How long something lasted, as the design writes it: "1 Oct – 20 Nov 2026",
+ * or "1 Mar 2025 – 30 Sep 2026" across years.
+ */
+export function formatDateRange(from: string, to: string): string {
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  const start = sameYear ? formatDate(from).slice(0, -5) : formatDate(from);
+  return `${start} – ${formatDate(to)}`;
+}
+
 /** Today's date where the home is (NFR-10), as the API takes it: `2026-11-21`. */
 export function todayIn(now: Date, timeZone: string): string {
   // en-CA writes dates as YYYY-MM-DD.

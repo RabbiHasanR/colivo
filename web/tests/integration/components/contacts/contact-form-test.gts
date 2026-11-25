@@ -1,0 +1,99 @@
+import { module, test } from 'qunit';
+import { click, fillIn, render, select } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { speedNet, type Contact } from 'colivo-web/tests/helpers/contacts';
+import ContactForm from 'colivo-web/components/contacts/contact-form';
+
+module('Integration | Component | contacts/contact-form', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test('"Add a contact" sends the kind, name, start, account ID, note, phones and emails', async function (assert) {
+    // GIVEN the API adds contacts
+    // WHEN  the owner fills in SpeedNet: internet, since 1 Jan 2025, customer
+    //       ID SN-20417, a note, a support phone and an email, and adds it
+    // THEN  all of it is sent, and the page is told which contact was added
+    const sent: unknown[] = [];
+    worker.use(
+      http.post('*/api/v1/contacts', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { success: true, message: 'Contact added', data: speedNet },
+          { status: 201 },
+        );
+      }),
+    );
+    let saved: Contact | null = null;
+    const onSaved = (contact: Contact) => (saved = contact);
+    await render(<template><ContactForm @onSaved={{onSaved}} /></template>);
+
+    await select('[data-test-contact-kind]', 'internet');
+    await fillIn('[data-test-contact-name]', 'SpeedNet');
+    await fillIn('[data-test-contact-started-on]', '2025-01-01');
+    await fillIn('[data-test-contact-account]', 'SN-20417');
+    await fillIn('[data-test-contact-note]', '40 Mbps');
+    await fillIn('[data-test-method-value="phone-0"]', '09612-000111');
+    await fillIn('[data-test-method-label="phone-0"]', 'Support');
+    await click('[data-test-add-email]');
+    await fillIn(
+      '[data-test-method-value="email-0"]',
+      'support@speednet.example',
+    );
+    await click('[data-test-contact-submit]');
+
+    assert.deepEqual(sent, [
+      {
+        kind: 'internet',
+        name: 'SpeedNet',
+        started_on: '2025-01-01',
+        account_ref: 'SN-20417',
+        note: '40 Mbps',
+        methods: [
+          {
+            kind: 'phone',
+            value: '09612-000111',
+            label: 'Support',
+            is_primary: true,
+          },
+          {
+            kind: 'email',
+            value: 'support@speednet.example',
+            label: null,
+            is_primary: true,
+          },
+        ],
+      },
+    ]);
+    assert.strictEqual((saved as Contact | null)?.name, 'SpeedNet');
+  });
+
+  test("shows a phone's 422 message under the phones and emails", async function (assert) {
+    // GIVEN the API refuses a phone that isn't one (422)
+    // WHEN  the owner adds a contact with the phone "12"
+    // THEN  the form shows the API's message under the phones and emails
+    const notValid = 'Value error, Enter a phone number or an email.';
+    worker.use(
+      http.post('*/api/v1/contacts', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Validation Error',
+            errors: [`body.methods.0: ${notValid}`],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const onSaved = () => {};
+    await render(<template><ContactForm @onSaved={{onSaved}} /></template>);
+
+    await fillIn('[data-test-contact-name]', 'Rahima Begum');
+    await fillIn('[data-test-contact-started-on]', '2026-10-01');
+    await fillIn('[data-test-method-value="phone-0"]', '12');
+    await click('[data-test-contact-submit]');
+
+    assert.dom('[data-test-methods-error]').hasText(notValid);
+  });
+});

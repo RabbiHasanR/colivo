@@ -107,3 +107,18 @@ export function methodsToSend(drafts: MethodDraft[]): Array<{
       is_primary: each.is_primary,
     }));
 }
+
+/** A contact's kind as the app says it (FR-109). */
+const KIND_LABELS: Record<string, string> = {
+  landlord: 'Landlord',
+  cook: 'Cook',
+  internet: 'Internet',
+  electricity: 'Electricity',
+  gas: 'Gas',
+  caretaker: 'Caretaker',
+  other: 'Other',
+};
+
+export function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind;
+}
