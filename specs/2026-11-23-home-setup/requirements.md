@@ -127,7 +127,7 @@ Who: the owner changes them; managers see them.
   version. "Current members keep the rules from when they joined" (BR-11):
   Phase 7 reads the version in force on each member's join date.
 - How rent is shared (added 25 Nov 2026, group 7): By room (room rent ÷ the
-  people in it) or Everyone equally (the landlord's rent ÷ active members).
+  people in it) or Everyone equally (the landlord's rent ÷ the members living in the home, those with an open stay; an owner who doesn't live there isn't counted).
   A month uses the way in force on its 1st, so a change applies from the
   next 1st; a home's first saved rules apply at once. Under Everyone
   equally, the rent-change and rent-gap rules are hidden and kept.

@@ -341,7 +341,7 @@ Added on 25 Nov 2026 at the user's request, after group 6.
     `by_room`;
   - `rent_basis_change(session, home_id, today)`: the latest version's
     basis and the next 1st, when it differs from this month's;
-  - `list_rooms`: under Equal, `share` = landlord rent ÷ active members
+  - `list_rooms`: under Equal, `share` = landlord rent ÷ members with an open stay
     (`each_pays` rounding), each room's `each_pays` the share for a room
     with people, `rent_gap` None.
 - `homes/schemas.py`: `HomeRulesIn` and `HomeRulesOut` gain `rent_basis`;

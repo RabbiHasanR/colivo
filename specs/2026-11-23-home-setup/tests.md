@@ -440,9 +440,9 @@ require. No assertion is loosened.
 - [ ] T49.4 unit — database refuses an unknown `rent_basis` _(covered by `test_every_check_matches_its_enum`)_
 - [x] T49.5 web integration — "How rent is shared" shows the saved way and saves Everyone equally
 
-### B50 — Everyone equally: landlord rent ÷ active members, shown on Rooms
+### B50 — Everyone equally: landlord rent ÷ members living in the home, shown on Rooms
 
-- [x] T50.1 unit — `test_equal_share_divides_landlord_rent_by_active_members` (৳15,645 ÷ 4 → ৳3,911.25; an inactive member isn't counted, a member with no room is)
+- [x] T50.1 unit — `test_equal_share_divides_landlord_rent_by_members_living_there` (৳15,645 ÷ 4 → ৳3,911.25; an inactive member and an owner who doesn't live there aren't counted, a member with no room is; "living there" = an open stay, agreed after the acceptance test, 25 Nov 2026)
 - [x] T50.2 unit — `test_equal_share_is_none_until_the_landlord_rent_is_set`
 - [x] T50.3 unit — `test_under_equal_each_room_shows_the_share_and_no_gap` (a room with people: the share; an empty room: None; `rent_gap` None)
 - [x] T50.4 web integration — Rooms under Equal shows "Landlord rent ৳15,645 shared by 4 members: ৳3,911.25 each", with no Rent column and no rent total or gap

@@ -173,8 +173,9 @@ the same day).
 - B49 — The owner chooses how rent is shared in the home rules: By room
   (room rent ÷ the people in it) or Everyone equally; rules saved before
   this choice existed keep By room. [backend] [web]
-- B50 — Under Everyone equally, each active member pays the landlord's rent
-  ÷ the home's active members, to the paisa (৳15,645 for 4 → ৳3,911.25);
+- B50 — Under Everyone equally, each member living in the home (an open
+  stay, so not an owner who only runs it) pays the landlord's rent ÷ those
+  members, to the paisa (৳15,645 for 4 → ৳3,911.25);
   Rooms shows it, with no room rent, rent total or gap, and "—" with a link
   to Home & landlord while the landlord's rent isn't set. [backend] [web]
 - B51 — A change of how rent is shared applies from the next 1st: until

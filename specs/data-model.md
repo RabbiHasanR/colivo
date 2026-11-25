@@ -439,7 +439,7 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
   the old value in `change_log`.
 - **Each pays = room rent ÷ the people in the room now** (BR-3, US-A1, the
   "occupant count" edge case), or, when the rules say Everyone equally,
-  the landlord's rent ÷ the home's active members (agreed 25 Nov 2026,
+  the landlord's rent ÷ the members with an open `membership_period` (agreed 25 Nov 2026,
   `home_rules_version.rent_basis`; a month uses the version in force on its
   1st, else the home's first version, else By room). `room.beds` is only a cap; an empty room's
   rent shows as a shortfall against `home_rent`.
