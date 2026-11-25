@@ -18,6 +18,7 @@ from sqlmodel import Field
 
 from app.core.models import TableBase, check_in, short_text_check
 from app.modules.homes.constants import (
+    ADDRESS_MAX,
     DEFAULT_TIME_ZONE,
     ROOM_NAME_MAX,
     RULE_MONTHS_MAX,
@@ -32,6 +33,7 @@ class Home(TableBase, table=True):
         CheckConstraint("code ~ '^[A-Z]{2}-[0-9]{4}$'", name="code"),
         short_text_check("name"),
         short_text_check("area", optional=True),
+        short_text_check("address", optional=True, max_length=ADDRESS_MAX),
         CheckConstraint("extract(day FROM first_month) = 1", name="first_month"),
     )
 
@@ -44,6 +46,9 @@ class Home(TableBase, table=True):
         sa_type=Text,  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": DEFAULT_TIME_ZONE},
     )
+    # Home & landlord (Phase 2): a typed address (no map, FR-57) and the lease.
+    address: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    lease_started_on: date | None = None
 
 
 class RentSplit(StrEnum):
@@ -167,3 +172,18 @@ class HomeRulesVersion(TableBase, table=True):
     notice_months: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
     rent_split: RentSplit = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     rent_gap_policy: RentGapPolicy = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+
+
+class HomeRent(TableBase, table=True):
+    """The landlord's monthly rent for the home, from a month on (FR-28)."""
+
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="amount"),
+        first_of_month_check("starts_on"),
+        # The landlord's rent for a month.
+        UniqueConstraint("home_id", "starts_on"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    starts_on: date
+    amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]

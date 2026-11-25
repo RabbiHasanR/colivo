@@ -456,3 +456,36 @@ def test_home_rules_answer_403_unless_the_owner_saves_them(
     response = client.request(method, "/api/v1/home/rules", json=OUR_RULES)
 
     assert response.status_code == 403
+
+
+def test_update_home_answers_200_with_the_changed_details(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  PATCH /api/v1/home sets the address, lease start and landlord rent,
+          and then sends an over-long address and a negative rent
+    THEN  the first answers 200 with them; the others 422
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    changed = client.patch(
+        "/api/v1/home",
+        json={
+            "address": "House 12, Road 5, Mirpur",
+            "lease_started_on": "2025-01-01",
+            "rent": "15645",
+        },
+    )
+    too_long = client.patch("/api/v1/home", json={"address": "x" * 201})
+    negative = client.patch("/api/v1/home", json={"rent": "-1"})
+
+    assert changed.status_code == 200
+    home = changed.json()["data"]
+    assert (home["name"], home["address"], home["lease_started_on"], home["rent"]) == (
+        "Our Flat",
+        "House 12, Road 5, Mirpur",
+        "2025-01-01",
+        "15645.00",
+    )
+    assert (too_long.status_code, negative.status_code) == (422, 422)

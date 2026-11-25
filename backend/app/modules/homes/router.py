@@ -9,6 +9,8 @@ from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes import service
 from app.modules.homes.schemas import (
+    HomeDetailsOut,
+    HomeDetailsPatch,
     HomeRulesIn,
     HomeRulesOut,
     RoomIn,
@@ -124,3 +126,19 @@ def save_rules(
     set_response_message(request, "Home rules saved")
     response.status_code = 200
     return HomeRulesOut.model_validate(rules, from_attributes=True)
+
+
+@router.patch("/home")
+def update_home(
+    request: Request,
+    response: Response,
+    data: HomeDetailsPatch,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> HomeDetailsOut:
+    """Change the home's name, address, lease start or landlord rent (owner)."""
+    service.update_home_details(session, owner, data, clock())
+    set_response_message(request, "Home saved")
+    response.status_code = 200
+    return service.get_home_details(session, owner.home_id)

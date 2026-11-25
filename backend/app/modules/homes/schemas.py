@@ -5,8 +5,13 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.core.schemas import Money
-from app.modules.homes.constants import ROOM_BEDS_MAX, ROOM_NAME_MAX, RULE_MONTHS_MAX
+from app.core.schemas import Money, ShortText
+from app.modules.homes.constants import (
+    ADDRESS_MAX,
+    ROOM_BEDS_MAX,
+    ROOM_NAME_MAX,
+    RULE_MONTHS_MAX,
+)
 from app.modules.homes.models import RentGapPolicy, RentSplit
 
 RoomName = Annotated[
@@ -14,6 +19,10 @@ RoomName = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=ROOM_NAME_MAX),
 ]
 Beds = Annotated[int, Field(ge=1, le=ROOM_BEDS_MAX)]
+Address = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ADDRESS_MAX),
+]
 RuleMonths = Annotated[int, Field(ge=0, le=RULE_MONTHS_MAX)]
 
 
@@ -100,3 +109,28 @@ class HomeRulesOut(HomeRulesIn):
     """The home's rules and the day they apply from."""
 
     starts_on: date
+
+
+class HomeDetailsPatch(BaseModel):
+    """Changes to the home on Home & landlord; only the fields sent change.
+
+    ``address: null`` clears the address. A rent change corrects the
+    landlord's current rent (dated changes come in Phase 6).
+    """
+
+    name: ShortText | None = None
+    address: Address | None = None
+    lease_started_on: date | None = None
+    rent: Money | None = None
+
+
+class HomeDetailsOut(BaseModel):
+    """The home on Home & landlord (FR-28, FR-88)."""
+
+    name: str
+    code: str
+    area: str | None
+    address: str | None
+    lease_started_on: date | None
+    # The landlord's current monthly rent; None until it is set.
+    rent: Decimal | None

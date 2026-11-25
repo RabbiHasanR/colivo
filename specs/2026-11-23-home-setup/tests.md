@@ -137,9 +137,9 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B17 — The owner changes the home's name, address, lease start and the landlord's rent
 
-- [x] T17.1 unit — `test_landlord_rent_starts_this_month_or_the_first_month_and_a_change_corrects_it` (one `home_rent` row; history old → new)
-- [x] T17.2 unit — `test_home_detail_changes_are_kept_in_history` (name, address, lease start)
-- [x] T17.3 integration — `PATCH /home` returns 200 with the changed details; 422 for an address over 200 characters or a negative rent
+- [x] T17.1 unit — `test_landlord_rent_starts_this_month_or_the_first_month_and_a_change_corrects_it` (one `home_rent` row; history old → new) ✅
+- [x] T17.2 unit — `test_home_detail_changes_are_kept_in_history` (name, address, lease start) ✅
+- [x] T17.3 integration — `PATCH /home` returns 200 with the changed details; 422 for an address over 200 characters or a negative rent ✅
 - [x] T17.4 web integration — Home & landlord's home card shows the details and saves changes
 
 ### B18 — The owner adds the landlord and edits them later; one active landlord

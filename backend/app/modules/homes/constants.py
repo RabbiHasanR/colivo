@@ -20,3 +20,6 @@ ALREADY_IN_ROOM = "They're already in {name}."
 MOVE_LATER = "A move starts today or earlier."
 MOVE_BEFORE_STAY = "A move can't start before their stay or their current room began."
 MOVE_PAST_MEMBER = "Reactivate them first."
+
+# Home & landlord (Phase 2, group 3).
+ADDRESS_MAX = 200

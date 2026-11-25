@@ -29,14 +29,18 @@ from app.modules.homes.constants import (
     ROOM_NOT_FOUND,
     SETUP_STEPS,
 )
+from app.modules.homes.dates import home_today, month_start, next_month_start
 from app.modules.homes.models import (
     Home,
+    HomeRent,
     HomeRulesVersion,
     Room,
     RoomAssignment,
     RoomRent,
 )
 from app.modules.homes.schemas import (
+    HomeDetailsOut,
+    HomeDetailsPatch,
     HomeRulesIn,
     RoomIn,
     RoomOut,
@@ -49,32 +53,6 @@ from app.modules.homes.schemas import (
 )
 
 PAISA = Decimal("0.01")
-
-
-def month_start(day: date) -> date:
-    """Return the first day of ``day``'s month.
-
-    Args:
-        day: Any date.
-
-    Returns:
-        The 1st of that month.
-    """
-    return day.replace(day=1)
-
-
-def next_month_start(day: date) -> date:
-    """Return the first day of the month after ``day``'s.
-
-    Args:
-        day: Any date.
-
-    Returns:
-        The 1st of the next month.
-    """
-    if day.month == 12:
-        return date(day.year + 1, 1, 1)
-    return date(day.year, day.month + 1, 1)
 
 
 def check_first_month(first_month: date, now: datetime, time_zone: str) -> None:
@@ -218,21 +196,6 @@ def money_text(amount: Decimal) -> str:
         The amount with two decimals.
     """
     return str(amount.quantize(PAISA))
-
-
-def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
-    """Today's date where the home is (NFR-10), not on the server.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        now: The current time.
-
-    Returns:
-        The date in the home's time zone.
-    """
-    home = session.get_one(Home, home_id)
-    return now.astimezone(ZoneInfo(home.time_zone)).date()
 
 
 def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) -> Room:
@@ -774,3 +737,101 @@ def save_rules(
     session.commit()
     session.refresh(version)
     return version
+
+
+def current_home_rent(session: Session, home_id: uuid.UUID) -> HomeRent | None:
+    """The landlord's latest rent row for the home; None until it is set.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The rent row with the latest start, or None.
+    """
+    return session.exec(
+        select(HomeRent)
+        .where(HomeRent.home_id == home_id)
+        .order_by(col(HomeRent.starts_on).desc())
+    ).first()
+
+
+def update_home_details(
+    session: Session, owner: Membership, data: HomeDetailsPatch, now: datetime
+) -> Home:
+    """Change the home on Home & landlord (owner only, FR-28).
+
+    The first landlord rent applies from this month, or from the home's first
+    month if that is still to come; until a month is closed (Phase 6), a
+    change corrects it in place. The old values stay in the history.
+
+    Args:
+        session: The database session.
+        owner: The owner changing it.
+        data: The fields to change.
+        now: The current time.
+
+    Returns:
+        The home.
+    """
+    home = session.get_one(Home, owner.home_id, with_for_update=True)
+    old_values: dict[str, object] = {}
+    new_values: dict[str, object] = {}
+    for field in ("name", "address", "lease_started_on"):
+        if field not in data.model_fields_set or (field == "name" and not data.name):
+            continue
+        old, new = getattr(home, field), getattr(data, field)
+        if old != new:
+            old_values[field] = old.isoformat() if isinstance(old, date) else old
+            new_values[field] = new.isoformat() if isinstance(new, date) else new
+            setattr(home, field, new)
+    if data.rent is not None:
+        rent = current_home_rent(session, home.id)
+        old_rent = money_text(rent.amount) if rent else None
+        if old_rent != money_text(data.rent):
+            old_values["rent"], new_values["rent"] = old_rent, money_text(data.rent)
+            if rent is None:
+                starts_on = max(
+                    home.first_month, month_start(home_today(session, home.id, now))
+                )
+                session.add(
+                    HomeRent(home_id=home.id, starts_on=starts_on, amount=data.rent)
+                )
+            else:
+                rent.amount = data.rent
+    if new_values:
+        history.record_change(
+            session,
+            home_id=home.id,
+            changed_by=owner.id,
+            entity=ChangeEntity.HOME,
+            entity_id=home.id,
+            action=ChangeAction.UPDATE,
+            old_values=old_values,
+            new_values=new_values,
+        )
+    session.commit()
+    session.refresh(home)
+    return home
+
+
+def get_home_details(session: Session, home_id: uuid.UUID) -> HomeDetailsOut:
+    """Describe the home for Home & landlord.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        Its name, Home ID, area, address, lease start and landlord rent.
+    """
+    home = session.get_one(Home, home_id)
+    rent = current_home_rent(session, home_id)
+    return HomeDetailsOut(
+        name=home.name,
+        code=home.code,
+        area=home.area,
+        address=home.address,
+        lease_started_on=home.lease_started_on,
+        rent=rent.amount if rent else None,
+    )

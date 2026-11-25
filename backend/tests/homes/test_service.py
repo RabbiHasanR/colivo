@@ -13,10 +13,11 @@ from app.modules.accounts import service as accounts_service
 from app.modules.accounts.contact import Contact
 from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
 from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
-from app.modules.history.models import ChangeAction, ChangeLog
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import (
     Home,
+    HomeRent,
     HomeRulesVersion,
     RentGapPolicy,
     RentSplit,
@@ -25,6 +26,7 @@ from app.modules.homes.models import (
     RoomRent,
 )
 from app.modules.homes.schemas import (
+    HomeDetailsPatch,
     HomeRulesIn,
     RoomAssignIn,
     RoomIn,
@@ -789,3 +791,81 @@ def test_setup_ticks_rooms_once_a_room_exists_and_rules_once_saved(
     assert "rooms" not in before
     assert with_room - before == {"rooms"}
     assert setup_done(session, owner) - with_room == {"rules"}
+
+
+def home_history(session: Session, owner: Membership) -> list[tuple[object, object]]:
+    """The home's history rows, oldest first: (old values, new values)."""
+    rows = session.exec(
+        select(ChangeLog)
+        .where(
+            ChangeLog.entity == ChangeEntity.HOME, ChangeLog.entity_id == owner.home_id
+        )
+        .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+    ).all()
+    return [(row.old_values, row.new_values) for row in rows]
+
+
+def test_landlord_rent_starts_this_month_or_the_first_month_and_a_change_corrects_it(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" (first month November 2026), with no landlord rent yet
+    WHEN  the owner sets it to ৳15,645, and then corrects it to ৳16,000
+    THEN  it has one rent row, from November, at ৳16,000, and the history
+          keeps none → 15,645 → 16,000
+    """
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("16000")), clock()
+    )
+
+    rents = session.exec(
+        select(HomeRent).where(HomeRent.home_id == owner.home_id)
+    ).all()
+    assert [(rent.starts_on, rent.amount) for rent in rents] == [
+        (date(2026, 11, 1), Decimal("16000.00"))
+    ]
+    assert home_history(session, owner) == [
+        ({"rent": None}, {"rent": "15645.00"}),
+        ({"rent": "15645.00"}, {"rent": "16000.00"}),
+    ]
+
+
+def test_home_detail_changes_are_kept_in_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat", with no address or lease start
+    WHEN  the owner renames it "Our Flat 2", types the address and the lease
+          start (1 Jan 2025)
+    THEN  the home has them, and the history keeps the old and new values
+    """
+    home = service.update_home_details(
+        session,
+        owner,
+        HomeDetailsPatch(
+            name="Our Flat 2",
+            address="House 12, Road 5, Mirpur",
+            lease_started_on=date(2025, 1, 1),
+        ),
+        clock(),
+    )
+
+    assert (home.name, home.address, home.lease_started_on) == (
+        "Our Flat 2",
+        "House 12, Road 5, Mirpur",
+        date(2025, 1, 1),
+    )
+    assert home_history(session, owner) == [
+        (
+            {"name": "Our Flat", "address": None, "lease_started_on": None},
+            {
+                "name": "Our Flat 2",
+                "address": "House 12, Road 5, Mirpur",
+                "lease_started_on": "2025-01-01",
+            },
+        )
+    ]
