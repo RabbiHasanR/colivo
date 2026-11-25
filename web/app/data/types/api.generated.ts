@@ -597,10 +597,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bill-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bills
+         * @description The home's bills, A to Z (owner or manager).
+         */
+        get: operations["list_bills_api_v1_bill_categories_get"];
+        put?: never;
+        /**
+         * Add Bill
+         * @description Add a bill: name, group, estimate and Paid to (owner or manager).
+         */
+        post: operations["add_bill_api_v1_bill_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bill-categories/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Bill
+         * @description Remove a bill the home added; it is archived (owner or manager).
+         */
+        delete: operations["remove_bill_api_v1_bill_categories__bill_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Bill
+         * @description Change a bill: name, group, estimate or Paid to (owner or manager).
+         */
+        patch: operations["update_bill_api_v1_bill_categories__bill_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * BillCategoryIn
+         * @description A new bill: name, group, estimate every month and whom it is paid to.
+         */
+        BillCategoryIn: {
+            /** Name */
+            name: string;
+            bill_class: components["schemas"]["BillClass"];
+            /** Default Estimate */
+            default_estimate?: number | string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+        };
+        /**
+         * BillCategoryOut
+         * @description A bill for Bills & categories.
+         */
+        BillCategoryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            bill_class: components["schemas"]["BillClass"];
+            /**
+             * Split
+             * @enum {string}
+             */
+            split: "by_room" | "equal";
+            /** Default Estimate */
+            default_estimate: string | null;
+            paid_to: components["schemas"]["BillPaidToOut"] | null;
+            /** Removable */
+            removable: boolean;
+        };
+        /**
+         * BillCategoryPatch
+         * @description Changes to a bill; only the fields sent change.
+         *
+         *     ``default_estimate: null`` makes it "Actual only"; ``paid_to_contact_id:
+         *     null`` takes the contact off.
+         */
+        BillCategoryPatch: {
+            /** Name */
+            name?: string | null;
+            bill_class?: components["schemas"]["BillClass"] | null;
+            /** Default Estimate */
+            default_estimate?: number | string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+        };
+        /**
+         * BillClass
+         * @description A bill's group (FR-05): how it is split and shown on the statement.
+         * @enum {string}
+         */
+        BillClass: "rent" | "prepaid" | "postpaid" | "other";
+        /**
+         * BillPaidToOut
+         * @description Whom a bill is paid to, as Bills to pay shows them (FR-111).
+         */
+        BillPaidToOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Phone */
+            phone: string | null;
+            /** Left */
+            left: boolean;
+        };
         /**
          * Channel
          * @description How a message reaches a person.
@@ -759,6 +885,8 @@ export interface components {
             ended_on: string | null;
             /** Methods */
             methods: components["schemas"]["ContactMethodOut"][];
+            /** Bills */
+            bills: string[];
         };
         /**
          * ContactPatch
@@ -1298,6 +1426,16 @@ export interface components {
             /** Lives Here */
             lives_here: boolean;
         };
+        /** StandardResponse[BillCategoryOut] */
+        StandardResponse_BillCategoryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["BillCategoryOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[CodeErrorOut] */
         StandardResponse_CodeErrorOut_: {
             /** Success */
@@ -1456,6 +1594,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["ContactOut"][] | components["schemas"]["ContactPublicOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[BillCategoryOut]] */
+        StandardResponse_list_BillCategoryOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["BillCategoryOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2800,6 +2949,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_bill_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_BillCategoryOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_bill_api_v1_bill_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillCategoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillCategoryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_bill_api_v1_bill_categories__bill_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillCategoryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bill_api_v1_bill_categories__bill_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillCategoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillCategoryOut_"];
                 };
             };
             /** @description Validation Error */

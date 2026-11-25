@@ -46,6 +46,7 @@ export function contact(fields: Partial<Contact> = {}): Contact {
         is_primary: true,
       },
     ],
+    bills: [],
     ...fields,
   };
 }

@@ -151,6 +151,7 @@ const API = {
         method('phone', '01811-765432', 'bKash', false),
         method('email', 'nurul.hossain@example.com', null, true),
       ],
+      bills: ['Landlord rent'],
     },
   },
   contacts: [

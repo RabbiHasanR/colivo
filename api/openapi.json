@@ -2144,10 +2144,473 @@
           }
         }
       }
+    },
+    "/api/v1/bill-categories": {
+      "get": {
+        "tags": [
+          "Bills"
+        ],
+        "summary": "List Bills",
+        "description": "The home's bills, A to Z (owner or manager).",
+        "operationId": "list_bills_api_v1_bill_categories_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BillCategoryOut"
+                  },
+                  "title": "Response List Bills Api V1 Bill Categories Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_BillCategoryOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Bills"
+        ],
+        "summary": "Add Bill",
+        "description": "Add a bill: name, group, estimate and Paid to (owner or manager).",
+        "operationId": "add_bill_api_v1_bill_categories_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillCategoryIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillCategoryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bill-categories/{bill_id}": {
+      "patch": {
+        "tags": [
+          "Bills"
+        ],
+        "summary": "Update Bill",
+        "description": "Change a bill: name, group, estimate or Paid to (owner or manager).",
+        "operationId": "update_bill_api_v1_bill_categories__bill_id__patch",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillCategoryPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillCategoryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Bills"
+        ],
+        "summary": "Remove Bill",
+        "description": "Remove a bill the home added; it is archived (owner or manager).",
+        "operationId": "remove_bill_api_v1_bill_categories__bill_id__delete",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillCategoryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BillCategoryIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "bill_class": {
+            "$ref": "#/components/schemas/BillClass"
+          },
+          "default_estimate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Estimate"
+          },
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "bill_class"
+        ],
+        "title": "BillCategoryIn",
+        "description": "A new bill: name, group, estimate every month and whom it is paid to."
+      },
+      "BillCategoryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bill_class": {
+            "$ref": "#/components/schemas/BillClass"
+          },
+          "split": {
+            "type": "string",
+            "enum": [
+              "by_room",
+              "equal"
+            ],
+            "title": "Split"
+          },
+          "default_estimate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Estimate"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPaidToOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removable": {
+            "type": "boolean",
+            "title": "Removable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bill_class",
+          "split",
+          "default_estimate",
+          "paid_to",
+          "removable"
+        ],
+        "title": "BillCategoryOut",
+        "description": "A bill for Bills & categories."
+      },
+      "BillCategoryPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "bill_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_estimate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Estimate"
+          },
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          }
+        },
+        "type": "object",
+        "title": "BillCategoryPatch",
+        "description": "Changes to a bill; only the fields sent change.\n\n``default_estimate: null`` makes it \"Actual only\"; ``paid_to_contact_id:\nnull`` takes the contact off."
+      },
+      "BillClass": {
+        "type": "string",
+        "enum": [
+          "rent",
+          "prepaid",
+          "postpaid",
+          "other"
+        ],
+        "title": "BillClass",
+        "description": "A bill's group (FR-05): how it is split and shown on the statement."
+      },
+      "BillPaidToOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "left": {
+            "type": "boolean",
+            "title": "Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "phone",
+          "left"
+        ],
+        "title": "BillPaidToOut",
+        "description": "Whom a bill is paid to, as Bills to pay shows them (FR-111)."
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -2497,6 +2960,13 @@
             },
             "type": "array",
             "title": "Methods"
+          },
+          "bills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bills"
           }
         },
         "type": "object",
@@ -2508,7 +2978,8 @@
           "note",
           "started_on",
           "ended_on",
-          "methods"
+          "methods",
+          "bills"
         ],
         "title": "ContactOut",
         "description": "A contact, with everything the owner and managers may see (FR-109)."
@@ -3842,6 +4313,48 @@
         "title": "SignUpIn",
         "description": "The owner's sign-up: who they are, their code and their new home."
       },
+      "StandardResponse_BillCategoryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[BillCategoryOut]"
+      },
       "StandardResponse_CodeErrorOut_": {
         "properties": {
           "success": {
@@ -4523,6 +5036,52 @@
           "message"
         ],
         "title": "StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]]"
+      },
+      "StandardResponse_list_BillCategoryOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BillCategoryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[BillCategoryOut]]"
       },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {
