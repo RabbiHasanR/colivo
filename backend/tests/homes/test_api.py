@@ -403,9 +403,6 @@ def test_owner_saves_the_home_rules_and_reads_them_back(
     assert after.json()["data"] == OUR_RULES | {"starts_on": "2026-11-21"}
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: rent shared equally from the next 1st (B49-B51)"
-)
 def test_owner_shares_rent_equally_from_next_month(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
