@@ -111,4 +111,26 @@ module('Integration | Component | bills/bills-page', function (hooks) {
       .dom('[data-test-bill-row="Cook"] [data-test-bill-row-paid-to]')
       .hasText('Rahima Begum (left)');
   });
+
+  test('starts with "+ Add a bill"; it opens the form, and Cancel closes it', async function (assert) {
+    // GIVEN Household and Landlord rent
+    // WHEN  the owner opens Bills & categories, presses "+ Add a bill", then Cancel
+    // THEN  no form shows at first; the button opens "Add a bill"; Cancel
+    //       closes it and the button is back
+    const bills = [household, landlordRent];
+    const contacts: never[] = [];
+    await render(
+      <template>
+        <BillsPage @bills={{bills}} @contacts={{contacts}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-bill-form]').doesNotExist();
+    await click('[data-test-add-bill]');
+    assert.dom('[data-test-bill-form-title]').hasText('Add a bill');
+    await click('[data-test-form-cancel]');
+
+    assert.dom('[data-test-bill-form]').doesNotExist();
+    assert.dom('[data-test-add-bill]').exists();
+  });
 });

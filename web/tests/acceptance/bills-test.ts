@@ -22,6 +22,7 @@ module('Acceptance | bills', function (hooks) {
     );
 
     await visit('/settings/bills');
+    await click('[data-test-add-bill]');
     await fillIn('[data-test-bill-name]', 'Cook');
     await select('[data-test-bill-class]', 'postpaid');
     await fillIn('[data-test-bill-estimate]', '2500');

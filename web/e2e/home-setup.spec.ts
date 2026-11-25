@@ -85,6 +85,7 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
     rabbi.locator('[data-test-contact-row="Rahima Begum"]'),
   ).toBeVisible();
   await rabbi.goto('/settings/bills');
+  await rabbi.locator('[data-test-add-bill]').click();
   await rabbi.locator('[data-test-bill-name]').fill('Cook');
   await rabbi.locator('[data-test-bill-class]').selectOption('postpaid');
   await rabbi

@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
+import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
@@ -17,6 +17,7 @@ import {
 import { LinkTo } from '@ember/routing';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import FormCard from '../ui/form-card';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import BillForm from './bill-form';
@@ -37,6 +38,8 @@ export default class BillsPage extends Component<BillsPageSignature> {
 
   /** The list read again after a change; until then, the route's. */
   @tracked reloaded: Bill[] | null = null;
+  /** Whether the "Add a bill" form is open. */
+  @tracked adding = false;
   /** The bill whose edit form is open, if any. */
   @tracked editing: Bill | null = null;
   /** The bill being removed (the dialog is open), if any. */
@@ -57,10 +60,18 @@ export default class BillsPage extends Component<BillsPageSignature> {
   }
 
   @action edit(bill: Bill): void {
+    this.adding = false;
     this.editing = bill;
   }
 
-  @action stopEditing(): void {
+  @action startAdding(): void {
+    this.editing = null;
+    this.adding = true;
+  }
+
+  /** Close the Add or Edit form without saving. */
+  @action closeForm(): void {
+    this.adding = false;
     this.editing = null;
   }
 
@@ -74,7 +85,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
 
   @action
   async reload(): Promise<void> {
-    this.editing = null;
+    this.closeForm();
     this.removing = null;
     this.reloaded = await this.bills.list();
   }
@@ -170,40 +181,35 @@ export default class BillsPage extends Component<BillsPageSignature> {
           </ScrollBox>
         </Card>
         {{#each this.editingList key="id" as |bill|}}
-          <Card
-            class="flex flex-col gap-3 p-4"
-            aria-labelledby="edit-bill-title"
+          <FormCard
+            @title={{concat "Edit " bill.name}}
+            @onCancel={{this.closeForm}}
+            data-test-bill-form-title
           >
-            <div class="flex items-center justify-between gap-3">
-              <h2
-                id="edit-bill-title"
-                class="font-sans text-[17px] font-semibold"
-                data-test-bill-form-title
-              >Edit {{bill.name}}</h2>
-              <Button
-                @variant="link"
-                {{on "click" this.stopEditing}}
-              >Cancel</Button>
-            </div>
             <BillForm
               @bill={{bill}}
               @contacts={{@contacts}}
               @onSaved={{this.reload}}
               @onRemove={{this.onRemove}}
             />
-          </Card>
+          </FormCard>
         {{else}}
-          <Card
-            class="flex flex-col gap-3 p-4"
-            aria-labelledby="add-bill-title"
-          >
-            <h2
-              id="add-bill-title"
-              class="font-sans text-[17px] font-semibold"
+          {{#if this.adding}}
+            <FormCard
+              @title="Add a bill"
+              @onCancel={{this.closeForm}}
               data-test-bill-form-title
-            >Add a bill</h2>
-            <BillForm @contacts={{@contacts}} @onSaved={{this.reload}} />
-          </Card>
+            >
+              <BillForm @contacts={{@contacts}} @onSaved={{this.reload}} />
+            </FormCard>
+          {{else}}
+            <Button
+              @variant="outline"
+              class="self-start"
+              data-test-add-bill
+              {{on "click" this.startAdding}}
+            >+ Add a bill</Button>
+          {{/if}}
         {{/each}}
       </div>
       <SettingsSections class="min-w-0 flex-[1_1_280px]" />
