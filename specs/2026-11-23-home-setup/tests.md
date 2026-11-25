@@ -223,18 +223,18 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
 ### B30 — Every home has Household and Landlord rent; neither can be removed
 
-- [x] T30.1 unit — `test_sign_up_gives_the_home_household_and_landlord_rent` (Other / Rent, starting set, removable false)
+- [x] T30.1 unit — `test_sign_up_gives_the_home_household_and_landlord_rent` (Other / Rent, starting set, removable false) ✅
 - [x] T30.2 unit — `test_a_starting_bill_cannot_be_removed_or_change_group` (400, parametrised: remove, change class)
-- [x] T30.3 unit — `test_migration_gives_existing_homes_the_two_starting_bills` (`test_migration.py`: downgrade one, add a home, upgrade)
-- [x] T30.4 unit — `test_database_refuses_a_second_household_for_one_home` (`test_models.py`)
+- [x] T30.3 unit — `test_migration_gives_existing_homes_the_two_starting_bills` (`test_migration.py`: downgrade one, add a home, upgrade) ✅
+- [x] T30.4 unit — `test_database_refuses_a_second_household_for_one_home` (`test_models.py`) ✅
 - [x] T30.5 unit — `test_saving_the_landlord_makes_landlord_rent_paid_to_them` (only when it has no Paid to yet)
 - [x] T30.6 web integration — bills page: Household and Landlord rent show no Remove bill in their edit form
 
 ### B31 — The owner or a manager adds a bill; the list shows split, estimate and Paid to
 
-- [x] T31.1 unit — `test_owner_adds_a_bill_with_a_group_an_estimate_and_paid_to`
-- [x] T31.2 integration — `GET /bill-categories` lists bills A to Z with split (by_room for rent, equal otherwise), estimate and Paid to with the contact's phone shown
-- [x] T31.3 unit — `test_setup_ticks_bills_once_the_home_adds_one` (the starting two don't count; an archived one doesn't)
+- [x] T31.1 unit — `test_owner_adds_a_bill_with_a_group_an_estimate_and_paid_to` ✅
+- [x] T31.2 integration — `GET /bill-categories` lists bills A to Z with split (by_room for rent, equal otherwise), estimate and Paid to with the contact's phone shown ✅
+- [x] T31.3 unit — `test_setup_ticks_bills_once_the_home_adds_one` (the starting two don't count; an archived one doesn't) ✅
 - [x] T31.4 web integration — bills page lists each bill's group, split, estimate ("Actual only" for none) and "Rahima Begum · 01911-223344"
 - [x] T31.5 web integration — Add a bill sends name, group, estimate and Paid to
 - [x] T31.6 web integration — the checklist's bills step opens Bills & categories
@@ -242,13 +242,13 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 ### B32 — Bill names are unique in a home, ignoring case
 
 - [x] T32.1 unit — `test_a_bill_name_taken_in_any_case_is_refused` (409; an archived bill's name is free)
-- [x] T32.2 unit — `test_database_refuses_two_active_bills_with_one_name` (`test_models.py`)
+- [x] T32.2 unit — `test_database_refuses_two_active_bills_with_one_name` (`test_models.py`) ✅
 - [x] T32.3 web integration — the bill form shows "There's already a bill called Cook." on a 409
 
 ### B33 — An estimate is ৳0 or more; clearing it means "Actual only"
 
 - [x] T33.1 integration — `POST /bill-categories` with a negative estimate, a blank name or an unknown group returns 422 (parametrised)
-- [x] T33.2 unit — `test_database_checks_bill_estimate_and_class` (`test_models.py`)
+- [x] T33.2 unit — `test_database_checks_bill_estimate_and_class` (`test_models.py`) ✅
 - [x] T33.3 unit — `test_clearing_the_estimate_makes_a_bill_actual_only`
 
 ### B34 — Paid to is a current contact of the home; one who left stays, shown "(left)"

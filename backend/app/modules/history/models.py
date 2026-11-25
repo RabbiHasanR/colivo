@@ -19,6 +19,7 @@ class ChangeEntity(StrEnum):
     HOME_RULES_VERSION = "home_rules_version"
     HOME = "home"
     CONTACT = "contact"
+    BILL_CATEGORY = "bill_category"
 
 
 class ChangeAction(StrEnum):

@@ -41,6 +41,7 @@ from app.modules.accounts.schemas import (
     RoleIn,
     SignUpIn,
 )
+from app.modules.bills import service as bills_service
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes import service as homes_service
@@ -240,6 +241,7 @@ def sign_up(
     home = homes_service.create_home(
         session, name=data.home_name, area=data.area, first_month=data.first_month
     )
+    bills_service.add_starting_bills(session, home)
     # No ORM relationships, so the session doesn't order inserts by foreign
     # key: flush the parents first.
     session.add(person)

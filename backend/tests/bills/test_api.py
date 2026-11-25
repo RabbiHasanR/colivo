@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
 
@@ -16,10 +15,6 @@ def cook_bill(**changes: object) -> dict[str, object]:
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a manager adds a bill with an estimate paid to the cook",
-)
 def test_manager_adds_a_bill_with_an_estimate_paid_to_the_cook(
     client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
@@ -54,3 +49,36 @@ def test_manager_adds_a_bill_with_an_estimate_paid_to_the_cook(
         "Rahima Begum",
         "01911-223344",
     )
+
+
+def test_list_bills_shows_split_estimate_and_paid_to(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Rahima Begum and the Cook bill, paid
+          to her at ৳2,500 every month
+    WHEN  GET /api/v1/bill-categories is read
+    THEN  bills come A to Z: Cook (equal, ৳2,500, Rahima Begum at
+          01911-223344, removable), Household (equal, actual only) and
+          Landlord rent (by room, not removable)
+    """
+    sign_up_owner(client, redis_client, clock)
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    client.post("/api/v1/bill-categories", json=cook_bill(paid_to_contact_id=cook_id))
+
+    response = client.get("/api/v1/bill-categories")
+
+    assert response.status_code == 200
+    bills = {bill["name"]: bill for bill in response.json()["data"]}
+    assert list(bills) == ["Cook", "Household", "Landlord rent"]
+    assert [
+        (bill["split"], bill["default_estimate"], bill["removable"])
+        for bill in bills.values()
+    ] == [("equal", "2500.00", True), ("equal", None, False), ("by_room", None, False)]
+    assert bills["Cook"]["paid_to"] == {
+        "id": cook_id,
+        "name": "Rahima Begum",
+        "kind": "cook",
+        "phone": "01911-223344",
+        "left": False,
+    }

@@ -15,6 +15,7 @@ from app.modules.accounts.models import (
     MembershipStatus,
     Role,
 )
+from app.modules.bills.models import BillCategory
 from app.modules.contacts import service as contacts_service
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
@@ -147,7 +148,8 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
 
     The home exists, so "home created" is done; "members" is done once anyone
     besides the owner is active; "rooms" once it has a room in use, and
-    "rules" once the owner has saved the home rules. Bills come in group 4.
+    "rules" once the owner has saved the home rules; "bills" once the home
+    has a bill of its own besides Household and Landlord rent.
 
     Args:
         session: The database session.
@@ -163,7 +165,31 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
         done.add("rooms")
     if current_rules(session, home_id) is not None:
         done.add("rules")
+    if has_own_bill(session, home_id):
+        done.add("bills")
     return SetupOut(steps=[SetupStep(key=key, done=key in done) for key in SETUP_STEPS])
+
+
+def has_own_bill(session: Session, home_id: uuid.UUID) -> bool:
+    """Whether the home uses a bill of its own, not only the two it starts with.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        True once an active bill other than Household and Landlord rent exists.
+    """
+    return (
+        session.exec(
+            select(BillCategory.id).where(
+                BillCategory.home_id == home_id,
+                col(BillCategory.archived_at).is_(None),
+                col(BillCategory.starting).is_(None),
+            )
+        ).first()
+        is not None
+    )
 
 
 def other_active_members(session: Session, home_id: uuid.UUID) -> int:
