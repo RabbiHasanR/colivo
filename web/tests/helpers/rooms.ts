@@ -55,7 +55,8 @@ export function roomsBody(list: Room[]): Rooms {
  * with `rooms`: a change shows in the next list, as on the real API.
  */
 export function roomsApi(rooms: Room[] = []) {
-  const list = [...rooms];
+  // Copies, so a change in one test never reaches the shared factories.
+  const list = rooms.map((each) => structuredClone(each));
   const found = (id: unknown) => list.find((each) => each.id === id);
   const notFound = () =>
     HttpResponse.json(

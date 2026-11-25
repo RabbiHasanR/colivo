@@ -7,9 +7,11 @@ import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import type { TOC } from '@ember/component/template-only';
+import type ContactsService from '../../services/contacts';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
 import HomeSwitcher from '../homes/home-switcher';
+import { contactsSummary } from '../../utils/contacts';
 import { roleLabel } from '../../utils/roles';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
@@ -60,6 +62,13 @@ interface AppShellSignature {
 export default class AppShell extends Component<AppShellSignature> {
   @service declare session: SessionService;
   @service declare router: RouterService;
+  @service declare contacts: ContactsService;
+
+  /** The Contacts card's line, once its contacts are read. */
+  get contactsLine(): string | null {
+    const summary = this.contacts.summary;
+    return summary ? contactsSummary(summary.current, summary.pastCount) : null;
+  }
 
   @tracked isMenuOpen = false;
 
@@ -175,6 +184,16 @@ export default class AppShell extends Component<AppShellSignature> {
                     /></svg>Home settings</LinkTo></li>
             {{/if}}
           </ul>
+          {{#if this.contactsLine}}
+            <LinkTo
+              @route="authenticated.contacts"
+              class="mt-3 flex min-h-touch flex-col justify-center gap-0.5 border-t border-divider px-3 pt-3 hover:text-primary"
+              data-test-contacts-card
+            >
+              <span class="text-sm font-semibold">Contacts</span>
+              <span class="text-xs text-muted">{{this.contactsLine}}</span>
+            </LinkTo>
+          {{/if}}
           <div class="mt-auto flex flex-col gap-1">
             <LinkTo
               @route="authenticated.profile"

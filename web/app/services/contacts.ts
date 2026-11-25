@@ -1,4 +1,5 @@
 import Service, { service } from '@ember/service';
+import { tracked } from '@glimmer/tracking';
 import {
   addContact,
   endContact,
@@ -23,6 +24,24 @@ export type {
 /** The home's contacts (Phase 2). */
 export default class ContactsService extends Service {
   @service declare store: Store;
+
+  /** For the sidebar's Contacts card: who is current, and how many left. */
+  @tracked summary: {
+    current: Array<Contact | PublicContact>;
+    pastCount: number;
+  } | null = null;
+
+  /**
+   * Read the sidebar card's contacts again. The past count only for the
+   * owner and managers (`withPast`), who may see past contacts.
+   */
+  async loadSummary(withPast: boolean): Promise<void> {
+    const [current, past] = await Promise.all([
+      this.list('current'),
+      withPast ? this.list('past') : Promise.resolve([]),
+    ]);
+    this.summary = { current, pastCount: past.length };
+  }
 
   async list(
     status: 'current' | 'past' = 'current',
@@ -50,5 +69,11 @@ export default class ContactsService extends Service {
       endContact(id, endedOn),
     );
     return content;
+  }
+}
+
+declare module '@ember/service' {
+  interface Registry {
+    contacts: ContactsService;
   }
 }

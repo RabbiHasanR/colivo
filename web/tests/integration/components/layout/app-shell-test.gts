@@ -1,5 +1,12 @@
 import { module, test } from 'qunit';
-import { click, render } from '@ember/test-helpers';
+import { click, render, settled } from '@ember/test-helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import {
+  contactsApi,
+  rahima,
+  salma,
+  speedNet,
+} from 'colivo-web/tests/helpers/contacts';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import AppShell from 'colivo-web/components/layout/app-shell';
 import {
@@ -12,6 +19,7 @@ import {
 
 module('Integration | Component | layout/app-shell', function (hooks) {
   setupRenderingTest(hooks);
+  setupMsw(hooks);
 
   test('menu button opens and closes the sidebar', async function (assert) {
     // GIVEN the Colivo shell (the menu button is for screens below 1024px)
@@ -103,5 +111,33 @@ module('Integration | Component | layout/app-shell', function (hooks) {
     }
 
     assert.deepEqual(shown, { owner: true, manager: true, member: false });
+  });
+
+  test('the Contacts card names the cook and the internet provider, and the past count', async function (assert) {
+    // GIVEN Rahima (cook) and SpeedNet (internet) now, and Salma who left
+    // WHEN  the shell is rendered for the owner, and then for a member
+    // THEN  the owner's card says "Cook Rahima · Internet SpeedNet · 1 past";
+    //       the member's has no past count
+    const session = this.owner.lookup('service:session');
+    const contacts = this.owner.lookup('service:contacts');
+    worker.use(...contactsApi([rahima, speedNet, salma]));
+
+    session.me = me('owner');
+    await contacts.loadSummary(true);
+    await render(
+      <template>
+        <AppShell>Page</AppShell>
+      </template>,
+    );
+    assert
+      .dom('[data-test-contacts-card]')
+      .hasText('Contacts Cook Rahima · Internet SpeedNet · 1 past');
+
+    session.me = me('member');
+    await contacts.loadSummary(false);
+    await settled();
+    assert
+      .dom('[data-test-contacts-card]')
+      .hasText('Contacts Cook Rahima · Internet SpeedNet');
   });
 });

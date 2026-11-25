@@ -211,4 +211,4 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B29 — The sidebar's Contacts card names the cook and internet provider and the past count
 
-- [x] T29.1 web integration — the app shell's Contacts card shows "Cook Rahima · Internet SpeedNet · 1 past" to the owner, and no past count to a member
+- [x] T29.1 web integration — the app shell's Contacts card shows "Cook Rahima · Internet SpeedNet · 1 past" to the owner, and no past count to a member ✅

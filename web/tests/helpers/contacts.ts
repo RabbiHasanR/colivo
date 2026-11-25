@@ -119,7 +119,8 @@ function methodsOut(fields: { methods?: ContactFields['methods'] | null }) {
  * as the owner or a manager sees it: a change shows in the next list.
  */
 export function contactsApi(contacts: Contact[] = []) {
-  const list = [...contacts];
+  // Copies, so a change in one test never reaches the shared factories.
+  const list = contacts.map((each) => structuredClone(each));
   const found = (id: unknown) => list.find((each) => each.id === id);
   const answer = (data: Contact | Contact[]) =>
     HttpResponse.json({ success: true, message: 'Contacts', data });

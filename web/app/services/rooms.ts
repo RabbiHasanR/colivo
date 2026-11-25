@@ -56,3 +56,9 @@ export default class RoomsService extends Service {
     return content;
   }
 }
+
+declare module '@ember/service' {
+  interface Registry {
+    rooms: RoomsService;
+  }
+}

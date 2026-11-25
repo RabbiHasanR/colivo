@@ -28,3 +28,9 @@ export default class HomeRulesService extends Service {
     return content;
   }
 }
+
+declare module '@ember/service' {
+  interface Registry {
+    'home-rules': HomeRulesService;
+  }
+}

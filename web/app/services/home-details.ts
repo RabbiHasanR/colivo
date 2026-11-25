@@ -37,3 +37,9 @@ export default class HomeDetailsService extends Service {
     return content;
   }
 }
+
+declare module '@ember/service' {
+  interface Registry {
+    'home-details': HomeDetailsService;
+  }
+}
