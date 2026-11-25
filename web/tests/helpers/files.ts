@@ -90,3 +90,91 @@ export function uploadsApi(log: UploadLog = uploadLog()) {
     }),
   ];
 }
+
+type Contact = Schemas['ContactOut'];
+type HomeDetails = Schemas['HomeDetailsOut'];
+type FileRef = Schemas['DocumentIn'];
+
+/** A small PDF called `name`. */
+export function pdfFile(name = 'Lease agreement.pdf', size = 1258291): File {
+  return new File([new Uint8Array(size)], name, { type: 'application/pdf' });
+}
+
+/** The link the mocked storage gives a file. */
+export function viewUrl(id: string): string {
+  return `${STORAGE_URL}/view/${id}`;
+}
+
+/** A finished upload as a record's document (`DocumentOut`). */
+function documentFrom(log: UploadLog, id: string) {
+  const file = log.started.find((each) => each.id === id)!;
+  return {
+    id,
+    filename: file.filename,
+    content_type: file.content_type,
+    size_bytes: file.size_bytes,
+  };
+}
+
+/**
+ * `PUT /contacts/:id/photo`, `POST /contacts/:id/documents` and `DELETE
+ * /contacts/:id/documents/:file` over `contacts`, changed in place, with the
+ * files `log` saw uploaded.
+ */
+export function contactFilesApi(contacts: Contact[], log: UploadLog) {
+  const answer = (data: Contact, status = 200) =>
+    HttpResponse.json({ success: true, message: 'Contact', data }, { status });
+  const found = (id: unknown) => contacts.find((each) => each.id === id)!;
+  return [
+    http.put('*/api/v1/contacts/:id/photo', async ({ params, request }) => {
+      const changed = found(params['id']);
+      const { attachment_id } = (await request.json()) as {
+        attachment_id: string | null;
+      };
+      changed.photo_url = attachment_id ? viewUrl(attachment_id) : null;
+      return answer(changed);
+    }),
+    http.post(
+      '*/api/v1/contacts/:id/documents',
+      async ({ params, request }) => {
+        const changed = found(params['id']);
+        const { attachment_id } = (await request.json()) as FileRef;
+        changed.documents.push(documentFrom(log, attachment_id));
+        return answer(changed, 201);
+      },
+    ),
+    http.delete('*/api/v1/contacts/:id/documents/:file', ({ params }) => {
+      const changed = found(params['id']);
+      changed.documents = changed.documents.filter(
+        (each) => each.id !== params['file'],
+      );
+      return answer(changed);
+    }),
+  ];
+}
+
+/**
+ * `GET /home` answering `details` as it is now, and `POST` and `DELETE
+ * /home/photos` over it, changed in place.
+ */
+export function homeApi(details: HomeDetails) {
+  const answer = (status = 200) =>
+    HttpResponse.json(
+      { success: true, message: 'Home', data: details },
+      { status },
+    );
+  return [
+    http.get('*/api/v1/home', () => answer()),
+    http.post('*/api/v1/home/photos', async ({ request }) => {
+      const { attachment_id } = (await request.json()) as FileRef;
+      details.photos.push({ id: attachment_id, url: viewUrl(attachment_id) });
+      return answer(201);
+    }),
+    http.delete('*/api/v1/home/photos/:file', ({ params }) => {
+      details.photos = details.photos.filter(
+        (each) => each.id !== params['file'],
+      );
+      return answer();
+    }),
+  ];
+}
