@@ -142,4 +142,43 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
       'equal',
     );
   });
+
+  test('choosing Everyone equally hides the rent-change rules and keeps them', async function (assert) {
+    // GIVEN Our Flat's rules: by room, rent changes shared by percent, and
+    //       gaps covered by the home fund
+    // WHEN  the owner chooses Everyone equally and presses Save rules
+    // THEN  "When the landlord changes rent" and "If members pay less than
+    //       the landlord" are hidden, and their saved choices are still sent
+    const sent = savedRulesLog();
+    const rules: HomeRules = {
+      ...ourRules,
+      rent_split: 'percent',
+      rent_gap_policy: 'home_fund',
+    };
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
+    assert.dom('[data-test-rule="rent_split"]').doesNotExist();
+    assert.dom('[data-test-rule="rent_gap_policy"]').doesNotExist();
+    await click('[data-test-save-rules]');
+
+    assert.deepEqual(sent, [
+      {
+        deposit_months: 2,
+        notice_months: 2,
+        rent_basis: 'equal',
+        rent_split: 'percent',
+        rent_gap_policy: 'home_fund',
+      },
+    ]);
+  });
 });

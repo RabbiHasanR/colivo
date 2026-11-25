@@ -80,6 +80,9 @@ const RULES: Rule[] = [
   },
 ];
 
+/** Rules that only matter when rent is shared by room (BR-19, BR-20). */
+const BY_ROOM_ONLY: RuleKey[] = ['rent_split', 'rent_gap_policy'];
+
 /** What a home with no rules yet starts the form on; saving is still a choice. */
 const NEW_HOME: HomeRulesFields = {
   deposit_months: 0,
@@ -102,7 +105,15 @@ interface HomeRulesFormSignature {
 export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
   @service declare homeRules: HomeRulesService;
 
-  readonly rules = RULES;
+  /**
+   * The rules to show. Under Everyone equally there is no rent gap and a
+   * change is shared by itself, so the rent-change rules are hidden; the
+   * draft keeps their values, so switching back finds them as they were.
+   */
+  get rules(): Rule[] {
+    if (this.draft.rent_basis === 'by_room') return RULES;
+    return RULES.filter((rule) => !BY_ROOM_ONLY.includes(rule.key));
+  }
 
   @tracked draft: HomeRulesFields = this.args.rules
     ? {

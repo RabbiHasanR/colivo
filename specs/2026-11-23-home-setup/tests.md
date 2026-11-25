@@ -459,7 +459,7 @@ require; the rules form test's sent body gains `rent_basis: 'by_room'` (the API 
 
 ### B52 — Under Equal the two rent-change rules are hidden and kept
 
-- [x] T52.1 web integration — choosing Everyone equally hides both rent-change rules, and Save still sends their saved values
+- [x] T52.1 web integration — choosing Everyone equally hides both rent-change rules, and Save still sends their saved values ✅
 
 ### B53 — Under Equal a room is added without a rent; edit doesn't touch it
 
