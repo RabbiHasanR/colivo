@@ -262,6 +262,12 @@ def clean_storage(storage_bucket: str) -> Iterator[str]:
             client.delete_object(Bucket=storage_bucket, Key=key)
 
 
+def stored_keys(bucket: str) -> list[str]:
+    """The keys in the test bucket, A to Z."""
+    listed = storage_client().list_objects_v2(Bucket=bucket)
+    return sorted(item.get("Key", "") for item in listed.get("Contents", []))
+
+
 # A tiny real PNG (one pixel), for uploads.
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"

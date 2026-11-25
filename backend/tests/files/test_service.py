@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -13,7 +13,7 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.files.schemas import UploadIn
 from app.modules.files.storage import storage_client
 from app.modules.homes.models import Home
-from tests.conftest import PNG, a_file, new_member
+from tests.conftest import PNG, TEST_NOW, a_file, new_member, stored_keys
 
 MB = 1024 * 1024
 
@@ -190,3 +190,36 @@ def test_a_record_refuses_an_unfinished_another_purposes_or_another_homes_file(
     attachment = a_file(session, nadia if in_old_fort else owner, **changes)
 
     assert ready_outcome(session, owner.home_id, attachment) == outcome
+
+
+def test_clean_up_removes_unfinished_uploads_older_than_a_day(
+    session: Session, owner: Membership, clean_storage: str
+) -> None:
+    """
+    GIVEN three uploads with their files stored: unfinished from 25 hours
+          ago, unfinished from 23 hours ago, and finished from 25 hours ago
+    WHEN  the clean-up runs
+    THEN  only the old unfinished one is removed, its row and its file
+    """
+    pending = AttachmentStatus.PENDING
+    old = a_file(
+        session, owner, status=pending, created_at=TEST_NOW - timedelta(hours=25)
+    )
+    young = a_file(
+        session, owner, status=pending, created_at=TEST_NOW - timedelta(hours=23)
+    )
+    ready = a_file(session, owner, created_at=TEST_NOW - timedelta(hours=25))
+    keys = {
+        each.id: storage.object_key(owner.home_id, each.id)
+        for each in (old, young, ready)
+    }
+    for key in keys.values():
+        store(key, (PNG, "image/png"))
+
+    service.clean_up_pending(session, TEST_NOW)
+
+    assert {each.id for each in session.exec(select(Attachment)).all()} == {
+        young.id,
+        ready.id,
+    }
+    assert stored_keys(clean_storage) == sorted([keys[young.id], keys[ready.id]])

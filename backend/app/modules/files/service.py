@@ -16,6 +16,7 @@ from app.modules.files.constants import (
     NOT_YOUR_UPLOAD,
     NOT_YOURS_TO_SEE,
     NOT_YOURS_TO_UPLOAD,
+    PENDING_LIFETIME,
     UPLOAD_DIFFERS,
     VIEW_LIFETIME,
 )
@@ -246,3 +247,29 @@ def view_link(
         ),
         expires_at=now + VIEW_LIFETIME,
     )
+
+
+def clean_up_pending(session: Session, now: datetime) -> int:
+    """Remove uploads left unfinished for 24 hours: their files, then rows (B48).
+
+    Finished ones are never touched. A file goes first, so a failed commit
+    leaves only rows, which the next run removes.
+
+    Args:
+        session: The database session.
+        now: The current time.
+
+    Returns:
+        How many were removed.
+    """
+    unfinished = session.exec(
+        select(Attachment).where(
+            Attachment.status == AttachmentStatus.PENDING,
+            col(Attachment.created_at) < now - PENDING_LIFETIME,
+        )
+    ).all()
+    for attachment in unfinished:
+        storage.delete_object(storage.object_key(attachment.home_id, attachment.id))
+        session.delete(attachment)
+    session.commit()
+    return len(unfinished)

@@ -358,5 +358,5 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 ### B48 — Unfinished uploads are removed after 24 hours; finished ones never
 
-- [x] T48.1 unit — `test_clean_up_removes_unfinished_uploads_older_than_a_day` (row and object; a younger one and a ready one stay)
-- [x] T48.2 unit — `test_the_clean_up_command_reports_how_many_it_removed` (`python -m app.modules.files.cli clean-up`)
+- [x] T48.1 unit — `test_clean_up_removes_unfinished_uploads_older_than_a_day` (row and object; a younger one and a ready one stay) ✅
+- [x] T48.2 unit — `test_the_clean_up_command_reports_how_many_it_removed` (`python -m app.modules.files.cli clean-up`) ✅

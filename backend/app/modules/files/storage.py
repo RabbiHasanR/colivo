@@ -158,3 +158,12 @@ def presigned_view(key: str) -> str:
         Params={"Bucket": settings.s3_bucket, "Key": key},
         ExpiresIn=int(VIEW_LIFETIME.total_seconds()),
     )
+
+
+def delete_object(key: str) -> None:
+    """Delete a stored file; nothing happens when it isn't there.
+
+    Args:
+        key: The file's key.
+    """
+    storage_client().delete_object(Bucket=settings.s3_bucket, Key=key)

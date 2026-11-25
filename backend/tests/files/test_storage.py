@@ -10,17 +10,11 @@ from app.modules.files import service, storage
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.schemas import UploadIn
 from app.modules.files.storage import storage_client
-from tests.conftest import PNG
+from tests.conftest import PNG, stored_keys
 
 KEY = "homes/test/photo"
 # The KMS key ID documents are encrypted with (S3_KMS_KEY_ID).
 KMS_KEY = settings.s3_kms_key_id or "unset"
-
-
-def stored_keys(bucket: str) -> list[str]:
-    """The keys in the test bucket."""
-    listed = storage_client().list_objects_v2(Bucket=bucket)
-    return [item.get("Key", "") for item in listed.get("Contents", [])]
 
 
 @pytest.mark.parametrize(
