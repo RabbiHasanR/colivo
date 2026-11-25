@@ -438,7 +438,10 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
   closed (Phase 6), editing a rent corrects the current row in place, with
   the old value in `change_log`.
 - **Each pays = room rent ÷ the people in the room now** (BR-3, US-A1, the
-  "occupant count" edge case). `room.beds` is only a cap; an empty room's
+  "occupant count" edge case), or, when the rules say Everyone equally,
+  the landlord's rent ÷ the home's active members (agreed 25 Nov 2026,
+  `home_rules_version.rent_basis`; a month uses the version in force on its
+  1st, else the home's first version, else By room). `room.beds` is only a cap; an empty room's
   rent shows as a shortfall against `home_rent`.
 - **Who lives where is `room_assignment`**, the same shape as
   `membership_period`: one open stay per member; deactivating ends it on
@@ -711,6 +714,7 @@ erDiagram
     date starts_on
     smallint deposit_months
     smallint notice_months
+    text rent_basis
     text rent_split
     text rent_gap_policy
   }
@@ -990,6 +994,7 @@ first saves them. Group 2 migration.
 | starts_on       | date     | no   | —       | —                                                                            | A joiner gets the version in force on their join date (BR-11) |
 | deposit_months  | smallint | no   | —       | CHECK 0–12                                                                   | Months of rent a new member pays first                 |
 | notice_months   | smallint | no   | —       | CHECK 0–12                                                                   | Minimum notice to leave (FR-34)                        |
+| rent_basis      | text     | no   | —       | CHECK from `RentBasis` (`by_room`, `equal`)                                  | How rent is shared (BR-3); a month uses the version in force on its 1st. Phase 2 group 7 |
 | rent_split      | text     | no   | —       | CHECK from `RentSplit` (`equal`, `percent`)                                  | Default way to share a rent change (BR-19)             |
 | rent_gap_policy | text     | no   | —       | CHECK from `RentGapPolicy` (`split_equally`, `split_by_rent_share`, `home_fund`, `ask_members`) | Who covers a rent gap (BR-20)  |
 
@@ -1157,3 +1162,4 @@ Group 5 migration.
 | Phase 1c (23 Nov 2026) | Planned: a person may have a phone and an email, each added or changed with a code; `ix_membership_person_id` replaces `ix_membership_active_person_id`; change codes and `person_sessions` in Redis; one `change_log` row per home for a log-in change       |
 | Phase 1c (built)       | Built in `1c59687c8639_change_contact`: `ix_membership_active_person_id` dropped, `ix_membership_person_id` added; Redis keys `otp:change:{person_id}:{contact}` (with `:wrong:`, `:lock:`, `:old:`) and `person_sessions:{person_id}`; Phase 1b data migrates unchanged |
 | Phase 2 (23 Nov 2026) | Planned: `room`, `room_rent`, `room_assignment`, `home_rules_version` (group 2); `home.address`, `home.lease_started_on`, `home_rent`, `contact`, `contact_method` (group 3); `bill_category` with Household and Landlord rent on every home (group 4); `attachment`, `id_document`, `contact_document`, `home_photo` and `photo_id` on `membership`, `contact`, `room` (group 5); `change_log` gains six entity values. Rent as rows from a month, Each pays by people, rules versions from a date; the deposit and notice snapshot waits for Phase 7 |
+| Phase 2 (25 Nov 2026) | Planned: `home_rules_version.rent_basis` (`by_room`, `equal`), existing rows `by_room` (group 7); a month uses the version in force on its 1st. Rejected: a column on `home`, reusing `rent_split`, a separate "from" date |

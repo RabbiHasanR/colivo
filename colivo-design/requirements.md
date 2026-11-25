@@ -540,7 +540,7 @@ Example: groceries ৳10,000, 100 billable meals and 4 home-guest meals → cost
 
 **BR-24 Cook for.** For a date and session: every member's own meals + guest meals + home guests, without weights (it is the number of plates, not the bill).
 
-**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise room total rent ÷ occupants.
+**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise, as the home rules say: by room, room total rent ÷ occupants; or everyone equally, landlord rent ÷ active members. A cycle uses the way in force on its 1st. _(Changed 25 Nov 2026, build Phase 2: Everyone equally added, from the Phase 4 list.)_
 
 **BR-4 Balanced utility redistribution.** Members with an override pay exactly their override; the rest of the bill is split equally among the active members without one. Applied per utility category, so a member with only an Internet deal still pays an equal share of Electricity and Cook.
 
@@ -792,7 +792,7 @@ Decided on 19 Nov 2026:
 
 **Phase 4 – worldwide use (after the MVP).** Discussed on 12 Nov 2026 and deliberately left out of the MVP so it can launch with today's model:
 
-- **Split method per type of cost:** groceries by meals, equally, by days at home, or off; rent by room, equally or custom; each bill equally, by days at home or a fixed amount.
+- **Split method per type of cost:** groceries by meals, equally, by days at home, or off; rent custom (by room or equally is in the MVP since 25 Nov 2026, BR-3); each bill equally, by days at home or a fixed amount.
 - **Ready-made setups when creating a home:** Meal mess (today's model), Flatshare (rent and bills shared, groceries split equally or off) and Bills only.
 - **Deposit rule per home:** use it as the final months' rent (today) or refund it on leaving, minus damage.
 - **Word packs:** neutral English by default; a South Asia pack that shows Mess, Bazar, Bazar box, Meal rate and Advance.

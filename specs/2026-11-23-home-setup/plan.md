@@ -318,7 +318,50 @@ group 6.
   their ID document and the cook's phone, and not the landlord.
 
 
-## 7. Verify and document
+## 7. How rent is shared (slice 6)
+
+Added on 25 Nov 2026 at the user's request, after group 6.
+
+- **Behaviours:** B49–B53.
+- **Acceptance:**
+  - Backend: `backend/tests/homes/test_api.py::test_owner_shares_rent_equally_from_next_month`.
+  - Web: `web/tests/acceptance/rent-basis-test.ts` › owner shares rent
+    equally and sees each share on Rooms.
+- **Tables:** `home_rules_version.rent_basis`; migration
+  `backend/alembic/versions/<rev>_rent_basis.py` (adds the column with a
+  `by_room` server default for existing rows, then drops the default).
+
+### Backend
+
+- `homes/models.py`: `RentBasis` `StrEnum` (`by_room`, `equal`);
+  `HomeRulesVersion.rent_basis` with its CHECK.
+- `homes/service.py`:
+  - `rent_basis_for(session, home_id, month_start)`: the basis in the
+    version in force on that 1st, else the home's first version, else
+    `by_room`;
+  - `rent_basis_change(session, home_id, today)`: the latest version's
+    basis and the next 1st, when it differs from this month's;
+  - `list_rooms`: under Equal, `share` = landlord rent ÷ active members
+    (`each_pays` rounding), each room's `each_pays` the share for a room
+    with people, `rent_gap` None.
+- `homes/schemas.py`: `HomeRulesIn` and `HomeRulesOut` gain `rent_basis`;
+  `RoomsOut` gains `rent_basis`, `members`, `share` and
+  `rent_basis_change`; `RoomIn.rent` defaults to `0.00`.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for how rent is shared`.
+
+### Web
+
+- `settings/home-rules-form.gts`: "How rent is shared" first; the two
+  rent-change rules hidden under Equal, their values kept.
+- `settings/rooms-page.gts`: under Equal, the share line, no Rent column or
+  total and gap; the "From 1 Dec 2026" notice. `settings/room-form.gts`:
+  `@rentBasis` hides the rent field.
+
+## 8. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under
@@ -331,6 +374,8 @@ group 6.
   marked built; **Known limitations**: no map picker, rent edits correct in
   place until Phase 6, the clean-up command isn't scheduled, no landlord
   replacement.
+- `colivo-design/requirements.md`: BR-3 gains the Equal case (done with
+  group 7's spec).
 - `specs/roadmap.md`: mark Phase 2 `✅ Complete`; move starting balances and
   custom deals into Phase 6's list.
 - `colivo-design/requirements.md`: a Phase 2 change line on FR-57 (address

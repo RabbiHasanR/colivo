@@ -165,6 +165,28 @@ still hold.
 - B48 — Uploads left unfinished for 24 hours are removed by the clean-up
   command, and finished ones are never touched. [backend]
 
+### How rent is shared
+
+Added on 25 Nov 2026, after group 6, at the user's request (Gate 1 approved
+the same day).
+
+- B49 — The owner chooses how rent is shared in the home rules: By room
+  (room rent ÷ the people in it) or Everyone equally; rules saved before
+  this choice existed keep By room. [backend] [web]
+- B50 — Under Everyone equally, each active member pays the landlord's rent
+  ÷ the home's active members, to the paisa (৳15,645 for 4 → ৳3,911.25);
+  Rooms shows it, with no room rent, rent total or gap, and "—" with a link
+  to Home & landlord while the landlord's rent isn't set. [backend] [web]
+- B51 — A change of how rent is shared applies from the next 1st: until
+  then Rooms shows the current way, with "From 1 Dec 2026, rent is shared
+  equally."; a home's first saved rules apply at once. [backend] [web]
+- B52 — Under Everyone equally, the home rules hide "When the landlord
+  changes rent" and "If members pay less than the landlord", and keep their
+  saved values. [web]
+- B53 — Under Everyone equally, a room is added without a rent (kept as
+  ৳0), and editing a room neither shows nor changes its rent. [backend]
+  [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -189,7 +211,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–6) is complete: each selected
+Every group's section in `tests.md` (groups 2–7) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
