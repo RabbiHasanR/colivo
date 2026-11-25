@@ -594,6 +594,66 @@ export interface paths {
         patch: operations["update_home_api_v1_home_patch"];
         trace?: never;
     };
+    "/api/v1/home/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Home Photo
+         * @description Add a photo of the home (owner only).
+         */
+        post: operations["add_home_photo_api_v1_home_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{room_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Room Photo
+         * @description Set or remove a room's photo (owner or manager).
+         */
+        put: operations["set_room_photo_api_v1_rooms__room_id__photo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home/photos/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Home Photo
+         * @description Take a photo off the home; it is kept, marked removed (owner only).
+         */
+        delete: operations["remove_home_photo_api_v1_home_photos__attachment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/home/landlord": {
         parameters: {
             query?: never;
@@ -676,6 +736,66 @@ export interface paths {
          */
         post: operations["end_contact_api_v1_contacts__contact_id__end_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Contact Photo
+         * @description Set or remove a contact's photo (owner or manager; the landlord's: owner).
+         */
+        put: operations["set_contact_photo_api_v1_contacts__contact_id__photo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Contact Document
+         * @description Add a document to a contact (owner or manager; the landlord's: owner).
+         */
+        post: operations["add_contact_document_api_v1_contacts__contact_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}/documents/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Contact Document
+         * @description Take a document off a contact; it is kept, marked removed.
+         */
+        delete: operations["remove_contact_document_api_v1_contacts__contact_id__documents__attachment_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1062,6 +1182,10 @@ export interface components {
             methods: components["schemas"]["ContactMethodOut"][];
             /** Bills */
             bills: string[];
+            /** Photo Url */
+            photo_url: string | null;
+            /** Documents */
+            documents: components["schemas"]["DocumentOut"][];
         };
         /**
          * ContactPatch
@@ -1098,6 +1222,8 @@ export interface components {
             name: string;
             /** Phones */
             phones: components["schemas"]["ContactMethodOut"][];
+            /** Photo Url */
+            photo_url: string | null;
         };
         /**
          * ContactStatus
@@ -1117,6 +1243,34 @@ export interface components {
             on: string;
             /** Reason */
             reason?: string | null;
+        };
+        /**
+         * DocumentIn
+         * @description Add a document: a finished upload.
+         */
+        DocumentIn: {
+            /**
+             * Attachment Id
+             * Format: uuid
+             */
+            attachment_id: string;
+        };
+        /**
+         * DocumentOut
+         * @description A record's document: open it through its link (owner and managers).
+         */
+        DocumentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1175,6 +1329,8 @@ export interface components {
             /** Rent Gap */
             rent_gap: string | null;
             landlord: components["schemas"]["ContactOut"] | null;
+            /** Photos */
+            photos: components["schemas"]["PhotoOut"][];
         };
         /**
          * HomeDetailsPatch
@@ -1485,11 +1641,24 @@ export interface components {
         MethodKind: "phone" | "email";
         /**
          * PhotoIn
-         * @description Set a profile photo (a finished upload), or remove it with null.
+         * @description Set a photo (a finished upload), or remove it with null.
          */
         PhotoIn: {
             /** Attachment Id */
             attachment_id: string | null;
+        };
+        /**
+         * PhotoOut
+         * @description One of several photos, and a 5-minute link that shows it.
+         */
+        PhotoOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
         };
         /**
          * ReactivateIn
@@ -1576,6 +1745,8 @@ export interface components {
             people: components["schemas"]["RoomPersonOut"][];
             /** Each Pays */
             each_pays: string | null;
+            /** Photo Url */
+            photo_url: string | null;
         };
         /**
          * RoomPatch
@@ -3290,6 +3461,111 @@ export interface operations {
             };
         };
     };
+    add_home_photo_api_v1_home_photos_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_room_photo_api_v1_rooms__room_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_home_photo_api_v1_home_photos__attachment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_landlord_api_v1_home_landlord_put: {
         parameters: {
             query?: never;
@@ -3446,6 +3722,114 @@ export interface operations {
                 "application/json": components["schemas"]["ContactEndIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_contact_photo_api_v1_contacts__contact_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_contact_document_api_v1_contacts__contact_id__documents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_contact_document_api_v1_contacts__contact_id__documents__attachment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

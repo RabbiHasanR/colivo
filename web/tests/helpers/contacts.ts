@@ -47,6 +47,8 @@ export function contact(fields: Partial<Contact> = {}): Contact {
       },
     ],
     bills: [],
+    photo_url: null,
+    documents: [],
     ...fields,
   };
 }
@@ -94,6 +96,7 @@ export function asPublic(full: Contact): PublicContact {
     kind: full.kind,
     name: full.name,
     phones: full.methods.filter((each) => each.kind === 'phone'),
+    photo_url: full.photo_url,
   };
 }
 
@@ -200,6 +203,7 @@ export function homeDetails(fields: Partial<HomeDetails> = {}): HomeDetails {
     rooms_total: '0.00',
     rent_gap: null,
     landlord: null,
+    photos: [],
     ...fields,
   };
 }

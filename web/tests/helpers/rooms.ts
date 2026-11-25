@@ -17,6 +17,7 @@ export function room(fields: Partial<Room> = {}): Room {
     beds: 2,
     people: [],
     each_pays: null,
+    photo_url: null,
     ...fields,
   };
 }
