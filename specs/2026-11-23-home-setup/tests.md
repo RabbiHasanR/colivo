@@ -144,9 +144,9 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B18 — The owner adds the landlord and edits them later; one active landlord
 
-- [x] T18.1 unit — `test_owner_sets_the_landlord_then_changes_them` (the same contact is updated; "since" = lease start)
-- [x] T18.2 unit — `test_database_refuses_a_second_active_landlord` (`test_models.py`)
-- [x] T18.3 integration — `PUT /home/landlord` returns 200 with the landlord; 422 for a blank name
+- [x] T18.1 unit — `test_owner_sets_the_landlord_then_changes_them` (the same contact is updated; "since" = lease start) ✅
+- [x] T18.2 unit — `test_database_refuses_a_second_active_landlord` (`test_models.py`) ✅
+- [x] T18.3 integration — `PUT /home/landlord` returns 200 with the landlord; 422 for a blank name ✅
 - [x] T18.4 web integration — the landlord card saves the name, phones and emails
 
 ### B19 — Rooms and Home & landlord compare the rooms' total with the landlord's rent

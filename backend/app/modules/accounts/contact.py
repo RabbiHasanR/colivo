@@ -78,6 +78,19 @@ def normalise_phone(typed: str) -> str:
     return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
 
 
+def national_phone(phone: str) -> str:
+    """Show a stored (E.164) phone the way people write it here: "01711-234567".
+
+    Args:
+        phone: A phone number in E.164.
+
+    Returns:
+        The number in its country's own format.
+    """
+    number = phonenumbers.parse(phone, DEFAULT_PHONE_REGION)
+    return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.NATIONAL)
+
+
 # A request field holding a phone or an email: a string in the API contract,
 # a `Contact` in the code.
 ContactIn = Annotated[

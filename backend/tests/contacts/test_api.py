@@ -57,3 +57,33 @@ def test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone(
         ("01911-223344", "Mobile")
     ]
     assert not {"emails", "methods", "note", "account_ref"} & set(cook)
+
+
+def test_set_landlord_answers_200_with_the_landlord(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  PUT /api/v1/home/landlord saves Nurul Hossain with his phone, and
+          then a blank name
+    THEN  the first answers 200 with the landlord, his phone shown as
+          01711-234567; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    saved = client.put(
+        "/api/v1/home/landlord",
+        json={
+            "name": "Nurul Hossain",
+            "methods": [{"kind": "phone", "value": "01711234567", "label": "Mobile"}],
+        },
+    )
+    blank = client.put("/api/v1/home/landlord", json={"name": " ", "methods": []})
+
+    assert saved.status_code == 200
+    landlord = saved.json()["data"]
+    assert (landlord["kind"], landlord["name"]) == ("landlord", "Nurul Hossain")
+    assert [(each["value"], each["shown"]) for each in landlord["methods"]] == [
+        ("+8801711234567", "01711-234567")
+    ]
+    assert blank.status_code == 422
