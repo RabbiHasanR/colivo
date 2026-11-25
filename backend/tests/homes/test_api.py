@@ -174,6 +174,23 @@ def add_room_a(client: TestClient) -> str:
     return response.json()["data"]["id"]
 
 
+def test_add_room_without_a_rent_keeps_it_at_zero(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", which shares rent equally
+    WHEN  they add Room C with 2 beds and no rent
+    THEN  it answers 201 and Room C's rent is ৳0
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "equal"})
+
+    response = client.post("/api/v1/rooms", json={"name": "Room C", "beds": 2})
+
+    assert response.status_code == 201
+    assert response.json()["data"]["rent"] == "0.00"
+
+
 def test_update_room_answers_200_with_the_changed_room(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:

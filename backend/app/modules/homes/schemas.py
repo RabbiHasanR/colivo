@@ -42,10 +42,13 @@ class SetupOut(BaseModel):
 
 
 class RoomIn(BaseModel):
-    """A new room: its name, total rent and beds (FR-02)."""
+    """A new room: its name, total rent and beds (FR-02).
+
+    Rent may be left out when the home shares rent equally: it is ৳0 (B53).
+    """
 
     name: RoomName
-    rent: Money
+    rent: Money = Decimal("0.00")
     beds: Beds
 
 
