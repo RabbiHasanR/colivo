@@ -376,6 +376,7 @@ def test_another_homes_room_or_member_answers_404(
 OUR_RULES = {
     "deposit_months": 2,
     "notice_months": 2,
+    "rent_basis": "by_room",
     "rent_split": "equal",
     "rent_gap_policy": "split_equally",
 }
@@ -387,7 +388,8 @@ def test_owner_saves_the_home_rules_and_reads_them_back(
     """
     GIVEN the owner of "Our Flat" is logged in, with no rules yet
     WHEN  PUT /api/v1/home/rules saves a 2-month deposit, 2-month notice, rent
-          changes shared equally and gaps split equally; then GET reads them
+          shared by room, rent changes shared equally and gaps split
+          equally; then GET reads them
     THEN  GET first answers null, and afterwards the rules from 21 Nov 2026
     """
     sign_up_owner(client, redis_client, clock)
@@ -454,6 +456,7 @@ def test_owner_shares_rent_equally_from_next_month(
         pytest.param({"notice_months": -1}, id="negative notice"),
         pytest.param({"deposit_months": 1.5}, id="half a month"),
         pytest.param({"rent_gap_policy": "landlord_pays"}, id="unknown policy"),
+        pytest.param({"rent_basis": "by_bed"}, id="unknown rent basis"),
     ],
 )
 def test_save_rules_answers_422_for_bad_months_or_policy(
@@ -465,7 +468,7 @@ def test_save_rules_answers_422_for_bad_months_or_policy(
     """
     GIVEN the owner of "Our Flat" is logged in
     WHEN  PUT /api/v1/home/rules has 13 or -1 months, 1.5 months, or an
-          unknown gap policy
+          unknown gap policy or way to share rent
     THEN  it answers 422 and no rules are saved
     """
     sign_up_owner(client, redis_client, clock)

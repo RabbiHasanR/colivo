@@ -22,6 +22,7 @@ from app.modules.homes.models import (
     HomePhoto,
     HomeRent,
     HomeRulesVersion,
+    RentBasis,
     RentGapPolicy,
     RentSplit,
     Room,
@@ -713,10 +714,11 @@ def test_a_home_has_no_rules_until_they_are_first_saved(
 
 
 def our_rules(**changes: object) -> HomeRulesIn:
-    """A 2-month deposit and notice, rent changes and gaps shared equally."""
+    """A 2-month deposit and notice, rent by room, changes and gaps equally."""
     fields: dict[str, object] = {
         "deposit_months": 2,
         "notice_months": 2,
+        "rent_basis": RentBasis.BY_ROOM,
         "rent_split": RentSplit.EQUAL,
         "rent_gap_policy": RentGapPolicy.SPLIT_EQUALLY,
     }

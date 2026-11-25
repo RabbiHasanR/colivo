@@ -11,6 +11,7 @@ from app.modules.homes.models import (
     Home,
     HomePhoto,
     HomeRulesVersion,
+    RentBasis,
     RentGapPolicy,
     RentSplit,
     Room,
@@ -125,6 +126,7 @@ def rules(home: Home, **changes: object) -> HomeRulesVersion:
         "starts_on": date(2026, 11, 21),
         "deposit_months": 2,
         "notice_months": 2,
+        "rent_basis": RentBasis.BY_ROOM,
         "rent_split": RentSplit.EQUAL,
         "rent_gap_policy": RentGapPolicy.SPLIT_EQUALLY,
     }

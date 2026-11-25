@@ -434,9 +434,9 @@ require. No assertion is loosened.
 
 ### B49 — The owner chooses By room or Everyone equally; earlier rules keep By room
 
-- [x] T49.1 integration — `test_owner_saves_the_home_rules_and_reads_them_back` _(changed: `OUR_RULES` gains `rent_basis`)_
-- [x] T49.2 integration — `PUT /api/v1/home/rules` answers 422 for an unknown `rent_basis` _(a new case in `test_save_rules_answers_422_for_bad_months_or_policy`)_
-- [x] T49.3 unit — `test_rules_saved_before_rent_basis_keep_by_room` (migration: a rules row from before the revision is `by_room` after upgrade)
+- [x] T49.1 integration — `test_owner_saves_the_home_rules_and_reads_them_back` _(changed: `OUR_RULES` gains `rent_basis`)_ ✅
+- [x] T49.2 integration — `PUT /api/v1/home/rules` answers 422 for an unknown `rent_basis` _(a new case in `test_save_rules_answers_422_for_bad_months_or_policy`)_ ✅
+- [x] T49.3 unit — `test_rules_saved_before_rent_basis_keep_by_room` (migration: a rules row from before the revision is `by_room` after upgrade) ✅
 - [ ] T49.4 unit — database refuses an unknown `rent_basis` _(covered by `test_every_check_matches_its_enum`)_
 - [x] T49.5 web integration — "How rent is shared" shows the saved way and saves Everyone equally
 

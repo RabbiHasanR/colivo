@@ -51,6 +51,13 @@ class Home(TableBase, table=True):
     lease_started_on: date | None = None
 
 
+class RentBasis(StrEnum):
+    """How the home shares its rent (BR-3): by room, or everyone equally."""
+
+    BY_ROOM = "by_room"
+    EQUAL = "equal"
+
+
 class RentSplit(StrEnum):
     """How a landlord's rent change is shared by default (BR-19)."""
 
@@ -161,6 +168,7 @@ class HomeRulesVersion(TableBase, table=True):
         CheckConstraint(
             f"notice_months BETWEEN 0 AND {RULE_MONTHS_MAX}", name="notice_months"
         ),
+        check_in("rent_basis", RentBasis),
         check_in("rent_split", RentSplit),
         check_in("rent_gap_policy", RentGapPolicy),
         # The rules in force on a date.
@@ -172,6 +180,8 @@ class HomeRulesVersion(TableBase, table=True):
     starts_on: date
     deposit_months: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
     notice_months: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
+    # A month uses the version in force on its 1st (BR-3).
+    rent_basis: RentBasis = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     rent_split: RentSplit = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     rent_gap_policy: RentGapPolicy = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
 

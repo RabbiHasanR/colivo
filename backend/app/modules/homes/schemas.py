@@ -14,7 +14,7 @@ from app.modules.homes.constants import (
     ROOM_NAME_MAX,
     RULE_MONTHS_MAX,
 )
-from app.modules.homes.models import RentGapPolicy, RentSplit
+from app.modules.homes.models import RentBasis, RentGapPolicy, RentSplit
 
 RoomName = Annotated[
     str,
@@ -109,6 +109,7 @@ class HomeRulesIn(BaseModel):
 
     deposit_months: RuleMonths
     notice_months: RuleMonths
+    rent_basis: RentBasis
     rent_split: RentSplit
     rent_gap_policy: RentGapPolicy
 
