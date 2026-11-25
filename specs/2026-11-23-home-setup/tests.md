@@ -227,7 +227,7 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 - [x] T30.2 unit — `test_a_starting_bill_cannot_be_removed_or_change_group` (400, parametrised: remove, change class) ✅
 - [x] T30.3 unit — `test_migration_gives_existing_homes_the_two_starting_bills` (`test_migration.py`: downgrade one, add a home, upgrade) ✅
 - [x] T30.4 unit — `test_database_refuses_a_second_household_for_one_home` (`test_models.py`) ✅
-- [x] T30.5 unit — `test_saving_the_landlord_makes_landlord_rent_paid_to_them` (only when it has no Paid to yet)
+- [x] T30.5 unit — `test_saving_the_landlord_makes_landlord_rent_paid_to_them` (only when it has no Paid to yet) ✅
 - [x] T30.6 web integration — bills page: Household and Landlord rent show no Remove bill in their edit form
 
 ### B31 — The owner or a manager adds a bill; the list shows split, estimate and Paid to
@@ -253,9 +253,9 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
 ### B34 — Paid to is a current contact of the home; one who left stays, shown "(left)"
 
-- [x] T34.1 unit — `test_paid_to_must_be_a_current_contact` (400 for one who left; 404 for another home's)
-- [x] T34.2 unit — `test_a_contact_who_left_stays_on_their_bills_marked_left`
-- [x] T34.3 integration — `GET /contacts` gives each contact the bills paid to them
+- [x] T34.1 unit — `test_paid_to_must_be_a_current_contact` (400 for one who left; 404 for another home's) ✅
+- [x] T34.2 unit — `test_a_contact_who_left_stays_on_their_bills_marked_left` ✅
+- [x] T34.3 integration — `GET /contacts` gives each contact the bills paid to them ✅
 - [x] T34.4 web integration — bills page shows "Rahima Begum (left)"; Contacts shows "Bills paid to them"
 
 ### B35 — Edit or remove a bill; kept on record and in history
@@ -267,6 +267,6 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
 ### B36 — A member can't see or change bills (403); another home's bill or contact can't be used (404)
 
-- [x] T36.1 integration — a member gets 403 from `GET`/`POST /bill-categories`, `PATCH`/`DELETE /bill-categories/{id}` (parametrised)
-- [x] T36.2 integration — another home's bill: `PATCH` and `DELETE` are 404 and change nothing
+- [x] T36.1 integration — a member gets 403 from `GET`/`POST /bill-categories`, `PATCH`/`DELETE /bill-categories/{id}` (parametrised) ✅
+- [x] T36.2 integration — another home's bill: `PATCH` and `DELETE` are 404 and change nothing ✅
 - [x] T36.3 web acceptance — a member opening `/settings/bills` is sent home (`access-test.ts`)

@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -11,12 +12,14 @@ from app.modules.bills import service
 from app.modules.bills.models import BillCategory, BillClass
 from app.modules.bills.schemas import BillCategoryIn, BillCategoryPatch
 from app.modules.contacts import service as contacts_service
-from app.modules.contacts.models import Contact
+from app.modules.contacts.models import Contact, HomeContactKind
+from app.modules.contacts.schemas import ContactEndIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
+from app.modules.homes.models import Home
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock
-from tests.contacts.test_service import rahima
+from tests.contacts.test_service import nurul, rahima
 
 
 def bills_of(session: Session, home_id: object) -> list[tuple[str, str, str | None]]:
@@ -260,3 +263,104 @@ def test_a_starting_bill_cannot_be_removed_or_change_group(
         "rent",
         "landlord_rent",
     )
+
+
+@pytest.mark.parametrize(
+    ("whose", "status", "detail"),
+    [
+        pytest.param(
+            "left", 400, "Rahima Begum has left; choose a current contact.", id="left"
+        ),
+        pytest.param("another home's", 404, "Contact not found.", id="another home"),
+    ],
+)
+def test_paid_to_must_be_a_current_contact(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    whose: str,
+    status: int,
+    detail: str,
+) -> None:
+    """
+    GIVEN Rahima Begum, who left on 20 Nov 2026; and another home's cook
+    WHEN  the owner adds the Cook bill paid to Rahima, or to the other cook
+    THEN  it is refused: 400 for a contact who left, 404 for another home's
+    """
+    if whose == "left":
+        contact = add_rahima(session, owner, clock)
+        contact.ended_on = date(2026, 11, 20)
+        session.flush()
+    else:
+        other = Home(code="OF-0001", name="Old Fort", first_month=date(2026, 1, 1))
+        session.add(other)
+        session.flush()
+        contact = Contact(
+            home_id=other.id,
+            kind=HomeContactKind.COOK,
+            name="Their Cook",
+            started_on=date(2026, 1, 1),
+        )
+        session.add(contact)
+        session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_bill(
+            session, owner, cook_bill(paid_to_contact_id=contact.id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (status, detail)
+
+
+def test_a_contact_who_left_stays_on_their_bills_marked_left(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill, paid to Rahima Begum
+    WHEN  Rahima is marked as left on 20 Nov 2026
+    THEN  the Cook bill is still paid to her, marked as left
+    """
+    cook = add_rahima(session, owner, clock)
+    service.add_bill(session, owner, cook_bill(paid_to_contact_id=cook.id), clock())
+
+    contacts_service.end_contact(
+        session, owner, cook.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+    [bill] = service.list_bills(session, owner.home_id)
+    assert bill.paid_to is not None
+    assert (bill.paid_to.name, bill.paid_to.left) == ("Rahima Begum", True)
+
+
+def test_saving_the_landlord_makes_landlord_rent_paid_to_them(
+    session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN a new home: Landlord rent is paid to nobody yet
+    WHEN  the owner saves Nurul Hossain as the landlord, then changes Landlord
+          rent's Paid to to Rahima, and saves the landlord again
+    THEN  Landlord rent was paid to Nurul after the first save, and stays paid
+          to Rahima after the second
+    """
+    owner = sign_up_with_new_code(session, redis_client, clock)
+    contacts_service.set_landlord(session, owner, nurul(), clock())
+    landlord_rent = next(
+        each
+        for each in service.list_bills(session, owner.home_id)
+        if each.name == "Landlord rent"
+    )
+    first = landlord_rent.paid_to
+    cook = add_rahima(session, owner, clock)
+    service.update_bill(
+        session, owner, landlord_rent.id, BillCategoryPatch(paid_to_contact_id=cook.id)
+    )
+
+    contacts_service.set_landlord(session, owner, nurul(name="Nurul H."), clock())
+
+    after = next(
+        each
+        for each in service.list_bills(session, owner.home_id)
+        if each.name == "Landlord rent"
+    )
+    assert first is not None and first.name == "Nurul Hossain"
+    assert after.paid_to is not None and after.paid_to.name == "Rahima Begum"

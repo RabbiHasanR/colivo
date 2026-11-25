@@ -10,6 +10,7 @@ from app.modules.bills.constants import (
     BILL_NOT_FOUND,
     HOUSEHOLD_NAME,
     LANDLORD_RENT_NAME,
+    PAID_TO_LEFT,
     STARTING_BILL_GROUP,
     STARTING_BILL_STAYS,
 )
@@ -83,6 +84,26 @@ def check_bill_name_free(
         raise HTTPException(409, BILL_NAME_TAKEN.format(name=taken))
 
 
+def check_paid_to(
+    session: Session, home_id: uuid.UUID, contact_id: uuid.UUID | None
+) -> None:
+    """Refuse a Paid to contact the home can't pay now (FR-111).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        contact_id: The chosen contact, if any.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 400 for one who left.
+    """
+    if contact_id is None:
+        return
+    contact = contacts_service.get_contact(session, home_id, contact_id)
+    if contact.ended_on is not None:
+        raise HTTPException(400, PAID_TO_LEFT.format(name=contact.name))
+
+
 def add_bill(
     session: Session, editor: Membership, data: BillCategoryIn, now: datetime
 ) -> BillCategory:
@@ -98,9 +119,11 @@ def add_bill(
         The new bill.
 
     Raises:
-        HTTPException: 409 for a name the home already uses.
+        HTTPException: 409 for a name the home already uses; 404 for another
+            home's contact; 400 for a contact who left.
     """
     check_bill_name_free(session, editor.home_id, data.name)
+    check_paid_to(session, editor.home_id, data.paid_to_contact_id)
     bill = BillCategory(
         home_id=editor.home_id,
         name=data.name,
@@ -274,6 +297,8 @@ def update_bill(
             continue
         if field == "name" and new is not None and new != bill.name:
             check_bill_name_free(session, bill.home_id, new, except_id=bill.id)
+        if field == "paid_to_contact_id" and new != old:
+            check_paid_to(session, bill.home_id, new)
         if old != new:
             old_values[field] = history_value(field, old)
             new_values[field] = history_value(field, new)

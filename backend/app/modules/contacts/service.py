@@ -6,6 +6,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.contact import national_phone
 from app.modules.accounts.models import Membership, Role
+from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
@@ -130,6 +131,26 @@ def active_landlord(session: Session, home_id: uuid.UUID) -> Contact | None:
     ).first()
 
 
+def pay_landlord_rent_to(session: Session, landlord: Contact) -> None:
+    """Make the home's Landlord rent bill paid to its landlord (FR-111).
+
+    Only while it is paid to nobody: a Paid to someone chose stays.
+
+    Args:
+        session: The database session.
+        landlord: The home's landlord.
+    """
+    landlord_rent = session.exec(
+        select(BillCategory).where(
+            BillCategory.home_id == landlord.home_id,
+            BillCategory.starting == StartingBill.LANDLORD_RENT,
+            col(BillCategory.paid_to_contact_id).is_(None),
+        )
+    ).first()
+    if landlord_rent is not None:
+        landlord_rent.paid_to_contact_id = landlord.id
+
+
 def set_landlord(
     session: Session, owner: Membership, data: LandlordIn, now: datetime
 ) -> Contact:
@@ -137,7 +158,8 @@ def set_landlord(
 
     The first save makes the landlord contact, working with the home since
     the lease started (today if no lease start is set); later saves change
-    it. Each save is kept in the history.
+    it. Landlord rent is then paid to them, if it is paid to nobody yet.
+    Each save is kept in the history.
 
     Args:
         session: The database session.
@@ -167,6 +189,7 @@ def set_landlord(
         }
         landlord.name = data.name
     replace_methods(session, landlord, data.methods)
+    pay_landlord_rent_to(session, landlord)
     history.record_change(
         session,
         home_id=home.id,
@@ -209,6 +232,28 @@ def method_out(method: ContactMethod) -> ContactMethodOut:
     )
 
 
+def bills_paid_to(session: Session, contact_id: uuid.UUID) -> list[str]:
+    """The names of the home's bills paid to a contact, A to Z (FR-111).
+
+    Args:
+        session: The database session.
+        contact_id: The contact.
+
+    Returns:
+        The names of the active bills that name them as Paid to.
+    """
+    return list(
+        session.exec(
+            select(BillCategory.name)
+            .where(
+                BillCategory.paid_to_contact_id == contact_id,
+                col(BillCategory.archived_at).is_(None),
+            )
+            .order_by(func.lower(BillCategory.name))
+        ).all()
+    )
+
+
 def contact_out(session: Session, contact: Contact) -> ContactOut:
     """Describe a contact with everything the owner and managers may see.
 
@@ -228,6 +273,7 @@ def contact_out(session: Session, contact: Contact) -> ContactOut:
         started_on=contact.started_on,
         ended_on=contact.ended_on,
         methods=[method_out(each) for each in methods_of(session, contact.id)],
+        bills=bills_paid_to(session, contact.id),
     )
 
 

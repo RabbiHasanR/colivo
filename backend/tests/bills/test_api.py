@@ -1,8 +1,17 @@
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
+from sqlmodel import Session
 
-from tests.accounts.test_api import log_in_with, maruf_body, sign_up_owner
+from app.modules.accounts.models import Role
+from app.modules.bills.models import BillCategory, BillClass
+from tests.accounts.test_api import (
+    log_in_as_new,
+    log_in_with,
+    maruf_body,
+    member_of_old_fort,
+    sign_up_owner,
+)
 from tests.conftest import FakeNotifier, MovableClock
 from tests.contacts.test_api import HIJAM_E164, HIJAM_PHONE, rahima
 
@@ -144,3 +153,88 @@ def test_update_and_remove_bill_answer_200(
         bill["name"] for bill in client.get("/api/v1/bill-categories").json()["data"]
     ]
     assert "Cook" not in names
+
+
+def test_contacts_list_the_bills_paid_to_them(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat": Rahima Begum and the landlord Nurul;
+          Landlord rent is paid to Nurul, and Cook to Rahima
+    WHEN  GET /api/v1/contacts is read
+    THEN  Nurul's bills are ["Landlord rent"] and Rahima's ["Cook"]
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put("/api/v1/home/landlord", json={"name": "Nurul Hossain", "methods": []})
+    cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
+    client.post("/api/v1/bill-categories", json=cook_bill(paid_to_contact_id=cook_id))
+
+    contacts = client.get("/api/v1/contacts").json()["data"]
+
+    assert {contact["name"]: contact["bills"] for contact in contacts} == {
+        "Nurul Hossain": ["Landlord rent"],
+        "Rahima Begum": ["Cook"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        pytest.param("GET", "/api/v1/bill-categories", id="list"),
+        pytest.param("POST", "/api/v1/bill-categories", id="add"),
+        pytest.param("PATCH", "/api/v1/bill-categories/{id}", id="change"),
+        pytest.param("DELETE", "/api/v1/bill-categories/{id}", id="remove"),
+    ],
+)
+def test_bills_answer_403_for_a_member(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with the Cook bill, and Hijam logged in as a member
+    WHEN  Hijam lists, adds, changes or removes bills
+    THEN  each answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    bill_id = client.post("/api/v1/bill-categories", json=cook_bill()).json()["data"][
+        "id"
+    ]
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.request(method, path.format(id=bill_id), json=cook_bill())
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_another_homes_bill_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in; "Old Fort" has a Gas bill
+    WHEN  the owner changes or removes Old Fort's bill
+    THEN  it answers 404, and the bill is unchanged
+    """
+    sign_up_owner(client, redis_client, clock)
+    karim = member_of_old_fort(session)
+    their_bill = BillCategory(
+        home_id=karim.home_id, name="Gas", bill_class=BillClass.PREPAID
+    )
+    session.add(their_bill)
+    session.flush()
+
+    response = client.request(
+        method, f"/api/v1/bill-categories/{their_bill.id}", json={"name": "Taken"}
+    )
+
+    assert response.status_code == 404
+    session.refresh(their_bill)
+    assert (their_bill.name, their_bill.archived_at) == ("Gas", None)

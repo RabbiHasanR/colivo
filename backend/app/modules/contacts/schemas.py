@@ -136,6 +136,8 @@ class ContactOut(BaseModel):
     started_on: date
     ended_on: date | None
     methods: list[ContactMethodOut]
+    # The names of the bills paid to them (FR-111), A to Z.
+    bills: list[str]
 
 
 class ContactPublicOut(BaseModel):
