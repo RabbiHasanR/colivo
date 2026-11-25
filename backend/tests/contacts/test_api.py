@@ -1,8 +1,19 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
+from sqlmodel import Session
 
-from tests.accounts.test_api import log_in_with, maruf_body, sign_up_owner
+from app.modules.accounts.models import Role
+from app.modules.contacts.models import Contact, ContactKind
+from tests.accounts.test_api import (
+    log_in_as_new,
+    log_in_with,
+    maruf_body,
+    member_of_old_fort,
+    sign_up_owner,
+)
 from tests.conftest import FakeNotifier, MovableClock
 
 HIJAM_PHONE = "01912 345678"
@@ -23,10 +34,6 @@ def rahima(**changes: object) -> dict[str, object]:
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a manager adds the cook; a member sees only name and phone",
-)
 def test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone(
     client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
@@ -220,3 +227,110 @@ def test_end_contact_answers_200_and_needs_a_date(
     assert no_date.status_code == 422
     assert ended.status_code == 200
     assert ended.json()["data"]["ended_on"] == "2026-11-20"
+
+
+def test_a_member_sees_current_contacts_names_kinds_and_phones_only(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+) -> None:
+    """
+    GIVEN "Our Flat": the landlord, Rahima Begum (cook), and Salma (cook, left)
+    WHEN  Hijam, a member, reads the contacts, and then the past ones
+    THEN  he gets only Rahima, with her name, kind and phone, and no email,
+          account ID or note; past contacts are 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put("/api/v1/home/landlord", json={"name": "Nurul Hossain", "methods": []})
+    add_rahima(client)
+    salma = client.post(
+        "/api/v1/contacts",
+        json=rahima(name="Salma Khatun", methods=[], started_on="2026-03-01"),
+    ).json()["data"]["id"]
+    client.post(f"/api/v1/contacts/{salma}/end", json={"ended_on": "2026-09-30"})
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    current = client.get("/api/v1/contacts")
+    past = client.get("/api/v1/contacts", params={"status": "past"})
+
+    [cook] = current.json()["data"]
+    assert set(cook) == {"id", "kind", "name", "phones"}
+    assert (cook["name"], cook["kind"]) == ("Rahima Begum", "cook")
+    assert [phone["shown"] for phone in cook["phones"]] == ["01911-223344"]
+    assert past.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        pytest.param("POST", "/api/v1/contacts", rahima(), id="add"),
+        pytest.param("PATCH", "/api/v1/contacts/{id}", {"note": "Hi"}, id="change"),
+        pytest.param(
+            "POST", "/api/v1/contacts/{id}/end", {"ended_on": "2026-11-20"}, id="end"
+        ),
+    ],
+)
+def test_contacts_answer_403_for_a_member(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    path: str,
+    body: dict[str, object],
+) -> None:
+    """
+    GIVEN "Our Flat" with Rahima Begum, the cook, and Hijam logged in as a member
+    WHEN  Hijam adds a contact, changes Rahima or marks her as left
+    THEN  each answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    contact_id = add_rahima(client)
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.request(method, path.format(id=contact_id), json=body)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        pytest.param("PATCH", "/api/v1/contacts/{id}", {"note": "Hi"}, id="change"),
+        pytest.param(
+            "POST", "/api/v1/contacts/{id}/end", {"ended_on": "2026-11-20"}, id="end"
+        ),
+    ],
+)
+def test_another_homes_contact_answers_404_and_is_never_listed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    path: str,
+    body: dict[str, object],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in; "Old Fort" has its own cook
+    WHEN  the owner changes Old Fort's cook or marks her as left
+    THEN  it answers 404, she is unchanged, and Our Flat's list never has her
+    """
+    sign_up_owner(client, redis_client, clock)
+    karim = member_of_old_fort(session)
+    their_cook = Contact(
+        home_id=karim.home_id,
+        kind=ContactKind.COOK,
+        name="Old Fort Cook",
+        started_on=date(2026, 1, 1),
+    )
+    session.add(their_cook)
+    session.flush()
+
+    response = client.request(method, path.format(id=their_cook.id), json=body)
+
+    assert response.status_code == 404
+    session.refresh(their_cook)
+    assert (their_cook.note, their_cook.ended_on) == (None, None)
+    assert client.get("/api/v1/contacts").json().get("data", []) == []

@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import Request, Response
 
-from app.api.deps import OwnerDep, OwnerOrManagerDep
+from app.api.deps import CurrentMemberDep, OwnerDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -13,6 +13,8 @@ from app.modules.contacts.schemas import (
     ContactIn,
     ContactOut,
     ContactPatch,
+    ContactPublicOut,
+    ContactStatus,
     LandlordIn,
 )
 
@@ -82,3 +84,21 @@ def end_contact(
     set_response_message(request, "Marked as left")
     response.status_code = 200
     return service.contact_out(session, contact)
+
+
+@router.get("/contacts")
+def list_contacts(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    status: ContactStatus = ContactStatus.CURRENT,
+) -> list[ContactOut] | list[ContactPublicOut]:
+    """The home's contacts, as the one asking may see them (FR-112).
+
+    Everything for the owner and managers; for members, the names, kinds and
+    phones of current contacts other than the landlord.
+    """
+    set_response_message(request, "Contacts")
+    response.status_code = 200
+    return service.list_contacts_for(session, membership, status)

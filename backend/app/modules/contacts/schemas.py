@@ -136,3 +136,12 @@ class ContactOut(BaseModel):
     started_on: date
     ended_on: date | None
     methods: list[ContactMethodOut]
+
+
+class ContactPublicOut(BaseModel):
+    """A contact as every member sees it: name, kind and phones (FR-112)."""
+
+    id: uuid.UUID
+    kind: str
+    name: str
+    phones: list[ContactMethodOut]

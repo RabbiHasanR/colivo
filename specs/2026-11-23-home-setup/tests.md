@@ -198,16 +198,16 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B26 — Every member sees names, kinds and phones of current contacts other than the landlord, and nothing else
 
-- [x] T26.1 integration — a member's `GET /contacts` has only current non-landlord contacts, each with name, kind and phones (no emails, account ID or note); `?status=past` is 403
+- [x] T26.1 integration — a member's `GET /contacts` has only current non-landlord contacts, each with name, kind and phones (no emails, account ID or note); `?status=past` is 403 ✅
 - [x] T26.2 web integration — a member's Contacts page is read-only: no Past, no buttons, no landlord
 
 ### B27 — A member can't add, change or end a contact
 
-- [x] T27.1 integration — a member gets 403 from `POST /contacts`, `PATCH /contacts/{id}` and `POST /contacts/{id}/end` (parametrised)
+- [x] T27.1 integration — a member gets 403 from `POST /contacts`, `PATCH /contacts/{id}` and `POST /contacts/{id}/end` (parametrised) ✅
 
 ### B28 — Another home's contact can't be seen or changed (404)
 
-- [x] T28.1 integration — another home's contact: `PATCH` and `/end` are 404 and change nothing; it is never in this home's list
+- [x] T28.1 integration — another home's contact: `PATCH` and `/end` are 404 and change nothing; it is never in this home's list ✅
 
 ### B29 — The sidebar's Contacts card names the cook and internet provider and the past count
 

@@ -5,7 +5,7 @@ from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.contact import national_phone
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import Membership, Role
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
@@ -13,6 +13,7 @@ from app.modules.contacts.constants import (
     LANDLORD_ON_HOME,
     LEFT_BEFORE_START,
     LEFT_LATER,
+    PAST_FOR_STAFF,
 )
 from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
 from app.modules.contacts.schemas import (
@@ -22,6 +23,7 @@ from app.modules.contacts.schemas import (
     ContactMethodOut,
     ContactOut,
     ContactPatch,
+    ContactPublicOut,
     ContactStatus,
     LandlordIn,
 )
@@ -445,3 +447,39 @@ def list_contacts(
         .order_by(func.lower(Contact.name))
     ).all()
     return [contact_out(session, each) for each in contacts]
+
+
+def list_contacts_for(
+    session: Session, viewer: Membership, status: ContactStatus
+) -> list[ContactOut] | list[ContactPublicOut]:
+    """The home's contacts as ``viewer`` may see them (FR-112).
+
+    The owner and managers see everything, current or past. Every other
+    member sees only the names, kinds and phones of current contacts other
+    than the landlord.
+
+    Args:
+        session: The database session.
+        viewer: Who is reading them.
+        status: Current contacts, or past ones.
+
+    Returns:
+        The contacts, A to Z.
+
+    Raises:
+        HTTPException: 403 for a member asking for past contacts.
+    """
+    if viewer.role in (Role.OWNER, Role.MANAGER):
+        return list_contacts(session, viewer, status)
+    if status == ContactStatus.PAST:
+        raise HTTPException(403, PAST_FOR_STAFF)
+    return [
+        ContactPublicOut(
+            id=each.id,
+            kind=each.kind,
+            name=each.name,
+            phones=[phone for phone in each.methods if phone.kind == MethodKind.PHONE],
+        )
+        for each in list_contacts(session, viewer, ContactStatus.CURRENT)
+        if each.kind != ContactKind.LANDLORD
+    ]
