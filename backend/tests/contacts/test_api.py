@@ -1,0 +1,59 @@
+import pytest
+from fastapi.testclient import TestClient
+from redis import Redis
+
+from tests.accounts.test_api import log_in_with, maruf_body, sign_up_owner
+from tests.conftest import FakeNotifier, MovableClock
+
+HIJAM_PHONE = "01912 345678"
+HIJAM_E164 = "+8801912345678"
+
+
+def rahima(**changes: object) -> dict[str, object]:
+    """Rahima Begum, the cook since 1 Oct 2026, with a phone and an email."""
+    return {
+        "kind": "cook",
+        "name": "Rahima Begum",
+        "started_on": "2026-10-01",
+        "note": "Comes 11 am and 7 pm, off on Friday",
+        "methods": [
+            {"kind": "phone", "value": "01911-223344", "label": "Mobile"},
+            {"kind": "email", "value": "Rahima@Example.com"},
+        ],
+    } | changes
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a manager adds the cook; a member sees only name and phone",
+)
+def test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone(
+    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat", with Hijam as a manager and Maruf as a member
+    WHEN  Hijam adds Rahima Begum, the cook, with a phone, an email and a
+          note; then Maruf reads the home's contacts
+    THEN  Maruf sees Rahima's name, kind and phone (01911-223344), and not
+          her email or note
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.post(
+        "/api/v1/members",
+        json=maruf_body(name="Hijam Shusil", contact=HIJAM_PHONE, role="manager"),
+    )
+    client.post("/api/v1/members", json=maruf_body())
+    log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
+
+    added = client.post("/api/v1/contacts", json=rahima())
+    log_in_with(client, notifier, "01812 345678", "+8801812345678")
+    seen = client.get("/api/v1/contacts")
+
+    assert added.status_code == 201
+    assert seen.status_code == 200
+    [cook] = seen.json()["data"]
+    assert (cook["name"], cook["kind"]) == ("Rahima Begum", "cook")
+    assert [(phone["shown"], phone["label"]) for phone in cook["phones"]] == [
+        ("01911-223344", "Mobile")
+    ]
+    assert not {"emails", "methods", "note", "account_ref"} & set(cook)
