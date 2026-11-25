@@ -102,6 +102,11 @@ class RoomsOut(BaseModel):
     # None until the landlord's rent is set (US-C5).
     landlord_rent: Decimal | None
     rent_gap: Decimal | None
+    # How rent is shared (BR-3), the members living there, and under Equal
+    # what each pays: the landlord's rent ÷ them (None without that rent).
+    rent_basis: RentBasis
+    members: int
+    share: Decimal | None
 
 
 class HomeRulesIn(BaseModel):

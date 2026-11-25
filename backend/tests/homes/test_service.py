@@ -898,6 +898,101 @@ def test_rent_gap_is_rooms_total_minus_landlord_rent(
     assert service.rent_gap(session, owner.home_id) == Decimal("-1200.00")
 
 
+def share_rent_equally(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """Save rules that share rent equally (a home's first rules apply at once)."""
+    service.save_rules(session, owner, our_rules(rent_basis=RentBasis.EQUAL), clock())
+
+
+def test_equal_share_divides_landlord_rent_by_members_living_there(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares rent equally, the landlord's rent is ৳15,645, and
+          Rabbi (the owner), Maruf (in Room B), Hijam and Ayesha (no room)
+          live there; Karim was deactivated; Nadia, a manager, has no stay
+    WHEN  the home's rooms are listed
+    THEN  4 members share the rent: ৳3,911.25 each
+    """
+    home_id = owner.home_id
+    share_rent_equally(session, owner, clock)
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+    room = service.add_room(session, owner, room_b(), clock())
+    put_in_room(session, room, new_member(session, home_id, "Maruf", "+8801812345678"))
+    new_member(session, home_id, "Hijam", "+8801911223344")
+    new_member(session, home_id, "Ayesha", "+8801511223344")
+    karim = new_member(session, home_id, "Karim", "+8801611223344")
+    accounts_service.deactivate(
+        session, owner, karim.id, DeactivateIn(on=date(2026, 11, 20)), clock()
+    )
+    nadia = Person(phone="+8801311223344")
+    session.add(nadia)
+    session.flush()
+    session.add(
+        Membership(home_id=home_id, person_id=nadia.id, name="Nadia", role=Role.MANAGER)
+    )
+    session.flush()
+
+    rooms = service.list_rooms(session, home_id)
+
+    assert (rooms.rent_basis, rooms.members, rooms.share) == (
+        RentBasis.EQUAL,
+        4,
+        Decimal("3911.25"),
+    )
+
+
+def test_equal_share_is_none_until_the_landlord_rent_is_set(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares rent equally, Rabbi lives there, and the
+          landlord's rent isn't set
+    WHEN  the home's rooms are listed
+    THEN  there is no share yet
+    """
+    share_rent_equally(session, owner, clock)
+
+    rooms = service.list_rooms(session, owner.home_id)
+
+    assert (rooms.members, rooms.share) == (1, None)
+
+
+def test_under_equal_each_room_shows_the_share_and_no_gap(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares the landlord's ৳15,645 equally; Rabbi and Maruf
+          live in Room B (৳7,775) and Room A (৳6,670) is empty
+    WHEN  the home's rooms are listed
+    THEN  each in Room B pays the share, ৳7,822.50; Room A shows none; and
+          there is no gap against the landlord's rent
+    """
+    share_rent_equally(session, owner, clock)
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+    service.add_room(
+        session, owner, room_b(name="Room A", rent=Decimal("6670")), clock()
+    )
+    room = service.add_room(session, owner, room_b(), clock())
+    put_in_room(session, room, owner)
+    put_in_room(
+        session, room, new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    )
+
+    rooms = service.list_rooms(session, owner.home_id)
+
+    assert [(each.name, each.each_pays) for each in rooms.rooms] == [
+        ("Room A", None),
+        ("Room B", Decimal("7822.50")),
+    ]
+    assert rooms.rent_gap is None
+
+
 def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
     """One record's history, oldest first."""
     return list(
