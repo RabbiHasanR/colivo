@@ -367,3 +367,49 @@ doesn't have (`uv sync --no-dev`), so the backend crashed on start.
 
 - [x] T48.1 unit — `test_clean_up_removes_unfinished_uploads_older_than_a_day` (row and object; a younger one and a ready one stay) ✅
 - [x] T48.2 unit — `test_the_clean_up_command_reports_how_many_it_removed` (`python -m app.modules.files.cli clean-up`) ✅
+
+## Group 6 — Contact, home and room files
+
+Backend acceptance: `backend/tests/contacts/test_api.py::test_owner_adds_the_lease_and_only_staff_can_view_it`
+Web acceptance: `web/tests/acceptance/contact-documents-test.ts` › owner adds the lease to the landlord
+
+Agreed at group 6's sketch: `HomePhoto` lives in `homes/models.py`; each
+file shows by its own name (no "NID (2 photos)"); home photos and documents
+get Remove, documents get View; on Add a contact, files are linked right
+after the contact is saved.
+
+### B45 — The owner or a manager adds a contact's photo and documents (the owner, for the landlord's); documents are seen only by the owner and managers
+
+- [x] T45.1 unit — `test_staff_add_a_contacts_photo_and_documents` (photo set, two documents listed in order; history kept)
+- [x] T45.2 unit — `test_only_the_owner_adds_the_landlords_files` (403 for a manager; parametrised: photo, document)
+- [x] T45.3 unit — `test_a_contact_who_has_left_takes_no_new_files` (400)
+- [x] T45.4 unit — `test_a_contact_file_must_be_a_finished_upload_of_its_purpose` (400 for a profile photo given as a document)
+- [x] T45.5 integration — `PUT /contacts/{id}/photo`, `POST /contacts/{id}/documents` return 200/201 `ContactOut` with `photo_url` and `documents`; 403 for a member; 404 for another home's contact; 422 for a missing `attachment_id`
+- [x] T45.6 integration — a contact document's link is 403 for a member, 200 for a manager; a non-landlord contact's photo link is 200 for a member, the landlord's 403 (parametrised)
+- [x] T45.7 integration — `GET /contacts` as a member gives `photo_url` but no documents
+- [x] T45.8 unit — `test_database_takes_a_file_for_one_record_only` (`test_models.py`: `contact_document.attachment_id` unique)
+- [x] T45.9 web integration — the contact form uploads a photo and a document; on Edit they are linked at once, on Add right after saving
+- [x] T45.10 web integration — the contacts list shows each contact's documents by name; View opens one through its link
+- [x] T45.11 web integration — Home & landlord: the owner adds the landlord's photo and a document ("Lease agreement.pdf · PDF · 1.2 MB"); a manager sees them with no buttons
+
+### B46 — The owner adds home photos; the owner or a manager sets one photo per room
+
+- [x] T46.1 unit — `test_owner_adds_home_photos_in_order` (history kept)
+- [x] T46.2 unit — `test_staff_set_and_remove_a_room_photo` (null removes it; history kept)
+- [x] T46.3 integration — `POST /home/photos` 201 `HomeDetailsOut` with `photos` (`id`, `url`); 403 for a manager; `PUT /rooms/{id}/photo` 200 `RoomOut` with `photo_url`, 403 for a member, 404 for another home's room
+- [x] T46.4 integration — a home or room photo's link is 200 for any member of the home
+- [x] T46.5 unit — `test_database_takes_a_home_photo_once` (`test_models.py`: `home_photo.attachment_id` unique)
+- [x] T46.6 web integration — Home & landlord shows home photos as thumbnails and the owner adds one with the "+" tile
+- [x] T46.7 web integration — the room form adds "+ Room photo (optional)", then shows it with Remove
+
+### B47 — Removing a document or photo takes it off its record and keeps it in history
+
+- [x] T47.1 unit — `test_removing_a_contact_document_keeps_it_as_removed` (`removed_at` set; the file and its row stay; listed no more)
+- [x] T47.2 unit — `test_removing_a_home_photo_keeps_it_as_removed`
+- [x] T47.3 integration — `DELETE /contacts/{id}/documents/{attachment_id}` and `DELETE /home/photos/{attachment_id}` return 200 without it; 404 for a file not on that record
+- [ ] T47.4 unit — removing a contact or room photo _(the same `PUT … null` as T46.2; the history check is there)_
+- [x] T47.5 web integration — Remove takes a document and a home photo off the page
+
+### End-to-end (phase)
+
+- [x] E2E — `web/e2e/home-setup.spec.ts` › owner sets up the home and a member sees their room, ID and the cook (the journey in `plan.md`)
