@@ -144,4 +144,23 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('[data-test-remove-room-error]').hasText(refusal);
     assert.dom('[data-test-room-row="Room B"]').exists();
   });
+
+  test("the All rooms row compares the rooms' total with the landlord's rent", async function (assert) {
+    // GIVEN Room A and Room B, ৳14,445 in all, against a landlord's ৳15,645;
+    //       and then the same rooms with no landlord rent set
+    // WHEN  the rooms page is rendered for each
+    // THEN  the first says "৳1,200 short of landlord"; the second says nothing
+    const short = {
+      ...roomsBody([roomA, roomB]),
+      landlord_rent: '15645.00',
+      rent_gap: '-1200.00',
+    };
+    const unset = roomsBody([roomA, roomB]);
+
+    await render(<template><RoomsPage @rooms={{short}} /></template>);
+    assert.dom('[data-test-rooms-gap]').hasText('৳1,200 short of landlord');
+
+    await render(<template><RoomsPage @rooms={{unset}} /></template>);
+    assert.dom('[data-test-rooms-gap]').hasNoText();
+  });
 });

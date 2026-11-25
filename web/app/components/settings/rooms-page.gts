@@ -10,7 +10,7 @@ import Button from '../ui/button';
 import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
 import SettingsSections from './settings-sections';
-import { formatTaka } from '../../utils/money';
+import { formatTaka, gapText } from '../../utils/money';
 import { peopleText } from '../../utils/rooms';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -148,7 +148,9 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     class="{{CELL}} text-right"
                     data-test-rooms-total-rent
                   >{{formatTaka this.shown.rent_total}}</td>
-                  <td class={{CELL}}></td>
+                  <td class="{{CELL}} text-right" data-test-rooms-gap>{{gapText
+                      this.shown.rent_gap
+                    }}</td>
                   <td class={{CELL}}></td>
                 </tr>
               </tfoot>

@@ -18,3 +18,15 @@ export function formatTaka(amount: string): string {
   const cents = paisa.padEnd(2, '0').slice(0, 2);
   return `৳${groupDigits(whole)}${cents === '00' ? '' : `.${cents}`}`;
 }
+
+/**
+ * The rooms' total against the landlord's rent, in words (US-C5). `gap` is
+ * the API's rooms' total minus the landlord's rent; none until it is set.
+ */
+export function gapText(gap: string | null | undefined): string {
+  if (gap === null || gap === undefined) return '';
+  if (gap.startsWith('-'))
+    return `${formatTaka(gap.slice(1))} short of landlord`;
+  if (/^0+(\.0+)?$/.test(gap)) return "Matches the landlord's rent";
+  return `${formatTaka(gap)} over landlord`;
+}

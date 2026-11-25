@@ -1,0 +1,268 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { get } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type HomeDetailsService from '../../services/home-details';
+import type { HomeDetails } from '../../services/home-details';
+import {
+  draftsFrom,
+  methodsToSend,
+  type MethodDraft,
+} from '../../utils/contacts';
+import { refusalFrom, type Refusal } from '../../utils/refusal';
+import ContactMethodsEditor from '../contacts/contact-methods-editor';
+import Button from '../ui/button';
+import Card from '../ui/card';
+import DateInput from '../ui/date-input';
+import Field from '../ui/field';
+import FormError from '../ui/form-error';
+import TextInput from '../ui/text-input';
+
+interface HomePageSignature {
+  Args: {
+    details: HomeDetails;
+    /** The owner changes Home & landlord; managers only see it (FR-28). */
+    canChange: boolean;
+  };
+}
+
+/** A rent as the form shows it: "15645", no paisa when there are none. */
+function rentToType(rent: string | null | undefined): string {
+  if (!rent) return '';
+  return rent.endsWith('.00') ? rent.slice(0, -3) : rent;
+}
+
+interface Draft {
+  name: string;
+  address: string;
+  rent: string;
+  leaseStartedOn: string;
+  landlordName: string;
+  landlordMethods: MethodDraft[];
+}
+
+/** Settings · Home & landlord (colivo-design/web/WebSetHome.html). */
+export default class HomePage extends Component<HomePageSignature> {
+  @service declare homeDetails: HomeDetailsService;
+
+  /** The details read again after saving; until then, the route's. */
+  @tracked saved: HomeDetails | null = null;
+  /** What was typed; a field not typed in shows the home's value. */
+  @tracked typed: Partial<Draft> = {};
+  @tracked refusal: Refusal | null = null;
+  @tracked done = false;
+
+  get details(): HomeDetails {
+    return this.saved ?? this.args.details;
+  }
+
+  get fieldErrors(): Record<string, string[]> {
+    return this.refusal?.fieldErrors ?? {};
+  }
+
+  get name(): string {
+    return this.typed.name ?? this.details.name;
+  }
+
+  get address(): string {
+    return this.typed.address ?? this.details.address ?? '';
+  }
+
+  get rent(): string {
+    return this.typed.rent ?? rentToType(this.details.rent);
+  }
+
+  get leaseStartedOn(): string {
+    return this.typed.leaseStartedOn ?? this.details.lease_started_on ?? '';
+  }
+
+  get landlordName(): string {
+    return this.typed.landlordName ?? this.details.landlord?.name ?? '';
+  }
+
+  get landlordMethods(): MethodDraft[] {
+    return (
+      this.typed.landlordMethods ??
+      draftsFrom(this.details.landlord?.methods ?? [])
+    );
+  }
+
+  type(changes: Partial<Draft>): void {
+    this.typed = { ...this.typed, ...changes };
+  }
+
+  @action setName(value: string): void {
+    this.type({ name: value });
+  }
+
+  @action setAddress(value: string): void {
+    this.type({ address: value });
+  }
+
+  @action setRent(value: string): void {
+    this.type({ rent: value });
+  }
+
+  @action setLease(value: string): void {
+    this.type({ leaseStartedOn: value });
+  }
+
+  @action setLandlordName(value: string): void {
+    this.type({ landlordName: value });
+  }
+
+  @action setLandlordMethods(methods: MethodDraft[]): void {
+    this.type({ landlordMethods: methods });
+  }
+
+  @action
+  async save(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    this.refusal = null;
+    this.done = false;
+    try {
+      this.saved = await this.homeDetails.change({
+        name: this.name,
+        address: this.address.trim() || null,
+        lease_started_on: this.leaseStartedOn || null,
+        ...(this.rent ? { rent: this.rent } : {}),
+      });
+      if (this.landlordName.trim()) {
+        await this.homeDetails.saveLandlord({
+          name: this.landlordName,
+          methods: methodsToSend(this.landlordMethods),
+        });
+      }
+    } catch (error) {
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+      return;
+    }
+    this.done = true;
+  }
+
+  <template>
+    <form
+      class="flex flex-col gap-4"
+      data-test-home-page
+      {{on "submit" this.save}}
+    >
+      <Card class="flex flex-col gap-3 p-4" aria-labelledby="the-home-title">
+        <h2 id="the-home-title" class="font-sans text-[17px] font-semibold">The
+          home</h2>
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
+          <Field
+            @label="Home name"
+            @errors={{get this.fieldErrors "name"}}
+            data-test-field="name"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              readonly={{if @canChange false true}}
+              @value={{this.name}}
+              @onInput={{this.setName}}
+              data-test-home-name
+            />
+          </Field>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs text-muted">Home ID</span>
+            <span
+              class="flex h-[46px] items-center font-display text-lg font-semibold"
+              data-test-home-code
+            >{{this.details.code}}</span>
+          </div>
+        </div>
+        <Field
+          @label="Address"
+          @errors={{get this.fieldErrors "address"}}
+          data-test-field="address"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            readonly={{if @canChange false true}}
+            @value={{this.address}}
+            @onInput={{this.setAddress}}
+            data-test-home-address
+          />
+        </Field>
+      </Card>
+      <Card class="flex flex-col gap-3 p-4" aria-labelledby="landlord-title">
+        <h2
+          id="landlord-title"
+          class="font-sans text-[17px] font-semibold"
+        >Landlord &amp; lease</h2>
+        <Field
+          @label="Landlord name"
+          @errors={{get this.fieldErrors "name"}}
+          data-test-field="landlord-name"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            readonly={{if @canChange false true}}
+            @value={{this.landlordName}}
+            @onInput={{this.setLandlordName}}
+            data-test-landlord-name
+          />
+        </Field>
+        <ContactMethodsEditor
+          @methods={{this.landlordMethods}}
+          @onChange={{this.setLandlordMethods}}
+          @readOnly={{if @canChange false true}}
+        />
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Field
+            @label="Monthly rent (৳)"
+            @errors={{get this.fieldErrors "rent"}}
+            data-test-field="rent"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              readonly={{if @canChange false true}}
+              @value={{this.rent}}
+              @onInput={{this.setRent}}
+              data-test-home-rent
+            />
+          </Field>
+          <Field
+            @label="Lease started"
+            @errors={{get this.fieldErrors "lease_started_on"}}
+            data-test-field="lease_started_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              readonly={{if @canChange false true}}
+              @value={{this.leaseStartedOn}}
+              @onInput={{this.setLease}}
+              data-test-home-lease
+            />
+          </Field>
+        </div>
+      </Card>
+      {{#if this.refusal.message}}
+        <FormError data-test-home-error>{{this.refusal.message}}</FormError>
+      {{/if}}
+      {{#if this.done}}
+        <p
+          class="text-sm text-primary"
+          role="status"
+          data-test-home-saved
+        >Saved.</p>
+      {{/if}}
+      {{#if @canChange}}
+        <Button
+          type="submit"
+          class="self-start"
+          data-test-home-save
+        >Save</Button>
+      {{/if}}
+    </form>
+  </template>
+}
