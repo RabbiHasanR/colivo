@@ -163,4 +163,38 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     await render(<template><RoomsPage @rooms={{unset}} /></template>);
     assert.dom('[data-test-rooms-gap]').hasNoText();
   });
+
+  test('Cancel closes the Add and Edit forms without saving', async function (assert) {
+    // GIVEN Room A and Room B
+    // WHEN  the owner opens "Add a room", types a name and presses Cancel,
+    //       then opens "Edit Room B", changes its name and presses Cancel
+    // THEN  each form closes, nothing was sent, and "+ Add a room" is back
+    const sent: string[] = [];
+    worker.use(
+      http.post('*/api/v1/rooms', () => {
+        sent.push('POST');
+        return undefined;
+      }),
+      http.patch('*/api/v1/rooms/:id', () => {
+        sent.push('PATCH');
+        return undefined;
+      }),
+      ...roomsApi([roomA, roomB]),
+    );
+    const rooms = roomsBody([roomA, roomB]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    await click('[data-test-add-room]');
+    await fillIn('[data-test-room-name]', 'Room C');
+    await click('[data-test-form-cancel]');
+    assert.dom('[data-test-room-form]').doesNotExist();
+    await click('[data-test-edit-room="Room B"]');
+    await fillIn('[data-test-room-name]', 'Room Z');
+    await click('[data-test-form-cancel]');
+
+    assert.dom('[data-test-room-form]').doesNotExist();
+    assert.dom('[data-test-add-room]').exists();
+    assert.dom('[data-test-room-row="Room B"]').exists();
+    assert.deepEqual(sent, []);
+  });
 });

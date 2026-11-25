@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
+import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
@@ -13,6 +13,7 @@ import SettingsSections from './settings-sections';
 import { formatTaka, gapText } from '../../utils/money';
 import { peopleText } from '../../utils/rooms';
 import Card from '../ui/card';
+import FormCard from '../ui/form-card';
 import ScrollBox from '../ui/scroll-box';
 
 const HEAD =
@@ -67,10 +68,15 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     this.adding = true;
   }
 
-  @action
-  async reload(): Promise<void> {
+  /** Close the Add or Edit form without saving. */
+  @action closeForm(): void {
     this.adding = false;
     this.editing = null;
+  }
+
+  @action
+  async reload(): Promise<void> {
+    this.closeForm();
     this.removing = null;
     this.reloaded = await this.rooms.list();
   }
@@ -158,35 +164,27 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
           </ScrollBox>
         </Card>
         {{#each this.editingList key="id" as |room|}}
-          <Card
-            class="flex flex-col gap-3 p-4"
-            aria-labelledby="edit-room-title"
+          <FormCard
+            @title={{concat "Edit " room.name}}
+            @onCancel={{this.closeForm}}
+            data-test-room-form-title
           >
-            <h2
-              id="edit-room-title"
-              class="font-sans text-[17px] font-semibold"
-              data-test-room-form-title
-            >Edit {{room.name}}</h2>
             <RoomForm
               @room={{room}}
               @onSaved={{this.reload}}
               @onAdd={{this.startAdding}}
               @onRemove={{this.askToRemove}}
             />
-          </Card>
+          </FormCard>
         {{else}}
           {{#if this.adding}}
-            <Card
-              class="flex flex-col gap-3 p-4"
-              aria-labelledby="add-room-title"
+            <FormCard
+              @title="Add a room"
+              @onCancel={{this.closeForm}}
+              data-test-room-form-title
             >
-              <h2
-                id="add-room-title"
-                class="font-sans text-[17px] font-semibold"
-                data-test-room-form-title
-              >Add a room</h2>
               <RoomForm @onSaved={{this.reload}} />
-            </Card>
+            </FormCard>
           {{else}}
             <Button
               @variant="outline"
