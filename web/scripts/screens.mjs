@@ -64,6 +64,11 @@ function member(id, name, role, status, joinedOn, changes = {}) {
   };
 }
 
+/** A document as the API sends it. */
+function doc(id, filename, type, size) {
+  return { id, filename, content_type: type, size_bytes: size };
+}
+
 /** A sample profile photo as a data URL: a head and shoulders. */
 function samplePhoto() {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#9fc3b8"/><circle cx="32" cy="25" r="12" fill="#f1d3b5"/><ellipse cx="32" cy="60" rx="22" ry="16" fill="#0e6656"/></svg>`;
@@ -172,8 +177,18 @@ const API = {
     rent: '15645.00',
     rooms_total: '14445.00',
     rent_gap: '-1200.00',
+    photos: [
+      { id: 'p1', url: sampleImage('#e8e5dc', 'Front') },
+      { id: 'p2', url: sampleImage('#dfe9e5', 'Kitchen') },
+    ],
     landlord: {
       id: 'c0',
+      photo_url: samplePhoto(),
+      documents: [
+        doc('d1', 'Lease agreement.pdf', 'application/pdf', 1258291),
+        doc('d2', 'nid-front.jpg', 'image/jpeg', 412000),
+        doc('d3', 'nid-back.jpg', 'image/jpeg', 398000),
+      ],
       kind: 'landlord',
       name: 'Nurul Hossain',
       account_ref: null,
@@ -296,6 +311,32 @@ const API = {
     rent_gap_policy: 'split_equally',
     starts_on: '2026-11-21',
   },
+};
+
+/** Every contact and room has these since group 6; none unless set above. */
+function withFiles(contact) {
+  return { photo_url: null, documents: [], ...contact };
+}
+API.contacts = API.contacts.map(withFiles);
+API['contacts?past'] = API['contacts?past'].map(withFiles);
+API.home.landlord = withFiles(API.home.landlord);
+API.rooms.rooms = API.rooms.rooms.map((room) => ({ photo_url: null, ...room }));
+// The landlord's and the cook's files, as Contacts shows them.
+API.contacts[0] = {
+  ...API.contacts[0],
+  documents: API.home.landlord.documents,
+};
+API.contacts[1] = {
+  ...API.contacts[1],
+  photo_url: samplePhoto(),
+  documents: [
+    doc('d4', 'rahima-nid-front.jpg', 'image/jpeg', 350000),
+    doc('d5', 'rahima-nid-back.jpg', 'image/jpeg', 340000),
+  ],
+};
+API.rooms.rooms[1] = {
+  ...API.rooms.rooms[1],
+  photo_url: sampleImage('#e7f1fb', 'Room B'),
 };
 
 /**

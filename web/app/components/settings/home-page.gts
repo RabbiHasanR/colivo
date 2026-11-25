@@ -367,8 +367,8 @@ export default class HomePage extends Component<HomePageSignature> {
             {{/if}}
           {{/if}}
           <p class="text-[13px] leading-normal text-muted">Only the owner and
-            managers see the landlord's details. The cook, internet and other
-            providers are in
+            managers see the landlord's details and documents. Documents are
+            stored encrypted. The cook, internet and other providers are in
             <LinkTo
               @route="authenticated.contacts"
               class="text-primary underline"

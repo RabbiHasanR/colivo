@@ -148,7 +148,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                   <th scope="col" class={{HEAD}}>Kind</th>
                   <th scope="col" class={{HEAD}}>Phones and emails</th>
                   {{#if @canChange}}
-                    <th scope="col" class={{HEAD}}>Account ID, note</th>
+                    <th scope="col" class={{HEAD}}>Account ID, note, documents</th>
                     <th scope="col" class={{HEAD}}>Bills paid to them</th>
                     <th scope="col" class={{HEAD}}><span
                         class="sr-only"
@@ -199,11 +199,11 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                             >{{contact.account_ref}}</p>{{/if}}
                           {{#if contact.note}}<p>{{contact.note}}</p>{{/if}}
                           {{#if contact.documents.length}}
-                            <p data-test-contact-documents>
+                            <p class="text-ink" data-test-contact-documents>
                               {{#each contact.documents as |document index|}}
                                 {{#if index}} · {{/if}}<button
                                   type="button"
-                                  class="text-primary underline"
+                                  class="text-start hover:underline"
                                   data-test-view-document={{document.filename}}
                                   {{on
                                     "click"
@@ -212,6 +212,8 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                                 >{{document.filename}}</button>
                               {{/each}}
                             </p>
+                          {{else}}
+                            <p>No documents</p>
                           {{/if}}
                         {{/if}}
                       </td>

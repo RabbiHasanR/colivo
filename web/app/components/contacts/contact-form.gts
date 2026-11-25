@@ -271,7 +271,7 @@ export default class ContactForm extends Component<ContactFormSignature> {
         />
         <FilePicker
           @purpose="contact_photo"
-          @look={{if this.photoUrl "round" "dashed"}}
+          @look={{if this.photoUrl "round" "add"}}
           @label={{this.photoLabel}}
           @imageUrl={{this.photoUrl}}
           @onUploaded={{this.setPhoto}}

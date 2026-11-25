@@ -35,18 +35,23 @@ export default class DocumentList extends Component<DocumentListSignature> {
   }
 
   <template>
-    <div class="flex flex-col gap-2" ...attributes>
+    <div class="flex flex-col gap-1.5" ...attributes>
       <span class="text-xs text-muted">Documents (optional)</span>
       {{#each @documents as |document|}}
         <div
-          class="flex flex-wrap items-center justify-between gap-2 rounded-field border border-line px-3 py-2"
+          class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-page px-3 py-1.5 text-[13px] sm:max-w-[584px]"
         >
-          <span class="text-sm" data-test-document={{document.filename}}>
+          <span
+            class="min-w-0 break-words"
+            data-test-document={{document.filename}}
+          >
             {{document.filename}}
-            ·
-            {{fileTypeText document.content_type}}
-            ·
-            {{fileSizeText document.size_bytes}}
+            <span class="sr-only">·</span>
+            <span class="ms-2 text-xs text-muted">{{fileTypeText
+                document.content_type
+              }}
+              ·
+              {{fileSizeText document.size_bytes}}</span>
           </span>
           <span class="flex gap-3">
             <Button
@@ -67,6 +72,7 @@ export default class DocumentList extends Component<DocumentListSignature> {
       {{#if @onAdd}}
         <FilePicker
           @purpose="contact_document"
+          @look="add"
           @label={{if @addLabel @addLabel "+ Add document"}}
           @onUploaded={{@onAdd}}
           class="self-start"

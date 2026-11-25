@@ -24,7 +24,8 @@ interface FilePickerSignature {
     label: string;
     /**
      * How it looks (colivo-design/web): a dashed button (the default), a
-     * 96×72 tile ("+" for home photos) or a 64px circle ("+ Photo").
+     * teal "+ Add …" button, a 96×72 tile ("+" for home photos) or a 64px
+     * circle ("+ Photo").
      */
     look?: Look;
     /** The current image, shown in the tile or circle instead of the words. */
@@ -37,11 +38,12 @@ interface FilePickerSignature {
 
 const NOT_UPLOADED = "The file didn't upload. Try again.";
 
-type Look = 'dashed' | 'tile' | 'round';
+type Look = 'dashed' | 'add' | 'tile' | 'round';
 
 const LOOKS: Record<Look, string> = {
   dashed:
     'min-h-12 rounded-field border-[1.5px] border-check px-3.5 text-[13px] text-ink-soft',
+  add: 'min-h-9 rounded-field border border-primary px-3 text-[13px] text-primary',
   tile: 'h-[72px] w-24 rounded-field border-[1.5px] border-check text-[22px] text-muted',
   round: 'size-16 rounded-full border border-primary text-[11px] text-primary',
 };
