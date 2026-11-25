@@ -23,6 +23,19 @@ class BillCategoryIn(BaseModel):
     paid_to_contact_id: uuid.UUID | None = None
 
 
+class BillCategoryPatch(BaseModel):
+    """Changes to a bill; only the fields sent change.
+
+    ``default_estimate: null`` makes it "Actual only"; ``paid_to_contact_id:
+    null`` takes the contact off.
+    """
+
+    name: BillName | None = None
+    bill_class: BillClass | None = None
+    default_estimate: Money | None = None
+    paid_to_contact_id: uuid.UUID | None = None
+
+
 class BillPaidToOut(BaseModel):
     """Whom a bill is paid to, as Bills to pay shows them (FR-111)."""
 

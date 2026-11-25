@@ -224,7 +224,7 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 ### B30 — Every home has Household and Landlord rent; neither can be removed
 
 - [x] T30.1 unit — `test_sign_up_gives_the_home_household_and_landlord_rent` (Other / Rent, starting set, removable false) ✅
-- [x] T30.2 unit — `test_a_starting_bill_cannot_be_removed_or_change_group` (400, parametrised: remove, change class)
+- [x] T30.2 unit — `test_a_starting_bill_cannot_be_removed_or_change_group` (400, parametrised: remove, change class) ✅
 - [x] T30.3 unit — `test_migration_gives_existing_homes_the_two_starting_bills` (`test_migration.py`: downgrade one, add a home, upgrade) ✅
 - [x] T30.4 unit — `test_database_refuses_a_second_household_for_one_home` (`test_models.py`) ✅
 - [x] T30.5 unit — `test_saving_the_landlord_makes_landlord_rent_paid_to_them` (only when it has no Paid to yet)
@@ -241,15 +241,15 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
 ### B32 — Bill names are unique in a home, ignoring case
 
-- [x] T32.1 unit — `test_a_bill_name_taken_in_any_case_is_refused` (409; an archived bill's name is free)
+- [x] T32.1 unit — `test_a_bill_name_taken_in_any_case_is_refused` (409; an archived bill's name is free) ✅
 - [x] T32.2 unit — `test_database_refuses_two_active_bills_with_one_name` (`test_models.py`) ✅
 - [x] T32.3 web integration — the bill form shows "There's already a bill called Cook." on a 409
 
 ### B33 — An estimate is ৳0 or more; clearing it means "Actual only"
 
-- [x] T33.1 integration — `POST /bill-categories` with a negative estimate, a blank name or an unknown group returns 422 (parametrised)
+- [x] T33.1 integration — `POST /bill-categories` with a negative estimate, a blank name or an unknown group returns 422 (parametrised) ✅
 - [x] T33.2 unit — `test_database_checks_bill_estimate_and_class` (`test_models.py`) ✅
-- [x] T33.3 unit — `test_clearing_the_estimate_makes_a_bill_actual_only`
+- [x] T33.3 unit — `test_clearing_the_estimate_makes_a_bill_actual_only` ✅
 
 ### B34 — Paid to is a current contact of the home; one who left stays, shown "(left)"
 
@@ -260,9 +260,9 @@ Landlord rent. `ContactOut` gains `bills` (the names of bills paid to them).
 
 ### B35 — Edit or remove a bill; kept on record and in history
 
-- [x] T35.1 unit — `test_editing_a_bill_keeps_the_old_estimate_in_history`
-- [x] T35.2 unit — `test_removing_a_bill_archives_it`
-- [x] T35.3 integration — `PATCH` returns 200 with the bill; `DELETE` returns 200 and it leaves the list; `PATCH` 422 for a negative estimate
+- [x] T35.1 unit — `test_editing_a_bill_keeps_the_old_estimate_in_history` ✅
+- [x] T35.2 unit — `test_removing_a_bill_archives_it` ✅
+- [x] T35.3 integration — `PATCH` returns 200 with the bill; `DELETE` returns 200 and it leaves the list; `PATCH` 422 for a negative estimate ✅
 - [x] T35.4 web integration — Edit shows the bill's values and saves; Remove bill asks to confirm, then it leaves the list
 
 ### B36 — A member can't see or change bills (403); another home's bill or contact can't be used (404)

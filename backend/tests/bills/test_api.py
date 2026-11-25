@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
 
@@ -82,3 +83,64 @@ def test_list_bills_shows_split_estimate_and_paid_to(
         "phone": "01911-223344",
         "left": False,
     }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"default_estimate": "-1"}, id="negative estimate"),
+        pytest.param({"name": "  "}, id="blank name"),
+        pytest.param({"bill_class": "utility"}, id="unknown group"),
+    ],
+)
+def test_add_bill_answers_422_for_a_bad_estimate_name_or_group(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    changes: dict[str, object],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/bill-categories has a negative estimate, a blank name or
+          an unknown group
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post("/api/v1/bill-categories", json=cook_bill(**changes))
+
+    assert response.status_code == 422
+
+
+def test_update_and_remove_bill_answer_200(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added the Cook bill
+    WHEN  PATCH /api/v1/bill-categories/{id} sets its estimate to ৳2,800, then
+          sends a negative one; and DELETE removes it
+    THEN  the PATCH answers 200 with ৳2,800, the negative one 422, the DELETE
+          200, and Cook is no longer listed
+    """
+    sign_up_owner(client, redis_client, clock)
+    bill_id = client.post("/api/v1/bill-categories", json=cook_bill()).json()["data"][
+        "id"
+    ]
+
+    changed = client.patch(
+        f"/api/v1/bill-categories/{bill_id}", json={"default_estimate": "2800"}
+    )
+    refused = client.patch(
+        f"/api/v1/bill-categories/{bill_id}", json={"default_estimate": "-5"}
+    )
+    removed = client.delete(f"/api/v1/bill-categories/{bill_id}")
+
+    assert (changed.status_code, changed.json()["data"]["default_estimate"]) == (
+        200,
+        "2800.00",
+    )
+    assert (refused.status_code, removed.status_code) == (422, 200)
+    names = [
+        bill["name"] for bill in client.get("/api/v1/bill-categories").json()["data"]
+    ]
+    assert "Cook" not in names

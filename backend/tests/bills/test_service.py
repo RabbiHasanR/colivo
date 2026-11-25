@@ -1,12 +1,15 @@
+import uuid
 from decimal import Decimal
 
+import pytest
 from redis import Redis
 from sqlmodel import Session, col, select
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership
 from app.modules.bills import service
-from app.modules.bills.models import BillCategory
-from app.modules.bills.schemas import BillCategoryIn
+from app.modules.bills.models import BillCategory, BillClass
+from app.modules.bills.schemas import BillCategoryIn, BillCategoryPatch
 from app.modules.contacts import service as contacts_service
 from app.modules.contacts.models import Contact
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -114,3 +117,146 @@ def test_setup_ticks_bills_once_the_home_adds_one(
     service.add_bill(session, owner, cook_bill(), clock())
 
     assert (before, with_archived, done()) == (False, False, True)
+
+
+def test_a_bill_name_taken_in_any_case_is_refused(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has a Cook bill, and had a Gas bill, now removed
+    WHEN  another bill called "cook" is added, and then one called "Gas"
+    THEN  "cook" is refused with 409 "There's already a bill called Cook.";
+          "Gas" is added, because the removed one frees its name
+    """
+    service.add_bill(session, owner, cook_bill(), clock())
+    gas = service.add_bill(session, owner, cook_bill(name="Gas"), clock())
+    gas.archived_at = clock()
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_bill(session, owner, cook_bill(name="cook"), clock())
+    service.add_bill(session, owner, cook_bill(name="Gas"), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "There's already a bill called Cook.",
+    )
+
+
+def bill_history(session: Session, bill_id: uuid.UUID) -> list[ChangeLog]:
+    """A bill's history rows, oldest first."""
+    return list(
+        session.exec(
+            select(ChangeLog)
+            .where(
+                ChangeLog.entity == ChangeEntity.BILL_CATEGORY,
+                ChangeLog.entity_id == bill_id,
+            )
+            .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+        ).all()
+    )
+
+
+def test_editing_a_bill_keeps_the_old_estimate_in_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill, estimated at ৳2,500 every month
+    WHEN  the owner changes the estimate to ৳2,800
+    THEN  the bill has ৳2,800, and the history keeps 2,500 → 2,800 with who
+    """
+    bill = service.add_bill(session, owner, cook_bill(), clock())
+
+    service.update_bill(
+        session, owner, bill.id, BillCategoryPatch(default_estimate=Decimal("2800"))
+    )
+
+    assert session.get_one(BillCategory, bill.id).default_estimate == Decimal("2800.00")
+    change = bill_history(session, bill.id)[-1]
+    assert (change.action, change.changed_by, change.old_values, change.new_values) == (
+        ChangeAction.UPDATE,
+        owner.id,
+        {"default_estimate": "2500.00"},
+        {"default_estimate": "2800.00"},
+    )
+
+
+def test_clearing_the_estimate_makes_a_bill_actual_only(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill, estimated at ৳2,500 every month
+    WHEN  the owner clears its estimate
+    THEN  it has no estimate ("Actual only"), and the history keeps 2,500 → none
+    """
+    bill = service.add_bill(session, owner, cook_bill(), clock())
+
+    service.update_bill(
+        session, owner, bill.id, BillCategoryPatch(default_estimate=None)
+    )
+
+    assert session.get_one(BillCategory, bill.id).default_estimate is None
+    assert bill_history(session, bill.id)[-1].new_values == {"default_estimate": None}
+
+
+def test_removing_a_bill_archives_it(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill
+    WHEN  the owner removes it
+    THEN  it leaves the list, its row is kept as archived, and the history
+          keeps the removal
+    """
+    bill = service.add_bill(session, owner, cook_bill(), clock())
+
+    service.remove_bill(session, owner, bill.id, clock())
+
+    assert service.list_bills(session, owner.home_id) == []
+    assert session.get_one(BillCategory, bill.id).archived_at == clock()
+    assert bill_history(session, bill.id)[-1].action == ChangeAction.DELETE
+
+
+@pytest.mark.parametrize(
+    ("how", "detail"),
+    [
+        pytest.param(
+            "remove",
+            "Landlord rent is a bill every home has; it can't be removed.",
+            id="remove",
+        ),
+        pytest.param("change group", "Landlord rent stays in its group.", id="group"),
+    ],
+)
+def test_a_starting_bill_cannot_be_removed_or_change_group(
+    session: Session, redis_client: Redis, clock: MovableClock, how: str, detail: str
+) -> None:
+    """
+    GIVEN a new home, with its Landlord rent bill
+    WHEN  the owner removes it, or moves it to the postpaid group
+    THEN  it is refused with 400 and why; the bill is unchanged
+    """
+    owner = sign_up_with_new_code(session, redis_client, clock)
+    [landlord_rent] = [
+        each
+        for each in service.list_bills(session, owner.home_id)
+        if each.name == "Landlord rent"
+    ]
+
+    with pytest.raises(HTTPException) as refused:
+        if how == "remove":
+            service.remove_bill(session, owner, landlord_rent.id, clock())
+        else:
+            service.update_bill(
+                session,
+                owner,
+                landlord_rent.id,
+                BillCategoryPatch(bill_class=BillClass.POSTPAID),
+            )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+    assert bills_of(session, owner.home_id)[1] == (
+        "Landlord rent",
+        "rent",
+        "landlord_rent",
+    )
