@@ -137,7 +137,7 @@ export default class BillForm extends Component<BillFormSignature> {
   <template>
     <form data-test-bill-form {{on "submit" this.submit}}>
       <Stack>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           <Field
             @label="Name"
             @errors={{get this.fieldErrors "name"}}

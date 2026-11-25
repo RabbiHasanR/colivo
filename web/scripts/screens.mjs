@@ -73,6 +73,23 @@ function method(kind, shown, label, primary) {
   };
 }
 
+/** A bill as the API sends it. */
+function bill(id, name, billClass, estimate, paid, removable = true) {
+  return {
+    id,
+    name,
+    bill_class: billClass,
+    split: billClass === 'rent' ? 'by_room' : 'equal',
+    default_estimate: estimate,
+    paid_to: paid,
+    removable,
+  };
+}
+
+function paidTo(id, name, phone) {
+  return { id, name, kind: 'cook', phone, left: false };
+}
+
 /** What the API answers, by path under /api/v1/. */
 const API = {
   me: owner,
@@ -178,6 +195,7 @@ const API = {
       started_on: '2026-10-01',
       ended_on: null,
       methods: [method('phone', '01911-223344', 'Mobile', true)],
+      bills: ['Cook'],
     },
     {
       id: 'c2',
@@ -192,6 +210,7 @@ const API = {
         method('phone', '01511-445566', 'Line man', false),
         method('email', 'support@speednet.example', null, true),
       ],
+      bills: ['Internet'],
     },
   ],
   'contacts?past': [
@@ -204,7 +223,36 @@ const API = {
       started_on: '2026-03-01',
       ended_on: '2026-09-30',
       methods: [method('phone', '01311-556677', 'Mobile', true)],
+      bills: [],
     },
+  ],
+  'bill-categories': [
+    bill(
+      'b1',
+      'Cook',
+      'postpaid',
+      '2500.00',
+      paidTo('c1', 'Rahima Begum', '01911-223344'),
+    ),
+    bill('b2', 'Electricity', 'prepaid', null, null),
+    bill('b3', 'Gas', 'prepaid', null, null),
+    bill('b4', 'Household', 'other', null, null, false),
+    bill(
+      'b5',
+      'Internet',
+      'prepaid',
+      '1050.00',
+      paidTo('c2', 'SpeedNet', '09612-000111'),
+    ),
+    bill(
+      'b6',
+      'Landlord rent',
+      'rent',
+      null,
+      paidTo('c0', 'Nurul Hossain', '01711-234567'),
+      false,
+    ),
+    bill('b7', 'Service charge', 'postpaid', null, null),
   ],
   'home/rules': {
     deposit_months: 2,
@@ -252,6 +300,7 @@ const PAGES = [
   { name: 'settings', path: '/settings', loggedIn: true },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
   { name: 'home-landlord', path: '/settings/home', loggedIn: true },
+  { name: 'bills', path: '/settings/bills', loggedIn: true },
   { name: 'contacts', path: '/contacts', loggedIn: true },
   {
     name: 'contact-edit',

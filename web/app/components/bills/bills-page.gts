@@ -14,16 +14,18 @@ import {
   paidToText,
   splitLabel,
 } from '../../utils/bills';
+import { LinkTo } from '@ember/routing';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import BillForm from './bill-form';
 import RemoveBillDialog from './remove-bill-dialog';
+import SettingsSections from '../settings/settings-sections';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
-const CELL = 'px-3.5 py-3 text-left whitespace-nowrap';
+const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 
 interface BillsPageSignature {
   Args: { bills: Bill[]; contacts: Contact[] };
@@ -78,85 +80,134 @@ export default class BillsPage extends Component<BillsPageSignature> {
   }
 
   <template>
-    <Card class="overflow-hidden" data-test-bills-page>
-      <ScrollBox>
-        <table class="w-full border-collapse text-sm">
-          <thead>
-            <tr>
-              <th scope="col" class={{HEAD}}>Bill</th>
-              <th scope="col" class={{HEAD}}>Group</th>
-              <th scope="col" class={{HEAD}}>Split</th>
-              <th scope="col" class="{{HEAD}} text-right">Estimate every month</th>
-              <th scope="col" class={{HEAD}}>Paid to</th>
-              <th scope="col" class={{HEAD}}><span
-                  class="sr-only"
-                >Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {{#each this.shown as |bill|}}
-              <tr
-                class="border-t border-divider"
-                data-test-bill-row={{bill.name}}
-              >
-                <th
-                  scope="row"
-                  class="{{CELL}} font-semibold"
-                >{{bill.name}}</th>
-                <td class={{CELL}}><Tag
-                    @tone={{classTone bill.bill_class}}
-                  >{{classLabel bill.bill_class}}</Tag></td>
-                <td class={{CELL}}>{{splitLabel bill.split}}</td>
-                <td class="{{CELL}} text-right tabular-nums">{{estimateText
-                    bill.default_estimate
-                  }}</td>
-                <td class={{CELL}} data-test-bill-row-paid-to>{{paidToText
-                    bill.paid_to
-                  }}</td>
-                <td class="{{CELL}} text-right">
-                  <Button
-                    @variant="secondary"
-                    aria-label="Edit {{bill.name}}"
-                    data-test-edit-bill={{bill.name}}
-                    {{on "click" (fn this.edit bill)}}
-                  >Edit</Button>
-                </td>
-              </tr>
-            {{/each}}
-          </tbody>
-        </table>
-      </ScrollBox>
-    </Card>
-    {{#each this.editingList key="id" as |bill|}}
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="edit-bill-title">
-        <div class="flex items-center justify-between gap-3">
-          <h2
-            id="edit-bill-title"
-            class="font-sans text-[17px] font-semibold"
-            data-test-bill-form-title
-          >Edit {{bill.name}}</h2>
-          <Button
-            @variant="link"
-            {{on "click" this.stopEditing}}
-          >Cancel</Button>
-        </div>
-        <BillForm
-          @bill={{bill}}
-          @contacts={{@contacts}}
-          @onSaved={{this.reload}}
-          @onRemove={{this.onRemove}}
-        />
-      </Card>
-    {{else}}
-      <Card class="flex flex-col gap-3 p-4" aria-labelledby="add-bill-title">
-        <h2
-          id="add-bill-title"
-          class="font-sans text-[17px] font-semibold"
-          data-test-bill-form-title
-        >Add a bill</h2>
-        <BillForm @contacts={{@contacts}} @onSaved={{this.reload}} />
-      </Card>
-    {{/each}}
+    <header class="flex flex-col gap-1">
+      <p class="text-[13px] text-muted">Home settings · every bill is split
+        equally unless it is rent</p>
+      <h1 class="text-3xl font-semibold">Bills &amp; categories</h1>
+    </header>
+    <div class="flex flex-wrap items-start gap-4">
+      <div class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+        <Card
+          class="overflow-hidden"
+          aria-labelledby="bills-title"
+          data-test-bills-page
+        >
+          <div class="flex flex-col gap-1 px-4 pt-4 pb-1">
+            <h2
+              id="bills-title"
+              class="font-sans text-[17px] font-semibold"
+            >Bills</h2>
+            <p class="text-[13px] leading-normal text-muted">An estimate is
+              optional. Members see their share from the 1st of the month; the
+              actual bill replaces it when entered. Each bill can name one
+              contact it is paid to; two cooks means two Cook bills. Manage
+              people in
+              <LinkTo
+                @route="authenticated.contacts"
+                class="text-primary underline"
+              >Contacts</LinkTo>.</p>
+          </div>
+          <ScrollBox>
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th scope="col" class={{HEAD}}>Bill</th>
+                  <th scope="col" class={{HEAD}}>Group</th>
+                  <th scope="col" class={{HEAD}}>Split</th>
+                  <th scope="col" class="{{HEAD}} text-right">Estimate every
+                    month</th>
+                  <th scope="col" class="{{HEAD}} text-right">Paid to</th>
+                  <th scope="col" class={{HEAD}}><span
+                      class="sr-only"
+                    >Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {{#each this.shown as |bill|}}
+                  <tr
+                    class="border-t border-divider"
+                    data-test-bill-row={{bill.name}}
+                  >
+                    <th
+                      scope="row"
+                      class="{{CELL}} font-normal"
+                    >{{bill.name}}</th>
+                    <td class={{CELL}}><Tag
+                        @tone={{classTone bill.bill_class}}
+                      >{{classLabel bill.bill_class}}</Tag></td>
+                    <td class={{CELL}}>{{splitLabel bill.split}}</td>
+                    <td
+                      class="{{CELL}}
+                        text-right tabular-nums
+                        {{if
+                          bill.default_estimate
+                          'font-semibold text-primary'
+                          'text-muted'
+                        }}"
+                    >{{estimateText bill.default_estimate}}</td>
+                    <td
+                      class="{{CELL}}
+                        text-right
+                        {{if
+                          (isCurrent bill.paid_to)
+                          'font-semibold text-primary'
+                          'text-muted'
+                        }}"
+                      data-test-bill-row-paid-to
+                    >{{paidToText bill.paid_to}}</td>
+                    <td class="{{CELL}} text-right">
+                      <Button
+                        @variant="link"
+                        aria-label="Edit {{bill.name}}"
+                        data-test-edit-bill={{bill.name}}
+                        {{on "click" (fn this.edit bill)}}
+                      >Edit</Button>
+                    </td>
+                  </tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </ScrollBox>
+        </Card>
+        {{#each this.editingList key="id" as |bill|}}
+          <Card
+            class="flex flex-col gap-3 p-4"
+            aria-labelledby="edit-bill-title"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <h2
+                id="edit-bill-title"
+                class="font-sans text-[17px] font-semibold"
+                data-test-bill-form-title
+              >Edit {{bill.name}}</h2>
+              <Button
+                @variant="link"
+                {{on "click" this.stopEditing}}
+              >Cancel</Button>
+            </div>
+            <BillForm
+              @bill={{bill}}
+              @contacts={{@contacts}}
+              @onSaved={{this.reload}}
+              @onRemove={{this.onRemove}}
+            />
+          </Card>
+        {{else}}
+          <Card
+            class="flex flex-col gap-3 p-4"
+            aria-labelledby="add-bill-title"
+          >
+            <h2
+              id="add-bill-title"
+              class="font-sans text-[17px] font-semibold"
+              data-test-bill-form-title
+            >Add a bill</h2>
+            <BillForm @contacts={{@contacts}} @onSaved={{this.reload}} />
+          </Card>
+        {{/each}}
+      </div>
+      <SettingsSections class="min-w-0 flex-[1_1_280px]" />
+    </div>
     {{#if this.removing}}
       <RemoveBillDialog
         @bill={{this.removing}}
@@ -165,4 +216,9 @@ export default class BillsPage extends Component<BillsPageSignature> {
       />
     {{/if}}
   </template>
+}
+
+/** A Paid to contact who still works with the home (shown teal). */
+function isCurrent(paidTo: { left: boolean } | null | undefined): boolean {
+  return Boolean(paidTo && !paidTo.left);
 }
