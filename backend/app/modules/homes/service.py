@@ -51,6 +51,7 @@ from app.modules.homes.schemas import (
     HomeDetailsOut,
     HomeDetailsPatch,
     HomeRulesIn,
+    RentBasisChangeOut,
     RoomIn,
     RoomOut,
     RoomPatch,
@@ -150,6 +151,22 @@ def create_home(
     return home
 
 
+def has_rooms(session: Session, home_id: uuid.UUID) -> bool:
+    """Whether the home has a room (not archived).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        True once a room was added and not removed.
+    """
+    found = session.exec(
+        select(Room.id).where(Room.home_id == home_id, col(Room.archived_at).is_(None))
+    ).first()
+    return found is not None
+
+
 def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     """The new-home checklist of ``home_id`` (FR-95).
 
@@ -168,7 +185,7 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     done = {"home_created"}
     if other_active_members(session, home_id) > 0:
         done.add("members")
-    if list_rooms(session, home_id).rooms:
+    if has_rooms(session, home_id):
         done.add("rooms")
     if current_rules(session, home_id) is not None:
         done.add("rules")
@@ -663,23 +680,27 @@ def each_pays(rent: Decimal, people: int) -> Decimal | None:
 
 
 class RentSharing(NamedTuple):
-    """How a home shares its rent now, and under Equal what each pays."""
+    """How a home shares this month's rent, and under Equal what each pays."""
 
     basis: RentBasis
+    # A new way saved this month, from the next 1st.
+    change: RentBasisChangeOut | None
     # Members living in the home (an open stay).
     members: int
     # The landlord's rent ÷ members under Equal; None By room or without rent.
     share: Decimal | None
 
 
-def members_living_there(session: Session, home_id: uuid.UUID) -> int:
-    """How many members live in the home: those with an open stay (BR-3).
+def members_living_there(session: Session, home_id: uuid.UUID, today: date) -> int:
+    """How many members live in the home today: an open stay begun (BR-3).
 
-    An owner who only runs the home has no stay, so isn't counted.
+    An owner who only runs the home has no stay, so isn't counted; nor is a
+    member whose stay starts later.
 
     Args:
         session: The database session.
         home_id: The home.
+        today: Today in the home.
 
     Returns:
         The count.
@@ -689,61 +710,109 @@ def members_living_there(session: Session, home_id: uuid.UUID) -> int:
         .select_from(MembershipPeriod)
         .where(
             MembershipPeriod.home_id == home_id,
+            col(MembershipPeriod.starts_on) <= today,
             col(MembershipPeriod.ends_on).is_(None),
         )
     ).one()
 
 
-def rent_basis_now(session: Session, home_id: uuid.UUID) -> RentBasis:
-    """How the home shares its rent: as its rules say, By room without rules.
+def rent_basis_for(session: Session, home_id: uuid.UUID, month: date) -> RentBasis:
+    """How the home shares a month's rent: the rules in force on its 1st (BR-3).
 
     Args:
         session: The database session.
         home_id: The home.
+        month: The 1st of the month.
 
     Returns:
-        The way rent is shared.
+        The way rent is shared that month. A home whose first rules came
+        after that 1st uses them (they apply at once); By room without rules.
     """
-    rules = current_rules(session, home_id)
-    return rules.rent_basis if rules else RentBasis.BY_ROOM
+    in_force = session.exec(
+        select(HomeRulesVersion)
+        .where(
+            HomeRulesVersion.home_id == home_id,
+            col(HomeRulesVersion.starts_on) <= month,
+        )
+        .order_by(col(HomeRulesVersion.starts_on).desc())
+    ).first()
+    version = (
+        in_force
+        or session.exec(
+            select(HomeRulesVersion)
+            .where(HomeRulesVersion.home_id == home_id)
+            .order_by(col(HomeRulesVersion.starts_on))
+        ).first()
+    )
+    return version.rent_basis if version else RentBasis.BY_ROOM
 
 
-def rent_sharing(session: Session, home_id: uuid.UUID) -> RentSharing:
-    """How the home shares its rent now (BR-3).
+def rent_basis_change(
+    session: Session, home_id: uuid.UUID, today: date
+) -> RentBasisChangeOut | None:
+    """A new way of sharing rent saved this month, waiting for the next 1st.
 
     Args:
         session: The database session.
         home_id: The home.
+        today: Today in the home.
+
+    Returns:
+        The new way and the 1st it applies from, or None when nothing waits.
+    """
+    latest = current_rules(session, home_id)
+    this_month = rent_basis_for(session, home_id, month_start(today))
+    if latest is None or latest.rent_basis == this_month:
+        return None
+    return RentBasisChangeOut(
+        rent_basis=latest.rent_basis, starts_on=next_month_start(today)
+    )
+
+
+def rent_sharing(session: Session, home_id: uuid.UUID, now: datetime) -> RentSharing:
+    """How the home shares this month's rent (BR-3).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        now: The current time.
 
     Returns:
         The way, the members living there, and under Equal each one's share.
     """
-    basis = rent_basis_now(session, home_id)
-    members = members_living_there(session, home_id)
+    today = home_today(session, home_id, now)
+    basis = rent_basis_for(session, home_id, month_start(today))
+    members = members_living_there(session, home_id, today)
     landlord_rent = current_home_rent(session, home_id)
     share = (
         each_pays(landlord_rent.amount, members)
         if basis == RentBasis.EQUAL and landlord_rent
         else None
     )
-    return RentSharing(basis=basis, members=members, share=share)
+    return RentSharing(
+        basis=basis,
+        change=rent_basis_change(session, home_id, today),
+        members=members,
+        share=share,
+    )
 
 
 def room_out(
-    session: Session, room: Room, sharing: RentSharing | None = None
+    session: Session, room: Room, now: datetime, sharing: RentSharing | None = None
 ) -> RoomOut:
     """Describe a room for the Rooms page.
 
     Args:
         session: The database session.
         room: The room.
+        now: The current time.
         sharing: How the home shares its rent, when the caller has it.
 
     Returns:
         Its name, rent, beds, people and what each pays: rent ÷ people By
         room, the home's share under Equal.
     """
-    sharing = sharing or rent_sharing(session, room.home_id)
+    sharing = sharing or rent_sharing(session, room.home_id, now)
     rent = current_rent(session, room).amount
     people = people_in(session, room)
     return RoomOut(
@@ -763,12 +832,13 @@ def room_out(
     )
 
 
-def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
+def list_rooms(session: Session, home_id: uuid.UUID, now: datetime) -> RoomsOut:
     """The home's rooms, A to Z, with the All rooms row.
 
     Args:
         session: The database session.
         home_id: The home.
+        now: The current time.
 
     Returns:
         Each room, the people and rent of all of them, and how rent is shared.
@@ -778,8 +848,8 @@ def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
         .where(Room.home_id == home_id, col(Room.archived_at).is_(None))
         .order_by(func.lower(Room.name))
     ).all()
-    sharing = rent_sharing(session, home_id)
-    described = [room_out(session, room, sharing) for room in rooms]
+    sharing = rent_sharing(session, home_id, now)
+    described = [room_out(session, room, now, sharing) for room in rooms]
     rent_total = sum((room.rent for room in described), Decimal("0.00"))
     landlord_rent = current_home_rent(session, home_id)
     # Under Equal, members pay exactly the landlord's rent: no gap.
@@ -788,6 +858,7 @@ def list_rooms(session: Session, home_id: uuid.UUID) -> RoomsOut:
         rooms=described,
         people=sum(len(room.people) for room in described),
         rent_basis=sharing.basis,
+        rent_basis_change=sharing.change,
         members=sharing.members,
         share=sharing.share,
         rent_total=rent_total,
@@ -940,19 +1011,22 @@ def update_home_details(
     return home
 
 
-def get_home_details(session: Session, home_id: uuid.UUID) -> HomeDetailsOut:
+def get_home_details(
+    session: Session, home_id: uuid.UUID, now: datetime
+) -> HomeDetailsOut:
     """Describe the home for Home & landlord.
 
     Args:
         session: The database session.
         home_id: The home.
+        now: The current time.
 
     Returns:
         Its name, Home ID, area, address and lease start; the landlord's
         rent, the rooms' total and the gap; and the landlord.
     """
     home = session.get_one(Home, home_id)
-    rooms = list_rooms(session, home_id)
+    rooms = list_rooms(session, home_id, now)
     landlord = contacts_service.active_landlord(session, home_id)
     return HomeDetailsOut(
         name=home.name,
@@ -968,7 +1042,7 @@ def get_home_details(session: Session, home_id: uuid.UUID) -> HomeDetailsOut:
     )
 
 
-def rent_gap(session: Session, home_id: uuid.UUID) -> Decimal | None:
+def rent_gap(session: Session, home_id: uuid.UUID, now: datetime) -> Decimal | None:
     """Members' rent against the landlord's: rooms' total - landlord rent.
 
     Negative means members pay less than the landlord asks (a shortfall,
@@ -977,11 +1051,12 @@ def rent_gap(session: Session, home_id: uuid.UUID) -> Decimal | None:
     Args:
         session: The database session.
         home_id: The home.
+        now: The current time.
 
     Returns:
         The gap, or None.
     """
-    return list_rooms(session, home_id).rent_gap
+    return list_rooms(session, home_id, now).rent_gap
 
 
 def home_photos(session: Session, home_id: uuid.UUID) -> list[PhotoOut]:

@@ -92,6 +92,13 @@ class RoomOut(BaseModel):
     photo_url: str | None
 
 
+class RentBasisChangeOut(BaseModel):
+    """A new way of sharing rent, waiting for its month (from the next 1st)."""
+
+    rent_basis: RentBasis
+    starts_on: date
+
+
 class RoomsOut(BaseModel):
     """The home's rooms, A to Z, and the All rooms row."""
 
@@ -102,9 +109,11 @@ class RoomsOut(BaseModel):
     # None until the landlord's rent is set (US-C5).
     landlord_rent: Decimal | None
     rent_gap: Decimal | None
-    # How rent is shared (BR-3), the members living there, and under Equal
-    # what each pays: the landlord's rent ÷ them (None without that rent).
+    # How this month's rent is shared (BR-3) and a new way from the next
+    # 1st; the members living there; and under Equal what each pays: the
+    # landlord's rent ÷ them (None without that rent).
     rent_basis: RentBasis
+    rent_basis_change: RentBasisChangeOut | None
     members: int
     share: Decimal | None
 

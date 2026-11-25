@@ -32,6 +32,7 @@ from app.modules.homes.models import (
 from app.modules.homes.schemas import (
     HomeDetailsPatch,
     HomeRulesIn,
+    RentBasisChangeOut,
     RoomAssignIn,
     RoomIn,
     RoomPatch,
@@ -182,7 +183,7 @@ def test_each_pays_divides_room_rent_by_the_people_in_it(
             ),
         )
 
-    [listed] = service.list_rooms(session, owner.home_id).rooms
+    [listed] = service.list_rooms(session, owner.home_id, clock()).rooms
 
     assert listed.each_pays == each_pays
     assert len(listed.people) == people
@@ -213,7 +214,7 @@ def test_rooms_total_counts_people_and_adds_rents(
     archived.archived_at = clock()
     session.flush()
 
-    rooms = service.list_rooms(session, owner.home_id)
+    rooms = service.list_rooms(session, owner.home_id, clock())
 
     assert (rooms.people, rooms.rent_total) == (3, Decimal("14445.00"))
     assert [room.name for room in rooms.rooms] == ["Room A", "Room B"]
@@ -280,9 +281,9 @@ def test_an_archived_rooms_name_can_be_used_again(
 
     new = service.add_room(session, owner, room_b(), clock())
 
-    assert [room.id for room in service.list_rooms(session, owner.home_id).rooms] == [
-        new.id
-    ]
+    assert [
+        room.id for room in service.list_rooms(session, owner.home_id, clock()).rooms
+    ] == [new.id]
 
 
 def test_a_rent_edit_corrects_the_current_rent_and_keeps_the_old_in_history(
@@ -327,7 +328,7 @@ def test_removing_an_empty_room_archives_it(
 
     service.remove_room(session, owner, room.id, clock())
 
-    assert service.list_rooms(session, owner.home_id).rooms == []
+    assert service.list_rooms(session, owner.home_id, clock()).rooms == []
     assert session.get_one(Room, room.id).archived_at == clock()
     removal = session.exec(
         select(ChangeLog).where(
@@ -888,14 +889,14 @@ def test_rent_gap_is_rooms_total_minus_landlord_rent(
         session, owner, room_b(name="Room A", rent=Decimal("6670")), clock()
     )
     service.add_room(session, owner, room_b(), clock())
-    before = service.rent_gap(session, owner.home_id)
+    before = service.rent_gap(session, owner.home_id, clock())
 
     service.update_home_details(
         session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
     )
 
     assert before is None
-    assert service.rent_gap(session, owner.home_id) == Decimal("-1200.00")
+    assert service.rent_gap(session, owner.home_id, clock()) == Decimal("-1200.00")
 
 
 def share_rent_equally(
@@ -936,7 +937,7 @@ def test_equal_share_divides_landlord_rent_by_members_living_there(
     )
     session.flush()
 
-    rooms = service.list_rooms(session, home_id)
+    rooms = service.list_rooms(session, home_id, clock())
 
     assert (rooms.rent_basis, rooms.members, rooms.share) == (
         RentBasis.EQUAL,
@@ -956,7 +957,7 @@ def test_equal_share_is_none_until_the_landlord_rent_is_set(
     """
     share_rent_equally(session, owner, clock)
 
-    rooms = service.list_rooms(session, owner.home_id)
+    rooms = service.list_rooms(session, owner.home_id, clock())
 
     assert (rooms.members, rooms.share) == (1, None)
 
@@ -984,13 +985,96 @@ def test_under_equal_each_room_shows_the_share_and_no_gap(
         session, room, new_member(session, owner.home_id, "Maruf", "+8801812345678")
     )
 
-    rooms = service.list_rooms(session, owner.home_id)
+    rooms = service.list_rooms(session, owner.home_id, clock())
 
     assert [(each.name, each.each_pays) for each in rooms.rooms] == [
         ("Room A", None),
         ("Room B", Decimal("7822.50")),
     ]
     assert rooms.rent_gap is None
+
+
+def test_a_change_of_rent_basis_applies_from_the_next_first(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" first saved its rules By room on 21 Nov 2026
+    WHEN  the owner saves Everyone equally on 22 Nov, then By room again on
+          1 Dec
+    THEN  November stays By room, with Equal pending from 1 Dec; December is
+          Equal until the save on 1 Dec, which applies to December at once
+    """
+    home_id = owner.home_id
+    service.save_rules(session, owner, our_rules(), clock())
+    clock.advance(timedelta(days=1))
+
+    service.save_rules(session, owner, our_rules(rent_basis=RentBasis.EQUAL), clock())
+    november = service.rent_basis_for(session, home_id, date(2026, 11, 1))
+    pending = service.rent_basis_change(session, home_id, date(2026, 11, 22))
+    december = service.rent_basis_for(session, home_id, date(2026, 12, 1))
+    clock.advance(timedelta(days=9))
+    service.save_rules(session, owner, our_rules(), clock())
+
+    assert (november, december) == (RentBasis.BY_ROOM, RentBasis.EQUAL)
+    assert pending == RentBasisChangeOut(
+        rent_basis=RentBasis.EQUAL, starts_on=date(2026, 12, 1)
+    )
+    assert service.rent_basis_for(session, home_id, date(2026, 12, 1)) == (
+        RentBasis.BY_ROOM
+    )
+    assert service.rent_basis_change(session, home_id, date(2026, 12, 1)) is None
+
+
+def test_a_homes_first_rules_apply_at_once(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has no rules yet
+    WHEN  the owner first saves Everyone equally, on 21 Nov 2026
+    THEN  November is already shared equally, with nothing pending
+    """
+    share_rent_equally(session, owner, clock)
+
+    november = service.rent_basis_for(session, owner.home_id, date(2026, 11, 1))
+
+    assert november == RentBasis.EQUAL
+    assert service.rent_basis_change(session, owner.home_id, date(2026, 11, 21)) is None
+
+
+def test_a_home_without_rules_shares_rent_by_room(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN "Our Flat" has never saved its rules
+    WHEN  how November's rent is shared is read
+    THEN  it is By room, with nothing pending
+    """
+    november = service.rent_basis_for(session, owner.home_id, date(2026, 11, 1))
+
+    assert november == RentBasis.BY_ROOM
+    assert service.rent_basis_change(session, owner.home_id, date(2026, 11, 21)) is None
+
+
+def test_a_member_joining_later_isnt_counted_yet(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares the landlord's ৳15,645 equally; Rabbi lives
+          there and Maruf's stay starts on 1 Dec 2026
+    WHEN  the home's rooms are listed on 21 Nov
+    THEN  only Rabbi shares the rent this month: ৳15,645.00
+    """
+    share_rent_equally(session, owner, clock)
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+    new_member(
+        session, owner.home_id, "Maruf", "+8801812345678", joined_on=date(2026, 12, 1)
+    )
+
+    rooms = service.list_rooms(session, owner.home_id, clock())
+
+    assert (rooms.members, rooms.share) == (1, Decimal("15645.00"))
 
 
 def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
@@ -1004,7 +1088,9 @@ def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
     )
 
 
-def test_owner_adds_home_photos_in_order(session: Session, owner: Membership) -> None:
+def test_owner_adds_home_photos_in_order(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
     """
     GIVEN the owner of "Our Flat" uploaded two photos of the home
     WHEN  they add both
@@ -1018,7 +1104,7 @@ def test_owner_adds_home_photos_in_order(session: Session, owner: Membership) ->
     for photo in (first, second):
         service.add_home_photo(session, owner, DocumentIn(attachment_id=photo.id))
 
-    shown = service.get_home_details(session, owner.home_id)
+    shown = service.get_home_details(session, owner.home_id, clock())
     assert [photo.id for photo in shown.photos] == [first.id, second.id]
     assert [
         (each.entity, each.changed_by, each.new_values)
@@ -1045,13 +1131,13 @@ def test_staff_set_and_remove_a_room_photo(
     with_photo = service.set_room_photo(
         session, hijam, room.id, PhotoIn(attachment_id=photo.id)
     )
-    shown = service.room_out(session, with_photo).photo_url
+    shown = service.room_out(session, with_photo, clock()).photo_url
     without = service.set_room_photo(
         session, hijam, room.id, PhotoIn(attachment_id=None)
     )
 
     assert shown is not None
-    assert service.room_out(session, without).photo_url is None
+    assert service.room_out(session, without, clock()).photo_url is None
     assert [
         (each.changed_by, each.new_values) for each in history_of(session, room.id)[1:]
     ] == [
@@ -1077,7 +1163,7 @@ def test_removing_a_home_photo_keeps_it_as_removed(
     kept = session.exec(
         select(HomePhoto).where(HomePhoto.attachment_id == photo.id)
     ).one()
-    assert service.get_home_details(session, owner.home_id).photos == []
+    assert service.get_home_details(session, owner.home_id, clock()).photos == []
     assert kept.removed_at == clock()
     assert history_of(session, owner.home_id)[-1].old_values == {
         "photo_id": str(photo.id)

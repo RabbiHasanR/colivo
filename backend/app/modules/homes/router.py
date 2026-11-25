@@ -50,7 +50,7 @@ def add_room(
     room = service.add_room(session, membership, data, clock())
     set_response_message(request, "Room added")
     response.status_code = 201
-    return service.room_out(session, room)
+    return service.room_out(session, room, clock())
 
 
 @router.patch("/rooms/{room_id}")
@@ -67,7 +67,7 @@ def update_room(
     room = service.update_room(session, membership, room_id, data, clock())
     set_response_message(request, "Room saved")
     response.status_code = 200
-    return service.room_out(session, room)
+    return service.room_out(session, room, clock())
 
 
 @router.get("/rooms")
@@ -76,11 +76,12 @@ def list_rooms(
     response: Response,
     membership: OwnerOrManagerDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> RoomsOut:
     """The home's rooms with who is in them (owner or manager)."""
     set_response_message(request, "Rooms")
     response.status_code = 200
-    return service.list_rooms(session, membership.home_id)
+    return service.list_rooms(session, membership.home_id, clock())
 
 
 @router.delete("/rooms/{room_id}")
@@ -96,7 +97,7 @@ def remove_room(
     room = service.remove_room(session, membership, room_id, clock())
     set_response_message(request, "Room removed")
     response.status_code = 200
-    return service.room_out(session, room)
+    return service.room_out(session, room, clock())
 
 
 @router.get("/home/rules")
@@ -135,11 +136,12 @@ def get_home(
     response: Response,
     membership: OwnerOrManagerDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> HomeDetailsOut:
     """The home and its landlord, for Home & landlord (owner or manager)."""
     set_response_message(request, "Home")
     response.status_code = 200
-    return service.get_home_details(session, membership.home_id)
+    return service.get_home_details(session, membership.home_id, clock())
 
 
 @router.patch("/home")
@@ -155,7 +157,7 @@ def update_home(
     service.update_home_details(session, owner, data, clock())
     set_response_message(request, "Home saved")
     response.status_code = 200
-    return service.get_home_details(session, owner.home_id)
+    return service.get_home_details(session, owner.home_id, clock())
 
 
 @router.post("/home/photos")
@@ -165,12 +167,13 @@ def add_home_photo(
     data: DocumentIn,
     owner: OwnerDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> HomeDetailsOut:
     """Add a photo of the home (owner only)."""
     service.add_home_photo(session, owner, data)
     set_response_message(request, "Photo added")
     response.status_code = 201
-    return service.get_home_details(session, owner.home_id)
+    return service.get_home_details(session, owner.home_id, clock())
 
 
 @router.put("/rooms/{room_id}/photo")
@@ -181,12 +184,13 @@ def set_room_photo(
     data: PhotoIn,
     editor: OwnerOrManagerDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> RoomOut:
     """Set or remove a room's photo (owner or manager)."""
     room = service.set_room_photo(session, editor, room_id, data)
     set_response_message(request, "Photo saved")
     response.status_code = 200
-    return service.room_out(session, room)
+    return service.room_out(session, room, clock())
 
 
 @router.delete("/home/photos/{attachment_id}")
@@ -202,4 +206,4 @@ def remove_home_photo(
     service.remove_home_photo(session, owner, attachment_id, clock())
     set_response_message(request, "Photo removed")
     response.status_code = 200
-    return service.get_home_details(session, owner.home_id)
+    return service.get_home_details(session, owner.home_id, clock())
