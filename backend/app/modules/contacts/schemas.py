@@ -2,15 +2,22 @@ import uuid
 from datetime import date
 from typing import Annotated, Self
 
-from pydantic import BaseModel, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, StringConstraints, model_validator
 
 from app.core.schemas import ShortText
 from app.modules.accounts.contact import normalise_email, normalise_phone
-from app.modules.contacts.constants import LABEL_MAX
-from app.modules.contacts.models import MethodKind
+from app.modules.contacts.constants import ACCOUNT_REF_MAX, LABEL_MAX, NOTE_MAX
+from app.modules.contacts.models import ContactKind, MethodKind
 
 Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LABEL_MAX)
+]
+AccountRef = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ACCOUNT_REF_MAX),
+]
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
 ]
 
 
@@ -39,11 +46,44 @@ class ContactMethodIn(BaseModel):
         return self
 
 
+def one_primary_each(methods: list[ContactMethodIn]) -> list[ContactMethodIn]:
+    """Allow at most one primary phone and one primary email (FR-109).
+
+    Args:
+        methods: A contact's phones and emails.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When two of one kind are marked primary.
+    """
+    for kind in MethodKind:
+        if sum(1 for each in methods if each.kind == kind and each.is_primary) > 1:
+            raise ValueError(f"Only one {kind} can be primary.")
+    return methods
+
+
+# A contact's phones and emails: one primary of each kind at most.
+Methods = Annotated[list[ContactMethodIn], AfterValidator(one_primary_each)]
+
+
 class LandlordIn(BaseModel):
     """The home's landlord, edited on Home & landlord (owner only)."""
 
     name: ShortText
-    methods: list[ContactMethodIn] = []
+    methods: Methods = []
+
+
+class ContactIn(BaseModel):
+    """A new contact (FR-109); the landlord is added on Home & landlord."""
+
+    kind: ContactKind
+    name: ShortText
+    started_on: date
+    account_ref: AccountRef | None = None
+    note: Note | None = None
+    methods: Methods = []
 
 
 class ContactMethodOut(BaseModel):

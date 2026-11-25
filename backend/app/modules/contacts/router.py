@@ -1,12 +1,12 @@
 from fastapi import Request, Response
 
-from app.api.deps import OwnerDep
+from app.api.deps import OwnerDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.contacts import service
-from app.modules.contacts.schemas import ContactOut, LandlordIn
+from app.modules.contacts.schemas import ContactIn, ContactOut, LandlordIn
 
 router = CoreRouter()
 
@@ -25,3 +25,19 @@ def set_landlord(
     set_response_message(request, "Landlord saved")
     response.status_code = 200
     return service.contact_out(session, landlord)
+
+
+@router.post("/contacts")
+def add_contact(
+    request: Request,
+    response: Response,
+    data: ContactIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ContactOut:
+    """Add a contact: cook, provider, caretaker… (owner or manager)."""
+    contact = service.add_contact(session, editor, data, clock())
+    set_response_message(request, "Contact added")
+    response.status_code = 201
+    return service.contact_out(session, contact)

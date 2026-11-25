@@ -163,17 +163,17 @@ Earlier tests changed by this group: `RoomsOut` gains `landlord_rent` and
 
 ### B21 — The owner or a manager adds a contact with kind, name, start, phones, emails, account ID and note
 
-- [x] T21.1 unit — `test_owner_adds_a_contact_with_phones_emails_and_details` (phones in E.164, emails lower case, labels kept)
-- [x] T21.2 unit — `test_the_landlord_cannot_be_added_as_a_contact` (400 "Add the landlord on Home & landlord.")
-- [x] T21.3 integration — `POST /contacts` returns 201 with each phone also `shown` as "01911-223344"
+- [x] T21.1 unit — `test_owner_adds_a_contact_with_phones_emails_and_details` (phones in E.164, emails lower case, labels kept) ✅
+- [x] T21.2 unit — `test_the_landlord_cannot_be_added_as_a_contact` (400 "Add the landlord on Home & landlord.") ✅
+- [x] T21.3 integration — `POST /contacts` returns 201 with each phone also `shown` as "01911-223344" ✅
 - [x] T21.4 web integration — Add a contact sends kind, name, start, account ID, note, phones and emails
 - [x] T21.5 web integration — phones-and-emails editor: "+ Add phone" adds a row, × removes it, Primary moves to the chosen row
 
 ### B22 — One primary phone and one primary email; the first is primary by default
 
-- [x] T22.1 unit — `test_the_first_phone_and_email_are_primary_unless_another_is_chosen`
-- [x] T22.2 integration — `POST /contacts` with two primary phones returns 422
-- [x] T22.3 unit — `test_database_refuses_two_primary_phones_for_one_contact` (`test_models.py`)
+- [x] T22.1 unit — `test_the_first_phone_and_email_are_primary_unless_another_is_chosen` ✅
+- [x] T22.2 integration — `POST /contacts` with two primary phones returns 422 ✅
+- [x] T22.3 unit — `test_database_refuses_two_primary_phones_for_one_contact` (`test_models.py`) ✅
 
 ### B23 — A contact's phones and emails are checked like log-ins
 

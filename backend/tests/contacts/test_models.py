@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from app.modules.contacts.models import Contact, ContactKind
+from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
 from app.modules.homes.models import Home
 
 
@@ -38,6 +38,31 @@ def test_database_refuses_a_second_active_landlord(session: Session) -> None:
     session.flush()
 
     session.add(contact(home, kind=ContactKind.LANDLORD, name="Someone Else"))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_database_refuses_two_primary_phones_for_one_contact(session: Session) -> None:
+    """
+    GIVEN Rahima Begum has a primary phone
+    WHEN  a second primary phone is saved for her, past the API
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    cook = contact(home)
+    session.add(cook)
+    session.flush()
+    for value in ("+8801911223344", "+8801711234567"):
+        session.add(
+            ContactMethod(
+                home_id=home.id,
+                contact_id=cook.id,
+                kind=MethodKind.PHONE,
+                value=value,
+                is_primary=True,
+            )
+        )
 
     with pytest.raises(IntegrityError):
         session.flush()

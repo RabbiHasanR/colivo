@@ -2,11 +2,14 @@ import uuid
 from datetime import datetime
 
 from sqlmodel import Session, col, select
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.contact import national_phone
 from app.modules.accounts.models import Membership
+from app.modules.contacts.constants import LANDLORD_ON_HOME
 from app.modules.contacts.models import Contact, ContactKind, ContactMethod, MethodKind
 from app.modules.contacts.schemas import (
+    ContactIn,
     ContactMethodIn,
     ContactMethodOut,
     ContactOut,
@@ -62,6 +65,7 @@ def replace_methods(
 ) -> None:
     """Replace a contact's phones and emails (not committed).
 
+    With no primary chosen for a kind, its first one is primary (FR-109).
     The removed values are kept in the history by the caller.
 
     Args:
@@ -72,7 +76,11 @@ def replace_methods(
     for old in methods_of(session, contact.id):
         session.delete(old)
     session.flush()
+    chosen = {each.kind for each in methods if each.is_primary}
     for each in methods:
+        # With no primary chosen, the first phone and the first email are.
+        primary = each.is_primary or each.kind not in chosen
+        chosen.add(each.kind)
         session.add(
             ContactMethod(
                 home_id=contact.home_id,
@@ -80,7 +88,7 @@ def replace_methods(
                 kind=each.kind,
                 value=each.value,
                 label=each.label,
-                is_primary=each.is_primary,
+                is_primary=primary,
             )
         )
     session.flush()
@@ -204,3 +212,47 @@ def contact_out(session: Session, contact: Contact) -> ContactOut:
         ended_on=contact.ended_on,
         methods=[method_out(each) for each in methods_of(session, contact.id)],
     )
+
+
+def add_contact(
+    session: Session, editor: Membership, data: ContactIn, now: datetime
+) -> Contact:
+    """Add someone the home deals with (FR-109), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding them.
+        data: Their kind, name, start, account ID, note, phones and emails.
+        now: The current time.
+
+    Returns:
+        The new contact.
+
+    Raises:
+        HTTPException: 400 for the landlord, who is added on Home & landlord.
+    """
+    if data.kind == ContactKind.LANDLORD:
+        raise HTTPException(400, LANDLORD_ON_HOME)
+    contact = Contact(
+        home_id=editor.home_id,
+        kind=data.kind,
+        name=data.name,
+        account_ref=data.account_ref,
+        note=data.note,
+        started_on=data.started_on,
+    )
+    session.add(contact)
+    session.flush()
+    replace_methods(session, contact, data.methods)
+    history.record_change(
+        session,
+        home_id=contact.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=contact.id,
+        action=ChangeAction.CREATE,
+        new_values=data.model_dump(mode="json"),
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact

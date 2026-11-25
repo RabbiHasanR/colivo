@@ -87,3 +87,54 @@ def test_set_landlord_answers_200_with_the_landlord(
         ("+8801711234567", "01711-234567")
     ]
     assert blank.status_code == 422
+
+
+def test_add_contact_answers_201_with_its_phones_shown(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/contacts adds Rahima Begum, the cook
+    THEN  it answers 201 with her, her phone stored in E.164 and shown as
+          01911-223344, her email in lower case
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post("/api/v1/contacts", json=rahima())
+
+    assert response.status_code == 201
+    cook = response.json()["data"]
+    assert (cook["kind"], cook["name"], cook["started_on"], cook["ended_on"]) == (
+        "cook",
+        "Rahima Begum",
+        "2026-10-01",
+        None,
+    )
+    assert [(each["value"], each["shown"]) for each in cook["methods"]] == [
+        ("+8801911223344", "01911-223344"),
+        ("rahima@example.com", "rahima@example.com"),
+    ]
+
+
+def test_add_contact_answers_422_for_two_primary_phones(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in
+    WHEN  POST /api/v1/contacts has two phones both marked primary
+    THEN  it answers 422, and no contact is added
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post(
+        "/api/v1/contacts",
+        json=rahima(
+            methods=[
+                {"kind": "phone", "value": "01711-234567", "is_primary": True},
+                {"kind": "phone", "value": "01811-765432", "is_primary": True},
+            ]
+        ),
+    )
+
+    assert response.status_code == 422
+    assert client.get("/api/v1/contacts").json().get("data") in (None, [])
