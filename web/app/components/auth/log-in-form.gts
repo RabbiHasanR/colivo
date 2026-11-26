@@ -13,7 +13,6 @@ import TextInput from '../ui/text-input';
 import CodeErrors from './code-errors';
 import CodeField from './code-field';
 import NotAdded from './not-added';
-import Countdown from '../ui/countdown';
 import Notice from '../ui/notice';
 
 interface LogInFormSignature {
@@ -37,9 +36,6 @@ export default class LogInForm extends Component<LogInFormSignature> {
   @tracked codeError: CodeError | null = null;
   /** The phone or email no home uses, after a 404 (FR-87). */
   @tracked notAdded: string | null = null;
-  /** Seconds until a new code may be sent, from the API's last answer. */
-  @tracked resendIn = 0;
-  @tracked canResend = false;
   /** Shown after "Resend": where the new code went. */
   @tracked resentTo: string | null = null;
 
@@ -93,18 +89,11 @@ export default class LogInForm extends Component<LogInFormSignature> {
     this.args.onCreateHome?.(contact);
   }
 
-  @action
-  allowResend(): void {
-    this.canResend = true;
-  }
-
   async sendCode(): Promise<void> {
-    const sent = await this.session.requestCode(this.contact);
+    await this.session.requestCode(this.contact);
     this.sentTo = this.contact;
     this.code = '';
     this.resentTo = null;
-    this.resendIn = sent.resend_in_seconds;
-    this.canResend = sent.resend_in_seconds <= 0;
   }
 
   async logIn(): Promise<void> {
@@ -187,22 +176,11 @@ export default class LogInForm extends Component<LogInFormSignature> {
             data-test-log-in-submit
           >Log in</Button>
           {{#if this.sentTo}}
-            {{#if this.canResend}}
-              <Button
-                @variant="secondary"
-                data-test-resend
-                {{on "click" this.resend}}
-              >Resend</Button>
-            {{else}}
-              <p
-                class="text-center text-[13px] text-muted"
-                data-test-resend-wait
-              >Didn't get it? Resend in
-                <Countdown
-                  @seconds={{this.resendIn}}
-                  @onDone={{this.allowResend}}
-                /></p>
-            {{/if}}
+            <Button
+              @variant="secondary"
+              data-test-resend
+              {{on "click" this.resend}}
+            >Resend code</Button>
           {{/if}}
         </Stack>
       </form>

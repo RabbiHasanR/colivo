@@ -2,19 +2,13 @@ import { ApiError } from './api-error';
 
 /** Why a one-time code, or a new one, was refused (the API's CodeErrorOut). */
 export interface CodeError {
-  reason: 'wrong' | 'expired' | 'locked' | 'too_soon' | 'hourly_limit';
+  reason: 'wrong' | 'expired' | 'locked' | 'hourly_limit';
   message: string;
   triesLeft: number | null;
   retryInSeconds: number | null;
 }
 
-const REASONS = new Set([
-  'wrong',
-  'expired',
-  'locked',
-  'too_soon',
-  'hourly_limit',
-]);
+const REASONS = new Set(['wrong', 'expired', 'locked', 'hourly_limit']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';

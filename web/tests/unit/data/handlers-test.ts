@@ -175,18 +175,21 @@ module('Unit | Data | handlers', function () {
   }
 
   test('error handler maps 429 to too-many and keeps its data', async function (assert) {
-    // GIVEN the API refuses a new code: asked again too soon
+    // GIVEN the API refuses a new code: 5 were sent this hour
     // WHEN  the request fails with that 429
     // THEN  an ApiError of kind "too-many" carries the reason and the wait
     const error = (await errorFrom(
       failWith(429, {
         success: false,
-        message: 'A new code can be sent once a minute.',
-        data: { reason: 'too_soon', retry_in_seconds: 42 },
+        message: 'Too many codes. Try again later.',
+        data: { reason: 'hourly_limit', retry_in_seconds: 42 },
       }),
     )) as ApiError;
 
     assert.strictEqual(error.kind, 'too-many');
-    assert.deepEqual(error.data, { reason: 'too_soon', retry_in_seconds: 42 });
+    assert.deepEqual(error.data, {
+      reason: 'hourly_limit',
+      retry_in_seconds: 42,
+    });
   });
 });

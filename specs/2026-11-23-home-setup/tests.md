@@ -492,7 +492,7 @@ type a code press Send code first. No assertion is loosened.
 - [x] T55.2 unit — `test_a_resent_code_lasts_5_minutes_from_the_resend` (sent at 0:00, resent at 4:00: at 8:00 the new code still works) ✅
 - [x] T55.3 integration — `test_codes_answer_how_long_a_code_lasts` (replaces T11.4): `{channel, expires_in_seconds: 300}`, no `resend_in_seconds` ✅
 - [x] T55.4 unit — `test_log_in_and_change_codes_share_the_send_limit` _(changed: 5 log-in codes, then a change code is refused as `hourly_limit`)_ ✅
-- [x] T55.5 web integration — Resend code sends a new code at once and says "New code sent to …. The old one no longer works." (replaces T11.6)
+- [x] T55.5 web integration — Resend code sends a new code at once and says "New code sent to …. The old one no longer works." (replaces T11.6) ✅
 - [ ] T55.6 web integration — the 6th code in an hour shows "Too many codes" with a countdown _(already covered by Phase 1's code-error tests)_
 
 ### B56 — Create home uses the same code step; then the owner is logged in

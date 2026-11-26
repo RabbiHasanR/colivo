@@ -101,7 +101,7 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
   });
 
   test('asking for codes too often does not mark the code box invalid', async function (assert) {
-    // GIVEN the API refuses to send a code: asked again too soon
+    // GIVEN the API refuses to send a code: 5 were sent this hour
     // WHEN  someone enters their phone and presses "Send code"
     // THEN  the reason shows, but the code box is not marked invalid
     worker.use(
@@ -109,9 +109,9 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
         HttpResponse.json(
           {
             success: false,
-            message: 'Wait a little before asking for another code.',
-            errors: ['Wait a little before asking for another code.'],
-            data: { reason: 'too_soon', retry_in_seconds: 42 },
+            message: 'Too many codes. Try again later.',
+            errors: ['Too many codes. Try again later.'],
+            data: { reason: 'hourly_limit', retry_in_seconds: 42 },
           },
           { status: 429 },
         ),
@@ -223,42 +223,27 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     assert.dom('[data-test-log-in-send-code]').exists();
   });
 
-  test('shows when a new code can be sent, then resends it', async function (assert) {
-    // GIVEN a code was sent; first a new one can be sent in 60 seconds,
-    //       then (another time) straight away
-    // WHEN  the code step shows, and "Resend" is pressed when it is offered
-    // THEN  it first shows "Resend in 1:00" and no Resend button; with no
-    //       wait, Resend asks for a new code and says the old one is gone
-    let resendIn = 60;
+  test('Resend code sends a new code at once and says the old one is gone', async function (assert) {
+    // GIVEN a code was just sent to 01712 345678
+    // WHEN  "Resend code" is pressed at once
+    // THEN  there was no wait to show; a second code is asked for, and the
+    //       page says the old one no longer works
     let codeRequests = 0;
     worker.use(
       http.post('*/api/v1/auth/codes', () => {
         codeRequests += 1;
-        return HttpResponse.json({
-          ...codeSentBody,
-          data: {
-            channel: 'sms',
-            expires_in_seconds: 300,
-            resend_in_seconds: resendIn,
-          },
-        });
+        return HttpResponse.json(codeSentBody);
       }),
     );
     const onLoggedIn = () => {};
     await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
 
     await sendCodeAndType('');
-    assert
-      .dom('[data-test-resend-wait]')
-      .hasText("Didn't get it? Resend in 1:00");
-    assert.dom('[data-test-resend]').doesNotExist();
-
-    resendIn = 0;
-    await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
-    await sendCodeAndType('');
+    assert.dom('[data-test-resend-wait]').doesNotExist();
     await click('[data-test-resend]');
 
-    assert.strictEqual(codeRequests, 3, 'three codes were asked for');
+    assert.strictEqual(codeRequests, 2, 'two codes were asked for');
+    assert.dom('[data-test-resend]').hasText('Resend code');
     assert
       .dom('[data-test-code-resent]')
       .hasText('New code sent to 01712 345678. The old one no longer works.');
