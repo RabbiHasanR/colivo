@@ -365,6 +365,43 @@ def test_codes_say_when_the_next_one_can_be_sent(client: TestClient) -> None:
     assert again.json()["data"] == {"reason": "too_soon", "retry_in_seconds": 60}
 
 
+@pytest.mark.xfail(strict=True, reason="acceptance: resend a code at any time (B55)")
+def test_a_second_code_can_be_sent_at_once_and_replaces_the_first(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+) -> None:
+    """
+    GIVEN Rabbi, owner of "Our Flat", logged out 10 minutes after signing up
+    WHEN  he asks for a code, presses Resend code at once, and logs in first
+          with the old code, then with the new one
+    THEN  both codes are sent; the old one answers "expired", the new one
+          logs him in
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.cookies.clear()
+    clock.advance(timedelta(minutes=10))
+
+    first = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    old_code = notifier.last_code_to(PHONE_E164)
+    again = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    new_code = notifier.last_code_to(PHONE_E164)
+    with_old = client.post(
+        "/api/v1/auth/log-in", json={"contact": PHONE, "code": old_code}
+    )
+    with_new = client.post(
+        "/api/v1/auth/log-in", json={"contact": PHONE, "code": new_code}
+    )
+
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert (with_old.status_code, with_old.json()["data"]) == (
+        400,
+        {"reason": "expired"},
+    )
+    assert with_new.status_code == 200
+
+
 MARUF_PHONE = "01812 345678"
 MARUF_E164 = "+8801812345678"
 
