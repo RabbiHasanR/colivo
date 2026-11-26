@@ -44,7 +44,8 @@ recorded in this phase.
   wait. [backend] [web]
 - B11 — A new code can be sent once a minute and 5 times an hour, and it
   replaces the old one; the screen shows when the next one can be sent.
-  [backend] [web]
+  [backend] [web] _(Phase 2 group 8, 26 Nov 2026, dropped the minute's wait
+  and its countdown: a new code at any time, still 5 an hour.)_
 
 ### Log-in and session
 

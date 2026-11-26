@@ -186,7 +186,8 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   credentials (explicit methods and headers, never `*`).
 - **One-time codes:** 6 digits from `secrets`, stored hashed with their end
   time; 5 minutes, 5 wrong tries then a 15-minute lock (an atomic `INCR`),
-  one a minute and 5 an hour (a Redis sorted set), a replaced code answers
+  5 an hour (a Redis sorted set; the one-a-minute wait was dropped in
+  Phase 2 group 8), a replaced code answers
   "expired". Times are checked against an injectable clock
   (`app/core/clock.py`), so tests move time.
 - **Account enumeration:** asking for a code answers the same for anyone;

@@ -361,7 +361,39 @@ Added on 25 Nov 2026 at the user's request, after group 6.
   total and gap; the "From 1 Dec 2026" notice. `settings/room-form.gts`:
   `@rentBasis` hides the rent field.
 
-## 8. Verify and document
+## 8. Log-in codes (slice 7)
+
+Added on 26 Nov 2026 at the user's request, after group 7.
+
+- **Behaviours:** B54–B56.
+- **Acceptance:**
+  - Backend: `backend/tests/accounts/test_api.py::test_a_second_code_can_be_sent_at_once_and_replaces_the_first`.
+  - Web: `web/tests/acceptance/log-in-codes-test.ts` › member sends a code,
+    resends it at once and logs in with the new one.
+- **Tables:** none.
+
+### Backend
+
+- `accounts/constants.py`: `CODE_RESEND_AFTER` removed; `CODE_MAX_PER_HOUR`
+  kept. `accounts/codes.py`: `record_send` keeps only the hourly limit; the
+  `TOO_SOON` message goes. `accounts/schemas.py`: `CodeErrorReason.TOO_SOON`
+  and `CodeSentOut.resend_in_seconds` go.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for log-in codes`.
+
+### Web
+
+- `auth/code-step.gts` (new, shared): "Sent to … · Change", the code box,
+  Resend code and the "New code sent" notice.
+- `auth/log-in-form.gts`: Phone or email and Send code first; then the code
+  step and Log in; no resend countdown. `auth/sign-up-form.gts`: its fields
+  and Send code, then the code step and Create home; Change keeps the fields.
+- `utils/code-error.ts`: `too_soon` goes.
+
+## 9. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under

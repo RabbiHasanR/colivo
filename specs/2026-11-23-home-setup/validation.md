@@ -188,6 +188,21 @@ the same day).
   ৳0), and editing a room neither shows nor changes its rent. [backend]
   [web]
 
+### Log-in codes
+
+Added on 26 Nov 2026 at the user's request, after group 7 (Gate 1 approved
+the same day). Changes Phase 1's B11 and Phase 1c's resend rule.
+
+- B54 — Log in starts with only Phone or email and Send code; once a code is
+  sent it shows "Sent to 01711-234567 · Change", the 6-digit code box, Log
+  in and Resend code. [web]
+- B55 — Resend code sends a new code at any time, with no wait, up to 5 an
+  hour; the new code works for 5 minutes from then, the old one stops
+  working, and the page says "New code sent to …". [backend] [web]
+- B56 — Create home uses the same code step: its fields with Send code, then
+  "Sent to … · Change", the code box, Create home and Resend code; on success
+  the owner is logged in and on Home. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -212,7 +227,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–7) is complete: each selected
+Every group's section in `tests.md` (groups 2–8) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
