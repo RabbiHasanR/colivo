@@ -465,3 +465,39 @@ require; the rules form test's sent body gains `rent_basis: 'by_room'` (the API 
 
 - [x] T53.1 integration — `test_add_room_without_a_rent_keeps_it_at_zero`: `POST /api/v1/rooms` without `rent` adds the room at ৳0 ✅
 - [x] T53.2 web integration — under Equal, Add room has no rent field and sends no rent; Edit doesn't show the rent or send it ✅
+
+## Group 8 — Log-in codes
+
+Backend acceptance: `backend/tests/accounts/test_api.py::test_a_second_code_can_be_sent_at_once_and_replaces_the_first`
+Web acceptance: `web/tests/acceptance/log-in-codes-test.ts` › member sends a code, resends it at once and logs in with the new one
+
+Earlier tests changed (approved at Gate 2, 26 Nov 2026): Phase 1's T11.1
+`test_new_code_waits_a_minute_after_the_last` and T11.4
+`test_codes_say_when_the_next_one_can_be_sent` are replaced by T55.1 and
+T55.3 (the minute's wait is gone); T11.6 (the web "Resend in 1:00" countdown)
+is replaced by T55.5; `test_log_in_and_change_codes_share_the_send_limit`
+shows the shared limit with the hourly limit instead of the minute;
+`handlers-test.ts` and `tests/helpers/accounts.ts` use `hourly_limit` or drop
+`resend_in_seconds` in their sample data; log-in and sign-up form tests that
+type a code press Send code first. No assertion is loosened.
+
+### B54 — Log in starts with Phone or email and Send code; the code step follows
+
+- [x] T54.1 web integration — the log-in form starts with only Phone or email and Send code (no code box, Log in or Resend code)
+- [x] T54.2 web integration — after Send code: "Sent to 01711-234567 · Change", the code box, Log in and Resend code; Change goes back to the first step with the code cleared
+
+### B55 — Resend code at any time, 5 an hour; each code lasts 5 minutes from its send
+
+- [x] T55.1 unit — `test_a_new_code_can_be_sent_at_once` (replaces T11.1)
+- [x] T55.2 unit — `test_a_resent_code_lasts_5_minutes_from_the_resend` (sent at 0:00, resent at 4:00: at 8:00 the new code still works)
+- [x] T55.3 integration — `test_codes_answer_how_long_a_code_lasts` (replaces T11.4): `{channel, expires_in_seconds: 300}`, no `resend_in_seconds`
+- [x] T55.4 unit — `test_log_in_and_change_codes_share_the_send_limit` _(changed: 5 log-in codes, then a change code is refused as `hourly_limit`)_
+- [x] T55.5 web integration — Resend code sends a new code at once and says "New code sent to …. The old one no longer works." (replaces T11.6)
+- [ ] T55.6 web integration — the 6th code in an hour shows "Too many codes" with a countdown _(already covered by Phase 1's code-error tests)_
+
+### B56 — Create home uses the same code step; then the owner is logged in
+
+- [x] T56.1 web integration — the sign-up form shows its fields and Send code; after sending: "Sent to … · Change", the code box, Create home and Resend code
+- [x] T56.2 web integration — Change on Create home goes back to the fields with everything typed kept
+- [ ] T56.3 web integration — Resend code on Create home _(the same `CodeStep` as T55.5; one behaviour, one test)_
+- [ ] T56.4 e2e — logged in on Home after creating a home _(already checked by every e2e journey's `signUp` helper: it expects `/`)_
