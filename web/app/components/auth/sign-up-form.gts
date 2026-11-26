@@ -187,6 +187,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
             <TextInput
               id={{id}}
               autocomplete="username"
+              readonly={{if this.sentTo true}}
               @value={{this.contact}}
               @onInput={{this.setContact}}
               data-test-sign-up-contact

@@ -205,6 +205,7 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
     await click('[data-test-sign-up-send-code]');
 
     assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
+    assert.dom('[data-test-sign-up-contact]').hasAttribute('readonly');
     assert.dom('[data-test-change-contact]').exists();
     assert.dom('[data-test-code-field]').exists();
     assert.dom('[data-test-sign-up-submit]').hasText('Create home');
