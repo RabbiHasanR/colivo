@@ -47,25 +47,48 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     assert.true(loggedIn);
   });
 
-  test('the code box shows from the start; Log in waits for a sent code', async function (assert) {
+  test('starts with only Phone or email and Send code', async function (assert) {
+    // GIVEN nobody has asked for a code yet
+    // WHEN  the log-in form opens
+    // THEN  it shows Phone or email and Send code; no code box, Log in or
+    //       Resend code yet
+    const onLoggedIn = () => {};
+    await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
+
+    assert.dom('[data-test-log-in-contact]').exists();
+    assert.dom('[data-test-log-in-send-code]').hasText('Send code');
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-log-in-submit]').doesNotExist();
+    assert.dom('[data-test-resend]').doesNotExist();
+  });
+
+  test('after Send code, shows the code step; Change goes back to the first step', async function (assert) {
     // GIVEN the API sends a code
-    // WHEN  the form opens, then a phone is entered and "Send code" pressed
-    // THEN  the code box and "Send code" show at once and "Log in" is
-    //       disabled; once the code is sent, "Log in" can be pressed
+    // WHEN  someone sends a code to 01712 345678, types 12, then presses Change
+    // THEN  "Sent to 01712 345678" shows with Change, the code box, Log in
+    //       and Resend code, and the phone is locked; Change brings back
+    //       Phone or email and Send code, with the code cleared
     worker.use(
       http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
     );
     const onLoggedIn = () => {};
     await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
 
-    assert.dom('[data-test-code-field]').exists();
+    await sendCodeAndType('12');
+    assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
+    assert.dom('[data-test-change-contact]').hasText('Change');
+    assert.dom('[data-test-log-in-contact]').hasAttribute('readonly');
+    assert.dom('[data-test-log-in-submit]').hasText('Log in');
+    assert.dom('[data-test-resend]').exists();
+    assert.dom('[data-test-log-in-send-code]').doesNotExist();
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-log-in-contact]').hasValue('01712 345678');
+    assert.dom('[data-test-log-in-contact]').doesNotHaveAttribute('readonly');
     assert.dom('[data-test-log-in-send-code]').exists();
-    assert.dom('[data-test-log-in-submit]').isDisabled();
-
-    await fillIn('[data-test-log-in-contact]', '01712 345678');
+    assert.dom('[data-test-code-field]').doesNotExist();
     await click('[data-test-log-in-send-code]');
-
-    assert.dom('[data-test-log-in-submit]').isEnabled();
+    assert.dom('[data-test-code-field]').hasValue('');
   });
 
   test('a refused code marks the code box as invalid', async function (assert) {
@@ -91,9 +114,8 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
       await render(
         <template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>,
       );
-      assert.dom('[data-test-code-field]').doesNotHaveAria('invalid', reason);
-
       await sendCodeAndType('111111');
+      assert.dom('[data-test-code-field]').doesNotHaveAria('invalid', reason);
       await click('[data-test-log-in-submit]');
 
       assert.dom('[data-test-code-field]').hasAria('invalid', 'true', reason);
@@ -124,7 +146,8 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     await click('[data-test-log-in-send-code]');
 
     assert.dom('[data-test-code-error]').exists();
-    assert.dom('[data-test-code-field]').doesNotHaveAria('invalid');
+    // Still on the first step: no code box to mark.
+    assert.dom('[data-test-code-field]').doesNotExist();
   });
 
   test('an expired code says so and offers a new one', async function (assert) {
@@ -219,7 +242,7 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     await click('[data-test-use-different-contact]');
 
     assert.dom('[data-test-log-in-contact]').hasValue('');
-    assert.dom('[data-test-code-field]').hasValue('');
+    assert.dom('[data-test-code-field]').doesNotExist();
     assert.dom('[data-test-log-in-send-code]').exists();
   });
 

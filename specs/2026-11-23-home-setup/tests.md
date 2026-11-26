@@ -479,12 +479,17 @@ is replaced by T55.5; `test_log_in_and_change_codes_share_the_send_limit`
 shows the shared limit with the hourly limit instead of the minute;
 `handlers-test.ts` and `tests/helpers/accounts.ts` use `hourly_limit` or drop
 `resend_in_seconds` in their sample data; log-in and sign-up form tests that
-type a code press Send code first. No assertion is loosened.
+type a code press Send code first. In the log-in form tests, "the code box
+shows from the start" became T54.1; "asking for codes too often" and "a
+locked phone" now expect the first step (no code box) where they expected an
+empty one; "a refused code marks the code box as invalid" checks the box is
+not invalid right after sending instead of before (there is no box before).
+No assertion is loosened.
 
 ### B54 — Log in starts with Phone or email and Send code; the code step follows
 
-- [x] T54.1 web integration — the log-in form starts with only Phone or email and Send code (no code box, Log in or Resend code)
-- [x] T54.2 web integration — after Send code: "Sent to 01711-234567 · Change", the code box, Log in and Resend code; Change goes back to the first step with the code cleared
+- [x] T54.1 web integration — the log-in form starts with only Phone or email and Send code (no code box, Log in or Resend code) ✅
+- [x] T54.2 web integration — after Send code: "Sent to 01711-234567 · Change", the code box, Log in and Resend code; Change goes back to the first step with the code cleared ✅
 
 ### B55 — Resend code at any time, 5 an hour; each code lasts 5 minutes from its send
 

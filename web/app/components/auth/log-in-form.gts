@@ -11,9 +11,8 @@ import Field from '../ui/field';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 import CodeErrors from './code-errors';
-import CodeField from './code-field';
+import CodeStep from './code-step';
 import NotAdded from './not-added';
-import Notice from '../ui/notice';
 
 interface LogInFormSignature {
   Args: {
@@ -75,6 +74,15 @@ export default class LogInForm extends Component<LogInFormSignature> {
     this.codeError = null;
   }
 
+  /** Change: back to the first step with the phone or email kept. */
+  @action
+  changeContact(): void {
+    this.sentTo = null;
+    this.code = '';
+    this.codeError = null;
+    this.resentTo = null;
+  }
+
   @action
   async resend(): Promise<void> {
     await this.refusable(async () => {
@@ -134,6 +142,7 @@ export default class LogInForm extends Component<LogInFormSignature> {
             <TextInput
               id={{id}}
               autocomplete="username"
+              readonly={{if this.sentTo true}}
               @value={{this.contact}}
               @onInput={{this.setContact}}
               data-test-log-in-contact
@@ -147,40 +156,20 @@ export default class LogInForm extends Component<LogInFormSignature> {
             />
           {{/if}}
           {{#if this.sentTo}}
-            <p class="text-sm text-muted" data-test-code-sent-to>Sent to
-              {{this.sentTo}}</p>
-          {{/if}}
-          <CodeField
-            @value={{this.code}}
-            @onInput={{this.setCode}}
-            @invalid={{this.codeRefused}}
-          >
-            {{#unless this.sentTo}}
-              <Button
-                @variant="outline"
-                class="h-[46px]"
-                data-test-log-in-send-code
-                {{on "click" this.sendNewCode}}
-              >Send code</Button>
-            {{/unless}}
-          </CodeField>
-          {{#if this.resentTo}}
-            <Notice @tone="success" role="status" data-test-code-resent>New code
-              sent to
-              {{this.resentTo}}. The old one no longer works.</Notice>
-          {{/if}}
-          <Button
-            type="submit"
-            @size="lg"
-            disabled={{unless this.sentTo true}}
-            data-test-log-in-submit
-          >Log in</Button>
-          {{#if this.sentTo}}
-            <Button
-              @variant="secondary"
-              data-test-resend
-              {{on "click" this.resend}}
-            >Resend code</Button>
+            <CodeStep
+              @sentTo={{this.sentTo}}
+              @code={{this.code}}
+              @onCodeInput={{this.setCode}}
+              @invalid={{this.codeRefused}}
+              @resentTo={{this.resentTo}}
+              @onResend={{this.resend}}
+              @onChange={{this.changeContact}}
+            >
+              <Button type="submit" @size="lg" data-test-log-in-submit>Log in</Button>
+            </CodeStep>
+          {{else}}
+            <Button type="submit" @size="lg" data-test-log-in-send-code>Send
+              code</Button>
           {{/if}}
         </Stack>
       </form>
