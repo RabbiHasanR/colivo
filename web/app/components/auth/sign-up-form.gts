@@ -14,7 +14,7 @@ import FormError from '../ui/form-error';
 import Select from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
-import CodeField from './code-field';
+import CodeStep from './code-step';
 
 interface SignUpFormSignature {
   Args: {
@@ -51,6 +51,8 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
   @tracked livesHere = true;
   @tracked code = '';
   @tracked sentTo: string | null = null;
+  /** Shown after Resend code: where the new code went. */
+  @tracked resentTo: string | null = null;
   /** The API's 422 messages, by field name (`name`, `home_name` …). */
   @tracked fieldErrors: Record<string, string[]> = {};
   /** Why the API refused the sign-up, when it isn't about one field. */
@@ -87,22 +89,44 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.fieldErrors = {};
-    this.error = null;
-    try {
-      if (this.sentTo === null) {
-        await this.sendCode();
-      } else {
-        await this.createHome();
-      }
-    } catch (error) {
-      if (!this.showRefusal(error)) throw error;
-    }
+    await this.refusable(() =>
+      this.sentTo === null ? this.sendCode() : this.createHome(),
+    );
   }
 
   async sendCode(): Promise<void> {
     await this.session.requestCode(this.contact);
     this.sentTo = this.contact;
+    this.code = '';
+    this.resentTo = null;
+  }
+
+  /** Resend code: a new code at any time (B55); the old one stops working. */
+  @action
+  async resend(): Promise<void> {
+    await this.refusable(async () => {
+      await this.sendCode();
+      this.resentTo = this.contact;
+    });
+  }
+
+  /** Run a step; the API's refusal shows on the form instead of failing it. */
+  async refusable(step: () => Promise<void>): Promise<void> {
+    this.fieldErrors = {};
+    this.error = null;
+    try {
+      await step();
+    } catch (error) {
+      if (!this.showRefusal(error)) throw error;
+    }
+  }
+
+  /** Change: back to the fields, everything typed kept. */
+  @action
+  changeContact(): void {
+    this.sentTo = null;
+    this.code = '';
+    this.resentTo = null;
   }
 
   async createHome(): Promise<void> {
@@ -222,14 +246,18 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
         {{/if}}
 
         {{#if this.sentTo}}
-          <p class="text-sm text-muted" data-test-code-sent-to>Sent to
-            {{this.sentTo}}</p>
-          <CodeField
-            @value={{this.code}}
-            @onInput={{this.setCode}}
+          <CodeStep
+            @sentTo={{this.sentTo}}
+            @code={{this.code}}
+            @onCodeInput={{this.setCode}}
             @errors={{get this.fieldErrors "code"}}
-          />
-          <Button type="submit" @size="lg" data-test-sign-up-submit>Create home</Button>
+            @resentTo={{this.resentTo}}
+            @onResend={{this.resend}}
+            @onChange={{this.changeContact}}
+          >
+            <Button type="submit" @size="lg" data-test-sign-up-submit>Create
+              home</Button>
+          </CodeStep>
         {{else}}
           <Button type="submit" @size="lg" data-test-sign-up-send-code>Send code</Button>
         {{/if}}

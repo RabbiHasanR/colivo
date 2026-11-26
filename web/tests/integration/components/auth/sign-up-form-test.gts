@@ -182,4 +182,59 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
     assert.dom('[data-test-field-error]').doesNotExist();
     assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
   });
+
+  test('shows its fields and Send code, then the code step with Create home', async function (assert) {
+    // GIVEN the API sends a code
+    // WHEN  the owner fills in "Our Flat" and presses Send code
+    // THEN  at first there is Send code and no code box; then "Sent to
+    //       01712 345678" with Change, the code box, Create home and Resend
+    //       code
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-sign-up-send-code]').hasText('Send code');
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
+    assert.dom('[data-test-change-contact]').exists();
+    assert.dom('[data-test-code-field]').exists();
+    assert.dom('[data-test-sign-up-submit]').hasText('Create home');
+    assert.dom('[data-test-resend]').exists();
+    assert.dom('[data-test-sign-up-send-code]').doesNotExist();
+  });
+
+  test('Change goes back to the fields with everything typed kept', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  the owner presses Change
+    // THEN  Send code is back, the code box is gone, and the name, phone and
+    //       home name are as typed
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-sign-up-send-code]').exists();
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-sign-up-name]').hasValue('Rabbi Hasan');
+    assert.dom('[data-test-sign-up-contact]').hasValue('01712 345678');
+    assert.dom('[data-test-sign-up-home-name]').hasValue('Our Flat');
+  });
 });

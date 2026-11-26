@@ -502,7 +502,7 @@ No assertion is loosened.
 
 ### B56 — Create home uses the same code step; then the owner is logged in
 
-- [x] T56.1 web integration — the sign-up form shows its fields and Send code; after sending: "Sent to … · Change", the code box, Create home and Resend code
-- [x] T56.2 web integration — Change on Create home goes back to the fields with everything typed kept
+- [x] T56.1 web integration — the sign-up form shows its fields and Send code; after sending: "Sent to … · Change", the code box, Create home and Resend code ✅
+- [x] T56.2 web integration — Change on Create home goes back to the fields with everything typed kept ✅
 - [ ] T56.3 web integration — Resend code on Create home _(the same `CodeStep` as T55.5; one behaviour, one test)_
 - [ ] T56.4 e2e — logged in on Home after creating a home _(already checked by every e2e journey's `signUp` helper: it expects `/`)_
