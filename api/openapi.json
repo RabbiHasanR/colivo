@@ -3641,7 +3641,6 @@
           "wrong",
           "expired",
           "locked",
-          "too_soon",
           "hourly_limit"
         ],
         "title": "CodeErrorReason",
@@ -3669,17 +3668,12 @@
           "expires_in_seconds": {
             "type": "integer",
             "title": "Expires In Seconds"
-          },
-          "resend_in_seconds": {
-            "type": "integer",
-            "title": "Resend In Seconds"
           }
         },
         "type": "object",
         "required": [
           "channel",
-          "expires_in_seconds",
-          "resend_in_seconds"
+          "expires_in_seconds"
         ],
         "title": "CodeSentOut",
         "description": "How the code was sent and how long it works; the same for any contact."

@@ -1044,7 +1044,7 @@ export interface components {
          * @description Why a one-time code, or a new one, was refused (FR-94).
          * @enum {string}
          */
-        CodeErrorReason: "wrong" | "expired" | "locked" | "too_soon" | "hourly_limit";
+        CodeErrorReason: "wrong" | "expired" | "locked" | "hourly_limit";
         /**
          * CodeRequestIn
          * @description Ask for a one-time code for a phone or email.
@@ -1061,8 +1061,6 @@ export interface components {
             channel: components["schemas"]["Channel"];
             /** Expires In Seconds */
             expires_in_seconds: number;
-            /** Resend In Seconds */
-            resend_in_seconds: number;
         };
         /**
          * Contact
