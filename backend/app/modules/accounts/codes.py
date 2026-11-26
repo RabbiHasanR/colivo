@@ -16,7 +16,6 @@ from app.modules.accounts.constants import (
     CODE_LOCK,
     CODE_MAX_PER_HOUR,
     CODE_MAX_WRONG,
-    CODE_RESEND_AFTER,
     CODE_SEND_WINDOW,
 )
 from app.modules.accounts.contact import Contact
@@ -25,7 +24,6 @@ from app.modules.accounts.schemas import CodeErrorOut, CodeErrorReason
 WRONG_CODE = "That code isn't right."
 EXPIRED_CODE = "This code expired. Codes work for 5 minutes."
 LOCKED = "Too many wrong codes. Try again later."
-TOO_SOON = "A new code can be sent once a minute."
 HOURLY_LIMIT = "Only 5 codes can be sent in an hour."
 
 
@@ -91,15 +89,17 @@ def sent_key(contact: Contact) -> str:
 
 
 def record_send(redis_client: Redis, contact: Contact, now: datetime) -> None:
-    """Refuse a new code too soon or over the hourly limit; otherwise note it.
+    """Refuse a new code over the hourly limit; otherwise note it.
+
+    There is no wait between codes (Resend code at any time, B55); the hourly
+    limit keeps anyone from flooding a phone or email.
 
     Send times are a sorted set scored by time; sends older than an hour are
     dropped first, in the same transaction that reads the rest.
 
     Raises:
-        AppError: 429 "too_soon" within a minute of the last code; 429
-            "hourly_limit" when 5 were sent in the last hour. Both say how
-            many seconds to wait.
+        AppError: 429 "hourly_limit" when 5 were sent in the last hour, with
+            how many seconds to wait.
     """
     key = sent_key(contact)
     window_start = (now - CODE_SEND_WINDOW).timestamp()
@@ -108,16 +108,13 @@ def record_send(redis_client: Redis, contact: Contact, now: datetime) -> None:
         pipe.zrange(key, 0, -1, withscores=True)
         _, sends = pipe.execute()
     times = sorted(datetime.fromtimestamp(score, UTC) for _, score in sends)
-    if times and now < times[-1] + CODE_RESEND_AFTER:
-        refuse_send(
-            CodeErrorReason.TOO_SOON, TOO_SOON, times[-1] + CODE_RESEND_AFTER, now
-        )
     if len(times) >= CODE_MAX_PER_HOUR:
         refuse_send(
             CodeErrorReason.HOURLY_LIMIT, HOURLY_LIMIT, times[0] + CODE_SEND_WINDOW, now
         )
     with redis_client.pipeline(transaction=True) as pipe:
-        pipe.zadd(key, {now.isoformat(): now.timestamp()})
+        # A unique member per send, so sends at the same instant all count.
+        pipe.zadd(key, {f"{now.isoformat()}:{secrets.token_hex(8)}": now.timestamp()})
         pipe.expire(key, CODE_SEND_WINDOW)
         pipe.execute()
 
@@ -166,8 +163,8 @@ def issue_code(
         The code, ``CODE_LENGTH`` digits.
 
     Raises:
-        AppError: 429 "locked" while the contact is locked; 429 "too_soon"
-            within a minute of the last code.
+        AppError: 429 "locked" while the contact is locked; 429
+            "hourly_limit" after 5 codes in an hour.
     """
     check_not_locked(redis_client, contact, now, scope)
     # The send limit is per phone or email whatever the scope, so nobody can

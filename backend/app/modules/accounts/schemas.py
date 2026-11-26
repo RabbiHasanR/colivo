@@ -23,7 +23,6 @@ class CodeErrorReason(StrEnum):
     WRONG = "wrong"
     EXPIRED = "expired"
     LOCKED = "locked"
-    TOO_SOON = "too_soon"
     HOURLY_LIMIT = "hourly_limit"
 
 
@@ -46,7 +45,6 @@ class CodeSentOut(BaseModel):
 
     channel: Channel
     expires_in_seconds: int
-    resend_in_seconds: int
 
 
 class LogInIn(BaseModel):

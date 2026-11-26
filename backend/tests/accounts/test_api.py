@@ -350,22 +350,18 @@ def test_log_in_with_a_wrong_code_answers_400_with_tries_left(
     assert response.json()["data"] == {"reason": "wrong", "tries_left": 4}
 
 
-def test_codes_say_when_the_next_one_can_be_sent(client: TestClient) -> None:
+def test_codes_answer_how_long_a_code_lasts(client: TestClient) -> None:
     """
     GIVEN nobody has asked for a code for 01712 345678 yet
-    WHEN  POST /api/v1/auth/codes is called, and again at once
-    THEN  the first answer says a new code can be sent in 60 seconds; the
-          second is refused with 429 and the same 60 seconds to wait
+    WHEN  POST /api/v1/auth/codes is called
+    THEN  it answers that an SMS was sent and the code lasts 300 seconds;
+          nothing about waiting to resend
     """
-    first = client.post("/api/v1/auth/codes", json={"contact": PHONE})
-    again = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    response = client.post("/api/v1/auth/codes", json={"contact": PHONE})
 
-    assert first.json()["data"]["resend_in_seconds"] == 60
-    assert again.status_code == 429
-    assert again.json()["data"] == {"reason": "too_soon", "retry_in_seconds": 60}
+    assert response.json()["data"] == {"channel": "sms", "expires_in_seconds": 300}
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: resend a code at any time (B55)")
 def test_a_second_code_can_be_sent_at_once_and_replaces_the_first(
     client: TestClient,
     redis_client: Redis,

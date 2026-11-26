@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 from app.core.exceptions import AppError
 from app.core.notifier import Channel, Notifier
 from app.modules.accounts import codes, sessions
-from app.modules.accounts.constants import CODE_LIFETIME, CODE_RESEND_AFTER
+from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
 from app.modules.accounts.models import (
     IdDocType,
@@ -342,7 +342,6 @@ def request_code(
     return CodeSentOut(
         channel=contact.channel,
         expires_in_seconds=int(CODE_LIFETIME.total_seconds()),
-        resend_in_seconds=int(CODE_RESEND_AFTER.total_seconds()),
     )
 
 
