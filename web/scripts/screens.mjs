@@ -309,6 +309,7 @@ const API = {
     url: sampleImage('#f9eeda', 'NID back'),
     expires_at: '2026-11-21T10:05:00Z',
   },
+  'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
@@ -367,6 +368,21 @@ const PAGES = [
     path: '/log-in',
     loggedIn: false,
     click: '[data-test-auth-tab="create-home"]',
+  },
+  {
+    name: 'log-in-code',
+    path: '/log-in',
+    loggedIn: false,
+    fill: ['[data-test-log-in-contact]', '01712 345678'],
+    then: '[data-test-log-in-send-code]',
+  },
+  {
+    name: 'create-home-code',
+    path: '/log-in',
+    loggedIn: false,
+    click: '[data-test-auth-tab="create-home"]',
+    fill: ['[data-test-sign-up-contact]', '01712 345678'],
+    then: '[data-test-sign-up-send-code]',
   },
   { name: 'home', path: '/', loggedIn: true },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
@@ -524,7 +540,7 @@ async function main() {
   const browser = await chromium.launch();
   try {
     await waitForServer();
-    for (const { name, path, loggedIn, click, fill, api } of PAGES) {
+    for (const { name, path, loggedIn, click, fill, then, api } of PAGES) {
       for (const width of WIDTHS) {
         const page = await browser.newPage({
           viewport: { width, height: 900 },
@@ -533,6 +549,11 @@ async function main() {
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
         if (click) await page.click(click);
         if (fill) await page.fill(...fill);
+        // A click after the fill, e.g. Send code once the phone is typed.
+        if (then) {
+          await page.click(then);
+          await page.waitForLoadState('networkidle');
+        }
         const file = `${OUT}/${name}-${width}.png`;
         await page.screenshot({ path: file, fullPage: true });
         console.log(file);
