@@ -338,6 +338,25 @@ After this phase, members use a phone app on the same API.
 - Owner and manager tools (confirm, give money, close month).
 - Store release (Play Store first).
 
+## Clean-up backlog
+
+Work that changes no behaviour, done between phases on its own branch, with
+every test green before and after.
+
+- [ ] **Apply KISS and DRY to existing code** (rule added 27 Nov 2026, see
+      [CLAUDE.md → Code design](../CLAUDE.md)). Covers code written before
+      that date: Phases 0–2. One module per pull request (backend module or
+      web feature folder); refactor only, no behaviour or test-meaning
+      change. Start by listing, per module, what over-abstracts (KISS) and
+      what repeats a rule (DRY); agree the list with the user first.
+      Already noticed:
+  - `backend/app/modules/accounts/service.py` (about 1,560 lines) and
+    `homes/service.py` (about 1,200) each hold several topics in one file:
+    split only if the pieces get simpler.
+  - `refusable()` exists in both `auth/log-in-form.gts` and
+    `auth/sign-up-form.gts`: two copies are fine under the rule of three;
+    extract if a third form needs it.
+
 ## Later (out of v1 scope)
 
 Short-notice waiver voting, whole-home
