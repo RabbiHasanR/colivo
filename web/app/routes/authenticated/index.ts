@@ -8,7 +8,7 @@ import { DEFAULT_TIME_ZONE, thisMonthLabel } from '../../utils/months';
 
 export interface HomeModel {
   me: Me;
-  /** The setup checklist; only the owner and managers get one. */
+  /** The setup checklist: for the owner and managers, until it is done. */
   setup: Setup | null;
   /** Whether they are the owner or a manager. */
   runsHome: boolean;
@@ -23,9 +23,11 @@ export default class AuthenticatedIndexRoute extends Route {
 
   async model(): Promise<HomeModel> {
     const me = this.session.me as Me;
-    const setup = this.session.isOwnerOrManager
-      ? await this.currentHome.loadSetup()
-      : null;
+    // The checklist is for the owner and managers, until setup is done (B65).
+    const setup =
+      this.session.isOwnerOrManager && !me.home.setup_done
+        ? await this.currentHome.loadSetup()
+        : null;
     return {
       me,
       setup,
