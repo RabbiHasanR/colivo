@@ -527,7 +527,9 @@ the two room photo tests find their room in the returned table (new helper
 T63.2; `test_members_and_me_show_the_members_room` became T58.1 and
 `test_move_member_answers_200_with_their_new_room` expects the room's new
 `since` too; the web `home-test` counts 5 "Start ›" steps instead of 4; the room form's
-"Add a room" test gets the rooms table back instead of one room. Web: `tests/helpers/files.ts` drops the finish handler (and
+"Add a room" test gets the rooms table back instead of one room; the room
+editor tests that type 21 Nov 2026 fix today to that day (`@now`), as the
+move date can't be before today. Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -540,8 +542,8 @@ assertion is loosened.
 ### B58 — A room move starts on the earliest allowed day; earlier is refused
 
 - [x] T58.1 integration — `GET /members` gives each member's room with `since` (the day their current room stay began) ✅
-- [x] T58.2 web integration — the move date starts on the latest of today, the join date and `room.since` (joined 1 Dec → 1 Dec)
-- [x] T58.3 web integration — an earlier typed date shows "Choose 1 Dec 2026 or later." and sends nothing
+- [x] T58.2 web integration — the move date starts on the latest of today, the join date and `room.since` (joined 1 Dec → 1 Dec) ✅
+- [x] T58.3 web integration — an earlier typed date shows "Choose 1 Dec 2026 or later." and sends nothing ✅
 
 ### B59 — Staff view a member's ID images from the Edit tab
 

@@ -44,3 +44,13 @@ export function todayIn(now: Date, timeZone: string): string {
     timeZone,
   }).format(now);
 }
+
+/**
+ * The latest of some API dates (`2026-12-01`), ignoring missing ones:
+ * the earliest day something may start, e.g. a room move (B58).
+ */
+export function latestDate(...dates: Array<string | null | undefined>): string {
+  return dates
+    .filter((each): each is string => Boolean(each))
+    .reduce((latest, each) => (each > latest ? each : latest), '');
+}

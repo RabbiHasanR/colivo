@@ -7,6 +7,9 @@ import { member, type Member } from 'colivo-web/tests/helpers/members';
 import { roomA, roomB, roomsBody } from 'colivo-web/tests/helpers/rooms';
 import RoomEditor from 'colivo-web/components/members/room-editor';
 
+/** Today in these tests: 21 Nov 2026, the moves' date. */
+const TODAY = new Date('2026-11-21T10:00:00Z');
+
 module('Integration | Component | members/room-editor', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
@@ -34,7 +37,12 @@ module('Integration | Component | members/room-editor', function (hooks) {
     const onMoved = (changed: Member) => (moved = changed);
     await render(
       <template>
-        <RoomEditor @member={{maruf}} @rooms={{rooms}} @onMoved={{onMoved}} />
+        <RoomEditor
+          @member={{maruf}}
+          @rooms={{rooms}}
+          @now={{TODAY}}
+          @onMoved={{onMoved}}
+        />
       </template>,
     );
 
@@ -64,7 +72,12 @@ module('Integration | Component | members/room-editor', function (hooks) {
     const onMoved = () => {};
     await render(
       <template>
-        <RoomEditor @member={{maruf}} @rooms={{rooms}} @onMoved={{onMoved}} />
+        <RoomEditor
+          @member={{maruf}}
+          @rooms={{rooms}}
+          @now={{TODAY}}
+          @onMoved={{onMoved}}
+        />
       </template>,
     );
 
@@ -86,7 +99,12 @@ module('Integration | Component | members/room-editor', function (hooks) {
     const onMoved = () => {};
     await render(
       <template>
-        <RoomEditor @member={{maruf}} @rooms={{rooms}} @onMoved={{onMoved}} />
+        <RoomEditor
+          @member={{maruf}}
+          @rooms={{rooms}}
+          @now={{TODAY}}
+          @onMoved={{onMoved}}
+        />
       </template>,
     );
 
@@ -95,5 +113,67 @@ module('Integration | Component | members/room-editor', function (hooks) {
       .dom(`[data-test-member-room] option[value="${roomB.id}"]`)
       .hasText('Room B')
       .isNotDisabled();
+  });
+
+  test('the move date starts on the earliest day allowed', async function (assert) {
+    // GIVEN Maruf joined on 1 Dec 2026, and today is 21 Nov 2026
+    // WHEN  his Room editor is rendered
+    // THEN  "Moves on" starts on 1 Dec 2026, not today
+    const maruf = member({ joined_on: '2026-12-01' });
+    const rooms = roomsBody([roomA]);
+    const now = new Date('2026-11-21T10:00:00Z');
+    const onMoved = () => {};
+
+    await render(
+      <template>
+        <RoomEditor
+          @member={{maruf}}
+          @rooms={{rooms}}
+          @now={{now}}
+          @onMoved={{onMoved}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-member-room-on]').hasValue('2026-12-01');
+  });
+
+  test('an earlier move date is refused before sending', async function (assert) {
+    // GIVEN Maruf has been in Room B since 1 Dec 2026
+    // WHEN  the owner moves him to Room A on 25 Nov 2026
+    // THEN  it says "Choose 1 Dec 2026 or later." and nothing is sent
+    let sent = 0;
+    worker.use(
+      http.put('*/api/v1/members/:id/room', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const maruf = member({
+      joined_on: '2026-11-01',
+      room: { id: roomB.id, name: 'Room B', since: '2026-12-01' },
+    });
+    const rooms = roomsBody([roomA, roomB]);
+    const now = new Date('2026-11-21T10:00:00Z');
+    const onMoved = () => {};
+    await render(
+      <template>
+        <RoomEditor
+          @member={{maruf}}
+          @rooms={{rooms}}
+          @now={{now}}
+          @onMoved={{onMoved}}
+        />
+      </template>,
+    );
+
+    await select('[data-test-member-room]', roomA.id);
+    await fillIn('[data-test-member-room-on]', '2026-11-25');
+    await click('[data-test-move-member]');
+
+    assert
+      .dom('[data-test-field="on"]')
+      .includesText('Choose 1 Dec 2026 or later.');
+    assert.strictEqual(sent, 0, 'nothing sent');
   });
 });
