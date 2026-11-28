@@ -128,7 +128,18 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
       if (!this.refusal) throw error;
       return;
     }
+    this.clear();
     this.args.onAdded(added);
+  }
+
+  /** Empty the form for the next member (B57). */
+  clear(): void {
+    this.name = '';
+    this.contact = '';
+    this.joinedOn = '';
+    this.role = 'member';
+    this.roomId = '';
+    this.idDraft = NO_ID;
   }
 
   <template>

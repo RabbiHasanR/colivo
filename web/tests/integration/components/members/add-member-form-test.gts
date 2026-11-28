@@ -60,6 +60,31 @@ module('Integration | Component | members/add-member-form', function (hooks) {
     assert.strictEqual((added as Member | null)?.name, 'Maruf');
   });
 
+  test('after adding, the form is empty for the next member', async function (assert) {
+    // GIVEN the API adds members
+    // WHEN  the owner fills in Maruf with an ID number and presses "Add member"
+    // THEN  name, phone, join date and ID number are empty again
+    worker.use(
+      http.post('*/api/v1/members', () =>
+        HttpResponse.json(
+          { success: true, message: 'Member added', data: member() },
+          { status: 201 },
+        ),
+      ),
+    );
+    const onAdded = () => {};
+    await render(<template><AddMemberForm @onAdded={{onAdded}} /></template>);
+    await fillInMaruf();
+    await fillIn('[data-test-id-number]', '1990123456789');
+
+    await click('[data-test-add-member-submit]');
+
+    assert.dom('[data-test-add-member-name]').hasValue('');
+    assert.dom('[data-test-add-member-contact]').hasValue('');
+    assert.dom('[data-test-add-member-joined-on]').hasValue('');
+    assert.dom('[data-test-id-number]').hasValue('');
+  });
+
   test("sends the member's ID document: type, number, front and back", async function (assert) {
     // GIVEN the API adds members and takes uploads
     // WHEN  the owner fills in Maruf, chooses NID, number 1234567890, and

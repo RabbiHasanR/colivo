@@ -535,7 +535,7 @@ assertion is loosened.
 
 ### B57 — After adding a member, the Add form is empty
 
-- [x] T57.1 web integration — after adding Maruf, name, contact, join date, role, room and ID are empty
+- [x] T57.1 web integration — after adding Maruf, name, contact, join date, role, room and ID are empty ✅
 
 ### B58 — A room move starts on the earliest allowed day; earlier is refused
 
