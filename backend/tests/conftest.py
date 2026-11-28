@@ -304,7 +304,9 @@ def upload(
     content_type: str = "image/png",
     filename: str = "photo.png",
 ) -> str:
-    """Upload a file as the logged-in person: start, POST to MinIO, finish.
+    """Upload a file as the logged-in person: start, then POST to MinIO.
+
+    A record checks the file when it first uses it (no finish step, B66).
 
     Returns:
         The attachment's id.
@@ -324,6 +326,4 @@ def upload(
         files={"file": (filename, content, content_type)},
     )
     assert posted.status_code == 204, posted.text
-    finished = client.post(f"/api/v1/attachments/{started['id']}/finish")
-    assert finished.status_code == 200, finished.text
     return started["id"]

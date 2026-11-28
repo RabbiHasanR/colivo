@@ -8,7 +8,7 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.files import service
-from app.modules.files.schemas import AttachmentOut, LinkOut, UploadIn, UploadOut
+from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
 
 router = CoreRouter()
 
@@ -26,21 +26,6 @@ def start_upload(
     set_response_message(request, "Upload started")
     response.status_code = 201
     return started
-
-
-@router.post("/attachments/{attachment_id}/finish")
-def finish_upload(
-    request: Request,
-    response: Response,
-    attachment_id: uuid.UUID,
-    uploader: CurrentMemberDep,
-    session: SessionDep,
-) -> AttachmentOut:
-    """Tell the API the file is uploaded; it checks it and marks it ready."""
-    attachment = service.finish_upload(session, uploader, attachment_id)
-    set_response_message(request, "Upload finished")
-    response.status_code = 200
-    return AttachmentOut.model_validate(attachment, from_attributes=True)
 
 
 @router.get("/attachments/{attachment_id}/link")

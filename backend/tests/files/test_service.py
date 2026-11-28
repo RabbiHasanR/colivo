@@ -96,48 +96,45 @@ def store(key: str, stored: tuple[bytes, str] | None) -> None:
         )
 
 
-def finish_outcome(
-    session: Session, finisher: Membership, attachment_id: uuid.UUID
+def attach_outcome(
+    session: Session, home_id: uuid.UUID, attachment_id: uuid.UUID
 ) -> int | str:
-    """How finishing an upload ends: its new status, or the refusal's code."""
+    """How a record using an upload ends: the file's status, or the refusal."""
     try:
-        return service.finish_upload(session, finisher, attachment_id).status
+        return service.ready_attachment(
+            session, home_id, attachment_id, AttachmentPurpose.PROFILE_PHOTO
+        ).status
     except HTTPException as refused:
         return refused.status_code
 
 
 @pytest.mark.parametrize(
-    ("stored", "by_uploader", "outcome"),
+    ("stored", "outcome"),
     [
-        pytest.param(None, True, 400, id="nothing uploaded"),
-        pytest.param((PNG[:-1], "image/png"), True, 400, id="a smaller file"),
-        pytest.param((PNG, "image/jpeg"), True, 400, id="another type"),
-        pytest.param((PNG, "image/png"), False, 403, id="someone else's upload"),
-        pytest.param((PNG, "image/png"), True, "ready", id="the file asked for"),
+        pytest.param(None, 400, id="nothing uploaded"),
+        pytest.param((PNG[:-1], "image/png"), 400, id="a smaller file"),
+        pytest.param((PNG, "image/jpeg"), 400, id="another type"),
+        pytest.param((PNG, "image/png"), "ready", id="the file asked for"),
     ],
 )
-def test_finish_checks_the_object_against_what_was_asked(
+def test_a_record_checks_a_pending_file_arrived(
     session: Session,
     owner: Membership,
     clean_storage: str,
     stored: tuple[bytes, str] | None,
-    by_uploader: bool,
     outcome: int | str,
 ) -> None:
     """
     GIVEN the owner started a PNG profile photo upload, and the bucket holds
           nothing, a smaller file, the file as a JPEG, or the file
-    WHEN  the owner, or Maruf (a member), finishes it
-    THEN  it is ready only when the owner finishes it and the file matches;
-          otherwise 400, or 403 for someone else
+    WHEN  a profile photo is given that upload (there is no finish step)
+    THEN  it is accepted and ready only when the file matches; otherwise 400
     """
-    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
     data = photo_upload(content_type="image/png", size_bytes=len(PNG))
     started = service.start_upload(session, owner, data)
     store(storage.object_key(owner.home_id, started.id), stored)
 
-    finisher = owner if by_uploader else maruf
-    assert finish_outcome(session, finisher, started.id) == outcome
+    assert attach_outcome(session, owner.home_id, started.id) == outcome
 
 
 def ready_outcome(
@@ -157,7 +154,10 @@ def ready_outcome(
     ("changes", "in_old_fort", "outcome"),
     [
         pytest.param(
-            {"status": AttachmentStatus.PENDING}, False, 400, id="an unfinished upload"
+            {"status": AttachmentStatus.PENDING},
+            False,
+            400,
+            id="a pending upload with nothing stored",
         ),
         pytest.param(
             {"purpose": AttachmentPurpose.PROFILE_PHOTO},

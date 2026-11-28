@@ -9,12 +9,10 @@ from app.modules.contacts.models import Contact, ContactDocument, HomeContactKin
 from app.modules.files import storage
 from app.modules.files.constants import (
     FILE_FOR_SOMETHING_ELSE,
-    FILE_NOT_FINISHED,
     FILE_NOT_FOUND,
     FILE_TOO_BIG,
     MB,
     NOT_UPLOADED,
-    NOT_YOUR_UPLOAD,
     NOT_YOURS_TO_SEE,
     NOT_YOURS_TO_UPLOAD,
     PENDING_LIFETIME,
@@ -104,45 +102,16 @@ def get_attachment(
     return attachment
 
 
-def finish_upload(
-    session: Session, uploader: Membership, attachment_id: uuid.UUID
-) -> Attachment:
-    """Mark an upload ready once the stored file is the one asked for (B39).
-
-    Args:
-        session: The database session.
-        uploader: Who started the upload.
-        attachment_id: The upload.
-
-    Returns:
-        The ready attachment.
-
-    Raises:
-        HTTPException: 404 for another home's file; 403 for someone else's
-            upload; 400 when nothing arrived, or its size or type differ.
-    """
-    attachment = get_attachment(session, uploader.home_id, attachment_id)
-    if attachment.created_by != uploader.id:
-        raise HTTPException(403, NOT_YOUR_UPLOAD)
-    stored = storage.object_info(storage.object_key(attachment.home_id, attachment.id))
-    if stored is None:
-        raise HTTPException(400, NOT_UPLOADED)
-    if stored != (attachment.size_bytes, attachment.content_type):
-        raise HTTPException(400, UPLOAD_DIFFERS)
-    attachment.status = AttachmentStatus.READY
-    session.add(attachment)
-    session.commit()
-    session.refresh(attachment)
-    return attachment
-
-
 def ready_attachment(
     session: Session,
     home_id: uuid.UUID,
     attachment_id: uuid.UUID,
     purpose: AttachmentPurpose,
 ) -> Attachment:
-    """Find a finished file a record may use: same home, same purpose (B39).
+    """Find a file a record may use: same home, same purpose, really stored.
+
+    A pending upload is checked in storage the first time a record uses it,
+    and marked ready (B66; there is no separate finish step).
 
     Args:
         session: The database session.
@@ -154,14 +123,23 @@ def ready_attachment(
         The ready attachment.
 
     Raises:
-        HTTPException: 404 for another home's file; 400 for an unfinished
-            upload, or a file uploaded for another purpose.
+        HTTPException: 404 for another home's file; 400 for a file uploaded
+            for another purpose, nothing stored, or a stored file whose size
+            or type differ from what was asked.
     """
     attachment = get_attachment(session, home_id, attachment_id)
-    if attachment.status != AttachmentStatus.READY:
-        raise HTTPException(400, FILE_NOT_FINISHED)
     if attachment.purpose != purpose:
         raise HTTPException(400, FILE_FOR_SOMETHING_ELSE)
+    if attachment.status == AttachmentStatus.PENDING:
+        stored = storage.object_info(
+            storage.object_key(attachment.home_id, attachment.id)
+        )
+        if stored is None:
+            raise HTTPException(400, NOT_UPLOADED)
+        if stored != (attachment.size_bytes, attachment.content_type):
+            raise HTTPException(400, UPLOAD_DIFFERS)
+        attachment.status = AttachmentStatus.READY
+        session.add(attachment)
     return attachment
 
 
