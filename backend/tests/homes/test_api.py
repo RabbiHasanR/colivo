@@ -166,6 +166,33 @@ def test_add_room_answers_422_for_bad_beds_rent_or_name(
     assert response.status_code == 422
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a room change answers with the whole table (B63)"
+)
+def test_adding_a_room_answers_with_the_whole_rooms_table(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", Room A at ৳6,670 and the landlord's rent
+          ৳15,645
+    WHEN  they add Room B (৳7,775, 2 beds)
+    THEN  it answers 201 with the whole rooms table: both rooms, ৳14,445 in
+          all and ৳1,200 short of the landlord
+    """
+    sign_up_owner(client, redis_client, clock)
+    add_room_a(client)
+    client.patch("/api/v1/home", json={"rent": "15645"})
+
+    response = client.post(
+        "/api/v1/rooms", json={"name": "Room B", "rent": "7775", "beds": 2}
+    )
+
+    assert response.status_code == 201
+    table = response.json()["data"]
+    assert [room["name"] for room in table["rooms"]] == ["Room A", "Room B"]
+    assert (table["rent_total"], table["rent_gap"]) == ("14445.00", "-1200.00")
+
+
 def add_room_a(client: TestClient) -> str:
     """Add Room A (৳6,670, 1 bed) as the logged-in owner; return its id."""
     response = client.post(
