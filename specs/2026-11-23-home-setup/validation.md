@@ -213,7 +213,8 @@ save is group 10.
   the next one. [web]
 - B58 — Changing a member's room starts the move date on the earliest day
   allowed (today, or the day their stay or current room began if later);
-  an earlier date is refused with that earliest date named. [web]
+  an earlier date is refused with that earliest date named. [backend]
+  [web] _(backend: the room carries its `since` date, found at the sketch)_
 - B59 — On a member's Edit tab, the owner and managers see the ID document
   type and can View its front and back. [web]
 - B60 — Save on Home & landlord, a room, a contact and a bill stays off

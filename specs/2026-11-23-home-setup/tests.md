@@ -506,3 +506,94 @@ No assertion is loosened.
 - [x] T56.2 web integration — Change on Create home goes back to the fields with everything typed kept ✅
 - [ ] T56.3 web integration — Resend code on Create home _(the same `CodeStep` as T55.5; one behaviour, one test)_
 - [ ] T56.4 e2e — logged in on Home after creating a home _(already checked by every e2e journey's `signUp` helper: it expects `/`)_
+
+## Group 9 — Fixes from the manual check
+
+Backend acceptance: `backend/tests/homes/test_api.py::test_adding_a_room_answers_with_the_whole_rooms_table`
+Web acceptance: `web/tests/acceptance/setup-fixes-test.ts` › owner adds the landlord's rent from the checklist and a room, and sees Beds
+
+Earlier tests changed (approved at Gate 2, 28 Nov 2026): backend
+`conftest.upload` no longer calls `/finish`;
+`test_finish_checks_the_object_against_what_was_asked` is replaced by T66.1;
+in `test_a_record_refuses_an_unfinished_another_purposes_or_another_homes_file`
+the unfinished case becomes "pending with nothing stored"; the checklist
+tests (`test_new_home_checklist_has_only_home_created_done`, web
+`setup-checklist-test`, `newHomeSetupBody`) gain the `landlord` step;
+`test_add_room_without_a_rent_keeps_it_at_zero` reads Room C from the
+returned table. Web: `tests/helpers/files.ts` drops the finish handler (and
+the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
+and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
+contacts page tests open the Past tab where they read past contacts. No
+assertion is loosened.
+
+### B57 — After adding a member, the Add form is empty
+
+- [x] T57.1 web integration — after adding Maruf, name, contact, join date, role, room and ID are empty
+
+### B58 — A room move starts on the earliest allowed day; earlier is refused
+
+- [x] T58.1 integration — `GET /members` gives each member's room with `since` (the day their current room stay began)
+- [x] T58.2 web integration — the move date starts on the latest of today, the join date and `room.since` (joined 1 Dec → 1 Dec)
+- [x] T58.3 web integration — an earlier typed date shows "Choose 1 Dec 2026 or later." and sends nothing
+
+### B59 — Staff view a member's ID images from the Edit tab
+
+- [x] T59.1 web integration — Maruf's Edit tab shows "NID · uploaded ✓"; View front and View back open their links
+
+### B60 — Save stays off until something changes; only changes are sent
+
+- [x] T60.1 web unit — `changedFields` returns only the fields that differ (none → empty)
+- [x] T60.2 web integration — Home & landlord: Save off until a change; changing the address sends `{address}` only and no landlord PUT
+- [x] T60.3 web integration — room form: Save room off until a field changes
+- [x] T60.4 web integration — contact form (Edit): Save off until a field changes
+- [x] T60.5 web integration — bill form (Edit): Save off until a field changes
+
+### B61 — Forms check required fields and numbers before sending
+
+- [x] T61.1 web unit — `required` and `wholeNumber` give their messages ("Room name is required.", "Beds must be a whole number of 1 or more.")
+- [x] T61.2 web integration — room form: Add with nothing typed shows the messages under the fields and sends nothing
+- [x] T61.3 web integration — member form: no name or phone → messages, nothing sent
+- [x] T61.4 web integration — contact form: no name or start date → messages, nothing sent
+- [x] T61.5 web integration — bill form: no name, or an estimate that isn't a number → messages, nothing sent
+
+### B62 — Landlord documents wait for a saved landlord
+
+- [x] T62.1 web integration — Home & landlord with no landlord says "Save the landlord to add documents" and has no document picker
+
+### B63 — A room change answers with the whole rooms table
+
+- [x] T63.1 integration — backend acceptance: `POST /rooms` → 201 with `rooms`, `rent_total`, `rent_gap`
+- [x] T63.2 integration — `PATCH /rooms/{id}` → 200 with the whole table
+- [x] T63.3 web integration — adding a room makes one request (the POST) and shows the table from its reply
+
+### B64 — One summary request for the sidebar card
+
+- [x] T64.1 unit — `test_contacts_summary_lists_current_kinds_and_names_and_counts_past` (owner: landlord included, past 1)
+- [x] T64.2 unit — `test_a_members_contacts_summary_has_no_landlord_or_past_count`
+- [x] T64.3 integration — `GET /contacts/summary` → 200 `{current, past_count}`; another home's contacts never counted; 401 logged out
+- [x] T64.4 web integration — the sidebar card shows "Cook Rahima · Internet SpeedNet · 1 past" from one summary request
+
+### B65 — `/me` says when setup is finished
+
+- [x] T65.1 unit — `test_setup_done_only_when_every_step_is_done`
+- [x] T65.2 integration — `GET /me` has `home.setup_done`
+- [x] T65.3 web acceptance — Home with `setup_done` makes no `/home/setup` request
+
+### B66 — Attaching a file checks it arrived; no finish step
+
+- [x] T66.1 unit — `test_a_record_checks_a_pending_file_arrived` (replaces the finish test): stored and matching → accepted and ready; nothing stored → 400; size or type differ → 400; someone else's pending upload → 403
+- [x] T66.2 web integration — uploading a file makes 2 requests (start, storage); the attach call is the third
+
+### B67 — Rooms has a Beds column
+
+- [x] T67.1 web integration — Room B's row shows 2 under Beds
+
+### B68 — Contacts has Current and Past tabs; Past loads when opened
+
+- [x] T68.1 web integration — Current shows at first and no past request is made; opening Past makes one request and lists Salma
+- [x] T68.2 web integration — a member sees no Past tab _(changed: the read-only test checked the Past list)_
+
+### B69 — The checklist has "Add the landlord and rent"
+
+- [x] T69.1 unit — `test_landlord_step_is_done_once_the_landlords_rent_is_set`
+- [x] T69.2 web integration — the step opens Home & landlord
