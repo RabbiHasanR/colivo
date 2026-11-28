@@ -393,14 +393,55 @@ Added on 26 Nov 2026 at the user's request, after group 7.
   and Send code, then the code step and Create home; Change keeps the fields.
 - `utils/code-error.ts`: `too_soon` goes.
 
-## 9. Verify and document
+## 9. Fixes from the manual check (slice 8)
+
+Added on 28 Nov 2026 from the user's manual check of groups 1–8.
+
+- **Behaviours:** B57–B69.
+- **Acceptance:**
+  - Backend: `backend/tests/homes/test_api.py::test_adding_a_room_answers_with_the_whole_rooms_table`.
+  - Web: `web/tests/acceptance/setup-fixes-test.ts` › owner adds the
+    landlord's rent from the checklist and a room, and sees Beds.
+- **Tables:** none.
+
+### Backend
+
+- `homes`: `POST /rooms` and `PATCH /rooms/{id}` answer `RoomsOut`; the
+  setup checklist gains `landlord`; `MeOut` gains `setup_done`.
+- `contacts`: `GET /contacts/summary` (`ContactsSummaryOut`).
+- `files`: attaching a file (ID document, photos, documents) checks the
+  stored file itself; `POST /uploads/{id}/finish` goes.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for the manual-check fixes`.
+
+### Web
+
+- Members: the Add form clears after adding; the move date's earliest day;
+  ID View on the Edit tab.
+- Forms: Save off until changed; only changed fields on Home & landlord;
+  required and number checks before sending.
+- Rooms: Beds column; Contacts: Current and Past tabs; Home: the landlord
+  step; the sidebar card from the summary.
+
+## 10. WarpDrive cache (slice 9)
+
+Added on 28 Nov 2026 at the user's request: use WarpDrive's cache properly
+and keep requests to a minimum, for every phase. Its behaviours are agreed
+at their own Gate 1 after group 9: a cache policy, records for each
+resource, no reload after a save, lazy loading, a cache per home and
+cleared on log out, and tests that count requests.
+
+## 11. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under
   **Security review follow-ups**, built test-first.
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
   matching the migrations; a Change log row.
-- `specs/tech-stack.md`: **Decided in Phase 2** (rent rows by month,
+- `specs/tech-stack.md`: the WarpDrive cache rule replaces Phase 0's "skip the cache"; **Decided in Phase 2** (rent rows by month,
   Each pays by people, rules versions, the edit rights, file storage as
   built, the upload purposes and limits, MinIO locally); file storage
   marked built; **Known limitations**: no map picker, rent edits correct in

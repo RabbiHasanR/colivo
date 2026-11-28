@@ -203,6 +203,42 @@ the same day). Changes Phase 1's B11 and Phase 1c's resend rule.
   "Sent to … · Change", the code box, Create home and Resend code; on success
   the owner is logged in and on Home. [web]
 
+### Fixes from the manual check
+
+Added on 28 Nov 2026 from the user's manual check of groups 1–8 (Gate 1
+approved the same day). The WarpDrive cache that removes reloads after a
+save is group 10.
+
+- B57 — After adding a member, the Add member form is empty and ready for
+  the next one. [web]
+- B58 — Changing a member's room starts the move date on the earliest day
+  allowed (today, or the day their stay or current room began if later);
+  an earlier date is refused with that earliest date named. [web]
+- B59 — On a member's Edit tab, the owner and managers see the ID document
+  type and can View its front and back. [web]
+- B60 — Save on Home & landlord, a room, a contact and a bill stays off
+  until something changes; Home & landlord sends only the changed fields,
+  and the landlord only when it changed. [web]
+- B61 — The room, member, contact and bill forms check required fields and
+  number formats before sending, with the message under the field; the API
+  stays the final check. [web]
+- B62 — On Home & landlord, before the landlord is saved, the documents area
+  says "Save the landlord to add documents". [web]
+- B63 — Adding or editing a room answers with the whole rooms table (each
+  pays, total, gap). [backend] [web]
+- B64 — `GET /contacts/summary` fills the sidebar card in one request:
+  current kinds and names, and the past count for the owner and managers.
+  [backend] [web]
+- B65 — `/me` says whether the setup checklist is finished; Home stops
+  asking for the checklist once it is. [backend] [web]
+- B66 — Attaching an uploaded file checks it arrived, so there is no
+  separate finish step: 3 requests per file. [backend] [web]
+- B67 — Rooms has a Beds column. [web]
+- B68 — Contacts has Current and Past tabs; Past loads only when opened, for
+  the owner and managers. [web]
+- B69 — The setup checklist has "Add the landlord and rent", done once the
+  landlord's rent is set, opening Home & landlord. [backend] [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -227,7 +263,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–8) is complete: each selected
+Every group's section in `tests.md` (groups 2–10) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
