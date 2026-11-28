@@ -71,6 +71,7 @@ export const newHomeSetupBody: Schemas['StandardResponse_SetupOut_'] = {
   data: {
     steps: [
       { key: 'home_created', done: true },
+      { key: 'landlord', done: false },
       { key: 'members', done: false },
       { key: 'rooms', done: false },
       { key: 'rules', done: false },

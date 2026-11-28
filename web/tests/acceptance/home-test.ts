@@ -17,7 +17,7 @@ module('Acceptance | home', function (hooks) {
 
     await visit('/');
     // Every step not done has its page now (Phase 2).
-    assert.dom('[data-test-setup-start]').exists({ count: 4 });
+    assert.dom('[data-test-setup-start]').exists({ count: 5 });
     assert.dom('[data-test-setup-start="home_created"]').doesNotExist();
     await click('[data-test-setup-start="members"]');
 

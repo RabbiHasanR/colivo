@@ -526,7 +526,7 @@ the two room photo tests find their room in the returned table (new helper
 `room_in`), and `test_update_room_answers_200_with_the_changed_room` became
 T63.2; `test_members_and_me_show_the_members_room` became T58.1 and
 `test_move_member_answers_200_with_their_new_room` expects the room's new
-`since` too. Web: `tests/helpers/files.ts` drops the finish handler (and
+`since` too; the web `home-test` counts 5 "Start ›" steps instead of 4. Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -602,4 +602,4 @@ assertion is loosened.
 ### B69 — The checklist has "Add the landlord and rent"
 
 - [x] T69.1 unit — `test_landlord_step_is_done_once_the_landlords_rent_is_set` ✅
-- [x] T69.2 web integration — the step opens Home & landlord
+- [x] T69.2 web integration — the step opens Home & landlord ✅
