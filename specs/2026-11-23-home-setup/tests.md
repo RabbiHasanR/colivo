@@ -520,7 +520,11 @@ the unfinished case becomes "pending with nothing stored"; the checklist
 tests (`test_new_home_checklist_has_only_home_created_done`, web
 `setup-checklist-test`, `newHomeSetupBody`) gain the `landlord` step;
 `test_add_room_without_a_rent_keeps_it_at_zero` reads Room C from the
-returned table. Web: `tests/helpers/files.ts` drops the finish handler (and
+returned table; found while building, the same way: the `add_room_a` helper,
+the group 2 acceptance test, `test_add_room_answers_201_with_the_room` and
+the two room photo tests find their room in the returned table (new helper
+`room_in`), and `test_update_room_answers_200_with_the_changed_room` became
+T63.2. Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -562,8 +566,8 @@ assertion is loosened.
 
 ### B63 — A room change answers with the whole rooms table
 
-- [x] T63.1 integration — backend acceptance: `POST /rooms` → 201 with `rooms`, `rent_total`, `rent_gap`
-- [x] T63.2 integration — `PATCH /rooms/{id}` → 200 with the whole table
+- [x] T63.1 integration — backend acceptance: `POST /rooms` → 201 with `rooms`, `rent_total`, `rent_gap` ✅
+- [x] T63.2 integration — `PATCH /rooms/{id}` → 200 with the whole table ✅
 - [x] T63.3 web integration — adding a room makes one request (the POST) and shows the table from its reply
 
 ### B64 — One summary request for the sidebar card

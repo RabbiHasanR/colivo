@@ -45,12 +45,16 @@ def add_room(
     membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
-) -> RoomOut:
-    """Add a room with its rent and beds (owner or manager)."""
-    room = service.add_room(session, membership, data, clock())
+) -> RoomsOut:
+    """Add a room with its rent and beds (owner or manager).
+
+    Answers with the whole rooms table: every room's share, the total and
+    the gap change with it (B63).
+    """
+    service.add_room(session, membership, data, clock())
     set_response_message(request, "Room added")
     response.status_code = 201
-    return service.room_out(session, room, clock())
+    return service.list_rooms(session, membership.home_id, clock())
 
 
 @router.patch("/rooms/{room_id}")
@@ -62,12 +66,15 @@ def update_room(
     membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
-) -> RoomOut:
-    """Change a room's name, rent or beds (owner or manager)."""
-    room = service.update_room(session, membership, room_id, data, clock())
+) -> RoomsOut:
+    """Change a room's name, rent or beds (owner or manager).
+
+    Answers with the whole rooms table, as adding one does (B63).
+    """
+    service.update_room(session, membership, room_id, data, clock())
     set_response_message(request, "Room saved")
     response.status_code = 200
-    return service.room_out(session, room, clock())
+    return service.list_rooms(session, membership.home_id, clock())
 
 
 @router.get("/rooms")

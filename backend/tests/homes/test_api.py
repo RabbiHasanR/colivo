@@ -78,7 +78,7 @@ def test_owner_adds_a_room_and_puts_a_member_in_it(
         "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
     )
     assert added.status_code == 201
-    room_id = added.json()["data"]["id"]
+    room_id = room_in(added, "Room B")["id"]
     for body in (
         maruf_body(room_id=room_id),
         maruf_body(name="Hijam Shusil", contact="01911 223344", room_id=room_id),
@@ -124,7 +124,7 @@ def test_add_room_answers_201_with_the_room(
     assert response.status_code == 201
     body = response.json()
     assert (body["success"], body["message"]) == (True, "Room added")
-    room = body["data"]
+    room = room_in(response, "Room A")
     assert (room["name"], room["rent"], room["beds"], room["people"]) == (
         "Room A",
         "6670.00",
@@ -166,9 +166,6 @@ def test_add_room_answers_422_for_bad_beds_rent_or_name(
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a room change answers with the whole table (B63)"
-)
 def test_adding_a_room_answers_with_the_whole_rooms_table(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -193,12 +190,18 @@ def test_adding_a_room_answers_with_the_whole_rooms_table(
     assert (table["rent_total"], table["rent_gap"]) == ("14445.00", "-1200.00")
 
 
+def room_in(response: httpx2.Response, name: str) -> dict[str, Any]:
+    """The room called ``name`` in a rooms table answer (POST or PATCH)."""
+    rooms = response.json()["data"]["rooms"]
+    return next(room for room in rooms if room["name"] == name)
+
+
 def add_room_a(client: TestClient) -> str:
     """Add Room A (৳6,670, 1 bed) as the logged-in owner; return its id."""
     response = client.post(
         "/api/v1/rooms", json={"name": "Room A", "rent": "6670", "beds": 1}
     )
-    return response.json()["data"]["id"]
+    return room_in(response, "Room A")["id"]
 
 
 def test_add_room_without_a_rent_keeps_it_at_zero(
@@ -215,17 +218,18 @@ def test_add_room_without_a_rent_keeps_it_at_zero(
     response = client.post("/api/v1/rooms", json={"name": "Room C", "beds": 2})
 
     assert response.status_code == 201
-    assert response.json()["data"]["rent"] == "0.00"
+    assert room_in(response, "Room C")["rent"] == "0.00"
 
 
-def test_update_room_answers_200_with_the_changed_room(
+def test_update_room_answers_200_with_the_whole_table(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN the owner of "Our Flat" is logged in, and Room A (৳6,670, 1 bed)
     WHEN  PATCH /api/v1/rooms/{id} renames it Room A1 with 2 beds and ৳7,000,
           and then sends a negative rent
-    THEN  the first answers 200 with the changed room; the second 422
+    THEN  the first answers 200 with the whole rooms table, Room A1 changed
+          and the total ৳7,000; the second 422
     """
     sign_up_owner(client, redis_client, clock)
     room_id = add_room_a(client)
@@ -236,8 +240,10 @@ def test_update_room_answers_200_with_the_changed_room(
     refused = client.patch(f"/api/v1/rooms/{room_id}", json={"rent": "-5"})
 
     assert changed.status_code == 200
-    room = changed.json()["data"]
+    table = changed.json()["data"]
+    [room] = table["rooms"]
     assert (room["name"], room["beds"], room["rent"]) == ("Room A1", 2, "7000.00")
+    assert table["rent_total"] == "7000.00"
     assert refused.status_code == 422
 
 
@@ -699,9 +705,10 @@ def test_a_room_photo_is_set_by_staff_of_its_home(
     THEN  200 with the photo's link; 403; 404
     """
     sign_up_owner(client, redis_client, clock)
-    room_id = client.post(
+    added = client.post(
         "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
-    ).json()["data"]["id"]
+    )
+    room_id = room_in(added, "Room B")["id"]
     photo = upload(client, "room_photo")
     if whose == "Old Fort's":
         theirs = Room(home_id=member_of_old_fort(session).home_id, name="Room 1")
@@ -736,9 +743,10 @@ def test_any_member_opens_home_room_and_profile_photos(
     THEN  it answers 200: these photos are for everyone in the home
     """
     sign_up_owner(client, redis_client, clock)
-    room_id = client.post(
+    added = client.post(
         "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
-    ).json()["data"]["id"]
+    )
+    room_id = room_in(added, "Room B")["id"]
     photos = {
         "home photo": upload(client, "home_photo"),
         "room photo": upload(client, "room_photo"),
