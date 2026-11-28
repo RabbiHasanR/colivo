@@ -137,6 +137,11 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                 <tr>
                   <th scope="col" class={{HEAD}}>Room</th>
                   <th scope="col" class={{HEAD}}>People</th>
+                  <th
+                    scope="col"
+                    class="{{HEAD}} text-right"
+                    data-test-rooms-beds-head
+                  >Beds</th>
                   {{#if this.byRoom}}
                     <th scope="col" class="{{HEAD}} text-right">Rent</th>
                   {{/if}}
@@ -159,6 +164,10 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     <td class={{CELL}} data-test-room-people>{{peopleText
                         room
                       }}</td>
+                    <td
+                      class="{{CELL}} text-right"
+                      data-test-room-row-beds
+                    >{{room.beds}}</td>
                     {{#if this.byRoom}}
                       <td
                         class="{{CELL}} text-right"
@@ -187,6 +196,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     class={{CELL}}
                     data-test-rooms-total-people
                   >{{this.shown.people}}</td>
+                  <td class={{CELL}}></td>
                   {{#if this.byRoom}}
                     <td
                       class="{{CELL}} text-right"

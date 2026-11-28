@@ -288,4 +288,18 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('[data-test-room-row]').exists({ count: 2 });
     assert.dom('[data-test-rooms-total-rent]').hasText('৳14,445');
   });
+
+  test("shows each room's beds", async function (assert) {
+    // GIVEN Room B, with 2 beds
+    // WHEN  the rooms page is rendered
+    // THEN  Room B's row shows 2 under Beds
+    const rooms = roomsBody([roomB]);
+
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    assert.dom('[data-test-rooms-beds-head]').hasText('Beds');
+    assert
+      .dom('[data-test-room-row="Room B"] [data-test-room-row-beds]')
+      .hasText('2');
+  });
 });

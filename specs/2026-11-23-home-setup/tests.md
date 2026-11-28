@@ -593,7 +593,7 @@ assertion is loosened.
 
 ### B67 — Rooms has a Beds column
 
-- [x] T67.1 web integration — Room B's row shows 2 under Beds
+- [x] T67.1 web integration — Room B's row shows 2 under Beds ✅
 
 ### B68 — Contacts has Current and Past tabs; Past loads when opened
 
