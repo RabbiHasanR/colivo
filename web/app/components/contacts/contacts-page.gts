@@ -124,7 +124,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     ]);
     this.reloaded = { current: current as Contact[], past: past as Contact[] };
     // The sidebar's Contacts card shows the change too.
-    void this.contacts.loadSummary(true).catch(() => undefined);
+    void this.contacts.loadSummary().catch(() => undefined);
   }
 
   <template>

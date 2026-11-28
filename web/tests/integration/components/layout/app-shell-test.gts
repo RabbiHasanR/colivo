@@ -1,12 +1,8 @@
 import { module, test } from 'qunit';
 import { click, render, settled } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import {
-  contactsApi,
-  rahima,
-  salma,
-  speedNet,
-} from 'colivo-web/tests/helpers/contacts';
+import { rahima, speedNet } from 'colivo-web/tests/helpers/contacts';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import AppShell from 'colivo-web/components/layout/app-shell';
 import {
@@ -113,17 +109,35 @@ module('Integration | Component | layout/app-shell', function (hooks) {
     assert.deepEqual(shown, { owner: true, manager: true, member: false });
   });
 
-  test('the Contacts card names the cook and the internet provider, and the past count', async function (assert) {
+  test('the Contacts card comes from one summary request', async function (assert) {
     // GIVEN Rahima (cook) and SpeedNet (internet) now, and Salma who left
     // WHEN  the shell is rendered for the owner, and then for a member
-    // THEN  the owner's card says "Cook Rahima · Internet SpeedNet · 1 past";
-    //       the member's has no past count
+    // THEN  each takes one summary request (no contact lists); the owner's
+    //       card says "Cook Rahima · Internet SpeedNet · 1 past", the
+    //       member's has no past count
     const session = this.owner.lookup('service:session');
     const contacts = this.owner.lookup('service:contacts');
-    worker.use(...contactsApi([rahima, speedNet, salma]));
+    let summaries = 0;
+    let pastCount: number | null = 1;
+    worker.use(
+      http.get('*/api/v1/contacts/summary', () => {
+        summaries += 1;
+        return HttpResponse.json({
+          success: true,
+          message: 'Contacts summary',
+          data: {
+            current: [rahima, speedNet].map(({ kind, name }) => ({
+              kind,
+              name,
+            })),
+            past_count: pastCount,
+          },
+        });
+      }),
+    );
 
     session.me = me('owner');
-    await contacts.loadSummary(true);
+    await contacts.loadSummary();
     await render(
       <template>
         <AppShell>Page</AppShell>
@@ -134,10 +148,12 @@ module('Integration | Component | layout/app-shell', function (hooks) {
       .hasText('Contacts Cook Rahima · Internet SpeedNet · 1 past');
 
     session.me = me('member');
-    await contacts.loadSummary(false);
+    pastCount = null;
+    await contacts.loadSummary();
     await settled();
     assert
       .dom('[data-test-contacts-card]')
       .hasText('Contacts Cook Rahima · Internet SpeedNet');
+    assert.strictEqual(summaries, 2, 'one summary request each');
   });
 });

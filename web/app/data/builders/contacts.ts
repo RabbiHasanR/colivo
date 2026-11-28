@@ -10,10 +10,17 @@ export type ContactChanges = Schemas['ContactPatch'];
 export type ContactKind = Schemas['HomeContactKind'];
 /** A record's document: open it through its link (owner and managers). */
 export type ContactDocument = Schemas['DocumentOut'];
+/** The sidebar card's contacts in one answer (group 9). */
+export type ContactsSummary = Schemas['ContactsSummaryOut'];
 
 /** The home's current contacts, or its past ones (owner and managers). */
 export function listContacts(status: 'current' | 'past' = 'current') {
   return apiRequest('GET', `contacts?status=${status}`);
+}
+
+/** The sidebar card: current kinds and names, and the past count. */
+export function contactsSummary() {
+  return apiRequest('GET', 'contacts/summary');
 }
 
 /** Add a contact (not the landlord). */

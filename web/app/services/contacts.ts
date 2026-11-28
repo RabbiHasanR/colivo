@@ -3,6 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import {
   addContact,
   addContactDocument,
+  contactsSummary,
   endContact,
   listContacts,
   removeContactDocument,
@@ -11,6 +12,7 @@ import {
   type Contact,
   type ContactChanges,
   type ContactFields,
+  type ContactsSummary,
   type PublicContact,
 } from '../data/builders/contacts';
 import type Store from './store';
@@ -31,20 +33,21 @@ export default class ContactsService extends Service {
 
   /** For the sidebar's Contacts card: who is current, and how many left. */
   @tracked summary: {
-    current: Array<Contact | PublicContact>;
+    current: ContactsSummary['current'];
     pastCount: number;
   } | null = null;
 
   /**
-   * Read the sidebar card's contacts again. The past count only for the
-   * owner and managers (`withPast`), who may see past contacts.
+   * Read the sidebar card again, in one request (B64). The API gives the
+   * past count only to the owner and managers.
    */
-  async loadSummary(withPast: boolean): Promise<void> {
-    const [current, past] = await Promise.all([
-      this.list('current'),
-      withPast ? this.list('past') : Promise.resolve([]),
-    ]);
-    this.summary = { current, pastCount: past.length };
+  async loadSummary(): Promise<void> {
+    const { content } =
+      await this.store.request<ContactsSummary>(contactsSummary());
+    this.summary = {
+      current: content.current,
+      pastCount: content.past_count ?? 0,
+    };
   }
 
   async list(

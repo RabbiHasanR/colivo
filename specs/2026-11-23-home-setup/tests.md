@@ -578,7 +578,7 @@ assertion is loosened.
 - [x] T64.1 unit — `test_contacts_summary_lists_current_kinds_and_names_and_counts_past` (owner: landlord included, past 1) ✅
 - [x] T64.2 unit — `test_a_members_contacts_summary_has_no_landlord_or_past_count` ✅
 - [x] T64.3 integration — `GET /contacts/summary` → 200 `{current, past_count}`; another home's contacts never counted; 401 logged out ✅
-- [x] T64.4 web integration — the sidebar card shows "Cook Rahima · Internet SpeedNet · 1 past" from one summary request
+- [x] T64.4 web integration — the sidebar card shows "Cook Rahima · Internet SpeedNet · 1 past" from one summary request ✅
 
 ### B65 — `/me` says when setup is finished
 

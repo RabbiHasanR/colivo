@@ -28,8 +28,6 @@ export default class AuthenticatedRoute extends Route {
       this.router.transitionTo(WELCOME);
     }
     // The sidebar's Contacts card; the page doesn't wait for it.
-    void this.contacts
-      .loadSummary(this.session.isOwnerOrManager)
-      .catch(() => undefined);
+    void this.contacts.loadSummary().catch(() => undefined);
   }
 }
