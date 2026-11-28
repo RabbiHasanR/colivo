@@ -391,6 +391,59 @@ def test_leaving_is_refused_before_the_start_in_the_future_twice_or_for_the_land
     assert (refused.value.status_code, refused.value.detail) == (400, detail)
 
 
+def contacts_for_the_summary(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """Nurul (landlord), Rahima (cook), and Salma, a cook who left."""
+    service.set_landlord(session, owner, nurul(), clock())
+    service.add_contact(session, owner, rahima(), clock())
+    salma = service.add_contact(
+        session, owner, rahima(name="Salma Khatun", methods=[]), clock()
+    )
+    service.end_contact(
+        session, owner, salma.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+
+def test_contacts_summary_lists_current_kinds_and_names_and_counts_past(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Nurul Hossain (landlord), Rahima Begum (cook), and Salma Khatun, a
+          cook who left
+    WHEN  the owner's sidebar summary is read
+    THEN  it lists Nurul and Rahima by kind and name, A to Z, and 1 past
+    """
+    contacts_for_the_summary(session, owner, clock)
+
+    summary = service.contacts_summary(session, owner)
+
+    assert [(each.kind, each.name) for each in summary.current] == [
+        ("landlord", "Nurul Hossain"),
+        ("cook", "Rahima Begum"),
+    ]
+    assert summary.past_count == 1
+
+
+def test_a_members_contacts_summary_has_no_landlord_or_past_count(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the same contacts, and Maruf, a member
+    WHEN  Maruf's sidebar summary is read
+    THEN  it lists only Rahima, and no past count
+    """
+    contacts_for_the_summary(session, owner, clock)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+
+    summary = service.contacts_summary(session, maruf)
+
+    assert [(each.kind, each.name) for each in summary.current] == [
+        ("cook", "Rahima Begum")
+    ]
+    assert summary.past_count is None
+
+
 def contact_changes(session: Session, contact_id: object) -> list[ChangeLog]:
     """The history of one contact, oldest first."""
     return list(
