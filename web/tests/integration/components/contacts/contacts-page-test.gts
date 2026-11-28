@@ -7,6 +7,7 @@ import {
   asPublic,
   contactsApi,
   rahima,
+  salma,
   speedNet,
 } from 'colivo-web/tests/helpers/contacts';
 import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
@@ -30,10 +31,9 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
       ...contactsApi([rahima, speedNet]),
     );
     const current = [rahima, speedNet];
-    const past: typeof current = [];
     await render(
       <template>
-        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+        <ContactsPage @current={{current}} @canChange={{true}} />
       </template>,
     );
 
@@ -59,10 +59,9 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     // THEN  a dialog asked for the date; Rahima moves to Past, "1 Oct – 20 Nov 2026"
     worker.use(...contactsApi([rahima, speedNet]));
     const current = [rahima, speedNet];
-    const past: typeof current = [];
     await render(
       <template>
-        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+        <ContactsPage @current={{current}} @canChange={{true}} />
       </template>,
     );
 
@@ -72,6 +71,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
       .hasAttribute('aria-label', 'Mark Rahima Begum as left?');
     await fillIn('[data-test-end-contact-on]', '2026-11-20');
     await click('[data-test-end-contact-confirm]');
+    await click('[data-test-contacts-tab="past"]');
 
     assert
       .dom(
@@ -91,11 +91,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     const current = [asPublic(rahima), asPublic(speedNet)];
     await render(
       <template>
-        <ContactsPage
-          @current={{current}}
-          @past={{null}}
-          @canChange={{false}}
-        />
+        <ContactsPage @current={{current}} @canChange={{false}} />
       </template>,
     );
 
@@ -104,6 +100,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
       .dom('[data-test-contact-row="SpeedNet"]')
       .includesText('09612-000111');
     assert.dom('[data-test-contacts-past]').doesNotExist();
+    assert.dom('[data-test-contacts-tab]').doesNotExist();
     assert.dom('[data-test-edit-contact]').doesNotExist();
     assert.dom('[data-test-end-contact]').doesNotExist();
     assert.dom('[data-test-add-contact]').doesNotExist();
@@ -114,10 +111,9 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     // WHEN  Contacts is rendered for the owner
     // THEN  Rahima's "Bills paid to them" says Cook; SpeedNet's is empty
     const current = [{ ...rahima, bills: ['Cook'] }, speedNet];
-    const past: typeof current = [];
     await render(
       <template>
-        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+        <ContactsPage @current={{current}} @canChange={{true}} />
       </template>,
     );
 
@@ -156,10 +152,9 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
         ],
       },
     ];
-    const past: typeof current = [];
     await render(
       <template>
-        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+        <ContactsPage @current={{current}} @canChange={{true}} />
       </template>,
     );
 
@@ -184,10 +179,9 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     // THEN  no form shows at first; the button opens "Add a contact"; Cancel
     //       closes it and the button is back
     const current = [rahima];
-    const past: typeof current = [];
     await render(
       <template>
-        <ContactsPage @current={{current}} @past={{past}} @canChange={{true}} />
+        <ContactsPage @current={{current}} @canChange={{true}} />
       </template>,
     );
 
@@ -198,5 +192,39 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
 
     assert.dom('[data-test-contact-form]').doesNotExist();
     assert.dom('[data-test-add-contact]').exists();
+  });
+
+  test('Current shows first; Past loads only when its tab is opened', async function (assert) {
+    // GIVEN Rahima and SpeedNet now, and Salma who left
+    // WHEN  the owner opens Contacts, then the Past tab
+    // THEN  Current shows with no past request; opening Past asks once and
+    //       lists Salma
+    let pastRequests = 0;
+    worker.use(
+      http.get('*/api/v1/contacts', ({ request }) => {
+        if (new URL(request.url).searchParams.get('status') === 'past') {
+          pastRequests += 1;
+        }
+        return undefined;
+      }),
+      ...contactsApi([rahima, speedNet, salma]),
+    );
+    const current = [rahima, speedNet];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-contacts-current]').exists();
+    assert.dom('[data-test-contacts-past]').doesNotExist();
+    assert.strictEqual(pastRequests, 0, 'no past request yet');
+    await click('[data-test-contacts-tab="past"]');
+
+    assert.strictEqual(pastRequests, 1, 'one past request');
+    assert
+      .dom('[data-test-contacts-past] [data-test-contact-row="Salma Khatun"]')
+      .exists();
+    assert.dom('[data-test-contacts-current]').doesNotExist();
   });
 });

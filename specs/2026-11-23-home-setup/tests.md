@@ -597,8 +597,8 @@ assertion is loosened.
 
 ### B68 — Contacts has Current and Past tabs; Past loads when opened
 
-- [x] T68.1 web integration — Current shows at first and no past request is made; opening Past makes one request and lists Salma
-- [x] T68.2 web integration — a member sees no Past tab _(changed: the read-only test checked the Past list)_
+- [x] T68.1 web integration — Current shows at first and no past request is made; opening Past makes one request and lists Salma ✅
+- [x] T68.2 web integration — a member sees no Past tab _(changed: the read-only test checked the Past list)_ ✅
 
 ### B69 — The checklist has "Add the landlord and rent"
 
