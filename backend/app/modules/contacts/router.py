@@ -14,8 +14,8 @@ from app.modules.contacts.schemas import (
     ContactOut,
     ContactPatch,
     ContactPublicOut,
-    ContactStatus,
     ContactsSummaryOut,
+    ContactStatus,
     LandlordIn,
 )
 from app.modules.files.schemas import DocumentIn, PhotoIn

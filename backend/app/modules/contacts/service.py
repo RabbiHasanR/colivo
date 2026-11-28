@@ -762,7 +762,7 @@ def contacts_summary(session: Session, viewer: Membership) -> ContactsSummaryOut
     ).one()
     return ContactsSummaryOut(
         current=[
-            ContactBriefOut(kind=kind, name=name)
+            ContactBriefOut(kind=HomeContactKind(kind), name=name)
             for kind, name in current
             if staff or kind != HomeContactKind.LANDLORD
         ],
