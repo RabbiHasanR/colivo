@@ -81,6 +81,12 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     this.editing = null;
   }
 
+  /** A room was added or changed: show the table the API answered. */
+  @action saved(rooms: Rooms): void {
+    this.closeForm();
+    this.reloaded = rooms;
+  }
+
   @action
   async reload(): Promise<void> {
     this.closeForm();
@@ -208,7 +214,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
             <RoomForm
               @room={{room}}
               @rentBasis={{this.shown.rent_basis}}
-              @onSaved={{this.reload}}
+              @onSaved={{this.saved}}
               @onAdd={{this.startAdding}}
               @onRemove={{this.askToRemove}}
             />
@@ -222,7 +228,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
             >
               <RoomForm
                 @rentBasis={{this.shown.rent_basis}}
-                @onSaved={{this.reload}}
+                @onSaved={{this.saved}}
               />
             </FormCard>
           {{else}}

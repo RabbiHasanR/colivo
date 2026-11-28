@@ -31,8 +31,9 @@ export default class RoomsService extends Service {
     return content;
   }
 
-  async add(fields: RoomFields): Promise<Room> {
-    const { content } = await this.store.request<Room>(addRoom(fields));
+  /** Add a room; the API answers with the whole table (B63). */
+  async add(fields: RoomFields): Promise<Rooms> {
+    const { content } = await this.store.request<Rooms>(addRoom(fields));
     return content;
   }
 
@@ -44,8 +45,11 @@ export default class RoomsService extends Service {
     return content;
   }
 
-  async update(id: string, changes: RoomChanges): Promise<Room> {
-    const { content } = await this.store.request<Room>(updateRoom(id, changes));
+  /** Change a room; the API answers with the whole table (B63). */
+  async update(id: string, changes: RoomChanges): Promise<Rooms> {
+    const { content } = await this.store.request<Rooms>(
+      updateRoom(id, changes),
+    );
     return content;
   }
 

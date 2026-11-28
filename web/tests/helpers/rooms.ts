@@ -90,8 +90,9 @@ export function roomsApi(rooms: Room[] = []) {
         beds: fields.beds,
       });
       list.push(added);
+      // The whole table, as the API answers a room change (group 9).
       return HttpResponse.json(
-        { success: true, message: 'Room added', data: added },
+        { success: true, message: 'Room added', data: roomsBody(list) },
         { status: 201 },
       );
     }),
@@ -109,7 +110,7 @@ export function roomsApi(rooms: Room[] = []) {
       return HttpResponse.json({
         success: true,
         message: 'Room saved',
-        data: changed,
+        data: roomsBody(list),
       });
     }),
     http.delete('*/api/v1/rooms/:id', ({ params }) => {

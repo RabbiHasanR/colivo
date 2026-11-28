@@ -261,4 +261,31 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
       .dom('[data-test-rent-basis-change]')
       .hasText('From 1 Dec 2026, rent is shared equally.');
   });
+
+  test('adding a room makes one request and shows the table it answers', async function (assert) {
+    // GIVEN Room B
+    // WHEN  the owner adds Room A (৳6,670, 1 bed)
+    // THEN  only the POST is sent (no rooms list), and the table shows both
+    //       rooms and the new total
+    const sent: string[] = [];
+    worker.use(
+      http.all('*/api/v1/rooms', ({ request }) => {
+        sent.push(request.method);
+        return undefined;
+      }),
+      ...roomsApi([roomB]),
+    );
+    const rooms = roomsBody([roomB]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    await click('[data-test-add-room]');
+    await fillIn('[data-test-room-name]', 'Room A');
+    await fillIn('[data-test-room-rent]', '6670');
+    await fillIn('[data-test-room-beds]', '1');
+    await click('[data-test-room-submit]');
+
+    assert.deepEqual(sent, ['POST']);
+    assert.dom('[data-test-room-row]').exists({ count: 2 });
+    assert.dom('[data-test-rooms-total-rent]').hasText('৳14,445');
+  });
 });

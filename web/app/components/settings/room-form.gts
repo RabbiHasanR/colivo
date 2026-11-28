@@ -20,7 +20,8 @@ interface RoomFormSignature {
     room?: Room;
     /** How the home shares rent; under Everyone equally rooms have no rent. */
     rentBasis?: Rooms['rent_basis'];
-    onSaved: (room: Room) => void;
+    /** Saved: the whole rooms table, as the API answers (B63). */
+    onSaved: (rooms: Rooms) => void;
     /** Editing: shows "+ Add a room" beside Save room, as in the design. */
     onAdd?: () => void;
     /** Editing: shows Remove room, which the page confirms in a dialog. */
@@ -91,7 +92,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
       ...(this.byRoom ? { rent: this.rent } : {}),
       beds: Number(this.beds),
     };
-    let saved: Room;
+    let saved: Rooms;
     try {
       saved = this.args.room
         ? await this.rooms.update(this.args.room.id, fields)
