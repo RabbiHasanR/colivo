@@ -39,7 +39,7 @@ module('Integration | Component | auth/first-log-in-check', function (hooks) {
       files: [pngFile('maruf.png')],
     });
 
-    assert.deepEqual(sent, [{ attachment_id: log.finished[0] }]);
+    assert.deepEqual(sent, [{ attachment_id: log.uploaded[0] }]);
   });
 
   test('shows where they were added, then sends their name', async function (assert) {
@@ -85,7 +85,11 @@ module('Integration | Component | auth/first-log-in-check', function (hooks) {
     // THEN  it shows Room B with his role
     const maruf = me('member', {
       details_checked: false,
-      room: { id: '01a1fd00-0000-7000-8000-0000000000b2', name: 'Room B' },
+      room: {
+        id: '01a1fd00-0000-7000-8000-0000000000b2',
+        name: 'Room B',
+        since: '2026-11-01',
+      },
     });
     const onChecked = () => {};
     await render(

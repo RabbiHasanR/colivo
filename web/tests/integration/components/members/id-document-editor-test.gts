@@ -39,7 +39,7 @@ module(
                 id: 'doc',
                 doc_type: 'passport',
                 number: 'A1234567',
-                front_id: log.finished[0]!,
+                front_id: log.uploaded[0]!,
                 back_id: null,
                 created_at: '2026-11-21T10:00:00Z',
               },
@@ -69,7 +69,7 @@ module(
           {
             doc_type: 'passport',
             number: 'A1234567',
-            front_id: log.finished[0],
+            front_id: log.uploaded[0],
             back_id: null,
           },
         ],

@@ -514,6 +514,9 @@ export interface paths {
         /**
          * Add Room
          * @description Add a room with its rent and beds (owner or manager).
+         *
+         *     Answers with the whole rooms table: every room's share, the total and
+         *     the gap change with it (B63).
          */
         post: operations["add_room_api_v1_rooms_post"];
         delete?: never;
@@ -542,6 +545,8 @@ export interface paths {
         /**
          * Update Room
          * @description Change a room's name, rent or beds (owner or manager).
+         *
+         *     Answers with the whole rooms table, as adding one does (B63).
          */
         patch: operations["update_room_api_v1_rooms__room_id__patch"];
         trace?: never;
@@ -741,6 +746,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contacts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contacts Summary
+         * @description The sidebar's Contacts card in one request (B64).
+         */
+        get: operations["contacts_summary_api_v1_contacts_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contacts/{contact_id}/photo": {
         parameters: {
             query?: never;
@@ -869,26 +894,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/attachments/{attachment_id}/finish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Finish Upload
-         * @description Tell the API the file is uploaded; it checks it and marks it ready.
-         */
-        post: operations["finish_upload_api_v1_attachments__attachment_id__finish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/attachments/{attachment_id}/link": {
         parameters: {
             query?: never;
@@ -914,36 +919,11 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * AttachmentOut
-         * @description An uploaded file: what it is for, what it is, and whether it is ready.
-         */
-        AttachmentOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            purpose: components["schemas"]["AttachmentPurpose"];
-            status: components["schemas"]["AttachmentStatus"];
-            /** Content Type */
-            content_type: string;
-            /** Size Bytes */
-            size_bytes: number;
-            /** Filename */
-            filename: string;
-        };
-        /**
          * AttachmentPurpose
          * @description What a file is for: its allowed types and size, who uploads and sees it.
          * @enum {string}
          */
         AttachmentPurpose: "profile_photo" | "id_document" | "contact_photo" | "contact_document" | "home_photo" | "room_photo";
-        /**
-         * AttachmentStatus
-         * @description Whether the API has checked the uploaded object yet.
-         * @enum {string}
-         */
-        AttachmentStatus: "pending" | "ready";
         /**
          * BillCategoryIn
          * @description A new bill: name, group, estimate every month and whom it is paid to.
@@ -1070,6 +1050,15 @@ export interface components {
             channel: components["schemas"]["Channel"];
             /** Value */
             value: string;
+        };
+        /**
+         * ContactBriefOut
+         * @description A contact as the sidebar card names it: "Cook Rahima".
+         */
+        ContactBriefOut: {
+            kind: components["schemas"]["HomeContactKind"];
+            /** Name */
+            name: string;
         };
         /**
          * ContactChangeIn
@@ -1229,6 +1218,18 @@ export interface components {
          * @enum {string}
          */
         ContactStatus: "current" | "past";
+        /**
+         * ContactsSummaryOut
+         * @description The sidebar's Contacts card in one answer (B64).
+         *
+         *     ``past_count`` is for the owner and managers; members get None.
+         */
+        ContactsSummaryOut: {
+            /** Current */
+            current: components["schemas"]["ContactBriefOut"][];
+            /** Past Count */
+            past_count: number | null;
+        };
         /**
          * DeactivateIn
          * @description Deactivate a member from a date: today or earlier (FR-92).
@@ -1509,6 +1510,8 @@ export interface components {
              * Format: date
              */
             first_month: string;
+            /** Setup Done */
+            setup_done: boolean;
         };
         /**
          * MeMembershipOut
@@ -1798,7 +1801,7 @@ export interface components {
         };
         /**
          * RoomRefOut
-         * @description The room a member lives in.
+         * @description The room a member lives in, and since when (a move can't start earlier).
          */
         RoomRefOut: {
             /**
@@ -1808,6 +1811,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
         };
         /**
          * RoomsOut
@@ -1878,16 +1886,6 @@ export interface components {
             /** Lives Here */
             lives_here: boolean;
         };
-        /** StandardResponse[AttachmentOut] */
-        StandardResponse_AttachmentOut_: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            data?: components["schemas"]["AttachmentOut"] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
         /** StandardResponse[BillCategoryOut] */
         StandardResponse_BillCategoryOut_: {
             /** Success */
@@ -1925,6 +1923,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["ContactOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[ContactsSummaryOut] */
+        StandardResponse_ContactsSummaryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["ContactsSummaryOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -3274,7 +3282,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3344,7 +3352,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3772,6 +3780,37 @@ export interface operations {
             };
         };
     };
+    contacts_summary_api_v1_contacts_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactsSummaryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_contact_photo_api_v1_contacts__contact_id__photo_put: {
         parameters: {
             query?: never;
@@ -4038,39 +4077,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_UploadOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    finish_upload_api_v1_attachments__attachment_id__finish_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path: {
-                attachment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_AttachmentOut_"];
                 };
             };
             /** @description Validation Error */

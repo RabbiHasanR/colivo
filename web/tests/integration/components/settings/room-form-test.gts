@@ -137,10 +137,10 @@ module('Integration | Component | settings/room-form', function (hooks) {
     });
     assert
       .dom('[data-test-room-photo] img')
-      .hasAttribute('src', viewUrl(log.finished[0]!));
+      .hasAttribute('src', viewUrl(log.uploaded[0]!));
     await click('[data-test-remove-room-photo]');
 
-    assert.deepEqual(sent, [log.finished[0], null]);
+    assert.deepEqual(sent, [log.uploaded[0], null]);
     assert.dom('[data-test-room-photo] img').doesNotExist();
   });
 

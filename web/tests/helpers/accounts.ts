@@ -40,6 +40,7 @@ export function me(
       name: 'Our Flat',
       area: 'Mirpur',
       first_month: '2026-11-01',
+      setup_done: false,
     },
     homes: [{ id: OUR_FLAT_ID, name: 'Our Flat', area: 'Mirpur', role }],
   };

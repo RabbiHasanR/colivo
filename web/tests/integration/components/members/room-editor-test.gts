@@ -22,7 +22,9 @@ module('Integration | Component | members/room-editor', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Room changed',
-          data: member({ room: { id: roomA.id, name: 'Room A' } }),
+          data: member({
+            room: { id: roomA.id, name: 'Room A', since: '2026-11-01' },
+          }),
         });
       }),
     );
@@ -77,7 +79,9 @@ module('Integration | Component | members/room-editor', function (hooks) {
     // GIVEN Maruf lives in Room B, whose 2 beds are Hijam's and his
     // WHEN  his Room editor is rendered
     // THEN  Room B is chosen and shown as "Room B", not "Room B (full)"
-    const maruf = member({ room: { id: roomB.id, name: 'Room B' } });
+    const maruf = member({
+      room: { id: roomB.id, name: 'Room B', since: '2026-11-01' },
+    });
     const rooms = roomsBody([roomB]);
     const onMoved = () => {};
     await render(

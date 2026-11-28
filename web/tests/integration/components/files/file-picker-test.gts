@@ -17,13 +17,21 @@ module('Integration | Component | files/file-picker', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('uploads the chosen file, then reports it', async function (assert) {
+  test('uploads the chosen file in two requests, then reports it', async function (assert) {
     // GIVEN a picker for an ID document image
     // WHEN  front.png (1 KB) is chosen
-    // THEN  its upload is started, it is sent to the storage, the upload is
-    //       finished, and the picker reports the attachment and the name
+    // THEN  its upload is started and it is sent to the storage, with no
+    //       finish request (the record checks it, B66); the picker reports
+    //       the attachment and the name
     const log = uploadLog();
-    worker.use(...uploadsApi(log));
+    let finishRequests = 0;
+    worker.use(
+      http.post('*/api/v1/attachments/:id/finish', () => {
+        finishRequests += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+      ...uploadsApi(log),
+    );
     let reported: Uploaded | null = null;
     const onUploaded = (uploaded: Uploaded) => (reported = uploaded);
     await render(
@@ -52,7 +60,7 @@ module('Integration | Component | files/file-picker', function (hooks) {
       },
     ]);
     assert.deepEqual(log.stored, [`homes/home/${id}`]);
-    assert.deepEqual(log.finished, [id]);
+    assert.strictEqual(finishRequests, 0, 'no finish request');
     assert.deepEqual(reported, { id: id!, name: 'front.png' });
   });
 

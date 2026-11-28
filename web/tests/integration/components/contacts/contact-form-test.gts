@@ -138,7 +138,7 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
 
     assert
       .dom('[data-test-contact-photo] img')
-      .hasAttribute('src', viewUrl(log.finished[0]!));
+      .hasAttribute('src', viewUrl(log.uploaded[0]!));
     assert
       .dom('[data-test-document="note.pdf"]')
       .hasText('note.pdf · PDF · 2 KB');
@@ -194,7 +194,7 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
     assert.dom('[data-test-pending-document]').hasText('contract.pdf ✓');
     await click('[data-test-contact-submit]');
 
-    const [photo, contract] = log.finished;
+    const [photo, contract] = log.uploaded;
     assert.deepEqual(sent, [
       'add',
       `photo ${added.id} ${photo}`,

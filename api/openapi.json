@@ -1676,7 +1676,7 @@
           "Homes"
         ],
         "summary": "Add Room",
-        "description": "Add a room with its rent and beds (owner or manager).",
+        "description": "Add a room with its rent and beds (owner or manager).\n\nAnswers with the whole rooms table: every room's share, the total and\nthe gap change with it (B63).",
         "operationId": "add_room_api_v1_rooms_post",
         "parameters": [
           {
@@ -1713,7 +1713,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
                 }
               }
             }
@@ -1786,7 +1786,7 @@
           "Homes"
         ],
         "summary": "Update Room",
-        "description": "Change a room's name, rent or beds (owner or manager).",
+        "description": "Change a room's name, rent or beds (owner or manager).\n\nAnswers with the whole rooms table, as adding one does (B63).",
         "operationId": "update_room_api_v1_rooms__room_id__patch",
         "parameters": [
           {
@@ -1833,7 +1833,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
                 }
               }
             }
@@ -2669,6 +2669,57 @@
         }
       }
     },
+    "/api/v1/contacts/summary": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Contacts Summary",
+        "description": "The sidebar's Contacts card in one request (B64).",
+        "operationId": "contacts_summary_api_v1_contacts_summary_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactsSummaryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contacts/{contact_id}/photo": {
       "put": {
         "tags": [
@@ -3188,67 +3239,6 @@
         }
       }
     },
-    "/api/v1/attachments/{attachment_id}/finish": {
-      "post": {
-        "tags": [
-          "Files"
-        ],
-        "summary": "Finish Upload",
-        "description": "Tell the API the file is uploaded; it checks it and marks it ready.",
-        "operationId": "finish_upload_api_v1_attachments__attachment_id__finish_post",
-        "parameters": [
-          {
-            "name": "attachment_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Attachment Id"
-            }
-          },
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_AttachmentOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/attachments/{attachment_id}/link": {
       "get": {
         "tags": [
@@ -3313,44 +3303,6 @@
   },
   "components": {
     "schemas": {
-      "AttachmentOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "purpose": {
-            "$ref": "#/components/schemas/AttachmentPurpose"
-          },
-          "status": {
-            "$ref": "#/components/schemas/AttachmentStatus"
-          },
-          "content_type": {
-            "type": "string",
-            "title": "Content Type"
-          },
-          "size_bytes": {
-            "type": "integer",
-            "title": "Size Bytes"
-          },
-          "filename": {
-            "type": "string",
-            "title": "Filename"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "purpose",
-          "status",
-          "content_type",
-          "size_bytes",
-          "filename"
-        ],
-        "title": "AttachmentOut",
-        "description": "An uploaded file: what it is for, what it is, and whether it is ready."
-      },
       "AttachmentPurpose": {
         "type": "string",
         "enum": [
@@ -3363,15 +3315,6 @@
         ],
         "title": "AttachmentPurpose",
         "description": "What a file is for: its allowed types and size, who uploads and sees it."
-      },
-      "AttachmentStatus": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "ready"
-        ],
-        "title": "AttachmentStatus",
-        "description": "Whether the API has checked the uploaded object yet."
       },
       "BillCategoryIn": {
         "properties": {
@@ -3695,6 +3638,24 @@
         ],
         "title": "Contact",
         "description": "A phone (E.164) or an email address (lower case), and how to reach it."
+      },
+      "ContactBriefOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/HomeContactKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "ContactBriefOut",
+        "description": "A contact as the sidebar card names it: \"Cook Rahima\"."
       },
       "ContactChangeIn": {
         "properties": {
@@ -4112,6 +4073,35 @@
         ],
         "title": "ContactStatus",
         "description": "Which contacts to list: current ones, or past ones (FR-110)."
+      },
+      "ContactsSummaryOut": {
+        "properties": {
+          "current": {
+            "items": {
+              "$ref": "#/components/schemas/ContactBriefOut"
+            },
+            "type": "array",
+            "title": "Current"
+          },
+          "past_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Past Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "past_count"
+        ],
+        "title": "ContactsSummaryOut",
+        "description": "The sidebar's Contacts card in one answer (B64).\n\n``past_count`` is for the owner and managers; members get None."
       },
       "DeactivateIn": {
         "properties": {
@@ -4745,6 +4735,10 @@
             "type": "string",
             "format": "date",
             "title": "First Month"
+          },
+          "setup_done": {
+            "type": "boolean",
+            "title": "Setup Done"
           }
         },
         "type": "object",
@@ -4753,7 +4747,8 @@
           "code",
           "name",
           "area",
-          "first_month"
+          "first_month",
+          "setup_done"
         ],
         "title": "MeHomeOut",
         "description": "The logged-in person's home."
@@ -5462,15 +5457,21 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "title": "Since"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "since"
         ],
         "title": "RoomRefOut",
-        "description": "The room a member lives in."
+        "description": "The room a member lives in, and since when (a move can't start earlier)."
       },
       "RoomsOut": {
         "properties": {
@@ -5657,48 +5658,6 @@
         "title": "SignUpIn",
         "description": "The owner's sign-up: who they are, their code and their new home."
       },
-      "StandardResponse_AttachmentOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AttachmentOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[AttachmentOut]"
-      },
       "StandardResponse_BillCategoryOut_": {
         "properties": {
           "success": {
@@ -5866,6 +5825,48 @@
           "message"
         ],
         "title": "StandardResponse[ContactOut]"
+      },
+      "StandardResponse_ContactsSummaryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactsSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ContactsSummaryOut]"
       },
       "StandardResponse_HealthOut_": {
         "properties": {

@@ -588,7 +588,7 @@ assertion is loosened.
 ### B66 — Attaching a file checks it arrived; no finish step
 
 - [x] T66.1 unit — `test_a_record_checks_a_pending_file_arrived` (replaces the finish test): stored and matching → accepted and ready; nothing stored → 400; size or type differ → 400 _(the "someone else's pending upload → 403" case was dropped while building, 28 Nov 2026: `ready_attachment` knows only the home, and adding the uploader means six signature changes; a file must still be this home's, of this purpose and really stored, and upload ids are random UUIDs. To check again at the group 11 security review.)_ ✅
-- [x] T66.2 web integration — uploading a file makes 2 requests (start, storage); the attach call is the third
+- [x] T66.2 web integration — uploading a file makes 2 requests (start, storage); the attach call is the third ✅
 
 ### B67 — Rooms has a Beds column
 

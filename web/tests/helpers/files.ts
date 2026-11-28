@@ -5,7 +5,6 @@ import type { components } from 'colivo-web/data/types/api.generated';
 type Schemas = components['schemas'];
 type UploadFields = Schemas['UploadIn'];
 type Upload = Schemas['UploadOut'];
-type Attachment = Schemas['AttachmentOut'];
 type Link = Schemas['LinkOut'];
 
 /** Where the mocked uploads go: the presigned POST's address. */
@@ -22,19 +21,19 @@ export interface UploadLog {
   started: Array<{ id: string } & UploadFields>;
   /** The keys of the files the storage got, each with a file in the form. */
   stored: string[];
-  /** The ids of the uploads finished. */
-  finished: string[];
+  /** The ids of the uploads whose file reached the storage. */
+  uploaded: string[];
 }
 
 /** An empty log for `uploadsApi`. */
 export function uploadLog(): UploadLog {
-  return { started: [], stored: [], finished: [] };
+  return { started: [], stored: [], uploaded: [] };
 }
 
 /**
  * The upload flow over the network: `POST /attachments` (a presigned POST to
  * `STORAGE_URL`), the POST to the storage itself, `POST
- * /attachments/:id/finish`, and `GET /attachments/:id/link`.
+ * and `GET /attachments/:id/link` (no finish step since group 9).
  */
 export function uploadsApi(log: UploadLog = uploadLog()) {
   const uploads = new Map<string, UploadFields>();
@@ -63,19 +62,9 @@ export function uploadsApi(log: UploadLog = uploadLog()) {
       const key = form.get('key');
       if (typeof key === 'string' && form.get('file') instanceof File) {
         log.stored.push(key);
+        log.uploaded.push(key.split('/').pop()!);
       }
       return new HttpResponse(null, { status: 204 });
-    }),
-    http.post('*/api/v1/attachments/:id/finish', ({ params }) => {
-      const id = String(params['id']);
-      const fields = uploads.get(id)!;
-      log.finished.push(id);
-      const body: Attachment = { id, status: 'ready', ...fields };
-      return HttpResponse.json({
-        success: true,
-        message: 'Upload finished',
-        data: body,
-      });
     }),
     http.get('*/api/v1/attachments/:id/link', ({ params }) => {
       const body: Link = {

@@ -58,7 +58,7 @@ module('Integration | Component | profile/profile-page', function (hooks) {
       files: [pngFile('maruf.png')],
     });
 
-    assert.deepEqual(sent, [{ attachment_id: log.finished[0] }]);
+    assert.deepEqual(sent, [{ attachment_id: log.uploaded[0] }]);
     assert.dom('[data-test-profile-avatar] img').hasAttribute('src', photo);
   });
 
@@ -69,7 +69,11 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     const session = this.owner.lookup('service:session');
     session.me = me('owner', {
       joined_on: '2026-11-01',
-      room: { id: '01a1fd00-0000-7000-8000-0000000000b1', name: 'Room A' },
+      room: {
+        id: '01a1fd00-0000-7000-8000-0000000000b1',
+        name: 'Room A',
+        since: '2026-11-01',
+      },
     });
 
     await render(<template><ProfilePage /></template>);

@@ -2,9 +2,7 @@ import Service, { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import {
   fileLink,
-  finishUpload,
   startUpload,
-  type Attachment,
   type FileLink,
   type Upload,
 } from '../data/builders/files';
@@ -21,10 +19,10 @@ export default class UploadsService extends Service {
   @service declare store: Store;
 
   /**
-   * Upload a file: start it, send it to the storage, finish it. Tests wait
-   * for all three steps, the storage's POST included.
+   * Upload a file: start it, then send it to the storage. The record that
+   * uses it checks it arrived (B66). Tests wait for both steps.
    *
-   * @returns The finished attachment's id.
+   * @returns The attachment's id.
    */
   upload(purpose: FilePurpose, file: File): Promise<string> {
     return waitForPromise(this.send(purpose, file));
@@ -56,7 +54,6 @@ export default class UploadsService extends Service {
       }),
     );
     await postToStorage(started.url, started.fields, file);
-    await this.store.request<Attachment>(finishUpload(started.id));
     return started.id;
   }
 }

@@ -91,7 +91,7 @@ module('Integration | Component | members/add-member-form', function (hooks) {
     });
     await click('[data-test-add-member-submit]');
 
-    const [front, back] = log.finished;
+    const [front, back] = log.uploaded;
     assert.deepEqual((sent[0] as { id_document: unknown }).id_document, {
       doc_type: 'nid',
       number: '1234567890',

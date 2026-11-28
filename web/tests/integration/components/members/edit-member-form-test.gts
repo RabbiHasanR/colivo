@@ -78,7 +78,7 @@ module('Integration | Component | members/edit-member-form', function (hooks) {
       files: [pngFile('maruf.png')],
     });
 
-    assert.deepEqual(sent, [[maruf.id, { attachment_id: log.finished[0] }]]);
+    assert.deepEqual(sent, [[maruf.id, { attachment_id: log.uploaded[0] }]]);
     assert.strictEqual(saved, 1);
   });
 

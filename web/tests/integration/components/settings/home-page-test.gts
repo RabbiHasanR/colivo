@@ -169,7 +169,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
     assert
       .dom('[data-test-landlord-photo] img')
-      .hasAttribute('src', viewUrl(log.finished[0]!));
+      .hasAttribute('src', viewUrl(log.uploaded[0]!));
     assert
       .dom('[data-test-document="Lease agreement.pdf"]')
       .hasText('Lease agreement.pdf · PDF · 1.2 MB');
@@ -231,7 +231,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
     ].map((each) => each.getAttribute('src'));
     assert.deepEqual(sources, [
       viewUrl('front-door'),
-      viewUrl(log.finished[0]!),
+      viewUrl(log.uploaded[0]!),
     ]);
     await render(
       <template>
