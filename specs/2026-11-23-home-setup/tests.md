@@ -524,7 +524,9 @@ returned table; found while building, the same way: the `add_room_a` helper,
 the group 2 acceptance test, `test_add_room_answers_201_with_the_room` and
 the two room photo tests find their room in the returned table (new helper
 `room_in`), and `test_update_room_answers_200_with_the_changed_room` became
-T63.2. Web: `tests/helpers/files.ts` drops the finish handler (and
+T63.2; `test_members_and_me_show_the_members_room` became T58.1 and
+`test_move_member_answers_200_with_their_new_room` expects the room's new
+`since` too. Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -536,7 +538,7 @@ assertion is loosened.
 
 ### B58 — A room move starts on the earliest allowed day; earlier is refused
 
-- [x] T58.1 integration — `GET /members` gives each member's room with `since` (the day their current room stay began)
+- [x] T58.1 integration — `GET /members` gives each member's room with `since` (the day their current room stay began) ✅
 - [x] T58.2 web integration — the move date starts on the latest of today, the join date and `room.since` (joined 1 Dec → 1 Dec)
 - [x] T58.3 web integration — an earlier typed date shows "Choose 1 Dec 2026 or later." and sends nothing
 

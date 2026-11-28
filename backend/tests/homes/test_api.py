@@ -288,7 +288,11 @@ def test_move_member_answers_200_with_their_new_room(
     refused = client.put(f"/api/v1/members/{maruf_id}/room", json={"room_id": room_id})
 
     assert moved.status_code == 200
-    assert moved.json()["data"]["room"] == {"id": room_id, "name": "Room A"}
+    assert moved.json()["data"]["room"] == {
+        "id": room_id,
+        "name": "Room A",
+        "since": "2026-11-21",
+    }
     assert refused.status_code == 422
 
 
@@ -297,8 +301,9 @@ def test_members_and_me_show_the_members_room(
 ) -> None:
     """
     GIVEN the owner of "Our Flat" is logged in, in no room, and Maruf in Room A
+          since he joined on 21 Nov 2026
     WHEN  the members list and the owner's own details are read
-    THEN  Maruf's room is Room A, and the owner's is none in both
+    THEN  Maruf's room is Room A since 21 Nov, and the owner's is none in both
     """
     sign_up_owner(client, redis_client, clock)
     room_id = add_room_a(client)
@@ -309,7 +314,7 @@ def test_members_and_me_show_the_members_room(
 
     assert {member["name"]: member["room"] for member in members} == {
         "Rabbi Hasan": None,
-        "Maruf": {"id": room_id, "name": "Room A"},
+        "Maruf": {"id": room_id, "name": "Room A", "since": "2026-11-21"},
     }
     assert me["membership"]["room"] is None
 

@@ -68,10 +68,11 @@ class RoomAssignIn(BaseModel):
 
 
 class RoomRefOut(BaseModel):
-    """The room a member lives in."""
+    """The room a member lives in, and since when (a move can't start earlier)."""
 
     id: uuid.UUID
     name: str
+    since: date
 
 
 class RoomPersonOut(BaseModel):

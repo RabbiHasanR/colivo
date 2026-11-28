@@ -477,13 +477,14 @@ def room_of(session: Session, member: Membership) -> RoomRefOut | None:
         member: The member.
 
     Returns:
-        The room's id and name, or None when they are in no room.
+        The room's id, name and the day this stay in it began, or None when
+        they are in no room.
     """
     stay = room_stay(session, member)
     if stay is None:
         return None
     room = session.get_one(Room, stay.room_id)
-    return RoomRefOut(id=room.id, name=room.name)
+    return RoomRefOut(id=room.id, name=room.name, since=stay.starts_on)
 
 
 def end_room_stay(session: Session, member: Membership, on: date) -> None:
