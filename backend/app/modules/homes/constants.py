@@ -2,7 +2,7 @@
 DEFAULT_TIME_ZONE = "Asia/Dhaka"
 
 # The new-home checklist, in order (FR-95). The web shows each step's words.
-SETUP_STEPS = ("home_created", "members", "rooms", "rules", "bills")
+SETUP_STEPS = ("home_created", "landlord", "members", "rooms", "rules", "bills")
 
 # Rooms (Phase 2). A room name is shorter than other names; beds are capped
 # in the API to catch typos (the database only needs at least 1).

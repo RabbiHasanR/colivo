@@ -305,7 +305,14 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             room=homes_service.room_of(session, membership),
             photo_url=files_service.file_url(membership.home_id, membership.photo_id),
         ),
-        home=MeHomeOut.model_validate(home, from_attributes=True),
+        home=MeHomeOut(
+            id=home.id,
+            code=home.code,
+            name=home.name,
+            area=home.area,
+            first_month=home.first_month,
+            setup_done=homes_service.setup_done(session, home.id),
+        ),
         homes=active_homes(session, person),
     )
 

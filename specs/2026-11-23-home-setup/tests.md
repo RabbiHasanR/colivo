@@ -581,8 +581,8 @@ assertion is loosened.
 
 ### B65 — `/me` says when setup is finished
 
-- [x] T65.1 unit — `test_setup_done_only_when_every_step_is_done`
-- [x] T65.2 integration — `GET /me` has `home.setup_done`
+- [x] T65.1 unit — `test_setup_done_only_when_every_step_is_done` ✅
+- [x] T65.2 integration — `GET /me` has `home.setup_done` ✅
 - [x] T65.3 web acceptance — Home with `setup_done` makes no `/home/setup` request
 
 ### B66 — Attaching a file checks it arrived; no finish step
@@ -601,5 +601,5 @@ assertion is loosened.
 
 ### B69 — The checklist has "Add the landlord and rent"
 
-- [x] T69.1 unit — `test_landlord_step_is_done_once_the_landlords_rent_is_set`
+- [x] T69.1 unit — `test_landlord_step_is_done_once_the_landlords_rent_is_set` ✅
 - [x] T69.2 web integration — the step opens Home & landlord

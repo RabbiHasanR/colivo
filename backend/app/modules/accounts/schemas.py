@@ -209,6 +209,8 @@ class MeHomeOut(BaseModel):
     name: str
     area: str | None
     first_month: date
+    # Every setup step done: Home stops asking for the checklist (B65).
+    setup_done: bool
 
 
 class HomeChoiceOut(BaseModel):

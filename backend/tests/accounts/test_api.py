@@ -218,6 +218,21 @@ def test_log_out_ends_the_session_and_clears_the_cookie(
     assert old_token.status_code == 401
 
 
+def test_me_says_whether_setup_is_done(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", just signed up
+    WHEN  GET /api/v1/me is read
+    THEN  its home says setup isn't done yet
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    me = client.get("/api/v1/me").json()["data"]
+
+    assert me["home"]["setup_done"] is False
+
+
 def test_me_sends_the_cookie_again_for_30_days(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:

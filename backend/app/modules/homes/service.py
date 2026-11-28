@@ -170,7 +170,8 @@ def has_rooms(session: Session, home_id: uuid.UUID) -> bool:
 def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     """The new-home checklist of ``home_id`` (FR-95).
 
-    The home exists, so "home created" is done; "members" is done once anyone
+    The home exists, so "home created" is done; "landlord" once the
+    landlord's rent is set (Phase 2 group 9); "members" is done once anyone
     besides the owner is active; "rooms" once it has a room in use, and
     "rules" once the owner has saved the home rules; "bills" once the home
     has a bill of its own besides Household and Landlord rent.
@@ -183,6 +184,8 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
         The steps in order, each done or not.
     """
     done = {"home_created"}
+    if current_home_rent(session, home_id) is not None:
+        done.add("landlord")
     if other_active_members(session, home_id) > 0:
         done.add("members")
     if has_rooms(session, home_id):
@@ -192,6 +195,19 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
     if has_own_bill(session, home_id):
         done.add("bills")
     return SetupOut(steps=[SetupStep(key=key, done=key in done) for key in SETUP_STEPS])
+
+
+def setup_done(session: Session, home_id: uuid.UUID) -> bool:
+    """Whether every step of the new-home checklist is done (B65).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        True once the checklist has nothing left to do.
+    """
+    return all(step.done for step in get_setup(session, home_id).steps)
 
 
 def has_own_bill(session: Session, home_id: uuid.UUID) -> bool:

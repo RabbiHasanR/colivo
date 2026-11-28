@@ -13,6 +13,9 @@ from app.modules.accounts import service as accounts_service
 from app.modules.accounts.contact import Contact
 from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
 from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
+from app.modules.bills import service as bills_service
+from app.modules.bills.models import BillClass
+from app.modules.bills.schemas import BillCategoryIn
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -85,8 +88,8 @@ def test_new_home_checklist_has_only_home_created_done(session: Session) -> None
     """
     GIVEN "Our Flat", just created
     WHEN  its setup checklist is read
-    THEN  it lists, in order, home created (done), then members, rooms and rent,
-          home rules and bills (not done)
+    THEN  it lists, in order, home created (done), then the landlord and
+          rent, members, rooms and rent, home rules and bills (not done)
     """
     home = service.create_home(
         session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
@@ -96,6 +99,7 @@ def test_new_home_checklist_has_only_home_created_done(session: Session) -> None
 
     assert setup.steps == [
         SetupStep(key="home_created", done=True),
+        SetupStep(key="landlord", done=False),
         SetupStep(key="members", done=False),
         SetupStep(key="rooms", done=False),
         SetupStep(key="rules", done=False),
@@ -129,6 +133,53 @@ def test_members_step_is_done_once_another_member_is_active(session: Session) ->
     setup = service.get_setup(session, home.id)
 
     assert SetupStep(key="members", done=True) in setup.steps
+
+
+def test_landlord_step_is_done_once_the_landlords_rent_is_set(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with no landlord's rent yet
+    WHEN  the owner sets it to ৳15,645
+    THEN  "Add the landlord and rent" was not done before, and is after
+    """
+    before = service.get_setup(session, owner.home_id).steps
+
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+
+    assert SetupStep(key="landlord", done=False) in before
+    assert SetupStep(key="landlord", done=True) in (
+        service.get_setup(session, owner.home_id).steps
+    )
+
+
+def test_setup_done_only_when_every_step_is_done(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat", just created
+    WHEN  the owner does every step but the last (a bill), then adds the bill
+    THEN  setup is not done until the bill is added, and done after
+    """
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    )
+    new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    service.add_room(session, owner, room_b(), clock())
+    service.save_rules(session, owner, our_rules(), clock())
+    before = service.setup_done(session, owner.home_id)
+
+    bills_service.add_bill(
+        session,
+        owner,
+        BillCategoryIn(name="Cook", bill_class=BillClass.POSTPAID),
+        clock(),
+    )
+
+    assert before is False
+    assert service.setup_done(session, owner.home_id) is True
 
 
 def put_in_room(session: Session, room: Room, member: Membership) -> None:
