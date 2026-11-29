@@ -7,12 +7,13 @@ import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
 import type { ContactDocument } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
-import type { HomeDetails } from '../../services/home-details';
+import type { HomeChanges, HomeDetails } from '../../services/home-details';
 import {
   draftsFrom,
   methodsToSend,
   type MethodDraft,
 } from '../../utils/contacts';
+import { changedFields } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
 import DocumentList from '../files/document-list';
@@ -163,19 +164,63 @@ export default class HomePage extends Component<HomePageSignature> {
     await this.reread();
   }
 
+  /** The home card's values as the API takes them; rent left out if empty. */
+  homeFields(
+    name: string,
+    address: string | null,
+    lease: string | null,
+    rent: string,
+  ): HomeChanges {
+    return {
+      name,
+      address: address?.trim() || null,
+      lease_started_on: lease || null,
+      ...(rent ? { rent } : {}),
+    };
+  }
+
+  /** What changed on the home card: only this is sent (B60). */
+  get homeChanges(): HomeChanges {
+    const saved = this.details;
+    return changedFields(
+      this.homeFields(
+        saved.name,
+        saved.address,
+        saved.lease_started_on,
+        rentToType(saved.rent),
+      ),
+      this.homeFields(this.name, this.address, this.leaseStartedOn, this.rent),
+    );
+  }
+
+  /** Whether the landlord's name, phones or emails changed (B60). */
+  get landlordChanged(): boolean {
+    const saved = this.details.landlord;
+    const changes = changedFields(
+      {
+        name: saved?.name ?? '',
+        methods: methodsToSend(draftsFrom(saved?.methods ?? [])),
+      },
+      { name: this.landlordName, methods: methodsToSend(this.landlordMethods) },
+    );
+    return Object.keys(changes).length > 0;
+  }
+
+  /** Save stays off until something changes (B60). */
+  get changed(): boolean {
+    return Object.keys(this.homeChanges).length > 0 || this.landlordChanged;
+  }
+
   @action
   async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.refusal = null;
     this.done = false;
     try {
-      this.saved = await this.homeDetails.change({
-        name: this.name,
-        address: this.address.trim() || null,
-        lease_started_on: this.leaseStartedOn || null,
-        ...(this.rent ? { rent: this.rent } : {}),
-      });
-      if (this.landlordName.trim()) {
+      if (Object.keys(this.homeChanges).length > 0) {
+        this.saved = await this.homeDetails.change(this.homeChanges);
+      }
+      if (this.landlordChanged && this.landlordName.trim()) {
         await this.homeDetails.saveLandlord({
           name: this.landlordName,
           methods: methodsToSend(this.landlordMethods),
@@ -387,6 +432,7 @@ export default class HomePage extends Component<HomePageSignature> {
             <Button
               type="submit"
               class="self-start"
+              disabled={{unless this.changed true}}
               data-test-home-save
             >Save</Button>
           {{/if}}

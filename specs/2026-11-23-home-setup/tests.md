@@ -529,7 +529,9 @@ T63.2; `test_members_and_me_show_the_members_room` became T58.1 and
 `since` too; the web `home-test` counts 5 "Start ›" steps instead of 4; the room form's
 "Add a room" test gets the rooms table back instead of one room; the room
 editor tests that type 21 Nov 2026 fix today to that day (`@now`), as the
-move date can't be before today. Web: `tests/helpers/files.ts` drops the finish handler (and
+move date can't be before today; the Home & landlord card test now expects
+only the changed fields (not the unchanged name), and the landlord test no
+home PATCH (the home didn't change). Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -551,8 +553,8 @@ assertion is loosened.
 
 ### B60 — Save stays off until something changes; only changes are sent
 
-- [x] T60.1 web unit — `changedFields` returns only the fields that differ (none → empty)
-- [x] T60.2 web integration — Home & landlord: Save off until a change; changing the address sends `{address}` only and no landlord PUT
+- [x] T60.1 web unit — `changedFields` returns only the fields that differ (none → empty) ✅
+- [x] T60.2 web integration — Home & landlord: Save off until a change; changing the address sends `{address}` only and no landlord PUT ✅
 - [x] T60.3 web integration — room form: Save room off until a field changes
 - [x] T60.4 web integration — contact form (Edit): Save off until a field changes
 - [x] T60.5 web integration — bill form (Edit): Save off until a field changes

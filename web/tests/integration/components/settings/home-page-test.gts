@@ -22,8 +22,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
   test("the home card shows the home's details and saves changes", async function (assert) {
     // GIVEN Our Flat (OF-4827), with no address, lease start or rent yet
     // WHEN  the owner types the address, the rent and the lease start, and saves
-    // THEN  the name and Home ID showed, and the changes are sent; no landlord
-    //       is sent while the landlord's name is empty
+    // THEN  the name and Home ID showed, and only the changed fields are
+    //       sent (not the name); no landlord is sent while its name is empty
     const sent: Array<[string, unknown]> = [];
     worker.use(
       http.patch('*/api/v1/home', async ({ request }) => {
@@ -57,7 +57,6 @@ module('Integration | Component | settings/home-page', function (hooks) {
       [
         'home',
         {
-          name: 'Our Flat',
           address: 'House 12, Road 5, Mirpur',
           lease_started_on: '2025-01-01',
           rent: '15645',
@@ -70,7 +69,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
     // GIVEN Our Flat, with no landlord yet
     // WHEN  the owner types Nurul Hossain, his phone labelled "Mobile" and an
     //       email, and saves
-    // THEN  the home is saved, then the landlord with his phone (primary) and email
+    // THEN  only the landlord is sent (the home didn't change), with his
+    //       phone (primary) and email
     const sent: Array<[string, unknown]> = [];
     worker.use(
       http.patch('*/api/v1/home', async ({ request }) => {
@@ -100,7 +100,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
     await fillIn('[data-test-method-value="email-0"]', 'nurul@example.com');
     await click('[data-test-home-save]');
 
-    assert.deepEqual(sent[1], [
+    assert.strictEqual(sent.length, 1, 'no home request');
+    assert.deepEqual(sent[0], [
       'landlord',
       {
         name: 'Nurul Hossain',
@@ -120,6 +121,41 @@ module('Integration | Component | settings/home-page', function (hooks) {
         ],
       },
     ]);
+  });
+
+  test('Save stays off until a change, and sends only what changed', async function (assert) {
+    // GIVEN Our Flat with its landlord, Nurul Hossain
+    // WHEN  the owner opens Home & landlord, then changes only the address
+    //       and saves
+    // THEN  Save was off at first; only `{address}` is sent, and no landlord
+    const sent: Array<[string, unknown]> = [];
+    worker.use(
+      http.patch('*/api/v1/home', async ({ request }) => {
+        sent.push(['home', await request.json()]);
+        return HttpResponse.json({
+          success: true,
+          message: 'Home saved',
+          data: homeDetails({ landlord: nurul, address: 'House 12' }),
+        });
+      }),
+      http.put('*/api/v1/home/landlord', async ({ request }) => {
+        sent.push(['landlord', await request.json()]);
+        return HttpResponse.json({ success: true, message: 'Landlord saved' });
+      }),
+    );
+    const details = homeDetails({ landlord: nurul });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-home-save]').isDisabled();
+    await fillIn('[data-test-home-address]', 'House 12');
+    assert.dom('[data-test-home-save]').isEnabled();
+    await click('[data-test-home-save]');
+
+    assert.deepEqual(sent, [['home', { address: 'House 12' }]]);
   });
 
   test('a manager sees Home & landlord read-only, without Save', async function (assert) {
