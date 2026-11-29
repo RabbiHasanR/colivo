@@ -202,4 +202,22 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
     ]);
     assert.strictEqual((saved as Contact | null)?.id, added.id);
   });
+
+  test('on Edit, Save stays off until a field changes', async function (assert) {
+    // GIVEN Rahima's edit form
+    // WHEN  it opens, then her note changes
+    // THEN  Save is off at first, and on after the change
+    const contact = rahima;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <ContactForm @contact={{contact}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-contact-submit]').isDisabled();
+    await fillIn('[data-test-contact-note]', 'Comes at 10 am');
+
+    assert.dom('[data-test-contact-submit]').isEnabled();
+  });
 });

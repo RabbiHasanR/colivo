@@ -8,6 +8,7 @@ import type BillsService from '../../services/bills';
 import type { Bill, BillClass } from '../../services/bills';
 import type { Contact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
+import { hasChanges } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Field from '../ui/field';
@@ -74,6 +75,26 @@ export default class BillForm extends Component<BillFormSignature> {
 
   get paidTo(): string {
     return this.typed.paidTo ?? this.args.bill?.paid_to?.id ?? '';
+  }
+
+  /** Adding, or editing with a changed field: Save is on (B60). */
+  get changed(): boolean {
+    const saved = this.args.bill;
+    if (!saved) return true;
+    return hasChanges(
+      {
+        name: saved.name,
+        billClass: saved.bill_class,
+        estimate: estimateToType(saved.default_estimate),
+        paidTo: saved.paid_to?.id ?? '',
+      },
+      {
+        name: this.name,
+        billClass: this.billClass,
+        estimate: this.estimate,
+        paidTo: this.paidTo,
+      },
+    );
   }
 
   /** "No contact", then each current contact as "Rahima Begum (Cook)". */
@@ -199,11 +220,11 @@ export default class BillForm extends Component<BillFormSignature> {
           <FormError data-test-bill-error>{{this.refusal.message}}</FormError>
         {{/if}}
         <div class="flex flex-wrap items-center gap-2">
-          <Button type="submit" data-test-bill-submit>{{if
-              @bill
-              "Save bill"
-              "Add bill"
-            }}</Button>
+          <Button
+            type="submit"
+            disabled={{unless this.changed true}}
+            data-test-bill-submit
+          >{{if @bill "Save bill" "Add bill"}}</Button>
           {{#if @onRemove}}
             <Button
               @variant="danger-link"

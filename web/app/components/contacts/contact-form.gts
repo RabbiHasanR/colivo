@@ -15,6 +15,7 @@ import {
   methodsToSend,
   type MethodDraft,
 } from '../../utils/contacts';
+import { hasChanges } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import DocumentList from '../files/document-list';
 import FilePicker, { type Uploaded } from '../files/file-picker';
@@ -145,6 +146,28 @@ export default class ContactForm extends Component<ContactFormSignature> {
 
   get methods(): MethodDraft[] {
     return this.typed.methods ?? draftsFrom(this.args.contact?.methods ?? []);
+  }
+
+  /** Adding, or editing with a changed field: Save is on (B60). */
+  get changed(): boolean {
+    const saved = this.args.contact;
+    if (!saved) return true;
+    const before: Draft = {
+      kind: saved.kind,
+      name: saved.name,
+      startedOn: saved.started_on,
+      accountRef: saved.account_ref ?? '',
+      note: saved.note ?? '',
+      methods: draftsFrom(saved.methods),
+    };
+    return hasChanges(before, {
+      kind: this.kind,
+      name: this.name,
+      startedOn: this.startedOn,
+      accountRef: this.accountRef,
+      note: this.note,
+      methods: this.methods,
+    });
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -319,11 +342,12 @@ export default class ContactForm extends Component<ContactFormSignature> {
             data-test-contact-error
           >{{this.refusal.message}}</FormError>
         {{/if}}
-        <Button type="submit" class="self-start" data-test-contact-submit>{{if
-            @contact
-            "Save contact"
-            "Add contact"
-          }}</Button>
+        <Button
+          type="submit"
+          class="self-start"
+          disabled={{unless this.changed true}}
+          data-test-contact-submit
+        >{{if @contact "Save contact" "Add contact"}}</Button>
       </Stack>
     </form>
   </template>

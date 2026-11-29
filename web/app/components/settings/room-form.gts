@@ -7,6 +7,7 @@ import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
 import { formatTaka } from '../../utils/money';
+import { hasChanges } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
@@ -61,6 +62,16 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
+
+  /** Adding, or editing with a changed field: Save is on (B60). */
+  get changed(): boolean {
+    const { room } = this.args;
+    if (!room) return true;
+    return hasChanges(
+      { name: room.name, rent: rentToType(room.rent), beds: String(room.beds) },
+      { name: this.name, rent: this.rent, beds: this.beds },
+    );
+  }
 
   /** Rent by room: the form shows and sends the room's rent (B53). */
   get byRoom(): boolean {
@@ -192,11 +203,11 @@ export default class RoomForm extends Component<RoomFormSignature> {
           <FormError data-test-room-error>{{this.refusal.message}}</FormError>
         {{/if}}
         <div class="flex flex-wrap items-center gap-2">
-          <Button type="submit" data-test-room-submit>{{if
-              @room
-              "Save room"
-              "Add room"
-            }}</Button>
+          <Button
+            type="submit"
+            disabled={{unless this.changed true}}
+            data-test-room-submit
+          >{{if @room "Save room" "Add room"}}</Button>
           {{#if @onAdd}}
             <Button
               @variant="secondary"

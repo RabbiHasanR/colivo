@@ -555,9 +555,9 @@ assertion is loosened.
 
 - [x] T60.1 web unit — `changedFields` returns only the fields that differ (none → empty) ✅
 - [x] T60.2 web integration — Home & landlord: Save off until a change; changing the address sends `{address}` only and no landlord PUT ✅
-- [x] T60.3 web integration — room form: Save room off until a field changes
-- [x] T60.4 web integration — contact form (Edit): Save off until a field changes
-- [x] T60.5 web integration — bill form (Edit): Save off until a field changes
+- [x] T60.3 web integration — room form: Save room off until a field changes ✅
+- [x] T60.4 web integration — contact form (Edit): Save off until a field changes ✅
+- [x] T60.5 web integration — bill form (Edit): Save off until a field changes ✅
 
 ### B61 — Forms check required fields and numbers before sending
 

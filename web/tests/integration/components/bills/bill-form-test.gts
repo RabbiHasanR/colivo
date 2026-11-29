@@ -82,4 +82,23 @@ module('Integration | Component | bills/bill-form', function (hooks) {
     assert.dom('[data-test-bill-error]').hasText(refusal);
     assert.strictEqual(saved, 0);
   });
+
+  test('on Edit, Save stays off until a field changes', async function (assert) {
+    // GIVEN the Cook bill's edit form
+    // WHEN  it opens, then its estimate changes to 2800
+    // THEN  Save is off at first, and on after the change
+    const cook = bill();
+    const contacts = [rahima];
+    const onSaved = () => {};
+    await render(
+      <template>
+        <BillForm @bill={{cook}} @contacts={{contacts}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-bill-submit]').isDisabled();
+    await fillIn('[data-test-bill-estimate]', '2800');
+
+    assert.dom('[data-test-bill-submit]').isEnabled();
+  });
 });

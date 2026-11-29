@@ -197,4 +197,20 @@ module('Integration | Component | settings/room-form', function (hooks) {
       { name: 'Room B', beds: 3 },
     ]);
   });
+
+  test('on Edit, Save room stays off until a field changes', async function (assert) {
+    // GIVEN Room B's edit form
+    // WHEN  it opens, then its beds change to 3
+    // THEN  Save room is off at first, and on after the change
+    const room = roomB;
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @room={{room}} @onSaved={{onSaved}} /></template>,
+    );
+
+    assert.dom('[data-test-room-submit]').isDisabled();
+    await fillIn('[data-test-room-beds]', '3');
+
+    assert.dom('[data-test-room-submit]').isEnabled();
+  });
 });

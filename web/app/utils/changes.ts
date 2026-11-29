@@ -15,3 +15,8 @@ export function changedFields<T extends object>(
   }
   return changes;
 }
+
+/** Whether any field of `draft` differs from `original`: Save is on (B60). */
+export function hasChanges<T extends object>(original: T, draft: T): boolean {
+  return Object.keys(changedFields(original, draft)).length > 0;
+}
