@@ -1,16 +1,19 @@
 import Component from '@glimmer/component';
+import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import type { Member } from '../../services/members';
+import { waitForPromise } from '@ember/test-waiters';
+import type { IdDocument, Member } from '../../services/members';
 import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import IdDocumentFields from './id-document-fields';
+import IdDocumentRow from '../profile/id-document-row';
 
 interface IdDocumentEditorSignature {
   Element: HTMLFormElement;
@@ -26,6 +29,19 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
 
   @tracked draft: IdDraft = NO_ID;
   @tracked refusal: Refusal | null = null;
+  /** Their current ID, read when they have one, to view it (B59). */
+  @tracked current: IdDocument | null = null;
+
+  constructor(owner: Owner, args: IdDocumentEditorSignature['Args']) {
+    super(owner, args);
+    if (args.member.id_document_type) {
+      void waitForPromise(this.loadCurrent());
+    }
+  }
+
+  async loadCurrent(): Promise<void> {
+    this.current = await this.members.idDocument(this.args.member.id);
+  }
 
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
@@ -65,6 +81,12 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
     >
       <Stack>
         <h3 class="font-sans text-sm font-semibold">ID document</h3>
+        {{#if this.current}}
+          <IdDocumentRow
+            @document={{this.current}}
+            @whose="{{@member.name}}'s"
+          />
+        {{/if}}
         <IdDocumentFields
           @draft={{this.draft}}
           @onChange={{this.setDraft}}

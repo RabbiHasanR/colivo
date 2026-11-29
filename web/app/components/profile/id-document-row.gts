@@ -10,7 +10,11 @@ import Button from '../ui/button';
 import Dialog from '../ui/dialog';
 
 interface IdDocumentRowSignature {
-  Args: { document: IdDocument | null };
+  Args: {
+    document: IdDocument | null;
+    /** Whose ID, for the images' words: "your" (default), or "Maruf's". */
+    whose?: string;
+  };
 }
 
 /** The links to an ID's images, while the View dialog is open. */
@@ -21,7 +25,8 @@ interface Shown {
 
 /**
  * My profile's ID row (colivo-design/web/WebProfile.html): "ID document ·
- * NID · uploaded ✓" with View, or "ID missing". Only you see your own.
+ * NID · uploaded ✓" with View, or "ID missing". Only you see your own;
+ * the owner and managers see it on the member's Edit tab (B59).
  */
 export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
   @service declare uploads: UploadsService;
@@ -70,14 +75,14 @@ export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
         <div class="flex flex-col gap-3">
           <img
             src={{this.shown.front}}
-            alt="Front of your ID"
+            alt="Front of {{if @whose @whose 'your'}} ID"
             class="w-full rounded-field border border-line"
             data-test-id-image="front"
           />
           {{#if this.shown.back}}
             <img
               src={{this.shown.back}}
-              alt="Back of your ID"
+              alt="Back of {{if @whose @whose 'your'}} ID"
               class="w-full rounded-field border border-line"
               data-test-id-image="back"
             />

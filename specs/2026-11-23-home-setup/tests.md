@@ -547,7 +547,7 @@ assertion is loosened.
 
 ### B59 — Staff view a member's ID images from the Edit tab
 
-- [x] T59.1 web integration — Maruf's Edit tab shows "NID · uploaded ✓"; View front and View back open their links
+- [x] T59.1 web integration — Maruf's Edit tab shows "NID · uploaded ✓"; View front and View back open their links ✅
 
 ### B60 — Save stays off until something changes; only changes are sent
 

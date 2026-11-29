@@ -7,6 +7,7 @@ import {
   reactivateMember,
   removeMemberContact,
   requestMemberContactCode,
+  getIdDocument,
   setIdDocument,
   setMemberPhoto,
   setMemberContact,
@@ -68,6 +69,14 @@ export default class MembersService extends Service {
       updateMember(id, changes),
     );
     return content;
+  }
+
+  /** A member's current ID document, or null (owner and managers, B59). */
+  async idDocument(id: string): Promise<IdDocument | null> {
+    const { content } = await this.store.request<IdDocument | undefined>(
+      getIdDocument(id),
+    );
+    return content ?? null;
   }
 
   /** Save a member's ID document (owner and managers, Phase 2). */

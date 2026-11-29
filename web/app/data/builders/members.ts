@@ -58,6 +58,11 @@ export function removeMemberContact(id: string, kind: ContactKind) {
   return apiRequest('DELETE', `members/${id}/contact/${kind}`);
 }
 
+/** A member's current ID document, if any (owner and managers, B59). */
+export function getIdDocument(id: string) {
+  return apiRequest('GET', `members/${id}/id-document`);
+}
+
 /** Save a member's ID document; their current one becomes replaced. */
 export function setIdDocument(id: string, fields: IdDocumentFields) {
   return jsonRequest('PUT', `members/${id}/id-document`, fields);
