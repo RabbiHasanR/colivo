@@ -9,7 +9,8 @@ import type { Bill, BillClass } from '../../services/bills';
 import type { Contact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { hasChanges } from '../../utils/changes';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { amount, checkFields, required } from '../../utils/form-checks';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
@@ -135,7 +136,13 @@ export default class BillForm extends Component<BillFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    this.refusal = checksRefusal(
+      checkFields({
+        name: required(this.name, 'Name'),
+        default_estimate: amount(this.estimate, 'Estimate'),
+      }),
+    );
+    if (this.refusal) return;
     const fields = {
       name: this.name,
       bill_class: this.billClass,

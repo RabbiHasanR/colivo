@@ -7,10 +7,12 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import {
+  checksRefusal,
   fieldErrorsUnder,
   refusalFrom,
   type Refusal,
 } from '../../utils/refusal';
+import { checkFields, required } from '../../utils/form-checks';
 import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import type { Member } from '../../services/members';
 import type { Rooms } from '../../services/rooms';
@@ -112,7 +114,13 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    this.refusal = checksRefusal(
+      checkFields({
+        name: required(this.name, 'Name'),
+        contact: required(this.contact, 'Phone or email'),
+      }),
+    );
+    if (this.refusal) return;
     let added: Member;
     try {
       added = await this.members.add({

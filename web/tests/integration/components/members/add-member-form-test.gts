@@ -268,4 +268,27 @@ module('Integration | Component | members/add-member-form', function (hooks) {
       .hasText('Room B (full)')
       .isDisabled();
   });
+
+  test('Add with no name or phone shows what is missing and sends nothing', async function (assert) {
+    // GIVEN an empty "Add member" form
+    // WHEN  the owner presses "Add member"
+    // THEN  the name and phone or email say they are required; nothing sent
+    let sent = 0;
+    worker.use(
+      http.all('*/api/v1/members', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const onAdded = () => {};
+    await render(<template><AddMemberForm @onAdded={{onAdded}} /></template>);
+
+    await click('[data-test-add-member-submit]');
+
+    assert.dom('[data-test-field="name"]').includesText('Name is required.');
+    assert
+      .dom('[data-test-field="contact"]')
+      .includesText('Phone or email is required.');
+    assert.strictEqual(sent, 0, 'nothing sent');
+  });
 });

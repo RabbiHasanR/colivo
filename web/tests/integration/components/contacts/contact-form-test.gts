@@ -220,4 +220,27 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
 
     assert.dom('[data-test-contact-submit]').isEnabled();
   });
+
+  test('Add with no name or start date shows what is missing and sends nothing', async function (assert) {
+    // GIVEN an empty "Add a contact" form
+    // WHEN  the owner presses "Add contact"
+    // THEN  the name and start date say they are required; nothing sent
+    let sent = 0;
+    worker.use(
+      http.all('*/api/v1/contacts', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const onSaved = () => {};
+    await render(<template><ContactForm @onSaved={{onSaved}} /></template>);
+
+    await click('[data-test-contact-submit]');
+
+    assert.dom('[data-test-field="name"]').includesText('Name is required.');
+    assert
+      .dom('[data-test-field="started_on"]')
+      .includesText('Start date is required.');
+    assert.strictEqual(sent, 0, 'nothing sent');
+  });
 });

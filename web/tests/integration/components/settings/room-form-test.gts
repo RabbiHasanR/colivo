@@ -82,8 +82,9 @@ module('Integration | Component | settings/room-form', function (hooks) {
   });
 
   test("shows a field's message from a 422 next to that field", async function (assert) {
-    // GIVEN the API refuses 0 beds with 422
-    // WHEN  the owner adds a room with 0 beds
+    // GIVEN the API refuses 60 beds with 422 (at most 50; the form's own
+    //       check only knows "1 or more")
+    // WHEN  the owner adds a room with 60 beds
     // THEN  the Beds field shows the API's message
     worker.use(
       http.post('*/api/v1/rooms', () =>
@@ -91,7 +92,7 @@ module('Integration | Component | settings/room-form', function (hooks) {
           {
             success: false,
             message: 'Validation Error',
-            errors: ['body.beds: Input should be greater than or equal to 1'],
+            errors: ['body.beds: Input should be less than or equal to 50'],
           },
           { status: 422 },
         ),
@@ -101,12 +102,12 @@ module('Integration | Component | settings/room-form', function (hooks) {
     await render(<template><RoomForm @onSaved={{onSaved}} /></template>);
 
     await fillInRoomA();
-    await fillIn('[data-test-room-beds]', '0');
+    await fillIn('[data-test-room-beds]', '60');
     await click('[data-test-room-submit]');
 
     assert
       .dom('[data-test-field="beds"] [data-test-field-error]')
-      .hasText('Input should be greater than or equal to 1');
+      .hasText('Input should be less than or equal to 50');
   });
 
   test('adds a room photo, shows it, and removes it', async function (assert) {
@@ -212,5 +213,30 @@ module('Integration | Component | settings/room-form', function (hooks) {
     await fillIn('[data-test-room-beds]', '3');
 
     assert.dom('[data-test-room-submit]').isEnabled();
+  });
+
+  test('Add with nothing typed shows what is missing and sends nothing', async function (assert) {
+    // GIVEN an empty "Add a room" form
+    // WHEN  the owner presses "Add room"
+    // THEN  the name and beds say what is wrong, and no request is made
+    let sent = 0;
+    worker.use(
+      http.all('*/api/v1/rooms', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const onSaved = () => {};
+    await render(<template><RoomForm @onSaved={{onSaved}} /></template>);
+
+    await click('[data-test-room-submit]');
+
+    assert
+      .dom('[data-test-field="name"]')
+      .includesText('Room name is required.');
+    assert
+      .dom('[data-test-field="beds"]')
+      .includesText('Beds must be a whole number of 1 or more.');
+    assert.strictEqual(sent, 0, 'nothing sent');
   });
 });

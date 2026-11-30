@@ -8,7 +8,14 @@ import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
 import { formatTaka } from '../../utils/money';
 import { hasChanges } from '../../utils/changes';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import {
+  amount,
+  checkFields,
+  required,
+  wholeNumber,
+} from '../../utils/form-checks';
+
 import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Field from '../ui/field';
@@ -97,7 +104,14 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    this.refusal = checksRefusal(
+      checkFields({
+        name: required(this.name, 'Room name'),
+        beds: wholeNumber(this.beds, 'Beds', 1),
+        rent: this.byRoom ? amount(this.rent, 'Rent') : null,
+      }),
+    );
+    if (this.refusal) return;
     const fields = {
       name: this.name,
       ...(this.byRoom ? { rent: this.rent } : {}),

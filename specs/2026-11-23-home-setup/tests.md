@@ -531,7 +531,8 @@ T63.2; `test_members_and_me_show_the_members_room` became T58.1 and
 editor tests that type 21 Nov 2026 fix today to that day (`@now`), as the
 move date can't be before today; the Home & landlord card test now expects
 only the changed fields (not the unchanged name), and the landlord test no
-home PATCH (the home didn't change). Web: `tests/helpers/files.ts` drops the finish handler (and
+home PATCH (the home didn't change); the room form's 422 test sends 60 beds
+(the API's limit is 50) instead of 0, which the form now catches itself. Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
@@ -561,11 +562,11 @@ assertion is loosened.
 
 ### B61 — Forms check required fields and numbers before sending
 
-- [x] T61.1 web unit — `required` and `wholeNumber` give their messages ("Room name is required.", "Beds must be a whole number of 1 or more.")
-- [x] T61.2 web integration — room form: Add with nothing typed shows the messages under the fields and sends nothing
-- [x] T61.3 web integration — member form: no name or phone → messages, nothing sent
-- [x] T61.4 web integration — contact form: no name or start date → messages, nothing sent
-- [x] T61.5 web integration — bill form: no name, or an estimate that isn't a number → messages, nothing sent
+- [x] T61.1 web unit — `required` and `wholeNumber` give their messages ("Room name is required.", "Beds must be a whole number of 1 or more.") ✅
+- [x] T61.2 web integration — room form: Add with nothing typed shows the messages under the fields and sends nothing ✅
+- [x] T61.3 web integration — member form: no name or phone → messages, nothing sent ✅
+- [x] T61.4 web integration — contact form: no name or start date → messages, nothing sent ✅
+- [x] T61.5 web integration — bill form: no name, or an estimate that isn't a number → messages, nothing sent ✅
 
 ### B62 — Landlord documents wait for a saved landlord
 

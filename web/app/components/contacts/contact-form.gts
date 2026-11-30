@@ -16,7 +16,8 @@ import {
   type MethodDraft,
 } from '../../utils/contacts';
 import { hasChanges } from '../../utils/changes';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { checkFields, required } from '../../utils/form-checks';
 import DocumentList from '../files/document-list';
 import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
@@ -212,7 +213,13 @@ export default class ContactForm extends Component<ContactFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    this.refusal = checksRefusal(
+      checkFields({
+        name: required(this.name, 'Name'),
+        started_on: required(this.startedOn, 'Start date'),
+      }),
+    );
+    if (this.refusal) return;
     const fields = {
       kind: this.kind,
       name: this.name,

@@ -101,4 +101,34 @@ module('Integration | Component | bills/bill-form', function (hooks) {
 
     assert.dom('[data-test-bill-submit]').isEnabled();
   });
+
+  test('Add with no name or a bad estimate shows what is wrong and sends nothing', async function (assert) {
+    // GIVEN an empty "Add a bill" form
+    // WHEN  the owner types "25o0" as the estimate and presses "Add bill"
+    // THEN  the name is required and the estimate must be an amount; nothing
+    //       sent
+    let sent = 0;
+    worker.use(
+      http.all('*/api/v1/bills', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const contacts = [rahima];
+    const onSaved = () => {};
+    await render(
+      <template>
+        <BillForm @contacts={{contacts}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    await fillIn('[data-test-bill-estimate]', '25o0');
+    await click('[data-test-bill-submit]');
+
+    assert.dom('[data-test-field="name"]').includesText('Name is required.');
+    assert
+      .dom('[data-test-field="default_estimate"]')
+      .includesText('Estimate must be an amount, like 2500 or 2500.50.');
+    assert.strictEqual(sent, 0, 'nothing sent');
+  });
 });

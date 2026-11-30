@@ -33,3 +33,12 @@ export function fieldErrorsUnder(
       .map(([field, errors]) => [field.slice(prefix.length), errors]),
   );
 }
+
+/** The form's own checks as a refusal, or null when they all pass (B61). */
+export function checksRefusal(
+  fieldErrors: Record<string, string[]>,
+): Refusal | null {
+  return Object.keys(fieldErrors).length > 0
+    ? { fieldErrors, message: null }
+    : null;
+}
