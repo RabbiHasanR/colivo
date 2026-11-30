@@ -24,6 +24,7 @@ const home = {
   name: 'Our Flat',
   area: 'Mirpur',
   first_month: '2026-11-01',
+  setup_done: false,
 };
 
 /** Rabbi's homes: he owns Our Flat and is a member of Green House. */
@@ -116,6 +117,7 @@ const API = {
   'home/setup': {
     steps: [
       { key: 'home_created', done: true },
+      { key: 'landlord', done: false },
       { key: 'members', done: false },
       { key: 'rooms', done: false },
       { key: 'rules', done: false },
@@ -320,6 +322,12 @@ const API = {
   },
 };
 
+/** The sidebar's Contacts card in one answer (group 9). */
+API['contacts/summary'] = {
+  current: API.contacts.map(({ kind, name }) => ({ kind, name })),
+  past_count: API['contacts?past'].length,
+};
+
 /** Every contact and room has these since group 6; none unless set above. */
 function withFiles(contact) {
   return { photo_url: null, documents: [], ...contact };
@@ -418,6 +426,12 @@ const PAGES = [
   { name: 'home-landlord', path: '/settings/home', loggedIn: true },
   { name: 'bills', path: '/settings/bills', loggedIn: true },
   { name: 'contacts', path: '/contacts', loggedIn: true },
+  {
+    name: 'contacts-past',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-contacts-tab="past"]',
+  },
   {
     name: 'contact-edit',
     path: '/contacts',
