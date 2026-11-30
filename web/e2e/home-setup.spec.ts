@@ -36,8 +36,8 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
   // WHEN  he sets the landlord's rent, adds Room A and Room B, adds Maruf to
   //       Room B with his NID's front and back, saves the rules, adds the
   //       cook and a Cook bill paid to her
-  // THEN  the checklist is all done; Maruf logs in and sees Room B, his NID
-  //       and the cook's phone, and not the landlord
+  // THEN  setup is done, so Home shows no checklist; Maruf logs in and sees
+  //       Room B, his NID and the cook's phone, and not the landlord
   test.setTimeout(120_000);
   const marufPhone = randomPhone('0181');
   const rabbi = await (await browser.newContext()).newPage();
@@ -94,9 +94,9 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
     .selectOption({ label: 'Rahima Begum (Cook)' });
   await rabbi.locator('[data-test-bill-submit]').click();
   await rabbi.goto('/');
-  await expect(rabbi.locator('[data-test-setup-progress]')).toHaveText(
-    /5\s+of\s+5\s+done/,
-  );
+  // Every step is done, so Home no longer shows the checklist (group 9).
+  await expect(rabbi.locator('[data-test-empty-state="inbox"]')).toBeVisible();
+  await expect(rabbi.locator('[data-test-setup-checklist]')).toHaveCount(0);
 
   const maruf = await (await browser.newContext()).newPage();
   await logIn(maruf, marufPhone);

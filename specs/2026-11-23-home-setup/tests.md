@@ -532,7 +532,9 @@ editor tests that type 21 Nov 2026 fix today to that day (`@now`), as the
 move date can't be before today; the Home & landlord card test now expects
 only the changed fields (not the unchanged name), and the landlord test no
 home PATCH (the home didn't change); the room form's 422 test sends 60 beds
-(the API's limit is 50) instead of 0, which the form now catches itself. Web: `tests/helpers/files.ts` drops the finish handler (and
+(the API's limit is 50) instead of 0, which the form now catches itself;
+the phase journey `web/e2e/home-setup.spec.ts` expects no checklist on Home
+once every step is done, instead of "5 of 5 done". Web: `tests/helpers/files.ts` drops the finish handler (and
 the ID and member tests that count it); `roomsApi` answers `Rooms` to POST
 and PATCH; the app shell and contacts tests mock `/contacts/summary`; the
 contacts page tests open the Past tab where they read past contacts. No
