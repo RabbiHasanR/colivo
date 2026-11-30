@@ -410,6 +410,11 @@ export default class HomePage extends Component<HomePageSignature> {
                 data-test-landlord-documents
               />
             {{/if}}
+          {{else if @canChange}}
+            <p
+              class="text-[13px] text-muted"
+              data-test-landlord-documents-wait
+            >Save the landlord to add documents.</p>
           {{/if}}
           <p class="text-[13px] leading-normal text-muted">Only the owner and
             managers see the landlord's details and documents. Documents are

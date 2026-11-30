@@ -570,7 +570,7 @@ assertion is loosened.
 
 ### B62 — Landlord documents wait for a saved landlord
 
-- [x] T62.1 web integration — Home & landlord with no landlord says "Save the landlord to add documents" and has no document picker
+- [x] T62.1 web integration — Home & landlord with no landlord says "Save the landlord to add documents" and has no document picker ✅
 
 ### B63 — A room change answers with the whole rooms table
 

@@ -309,4 +309,22 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-document]').doesNotExist();
     assert.dom('[data-test-home-photo]').doesNotExist();
   });
+
+  test('before the landlord is saved, documents wait for them', async function (assert) {
+    // GIVEN Our Flat, with no landlord yet
+    // WHEN  the owner opens Home & landlord
+    // THEN  it says "Save the landlord to add documents", with no document
+    //       picker
+    const details = homeDetails();
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-landlord-documents-wait]')
+      .hasText('Save the landlord to add documents.');
+    assert.dom('[data-test-landlord-documents]').doesNotExist();
+  });
 });
