@@ -644,11 +644,11 @@ the real API or app, none loosened:
 
 ### B72 — A save updates the cache from its reply; no list is read again
 
-- [x] T72.1 web acceptance — editing a member's name shows it in the list with no members request
-- [x] T72.2 web acceptance — adding a bill shows it in the list with no bills request; removing one takes it out with none
-- [x] T72.3 web acceptance — marking a contact as left moves them from Current to the loaded Past tab with no list request; the sidebar card is read once
-- [x] T72.4 web acceptance — after moving a member to another room, opening Rooms reads the rooms once (marked stale), not before
-- [x] T72.5 web acceptance — changing the landlord's photo shows it on Home & landlord with no home request
+- [x] T72.1 web acceptance — editing a member's name shows it in the list with no members request ✅
+- [x] T72.2 web acceptance — adding a bill shows it in the list with no bills request; removing one takes it out with none ✅
+- [x] T72.3 web acceptance — marking a contact as left moves them from Current to the loaded Past tab with no list request; the sidebar card is read once ✅
+- [x] T72.4 web acceptance — after moving a member to another room, the rooms are read once for Members' Room picker (it shows "(full)"), and opening Rooms then makes no request _(reworded while building: Members shows the rooms, so "read when next shown" is at once there)_ ✅
+- [x] T72.5 web acceptance — changing the landlord's photo shows it on Home & landlord with no home request ✅
 - [ ] T72.6 removing a room _(not selected: its reply is only the room, and totals and the rent gap change, so Rooms reads the table once; recorded as the exception)_
 
 ### B73 — Switching home empties the tab's cache

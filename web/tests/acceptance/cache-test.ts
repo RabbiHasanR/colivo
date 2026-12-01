@@ -2,7 +2,9 @@ import { module, test } from 'qunit';
 import {
   click,
   fillIn,
+  select,
   settled,
+  triggerEvent,
   visit,
   waitFor,
   waitUntil,
@@ -18,14 +20,26 @@ import {
   ourFlat,
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
-import { billsApi } from 'colivo-web/tests/helpers/bills';
+import {
+  billsApi as billsWith,
+  household,
+} from 'colivo-web/tests/helpers/bills';
 import {
   contactsApi,
   homeDetails,
+  nurul,
   rahima,
+  salma,
+  speedNet,
 } from 'colivo-web/tests/helpers/contacts';
-import { homeApi } from 'colivo-web/tests/helpers/files';
-import { membersApi } from 'colivo-web/tests/helpers/members';
+import {
+  contactFilesApi,
+  homeApi,
+  pngFile,
+  uploadLog,
+  uploadsApi,
+} from 'colivo-web/tests/helpers/files';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import {
   roomA,
   roomB,
@@ -110,7 +124,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       ...roomsApi([roomB]),
       ...membersApi(),
       ...contactsApi([rahima]),
-      ...billsApi(),
+      ...billsWith(),
       ...homeApi(homeDetails()),
     );
     const screens = [
@@ -205,5 +219,167 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await settled();
     assert.dom('[data-test-room-row="Room A"]').exists();
     assert.dom('[data-test-room-row="Room B"]').exists();
+  });
+
+  /** Every GET to the API, as `path?query`. */
+  function readLog() {
+    const reads: string[] = [];
+    const handler = http.get('*/api/v1/*', ({ request }) => {
+      const url = new URL(request.url);
+      reads.push(url.pathname.replace('/api/v1/', '') + url.search);
+      return undefined;
+    });
+    return {
+      handler,
+      reads: (path: string) => reads.filter((read) => read === path).length,
+    };
+  }
+
+  test("editing a member's name shows it in the list with no members request", async function (assert) {
+    // GIVEN the owner and Maruf on Members
+    // WHEN  the owner renames Maruf to Maruf Hossain
+    // THEN  the list shows Maruf Hossain, and members were read only once
+    const log = readLog();
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...membersApi([owner, member()]),
+      http.patch('*/api/v1/members/:id', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Member changed',
+          data: member({ name: 'Maruf Hossain' }),
+        }),
+      ),
+    );
+
+    await visit('/members');
+    await click('[data-test-edit-member="Maruf"]');
+    await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
+    await click('[data-test-edit-member-submit]');
+
+    assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
+    assert.strictEqual(log.reads('members'), 1);
+  });
+
+  test('adding and removing a bill change the list with no bills request', async function (assert) {
+    // GIVEN the owner on Bills, with Household and Landlord rent
+    // WHEN  they add Cook, then remove it
+    // THEN  Cook shows, then goes, and bills were read only once
+    const log = readLog();
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...billsWith(),
+      ...contactsApi(),
+    );
+
+    await visit('/settings/bills');
+    await click('[data-test-add-bill]');
+    await fillIn('[data-test-bill-name]', 'Cook');
+    await select('[data-test-bill-class]', 'postpaid');
+    await click('[data-test-bill-submit]');
+    assert.dom('[data-test-bill-row="Cook"]').exists();
+    await click('[data-test-edit-bill="Cook"]');
+    await click('[data-test-remove-bill]');
+    await click('[data-test-remove-bill-confirm]');
+
+    assert.dom('[data-test-bill-row="Cook"]').doesNotExist();
+    assert.dom(`[data-test-bill-row="${household.name}"]`).exists();
+    assert.strictEqual(log.reads('bill-categories'), 1);
+  });
+
+  test('marking a contact as left moves them to the loaded Past tab with no list request', async function (assert) {
+    // GIVEN the owner on Contacts: Rahima and SpeedNet now, Salma left; Past
+    //       was opened once
+    // WHEN  they mark Rahima as left on 20 Nov 2026
+    // THEN  Rahima is under Past, not Current; each list was read once, and
+    //       the sidebar card read again once
+    const log = readLog();
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...contactsApi([rahima, speedNet, salma]),
+    );
+
+    await visit('/contacts');
+    await click('[data-test-contacts-tab="past"]');
+    await click('[data-test-contacts-tab="current"]');
+    const summaries = log.reads('contacts/summary');
+    await click('[data-test-end-contact="Rahima Begum"]');
+    await fillIn('[data-test-end-contact-on]', '2026-11-20');
+    await click('[data-test-end-contact-confirm]');
+    await click('[data-test-contacts-tab="past"]');
+
+    assert
+      .dom('[data-test-contacts-past] [data-test-contact-row="Rahima Begum"]')
+      .exists();
+    await click('[data-test-contacts-tab="current"]');
+    assert
+      .dom(
+        '[data-test-contacts-current] [data-test-contact-row="Rahima Begum"]',
+      )
+      .doesNotExist();
+    assert.strictEqual(log.reads('contacts?status=current'), 1);
+    assert.strictEqual(log.reads('contacts?status=past'), 1);
+    assert.strictEqual(log.reads('contacts/summary'), summaries + 1);
+  });
+
+  test("after moving a member to another room, the rooms are read once for Members' picker, and Rooms opens from the cache", async function (assert) {
+    // GIVEN the owner read Rooms (Room A, Room B), and Maruf is in no room
+    // WHEN  they move Maruf into Room A on Members
+    // THEN  the rooms are read once more, for the Room picker's "(full)"
+    //       on Members; opening Rooms then makes no request
+    const log = readLog();
+    const maruf = member();
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...roomsApi([roomA, roomB]),
+      ...membersApi([owner, maruf]),
+      http.put('*/api/v1/members/:id/room', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Room changed',
+          data: member({
+            room: { id: roomA.id, name: roomA.name, since: '2026-12-01' },
+          }),
+        }),
+      ),
+    );
+
+    await visit('/settings/rooms');
+    await visit('/members');
+    await click('[data-test-edit-member="Maruf"]');
+    await select('[data-test-member-room]', roomA.id);
+    await click('[data-test-move-member]');
+    assert.strictEqual(log.reads('rooms'), 2, 'read again for the picker');
+
+    await visit('/settings/rooms');
+    assert.strictEqual(log.reads('rooms'), 2, 'Rooms opens from the cache');
+  });
+
+  test("changing the landlord's photo shows it on Home & landlord with no home request", async function (assert) {
+    // GIVEN the owner on Home & landlord; the landlord Nurul has no photo
+    // WHEN  they add his photo
+    // THEN  it shows, and the home was read only once
+    const log = readLog();
+    const files = uploadLog();
+    const landlord = structuredClone(nurul);
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...uploadsApi(files),
+      ...homeApi(homeDetails({ landlord })),
+      ...contactFilesApi([landlord], files),
+    );
+
+    await visit('/settings/home');
+    await triggerEvent('[data-test-landlord-photo] input', 'change', {
+      files: [pngFile('nurul.png')],
+    });
+
+    assert.dom('[data-test-landlord-photo] img').exists();
+    assert.strictEqual(log.reads('home'), 1);
   });
 });
