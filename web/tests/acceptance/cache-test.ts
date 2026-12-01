@@ -1,6 +1,13 @@
 import { module, test } from 'qunit';
-import { click, fillIn, visit } from '@ember/test-helpers';
-import { http } from 'msw';
+import {
+  click,
+  fillIn,
+  settled,
+  visit,
+  waitFor,
+  waitUntil,
+} from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -19,7 +26,12 @@ import {
 } from 'colivo-web/tests/helpers/contacts';
 import { homeApi } from 'colivo-web/tests/helpers/files';
 import { membersApi } from 'colivo-web/tests/helpers/members';
-import { roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
+import {
+  roomA,
+  roomB,
+  roomsApi,
+  roomsBody,
+} from 'colivo-web/tests/helpers/rooms';
 
 module('Acceptance | WarpDrive cache', function (hooks) {
   setupApplicationTest(hooks);
@@ -123,5 +135,75 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       'members',
       'rooms',
     ]);
+  });
+
+  /**
+   * Rooms answered `minutesAgo` minutes ago with Room B, then (held until
+   * `release`) with Room A and Room B; counts the reads.
+   */
+  function agedRooms(minutesAgo: number) {
+    let reads = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const handler = http.get('*/api/v1/rooms', async () => {
+      reads += 1;
+      if (reads === 1) {
+        return HttpResponse.json(
+          { success: true, message: 'Rooms', data: roomsBody([roomB]) },
+          {
+            headers: {
+              Date: new Date(Date.now() - minutesAgo * 60_000).toUTCString(),
+            },
+          },
+        );
+      }
+      await held;
+      return HttpResponse.json({
+        success: true,
+        message: 'Rooms',
+        data: roomsBody([roomA, roomB]),
+      });
+    });
+    return { handler, reads: () => reads, release: () => release() };
+  }
+
+  test('rooms read 2 minutes ago show at once and are read again in the background', async function (assert) {
+    // GIVEN the owner read Rooms 2 minutes ago (Room B); Room A was added since
+    // WHEN  they open Rooms again
+    // THEN  Room B shows at once while one new read runs, then Room A and
+    //       the new total (৳6,670 + ৳7,775) show
+    const rooms = agedRooms(2);
+    worker.use(loggedInAs('owner'), rooms.handler);
+    await visit('/settings/rooms');
+    await visit('/');
+
+    void visit('/settings/rooms');
+    await waitFor('[data-test-room-row="Room B"]');
+    await waitUntil(() => rooms.reads() === 2);
+    assert.dom('[data-test-room-row="Room A"]').doesNotExist();
+
+    rooms.release();
+    // A background read isn't one test waiters track: wait for its answer.
+    await waitFor('[data-test-room-row="Room A"]', { timeout: 2000 });
+    assert.dom('[data-test-rooms-total-rent]').hasText('৳14,445');
+  });
+
+  test('rooms read 11 minutes ago wait for a new read', async function (assert) {
+    // GIVEN the owner read Rooms 11 minutes ago (Room B); Room A was added since
+    // WHEN  they open Rooms again
+    // THEN  nothing old shows while the new read runs; then both rooms show
+    const rooms = agedRooms(11);
+    worker.use(loggedInAs('owner'), rooms.handler);
+    await visit('/settings/rooms');
+    await visit('/');
+
+    void visit('/settings/rooms');
+    await waitUntil(() => rooms.reads() === 2);
+    assert.dom('[data-test-room-row="Room B"]').doesNotExist();
+
+    rooms.release();
+    await settled();
+    assert.dom('[data-test-room-row="Room A"]').exists();
+    assert.dom('[data-test-room-row="Room B"]').exists();
   });
 });

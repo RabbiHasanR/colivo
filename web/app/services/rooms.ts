@@ -86,9 +86,16 @@ export default class RoomsService extends Service {
   }
 }
 
-/** The rooms table as the API sends it, from its cached records and meta. */
+/**
+ * The rooms table as the API sends it, read through the cached document
+ * each time, so a background read updates the page (B71): `rooms` is its
+ * records, every other field its meta.
+ */
 function table({ content }: { content: Doc<Room[]> }): Rooms {
-  return { ...(content.meta as Omit<Rooms, 'rooms'>), rooms: content.data };
+  return new Proxy({} as Rooms, {
+    get: (_table, field: string) =>
+      field === 'rooms' ? content.data : content.meta?.[field],
+  });
 }
 
 declare module '@ember/service' {

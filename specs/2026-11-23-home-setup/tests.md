@@ -639,8 +639,8 @@ the real API or app, none loosened:
 
 ### B71 — Fresh 1 minute, re-read in the background after; wait after 10
 
-- [x] T71.1 web acceptance — rooms answered 2 minutes ago: opening Rooms again shows the cached table at once, makes one request in the background, then shows its answer
-- [x] T71.2 web acceptance — rooms answered 11 minutes ago: opening Rooms again waits for a new read and shows only the new answer
+- [x] T71.1 web acceptance — rooms answered 2 minutes ago: opening Rooms again shows the cached table at once, makes one request in the background, then shows its answer ✅
+- [x] T71.2 web acceptance — rooms answered 11 minutes ago: opening Rooms again waits for a new read and shows only the new answer ✅
 
 ### B72 — A save updates the cache from its reply; no list is read again
 
