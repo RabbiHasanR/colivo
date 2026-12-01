@@ -611,3 +611,47 @@ assertion is loosened.
 
 - [x] T69.1 unit — `test_landlord_step_is_done_once_the_landlords_rent_is_set` ✅
 - [x] T69.2 web integration — the step opens Home & landlord ✅
+
+## Group 10 — WarpDrive cache
+
+Web acceptance: `web/tests/acceptance/cache-test.ts` › owner moves between
+Rooms and Members and adds a room with only the requests needed
+
+Web only: no backend or contract change. Pages keep reading a list after a
+save; the cache answers it with no request.
+
+### B70 — What the web reads is cached as records; revisits make no request
+
+- [x] T70.1 web unit — the records handler turns a list answer into records, a single answer into one record, and passes requests with no record type through untouched
+- [x] T70.2 web acceptance — Rooms, Members, Contacts, Bills and Home & landlord each read once: leaving and opening the screen again makes no request
+- [x] T70.3 web acceptance — Bills after Contacts takes its contact picker from the cache: no contacts request
+
+### B71 — Fresh 1 minute, re-read in the background after; wait after 10
+
+- [x] T71.1 web acceptance — rooms answered 2 minutes ago: opening Rooms again shows the cached table at once, makes one request in the background, then shows its answer
+- [x] T71.2 web acceptance — rooms answered 11 minutes ago: opening Rooms again waits for a new read and shows only the new answer
+
+### B72 — A save updates the cache from its reply; no list is read again
+
+- [x] T72.1 web acceptance — editing a member's name shows it in the list with no members request
+- [x] T72.2 web acceptance — adding a bill shows it in the list with no bills request; removing one takes it out with none
+- [x] T72.3 web acceptance — marking a contact as left moves them from Current to the loaded Past tab with no list request; the sidebar card is read once
+- [x] T72.4 web acceptance — after moving a member to another room, opening Rooms reads the rooms once (marked stale), not before
+- [x] T72.5 web acceptance — changing the landlord's photo shows it on Home & landlord with no home request
+- [ ] T72.6 removing a room _(not selected: its reply is only the room, and totals and the rent gap change, so Rooms reads the table once; recorded as the exception)_
+
+### B73 — Switching home empties the tab's cache
+
+- [x] T73.1 web acceptance — after switching home, Contacts shows the second home's contacts and never the first's
+
+### B74 — Log out, 401 and access-changing 403s empty the cache
+
+- [x] T74.1 web acceptance — for each of log out then log in, a 401 then log in, and a role change found by a 403: opening Rooms again reads it again
+
+### B75 — Log-in, uploads, file links and /me are never cached
+
+- [x] T75.1 web acceptance — viewing an ID document twice asks for its file links twice; opening Profile twice reads /me twice
+
+### B76 — Tests count requests
+
+- [ ] T76.1 _(not selected: every test above counts its requests, and "an unchanged form makes no request" is B60's test already)_
