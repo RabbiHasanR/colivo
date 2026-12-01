@@ -262,8 +262,11 @@ unchanged; the web reshapes its answers into records.
   home ever shows in another. [web]
 - B74 — Log out and a session ending (401) empty the cache; so does a 403
   because the person left the home or their role changed. [web]
-- B75 — Never cached: log-in and codes, uploads, and file view links (they
-  expire in 10 minutes). [web]
+- B75 — Never cached: log-in and codes, uploads, file view links (they
+  expire in 10 minutes), `/me` (read on purpose for what is true now), and
+  the setup checklist (nearly every setup save changes it; Home stops
+  asking once setup is done, B65). [web] _(`/me` and the checklist added at
+  the sketch, 1 Dec 2026)_
 - B76 — Tests count requests: opening a screen makes at most one request
   per kind of data it shows, and none when cached; a save makes one; an
   unchanged form makes none. [web]
