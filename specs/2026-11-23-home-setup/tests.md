@@ -653,7 +653,7 @@ the real API or app, none loosened:
 
 ### B73 — Switching home empties the tab's cache
 
-- [x] T73.1 web acceptance — after switching home, Contacts shows the second home's contacts and never the first's
+- [x] T73.1 web acceptance — after switching home, Contacts shows the second home's contacts and never the first's ✅
 
 ### B74 — Log out, 401 and access-changing 403s empty the cache
 

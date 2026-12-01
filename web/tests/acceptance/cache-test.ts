@@ -51,62 +51,59 @@ module('Acceptance | WarpDrive cache', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test.todo(
-    'acceptance: owner moves between Rooms and Members and adds a room with only the requests needed',
-    async function (assert) {
-      // GIVEN Rabbi owns Our Flat (Room B) and Green House, in this tab Our Flat
-      // WHEN  he opens Rooms, Members, Rooms again, adds Room A, then switches
-      //       to Green House and opens Rooms
-      // THEN  Rooms is read once and Members once in Our Flat, adding makes
-      //       only its POST, and Green House's rooms are read afresh
-      const homes = [
-        ourFlat,
-        {
-          id: GREEN_HOUSE_ID,
-          name: 'Green House',
-          area: null,
-          role: 'owner' as const,
-        },
-      ];
-      const reads: string[] = [];
-      const count =
-        (name: string) =>
-        ({ request }: { request: Request }) => {
-          reads.push(`${name} ${request.headers.get('X-Colivo-Home')}`);
-          return undefined;
-        };
-      worker.use(
-        ...homesApi(homes, { loggedIn: true }),
-        http.get('*/api/v1/rooms', count('rooms')),
-        http.get('*/api/v1/members', count('members')),
-        http.post('*/api/v1/rooms', count('add room')),
-        ...roomsApi([roomB]),
-        ...membersApi(),
-      );
-      sessionStorage.setItem(TAB_HOME_KEY, ourFlat.id);
+  test('acceptance: owner moves between Rooms and Members and adds a room with only the requests needed', async function (assert) {
+    // GIVEN Rabbi owns Our Flat (Room B) and Green House, in this tab Our Flat
+    // WHEN  he opens Rooms, Members, Rooms again, adds Room A, then switches
+    //       to Green House and opens Rooms
+    // THEN  Rooms is read once and Members once in Our Flat, adding makes
+    //       only its POST, and Green House's rooms are read afresh
+    const homes = [
+      ourFlat,
+      {
+        id: GREEN_HOUSE_ID,
+        name: 'Green House',
+        area: null,
+        role: 'owner' as const,
+      },
+    ];
+    const reads: string[] = [];
+    const count =
+      (name: string) =>
+      ({ request }: { request: Request }) => {
+        reads.push(`${name} ${request.headers.get('X-Colivo-Home')}`);
+        return undefined;
+      };
+    worker.use(
+      ...homesApi(homes, { loggedIn: true }),
+      http.get('*/api/v1/rooms', count('rooms')),
+      http.get('*/api/v1/members', count('members')),
+      http.post('*/api/v1/rooms', count('add room')),
+      ...roomsApi([roomB]),
+      ...membersApi(),
+    );
+    sessionStorage.setItem(TAB_HOME_KEY, ourFlat.id);
 
-      await visit('/settings/rooms');
-      await visit('/members');
-      await visit('/settings/rooms');
-      await click('[data-test-add-room]');
-      await fillIn('[data-test-room-name]', 'Room A');
-      await fillIn('[data-test-room-rent]', '6670');
-      await fillIn('[data-test-room-beds]', '1');
-      await click('[data-test-room-submit]');
-      assert.dom('[data-test-room-row="Room A"]').exists();
+    await visit('/settings/rooms');
+    await visit('/members');
+    await visit('/settings/rooms');
+    await click('[data-test-add-room]');
+    await fillIn('[data-test-room-name]', 'Room A');
+    await fillIn('[data-test-room-rent]', '6670');
+    await fillIn('[data-test-room-beds]', '1');
+    await click('[data-test-room-submit]');
+    assert.dom('[data-test-room-row="Room A"]').exists();
 
-      await click('[data-test-home-switcher]');
-      await click('[data-test-home-switch="Green House"]');
-      await visit('/settings/rooms');
+    await click('[data-test-home-switcher]');
+    await click('[data-test-home-switch="Green House"]');
+    await visit('/settings/rooms');
 
-      assert.deepEqual(reads, [
-        `rooms ${ourFlat.id}`,
-        `members ${ourFlat.id}`,
-        `add room ${ourFlat.id}`,
-        `rooms ${GREEN_HOUSE_ID}`,
-      ]);
-    },
-  );
+    assert.deepEqual(reads, [
+      `rooms ${ourFlat.id}`,
+      `members ${ourFlat.id}`,
+      `add room ${ourFlat.id}`,
+      `rooms ${GREEN_HOUSE_ID}`,
+    ]);
+  });
 
   test('each screen reads its data once: leaving and opening it again makes no request', async function (assert) {
     // GIVEN the owner of Our Flat, with a room, a contact and the bills
@@ -381,5 +378,42 @@ module('Acceptance | WarpDrive cache', function (hooks) {
 
     assert.dom('[data-test-landlord-photo] img').exists();
     assert.strictEqual(log.reads('home'), 1);
+  });
+
+  test("after switching home, Contacts shows the second home's contacts, never the first's", async function (assert) {
+    // GIVEN Rabbi owns Our Flat (Rahima) and Green House (SpeedNet), and
+    //       opened Contacts in Our Flat
+    // WHEN  he switches to Green House and opens Contacts
+    // THEN  SpeedNet shows, and Rahima doesn't
+    const homes = [
+      ourFlat,
+      {
+        id: GREEN_HOUSE_ID,
+        name: 'Green House',
+        area: null,
+        role: 'owner' as const,
+      },
+    ];
+    worker.use(
+      ...homesApi(homes, { loggedIn: true }),
+      http.get('*/api/v1/contacts', ({ request }) => {
+        const inOurFlat = request.headers.get('X-Colivo-Home') === ourFlat.id;
+        return HttpResponse.json({
+          success: true,
+          message: 'Contacts',
+          data: [inOurFlat ? rahima : speedNet],
+        });
+      }),
+    );
+    sessionStorage.setItem(TAB_HOME_KEY, ourFlat.id);
+    await visit('/contacts');
+    assert.dom('[data-test-contact-row="Rahima Begum"]').exists();
+
+    await click('[data-test-home-switcher]');
+    await click('[data-test-home-switch="Green House"]');
+    await visit('/contacts');
+
+    assert.dom('[data-test-contact-row="SpeedNet"]').exists();
+    assert.dom('[data-test-contact-row="Rahima Begum"]').doesNotExist();
   });
 });

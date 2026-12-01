@@ -86,18 +86,16 @@ export default class SessionService extends Service {
     // Read who they are there first: from a page other than Home, the
     // transition runs Home's model before the guard is refreshed.
     const landing = await this.landing();
-    if (typeof landing === 'string') {
-      this.router.transitionTo(landing);
-      return;
-    }
-    try {
-      await this.router.transitionTo('authenticated.index');
-      await this.router.refresh('authenticated');
-    } catch (error) {
-      // The guard redirected (the new home's first log-in check): fine.
-      if (!(error instanceof Error && error.name === 'TransitionAborted')) {
-        throw error;
-      }
+    await allowRedirect(
+      this.router.transitionTo(
+        typeof landing === 'string' ? landing : 'authenticated.index',
+      ),
+    );
+    // Nothing read in the last home may show in this one (B73). Emptied
+    // once its page is gone: a page still showing records breaks.
+    this.store.clearCache();
+    if (typeof landing !== 'string') {
+      await allowRedirect(this.router.refresh('authenticated'));
     }
   }
 
@@ -209,5 +207,16 @@ export default class SessionService extends Service {
 declare module '@ember/service' {
   interface Registry {
     session: SessionService;
+  }
+}
+
+/** Wait for a transition; the guard redirecting it (the first log-in check) is fine. */
+async function allowRedirect(transition: PromiseLike<unknown>): Promise<void> {
+  try {
+    await transition;
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'TransitionAborted')) {
+      throw error;
+    }
   }
 }
