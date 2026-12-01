@@ -661,7 +661,7 @@ the real API or app, none loosened:
 
 ### B75 — Log-in, uploads, file links and /me are never cached
 
-- [x] T75.1 web acceptance — viewing an ID document twice asks for its file links twice; opening Profile twice reads /me twice
+- [x] T75.1 web acceptance — viewing an ID document twice asks for its file links twice; opening Profile twice reads /me twice ✅
 
 ### B76 — Tests count requests
 

@@ -16,6 +16,7 @@ import {
   GREEN_HOUSE_ID,
   homesApi,
   loggedInAs,
+  myIdDocumentApi,
   newHomeSetup,
   ourFlat,
 } from 'colivo-web/tests/helpers/accounts';
@@ -488,5 +489,40 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       await visit('/settings/rooms');
       assert.strictEqual(log.reads('rooms'), before + 1, label);
     }
+  });
+
+  test('file links and /me are read each time: viewing an ID twice, opening Profile twice', async function (assert) {
+    // GIVEN Rabbi has an ID document (front and back) on My profile
+    // WHEN  he views it twice, then opens Profile again
+    // THEN  each view asks for both file links again (they expire), and each
+    //       Profile visit reads /me
+    const log = readLog();
+    const front = '01a1fd00-0000-7000-8000-0000000f0001';
+    const back = '01a1fd00-0000-7000-8000-0000000f0002';
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      myIdDocumentApi({
+        id: '01a1fd00-0000-7000-8000-0000000d0001',
+        doc_type: 'nid',
+        number: '1234567890',
+        front_id: front,
+        back_id: back,
+        created_at: '2026-11-21T10:00:00Z',
+      }),
+      ...uploadsApi(),
+    );
+
+    await visit('/profile');
+    await click('[data-test-id-document-view]');
+    await click('[data-test-id-document-close]');
+    await click('[data-test-id-document-view]');
+    assert.strictEqual(log.reads(`attachments/${front}/link`), 2, 'front');
+    assert.strictEqual(log.reads(`attachments/${back}/link`), 2, 'back');
+
+    const meReads = log.reads('me');
+    await visit('/');
+    await visit('/profile');
+    assert.strictEqual(log.reads('me'), meReads + 1, '/me read again');
   });
 });
