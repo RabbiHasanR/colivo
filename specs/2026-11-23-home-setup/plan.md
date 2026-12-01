@@ -246,7 +246,7 @@ group 6.
 - `backend/app/modules/files/service.py`: `start_upload`, `finish_upload`,
   `view_link` (each purpose's visibility rule), `ready_attachment`,
   `clean_up_pending`; `files/cli.py`: `python -m app.modules.files.cli
-  clean-up` (B48).
+clean-up` (B48).
 - `accounts/service.py`: `set_id_document` (replaces the current one),
   `get_id_document`, `set_photo`; `MemberOut` gains `id_document_type` and
   `photo_url`, `MeOut.membership` gains `photo_url` (5-minute links,
@@ -316,7 +316,6 @@ group 6.
   saves the home rules, adds a cook and a Cook bill paid to her; the
   checklist shows every step done; the member logs in and sees their room,
   their ID document and the cook's phone, and not the landlord.
-
 
 ## 7. How rent is shared (slice 6)
 
@@ -429,10 +428,22 @@ Added on 28 Nov 2026 from the user's manual check of groups 1–8.
 ## 10. WarpDrive cache (slice 9)
 
 Added on 28 Nov 2026 at the user's request: use WarpDrive's cache properly
-and keep requests to a minimum, for every phase. Its behaviours are agreed
-at their own Gate 1 after group 9: a cache policy, records for each
-resource, no reload after a save, lazy loading, a cache per home and
-cleared on log out, and tests that count requests.
+and keep requests to a minimum, for every phase. Behaviours agreed at their
+own Gate 1 on 1 Dec 2026.
+
+- **Behaviours:** B70–B76.
+- **Acceptance:**
+  - Web only: `web/tests/acceptance/cache-test.ts` (named at the sketch).
+- **Tables:** none. No backend or contract change.
+
+### Web
+
+- A handler reshapes the API's answers into records; a schema per record
+  type; a cache policy (fresh 1 minute, kept 10 minutes).
+- Services read and save through the cache; components stop reading lists
+  again after a save.
+- The cache is emptied on switching home, log out, session end and the
+  403s that mean the person's access changed.
 
 ## 11. Verify and document
 

@@ -240,6 +240,34 @@ save is group 10.
 - B69 — The setup checklist has "Add the landlord and rent", done once the
   landlord's rent is set, opening Home & landlord. [backend] [web]
 
+### WarpDrive cache
+
+Added on 1 Dec 2026 (Gate 1 approved the same day): the web uses
+WarpDrive's cache, as records, and keeps requests to a minimum. The API is
+unchanged; the web reshapes its answers into records.
+
+- B70 — What the web reads stays in WarpDrive's cache as records: opening a
+  screen again in the same tab and home makes no request while the data is
+  fresh. Pickers use the cache too (rooms on Members, current contacts on
+  Bills). [web]
+- B71 — Cached data is fresh for 1 minute; after that a screen shows it at
+  once and reads it again in the background; after 10 minutes it waits for
+  a new read. [web]
+- B72 — A save updates the cache from its own reply: every screen showing
+  that record shows the change, and no list is read again. Adding or
+  removing updates the lists that hold it; lists a reply can't cover (a
+  member's room move changes how full rooms are) are marked stale and read
+  again only when next shown. [web]
+- B73 — Switching home in a tab empties that tab's cache: nothing from one
+  home ever shows in another. [web]
+- B74 — Log out and a session ending (401) empty the cache; so does a 403
+  because the person left the home or their role changed. [web]
+- B75 — Never cached: log-in and codes, uploads, and file view links (they
+  expire in 10 minutes). [web]
+- B76 — Tests count requests: opening a screen makes at most one request
+  per kind of data it shows, and none when cached; a save makes one; an
+  unchanged form makes none. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -247,20 +275,20 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## Automated checks
 
-| Check                     | Command                                                                                                         | Pass criteria                                                                                  |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Fast tests                | `make test-fast`                                                                                                | All pass; backend under 60 s, web under 90 s                                                   |
-| All tests with end-to-end | `docker compose up -d && make test`                                                                             | All pass, every earlier journey and the home-setup journey included; none skipped              |
-| Lint                      | `make lint`                                                                                                     | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                             |
-| Format                    | `make format-check`                                                                                             | Ruff format and Prettier report no changes                                                     |
-| No missing migration      | `make backend-migrations-check`                                                                                 | "No new upgrade operations detected"                                                           |
-| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database               | Both succeed                                                                                   |
-| Phase 1c data migrates    | `alembic downgrade 1c59687c8639`, seed homes with members, a past member and a person in two homes, `alembic upgrade head` | Succeeds; every home has Household and Landlord rent; everyone still logs in          |
-| Value sets match enums    | The CHECK-vs-`StrEnum` test for every new value set                                                             | Passes                                                                                         |
-| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                                    | No diff                                                                                        |
-| Web build                 | `cd web && pnpm build`                                                                                          | Succeeds                                                                                       |
-| CI                        | `CI OK` on the pull request                                                                                     | Green                                                                                          |
-| Security review           | `/security-review` on the branch                                                                                | No open high or medium finding; each finding fixed (test first) or recorded with the user's OK |
+| Check                     | Command                                                                                                                    | Pass criteria                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Fast tests                | `make test-fast`                                                                                                           | All pass; backend under 60 s, web under 90 s                                                   |
+| All tests with end-to-end | `docker compose up -d && make test`                                                                                        | All pass, every earlier journey and the home-setup journey included; none skipped              |
+| Lint                      | `make lint`                                                                                                                | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                             |
+| Format                    | `make format-check`                                                                                                        | Ruff format and Prettier report no changes                                                     |
+| No missing migration      | `make backend-migrations-check`                                                                                            | "No new upgrade operations detected"                                                           |
+| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database                          | Both succeed                                                                                   |
+| Phase 1c data migrates    | `alembic downgrade 1c59687c8639`, seed homes with members, a past member and a person in two homes, `alembic upgrade head` | Succeeds; every home has Household and Landlord rent; everyone still logs in                   |
+| Value sets match enums    | The CHECK-vs-`StrEnum` test for every new value set                                                                        | Passes                                                                                         |
+| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                                               | No diff                                                                                        |
+| Web build                 | `cd web && pnpm build`                                                                                                     | Succeeds                                                                                       |
+| CI                        | `CI OK` on the pull request                                                                                                | Green                                                                                          |
+| Security review           | `/security-review` on the branch                                                                                           | No open high or medium finding; each finding fixed (test first) or recorded with the user's OK |
 
 ## TDD record
 
