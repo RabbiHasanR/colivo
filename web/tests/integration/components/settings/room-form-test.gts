@@ -162,7 +162,7 @@ module('Integration | Component | settings/room-form', function (hooks) {
       http.post('*/api/v1/rooms', async ({ request }) => {
         sent.push(await request.json());
         return HttpResponse.json(
-          { success: true, message: 'Room added', data: roomB },
+          { success: true, message: 'Room added', data: roomsBody([roomB]) },
           { status: 201 },
         );
       }),
@@ -171,7 +171,7 @@ module('Integration | Component | settings/room-form', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Room saved',
-          data: roomB,
+          data: roomsBody([roomB]),
         });
       }),
     );

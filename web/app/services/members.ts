@@ -20,6 +20,7 @@ import {
   type MemberFields,
   type NewRole,
 } from '../data/builders/members';
+import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -36,47 +37,59 @@ export default class MembersService extends Service {
   @service declare store: Store;
 
   async list(): Promise<Member[]> {
-    const { content } = await this.store.request<Member[]>(listMembers());
-    return content;
+    const { content } = await this.store.request<Doc<Member[]>>(listMembers());
+    return content.data;
   }
 
+  /** Add a member; they show in the cached list at once (B72). */
   async add(fields: MemberFields): Promise<Member> {
-    const { content } = await this.store.request<Member>(addMember(fields));
-    return content;
+    const { content } = await this.store.request<Doc<Member>>(
+      addMember(fields),
+    );
+    this.store.addToList(listMembers(), 'member', content.data.id);
+    // Each share counts the members: the rooms table is read when next shown.
+    this.store.markStale('room');
+    return content.data;
   }
 
   async deactivate(id: string, on: string): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       deactivateMember(id, on),
     );
-    return content;
+    // Their room stay changed: the rooms table is read when next shown.
+    this.store.markStale('room');
+    return content.data;
   }
 
   async reactivate(id: string, on: string): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       reactivateMember(id, on),
     );
-    return content;
+    // Their room stay changed: the rooms table is read when next shown.
+    this.store.markStale('room');
+    return content.data;
   }
 
   async changeRole(id: string, role: NewRole): Promise<Member> {
-    const { content } = await this.store.request<Member>(changeRole(id, role));
-    return content;
+    const { content } = await this.store.request<Doc<Member>>(
+      changeRole(id, role),
+    );
+    return content.data;
   }
 
   async update(id: string, changes: MemberChanges): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       updateMember(id, changes),
     );
-    return content;
+    return content.data;
   }
 
   /** A member's current ID document, or null (owner and managers, B59). */
   async idDocument(id: string): Promise<IdDocument | null> {
-    const { content } = await this.store.request<IdDocument | undefined>(
+    const { content } = await this.store.request<Doc<IdDocument | null>>(
       getIdDocument(id),
     );
-    return content ?? null;
+    return content.data;
   }
 
   /** Save a member's ID document (owner and managers, Phase 2). */
@@ -84,18 +97,18 @@ export default class MembersService extends Service {
     id: string,
     fields: IdDocumentFields,
   ): Promise<IdDocument> {
-    const { content } = await this.store.request<IdDocument>(
+    const { content } = await this.store.request<Doc<IdDocument>>(
       setIdDocument(id, fields),
     );
-    return content;
+    return content.data;
   }
 
   /** Set a member's profile photo (owner and managers, Phase 2). */
   async setPhoto(id: string, attachmentId: string): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       setMemberPhoto(id, attachmentId),
     );
-    return content;
+    return content.data;
   }
 
   /** Send a code to a member's new phone or email (Phase 1c). */
@@ -105,18 +118,18 @@ export default class MembersService extends Service {
 
   /** Save a member's new phone or email with its code. */
   async setContact(id: string, contact: string, code: string): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       setMemberContact(id, contact, code),
     );
-    return content;
+    return content.data;
   }
 
   /** Stop a member logging in with their phone or their email. */
   async removeContact(id: string, kind: ContactKind): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       removeMemberContact(id, kind),
     );
-    return content;
+    return content.data;
   }
 }
 

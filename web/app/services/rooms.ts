@@ -12,6 +12,7 @@ import {
   type Rooms,
 } from '../data/builders/rooms';
 import type { Member } from '../data/builders/members';
+import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -26,36 +27,49 @@ export type {
 export default class RoomsService extends Service {
   @service declare store: Store;
 
+  /** The rooms table, from the cache while fresh (B70). */
   async list(): Promise<Rooms> {
-    const { content } = await this.store.request<Rooms>(listRooms());
-    return content;
+    return table(await this.store.request<Doc<Room[]>>(listRooms()));
   }
 
-  /** Add a room; the API answers with the whole table (B63). */
+  /** Add a room; the API answers with the whole table (B63), now cached. */
   async add(fields: RoomFields): Promise<Rooms> {
-    const { content } = await this.store.request<Rooms>(addRoom(fields));
-    return content;
+    const rooms = table(await this.store.request<Doc<Room[]>>(addRoom(fields)));
+    this.roomsChanged();
+    return rooms;
   }
 
   /** Set a room's photo, or remove it with null (Phase 2). */
   async setPhoto(id: string, attachmentId: string | null): Promise<Room> {
-    const { content } = await this.store.request<Room>(
+    const { content } = await this.store.request<Doc<Room>>(
       setRoomPhoto(id, attachmentId),
     );
-    return content;
+    return content.data;
   }
 
-  /** Change a room; the API answers with the whole table (B63). */
+  /** Change a room; the API answers with the whole table (B63), now cached. */
   async update(id: string, changes: RoomChanges): Promise<Rooms> {
-    const { content } = await this.store.request<Rooms>(
-      updateRoom(id, changes),
+    const rooms = table(
+      await this.store.request<Doc<Room[]>>(updateRoom(id, changes)),
     );
-    return content;
+    this.roomsChanged();
+    return rooms;
   }
 
+  /**
+   * Remove a room. Its answer is only the room, and the totals change, so
+   * the table is read again when next shown (T72.6).
+   */
   async remove(id: string): Promise<Room> {
-    const { content } = await this.store.request<Room>(removeRoom(id));
-    return content;
+    const { content } = await this.store.request<Doc<Room>>(removeRoom(id));
+    this.store.markStale('room');
+    this.roomsChanged();
+    return content.data;
+  }
+
+  /** The rooms' total and gap on Home & landlord are read when next shown. */
+  private roomsChanged(): void {
+    this.store.markStale('home');
   }
 
   async moveMember(
@@ -63,11 +77,18 @@ export default class RoomsService extends Service {
     roomId: string | null,
     on: string,
   ): Promise<Member> {
-    const { content } = await this.store.request<Member>(
+    const { content } = await this.store.request<Doc<Member>>(
       setMemberRoom(memberId, roomId, on),
     );
-    return content;
+    // Who is in which room changed: the table is read when next shown.
+    this.store.markStale('room');
+    return content.data;
   }
+}
+
+/** The rooms table as the API sends it, from its cached records and meta. */
+function table({ content }: { content: Doc<Room[]> }): Rooms {
+  return { ...(content.meta as Omit<Rooms, 'rooms'>), rooms: content.data };
 }
 
 declare module '@ember/service' {

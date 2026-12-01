@@ -125,8 +125,13 @@ export default class HomePage extends Component<HomePageSignature> {
     this.type({ landlordMethods: methods });
   }
 
-  /** The landlord's photo or documents changed: read the home again. */
+  /**
+   * The landlord's photo or documents changed: the cached home takes the
+   * landlord as saved, and is read from the cache (B72).
+   */
   async reread(): Promise<void> {
+    const landlord = this.details.landlord;
+    if (landlord) this.homeDetails.showLandlord(landlord.id);
     this.saved = await this.homeDetails.read();
   }
 

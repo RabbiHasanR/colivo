@@ -620,11 +620,22 @@ Rooms and Members and adds a room with only the requests needed
 Web only: no backend or contract change. Pages keep reading a list after a
 save; the cache answers it with no request.
 
+Earlier tests changed for this group (approved 1 Dec 2026), each to match
+the real API or app, none loosened:
+
+- `app-shell-test` › the Contacts card comes from one summary request:
+  empties the cache when it switches owner to member, as a role change
+  does (B74).
+- `home-page-test`: the `PUT /home/landlord` mock answers with the landlord,
+  as the API does (`ContactOut`).
+- `room-form-test` › under Everyone equally: the room mocks answer with the
+  whole table, as the API has since group 9 (B63).
+
 ### B70 — What the web reads is cached as records; revisits make no request
 
-- [x] T70.1 web unit — the records handler turns a list answer into records, a single answer into one record, and passes requests with no record type through untouched
-- [x] T70.2 web acceptance — Rooms, Members, Contacts, Bills and Home & landlord each read once: leaving and opening the screen again makes no request
-- [x] T70.3 web acceptance — Bills after Contacts takes its contact picker from the cache: no contacts request
+- [x] T70.1 web unit — the records handler turns a list answer into records, a single answer into one record, and passes requests with no record type through untouched ✅
+- [x] T70.2 web acceptance — Rooms, Members, Contacts, Bills and Home & landlord each read once: leaving and opening the screen again makes no request ✅
+- [ ] T70.3 Bills after Contacts takes its contact picker from the cache _(unselected while building: T70.2 opens Contacts then Bills and counts one contacts read, so it would test the same behaviour twice)_
 
 ### B71 — Fresh 1 minute, re-read in the background after; wait after 10
 

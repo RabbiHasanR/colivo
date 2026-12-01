@@ -9,6 +9,8 @@ import {
   type HomeDetails,
   type LandlordFields,
 } from '../data/builders/home';
+import type { Contact } from '../data/builders/contacts';
+import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -23,35 +25,49 @@ export default class HomeDetailsService extends Service {
   @service declare store: Store;
 
   async read(): Promise<HomeDetails> {
-    const { content } = await this.store.request<HomeDetails>(getHome());
-    return content;
+    const { content } = await this.store.request<Doc<HomeDetails>>(getHome());
+    return content.data;
   }
 
   async change(changes: HomeChanges): Promise<HomeDetails> {
-    const { content } = await this.store.request<HomeDetails>(
+    const { content } = await this.store.request<Doc<HomeDetails>>(
       updateHome(changes),
     );
-    return content;
+    // The landlord's rent changes the rooms table's gap: read when next shown.
+    this.store.markStale('room');
+    return content.data;
   }
 
   /** Add a photo of the home (Phase 2). */
   async addPhoto(attachmentId: string): Promise<HomeDetails> {
-    const { content } = await this.store.request<HomeDetails>(
+    const { content } = await this.store.request<Doc<HomeDetails>>(
       addHomePhoto(attachmentId),
     );
-    return content;
+    return content.data;
   }
 
   async removePhoto(attachmentId: string): Promise<HomeDetails> {
-    const { content } = await this.store.request<HomeDetails>(
+    const { content } = await this.store.request<Doc<HomeDetails>>(
       removeHomePhoto(attachmentId),
     );
-    return content;
+    return content.data;
   }
 
-  async saveLandlord(fields: LandlordFields): Promise<unknown> {
-    const { content } = await this.store.request<unknown>(setLandlord(fields));
-    return content;
+  async saveLandlord(fields: LandlordFields): Promise<Contact> {
+    const { content } = await this.store.request<Doc<Contact>>(
+      setLandlord(fields),
+    );
+    this.showLandlord(content.data.id);
+    return content.data;
+  }
+
+  /**
+   * The landlord (a contact) was saved, or their photo or documents changed:
+   * the cached home shows them as they are now, with no new read (B72).
+   */
+  showLandlord(contactId: string): void {
+    const landlord = this.store.plain<Contact>('contact', contactId);
+    this.store.setField('home', 'home', 'landlord', landlord);
   }
 }
 

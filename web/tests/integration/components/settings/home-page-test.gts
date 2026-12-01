@@ -36,7 +36,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
       }),
       http.put('*/api/v1/home/landlord', async ({ request }) => {
         sent.push(['landlord', await request.json()]);
-        return HttpResponse.json({ success: true, message: 'Landlord saved' });
+        return HttpResponse.json({
+          success: true,
+          message: 'Landlord saved',
+          data: nurul,
+        });
       }),
     );
     const details = homeDetails();
@@ -83,7 +87,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
       }),
       http.put('*/api/v1/home/landlord', async ({ request }) => {
         sent.push(['landlord', await request.json()]);
-        return HttpResponse.json({ success: true, message: 'Landlord saved' });
+        return HttpResponse.json({
+          success: true,
+          message: 'Landlord saved',
+          data: nurul,
+        });
       }),
     );
     const details = homeDetails();
@@ -140,7 +148,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
       }),
       http.put('*/api/v1/home/landlord', async ({ request }) => {
         sent.push(['landlord', await request.json()]);
-        return HttpResponse.json({ success: true, message: 'Landlord saved' });
+        return HttpResponse.json({
+          success: true,
+          message: 'Landlord saved',
+          data: nurul,
+        });
       }),
     );
     const details = homeDetails({ landlord: nurul });

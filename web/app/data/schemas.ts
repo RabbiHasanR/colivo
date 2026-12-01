@@ -1,0 +1,100 @@
+import { withDefaults } from '@warp-drive/core/reactive';
+import type { components } from './types/api.generated';
+
+type Schemas = components['schemas'];
+
+/**
+ * A record type for the cache (group 10): every field the API sends, kept
+ * as it comes (lists and objects inside a record stay plain data). Listing
+ * the fields as an object lets TypeScript catch one the API adds.
+ */
+function resource<T>(
+  type: string,
+  fields: Record<Exclude<keyof T, 'id'>, true>,
+) {
+  return withDefaults({
+    type,
+    fields: Object.keys(fields).map((name) => ({
+      kind: 'field' as const,
+      name,
+    })),
+  });
+}
+
+/** The record types the web keeps; `type` is what builders name. */
+export const schemas = [
+  resource<Schemas['RoomOut']>('room', {
+    name: true,
+    rent: true,
+    beds: true,
+    people: true,
+    each_pays: true,
+    photo_url: true,
+  }),
+  resource<Schemas['MemberOut']>('member', {
+    name: true,
+    phone: true,
+    email: true,
+    role: true,
+    status: true,
+    joined_on: true,
+    room: true,
+    contact_editable: true,
+    id_document_type: true,
+    photo_url: true,
+  }),
+  // Owners and managers get everything; members the public fields.
+  resource<Schemas['ContactOut'] & Schemas['ContactPublicOut']>('contact', {
+    kind: true,
+    name: true,
+    account_ref: true,
+    note: true,
+    started_on: true,
+    ended_on: true,
+    methods: true,
+    phones: true,
+    bills: true,
+    photo_url: true,
+    documents: true,
+  }),
+  resource<Schemas['ContactsSummaryOut']>('contacts-summary', {
+    current: true,
+    past_count: true,
+  }),
+  resource<Schemas['BillCategoryOut']>('bill', {
+    name: true,
+    bill_class: true,
+    split: true,
+    default_estimate: true,
+    paid_to: true,
+    removable: true,
+  }),
+  resource<Schemas['HomeDetailsOut']>('home', {
+    name: true,
+    code: true,
+    area: true,
+    address: true,
+    lease_started_on: true,
+    rent: true,
+    rooms_total: true,
+    rent_gap: true,
+    landlord: true,
+    photos: true,
+  }),
+  resource<Schemas['HomeRulesOut']>('home-rules', {
+    deposit_months: true,
+    notice_months: true,
+    rent_basis: true,
+    rent_split: true,
+    rent_gap_policy: true,
+    starts_on: true,
+  }),
+  resource<Schemas['SetupOut']>('setup', { steps: true }),
+  resource<Schemas['IdDocumentOut']>('id-document', {
+    doc_type: true,
+    number: true,
+    front_id: true,
+    back_id: true,
+    created_at: true,
+  }),
+];

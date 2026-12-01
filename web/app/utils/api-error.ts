@@ -28,6 +28,19 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+
+  /**
+   * WarpDrive's cache handler rethrows a failed save as a plain Error with
+   * the same fields (group 10), so `instanceof ApiError` recognises those
+   * copies too: an Error named ApiError, with a kind.
+   */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return (
+      value instanceof Error &&
+      value.name === 'ApiError' &&
+      typeof (value as { kind?: unknown }).kind === 'string'
+    );
+  }
 }
 
 /** Why the API refused the home a request named (Phase 1b). */

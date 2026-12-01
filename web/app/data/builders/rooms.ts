@@ -1,4 +1,4 @@
-import { apiRequest, jsonRequest } from './request';
+import { readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -11,24 +11,32 @@ export type RoomFields = Omit<Schemas['RoomIn'], 'rent'> &
   Partial<Pick<Schemas['RoomIn'], 'rent'>>;
 export type RoomChanges = Schemas['RoomPatch'];
 
+/** The rooms table: room records, with the All rooms row as its meta. */
+const TABLE: Records = { resource: 'room', list: 'rooms' };
+const ROOM: Records = { resource: 'room' };
+const MEMBER: Records = { resource: 'member' };
+
 /** The home's rooms (owner and managers only). */
 export function listRooms() {
-  return apiRequest('GET', 'rooms');
+  return readRequest('rooms', TABLE);
 }
 
-/** Add a room with its rent and beds. */
+/** Add a room with its rent and beds; the answer is the new table (B63). */
 export function addRoom(fields: RoomFields) {
-  return jsonRequest('POST', 'rooms', fields);
+  return saveRequest('POST', 'rooms', fields, { ...TABLE, replaces: 'rooms' });
 }
 
-/** Change a room's name, rent or beds. */
+/** Change a room's name, rent or beds; the answer is the new table (B63). */
 export function updateRoom(id: string, changes: RoomChanges) {
-  return jsonRequest('PATCH', `rooms/${id}`, changes);
+  return saveRequest('PATCH', `rooms/${id}`, changes, {
+    ...TABLE,
+    replaces: 'rooms',
+  });
 }
 
 /** Remove an empty room (it is archived). */
 export function removeRoom(id: string) {
-  return apiRequest('DELETE', `rooms/${id}`);
+  return saveRequest('DELETE', `rooms/${id}`, undefined, ROOM);
 }
 
 /** Put a member in a room from a date; `null` takes them out of theirs. */
@@ -37,15 +45,20 @@ export function setMemberRoom(
   roomId: string | null,
   on: string,
 ) {
-  return jsonRequest('PUT', `members/${memberId}/room`, {
-    room_id: roomId,
-    on,
-  });
+  return saveRequest(
+    'PUT',
+    `members/${memberId}/room`,
+    { room_id: roomId, on },
+    MEMBER,
+  );
 }
 
 /** Set a room's photo (a finished upload), or remove it with null. */
 export function setRoomPhoto(id: string, attachmentId: string | null) {
-  return jsonRequest('PUT', `rooms/${id}/photo`, {
-    attachment_id: attachmentId,
-  });
+  return saveRequest(
+    'PUT',
+    `rooms/${id}/photo`,
+    { attachment_id: attachmentId },
+    ROOM,
+  );
 }

@@ -15,6 +15,7 @@ import {
   type ContactsSummary,
   type PublicContact,
 } from '../data/builders/contacts';
+import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -43,10 +44,10 @@ export default class ContactsService extends Service {
    */
   async loadSummary(): Promise<void> {
     const { content } =
-      await this.store.request<ContactsSummary>(contactsSummary());
+      await this.store.request<Doc<ContactsSummary>>(contactsSummary());
     this.summary = {
-      current: content.current,
-      pastCount: content.past_count ?? 0,
+      current: content.data.current,
+      pastCount: content.data.past_count ?? 0,
     };
   }
 
@@ -54,50 +55,69 @@ export default class ContactsService extends Service {
     status: 'current' | 'past' = 'current',
   ): Promise<Array<Contact | PublicContact>> {
     const { content } = await this.store.request<
-      Array<Contact | PublicContact>
+      Doc<Array<Contact | PublicContact>>
     >(listContacts(status));
-    return content;
+    return content.data;
   }
 
+  /** A new contact shows in the cached Current list at once (B72). */
   async add(fields: ContactFields): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(addContact(fields));
-    return content;
+    const { content } = await this.store.request<Doc<Contact>>(
+      addContact(fields),
+    );
+    this.store.addToList(listContacts('current'), 'contact', content.data.id);
+    this.contactsChanged();
+    return content.data;
   }
 
   async update(id: string, changes: ContactChanges): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(
+    const { content } = await this.store.request<Doc<Contact>>(
       updateContact(id, changes),
     );
-    return content;
+    this.contactsChanged();
+    return content.data;
   }
 
   /** Set a contact's photo, or remove it with null (Phase 2). */
   async setPhoto(id: string, attachmentId: string | null): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(
+    const { content } = await this.store.request<Doc<Contact>>(
       setContactPhoto(id, attachmentId),
     );
-    return content;
+    return content.data;
   }
 
   async addDocument(id: string, attachmentId: string): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(
+    const { content } = await this.store.request<Doc<Contact>>(
       addContactDocument(id, attachmentId),
     );
-    return content;
+    return content.data;
   }
 
   async removeDocument(id: string, attachmentId: string): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(
+    const { content } = await this.store.request<Doc<Contact>>(
       removeContactDocument(id, attachmentId),
     );
-    return content;
+    return content.data;
   }
 
   async end(id: string, endedOn: string): Promise<Contact> {
-    const { content } = await this.store.request<Contact>(
+    const { content } = await this.store.request<Doc<Contact>>(
       endContact(id, endedOn),
     );
-    return content;
+    // They move from Current to Past, wherever those lists are cached (B72).
+    this.store.removeFromList(listContacts('current'), 'contact', id);
+    this.store.addToList(listContacts('past'), 'contact', id);
+    this.contactsChanged();
+    return content.data;
+  }
+
+  /**
+   * The sidebar card and the bills' "Paid to" (names, "(left)") come from
+   * contacts: they are read again when next shown.
+   */
+  private contactsChanged(): void {
+    this.store.markStale('contacts-summary');
+    this.store.markStale('bill');
   }
 }
 

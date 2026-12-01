@@ -1,4 +1,4 @@
-import { apiRequest, jsonRequest } from './request';
+import { jsonRequest, readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -13,34 +13,37 @@ export type ContactKind = Schemas['ContactKind'];
 export type IdDocument = Schemas['IdDocumentOut'];
 export type IdDocumentFields = Schemas['IdDocumentIn'];
 
+const MEMBER: Records = { resource: 'member' };
+const ID_DOCUMENT: Records = { resource: 'id-document' };
+
 /** Everyone in the home (owner and managers only). */
 export function listMembers() {
-  return apiRequest('GET', 'members');
+  return readRequest('members', MEMBER);
 }
 
 /** Add a member; they get an SMS or email. */
 export function addMember(fields: MemberFields) {
-  return jsonRequest('POST', 'members', fields);
+  return saveRequest('POST', 'members', fields, MEMBER);
 }
 
 /** Change a member's name or join date. */
 export function updateMember(id: string, changes: MemberChanges) {
-  return jsonRequest('PATCH', `members/${id}`, changes);
+  return saveRequest('PATCH', `members/${id}`, changes, MEMBER);
 }
 
 /** Deactivate a member from a date (today or earlier). */
 export function deactivateMember(id: string, on: string) {
-  return jsonRequest('POST', `members/${id}/deactivate`, { on });
+  return saveRequest('POST', `members/${id}/deactivate`, { on }, MEMBER);
 }
 
 /** Reactivate a member from the date charges start again. */
 export function reactivateMember(id: string, on: string) {
-  return jsonRequest('POST', `members/${id}/reactivate`, { on });
+  return saveRequest('POST', `members/${id}/reactivate`, { on }, MEMBER);
 }
 
 /** Give or take away the Manager role (the owner only). */
 export function changeRole(id: string, role: NewRole) {
-  return jsonRequest('PUT', `members/${id}/role`, { role });
+  return saveRequest('PUT', `members/${id}/role`, { role }, MEMBER);
 }
 
 /** Send a code to a member's new phone or email, to confirm it. */
@@ -50,27 +53,40 @@ export function requestMemberContactCode(id: string, contact: string) {
 
 /** Save a member's new phone or email with the code sent to it. */
 export function setMemberContact(id: string, contact: string, code: string) {
-  return jsonRequest('PUT', `members/${id}/contact`, { contact, code });
+  return saveRequest('PUT', `members/${id}/contact`, { contact, code }, MEMBER);
 }
 
 /** Stop a member logging in with their phone or their email. */
 export function removeMemberContact(id: string, kind: ContactKind) {
-  return apiRequest('DELETE', `members/${id}/contact/${kind}`);
+  return saveRequest(
+    'DELETE',
+    `members/${id}/contact/${kind}`,
+    undefined,
+    MEMBER,
+  );
 }
 
 /** A member's current ID document, if any (owner and managers, B59). */
 export function getIdDocument(id: string) {
-  return apiRequest('GET', `members/${id}/id-document`);
+  return readRequest(`members/${id}/id-document`, ID_DOCUMENT);
 }
 
 /** Save a member's ID document; their current one becomes replaced. */
 export function setIdDocument(id: string, fields: IdDocumentFields) {
-  return jsonRequest('PUT', `members/${id}/id-document`, fields);
+  return saveRequest('PUT', `members/${id}/id-document`, fields, {
+    ...ID_DOCUMENT,
+    replaces: `members/${id}/id-document`,
+  });
 }
 
 /** Set a member's profile photo (a finished upload), or remove it with null. */
 export function setMemberPhoto(id: string, attachmentId: string | null) {
-  return jsonRequest('PUT', `members/${id}/photo`, {
-    attachment_id: attachmentId,
-  });
+  return saveRequest(
+    'PUT',
+    `members/${id}/photo`,
+    {
+      attachment_id: attachmentId,
+    },
+    MEMBER,
+  );
 }

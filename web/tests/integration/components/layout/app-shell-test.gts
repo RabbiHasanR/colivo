@@ -148,6 +148,8 @@ module('Integration | Component | layout/app-shell', function (hooks) {
       .hasText('Contacts Cook Rahima · Internet SpeedNet · 1 past');
 
     session.me = me('member');
+    // A role change empties the cache in the app (B74).
+    this.owner.lookup('service:store').clearCache();
     pastCount = null;
     await contacts.loadSummary();
     await settled();

@@ -1,4 +1,4 @@
-import { apiRequest, jsonRequest } from './request';
+import { readRequest, saveRequest } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -8,10 +8,13 @@ export type HomeRulesFields = Schemas['HomeRulesIn'];
 
 /** The home's rules; null until the owner first saves them. */
 export function getHomeRules() {
-  return apiRequest('GET', 'home/rules');
+  return readRequest('home/rules', { resource: 'home-rules' });
 }
 
 /** Save the home's rules, from today (owner only). */
 export function saveHomeRules(fields: HomeRulesFields) {
-  return jsonRequest('PUT', 'home/rules', fields);
+  return saveRequest('PUT', 'home/rules', fields, {
+    resource: 'home-rules',
+    replaces: 'home/rules',
+  });
 }
