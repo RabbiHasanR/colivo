@@ -657,7 +657,7 @@ the real API or app, none loosened:
 
 ### B74 — Log out, 401 and access-changing 403s empty the cache
 
-- [x] T74.1 web acceptance — for each of log out then log in, a 401 then log in, and a role change found by a 403: opening Rooms again reads it again
+- [x] T74.1 web acceptance — for each of log out then log in, a 401 then log in, and a role change found by a 403: opening Rooms again reads it again ✅
 
 ### B75 — Log-in, uploads, file links and /me are never cached
 

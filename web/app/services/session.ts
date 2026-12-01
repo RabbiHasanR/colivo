@@ -86,14 +86,10 @@ export default class SessionService extends Service {
     // Read who they are there first: from a page other than Home, the
     // transition runs Home's model before the guard is refreshed.
     const landing = await this.landing();
-    await allowRedirect(
-      this.router.transitionTo(
-        typeof landing === 'string' ? landing : 'authenticated.index',
-      ),
+    // Nothing read in the last home may show in this one (B73).
+    await this.leaveTo(
+      typeof landing === 'string' ? landing : 'authenticated.index',
     );
-    // Nothing read in the last home may show in this one (B73). Emptied
-    // once its page is gone: a page still showing records breaks.
-    this.store.clearCache();
     if (typeof landing !== 'string') {
       await allowRedirect(this.router.refresh('authenticated'));
     }
@@ -153,7 +149,7 @@ export default class SessionService extends Service {
   expire(): void {
     if (!this.me) return;
     this.me = null;
-    this.router.transitionTo('log-in');
+    void this.leaveTo('log-in');
   }
 
   /**
@@ -174,7 +170,7 @@ export default class SessionService extends Service {
     if (!this.me) return;
     this.currentHome.leftHomeName = this.me.home.name;
     this.me = null;
-    this.router.transitionTo('choose-home');
+    void this.leaveTo('choose-home');
   }
 
   /**
@@ -189,18 +185,31 @@ export default class SessionService extends Service {
     const { content } = await this.store.request<Me>(getMe());
     this.me = content;
     if (content.membership.role !== before) {
+      // What they may see changed: nothing read before stays (B74).
+      this.store.clearCache();
       this.router.refresh();
     }
   }
 
   /**
-   * End the session in the API (it clears the cookie) and forget who it was,
-   * and the home: the next log-in starts from its own answer.
+   * End the session in the API (it clears the cookie), forget who it was
+   * and the home, and go to log-in: the next log-in starts from its own
+   * answer, with nothing cached from this one (B74).
    */
   async logOut(): Promise<void> {
     await this.store.request(logOut());
     this.me = null;
     this.currentHome.forget();
+    await this.leaveTo('log-in');
+  }
+
+  /**
+   * Go to `route`, then empty the cache (B73, B74). Emptied once the page
+   * is gone: a page still showing records can't lose them.
+   */
+  private async leaveTo(route: string): Promise<void> {
+    await allowRedirect(this.router.transitionTo(route));
+    this.store.clearCache();
   }
 }
 

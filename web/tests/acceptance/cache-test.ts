@@ -218,6 +218,15 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.dom('[data-test-room-row="Room B"]').exists();
   });
 
+  /**
+   * Open a page whose own read is refused: the refusal rejects the visit,
+   * but what follows it (log-in, the new role) is what a test checks.
+   */
+  async function visitRefused(url: string): Promise<void> {
+    await visit(url).catch(() => undefined);
+    await settled();
+  }
+
   /** Every GET to the API, as `path?query`. */
   function readLog() {
     const reads: string[] = [];
@@ -415,5 +424,69 @@ module('Acceptance | WarpDrive cache', function (hooks) {
 
     assert.dom('[data-test-contact-row="SpeedNet"]').exists();
     assert.dom('[data-test-contact-row="Rahima Begum"]').doesNotExist();
+  });
+
+  test('log out, a 401 and a role change found by a 403 each make Rooms read again', async function (assert) {
+    // GIVEN Rabbi owns Our Flat and has read Rooms
+    // WHEN  he logs out and in again; then a request finds his session
+    //       ended (401); then a refused request (403) finds he is now a
+    //       manager
+    // THEN  after each, opening Rooms reads the rooms again
+    const homes = [{ ...ourFlat }];
+    const log = readLog();
+    const refused = (status: 401 | 403) => () =>
+      HttpResponse.json(
+        { success: false, message: 'Refused', errors: ['Refused'] },
+        { status },
+      );
+    worker.use(
+      ...homesApi(homes, { loggedIn: true }),
+      log.handler,
+      ...roomsApi([roomB]),
+      ...membersApi(),
+      ...billsWith(),
+    );
+    const cases: Array<[string, () => Promise<void>]> = [
+      [
+        'log out',
+        async () => {
+          await click('[data-test-log-out]');
+          await fillIn('[data-test-log-in-contact]', '01712 345678');
+          await click('[data-test-log-in-send-code]');
+          await fillIn(
+            '[data-test-log-in-form] [data-test-code-field]',
+            '123456',
+          );
+          await click('[data-test-log-in-submit]');
+        },
+      ],
+      [
+        'a 401',
+        async () => {
+          worker.use(
+            http.get('*/api/v1/members', refused(401), { once: true }),
+          );
+          await visitRefused('/members');
+        },
+      ],
+      [
+        'a role change found by a 403',
+        async () => {
+          homes[0]!.role = 'manager';
+          worker.use(
+            http.get('*/api/v1/bill-categories', refused(403), { once: true }),
+          );
+          await visitRefused('/settings/bills');
+        },
+      ],
+    ];
+
+    await visit('/settings/rooms');
+    for (const [label, happens] of cases) {
+      const before = log.reads('rooms');
+      await happens();
+      await visit('/settings/rooms');
+      assert.strictEqual(log.reads('rooms'), before + 1, label);
+    }
   });
 });

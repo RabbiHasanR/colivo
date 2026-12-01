@@ -87,7 +87,6 @@ export default class AppShell extends Component<AppShellSignature> {
   @action
   async logOut(): Promise<void> {
     await this.session.logOut();
-    this.router.transitionTo('log-in');
   }
 
   <template>
