@@ -33,9 +33,12 @@ interface ContactsPageSignature {
   };
 }
 
-/** Everything about a contact, or what members see (FR-112). */
+/**
+ * Everything about a contact, or what members see (FR-112). By value, not
+ * `in`: a cached record has every field of its type, sent or not (group 10).
+ */
 function isFull(contact: Contact | PublicContact): contact is Contact {
-  return 'methods' in contact;
+  return (contact as Partial<Contact>).methods !== undefined;
 }
 
 /** A contact's phones and emails: all for the staff, phones for members. */

@@ -3,7 +3,12 @@ import { click, fillIn, select, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { contactsApi, speedNet } from 'colivo-web/tests/helpers/contacts';
+import {
+  contactsApi,
+  publicContactsApi,
+  rahima,
+  speedNet,
+} from 'colivo-web/tests/helpers/contacts';
 
 module('Acceptance | contacts', function (hooks) {
   setupApplicationTest(hooks);
@@ -24,6 +29,20 @@ module('Acceptance | contacts', function (hooks) {
     await click('[data-test-contact-submit]');
 
     assert.dom('[data-test-contact-row]').exists({ count: 2 });
+    assert
+      .dom('[data-test-contact-row="Rahima Begum"]')
+      .includesText('Cook')
+      .includesText('01911-223344');
+  });
+
+  test("a member sees current contacts' names and phones", async function (assert) {
+    // GIVEN Maruf, a member of "Our Flat"; Rahima Begum is its cook
+    // WHEN  he opens Contacts
+    // THEN  Rahima is listed with her kind and phone
+    worker.use(loggedInAs('member'), ...publicContactsApi([rahima]));
+
+    await visit('/contacts');
+
     assert
       .dom('[data-test-contact-row="Rahima Begum"]')
       .includesText('Cook')
