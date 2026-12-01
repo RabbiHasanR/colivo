@@ -46,6 +46,23 @@ module('Acceptance | choose a home', function (hooks) {
     assert.dom('[data-test-shell-home]').hasText('Our Flat');
   });
 
+  test("switching home from a page other than Home opens the new home's Home", async function (assert) {
+    // GIVEN Rabbi owns Our Flat and is a member of Green House, on Our
+    //       Flat's Rooms in this tab
+    // WHEN  he switches to Green House
+    // THEN  Green House's Home opens, welcoming him there
+    worker.use(...homesApi(undefined, { loggedIn: true }), ...roomsApi());
+    sessionStorage.setItem(TAB_HOME_KEY, ourFlat.id);
+    await visit('/settings/rooms');
+
+    await click('[data-test-home-switcher]');
+    await click('[data-test-home-switch="Green House"]');
+
+    assert.strictEqual(currentURL(), '/');
+    assert.dom('[data-test-shell-home]').hasText('Green House');
+    assert.dom('[data-test-welcome-home]').hasText('Green House');
+  });
+
   test('a tab with no home chosen, for a person in several homes, opens "Choose a home"', async function (assert) {
     // GIVEN Rabbi is logged in, in Our Flat and Green House, and this tab has no home
     // WHEN  he opens the app

@@ -83,6 +83,13 @@ export default class SessionService extends Service {
     this.currentHome.choose(homeId);
     this.currentHome.leftHomeName = null;
     this.me = null;
+    // Read who they are there first: from a page other than Home, the
+    // transition runs Home's model before the guard is refreshed.
+    const landing = await this.landing();
+    if (typeof landing === 'string') {
+      this.router.transitionTo(landing);
+      return;
+    }
     try {
       await this.router.transitionTo('authenticated.index');
       await this.router.refresh('authenticated');
