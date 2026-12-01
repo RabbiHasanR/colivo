@@ -16,6 +16,7 @@ import { ApiError, refusalReason } from '../utils/api-error';
 export type { Me, Role } from '../data/builders/me';
 import type RouterService from '@ember/routing/router-service';
 import type Store from './store';
+import type ContactsService from './contacts';
 import type CurrentHomeService from './current-home';
 
 /**
@@ -26,6 +27,7 @@ export default class SessionService extends Service {
   @service declare store: Store;
   @service declare router: RouterService;
   @service declare currentHome: CurrentHomeService;
+  @service declare contacts: ContactsService;
 
   @tracked me: Me | null = null;
 
@@ -74,25 +76,25 @@ export default class SessionService extends Service {
   }
 
   /**
-   * Open `homeId` in this tab, from "Choose a home" or the home switcher:
-   * who they are there is read again, and its home page opens. The
-   * `authenticated` route is refreshed so its guard runs for the new home
-   * even when the tab was already inside it.
+   * Open `homeId` in this tab, from "Choose a home" or the home switcher.
+   * Who they are there is read first, so the tab goes straight to where
+   * the guard would send them (the first log-in check, or Home): never a
+   * page of the last home, and no second render that could swallow a
+   * click. Nothing read in the last home may show in this one (B73).
    */
   async openHome(homeId: string): Promise<void> {
     this.currentHome.choose(homeId);
     this.currentHome.leftHomeName = null;
     this.me = null;
-    // Read who they are there first: from a page other than Home, the
-    // transition runs Home's model before the guard is refreshed.
     const landing = await this.landing();
-    // Nothing read in the last home may show in this one (B73).
-    await this.leaveTo(
-      typeof landing === 'string' ? landing : 'authenticated.index',
-    );
-    if (typeof landing !== 'string') {
-      await allowRedirect(this.router.refresh('authenticated'));
-    }
+    const route = destination(landing);
+    const alreadyThere = this.router.currentRouteName === route;
+    await this.leaveTo(route);
+    if (typeof landing === 'string') return;
+    // What the guard does on entering the shell: the sidebar's card.
+    void this.contacts.loadSummary().catch(() => undefined);
+    // Already on that page (Home to Home): show the new home's.
+    if (alreadyThere) await allowRedirect(this.router.refresh(route));
   }
 
   async requestCode(contact: string): Promise<CodeSent> {
@@ -228,4 +230,12 @@ async function allowRedirect(transition: PromiseLike<unknown>): Promise<void> {
       throw error;
     }
   }
+}
+
+/** Where opening a home lands: log-in, "Choose a home", the first log-in check, or Home. */
+function destination(landing: Me | 'log-in' | 'choose-home'): string {
+  if (typeof landing === 'string') return landing;
+  return landing.membership.details_checked
+    ? 'authenticated.index'
+    : 'authenticated.welcome';
 }

@@ -630,6 +630,9 @@ the real API or app, none loosened:
   as the API does (`ContactOut`).
 - `room-form-test` › under Everyone equally: the room mocks answer with the
   whole table, as the API has since group 9 (B63).
+- `e2e/several-homes.spec.ts`: after switching home, waits for the shell to
+  name the new home before `arriveHome`, whose wait the old home's greeting
+  satisfied (the journey's flake). Approved 1 Dec 2026.
 
 ### B70 — What the web reads is cached as records; revisits make no request
 
