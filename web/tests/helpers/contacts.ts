@@ -9,6 +9,7 @@ export type ContactMethod = Schemas['ContactMethodOut'];
 type ContactFields = Schemas['ContactIn'];
 type ContactChanges = Schemas['ContactPatch'];
 type HomeDetails = Schemas['HomeDetailsOut'];
+type PublicHome = Schemas['HomeDetailsPublicOut'];
 
 /** A phone as the API sends it: E.164, and as shown (national). */
 export function phone(
@@ -206,4 +207,25 @@ export function homeDetails(fields: Partial<HomeDetails> = {}): HomeDetails {
     photos: [],
     ...fields,
   };
+}
+
+/** Our Flat on Home & landlord as a member sees it: the landlord's name only. */
+export function publicHome(fields: Partial<PublicHome> = {}): PublicHome {
+  return {
+    name: 'Our Flat',
+    code: 'OF-4827',
+    address: 'House 12, Road 5, Mirpur',
+    lease_started_on: '2025-01-01',
+    rent: '15645.00',
+    landlord_name: 'Nurul Hossain',
+    photos: [],
+    ...fields,
+  };
+}
+
+/** `GET /home` as a member sees it. */
+export function publicHomeApi(home: PublicHome = publicHome()) {
+  return http.get('*/api/v1/home', () =>
+    HttpResponse.json({ success: true, message: 'Home', data: home }),
+  );
 }

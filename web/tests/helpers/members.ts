@@ -5,6 +5,7 @@ import { codeSentBody } from './accounts';
 /** Typed API bodies for the members list, shared by web tests. */
 type Schemas = components['schemas'];
 export type Member = Schemas['MemberOut'];
+export type PublicMember = Schemas['MemberPublicOut'];
 export type MemberFields = Schemas['MemberIn'];
 type ContactChange = Schemas['ContactChangeIn'];
 
@@ -33,6 +34,25 @@ export const owner: Member = member({
   role: 'owner',
   joined_on: '2026-11-01',
 });
+
+/** Someone as the home's other members see them (B80). */
+export function asPublicMember(full: Member): PublicMember {
+  const { id, name, role, joined_on, room, photo_url } = full;
+  return { id, name, role, joined_on, room, photo_url };
+}
+
+/** `GET /members` as a member sees it: current people, nothing private. */
+export function publicMembersApi(members: Member[] = [owner, member()]) {
+  return http.get('*/api/v1/members', () =>
+    HttpResponse.json({
+      success: true,
+      message: 'Members',
+      data: members
+        .filter((each) => each.status === 'active')
+        .map(asPublicMember),
+    }),
+  );
+}
 
 /**
  * `GET` and `POST /members` over an in-memory list starting with `members`:
