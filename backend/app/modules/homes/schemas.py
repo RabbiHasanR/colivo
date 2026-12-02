@@ -166,3 +166,15 @@ class HomeDetailsOut(BaseModel):
     landlord: ContactOut | None
     # The home's photos, oldest first (FR-58), each with a 5-minute link.
     photos: list[PhotoOut]
+
+
+class HomeDetailsPublicOut(BaseModel):
+    """The home as every member sees it (B81): the landlord by name only."""
+
+    name: str
+    code: str
+    address: str | None
+    lease_started_on: date | None
+    rent: Decimal | None
+    landlord_name: str | None
+    photos: list[PhotoOut]

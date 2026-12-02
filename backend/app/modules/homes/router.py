@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import Request, Response
 
-from app.api.deps import OwnerDep, OwnerOrManagerDep
+from app.api.deps import CurrentMemberDep, OwnerDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -12,6 +12,7 @@ from app.modules.homes import service
 from app.modules.homes.schemas import (
     HomeDetailsOut,
     HomeDetailsPatch,
+    HomeDetailsPublicOut,
     HomeRulesIn,
     HomeRulesOut,
     RoomIn,
@@ -141,14 +142,18 @@ def save_rules(
 def get_home(
     request: Request,
     response: Response,
-    membership: OwnerOrManagerDep,
+    membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> HomeDetailsOut:
-    """The home and its landlord, for Home & landlord (owner or manager)."""
+) -> HomeDetailsOut | HomeDetailsPublicOut:
+    """The home and its landlord, as the one asking may see them (B81).
+
+    Everything for the owner and managers; for a member, the home's facts
+    and the landlord's name.
+    """
     set_response_message(request, "Home")
     response.status_code = 200
-    return service.get_home_details(session, membership.home_id, clock())
+    return service.get_home_details_for(session, membership, clock())
 
 
 @router.patch("/home")

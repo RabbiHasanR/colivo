@@ -34,6 +34,7 @@ from app.modules.homes.models import (
 )
 from app.modules.homes.schemas import (
     HomeDetailsPatch,
+    HomeDetailsPublicOut,
     HomeRulesIn,
     RentBasisChangeOut,
     RoomAssignIn,
@@ -1219,3 +1220,19 @@ def test_removing_a_home_photo_keeps_it_as_removed(
     assert history_of(session, owner.home_id)[-1].old_values == {
         "photo_id": str(photo.id)
     }
+
+
+def test_a_home_with_no_landlord_or_rent_answers_a_member_none_for_both(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with no landlord and no rent yet, and Hijam, a member
+    WHEN  Hijam reads Home & landlord
+    THEN  it has the home's name, and None for the landlord's name and the rent
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678")
+
+    home = service.get_home_details_for(session, hijam, clock())
+
+    assert isinstance(home, HomeDetailsPublicOut)
+    assert (home.name, home.landlord_name, home.rent) == ("Our Flat", None, None)

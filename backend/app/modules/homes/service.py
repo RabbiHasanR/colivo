@@ -11,6 +11,7 @@ from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import (
+    STAFF,
     Membership,
     MembershipPeriod,
     MembershipStatus,
@@ -50,6 +51,7 @@ from app.modules.homes.models import (
 from app.modules.homes.schemas import (
     HomeDetailsOut,
     HomeDetailsPatch,
+    HomeDetailsPublicOut,
     HomeRulesIn,
     RentBasisChangeOut,
     RoomIn,
@@ -1056,6 +1058,34 @@ def get_home_details(
         rent_gap=rooms.rent_gap,
         landlord=contacts_service.contact_out(session, landlord) if landlord else None,
         photos=home_photos(session, home_id),
+    )
+
+
+def get_home_details_for(
+    session: Session, viewer: Membership, now: datetime
+) -> HomeDetailsOut | HomeDetailsPublicOut:
+    """Describe the home as ``viewer`` may see it (B81).
+
+    Args:
+        session: The database session.
+        viewer: Who is reading it.
+        now: The current time.
+
+    Returns:
+        Everything for the owner and managers; for a member, the home's
+        facts and the landlord's name.
+    """
+    details = get_home_details(session, viewer.home_id, now)
+    if viewer.role in STAFF:
+        return details
+    return HomeDetailsPublicOut(
+        name=details.name,
+        code=details.code,
+        address=details.address,
+        lease_started_on=details.lease_started_on,
+        rent=details.rent,
+        landlord_name=details.landlord.name if details.landlord else None,
+        photos=details.photos,
     )
 
 

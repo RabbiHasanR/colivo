@@ -631,7 +631,6 @@ def test_rooms_and_home_carry_the_landlord_rent_and_the_gap(
         pytest.param(
             Role.MEMBER, "PUT", "/api/v1/home/landlord", id="member sets landlord"
         ),
-        pytest.param(Role.MEMBER, "GET", "/api/v1/home", id="member reads home"),
     ],
 )
 def test_home_and_landlord_answer_403_unless_the_owner_changes_them(
@@ -645,8 +644,8 @@ def test_home_and_landlord_answer_403_unless_the_owner_changes_them(
 ) -> None:
     """
     GIVEN "Our Flat", and Hijam logged in as a manager or a member
-    WHEN  Hijam changes the home or its landlord, or a member reads them
-    THEN  it answers 403: only the owner changes them; managers may read them
+    WHEN  Hijam changes the home or its landlord
+    THEN  it answers 403: only the owner changes them
     """
     sign_up_owner(client, redis_client, clock)
     log_in_as_new(client, session, redis_client, clock, role=role)
@@ -787,6 +786,59 @@ def test_removing_a_home_photo_answers_without_it(
     assert removed.status_code == 200
     assert removed.json()["data"]["photos"] == []
     assert again.status_code == 404
+
+
+def test_home_answers_a_member_200_with_the_public_fields_only(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN "Our Flat", with its address, lease and landlord's rent, and the
+          landlord Nurul Hossain with a phone, an email and a photo
+    WHEN  Hijam, a member, reads Home & landlord
+    THEN  it answers 200 with the home's facts and the landlord's name; the
+          phone, email and photo are nowhere in it
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.patch(
+        "/api/v1/home",
+        json={
+            "address": "House 12, Road 5, Mirpur",
+            "lease_started_on": "2025-01-01",
+            "rent": "15645",
+        },
+    )
+    landlord = client.put(
+        "/api/v1/home/landlord",
+        json={
+            "name": "Nurul Hossain",
+            "methods": [
+                {"kind": "phone", "value": "01711-234567"},
+                {"kind": "email", "value": "nurul@example.com"},
+            ],
+        },
+    ).json()["data"]["id"]
+    photo_id = upload(client, "contact_photo")
+    client.put(f"/api/v1/contacts/{landlord}/photo", json={"attachment_id": photo_id})
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.get("/api/v1/home")
+
+    assert (response.status_code, response.json()["message"]) == (200, "Home")
+    home = response.json()["data"]
+    assert home == {
+        "name": "Our Flat",
+        "code": home["code"],
+        "address": "House 12, Road 5, Mirpur",
+        "lease_started_on": "2025-01-01",
+        "rent": "15645.00",
+        "landlord_name": "Nurul Hossain",
+        "photos": [],
+    }
+    assert photo_id not in response.text
 
 
 @pytest.mark.xfail(

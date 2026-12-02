@@ -725,8 +725,8 @@ may now read the home settings; every case for a change stays:
 
 ### B81 — Home & landlord, as a member sees it
 
-- [x] T81.1 integration — `GET /home` answers a member 200 with exactly `name`, `code`, `address`, `lease_started_on`, `rent`, `landlord_name` and `photos`; the landlord's phone, email and photo are nowhere in the answer
-- [x] T81.2 unit — `test_a_home_with_no_landlord_or_rent_answers_a_member_none_for_both`
+- [x] T81.1 integration — `GET /home` answers a member 200 with exactly `name`, `code`, `address`, `lease_started_on`, `rent`, `landlord_name` and `photos`; the landlord's phone, email and photo are nowhere in the answer ✅
+- [x] T81.2 unit — `test_a_home_with_no_landlord_or_rent_answers_a_member_none_for_both` ✅
 - [x] T81.3 web integration — the page shows the home's and the lease's facts and the landlord's name, with no form field; "Not added yet" for what is missing
 
 ### B82 — Rooms, Home rules and Bills, as a member sees them
