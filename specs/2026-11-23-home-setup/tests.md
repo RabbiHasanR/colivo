@@ -710,9 +710,9 @@ may now read the home settings; every case for a change stays:
 ### B79 — Every member opens the six pages read-only
 
 - [ ] T79.1 a member's changes answer 403 _(not selected: the POST, PUT, PATCH and DELETE cases of B10, B15, B20, B27 and B36 already test it)_
-- [x] T79.2 web integration — Rooms, read-only: the table shows, with no Edit or Add a room
-- [x] T79.3 web integration — Bills, read-only: the table shows, with no Edit or Add a bill
-- [x] T79.4 web integration — Home rules not saved yet: a member and a manager see "No home rules yet. The owner sets them."; the owner sees the form
+- [x] T79.2 web integration — Rooms, read-only: the table shows, with no Edit or Add a room ✅
+- [x] T79.3 web integration — Bills, read-only: the table shows, with no Edit or Add a bill ✅
+- [x] T79.4 web integration — Home rules not saved yet: a member and a manager see "No home rules yet. The owner sets them."; the owner sees the form ✅
 - [x] T79.5 web acceptance — a manager who lost the role and tries to add a member stays on Members, now read-only
 - [x] T79.6 web acceptance — a member opening Members and Bills makes one request each: no rooms, no contacts
 - [ ] T79.7 Contacts, read-only _(not selected: B26's web test already tests it)_

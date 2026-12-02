@@ -23,7 +23,11 @@ const HEAD =
 const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
 
 interface RoomsPageSignature {
-  Args: { rooms: Rooms };
+  Args: {
+    rooms: Rooms;
+    /** For members: the table, with nothing to change (B79). */
+    readOnly?: boolean;
+  };
 }
 
 function eachPays(amount: string | null | undefined): string {
@@ -146,9 +150,11 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                     <th scope="col" class="{{HEAD}} text-right">Rent</th>
                   {{/if}}
                   <th scope="col" class="{{HEAD}} text-right">Each pays</th>
-                  <th scope="col" class={{HEAD}}><span
-                      class="sr-only"
-                    >Actions</span></th>
+                  {{#unless @readOnly}}
+                    <th scope="col" class={{HEAD}}><span
+                        class="sr-only"
+                      >Actions</span></th>
+                  {{/unless}}
                 </tr>
               </thead>
               <tbody>
@@ -178,14 +184,16 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                       class="{{CELL}} text-right"
                       data-test-room-each-pays
                     >{{eachPays room.each_pays}}</td>
-                    <td class="{{CELL}} text-right">
-                      <Button
-                        @variant="secondary"
-                        aria-label="Edit {{room.name}}"
-                        data-test-edit-room={{room.name}}
-                        {{on "click" (fn this.edit room)}}
-                      >Edit</Button>
-                    </td>
+                    {{#unless @readOnly}}
+                      <td class="{{CELL}} text-right">
+                        <Button
+                          @variant="secondary"
+                          aria-label="Edit {{room.name}}"
+                          data-test-edit-room={{room.name}}
+                          {{on "click" (fn this.edit room)}}
+                        >Edit</Button>
+                      </td>
+                    {{/unless}}
                   </tr>
                 {{/each}}
               </tbody>
@@ -209,47 +217,49 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                   {{else}}
                     <td class={{CELL}}></td>
                   {{/if}}
-                  <td class={{CELL}}></td>
+                  {{#unless @readOnly}}<td class={{CELL}}></td>{{/unless}}
                 </tr>
               </tfoot>
             </table>
           </ScrollBox>
         </Card>
-        {{#each this.editingList key="id" as |room|}}
-          <FormCard
-            @title={{concat "Edit " room.name}}
-            @onCancel={{this.closeForm}}
-            data-test-room-form-title
-          >
-            <RoomForm
-              @room={{room}}
-              @rentBasis={{this.shown.rent_basis}}
-              @onSaved={{this.saved}}
-              @onAdd={{this.startAdding}}
-              @onRemove={{this.askToRemove}}
-            />
-          </FormCard>
-        {{else}}
-          {{#if this.adding}}
+        {{#unless @readOnly}}
+          {{#each this.editingList key="id" as |room|}}
             <FormCard
-              @title="Add a room"
+              @title={{concat "Edit " room.name}}
               @onCancel={{this.closeForm}}
               data-test-room-form-title
             >
               <RoomForm
+                @room={{room}}
                 @rentBasis={{this.shown.rent_basis}}
                 @onSaved={{this.saved}}
+                @onAdd={{this.startAdding}}
+                @onRemove={{this.askToRemove}}
               />
             </FormCard>
           {{else}}
-            <Button
-              @variant="outline"
-              class="self-start"
-              data-test-add-room
-              {{on "click" this.startAdding}}
-            >+ Add a room</Button>
-          {{/if}}
-        {{/each}}
+            {{#if this.adding}}
+              <FormCard
+                @title="Add a room"
+                @onCancel={{this.closeForm}}
+                data-test-room-form-title
+              >
+                <RoomForm
+                  @rentBasis={{this.shown.rent_basis}}
+                  @onSaved={{this.saved}}
+                />
+              </FormCard>
+            {{else}}
+              <Button
+                @variant="outline"
+                class="self-start"
+                data-test-add-room
+                {{on "click" this.startAdding}}
+              >+ Add a room</Button>
+            {{/if}}
+          {{/each}}
+        {{/unless}}
       </div>
       <SettingsSections class="min-w-0 flex-[1_1_280px]" />
     </div>

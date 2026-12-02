@@ -289,6 +289,24 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('[data-test-rooms-total-rent]').hasText('৳14,445');
   });
 
+  test('read-only: shows the rooms with no Edit and no Add a room', async function (assert) {
+    // GIVEN Room B with Hijam and Maruf, for someone who can't change rooms
+    // WHEN  the rooms page is rendered read-only
+    // THEN  Room B shows its people, rent and each pays, and there is no button
+    const rooms = roomsBody([roomB]);
+
+    await render(
+      <template><RoomsPage @rooms={{rooms}} @readOnly={{true}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-room-row="Room B"]')
+      .includesText('2 · Hijam, Maruf')
+      .includesText('৳7,775')
+      .includesText('৳3,887.50');
+    assert.dom('button').doesNotExist();
+  });
+
   test("shows each room's beds", async function (assert) {
     // GIVEN Room B, with 2 beds
     // WHEN  the rooms page is rendered

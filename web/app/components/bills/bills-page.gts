@@ -29,7 +29,13 @@ const HEAD =
 const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 
 interface BillsPageSignature {
-  Args: { bills: Bill[]; contacts: Contact[] };
+  Args: {
+    bills: Bill[];
+    /** The home's current contacts, for the form's Paid to; none read-only. */
+    contacts?: Contact[];
+    /** For members: the table, with nothing to change (B79). */
+    readOnly?: boolean;
+  };
 }
 
 /** Settings · Bills & categories (colivo-design/web/WebSetBills.html). */
@@ -44,6 +50,10 @@ export default class BillsPage extends Component<BillsPageSignature> {
   @tracked editing: Bill | null = null;
   /** The bill being removed (the dialog is open), if any. */
   @tracked removing: Bill | null = null;
+
+  get contacts(): Contact[] {
+    return this.args.contacts ?? [];
+  }
 
   get shown(): Bill[] {
     return this.reloaded ?? this.args.bills;
@@ -128,9 +138,11 @@ export default class BillsPage extends Component<BillsPageSignature> {
                   <th scope="col" class="{{HEAD}} text-right">Estimate every
                     month</th>
                   <th scope="col" class="{{HEAD}} text-right">Paid to</th>
-                  <th scope="col" class={{HEAD}}><span
-                      class="sr-only"
-                    >Actions</span></th>
+                  {{#unless @readOnly}}
+                    <th scope="col" class={{HEAD}}><span
+                        class="sr-only"
+                      >Actions</span></th>
+                  {{/unless}}
                 </tr>
               </thead>
               <tbody>
@@ -166,51 +178,58 @@ export default class BillsPage extends Component<BillsPageSignature> {
                         }}"
                       data-test-bill-row-paid-to
                     >{{paidToText bill.paid_to}}</td>
-                    <td class="{{CELL}} text-right">
-                      <Button
-                        @variant="link"
-                        aria-label="Edit {{bill.name}}"
-                        data-test-edit-bill={{bill.name}}
-                        {{on "click" (fn this.edit bill)}}
-                      >Edit</Button>
-                    </td>
+                    {{#unless @readOnly}}
+                      <td class="{{CELL}} text-right">
+                        <Button
+                          @variant="link"
+                          aria-label="Edit {{bill.name}}"
+                          data-test-edit-bill={{bill.name}}
+                          {{on "click" (fn this.edit bill)}}
+                        >Edit</Button>
+                      </td>
+                    {{/unless}}
                   </tr>
                 {{/each}}
               </tbody>
             </table>
           </ScrollBox>
         </Card>
-        {{#each this.editingList key="id" as |bill|}}
-          <FormCard
-            @title={{concat "Edit " bill.name}}
-            @onCancel={{this.closeForm}}
-            data-test-bill-form-title
-          >
-            <BillForm
-              @bill={{bill}}
-              @contacts={{@contacts}}
-              @onSaved={{this.reload}}
-              @onRemove={{this.onRemove}}
-            />
-          </FormCard>
-        {{else}}
-          {{#if this.adding}}
+        {{#unless @readOnly}}
+          {{#each this.editingList key="id" as |bill|}}
             <FormCard
-              @title="Add a bill"
+              @title={{concat "Edit " bill.name}}
               @onCancel={{this.closeForm}}
               data-test-bill-form-title
             >
-              <BillForm @contacts={{@contacts}} @onSaved={{this.reload}} />
+              <BillForm
+                @bill={{bill}}
+                @contacts={{this.contacts}}
+                @onSaved={{this.reload}}
+                @onRemove={{this.onRemove}}
+              />
             </FormCard>
           {{else}}
-            <Button
-              @variant="outline"
-              class="self-start"
-              data-test-add-bill
-              {{on "click" this.startAdding}}
-            >+ Add a bill</Button>
-          {{/if}}
-        {{/each}}
+            {{#if this.adding}}
+              <FormCard
+                @title="Add a bill"
+                @onCancel={{this.closeForm}}
+                data-test-bill-form-title
+              >
+                <BillForm
+                  @contacts={{this.contacts}}
+                  @onSaved={{this.reload}}
+                />
+              </FormCard>
+            {{else}}
+              <Button
+                @variant="outline"
+                class="self-start"
+                data-test-add-bill
+                {{on "click" this.startAdding}}
+              >+ Add a bill</Button>
+            {{/if}}
+          {{/each}}
+        {{/unless}}
       </div>
       <SettingsSections class="min-w-0 flex-[1_1_280px]" />
     </div>

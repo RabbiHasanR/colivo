@@ -45,6 +45,23 @@ module('Integration | Component | bills/bills-page', function (hooks) {
       .hasText('—');
   });
 
+  test('read-only: shows the bills with no Edit and no Add a bill', async function (assert) {
+    // GIVEN Cook (৳2,500, paid to Rahima), for someone who can't change bills
+    // WHEN  Bills & categories is rendered read-only
+    // THEN  Cook shows its estimate and Paid to, and there is no button
+    const bills = [bill({ paid_to: paidToRahima })];
+
+    await render(
+      <template><BillsPage @bills={{bills}} @readOnly={{true}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-bill-row="Cook"]')
+      .includesText('৳2,500')
+      .includesText('Rahima Begum · 01911-223344');
+    assert.dom('button').doesNotExist();
+  });
+
   test('Edit shows the bill and saves; Remove bill asks to confirm, then it leaves the list', async function (assert) {
     // GIVEN Cook (৳2,500) beside Household and Landlord rent
     // WHEN  the owner edits Cook's estimate to 2800 and saves, then removes Cook

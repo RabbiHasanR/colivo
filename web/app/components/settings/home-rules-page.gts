@@ -8,16 +8,21 @@ import Card from '../ui/card';
 import HomeRulesForm from './home-rules-form';
 import SettingsSections from './settings-sections';
 
-interface SettingsPageSignature {
+interface HomeRulesPageSignature {
   Args: { rules: HomeRules | null };
 }
 
-/** Home settings, the hub (colivo-design/web/WebSettings.html). */
-export default class SettingsPage extends Component<SettingsPageSignature> {
+/** Home rules (the card in colivo-design/web/WebSettings.html). */
+export default class HomeRulesPage extends Component<HomeRulesPageSignature> {
   @service declare session: SessionService;
 
   /** A notice after saving the rules. */
   @tracked saved = false;
+
+  /** The owner's form starts on choices; others wait for saved rules. */
+  get showsRules(): boolean {
+    return this.session.isOwner || this.args.rules !== null;
+  }
 
   @action
   rulesSaved(): void {
@@ -46,11 +51,16 @@ export default class SettingsPage extends Component<SettingsPageSignature> {
             data-test-rules-saved
           >Rules saved.</p>
         {{/if}}
-        <HomeRulesForm
-          @rules={{@rules}}
-          @canChange={{this.session.isOwner}}
-          @onSaved={{this.rulesSaved}}
-        />
+        {{#if this.showsRules}}
+          <HomeRulesForm
+            @rules={{@rules}}
+            @canChange={{this.session.isOwner}}
+            @onSaved={{this.rulesSaved}}
+          />
+        {{else}}
+          <p class="text-sm text-muted" data-test-no-rules>No home rules yet.
+            The owner sets them.</p>
+        {{/if}}
       </Card>
       <SettingsSections class="min-w-0 flex-[1_1_280px]" />
     </div>
