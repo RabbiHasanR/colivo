@@ -43,7 +43,7 @@ still hold.
   date; a reactivated member is in no room until one is chosen. [backend]
   [web]
 - B10 — A member can't add, change or remove rooms or move anyone (403),
-  and doesn't see Rooms. [backend] [web]
+  and doesn't see Rooms. [backend] [web] _(B82: they see Rooms, read-only)_
 - B11 — Another home's room or member can't be seen, changed or used for a
   room, and the answer doesn't reveal they exist (404). [backend]
 
@@ -104,7 +104,7 @@ still hold.
   doesn't reveal it exists (404). [backend]
 - B29 — The sidebar's Contacts card names the current cook and internet
   provider and how many contacts are past ("Cook Rahima · Internet SpeedNet
-  · 1 past"; members don't see the past count). [web]
+  · 1 past"; members don't see the past count). [web] _(removed by B77)_
 
 ### Bills & categories
 
@@ -128,7 +128,8 @@ still hold.
   included, is kept in history with who, when and the old and new value.
   [backend] [web]
 - B36 — A member can't see or change bills (403), and another home's bill or
-  contact can't be used (404). [backend] [web]
+  contact can't be used (404). [backend] [web] _(B82: they see them,
+  read-only)_
 
 ### Files, ID documents and photos
 
@@ -180,7 +181,8 @@ the same day).
   to Home & landlord while the landlord's rent isn't set. [backend] [web]
 - B51 — A change of how rent is shared applies from the next 1st: until
   then Rooms shows the current way, with "From 1 Dec 2026, rent is shared
-  equally."; a home's first saved rules apply at once. [backend] [web]
+  equally."; a home's first saved rules apply at once. [backend] [web] _(replaced by
+  B86)_
 - B52 — Under Everyone equally, the home rules hide "When the landlord
   changes rent" and "If members pay less than the landlord", and keep their
   saved values. [web]
@@ -214,7 +216,8 @@ save is group 10.
 - B58 — Changing a member's room starts the move date on the earliest day
   allowed (today, or the day their stay or current room began if later);
   an earlier date is refused with that earliest date named. [backend]
-  [web] _(backend: the room carries its `since` date, found at the sketch)_
+  [web] _(backend: the room carries its `since` date, found at the sketch;
+  replaced by B88)_
 - B59 — On a member's Edit tab, the owner and managers see the ID document
   type and can View its front and back. [web]
 - B60 — Save on Home & landlord, a room, a contact and a bill stays off
@@ -229,7 +232,7 @@ save is group 10.
   pays, total, gap). [backend] [web]
 - B64 — `GET /contacts/summary` fills the sidebar card in one request:
   current kinds and names, and the past count for the owner and managers.
-  [backend] [web]
+  [backend] [web] _(removed by B77)_
 - B65 — `/me` says whether the setup checklist is finished; Home stops
   asking for the checklist once it is. [backend] [web]
 - B66 — Attaching an uploaded file checks it arrived, so there is no
@@ -252,12 +255,13 @@ unchanged; the web reshapes its answers into records.
   Bills). [web]
 - B71 — Cached data is fresh for 1 minute; after that a screen shows it at
   once and reads it again in the background; after 10 minutes it waits for
-  a new read. [web]
+  a new read. [web] _(B100: the 10 minutes become 4)_
 - B72 — A save updates the cache from its own reply: every screen showing
   that record shows the change, and no list is read again. Adding or
   removing updates the lists that hold it; lists a reply can't cover (a
   member's room move changes how full rooms are) are marked stale and read
-  again only when next shown. [web]
+  again only when next shown. [web] _(made true for lists older than a
+  minute by B91)_
 - B73 — Switching home in a tab empties that tab's cache: nothing from one
   home ever shows in another. [web]
 - B74 — Log out and a session ending (401) empty the cache; so does a 403
@@ -270,6 +274,104 @@ unchanged; the web reshapes its answers into records.
 - B76 — Tests count requests: opening a screen makes at most one request
   per kind of data it shows, and none when cached; a save makes one; an
   unchanged form makes none. [web]
+
+### Home settings in the sidebar
+
+Added on 2 Dec 2026, group 11, from the user's manual check of groups 1–10.
+Gate 1 for B77–B100 approved the same day.
+
+- B77 — The sidebar lists Home, then under a "Home settings" heading Home &
+  landlord, Rooms, Members, Home rules, Bills and Contacts, each opening its
+  own page. There is no Home settings hub, no Sections list beside the pages
+  and no Contacts card. [web]
+- B78 — On a phone, choosing a page closes the menu; on a short screen the
+  sidebar scrolls, so Log out can be reached. [web]
+- B79 — Every member opens the same six pages read-only: no button that adds,
+  changes or removes anything, and any such change is still refused (403).
+  [backend] [web]
+- B80 — On Members, a member sees the current members' names, photos, roles,
+  rooms and join dates; no phones, emails, ID documents or past members.
+  [backend] [web]
+- B81 — On Home & landlord, a member sees the home's name, Home ID, address,
+  photos, lease start and monthly rent, and the landlord's name; no landlord
+  phones, emails, photo or documents. [backend] [web]
+- B82 — A member sees Rooms, Home rules and Bills as the owner does; a bill's
+  Paid to shows the contact's phone, except the landlord's, who is shown by
+  name only. [backend] [web]
+
+### Rent changes, rent sharing and rooms
+
+Added on 2 Dec 2026, group 12, from the same manual check.
+
+- B83 — The owner changes the landlord's rent from a month, with the new
+  rent and a reason. The month is after the one the current rent began in,
+  from this month up to 12 months ahead; any other is refused (400), and an
+  empty reason or a negative rent too (422). [backend] [web]
+- B84 — Home & landlord lists the landlord's rents, newest first, each with
+  its month, the difference from the one before and the reason ("৳21,000
+  from Jan 2027 · +৳1,000 · Yearly increase"); one still to come says
+  "Starts Jan 2027". [backend] [web]
+- B85 — Each month uses the rent in force: until a new rent starts, Rooms,
+  the gap and the equal share use the current one. Changing the rent again
+  for the same coming month replaces that change; Monthly rent still
+  corrects the current rent in place. [backend] [web]
+- B86 — When the owner changes how rent is shared, they choose "From this
+  month" (chosen at first) or "From next month". From this month changes
+  Rooms at once and drops a change still waiting; from next month, Rooms and
+  Home rules say "From 1 Jan 2027, rent is shared by room." [backend] [web]
+- B87 — Saving other rules never changes how rent is shared or when a change
+  starts, even when the rules are saved several times on one day. [backend]
+- B88 — A member is put in, or moved to, a room with a free bed from any day
+  since their current stay and their current room began, up to today; when
+  their stay starts later (reactivated from tomorrow), from that day. The
+  date box starts on today, or that later day; an earlier day is refused
+  with the earliest one named. Rent is for the full month (no pro-rating).
+  [backend] [web]
+- B89 — An owner who doesn't live in the home can't be put in a room: "They
+  don't live in this home." (400), and their Edit tab has no Room. [backend]
+  [web]
+- B90 — Create home asks for an optional Address instead of an area; it shows
+  on Home & landlord and on Choose a home. An existing home's area becomes
+  its address when it has none. [backend] [web]
+
+### Fewer requests, code timers and returning contacts
+
+Added on 2 Dec 2026, group 13, from the same manual check.
+
+- B91 — A save makes one request and no list is read after it, however long
+  ago the list was read: adding, moving, deactivating or reactivating a
+  member, removing a room, the landlord's photo and documents, contacts and
+  bills. The Room select's "(full)" follows the saved member at once; Rooms
+  itself is read when next opened. [backend] [web]
+- B92 — A contact is added with its photo and documents in one save; if a
+  file is refused, the contact isn't added. (Each file picked still goes to
+  the storage first: one request to start it, one to send it.) [backend]
+  [web]
+- B93 — Saving a member's ID document shows its type ("NID ✓") in the
+  members list at once. [backend] [web]
+- B94 — View opens an ID's front and back with one request, and neither My
+  profile nor the Edit tab reads the ID document before View. [backend]
+  [web]
+- B95 — Editing a room, member, contact or bill sends only the changed
+  fields; Save on My profile's name, a member's details and the saved home
+  rules stays off until something changes. A home with no rules yet can save
+  them as they are shown. [web]
+- B96 — Nothing is sent twice at log-in: a person in one home gets `me`, a
+  person in several gets their homes to choose from, and `me` lists only
+  their other homes. [backend] [web]
+- B97 — Once a code is sent, Log in, Create home, and changing a phone or
+  email on My profile and Members show "Code expires in 4:59" counting down;
+  sending a new code starts it again from 5:00, and Change (or going back)
+  removes it. [web]
+- B98 — At 0:00 it says "This code expired. Send a new one." and the code
+  can't be submitted until a new one is sent. The time left is right after
+  the tab was in the background. [web]
+- B99 — The owner or a manager brings a past contact back with "Working
+  again": they are under Current with their details, bills and first start
+  date, and the end date is kept in history. A member can't (403); a contact
+  who is still current is refused (400). [backend] [web]
+- B100 — A photo never shows from a link that has ended: what the web keeps
+  is read again before its 5-minute links end. [web]
 
 ### Security review follow-ups
 
@@ -295,7 +397,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–10) is complete: each selected
+Every group's section in `tests.md` (groups 2–13) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
@@ -315,31 +417,46 @@ groundwork and has no tests.
    home rules (`WebSettings.html`). On Contacts (`WebSetContacts.html`) add
    Rahima (cook) and SpeedNet (internet, customer ID); on Bills & categories
    (`WebSetBills.html`) add Cook (Postpaid, ৳2,500 estimate, paid to Rahima)
-   and Internet. The checklist shows 5 of 5 done (`WebHomeEmpty.html`).
+   and Internet. The checklist is done and leaves Home (`WebHomeEmpty.html`).
    Mark Rahima as left: she is under Past, and Cook shows "Rahima Begum
    (left)".
-2. **As a member.** Log in as Maruf: no Home settings in the sidebar; My
-   profile shows Room B and "ID document · NID · uploaded ✓" with View;
-   Contacts shows SpeedNet's name and phone only, no landlord. Set a profile
-   photo; it replaces his initials in the sidebar and on Rabbi's Members
-   list.
+2. **As a member.** Log in as Maruf: the six Home settings pages open with no
+   button that changes anything. Members has no phones, emails or ID column;
+   Home & landlord has the landlord's name only; Bills shows no landlord
+   phone; Contacts shows SpeedNet's name and phone only, no landlord. In the
+   browser's Network tab, none of those hidden values are in the answers. My
+   profile shows Room B and "ID document · NID · uploaded ✓" with View. Set
+   a profile photo; it replaces his initials in the sidebar and on Rabbi's
+   Members list.
 3. **As a manager.** Make Hijam a manager. Home rules and Home & landlord are
    read-only for him; he can add a room, a contact and a bill, and see
    Maruf's ID images.
-4. **Files.** Try a 6 MB photo and a `.exe`: refused before upload. Copy an
+4. **Rent and sharing.** As Rabbi, change the landlord's rent to ৳16,645 from
+   next month with a reason: Home & landlord lists it as still to come with
+   "+৳1,000", and Rooms keeps this month's gap. Change how rent is shared to
+   Everyone equally from this month: Rooms shows the share at once.
+   Deactivate Maruf today, reactivate him from tomorrow and put him back in
+   Room B from tomorrow.
+5. **Requests and timers.** With the Network tab open, wait two minutes on a
+   form before saving: a member, a room move, an ID document, a contact with
+   a photo and a document, and the landlord's photo each make one save and
+   read nothing after it. Send a log-in code: the timer counts down, restarts
+   on Resend code, goes on Change, and at 0:00 the code can't be submitted.
+   Mark Rahima as left, then bring her back.
+6. **Files.** Try a 6 MB photo and a `.exe`: refused before upload. Copy an
    ID image's link, wait 6 minutes, open it: refused. Open the MinIO console:
    the bucket has no public access, keys are under `homes/<home_id>/`, and ID
    documents show server-side encryption.
-5. **Widths.** Home settings, Home & landlord, Rooms, Contacts, Bills &
+7. **Widths.** Home rules, Home & landlord, Rooms, Contacts, Bills &
    categories, Members and My profile at **320px, 768px and 1280px**, in the
    light scheme (the design's only one): no horizontal page scroll, wide
    tables scroll in their own box, file buttons and phone rows fit, every
    tap target is at least 44×44px.
-6. **Keyboard only.** Add a room, add a contact with two phones and choose
+8. **Keyboard only.** Add a room, add a contact with two phones and choose
    the primary, add a bill with a Paid to contact, and upload an ID front
    using only the keyboard: visible focus ring, logical order, the confirm
    dialogs trap and return focus, and errors are read out.
-7. **Polish and Lighthouse.** Lighthouse (mobile) on Home settings, Contacts
+9. **Polish and Lighthouse.** Lighthouse (mobile) on Home rules, Contacts
    and Members: no accessibility or best-practice failures, no console
    errors, no third-party requests, and the wording matches
    [Screens](requirements.md#screens).

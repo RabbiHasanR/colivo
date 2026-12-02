@@ -26,7 +26,7 @@ placeholders.
 | Area                | Entities                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | People and access   | `person`, `membership`, `membership_period`, `fund_keeper`, `id_document`; log-in codes, lockouts and sessions in Redis (FR-94) |
-| Home setup          | `room`, `room_assignment`, `home_rules_version`, `contact`, `contact_method`, `bill_category`                                   |
+| Home setup          | `room`, `room_assignment`, `home_rules_version`, `home_rent_basis`, `contact`, `contact_method`, `bill_category`                |
 | Month               | `month`                                                                                                                         |
 | Meals               | `meal_session`, `meal_session_day`, `meal_entry`                                                                                |
 | Rent and charges    | `room_rent`, `rent_override`, `rent_revision`, `charge_override`, `bill_estimate`, `bill`                                       |
@@ -439,13 +439,24 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
   the old value in `change_log`.
 - **Each pays = room rent ÷ the people in the room now** (BR-3, US-A1, the
   "occupant count" edge case), or, when the rules say Everyone equally,
-  the landlord's rent ÷ the members with an open `membership_period` (agreed 25 Nov 2026,
-  `home_rules_version.rent_basis`; a month uses the version in force on its
-  1st, else the home's first version, else By room). `room.beds` is only a cap; an empty room's
+  the landlord's rent ÷ the members with an open `membership_period` (agreed
+  25 Nov 2026; which way, from `home_rent_basis`, below). `room.beds` is only a cap; an empty room's
   rent shows as a shortfall against `home_rent`.
 - **Who lives where is `room_assignment`**, the same shape as
   `membership_period`: one open stay per member; deactivating ends it on
   the same date.
+- **The landlord's rent changes from a month** (agreed 2 Dec 2026): Change
+  rent adds a `home_rent` row with its reason, after the month the current
+  row began and up to 12 months ahead; changing it again for the same coming
+  month updates that row. A month uses the latest row that has started, or
+  the home's first row before it starts. The rent history is these rows; each
+  difference is worked out from the row before, not stored.
+- **How rent is shared is rows from a month** (`home_rent_basis`, agreed
+  2 Dec 2026), the same shape as `home_rent`: a month uses the latest row
+  that has started, or By room with none. "From this month" writes this
+  month's row and deletes one still to come; "From next month" writes next
+  month's. The old values are in `change_log`, with the rules save that
+  changed them. Phase 6 refuses a row for a closed month.
 - **Home rules are versions from a date** (`home_rules_version`). There is
   no row until the owner first saves them; two saves on one day update the
   same version. BR-11's snapshot is not stored: Phase 7 reads the version in
@@ -636,6 +647,7 @@ erDiagram
   room ||--o{ room_assignment : ""
   membership ||--o{ room_assignment : "lives in"
   home ||--o{ home_rent : "landlord rent from a month"
+  home ||--o{ home_rent_basis : "way of sharing from a month"
   home ||--o{ home_rules_version : "rules from a date"
   home ||--o{ contact : "deals with"
   contact ||--o{ contact_method : "phones and emails"
@@ -662,7 +674,6 @@ erDiagram
     uuid id PK
     text code UK
     text name
-    text area
     date first_month
     text time_zone
     text address
@@ -707,6 +718,13 @@ erDiagram
     uuid home_id FK
     date starts_on
     numeric amount
+    text reason
+  }
+  home_rent_basis {
+    uuid id PK
+    uuid home_id FK
+    date starts_on
+    text rent_basis
   }
   home_rules_version {
     uuid id PK
@@ -714,7 +732,6 @@ erDiagram
     date starts_on
     smallint deposit_months
     smallint notice_months
-    text rent_basis
     text rent_split
     text rent_gap_policy
   }
@@ -838,10 +855,9 @@ The tenant. Every home-owned table points here.
 | id          | uuid | no   | UUIDv7         | PK                                  | Convention                                                                           |
 | code        | text | no   | generated      | UNIQUE; CHECK `^[A-Z]{2}-[0-9]{4}$` | Home ID `OF-4827` for support (FR-88); two letters from the name, four random digits |
 | name        | text | no   | —              | CHECK 1–80 characters after trim    | FR-83                                                                                |
-| area        | text | yes  | —              | CHECK at most 80 characters         | Optional at sign-up                                                                  |
 | first_month | date | no   | —              | CHECK day of month = 1              | "First month" at sign-up; seeds the `month` table in Phase 3                         |
 | time_zone   | text | no   | `'Asia/Dhaka'` | —                                   | NFR-10; "today" for join and deactivation dates, the meal lock in Phase 3            |
-| address          | text | yes | — | CHECK at most 200 characters | Home & landlord; text only, no map (FR-57). _(Phase 2, planned: group 3)_ |
+| address          | text | yes | — | CHECK at most 200 characters | Optional at sign-up, edited on Home & landlord, shown on Choose a home; text only, no map (FR-57). Replaces Phase 1's `area` in group 12. _(Phase 2, planned: groups 3, 12)_ |
 | lease_started_on | date | yes | — | — | The lease start (FR-28). _(Phase 2, planned: group 3)_ |
 
 | Index               | Serves              |
@@ -994,7 +1010,6 @@ first saves them. Group 2 migration.
 | starts_on       | date     | no   | —       | —                                                                            | A joiner gets the version in force on their join date (BR-11) |
 | deposit_months  | smallint | no   | —       | CHECK 0–12                                                                   | Months of rent a new member pays first                 |
 | notice_months   | smallint | no   | —       | CHECK 0–12                                                                   | Minimum notice to leave (FR-34)                        |
-| rent_basis      | text     | no   | —       | CHECK from `RentBasis` (`by_room`, `equal`)                                  | How rent is shared (BR-3); a month uses the version in force on its 1st. Phase 2 group 7 |
 | rent_split      | text     | no   | —       | CHECK from `RentSplit` (`equal`, `percent`)                                  | Default way to share a rent change (BR-19)             |
 | rent_gap_policy | text     | no   | —       | CHECK from `RentGapPolicy` (`split_equally`, `split_by_rent_share`, `home_fund`, `ask_members`) | Who covers a rent gap (BR-20)  |
 
@@ -1012,10 +1027,27 @@ The landlord's monthly rent from a month (FR-28, US-C5). Group 3 migration.
 | home_id   | uuid          | no   | —       | FK `home`              | Tenant                     |
 | starts_on | date          | no   | —       | CHECK day of month = 1 | The month this rent starts |
 | amount    | numeric(12,2) | no   | —       | CHECK `amount >= 0`    | Compared with the rooms' total |
+| reason    | text          | yes  | —       | CHECK 1–200 characters after trim | Why it changed (FR-48); none for the first rent. Group 12 |
 
 | Index                                 | Serves                                         |
 | ------------------------------------- | ---------------------------------------------- |
 | `home_rent(home_id, starts_on)` UNIQUE | The landlord's rent for a month; the gap line |
+
+### home_rent_basis _(Phase 2, planned)_
+
+How the home shares its rent, from a month (BR-3). No row means By room.
+Group 12 migration, filled from `home_rules_version.rent_basis`, which goes.
+
+| Column     | Type | Null | Default | Constraint                                  | Why                                            |
+| ---------- | ---- | ---- | ------- | ------------------------------------------- | ---------------------------------------------- |
+| id         | uuid | no   | UUIDv7  | PK                                          | Convention                                     |
+| home_id    | uuid | no   | —       | FK `home`                                   | Tenant                                         |
+| starts_on  | date | no   | —       | CHECK day of month = 1                      | The month this way starts: this one or the next |
+| rent_basis | text | no   | —       | CHECK from `RentBasis` (`by_room`, `equal`) | By room, or everyone equally                   |
+
+| Index                                        | Serves                       |
+| -------------------------------------------- | ---------------------------- |
+| `home_rent_basis(home_id, starts_on)` UNIQUE | The way of sharing in a month |
 
 ### contact _(Phase 2, planned)_
 
@@ -1163,3 +1195,4 @@ Group 5 migration.
 | Phase 1c (built)       | Built in `1c59687c8639_change_contact`: `ix_membership_active_person_id` dropped, `ix_membership_person_id` added; Redis keys `otp:change:{person_id}:{contact}` (with `:wrong:`, `:lock:`, `:old:`) and `person_sessions:{person_id}`; Phase 1b data migrates unchanged |
 | Phase 2 (23 Nov 2026) | Planned: `room`, `room_rent`, `room_assignment`, `home_rules_version` (group 2); `home.address`, `home.lease_started_on`, `home_rent`, `contact`, `contact_method` (group 3); `bill_category` with Household and Landlord rent on every home (group 4); `attachment`, `id_document`, `contact_document`, `home_photo` and `photo_id` on `membership`, `contact`, `room` (group 5); `change_log` gains six entity values. Rent as rows from a month, Each pays by people, rules versions from a date; the deposit and notice snapshot waits for Phase 7 |
 | Phase 2 (25 Nov 2026) | Planned: `home_rules_version.rent_basis` (`by_room`, `equal`), existing rows `by_room` (group 7); a month uses the version in force on its 1st. Rejected: a column on `home`, reusing `rent_split`, a separate "from" date |
+| Phase 2 (2 Dec 2026) | Planned (group 12): `home_rent.reason`; new `home_rent_basis`, filled from `home_rules_version.rent_basis`, which is dropped; `home.area` dropped, copied into an empty `address`. Rejected: a "starts from" date on `home_rules_version` (two saves on one day update one row, so the earlier way would be lost) |

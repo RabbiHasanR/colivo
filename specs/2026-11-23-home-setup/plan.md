@@ -445,7 +445,116 @@ own Gate 1 on 1 Dec 2026.
 - The cache is emptied on switching home, log out, session end and the
   403s that mean the person's access changed.
 
-## 11. Verify and document
+## 11. Home settings in the sidebar (slice 10)
+
+Added on 2 Dec 2026 from the user's manual check of groups 1–10. The user
+chose links in the sidebar over tabs: every item is a page of its own.
+
+- **Behaviours:** B77–B82.
+- **Acceptance:**
+  - Backend: `backend/tests/homes/test_api.py::test_member_reads_the_home_settings_without_private_details`.
+  - Web: `web/tests/acceptance/settings-nav-test.ts` › member opens every
+    Home settings page from the sidebar, read-only.
+- **Tables:** none.
+
+### Backend
+
+- `GET /home`, `/home/rules`, `/rooms`, `/members` and `/bill-categories`
+  open to every member. Members get their own shapes, as contacts already do
+  (`ContactPublicOut`): the private fields are never in the answer, not only
+  hidden on the page.
+- `contacts`: `GET /contacts/summary` goes.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for members reading the home settings`.
+
+### Web
+
+- `layout/app-shell.gts`: the Home settings heading and its six links; no
+  Contacts card; a chosen link closes the phone menu; the sidebar scrolls.
+- `router.ts`: Home rules moves to `/settings/rules`, and `/settings` opens
+  it. The setup checklist's "Set home rules" links there.
+- `settings/settings-sections.gts` goes; the pages take the full width.
+- Each page takes `canChange` from the role; the routes no longer send
+  members home.
+
+## 12. Rent changes, rent sharing and rooms (slice 11)
+
+Added on 2 Dec 2026 from the same manual check.
+
+- **Behaviours:** B83–B90.
+- **Acceptance:**
+  - Backend: `backend/tests/homes/test_api.py::test_owner_raises_the_landlord_rent_from_next_month`.
+  - Web: `web/tests/acceptance/rent-change-test.ts` › owner raises the
+    landlord's rent from next month and sees it in the rent history.
+- **Tables:** `home_rent.reason`, `home_rent_basis`,
+  `home_rules_version.rent_basis` and `home.area` dropped (Gate 0 approved on
+  2 Dec 2026); migration `backend/alembic/versions/<rev>_rent_changes.py`,
+  which moves the existing values.
+
+### Backend
+
+- `homes/service.py`: the landlord's rent in force for a month, instead of
+  the latest row; change the rent from a month; the rent history; how rent is
+  shared as its own dated rows.
+- `move_to_room`: any day from the start of the current stay or room; an
+  owner who doesn't live there is refused.
+- Sign-up takes `address`; `area` goes from the home, `me` and the home
+  choices.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for rent changes and addresses`.
+
+### Web
+
+- `settings/home-page.gts`: **Change rent** and the rent history.
+- `settings/home-rules-form.gts`: "From this month" or "From next month",
+  shown when the way of sharing changes.
+- `members/room-editor.gts`: the earliest day comes from the API.
+- `auth/sign-up-form.gts`, `homes/home-picker.gts`: Address.
+
+## 13. Fewer requests, code timers and returning contacts (slice 12)
+
+Added on 2 Dec 2026 from the same manual check. After a save, pages asked for
+their list again; the cache answered only when the list was under a minute
+old, and filling a form usually takes longer.
+
+- **Behaviours:** B91–B100.
+- **Acceptance:**
+  - Backend: `backend/tests/contacts/test_api.py::test_contact_is_added_with_its_photo_and_documents_in_one_request`.
+  - Web: `web/tests/acceptance/one-request-test.ts` › owner adds a contact
+    with a photo and a document two minutes after opening Contacts, in one
+    save and no read.
+- **Tables:** none.
+
+### Backend
+
+- `contacts`: `POST /contacts` takes the photo and documents;
+  `POST /contacts/{id}/reactivate`.
+- `accounts`: saving an ID document answers the member; reading one gives
+  both image links; `me` gains the ID's type and `other_homes`; log-in
+  answers `me` or the homes, not both.
+- `homes`: `DELETE /rooms/{id}` answers the rooms table.
+
+### Contract
+
+- `make api-export`, `make api-types`. Commit
+  `chore(api): update contract for one-request saves`.
+
+### Web
+
+- The pages show the cached records and the save's answer; no `reload()` that
+  reads a list. Every request-count test of a save runs with a list read two
+  minutes ago, which is what group 10's tests missed.
+- `ui/countdown.gts` counts to a clock time, not by ticks; used by
+  `auth/code-step.gts` and `contact/contact-editor.gts`.
+- `services/store.ts`: cached reads are kept 4 minutes instead of 10.
+
+## 14. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under
@@ -453,10 +562,11 @@ own Gate 1 on 1 Dec 2026.
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
   matching the migrations; a Change log row.
 - `specs/tech-stack.md`: the WarpDrive cache rule replaces Phase 0's "skip the cache"; **Decided in Phase 2** (rent rows by month,
-  Each pays by people, rules versions, the edit rights, file storage as
+  the landlord's rent changes, Each pays by people, rules versions, what
+  members see, the edit rights, file storage as
   built, the upload purposes and limits, MinIO locally); file storage
-  marked built; **Known limitations**: no map picker, rent edits correct in
-  place until Phase 6, the clean-up command isn't scheduled, no landlord
+  marked built; **Known limitations**: no map picker, room rent edits
+  correct in place until Phase 6, the clean-up command isn't scheduled, no landlord
   replacement.
 - `colivo-design/requirements.md`: BR-3 gains the Equal case (done with
   group 7's spec).

@@ -125,7 +125,8 @@ After this phase, the owner can describe the home the app will calculate for.
   landlord at a time.
 - Mark a contact as left (cook or provider changes); past contacts are kept.
 - Members see cook and provider names and phones; landlord details and
-  documents for the owner and managers only.
+  documents for the owner and managers only. Members read every Home
+  settings page without private details (decided 2 Dec 2026).
 
 ### Bills and starting balances
 
@@ -283,7 +284,12 @@ After this phase, a month can be closed and balances carry forward.
 
 ### Rent changes
 
-- Change rent for the home, a room or a member from a chosen month.
+- Change rent for the home, a room or a member from a chosen month. Phase 2
+  already changes the landlord's rent from a month, with a reason and its
+  history; this phase shares that change between members, with a preview,
+  and adds room and member changes.
+- A closed month keeps its way of sharing rent: "From this month" (Phase 2)
+  only ever means the open month.
 
 ## Phase 7 — Deposits, notice and settlement ⏳ Not started
 
