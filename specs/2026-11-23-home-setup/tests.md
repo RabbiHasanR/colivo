@@ -759,6 +759,9 @@ agreed rules, none loosened:
   (T81.1): gains `rents`.
 - Sign-up, `me`, home and log-in tests and their set-ups: `area` becomes
   `address`; "area over 80" becomes "address over 200".
+- `home-rules-form-test`: the old hint "Changes apply from the 1st of next
+  month" is gone, and choosing Everyone equally also sends its start (found
+  while building).
 - `room-editor-test`: two tests follow `move_from`. `sign-up-form-test` and
   `home-picker-test`: address. The web helpers for homes, members and rules:
   the new API fields.
@@ -796,13 +799,13 @@ agreed rules, none loosened:
 - [x] T86.3 integration — `PUT /home/rules` from next month answers the waiting change; an unknown start is 422 ✅
 - [x] T86.4 unit (database rule) — two ways from one month, or a start not on the 1st, are refused (parametrised) ✅
 - [x] T86.5 migration — rules saved before keep each month's way: the first from its own month, a later one from the next 1st, the last save for a month wins ✅
-- [x] T86.6 web integration — choosing the other way shows "From this month" (chosen) and "From next month", and sends the one chosen
-- [x] T86.7 web integration — with a change waiting, Home rules says "From 1 Jan 2027, rent is shared equally."
+- [x] T86.6 web integration — choosing the other way shows "From this month" (chosen) and "From next month", and sends the one chosen ✅
+- [x] T86.7 web integration — with a change waiting, Home rules says "From 1 Jan 2027, rent is shared equally." ✅
 
 ### B87 — Saving other rules leaves the sharing alone
 
 - [x] T87.1 unit — `test_saving_other_rules_keeps_a_waiting_change`: saved twice the same day and again later ✅
-- [x] T87.2 web integration — changing only the deposit sends no start
+- [x] T87.2 web integration — changing only the deposit sends no start ✅
 
 ### B88 — A member moves to a room from any day of their stay
 

@@ -6,6 +6,13 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { ourRules, type HomeRules } from 'colivo-web/tests/helpers/rooms';
 import HomeRulesForm from 'colivo-web/components/settings/home-rules-form';
 
+/** Our Flat shares by room now, and everyone equally from January 2027. */
+const withWaitingChange: HomeRules = {
+  ...ourRules,
+  rent_basis: 'equal',
+  rent_basis_change: { rent_basis: 'equal', starts_on: '2027-01-01' },
+};
+
 /** Collects the bodies `PUT /home/rules` is sent; answers like the API. */
 function savedRulesLog(): unknown[] {
   const sent: unknown[] = [];
@@ -112,7 +119,7 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
   test('"How rent is shared" shows the saved way and saves Everyone equally', async function (assert) {
     // GIVEN Our Flat's rules, which share rent by room
     // WHEN  the owner chooses Everyone equally and presses Save rules
-    // THEN  By room was shown first, with when a change applies, and
+    // THEN  By room was shown first, with nothing to say when, and
     //       Everyone equally is sent
     const sent = savedRulesLog();
     const rules = ourRules;
@@ -132,8 +139,8 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
       .isChecked();
     assert
       .dom('[data-test-rule="rent_basis"]')
-      .includesText('How rent is shared')
-      .includesText('Changes apply from the 1st of next month');
+      .includesText('How rent is shared');
+    assert.dom('[data-test-rent-starts]').doesNotExist();
     await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
     await click('[data-test-save-rules]');
 
@@ -176,9 +183,91 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
         deposit_months: 2,
         notice_months: 2,
         rent_basis: 'equal',
+        rent_basis_from: 'this_month',
         rent_split: 'percent',
         rent_gap_policy: 'home_fund',
       },
     ]);
+  });
+
+  test('another way of sharing starts this month, unless next month is chosen', async function (assert) {
+    // GIVEN Our Flat's rules, which share rent by room
+    // WHEN  the owner chooses Everyone equally, then From next month, and saves
+    // THEN  From this month was chosen at first, and next month is sent
+    const sent = savedRulesLog();
+    const rules = ourRules;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-rule="rent_basis"] [data-test-choice="equal"]');
+    assert.dom('[data-test-rent-starts="this_month"]').isChecked();
+    await click('[data-test-rent-starts="next_month"]');
+    await click('[data-test-save-rules]');
+
+    assert.strictEqual(
+      (sent[0] as { rent_basis_from?: string }).rent_basis_from,
+      'next_month',
+    );
+  });
+
+  test('a waiting change is said, and can be brought forward', async function (assert) {
+    // GIVEN Our Flat shares by room, with Everyone equally from 1 Jan 2027
+    // WHEN  the owner opens Home rules, chooses From this month, and saves
+    // THEN  the change was said with its date, and this month is sent
+    const sent = savedRulesLog();
+    const rules = withWaitingChange;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-rent-basis-change]')
+      .hasText('From 1 Jan 2027, rent is shared equally.');
+    assert.dom('[data-test-rent-starts="next_month"]').isChecked();
+    await click('[data-test-rent-starts="this_month"]');
+    await click('[data-test-save-rules]');
+
+    const { rent_basis, rent_basis_from } = sent[0] as Record<string, string>;
+    assert.deepEqual([rent_basis, rent_basis_from], ['equal', 'this_month']);
+  });
+
+  test('changing only the deposit leaves a waiting change alone', async function (assert) {
+    // GIVEN Our Flat shares by room, with Everyone equally from 1 Jan 2027
+    // WHEN  the owner changes only the deposit and saves
+    // THEN  no start is sent, so the API keeps the change as it is
+    const sent = savedRulesLog();
+    const rules = withWaitingChange;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-rule="deposit_months"] [data-test-choice="1"]');
+    await click('[data-test-save-rules]');
+
+    const body = sent[0] as Record<string, unknown>;
+    assert.strictEqual(body['rent_basis'], 'equal');
+    assert.notOk('rent_basis_from' in body, 'no start');
   });
 });

@@ -7,12 +7,15 @@ import { service } from '@ember/service';
 import type HomeRulesService from '../../services/home-rules';
 import type { HomeRules, HomeRulesFields } from '../../services/home-rules';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { rentBasisChangeText } from '../../utils/rooms';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
+import Notice from '../ui/notice';
 import { choiceClasses } from '../ui/choice-classes';
 
-type RuleKey = keyof HomeRulesFields;
+type RentStart = NonNullable<HomeRulesFields['rent_basis_from']>;
+type RuleKey = Exclude<keyof HomeRulesFields, 'rent_basis_from'>;
 
 interface Choice {
   value: string;
@@ -31,7 +34,7 @@ const RULES: Rule[] = [
   {
     key: 'rent_basis',
     title: 'How rent is shared',
-    hint: 'Changes apply from the 1st of next month',
+    hint: "By each room's rent, or the same for everyone",
     choices: [
       { value: 'by_room', label: 'By room' },
       { value: 'equal', label: 'Everyone equally' },
@@ -80,6 +83,12 @@ const RULES: Rule[] = [
   },
 ];
 
+/** When another way of sharing rent starts (B86); this month at first. */
+const RENT_STARTS: Array<{ value: RentStart; label: string }> = [
+  { value: 'this_month', label: 'From this month' },
+  { value: 'next_month', label: 'From next month' },
+];
+
 /** Rules that only matter when rent is shared by room (BR-19, BR-20). */
 const BY_ROOM_ONLY: RuleKey[] = ['rent_split', 'rent_gap_policy'];
 
@@ -125,6 +134,54 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
       }
     : { ...NEW_HOME };
   @tracked refusal: Refusal | null = null;
+  /** The rules a save here was answered with, if any. */
+  @tracked answered: HomeRules | null = null;
+  /** When the way of sharing starts, once the owner chooses. */
+  @tracked typedStart: RentStart | null = null;
+
+  readonly rentStarts = RENT_STARTS;
+
+  /** The rules as last saved: here, or the route's. */
+  get saved(): HomeRules | null {
+    return this.answered ?? this.args.rules;
+  }
+
+  get waiting(): HomeRules['rent_basis_change'] {
+    return this.saved?.rent_basis_change ?? null;
+  }
+
+  /** Another way than the one saved (or By room, before any rules). */
+  get changesRentBasis(): boolean {
+    const saved = this.saved?.rent_basis ?? NEW_HOME.rent_basis;
+    return this.draft.rent_basis !== saved;
+  }
+
+  /** The owner says when: for another way, or one still waiting. */
+  get choosesRentStart(): boolean {
+    return (
+      this.args.canChange && (this.changesRentBasis || this.waiting !== null)
+    );
+  }
+
+  /** This month for another way; a change left waiting is next month's. */
+  get rentStart(): RentStart {
+    return (
+      this.typedStart ?? (this.changesRentBasis ? 'this_month' : 'next_month')
+    );
+  }
+
+  /** Nothing to say when the sharing is left as it is (B87). */
+  get rentStartToSend(): { rent_basis_from?: RentStart } {
+    const touched = this.changesRentBasis || this.typedStart !== null;
+    return this.choosesRentStart && touched
+      ? { rent_basis_from: this.rentStart }
+      : {};
+  }
+
+  @action
+  chooseRentStart(start: RentStart): void {
+    this.typedStart = start;
+  }
 
   /** The draft's value for a rule, as its choices write it. */
   chosen = (key: RuleKey): string => String(this.draft[key]);
@@ -141,12 +198,17 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
     this.refusal = null;
     let saved: HomeRules;
     try {
-      saved = await this.homeRules.saveRules(this.draft);
+      saved = await this.homeRules.saveRules({
+        ...this.draft,
+        ...this.rentStartToSend,
+      });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
       return;
     }
+    this.answered = saved;
+    this.typedStart = null;
     this.args.onSaved(saved);
   }
 
@@ -156,6 +218,13 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
       data-test-home-rules-form
       {{on "submit" this.submit}}
     >
+      {{#if this.waiting}}
+        <Notice
+          @tone="success"
+          role="status"
+          data-test-rent-basis-change
+        >{{rentBasisChangeText this.waiting}}</Notice>
+      {{/if}}
       <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
         {{#each this.rules as |rule|}}
           <fieldset
@@ -187,6 +256,32 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
                 </label>
               {{/each}}
             </div>
+            {{#if (eq rule.key "rent_basis")}}
+              {{#if this.choosesRentStart}}
+                <div
+                  class="flex flex-wrap gap-2 border-t border-divider pt-3"
+                  role="radiogroup"
+                  aria-label="When it starts"
+                >
+                  {{#each this.rentStarts as |start|}}
+                    <label
+                      class={{choiceClasses (eq start.value this.rentStart)}}
+                    >
+                      <input
+                        type="radio"
+                        class="sr-only"
+                        name="rent_basis_from"
+                        value={{start.value}}
+                        checked={{eq start.value this.rentStart}}
+                        data-test-rent-starts={{start.value}}
+                        {{on "change" (fn this.chooseRentStart start.value)}}
+                      />
+                      {{start.label}}
+                    </label>
+                  {{/each}}
+                </div>
+              {{/if}}
+            {{/if}}
           </fieldset>
         {{/each}}
       </div>
