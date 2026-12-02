@@ -10,6 +10,7 @@ from app.modules.contacts.schemas import ContactOut
 from app.modules.files.schemas import PhotoOut
 from app.modules.homes.constants import (
     ADDRESS_MAX,
+    RENT_REASON_MAX,
     ROOM_BEDS_MAX,
     ROOM_NAME_MAX,
     RULE_MONTHS_MAX,
@@ -24,6 +25,10 @@ Beds = Annotated[int, Field(ge=1, le=ROOM_BEDS_MAX)]
 Address = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=ADDRESS_MAX),
+]
+RentReason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=RENT_REASON_MAX),
 ]
 RuleMonths = Annotated[int, Field(ge=0, le=RULE_MONTHS_MAX)]
 
@@ -151,6 +156,26 @@ class HomeDetailsPatch(BaseModel):
     rent: Money | None = None
 
 
+class RentChangeIn(BaseModel):
+    """The landlord's new monthly rent, from a month's 1st, and why (FR-48)."""
+
+    amount: Money
+    starts_on: date
+    reason: RentReason
+
+
+class RentOut(BaseModel):
+    """One of the landlord's rents, for the rent history (B84)."""
+
+    starts_on: date
+    amount: Decimal
+    # Against the rent before it; None for the first.
+    difference: Decimal | None
+    reason: str | None
+    # A change that hasn't started yet.
+    coming: bool
+
+
 class HomeDetailsOut(BaseModel):
     """The home on Home & landlord (FR-28, FR-88)."""
 
@@ -163,6 +188,10 @@ class HomeDetailsOut(BaseModel):
     rent: Decimal | None
     rooms_total: Decimal
     rent_gap: Decimal | None
+    # Every landlord's rent, newest first, and the months (their 1st) a
+    # change may start in; none until the rent is set (B83, B84).
+    rents: list[RentOut]
+    rent_change_months: list[date]
     landlord: ContactOut | None
     # The home's photos, oldest first (FR-58), each with a 5-minute link.
     photos: list[PhotoOut]
@@ -176,5 +205,6 @@ class HomeDetailsPublicOut(BaseModel):
     address: str | None
     lease_started_on: date | None
     rent: Decimal | None
+    rents: list[RentOut]
     landlord_name: str | None
     photos: list[PhotoOut]

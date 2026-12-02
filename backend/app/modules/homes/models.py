@@ -20,6 +20,7 @@ from app.core.models import TableBase, check_in, short_text_check
 from app.modules.homes.constants import (
     ADDRESS_MAX,
     DEFAULT_TIME_ZONE,
+    RENT_REASON_MAX,
     ROOM_NAME_MAX,
     RULE_MONTHS_MAX,
 )
@@ -192,6 +193,7 @@ class HomeRent(TableBase, table=True):
     __table_args__ = (
         CheckConstraint("amount >= 0", name="amount"),
         first_of_month_check("starts_on"),
+        short_text_check("reason", optional=True, max_length=RENT_REASON_MAX),
         # The landlord's rent for a month.
         UniqueConstraint("home_id", "starts_on"),
     )
@@ -199,6 +201,8 @@ class HomeRent(TableBase, table=True):
     home_id: uuid.UUID = Field(foreign_key="home.id")
     starts_on: date
     amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
+    # Why it changed (FR-48); None for the home's first rent.
+    reason: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
 
 
 class HomePhoto(TableBase, table=True):

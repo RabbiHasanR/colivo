@@ -15,6 +15,7 @@ from app.modules.homes.schemas import (
     HomeDetailsPublicOut,
     HomeRulesIn,
     HomeRulesOut,
+    RentChangeIn,
     RoomIn,
     RoomOut,
     RoomPatch,
@@ -169,6 +170,22 @@ def update_home(
     service.update_home_details(session, owner, data, clock())
     set_response_message(request, "Home saved")
     response.status_code = 200
+    return service.get_home_details(session, owner.home_id, clock())
+
+
+@router.post("/home/rent-changes", status_code=201)
+def change_rent(
+    request: Request,
+    response: Response,
+    data: RentChangeIn,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> HomeDetailsOut:
+    """Change the landlord's rent from a month, with the reason (owner)."""
+    service.change_home_rent(session, owner, data, clock())
+    set_response_message(request, "Rent changed")
+    response.status_code = 201
     return service.get_home_details(session, owner.home_id, clock())
 
 

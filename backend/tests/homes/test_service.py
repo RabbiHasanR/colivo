@@ -37,6 +37,7 @@ from app.modules.homes.schemas import (
     HomeDetailsPublicOut,
     HomeRulesIn,
     RentBasisChangeOut,
+    RentChangeIn,
     RoomAssignIn,
     RoomIn,
     RoomPatch,
@@ -1236,3 +1237,262 @@ def test_a_home_with_no_landlord_or_rent_answers_a_member_none_for_both(
 
     assert isinstance(home, HomeDetailsPublicOut)
     assert (home.name, home.landlord_name, home.rent) == ("Our Flat", None, None)
+
+
+def set_rent(
+    session: Session, owner: Membership, amount: str, clock: MovableClock
+) -> None:
+    """Set, or correct, the landlord's monthly rent on Home & landlord."""
+    service.update_home_details(
+        session, owner, HomeDetailsPatch(rent=Decimal(amount)), clock()
+    )
+
+
+def rent_change(amount: str, starts_on: date, reason: str = "Yearly") -> RentChangeIn:
+    """The landlord's new rent from a month."""
+    return RentChangeIn(amount=Decimal(amount), starts_on=starts_on, reason=reason)
+
+
+def rents_of(
+    session: Session, owner: Membership
+) -> list[tuple[date, Decimal, str | None]]:
+    """The home's rent rows, oldest first: month, amount and reason."""
+    rows = session.exec(
+        select(HomeRent)
+        .where(HomeRent.home_id == owner.home_id)
+        .order_by(col(HomeRent.starts_on))
+    ).all()
+    return [(row.starts_on, row.amount, row.reason) for row in rows]
+
+
+def test_a_rent_change_is_kept_with_its_month_and_reason(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the landlord's rent of "Our Flat" is ৳20,000 since November 2026
+    WHEN  the owner changes it to ৳21,000 from January 2027: "Yearly increase"
+    THEN  both rents are kept, and the history says what changed and why
+    """
+    set_rent(session, owner, "20000", clock)
+
+    service.change_home_rent(
+        session,
+        owner,
+        rent_change("21000", date(2027, 1, 1), "Yearly increase"),
+        clock(),
+    )
+
+    assert rents_of(session, owner) == [
+        (date(2026, 11, 1), Decimal("20000.00"), None),
+        (date(2027, 1, 1), Decimal("21000.00"), "Yearly increase"),
+    ]
+    assert home_history(session, owner)[-1] == (
+        None,
+        {"rent": "21000.00", "from": "2027-01-01", "reason": "Yearly increase"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("rent_set", "starts_on", "detail"),
+    [
+        pytest.param(
+            True, date(2026, 11, 1), "Choose one of the months", id="began then"
+        ),
+        pytest.param(
+            True, date(2026, 10, 1), "Choose one of the months", id="an earlier month"
+        ),
+        pytest.param(
+            True, date(2027, 12, 1), "Choose one of the months", id="13 months ahead"
+        ),
+        pytest.param(
+            True, date(2026, 12, 2), "Choose one of the months", id="not on the 1st"
+        ),
+        pytest.param(
+            False, date(2026, 12, 1), "Set the monthly rent first.", id="no rent yet"
+        ),
+    ],
+)
+def test_a_rent_change_from_a_month_not_allowed_is_refused(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    rent_set: bool,
+    starts_on: date,
+    detail: str,
+) -> None:
+    """
+    GIVEN the landlord's rent since November 2026 (or none yet); it is 21 Nov
+    WHEN  the owner changes it from the month it began, an earlier one, one 13
+          months ahead, a day that isn't a 1st, or before it was ever set
+    THEN  it is refused with 400 and why, and nothing is kept
+    """
+    if rent_set:
+        set_rent(session, owner, "20000", clock)
+    before = rents_of(session, owner)
+
+    with pytest.raises(HTTPException) as refused:
+        service.change_home_rent(
+            session, owner, rent_change("21000", starts_on), clock()
+        )
+
+    assert refused.value.status_code == 400
+    assert str(refused.value.detail).startswith(detail)
+    assert rents_of(session, owner) == before
+
+
+@pytest.mark.parametrize(
+    ("began", "first"),
+    [
+        pytest.param(date(2026, 11, 1), date(2026, 12, 1), id="began this month"),
+        pytest.param(date(2026, 9, 1), date(2026, 11, 1), id="began earlier"),
+    ],
+)
+def test_rent_change_months_start_after_the_current_rent_began(
+    session: Session, owner: Membership, began: date, first: date
+) -> None:
+    """
+    GIVEN the current rent began this month (November 2026), or in September
+    WHEN  the months a change may start in are listed on 21 Nov
+    THEN  they run from December, or from November itself, to November 2027
+    """
+    session.add(HomeRent(home_id=owner.home_id, starts_on=began, amount=Decimal(1)))
+    session.flush()
+
+    months = service.rent_change_months(session, owner.home_id, date(2026, 11, 21))
+
+    assert (months[0], months[-1]) == (first, date(2027, 11, 1))
+    assert months == sorted(set(months))
+    assert all(month.day == 1 for month in months)
+    assert len(months) == 13 - (first.month - 11)
+
+
+@pytest.mark.parametrize("basis", [RentBasis.BY_ROOM, RentBasis.EQUAL])
+def test_rooms_use_the_current_rent_until_the_new_one_starts(
+    session: Session, owner: Membership, clock: MovableClock, basis: RentBasis
+) -> None:
+    """
+    GIVEN "Our Flat", where only Rabbi lives, shares rent by room (Room B,
+          ৳7,775) or equally; the landlord's ৳20,000 becomes ৳21,000 from
+          December
+    WHEN  Rooms is listed on 21 Nov and on 1 Dec
+    THEN  November's gap or share uses ৳20,000, and December's ৳21,000
+    """
+    service.save_rules(session, owner, our_rules(rent_basis=basis), clock())
+    service.add_room(session, owner, room_b(), clock())
+    set_rent(session, owner, "20000", clock)
+    service.change_home_rent(
+        session, owner, rent_change("21000", date(2026, 12, 1)), clock()
+    )
+
+    november = service.list_rooms(session, owner.home_id, clock())
+    clock.advance(timedelta(days=10))
+    december = service.list_rooms(session, owner.home_id, clock())
+
+    rents = [november.landlord_rent, december.landlord_rent]
+    assert rents == [Decimal("20000.00"), Decimal("21000.00")]
+    if basis == RentBasis.EQUAL:
+        assert [november.share, december.share] == rents
+    else:
+        assert [november.rent_gap, december.rent_gap] == [
+            Decimal("-12225.00"),
+            Decimal("-13225.00"),
+        ]
+
+
+def test_changing_the_same_coming_month_again_replaces_it(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the landlord's ৳20,000 becomes ৳21,000 from January 2027
+    WHEN  the owner changes it again from January, to ৳20,500: "Agreed less"
+    THEN  January has one rent, ৳20,500, and the history has the old change
+    """
+    january = date(2027, 1, 1)
+    set_rent(session, owner, "20000", clock)
+    service.change_home_rent(session, owner, rent_change("21000", january), clock())
+
+    service.change_home_rent(
+        session, owner, rent_change("20500", january, "Agreed less"), clock()
+    )
+
+    assert rents_of(session, owner)[1:] == [
+        (january, Decimal("20500.00"), "Agreed less")
+    ]
+    assert home_history(session, owner)[-1] == (
+        {"rent": "21000.00", "from": "2027-01-01", "reason": "Yearly"},
+        {"rent": "20500.00", "from": "2027-01-01", "reason": "Agreed less"},
+    )
+
+
+def test_monthly_rent_corrects_the_current_rent_not_the_coming_one(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the landlord's ৳20,000 becomes ৳21,000 from January 2027
+    WHEN  the owner corrects the monthly rent to ৳20,200 in November
+    THEN  November's rent is ৳20,200 and January's is still ৳21,000
+    """
+    set_rent(session, owner, "20000", clock)
+    service.change_home_rent(
+        session, owner, rent_change("21000", date(2027, 1, 1)), clock()
+    )
+
+    set_rent(session, owner, "20200", clock)
+
+    assert rents_of(session, owner) == [
+        (date(2026, 11, 1), Decimal("20200.00"), None),
+        (date(2027, 1, 1), Decimal("21000.00"), "Yearly"),
+    ]
+
+
+def test_a_home_starting_next_month_shows_its_first_rent(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in December 2026 and it is 21 Nov
+    WHEN  the owner sets the landlord's rent
+    THEN  Home & landlord shows it already, and Rooms compares with it
+    """
+    session.get_one(Home, owner.home_id).first_month = date(2026, 12, 1)
+
+    set_rent(session, owner, "20000", clock)
+
+    shown = service.get_home_details(session, owner.home_id, clock())
+    assert (shown.rent, shown.rent_gap) == (Decimal("20000.00"), Decimal("-20000.00"))
+
+
+def test_rent_history_is_newest_first_with_each_difference(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN the landlord's rent was ৳20,000 from January 2026, ৳19,500 from June
+          ("Lift broken"), and becomes ৳21,000 from January 2027 ("Yearly")
+    WHEN  the rent history is read on 21 Nov 2026
+    THEN  it lists them newest first: +৳1,500 still to come, -৳500, and the
+          first with no difference or reason
+    """
+    for starts_on, amount, reason in (
+        (date(2026, 1, 1), "20000", None),
+        (date(2026, 6, 1), "19500", "Lift broken"),
+        (date(2027, 1, 1), "21000", "Yearly"),
+    ):
+        session.add(
+            HomeRent(
+                home_id=owner.home_id,
+                starts_on=starts_on,
+                amount=Decimal(amount),
+                reason=reason,
+            )
+        )
+    session.flush()
+
+    listed = service.rent_history(session, owner.home_id, date(2026, 11, 21))
+
+    assert [
+        (each.starts_on.isoformat(), each.difference, each.reason, each.coming)
+        for each in listed
+    ] == [
+        ("2027-01-01", Decimal("1500.00"), "Yearly", True),
+        ("2026-06-01", Decimal("-500.00"), "Lift broken", False),
+        ("2026-01-01", None, None, False),
+    ]

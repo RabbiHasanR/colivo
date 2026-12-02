@@ -21,6 +21,13 @@ MOVE_LATER = "A move starts today or earlier."
 MOVE_BEFORE_STAY = "A move can't start before their stay or their current room began."
 MOVE_PAST_MEMBER = "Reactivate them first."
 
-# Home & landlord (Phase 2, group 3).
+# Home & landlord (Phase 2, groups 3 and 12).
 ADDRESS_MAX = 200
+RENT_REASON_MAX = 200
+# How far ahead a landlord's rent change may start.
+RENT_CHANGE_MONTHS_AHEAD = 12
 PHOTO_NOT_FOUND = "Photo not found."
+RENT_NOT_SET = "Set the monthly rent first."
+RENT_CHANGE_MONTH = (
+    "Choose one of the months after the current rent began, up to 12 months ahead."
+)

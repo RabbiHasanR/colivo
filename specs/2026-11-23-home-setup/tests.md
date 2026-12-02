@@ -763,29 +763,29 @@ agreed rules, none loosened:
 
 ### B83 — The owner changes the landlord's rent from a month, with a reason
 
-- [x] T83.1 unit — `test_a_rent_change_is_kept_with_its_month_and_reason`, and is in the history
-- [x] T83.2 unit — `test_a_rent_change_from_a_month_not_allowed_is_refused`: the month the rent began, an earlier one, 13 months ahead, or no rent yet → 400 (parametrised)
-- [x] T83.3 unit — `test_rent_change_months_start_after_the_current_rent_began`: a rent from this month → next month on; an older rent → this month on; up to 12 months ahead (parametrised)
-- [x] T83.4 integration — `POST /home/rent-changes` answers a manager and a member 403
-- [x] T83.5 integration — it answers 422 for a negative rent or a blank reason
-- [x] T83.6 unit (database rule) — a blank reason, or one over 200 characters, is refused
+- [x] T83.1 unit — `test_a_rent_change_is_kept_with_its_month_and_reason`, and is in the history ✅
+- [x] T83.2 unit — `test_a_rent_change_from_a_month_not_allowed_is_refused`: the month the rent began, an earlier one, 13 months ahead, or no rent yet → 400 (parametrised) ✅
+- [x] T83.3 unit — `test_rent_change_months_start_after_the_current_rent_began`: a rent from this month → next month on; an older rent → this month on; up to 12 months ahead (parametrised) ✅
+- [x] T83.4 integration — `POST /home/rent-changes` answers a manager and a member 403 ✅
+- [x] T83.5 integration — it answers 422 for a negative rent or a blank reason ✅
+- [x] T83.6 unit (database rule) — a blank reason, or one over 200 characters, is refused ✅
 - [x] T83.7 web integration — Change rent lists the months the API allows, sends the rent, month and reason, and the page shows the answer
 - [x] T83.8 web integration — an empty rent or reason is said under its field and nothing is sent; a 400 is shown in the dialog
 - [x] T83.9 web integration — no Change rent for a manager, nor before the monthly rent is set
 
 ### B84 — Home & landlord lists every rent
 
-- [x] T84.1 unit — `test_rent_history_is_newest_first_with_each_difference`: a rise, a fall, and the first rent with no difference or reason
+- [x] T84.1 unit — `test_rent_history_is_newest_first_with_each_difference`: a rise, a fall, and the first rent with no difference or reason ✅
 - [x] T84.2 web unit — a rent's line: "৳21,000 from Jan 2027 · +৳1,000 · Yearly increase", "−৳500" for a fall, only rent and month for the first
 - [x] T84.3 web integration — the owner and a member both see the history, with "Starts Jan 2027" on one still to come
 - [ ] T84.4 a member gets `rents` from the API _(not selected: T81.1 checks the exact answer and gains it)_
 
 ### B85 — Each month uses the rent in force
 
-- [x] T85.1 unit — `test_rooms_use_the_current_rent_until_the_new_one_starts`: the gap and the equal share, before and from that month
-- [x] T85.2 unit — `test_changing_the_same_coming_month_again_replaces_it`: one row, the old value in history
-- [x] T85.3 unit — `test_monthly_rent_corrects_the_current_rent_not_the_coming_one`
-- [x] T85.4 unit — `test_a_home_starting_next_month_shows_its_first_rent`
+- [x] T85.1 unit — `test_rooms_use_the_current_rent_until_the_new_one_starts`: the gap and the equal share, before and from that month ✅
+- [x] T85.2 unit — `test_changing_the_same_coming_month_again_replaces_it`: one row, the old value in history ✅
+- [x] T85.3 unit — `test_monthly_rent_corrects_the_current_rent_not_the_coming_one` ✅
+- [x] T85.4 unit — `test_a_home_starting_next_month_shows_its_first_rent` ✅
 
 ### B86 — A new way of sharing starts this month or next
 

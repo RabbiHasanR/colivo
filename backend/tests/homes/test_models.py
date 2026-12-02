@@ -10,6 +10,7 @@ from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import (
     Home,
     HomePhoto,
+    HomeRent,
     HomeRulesVersion,
     RentBasis,
     RentGapPolicy,
@@ -181,6 +182,28 @@ def test_database_takes_a_home_photo_once(session: Session, owner: Membership) -
     photo = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
     for _ in range(2):
         session.add(HomePhoto(home_id=owner.home_id, attachment_id=photo.id))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize("reason", ["  ", "x" * 201], ids=["blank", "over 200"])
+def test_database_checks_why_the_landlords_rent_changed(
+    session: Session, reason: str
+) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  a rent with a blank reason, or a very long one, is saved, past the API
+    THEN  the database refuses it
+    """
+    session.add(
+        HomeRent(
+            home_id=our_flat(session).id,
+            starts_on=date(2026, 12, 1),
+            amount=Decimal("16645"),
+            reason=reason,
+        )
+    )
 
     with pytest.raises(IntegrityError):
         session.flush()

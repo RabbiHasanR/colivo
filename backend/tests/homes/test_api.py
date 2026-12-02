@@ -826,6 +826,15 @@ def test_home_answers_a_member_200_with_the_public_fields_only(
         "address": "House 12, Road 5, Mirpur",
         "lease_started_on": "2025-01-01",
         "rent": "15645.00",
+        "rents": [
+            {
+                "starts_on": "2026-11-01",
+                "amount": "15645.00",
+                "difference": None,
+                "reason": None,
+                "coming": False,
+            }
+        ],
         "landlord_name": "Nurul Hossain",
         "photos": [],
     }
@@ -904,9 +913,6 @@ def test_member_reads_the_home_settings_without_private_details(
         assert private not in everything
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: the landlord's rent changes from a month (B83-B85)"
-)
 def test_owner_raises_the_landlord_rent_from_next_month(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -943,13 +949,67 @@ def test_owner_raises_the_landlord_rent_from_next_month(
             "amount": "16645.00",
             "difference": "1000.00",
             "reason": "Yearly increase",
+            "coming": True,
         },
         {
             "starts_on": "2026-11-01",
             "amount": "15645.00",
             "difference": None,
             "reason": None,
+            "coming": False,
         },
     ]
     assert (november["landlord_rent"], november["rent_gap"]) == ("15645.00", "-8975.00")
     assert (december["landlord_rent"], december["rent_gap"]) == ("16645.00", "-9975.00")
+
+
+JANUARY_RENT = {"amount": "21000", "starts_on": "2027-01-01", "reason": "Yearly"}
+
+
+@pytest.mark.parametrize("role", [Role.MANAGER, Role.MEMBER])
+def test_rent_changes_answer_403_unless_the_owner_makes_them(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    role: Role,
+) -> None:
+    """
+    GIVEN "Our Flat" with its landlord's rent, and Hijam, a manager or a member
+    WHEN  Hijam changes the landlord's rent from January
+    THEN  it answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.patch("/api/v1/home", json={"rent": "20000"})
+    log_in_as_new(client, session, redis_client, clock, role=role)
+
+    response = client.post("/api/v1/home/rent-changes", json=JANUARY_RENT)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"amount": "-1"}, id="negative rent"),
+        pytest.param({"reason": "  "}, id="blank reason"),
+    ],
+)
+def test_rent_changes_answer_422_for_a_bad_rent_or_reason(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    changes: dict[str, str],
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", with its landlord's rent
+    WHEN  they change it to a negative rent, or give a blank reason
+    THEN  it answers 422 and the rent history stays as it was
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.patch("/api/v1/home", json={"rent": "20000"})
+
+    response = client.post("/api/v1/home/rent-changes", json=JANUARY_RENT | changes)
+
+    assert response.status_code == 422
+    assert len(client.get("/api/v1/home").json()["data"]["rents"]) == 1

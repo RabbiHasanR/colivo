@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Callable
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import zip_longest
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,9 @@ from app.modules.homes.constants import (
     MOVE_LATER,
     MOVE_PAST_MEMBER,
     PHOTO_NOT_FOUND,
+    RENT_CHANGE_MONTH,
+    RENT_CHANGE_MONTHS_AHEAD,
+    RENT_NOT_SET,
     ROOM_FULL,
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
@@ -54,6 +58,8 @@ from app.modules.homes.schemas import (
     HomeDetailsPublicOut,
     HomeRulesIn,
     RentBasisChangeOut,
+    RentChangeIn,
+    RentOut,
     RoomIn,
     RoomOut,
     RoomPatch,
@@ -186,7 +192,7 @@ def get_setup(session: Session, home_id: uuid.UUID) -> SetupOut:
         The steps in order, each done or not.
     """
     done = {"home_created"}
-    if current_home_rent(session, home_id) is not None:
+    if home_rents(session, home_id):
         done.add("landlord")
     if other_active_members(session, home_id) > 0:
         done.add("members")
@@ -802,7 +808,7 @@ def rent_sharing(session: Session, home_id: uuid.UUID, now: datetime) -> RentSha
     today = home_today(session, home_id, now)
     basis = rent_basis_for(session, home_id, month_start(today))
     members = members_living_there(session, home_id, today)
-    landlord_rent = current_home_rent(session, home_id)
+    landlord_rent = home_rent_for(session, home_id, month_start(today))
     share = (
         each_pays(landlord_rent.amount, members)
         if basis == RentBasis.EQUAL and landlord_rent
@@ -870,7 +876,8 @@ def list_rooms(session: Session, home_id: uuid.UUID, now: datetime) -> RoomsOut:
     sharing = rent_sharing(session, home_id, now)
     described = [room_out(session, room, now, sharing) for room in rooms]
     rent_total = sum((room.rent for room in described), Decimal("0.00"))
-    landlord_rent = current_home_rent(session, home_id)
+    this_month = month_start(home_today(session, home_id, now))
+    landlord_rent = home_rent_for(session, home_id, this_month)
     # Under Equal, members pay exactly the landlord's rent: no gap.
     by_room = sharing.basis == RentBasis.BY_ROOM
     return RoomsOut(
@@ -954,21 +961,148 @@ def save_rules(
     return version
 
 
-def current_home_rent(session: Session, home_id: uuid.UUID) -> HomeRent | None:
-    """The landlord's latest rent row for the home; None until it is set.
+def home_rents(session: Session, home_id: uuid.UUID) -> list[HomeRent]:
+    """The landlord's rents for the home, newest first.
 
     Args:
         session: The database session.
         home_id: The home.
 
     Returns:
-        The rent row with the latest start, or None.
+        Every rent row, one per month it starts in.
     """
-    return session.exec(
-        select(HomeRent)
-        .where(HomeRent.home_id == home_id)
-        .order_by(col(HomeRent.starts_on).desc())
-    ).first()
+    return list(
+        session.exec(
+            select(HomeRent)
+            .where(HomeRent.home_id == home_id)
+            .order_by(col(HomeRent.starts_on).desc())
+        )
+    )
+
+
+def home_rent_for(session: Session, home_id: uuid.UUID, month: date) -> HomeRent | None:
+    """The landlord's rent in force for a month (FR-51).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+
+    Returns:
+        The latest rent that has started by then; the home's first rent
+        before it starts; None until the rent is set.
+    """
+    rents = home_rents(session, home_id)
+    started = [rent for rent in rents if rent.starts_on <= month]
+    return next(iter(started or rents[-1:]), None)
+
+
+def rent_history(session: Session, home_id: uuid.UUID, today: date) -> list[RentOut]:
+    """The landlord's rents, newest first, with what changed and why (B84).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        today: Today in the home.
+
+    Returns:
+        Each rent with its difference from the one before it (the first has
+        none), its reason, and whether it is still to come.
+    """
+    rents = home_rents(session, home_id)
+    current = home_rent_for(session, home_id, month_start(today))
+    return [
+        RentOut(
+            starts_on=rent.starts_on,
+            amount=rent.amount,
+            difference=rent.amount - before.amount if before else None,
+            reason=rent.reason,
+            coming=current is not None and rent.starts_on > current.starts_on,
+        )
+        for rent, before in zip_longest(rents, rents[1:])
+    ]
+
+
+def rent_change_months(session: Session, home_id: uuid.UUID, today: date) -> list[date]:
+    """The months a new landlord's rent may start in (B83).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        today: Today in the home.
+
+    Returns:
+        Each month's 1st: after the month the current rent began in, from
+        this month up to 12 months ahead. None until the rent is set.
+    """
+    this_month = month_start(today)
+    current = home_rent_for(session, home_id, this_month)
+    if current is None:
+        return []
+    ahead = [this_month]
+    for _ in range(RENT_CHANGE_MONTHS_AHEAD):
+        ahead.append(next_month_start(ahead[-1]))
+    return [month for month in ahead if month > current.starts_on]
+
+
+def change_home_rent(
+    session: Session, owner: Membership, data: RentChangeIn, now: datetime
+) -> None:
+    """Change the landlord's rent from a month, with the reason (B83, FR-48).
+
+    Changing it again for the same coming month replaces that change (B85).
+
+    Args:
+        session: The database session.
+        owner: The owner changing it.
+        data: The new rent, the month it starts and why.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 before the rent is set, or for a month a change
+            can't start in.
+    """
+    home = session.get_one(Home, owner.home_id, with_for_update=True)
+    months = rent_change_months(session, home.id, home_today(session, home.id, now))
+    if not months:
+        raise HTTPException(400, RENT_NOT_SET)
+    if data.starts_on not in months:
+        raise HTTPException(400, RENT_CHANGE_MONTH)
+    rents = home_rents(session, home.id)
+    rent = next((each for each in rents if each.starts_on == data.starts_on), None)
+    old_values = rent_values(rent) if rent else None
+    if rent is None:
+        rent = HomeRent(home_id=home.id, **data.model_dump())
+        session.add(rent)
+    rent.amount, rent.reason = data.amount, data.reason
+    history.record_change(
+        session,
+        home_id=home.id,
+        changed_by=owner.id,
+        entity=ChangeEntity.HOME,
+        entity_id=home.id,
+        action=ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=rent_values(rent),
+        reason=data.reason,
+    )
+    session.commit()
+
+
+def rent_values(rent: HomeRent) -> dict[str, object]:
+    """A landlord's rent change as the history keeps it.
+
+    Args:
+        rent: The rent row.
+
+    Returns:
+        Its amount, month and reason.
+    """
+    return {
+        "rent": money_text(rent.amount),
+        "from": rent.starts_on.isoformat(),
+        "reason": rent.reason,
+    }
 
 
 def update_home_details(
@@ -978,7 +1112,9 @@ def update_home_details(
 
     The first landlord rent applies from this month, or from the home's first
     month if that is still to come; until a month is closed (Phase 6), a
-    change corrects it in place. The old values stay in the history.
+    change corrects the rent in force in place. A rent that really changed is
+    a new one from its month (``change_home_rent``). The old values stay in
+    the history.
 
     Args:
         session: The database session.
@@ -1001,14 +1137,13 @@ def update_home_details(
             new_values[field] = new.isoformat() if isinstance(new, date) else new
             setattr(home, field, new)
     if data.rent is not None:
-        rent = current_home_rent(session, home.id)
+        this_month = month_start(home_today(session, home.id, now))
+        rent = home_rent_for(session, home.id, this_month)
         old_rent = money_text(rent.amount) if rent else None
         if old_rent != money_text(data.rent):
             old_values["rent"], new_values["rent"] = old_rent, money_text(data.rent)
             if rent is None:
-                starts_on = max(
-                    home.first_month, month_start(home_today(session, home.id, now))
-                )
+                starts_on = max(home.first_month, this_month)
                 session.add(
                     HomeRent(home_id=home.id, starts_on=starts_on, amount=data.rent)
                 )
@@ -1042,9 +1177,11 @@ def get_home_details(
 
     Returns:
         Its name, Home ID, area, address and lease start; the landlord's
-        rent, the rooms' total and the gap; and the landlord.
+        rent, the rooms' total and the gap; the rent history and the months a
+        change may start in; and the landlord.
     """
     home = session.get_one(Home, home_id)
+    today = home_today(session, home_id, now)
     rooms = list_rooms(session, home_id, now)
     landlord = contacts_service.active_landlord(session, home_id)
     return HomeDetailsOut(
@@ -1056,6 +1193,8 @@ def get_home_details(
         rent=rooms.landlord_rent,
         rooms_total=rooms.rent_total,
         rent_gap=rooms.rent_gap,
+        rents=rent_history(session, home_id, today),
+        rent_change_months=rent_change_months(session, home_id, today),
         landlord=contacts_service.contact_out(session, landlord) if landlord else None,
         photos=home_photos(session, home_id),
     )
@@ -1084,6 +1223,7 @@ def get_home_details_for(
         address=details.address,
         lease_started_on=details.lease_started_on,
         rent=details.rent,
+        rents=details.rents,
         landlord_name=details.landlord.name if details.landlord else None,
         photos=details.photos,
     )
