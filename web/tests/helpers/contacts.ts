@@ -10,6 +10,8 @@ type ContactFields = Schemas['ContactIn'];
 type ContactChanges = Schemas['ContactPatch'];
 type HomeDetails = Schemas['HomeDetailsOut'];
 type PublicHome = Schemas['HomeDetailsPublicOut'];
+export type Rent = Schemas['RentOut'];
+type RentChange = Schemas['RentChangeIn'];
 
 /** A phone as the API sends it: E.164, and as shown (national). */
 export function phone(
@@ -230,4 +232,61 @@ export function publicHomeApi(home: PublicHome = publicHome()) {
   return http.get('*/api/v1/home', () =>
     HttpResponse.json({ success: true, message: 'Home', data: home }),
   );
+}
+
+/** The landlord's ৳20,000 since November 2026, with any field changed. */
+export function rent(fields: Partial<Rent> = {}): Rent {
+  return {
+    starts_on: '2026-11-01',
+    amount: '20000.00',
+    difference: null,
+    reason: null,
+    coming: false,
+    ...fields,
+  };
+}
+
+/** Our Flat paying ৳20,000, whose rent may change from December or January. */
+export function homeWithRent(fields: Partial<HomeDetails> = {}): HomeDetails {
+  return homeDetails({
+    rent: '20000.00',
+    rents: [rent()],
+    rent_change_months: ['2026-12-01', '2027-01-01'],
+    ...fields,
+  });
+}
+
+/**
+ * `GET /home`, and adding and removing a rent change that is still to come:
+ * each change shows in the next answer, as on the real API.
+ */
+export function rentChangesApi(details: HomeDetails = homeWithRent()) {
+  const home = structuredClone(details);
+  const answer = (status = 200) =>
+    HttpResponse.json(
+      { success: true, message: 'Home', data: home },
+      { status },
+    );
+  return [
+    http.get('*/api/v1/home', () => answer()),
+    http.post('*/api/v1/home/rent-changes', async ({ request }) => {
+      const { amount, starts_on, reason } =
+        (await request.json()) as RentChange;
+      const before = Number(home.rents[0]?.amount ?? 0);
+      home.rents.unshift({
+        starts_on,
+        amount: Number(amount).toFixed(2),
+        difference: (Number(amount) - before).toFixed(2),
+        reason,
+        coming: true,
+      });
+      return answer(201);
+    }),
+    http.delete('*/api/v1/home/rent-changes/:month', ({ params }) => {
+      home.rents = home.rents.filter(
+        (each) => each.starts_on !== params['month'],
+      );
+      return answer();
+    }),
+  ];
 }
