@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlmodel import Session, col, or_, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import IdDocument, Membership
+from app.modules.accounts.models import STAFF, IdDocument, Membership
 from app.modules.contacts.models import Contact, ContactDocument, HomeContactKind
 from app.modules.files import storage
 from app.modules.files.constants import (
@@ -20,7 +20,7 @@ from app.modules.files.constants import (
     VIEW_LIFETIME,
 )
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
-from app.modules.files.rules import PURPOSE_RULES, STAFF
+from app.modules.files.rules import PURPOSE_RULES
 from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
 from app.modules.homes.models import HomePhoto, Room
 

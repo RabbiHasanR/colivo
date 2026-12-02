@@ -568,30 +568,18 @@ def test_only_the_owner_can_add_a_manager(
     assert (response.status_code, members_named(session, "Maruf")) == (status, added)
 
 
-@pytest.mark.parametrize(
-    ("method", "body"),
-    [
-        pytest.param("GET", None, id="see the list"),
-        pytest.param("POST", maruf_body(), id="add a member"),
-    ],
-)
 def test_members_answer_403_for_a_member(
-    client: TestClient,
-    session: Session,
-    redis_client: Redis,
-    clock: MovableClock,
-    method: str,
-    body: dict[str, Any] | None,
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN a member (not the owner or a manager) of "Our Flat" is logged in
-    WHEN  they ask for the members list, or try to add a member
-    THEN  both answer 403
+    WHEN  they try to add a member
+    THEN  it answers 403
     """
     sign_up_owner(client, redis_client, clock)
     log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
 
-    response = client.request(method, "/api/v1/members", json=body)
+    response = client.post("/api/v1/members", json=maruf_body())
 
     assert response.status_code == 403
 
@@ -1134,15 +1122,17 @@ def test_role_follows_the_chosen_home(
 ) -> None:
     """
     GIVEN Rabbi owns "Our Flat" and is a plain member of "Old Fort"
-    WHEN  he asks for the members list in each home
+    WHEN  he asks for the setup checklist in each home
     THEN  Our Flat answers it; Old Fort refuses with 403 for his role there
     """
     sign_up_owner(client, redis_client, clock)
     our_flat_id = owner_home_id(client)
     old_fort_id = rabbi_joins_old_fort(session)
 
-    in_our_flat = client.get("/api/v1/members", headers={HOME_HEADER: str(our_flat_id)})
-    in_old_fort = client.get("/api/v1/members", headers={HOME_HEADER: str(old_fort_id)})
+    in_our_flat, in_old_fort = (
+        client.get("/api/v1/home/setup", headers={HOME_HEADER: str(home_id)})
+        for home_id in (our_flat_id, old_fort_id)
+    )
 
     assert in_our_flat.status_code == 200
     assert in_old_fort.status_code == 403
@@ -2196,3 +2186,26 @@ def test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it(
     assert maruf_opens.status_code == 200
     assert httpx2.get(maruf_opens.json()["data"]["url"]).content == PNG
     assert hijam_opens.status_code == 403
+
+
+def test_members_answer_a_member_200_with_the_public_fields_only(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with its owner and Maruf, and Hijam logged in as a member
+    WHEN  Hijam asks for the members list
+    THEN  it answers 200, and each person has only their name, role, join
+          date, room and photo: no phone, email, ID document or status
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.post("/api/v1/members", json=maruf_body())
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.get("/api/v1/members")
+
+    assert (response.status_code, response.json()["message"]) == (200, "Members")
+    people = response.json()["data"]
+    assert [person["name"] for person in people] == ["Hijam", "Maruf", "Rabbi Hasan"]
+    public = {"id", "name", "role", "joined_on", "room", "photo_url"}
+    assert [set(person) for person in people] == [public] * 3
+    assert (people[1]["role"], people[1]["joined_on"]) == ("member", "2026-11-21")

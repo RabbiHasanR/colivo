@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from app.modules.accounts.models import Role
+from app.modules.accounts.models import STAFF, Role
 from app.modules.files.constants import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_TYPES,
@@ -10,9 +10,6 @@ from app.modules.files.constants import (
     IMAGES_OR_PDF,
 )
 from app.modules.files.models import AttachmentPurpose
-
-# The owner and managers: they upload most files, and see ID documents.
-STAFF = (Role.OWNER, Role.MANAGER)
 
 
 @dataclass(frozen=True)

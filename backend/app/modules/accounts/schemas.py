@@ -176,6 +176,17 @@ class MemberOut(BaseModel):
     photo_url: str | None
 
 
+class MemberPublicOut(BaseModel):
+    """A member as every member sees them (B80): nothing private."""
+
+    id: uuid.UUID
+    name: str
+    role: Role
+    joined_on: date | None
+    room: RoomRefOut | None
+    photo_url: str | None
+
+
 class MePersonOut(BaseModel):
     """The logged-in person's log-in identity: their phone and email."""
 

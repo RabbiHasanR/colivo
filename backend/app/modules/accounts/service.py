@@ -13,6 +13,7 @@ from app.modules.accounts import codes, sessions
 from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
 from app.modules.accounts.models import (
+    STAFF,
     IdDocType,
     IdDocument,
     Membership,
@@ -36,6 +37,7 @@ from app.modules.accounts.schemas import (
     MeHomeOut,
     MemberIn,
     MemberOut,
+    MemberPublicOut,
     MemberUpdateIn,
     MeMembershipOut,
     MeOut,
@@ -581,22 +583,51 @@ def member_out(
     )
 
 
-def list_members(session: Session, viewer: Membership) -> list[MemberOut]:
-    """Everyone in the viewer's home, A to Z, for the owner and managers.
+def member_public_out(session: Session, membership: Membership) -> MemberPublicOut:
+    """Describe a member for the home's other members (B80).
 
     Args:
         session: The database session.
-        viewer: The owner or manager reading it.
+        membership: The member.
 
     Returns:
-        The members, active and deactivated.
+        Their name, role, join date, room and photo.
+    """
+    return MemberPublicOut(
+        id=membership.id,
+        name=membership.name,
+        role=membership.role,
+        joined_on=joined_on(session, membership),
+        room=homes_service.room_of(session, membership),
+        photo_url=files_service.file_url(membership.home_id, membership.photo_id),
+    )
+
+
+def list_members(
+    session: Session, viewer: Membership
+) -> list[MemberOut] | list[MemberPublicOut]:
+    """The people in the viewer's home, A to Z, as they may see them (B80).
+
+    Args:
+        session: The database session.
+        viewer: Who is reading it.
+
+    Returns:
+        For the owner and managers, everyone, active and deactivated, with
+        everything; for a member, the active ones' public details.
     """
     members = session.exec(
         select(Membership)
         .where(Membership.home_id == viewer.home_id)
         .order_by(func.lower(Membership.name))
     ).all()
-    return [member_out(session, member, viewer) for member in members]
+    if viewer.role in STAFF:
+        return [member_out(session, member, viewer) for member in members]
+    return [
+        member_public_out(session, member)
+        for member in members
+        if member.status == MembershipStatus.ACTIVE
+    ]
 
 
 def update_member(

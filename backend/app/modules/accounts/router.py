@@ -35,6 +35,7 @@ from app.modules.accounts.schemas import (
     LogInOut,
     MemberIn,
     MemberOut,
+    MemberPublicOut,
     MemberUpdateIn,
     MeOut,
     MePersonOut,
@@ -183,10 +184,14 @@ def my_homes(
 def list_members(
     request: Request,
     response: Response,
-    membership: OwnerOrManagerDep,
+    membership: CurrentMemberDep,
     session: SessionDep,
-) -> list[MemberOut]:
-    """Everyone in the home, for the owner and managers."""
+) -> list[MemberOut] | list[MemberPublicOut]:
+    """The home's members, as the one asking may see them (B80).
+
+    Everyone with everything for the owner and managers; for a member, the
+    current members' names, roles, join dates, rooms and photos.
+    """
     set_response_message(request, "Members")
     response.status_code = 200
     return service.list_members(session, membership)

@@ -25,6 +25,10 @@ class Role(StrEnum):
     MEMBER = "member"
 
 
+# The owner and managers: they run the home and see its private details.
+STAFF = (Role.OWNER, Role.MANAGER)
+
+
 class MembershipStatus(StrEnum):
     """Whether a member may log in now."""
 

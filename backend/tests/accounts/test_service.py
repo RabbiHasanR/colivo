@@ -2067,3 +2067,22 @@ def test_a_member_sets_their_own_photo_and_staff_can_set_it(
         setter.id,
         {"photo_id": str(photo.id)},
     )
+
+
+def test_a_member_sees_only_current_members(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": Rabbi Hasan, Hijam (a member), and Maruf, who left
+    WHEN  Hijam, and then the owner, reads the members
+    THEN  Hijam gets himself and Rabbi Hasan; the owner gets Maruf too
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678")
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    service.deactivate(session, owner, maruf.id, DeactivateIn(on=TODAY), clock())
+
+    seen_by_hijam = service.list_members(session, hijam)
+    seen_by_owner = service.list_members(session, owner)
+
+    assert [each.name for each in seen_by_hijam] == ["Hijam", "Rabbi Hasan"]
+    assert [each.name for each in seen_by_owner] == ["Hijam", "Maruf", "Rabbi Hasan"]
