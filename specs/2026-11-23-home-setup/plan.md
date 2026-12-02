@@ -484,7 +484,7 @@ chose links in the sidebar over tabs: every item is a page of its own.
 
 Added on 2 Dec 2026 from the same manual check.
 
-- **Behaviours:** B83–B90.
+- **Behaviours:** B83–B90, B101.
 - **Acceptance:**
   - Backend: `backend/tests/homes/test_api.py::test_owner_raises_the_landlord_rent_from_next_month`.
   - Web: `web/tests/acceptance/rent-change-test.ts` › owner raises the

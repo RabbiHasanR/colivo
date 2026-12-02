@@ -448,7 +448,8 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
 - **The landlord's rent changes from a month** (agreed 2 Dec 2026): Change
   rent adds a `home_rent` row with its reason, after the month the current
   row began and up to 12 months ahead; changing it again for the same coming
-  month updates that row. A month uses the latest row that has started, or
+  month updates that row, and one that hasn't started can be removed (its row
+  is deleted; the old values are in `change_log`). A month uses the latest row that has started, or
   the home's first row before it starts. The rent history is these rows; each
   difference is worked out from the row before, not stored.
 - **How rent is shared is rows from a month** (`home_rent_basis`, agreed

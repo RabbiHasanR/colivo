@@ -735,3 +735,98 @@ may now read the home settings; every case for a change stays:
 
 - [x] T82.1 unit — `test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left`: the cook's phone shows; a manager gets all three phones ✅
 - [x] T82.2 integration — `GET /rooms` and `GET /home/rules` answer a member 200 with what the owner gets (parametrised) ✅
+
+## Group 12 — Rent changes, rent sharing and rooms
+
+Backend acceptance: `backend/tests/homes/test_api.py::test_owner_raises_the_landlord_rent_from_next_month`
+Web acceptance: `web/tests/acceptance/rent-change-test.ts` › owner raises the landlord's rent from next month and sees it in the rent history
+
+Earlier tests changed for this group (approved 2 Dec 2026), each to match the
+agreed rules, none loosened:
+
+- `test_a_change_of_rent_basis_applies_from_the_next_first` and the rent
+  sharing acceptance test in `homes/test_api.py`: choose next month, since
+  this month is now the default.
+- `homes/test_models.py`: the `rules` helper loses `rent_basis`.
+- `test_rules_saved_before_rent_basis_keep_by_room`: upgrades to its own
+  revision, not the latest, where the column is gone.
+- `test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past`:
+  names the earliest day.
+- `test_members_list_says_whose_log_in_can_be_changed`: the fields gain
+  `move_from`. `test_home_answers_a_member_200_with_the_public_fields_only`
+  (T81.1): gains `rents`.
+- Sign-up, `me`, home and log-in tests and their set-ups: `area` becomes
+  `address`; "area over 80" becomes "address over 200".
+- `room-editor-test`: two tests follow `move_from`. `sign-up-form-test` and
+  `home-picker-test`: address. The web helpers for homes, members and rules:
+  the new API fields.
+
+### B83 — The owner changes the landlord's rent from a month, with a reason
+
+- [x] T83.1 unit — `test_a_rent_change_is_kept_with_its_month_and_reason`, and is in the history
+- [x] T83.2 unit — `test_a_rent_change_from_a_month_not_allowed_is_refused`: the month the rent began, an earlier one, 13 months ahead, or no rent yet → 400 (parametrised)
+- [x] T83.3 unit — `test_rent_change_months_start_after_the_current_rent_began`: a rent from this month → next month on; an older rent → this month on; up to 12 months ahead (parametrised)
+- [x] T83.4 integration — `POST /home/rent-changes` answers a manager and a member 403
+- [x] T83.5 integration — it answers 422 for a negative rent or a blank reason
+- [x] T83.6 unit (database rule) — a blank reason, or one over 200 characters, is refused
+- [x] T83.7 web integration — Change rent lists the months the API allows, sends the rent, month and reason, and the page shows the answer
+- [x] T83.8 web integration — an empty rent or reason is said under its field and nothing is sent; a 400 is shown in the dialog
+- [x] T83.9 web integration — no Change rent for a manager, nor before the monthly rent is set
+
+### B84 — Home & landlord lists every rent
+
+- [x] T84.1 unit — `test_rent_history_is_newest_first_with_each_difference`: a rise, a fall, and the first rent with no difference or reason
+- [x] T84.2 web unit — a rent's line: "৳21,000 from Jan 2027 · +৳1,000 · Yearly increase", "−৳500" for a fall, only rent and month for the first
+- [x] T84.3 web integration — the owner and a member both see the history, with "Starts Jan 2027" on one still to come
+- [ ] T84.4 a member gets `rents` from the API _(not selected: T81.1 checks the exact answer and gains it)_
+
+### B85 — Each month uses the rent in force
+
+- [x] T85.1 unit — `test_rooms_use_the_current_rent_until_the_new_one_starts`: the gap and the equal share, before and from that month
+- [x] T85.2 unit — `test_changing_the_same_coming_month_again_replaces_it`: one row, the old value in history
+- [x] T85.3 unit — `test_monthly_rent_corrects_the_current_rent_not_the_coming_one`
+- [x] T85.4 unit — `test_a_home_starting_next_month_shows_its_first_rent`
+
+### B86 — A new way of sharing starts this month or next
+
+- [x] T86.1 unit — `test_sharing_changed_from_this_month_applies_at_once_and_drops_a_waiting_change`
+- [x] T86.2 unit — from next month, this month stays and the change waits _(an earlier test, now choosing the month)_
+- [x] T86.3 integration — `PUT /home/rules` from next month answers the waiting change; an unknown start is 422
+- [x] T86.4 unit (database rule) — two ways from one month, or a start not on the 1st, are refused (parametrised)
+- [x] T86.5 migration — rules saved before keep each month's way: the first from its own month, a later one from the next 1st, the last save for a month wins
+- [x] T86.6 web integration — choosing the other way shows "From this month" (chosen) and "From next month", and sends the one chosen
+- [x] T86.7 web integration — with a change waiting, Home rules says "From 1 Jan 2027, rent is shared equally."
+
+### B87 — Saving other rules leaves the sharing alone
+
+- [x] T87.1 unit — `test_saving_other_rules_keeps_a_waiting_change`: saved twice the same day and again later
+- [x] T87.2 web integration — changing only the deposit sends no start
+
+### B88 — A member moves to a room from any day of their stay
+
+- [x] T88.1 unit — `test_a_member_reactivated_from_tomorrow_gets_a_room_from_tomorrow`
+- [x] T88.2 unit — `test_a_member_in_no_room_gets_one_from_a_day_earlier_this_month`
+- [x] T88.3 unit — an earlier day is refused: "Choose 1 Nov 2026 or later." _(an earlier test, new text)_
+- [x] T88.4 integration — the staff's `GET /members` has `move_from`: the stay's start, or their room's if later
+- [x] T88.5 web integration — "Moves on" starts on today, or on `move_from` when that is later _(an earlier test)_
+- [x] T88.6 web integration — a day before today is sent; a day before `move_from` is refused before sending _(an earlier test)_
+
+### B89 — An owner who doesn't live there gets no room
+
+- [x] T89.1 unit — `test_an_owner_not_living_there_cant_be_put_in_a_room`: 400 "They don't live in this home."
+- [x] T89.2 web integration — their Edit tab has no Room
+
+### B90 — One address instead of an area
+
+- [x] T90.1 unit — sign-up keeps the address _(an earlier test)_
+- [x] T90.2 migration — an area becomes the address of a home with none; a home with an address keeps its own
+- [x] T90.3 web integration — Create home sends the address _(an earlier test)_
+- [x] T90.4 web integration — Choose a home shows each home's address _(an earlier test)_
+
+### B101 — A rent change that hasn't started can be removed
+
+- [x] T101.1 unit — `test_removing_a_coming_rent_change_keeps_it_in_history`
+- [x] T101.2 unit — the current rent can't be removed (400); a month with no change is 404 (parametrised)
+- [x] T101.3 integration — `DELETE /home/rent-changes/{month}` answers the owner 200 without it, a manager 403
+- [x] T101.4 web integration — Remove shows only on a coming change, asks to confirm, then the line goes
+- [ ] T101.5 another home's change _(not selected: it is found by the month in your own home, so there is no id of another home to send)_

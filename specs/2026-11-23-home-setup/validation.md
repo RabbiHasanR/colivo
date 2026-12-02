@@ -334,6 +334,9 @@ Added on 2 Dec 2026, group 12, from the same manual check.
 - B90 — Create home asks for an optional Address instead of an area; it shows
   on Home & landlord and on Choose a home. An existing home's area becomes
   its address when it has none. [backend] [web]
+- B101 — The owner removes a landlord rent change that hasn't started yet,
+  after a confirm; the old values are kept in history. The current rent and
+  past ones can't be removed. [backend] [web] _(added at the sketch, 2 Dec 2026)_
 
 ### Fewer requests, code timers and returning contacts
 
