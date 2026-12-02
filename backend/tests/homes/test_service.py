@@ -1496,3 +1496,52 @@ def test_rent_history_is_newest_first_with_each_difference(
         ("2026-06-01", Decimal("-500.00"), "Lift broken", False),
         ("2026-01-01", None, None, False),
     ]
+
+
+def test_removing_a_coming_rent_change_keeps_it_in_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the landlord's ৳20,000 becomes ৳21,000 from January 2027
+    WHEN  the owner removes that change on 21 Nov 2026
+    THEN  only ৳20,000 is left, and the history keeps what was removed
+    """
+    january = date(2027, 1, 1)
+    set_rent(session, owner, "20000", clock)
+    service.change_home_rent(session, owner, rent_change("21000", january), clock())
+
+    service.remove_rent_change(session, owner, january, clock())
+
+    assert rents_of(session, owner) == [(date(2026, 11, 1), Decimal("20000.00"), None)]
+    assert home_history(session, owner)[-1] == (
+        {"rent": "21000.00", "from": "2027-01-01", "reason": "Yearly"},
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("month", "status"),
+    [
+        pytest.param(date(2026, 11, 1), 400, id="the current rent"),
+        pytest.param(date(2026, 12, 1), 404, id="no change then"),
+    ],
+)
+def test_only_a_coming_rent_change_can_be_removed(
+    session: Session, owner: Membership, clock: MovableClock, month: date, status: int
+) -> None:
+    """
+    GIVEN the landlord's ৳20,000 since November 2026 becomes ৳21,000 from
+          January 2027
+    WHEN  the owner removes November's rent, or a change from December
+    THEN  it is refused, 400 and 404, and both rents stay
+    """
+    set_rent(session, owner, "20000", clock)
+    service.change_home_rent(
+        session, owner, rent_change("21000", date(2027, 1, 1)), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.remove_rent_change(session, owner, month, clock())
+
+    assert refused.value.status_code == status
+    assert len(rents_of(session, owner)) == 2

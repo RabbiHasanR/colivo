@@ -34,7 +34,9 @@ from app.modules.homes.constants import (
     PHOTO_NOT_FOUND,
     RENT_CHANGE_MONTH,
     RENT_CHANGE_MONTHS_AHEAD,
+    RENT_CHANGE_NOT_FOUND,
     RENT_NOT_SET,
+    RENT_STARTED,
     ROOM_FULL,
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
@@ -1085,6 +1087,45 @@ def change_home_rent(
         old_values=old_values,
         new_values=rent_values(rent),
         reason=data.reason,
+    )
+    session.commit()
+
+
+def remove_rent_change(
+    session: Session, owner: Membership, month: date, now: datetime
+) -> None:
+    """Remove a landlord's rent change that hasn't started (owner only, B101).
+
+    Its row never took effect, so it is deleted; the history keeps it.
+
+    Args:
+        session: The database session.
+        owner: The owner removing it.
+        month: The 1st of the month it would start in.
+        now: The current time.
+
+    Raises:
+        HTTPException: 404 when no rent starts that month; 400 for the rent
+            in force or an earlier one.
+    """
+    home = session.get_one(Home, owner.home_id, with_for_update=True)
+    rents = home_rents(session, home.id)
+    rent = next((each for each in rents if each.starts_on == month), None)
+    if rent is None:
+        raise HTTPException(404, RENT_CHANGE_NOT_FOUND)
+    this_month = month_start(home_today(session, home.id, now))
+    current = home_rent_for(session, home.id, this_month)
+    if current is None or rent.starts_on <= current.starts_on:
+        raise HTTPException(400, RENT_STARTED)
+    session.delete(rent)
+    history.record_change(
+        session,
+        home_id=home.id,
+        changed_by=owner.id,
+        entity=ChangeEntity.HOME,
+        entity_id=home.id,
+        action=ChangeAction.UPDATE,
+        old_values=rent_values(rent),
     )
     session.commit()
 

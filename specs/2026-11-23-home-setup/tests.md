@@ -825,8 +825,8 @@ agreed rules, none loosened:
 
 ### B101 — A rent change that hasn't started can be removed
 
-- [x] T101.1 unit — `test_removing_a_coming_rent_change_keeps_it_in_history`
-- [x] T101.2 unit — the current rent can't be removed (400); a month with no change is 404 (parametrised)
-- [x] T101.3 integration — `DELETE /home/rent-changes/{month}` answers the owner 200 without it, a manager 403
+- [x] T101.1 unit — `test_removing_a_coming_rent_change_keeps_it_in_history` ✅
+- [x] T101.2 unit — the current rent can't be removed (400); a month with no change is 404 (parametrised) ✅
+- [x] T101.3 integration — `DELETE /home/rent-changes/{month}` answers the owner 200 without it, a manager 403 ✅
 - [x] T101.4 web integration — Remove shows only on a coming change, asks to confirm, then the line goes
 - [ ] T101.5 another home's change _(not selected: it is found by the month in your own home, so there is no id of another home to send)_

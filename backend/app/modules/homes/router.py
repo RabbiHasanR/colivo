@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import Request, Response
 
@@ -186,6 +187,22 @@ def change_rent(
     service.change_home_rent(session, owner, data, clock())
     set_response_message(request, "Rent changed")
     response.status_code = 201
+    return service.get_home_details(session, owner.home_id, clock())
+
+
+@router.delete("/home/rent-changes/{month}")
+def remove_rent_change(
+    request: Request,
+    response: Response,
+    month: date,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> HomeDetailsOut:
+    """Remove a rent change that hasn't started, by its month's 1st (owner)."""
+    service.remove_rent_change(session, owner, month, clock())
+    set_response_message(request, "Rent change removed")
+    response.status_code = 200
     return service.get_home_details(session, owner.home_id, clock())
 
 

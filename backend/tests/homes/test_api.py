@@ -1013,3 +1013,39 @@ def test_rent_changes_answer_422_for_a_bad_rent_or_reason(
 
     assert response.status_code == 422
     assert len(client.get("/api/v1/home").json()["data"]["rents"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("role", "status", "rents"),
+    [
+        pytest.param(Role.OWNER, 200, 1, id="owner"),
+        pytest.param(Role.MANAGER, 403, 2, id="manager"),
+    ],
+)
+def test_removing_a_rent_change_answers_the_owner_without_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    role: Role,
+    status: int,
+    rents: int,
+) -> None:
+    """
+    GIVEN "Our Flat", whose landlord's rent changes from January 2027
+    WHEN  the owner, or Hijam, a manager, removes that change
+    THEN  the owner gets 200 with one rent left; Hijam 403, and both rents stay
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.patch("/api/v1/home", json={"rent": "20000"})
+    client.post("/api/v1/home/rent-changes", json=JANUARY_RENT)
+    if role == Role.MANAGER:
+        log_in_as_new(client, session, redis_client, clock, role=role)
+
+    response = client.delete("/api/v1/home/rent-changes/2027-01-01")
+
+    assert response.status_code == status
+    home = client.get("/api/v1/home").json()["data"]
+    assert len(home["rents"]) == rents
+    if status == 200:
+        assert response.json()["data"]["rents"] == home["rents"]

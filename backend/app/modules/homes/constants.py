@@ -27,6 +27,8 @@ RENT_REASON_MAX = 200
 # How far ahead a landlord's rent change may start.
 RENT_CHANGE_MONTHS_AHEAD = 12
 PHOTO_NOT_FOUND = "Photo not found."
+RENT_CHANGE_NOT_FOUND = "There's no rent change from that month."
+RENT_STARTED = "This rent has started. Correct the monthly rent instead."
 RENT_NOT_SET = "Set the monthly rent first."
 RENT_CHANGE_MONTH = (
     "Choose one of the months after the current rent began, up to 12 months ahead."
