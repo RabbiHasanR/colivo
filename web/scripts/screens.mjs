@@ -322,12 +322,6 @@ const API = {
   },
 };
 
-/** The sidebar's Contacts card in one answer (group 9). */
-API['contacts/summary'] = {
-  current: API.contacts.map(({ kind, name }) => ({ kind, name })),
-  past_count: API['contacts?past'].length,
-};
-
 /** Every contact and room has these since group 6; none unless set above. */
 function withFiles(contact) {
   return { photo_url: null, documents: [], ...contact };
@@ -365,9 +359,64 @@ const ROOMS_EQUAL = {
   share: '3911.25',
 };
 
+/** What Maruf, a member, gets: the same home without private details (B79). */
+const MEMBER = {
+  me: {
+    ...owner,
+    membership: {
+      ...owner.membership,
+      id: 'm3',
+      name: 'Maruf',
+      role: 'member',
+      added_by_name: 'Rabbi Hasan',
+      room: { id: 'r2', name: 'Room B' },
+    },
+    homes: [{ ...homes[1], role: 'member' }],
+  },
+  home: {
+    name: API.home.name,
+    code: API.home.code,
+    address: API.home.address,
+    lease_started_on: API.home.lease_started_on,
+    rent: API.home.rent,
+    landlord_name: API.home.landlord.name,
+    photos: API.home.photos ?? [],
+  },
+  members: API.members
+    .filter((each) => each.status === 'active')
+    .map(({ id, name, role, joined_on, room, photo_url }) => ({
+      id,
+      name,
+      role,
+      joined_on,
+      room,
+      photo_url,
+    })),
+  'bill-categories': API['bill-categories'].map((bill) =>
+    bill.paid_to?.name === API.home.landlord.name
+      ? { ...bill, paid_to: { ...bill.paid_to, phone: null } }
+      : bill,
+  ),
+  contacts: API.contacts
+    .filter((each) => each.kind !== 'landlord')
+    .map(({ id, kind, name, methods, photo_url }) => ({
+      id,
+      kind,
+      name,
+      phones: methods.filter((method) => method.kind === 'phone'),
+      photo_url,
+    })),
+};
+
+/** A member's Home settings page. */
+function asMember(name, path) {
+  return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
+}
+
 /**
  * Each page: its name, its URL, whether someone is logged in, and what to
- * click (a tab) or fill (a field, as [selector, text]) first, if anything.
+ * click (a tab) or fill (a field, as [selector, text]) first, if anything;
+ * `widths` and `height` when not the usual ones.
  */
 const PAGES = [
   { name: 'log-in', path: '/log-in', loggedIn: false },
@@ -414,11 +463,11 @@ const PAGES = [
     loggedIn: true,
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
   },
-  { name: 'settings', path: '/settings', loggedIn: true },
+  { name: 'rules', path: '/settings/rules', loggedIn: true },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
   {
-    name: 'settings-equal',
-    path: '/settings',
+    name: 'rules-equal',
+    path: '/settings/rules',
     loggedIn: true,
     click:
       '[data-test-rule="rent_basis"] label:has([data-test-choice="equal"])',
@@ -487,7 +536,31 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
+  asMember('home-landlord', '/settings/home'),
+  asMember('rooms', '/settings/rooms'),
+  asMember('members', '/members'),
+  asMember('rules', '/settings/rules'),
+  asMember('bills', '/settings/bills'),
+  asMember('contacts', '/contacts'),
+  {
+    name: 'menu-open',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-menu-button]',
+    widths: [390],
+  },
+  {
+    name: 'sidebar-short-screen',
+    path: '/settings/rooms',
+    loggedIn: true,
+    widths: [1440],
+    height: 480,
+    fullPage: false,
+  },
 ];
+
+// `make web-screens ONLY=member` takes only the pages whose name has it.
+const ONLY = process.env.ONLY ?? '';
 
 function json(status, body) {
   return {
@@ -554,11 +627,11 @@ async function main() {
   const browser = await chromium.launch();
   try {
     await waitForServer();
-    for (const { name, path, loggedIn, click, fill, then, api } of PAGES) {
-      for (const width of WIDTHS) {
-        const page = await browser.newPage({
-          viewport: { width, height: 900 },
-        });
+    for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
+      const { name, path, loggedIn, click, fill, then, api } = one;
+      const { widths = WIDTHS, height = 900, fullPage = true } = one;
+      for (const width of widths) {
+        const page = await browser.newPage({ viewport: { width, height } });
         await answerApi(page, loggedIn, api);
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
         if (click) await page.click(click);
@@ -569,7 +642,7 @@ async function main() {
           await page.waitForLoadState('networkidle');
         }
         const file = `${OUT}/${name}-${width}.png`;
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file, fullPage });
         console.log(file);
         await page.close();
       }
