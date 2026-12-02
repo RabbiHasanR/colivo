@@ -21,6 +21,8 @@ export function getSetup() {
 
 /** The home on Home & landlord (`HomeDetailsOut`), and what changes it. */
 export type HomeDetails = components['schemas']['HomeDetailsOut'];
+/** The home as a member sees it (B81). */
+export type PublicHome = components['schemas']['HomeDetailsPublicOut'];
 export type HomeChanges = components['schemas']['HomeDetailsPatch'];
 export type LandlordFields = components['schemas']['LandlordIn'];
 
