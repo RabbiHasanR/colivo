@@ -407,7 +407,7 @@
           "Accounts"
         ],
         "summary": "List Members",
-        "description": "Everyone in the home, for the owner and managers.",
+        "description": "The home's members, as the one asking may see them (B80).\n\nEveryone with everything for the owner and managers; for a member, the\ncurrent members' names, roles, join dates, rooms and photos.",
         "operationId": "list_members_api_v1_members_get",
         "parameters": [
           {
@@ -434,12 +434,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MemberOut"
-                  },
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MemberOut"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MemberPublicOut"
+                      }
+                    }
+                  ],
                   "title": "Response List Members Api V1 Members Get",
-                  "$ref": "#/components/schemas/StandardResponse_list_MemberOut__"
+                  "$ref": "#/components/schemas/StandardResponse_Union_list_MemberOut___list_MemberPublicOut___"
                 }
               }
             }
@@ -1735,7 +1745,7 @@
           "Homes"
         ],
         "summary": "List Rooms",
-        "description": "The home's rooms with who is in them (owner or manager).",
+        "description": "The home's rooms with who is in them, for every member (B82).",
         "operationId": "list_rooms_api_v1_rooms_get",
         "parameters": [
           {
@@ -1916,7 +1926,7 @@
           "Homes"
         ],
         "summary": "Get Rules",
-        "description": "The home's rules; none until the owner first saves them.",
+        "description": "The home's rules, for every member; none until first saved (B82).",
         "operationId": "get_rules_api_v1_home_rules_get",
         "parameters": [
           {
@@ -2035,7 +2045,7 @@
           "Homes"
         ],
         "summary": "Get Home",
-        "description": "The home and its landlord, for Home & landlord (owner or manager).",
+        "description": "The home and its landlord, as the one asking may see them (B81).\n\nEverything for the owner and managers; for a member, the home's facts\nand the landlord's name.",
         "operationId": "get_home_api_v1_home_get",
         "parameters": [
           {
@@ -2062,7 +2072,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_HomeDetailsOut_"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HomeDetailsOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HomeDetailsPublicOut"
+                    }
+                  ],
+                  "title": "Response Get Home Api V1 Home Get",
+                  "$ref": "#/components/schemas/StandardResponse_Union_HomeDetailsOut__HomeDetailsPublicOut__"
                 }
               }
             }
@@ -2939,7 +2958,7 @@
           "Bills"
         ],
         "summary": "List Bills",
-        "description": "The home's bills, A to Z (owner or manager).",
+        "description": "The home's bills, A to Z, as the one asking may see them (B82).",
         "operationId": "list_bills_api_v1_bill_categories_get",
         "parameters": [
           {
@@ -4418,6 +4437,82 @@
         "title": "HomeDetailsPatch",
         "description": "Changes to the home on Home & landlord; only the fields sent change.\n\n``address: null`` clears the address. A rent change corrects the\nlandlord's current rent (dated changes come in Phase 6)."
       },
+      "HomeDetailsPublicOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lease_started_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Started On"
+          },
+          "rent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent"
+          },
+          "landlord_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landlord Name"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoOut"
+            },
+            "type": "array",
+            "title": "Photos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "code",
+          "address",
+          "lease_started_on",
+          "rent",
+          "landlord_name",
+          "photos"
+        ],
+        "title": "HomeDetailsPublicOut",
+        "description": "The home as every member sees it (B81): the landlord by name only."
+      },
       "HomeRefusalOut": {
         "properties": {
           "reason": {
@@ -5069,6 +5164,66 @@
         ],
         "title": "MemberOut",
         "description": "A member of the home, for the owner and managers' members list."
+      },
+      "MemberPublicOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "joined_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joined On"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "joined_on",
+          "room",
+          "photo_url"
+        ],
+        "title": "MemberPublicOut",
+        "description": "A member as every member sees them (B80): nothing private."
       },
       "MemberUpdateIn": {
         "properties": {
@@ -6414,6 +6569,52 @@
         ],
         "title": "StandardResponse[SetupOut]"
       },
+      "StandardResponse_Union_HomeDetailsOut__HomeDetailsPublicOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeDetailsOut"
+              },
+              {
+                "$ref": "#/components/schemas/HomeDetailsPublicOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[Union[HomeDetailsOut, HomeDetailsPublicOut]]"
+      },
       "StandardResponse_Union_HomeRulesOut__NoneType__": {
         "properties": {
           "success": {
@@ -6550,6 +6751,58 @@
         ],
         "title": "StandardResponse[Union[list[ContactOut], list[ContactPublicOut]]]"
       },
+      "StandardResponse_Union_list_MemberOut___list_MemberPublicOut___": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MemberOut"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MemberPublicOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[Union[list[MemberOut], list[MemberPublicOut]]]"
+      },
       "StandardResponse_UploadOut_": {
         "properties": {
           "success": {
@@ -6683,52 +6936,6 @@
           "message"
         ],
         "title": "StandardResponse[list[HomeChoiceOut]]"
-      },
-      "StandardResponse_list_MemberOut__": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MemberOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[list[MemberOut]]"
       },
       "UploadIn": {
         "properties": {

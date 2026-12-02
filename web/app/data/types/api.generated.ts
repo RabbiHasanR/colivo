@@ -159,7 +159,10 @@ export interface paths {
         };
         /**
          * List Members
-         * @description Everyone in the home, for the owner and managers.
+         * @description The home's members, as the one asking may see them (B80).
+         *
+         *     Everyone with everything for the owner and managers; for a member, the
+         *     current members' names, roles, join dates, rooms and photos.
          */
         get: operations["list_members_api_v1_members_get"];
         put?: never;
@@ -507,7 +510,7 @@ export interface paths {
         };
         /**
          * List Rooms
-         * @description The home's rooms with who is in them (owner or manager).
+         * @description The home's rooms with who is in them, for every member (B82).
          */
         get: operations["list_rooms_api_v1_rooms_get"];
         put?: never;
@@ -560,7 +563,7 @@ export interface paths {
         };
         /**
          * Get Rules
-         * @description The home's rules; none until the owner first saves them.
+         * @description The home's rules, for every member; none until first saved (B82).
          */
         get: operations["get_rules_api_v1_home_rules_get"];
         /**
@@ -584,7 +587,10 @@ export interface paths {
         };
         /**
          * Get Home
-         * @description The home and its landlord, for Home & landlord (owner or manager).
+         * @description The home and its landlord, as the one asking may see them (B81).
+         *
+         *     Everything for the owner and managers; for a member, the home's facts
+         *     and the landlord's name.
          */
         get: operations["get_home_api_v1_home_get"];
         put?: never;
@@ -835,7 +841,7 @@ export interface paths {
         };
         /**
          * List Bills
-         * @description The home's bills, A to Z (owner or manager).
+         * @description The home's bills, A to Z, as the one asking may see them (B82).
          */
         get: operations["list_bills_api_v1_bill_categories_get"];
         put?: never;
@@ -1349,6 +1355,26 @@ export interface components {
             rent?: number | string | null;
         };
         /**
+         * HomeDetailsPublicOut
+         * @description The home as every member sees it (B81): the landlord by name only.
+         */
+        HomeDetailsPublicOut: {
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+            /** Address */
+            address: string | null;
+            /** Lease Started On */
+            lease_started_on: string | null;
+            /** Rent */
+            rent: string | null;
+            /** Landlord Name */
+            landlord_name: string | null;
+            /** Photos */
+            photos: components["schemas"]["PhotoOut"][];
+        };
+        /**
          * HomeRefusalOut
          * @description The ``data`` of a 409 "Choose a home" or 403 "no longer a member".
          */
@@ -1617,6 +1643,25 @@ export interface components {
             /** Contact Editable */
             contact_editable: boolean;
             id_document_type: components["schemas"]["IdDocType"] | null;
+            /** Photo Url */
+            photo_url: string | null;
+        };
+        /**
+         * MemberPublicOut
+         * @description A member as every member sees them (B80): nothing private.
+         */
+        MemberPublicOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            role: components["schemas"]["Role"];
+            /** Joined On */
+            joined_on: string | null;
+            room: components["schemas"]["RoomRefOut"] | null;
             /** Photo Url */
             photo_url: string | null;
         };
@@ -2066,6 +2111,17 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[Union[HomeDetailsOut, HomeDetailsPublicOut]] */
+        StandardResponse_Union_HomeDetailsOut__HomeDetailsPublicOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["HomeDetailsOut"] | components["schemas"]["HomeDetailsPublicOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[Union[HomeRulesOut, NoneType]] */
         StandardResponse_Union_HomeRulesOut__NoneType__: {
             /** Success */
@@ -2094,6 +2150,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["ContactOut"][] | components["schemas"]["ContactPublicOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[Union[list[MemberOut], list[MemberPublicOut]]] */
+        StandardResponse_Union_list_MemberOut___list_MemberPublicOut___: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["MemberOut"][] | components["schemas"]["MemberPublicOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2126,17 +2193,6 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["HomeChoiceOut"][] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
-        /** StandardResponse[list[MemberOut]] */
-        StandardResponse_list_MemberOut__: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            /** Data */
-            data?: components["schemas"]["MemberOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2515,7 +2571,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_list_MemberOut__"];
+                    "application/json": components["schemas"]["StandardResponse_Union_list_MemberOut___list_MemberPublicOut___"];
                 };
             };
             /** @description Validation Error */
@@ -3449,7 +3505,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                    "application/json": components["schemas"]["StandardResponse_Union_HomeDetailsOut__HomeDetailsPublicOut__"];
                 };
             };
             /** @description Validation Error */
