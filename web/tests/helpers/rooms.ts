@@ -7,6 +7,7 @@ export type Room = Schemas['RoomOut'];
 export type Rooms = Schemas['RoomsOut'];
 export type HomeRules = Schemas['HomeRulesOut'];
 type RoomFields = Schemas['RoomIn'];
+type HomeRulesFields = Schemas['HomeRulesIn'];
 
 /** A room of "Our Flat", with any field changed: Room B, empty, by default. */
 export function room(fields: Partial<Room> = {}): Room {
@@ -134,6 +135,7 @@ export const ourRules: HomeRules = {
   rent_split: 'equal',
   rent_gap_policy: 'split_equally',
   starts_on: '2026-11-21',
+  rent_basis_change: null,
 };
 
 /** `GET` and `PUT /home/rules`, starting with `rules` (none by default). */
@@ -148,8 +150,17 @@ export function homeRulesApi(rules: HomeRules | null = null) {
       }),
     ),
     http.put('*/api/v1/home/rules', async ({ request }) => {
-      const fields = (await request.json()) as Omit<HomeRules, 'starts_on'>;
-      saved = { ...fields, starts_on: '2026-11-21' };
+      const { rent_basis_from, ...fields } =
+        (await request.json()) as HomeRulesFields;
+      saved = {
+        ...fields,
+        starts_on: '2026-11-21',
+        // Only a way chosen from next month waits, as on the real API.
+        rent_basis_change:
+          rent_basis_from === 'next_month'
+            ? { rent_basis: fields.rent_basis, starts_on: '2026-12-01' }
+            : null,
+      };
       return HttpResponse.json({
         success: true,
         message: 'Home rules saved',

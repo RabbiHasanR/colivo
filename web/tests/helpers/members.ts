@@ -20,6 +20,7 @@ export function member(fields: Partial<Member> = {}): Member {
     status: 'active',
     joined_on: '2026-11-21',
     room: null,
+    move_from: '2026-11-21',
     contact_editable: true,
     id_document_type: null,
     photo_url: null,
@@ -33,6 +34,7 @@ export const owner: Member = member({
   phone: '+8801712345678',
   role: 'owner',
   joined_on: '2026-11-01',
+  move_from: '2026-11-01',
 });
 
 /** Someone as the home's other members see them (B80). */

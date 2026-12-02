@@ -13,7 +13,7 @@ async function fillInOurFlat(): Promise<void> {
   await fillIn('[data-test-sign-up-name]', 'Rabbi Hasan');
   await fillIn('[data-test-sign-up-contact]', '01712 345678');
   await fillIn('[data-test-sign-up-home-name]', 'Our Flat');
-  await fillIn('[data-test-sign-up-area]', 'Mirpur');
+  await fillIn('[data-test-sign-up-address]', 'Mirpur');
   await select('[data-test-sign-up-first-month]', '2026-12-01');
   await click('[data-test-sign-up-lives-here]');
 }
@@ -62,7 +62,7 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
           code: '123456',
           name: 'Rabbi Hasan',
           home_name: 'Our Flat',
-          area: 'Mirpur',
+          address: 'Mirpur',
           first_month: '2026-12-01',
           lives_here: false,
         },

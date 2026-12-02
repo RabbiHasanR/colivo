@@ -46,7 +46,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     return this.typedContact ?? this.args.contact ?? '';
   }
   @tracked homeName = '';
-  @tracked area = '';
+  @tracked address = '';
   @tracked firstMonth = this.monthChoices[0]?.value ?? '';
   @tracked livesHere = true;
   @tracked code = '';
@@ -70,8 +70,8 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     this.homeName = value;
   }
 
-  @action setArea(value: string): void {
-    this.area = value;
+  @action setAddress(value: string): void {
+    this.address = value;
   }
 
   @action setFirstMonth(value: string): void {
@@ -135,7 +135,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
       code: this.code,
       name: this.name,
       home_name: this.homeName,
-      area: this.area.trim() || null,
+      address: this.address.trim() || null,
       first_month: this.firstMonth,
       lives_here: this.livesHere,
     });
@@ -207,16 +207,16 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
             />
           </Field>
           <Field
-            @label="Area (optional)"
-            @errors={{get this.fieldErrors "area"}}
-            data-test-field="area"
+            @label="Address (optional)"
+            @errors={{get this.fieldErrors "address"}}
+            data-test-field="address"
             as |id|
           >
             <TextInput
               id={{id}}
-              @value={{this.area}}
-              @onInput={{this.setArea}}
-              data-test-sign-up-area
+              @value={{this.address}}
+              @onInput={{this.setAddress}}
+              data-test-sign-up-address
             />
           </Field>
           <Field

@@ -605,6 +605,46 @@ export interface paths {
         patch: operations["update_home_api_v1_home_patch"];
         trace?: never;
     };
+    "/api/v1/home/rent-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Rent
+         * @description Change the landlord's rent from a month, with the reason (owner).
+         */
+        post: operations["change_rent_api_v1_home_rent_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home/rent-changes/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Rent Change
+         * @description Remove a rent change that hasn't started, by its month's 1st (owner).
+         */
+        delete: operations["remove_rent_change_api_v1_home_rent_changes__month__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/home/photos": {
         parameters: {
             query?: never;
@@ -1261,8 +1301,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Area */
-            area: string | null;
+            /** Address */
+            address: string | null;
             role: components["schemas"]["Role"];
         };
         /**
@@ -1280,8 +1320,6 @@ export interface components {
             name: string;
             /** Code */
             code: string;
-            /** Area */
-            area: string | null;
             /** Address */
             address: string | null;
             /** Lease Started On */
@@ -1292,6 +1330,10 @@ export interface components {
             rooms_total: string;
             /** Rent Gap */
             rent_gap: string | null;
+            /** Rents */
+            rents: components["schemas"]["RentOut"][];
+            /** Rent Change Months */
+            rent_change_months: string[];
             landlord: components["schemas"]["ContactOut"] | null;
             /** Photos */
             photos: components["schemas"]["PhotoOut"][];
@@ -1328,6 +1370,8 @@ export interface components {
             lease_started_on: string | null;
             /** Rent */
             rent: string | null;
+            /** Rents */
+            rents: components["schemas"]["RentOut"][];
             /** Landlord Name */
             landlord_name: string | null;
             /** Photos */
@@ -1348,7 +1392,10 @@ export interface components {
         HomeRefusalReason: "choose_home" | "not_in_home";
         /**
          * HomeRulesIn
-         * @description The home's rules (FR-28, FR-55): deposit, notice and rent changes.
+         * @description The rules to save, and when the way of sharing rent starts.
+         *
+         *     Left out, the way already chosen stays as it is, with its month (B87);
+         *     another way starts this month.
          */
         HomeRulesIn: {
             /** Deposit Months */
@@ -1358,10 +1405,11 @@ export interface components {
             rent_basis: components["schemas"]["RentBasis"];
             rent_split: components["schemas"]["RentSplit"];
             rent_gap_policy: components["schemas"]["RentGapPolicy"];
+            rent_basis_from?: components["schemas"]["RentBasisFrom"] | null;
         };
         /**
          * HomeRulesOut
-         * @description The home's rules and the day they apply from.
+         * @description The home's rules, the day they apply from, and a waiting way of sharing.
          */
         HomeRulesOut: {
             /** Deposit Months */
@@ -1376,6 +1424,7 @@ export interface components {
              * Format: date
              */
             starts_on: string;
+            rent_basis_change: components["schemas"]["RentBasisChangeOut"] | null;
         };
         /**
          * IdDocType
@@ -1488,8 +1537,8 @@ export interface components {
             code: string;
             /** Name */
             name: string;
-            /** Area */
-            area: string | null;
+            /** Address */
+            address: string | null;
             /**
              * First Month
              * Format: date
@@ -1599,6 +1648,8 @@ export interface components {
             /** Joined On */
             joined_on: string | null;
             room: components["schemas"]["RoomRefOut"] | null;
+            /** Move From */
+            move_from: string | null;
             /** Contact Editable */
             contact_editable: boolean;
             id_document_type: components["schemas"]["IdDocType"] | null;
@@ -1697,11 +1748,51 @@ export interface components {
             starts_on: string;
         };
         /**
+         * RentBasisFrom
+         * @description When a way of sharing rent starts (B86).
+         * @enum {string}
+         */
+        RentBasisFrom: "this_month" | "next_month";
+        /**
+         * RentChangeIn
+         * @description The landlord's new monthly rent, from a month's 1st, and why (FR-48).
+         */
+        RentChangeIn: {
+            /** Amount */
+            amount: number | string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * RentGapPolicy
          * @description Who covers the gap when members' rent and the landlord's differ (BR-20).
          * @enum {string}
          */
         RentGapPolicy: "split_equally" | "split_by_rent_share" | "home_fund" | "ask_members";
+        /**
+         * RentOut
+         * @description One of the landlord's rents, for the rent history (B84).
+         */
+        RentOut: {
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Amount */
+            amount: string;
+            /** Difference */
+            difference: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Coming */
+            coming: boolean;
+        };
         /**
          * RentSplit
          * @description How a landlord's rent change is shared by default (BR-19).
@@ -1880,8 +1971,8 @@ export interface components {
             name: string;
             /** Home Name */
             home_name: string;
-            /** Area */
-            area?: string | null;
+            /** Address */
+            address?: string | null;
             /**
              * First Month
              * Format: date
@@ -3482,6 +3573,74 @@ export interface operations {
                 "application/json": components["schemas"]["HomeDetailsPatch"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_rent_api_v1_home_rent_changes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RentChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeDetailsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_rent_change_api_v1_home_rent_changes__month__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

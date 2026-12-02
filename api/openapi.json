@@ -2158,6 +2158,128 @@
         }
       }
     },
+    "/api/v1/home/rent-changes": {
+      "post": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Change Rent",
+        "description": "Change the landlord's rent from a month, with the reason (owner).",
+        "operationId": "change_rent_api_v1_home_rent_changes_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RentChangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeDetailsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home/rent-changes/{month}": {
+      "delete": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Remove Rent Change",
+        "description": "Remove a rent change that hasn't started, by its month's 1st (owner).",
+        "operationId": "remove_rent_change_api_v1_home_rent_changes__month__delete",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeDetailsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/home/photos": {
       "post": {
         "tags": [
@@ -4136,7 +4258,7 @@
             "type": "string",
             "title": "Name"
           },
-          "area": {
+          "address": {
             "anyOf": [
               {
                 "type": "string"
@@ -4145,7 +4267,7 @@
                 "type": "null"
               }
             ],
-            "title": "Area"
+            "title": "Address"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -4155,7 +4277,7 @@
         "required": [
           "id",
           "name",
-          "area",
+          "address",
           "role"
         ],
         "title": "HomeChoiceOut",
@@ -4184,17 +4306,6 @@
           "code": {
             "type": "string",
             "title": "Code"
-          },
-          "area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Area"
           },
           "address": {
             "anyOf": [
@@ -4245,6 +4356,21 @@
             ],
             "title": "Rent Gap"
           },
+          "rents": {
+            "items": {
+              "$ref": "#/components/schemas/RentOut"
+            },
+            "type": "array",
+            "title": "Rents"
+          },
+          "rent_change_months": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Rent Change Months"
+          },
           "landlord": {
             "anyOf": [
               {
@@ -4267,12 +4393,13 @@
         "required": [
           "name",
           "code",
-          "area",
           "address",
           "lease_started_on",
           "rent",
           "rooms_total",
           "rent_gap",
+          "rents",
+          "rent_change_months",
           "landlord",
           "photos"
         ],
@@ -4383,6 +4510,13 @@
             ],
             "title": "Rent"
           },
+          "rents": {
+            "items": {
+              "$ref": "#/components/schemas/RentOut"
+            },
+            "type": "array",
+            "title": "Rents"
+          },
           "landlord_name": {
             "anyOf": [
               {
@@ -4409,6 +4543,7 @@
           "address",
           "lease_started_on",
           "rent",
+          "rents",
           "landlord_name",
           "photos"
         ],
@@ -4459,6 +4594,16 @@
           },
           "rent_gap_policy": {
             "$ref": "#/components/schemas/RentGapPolicy"
+          },
+          "rent_basis_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentBasisFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4470,7 +4615,7 @@
           "rent_gap_policy"
         ],
         "title": "HomeRulesIn",
-        "description": "The home's rules (FR-28, FR-55): deposit, notice and rent changes."
+        "description": "The rules to save, and when the way of sharing rent starts.\n\nLeft out, the way already chosen stays as it is, with its month (B87);\nanother way starts this month."
       },
       "HomeRulesOut": {
         "properties": {
@@ -4499,6 +4644,16 @@
             "type": "string",
             "format": "date",
             "title": "Starts On"
+          },
+          "rent_basis_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentBasisChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4508,10 +4663,11 @@
           "rent_basis",
           "rent_split",
           "rent_gap_policy",
-          "starts_on"
+          "starts_on",
+          "rent_basis_change"
         ],
         "title": "HomeRulesOut",
-        "description": "The home's rules and the day they apply from."
+        "description": "The home's rules, the day they apply from, and a waiting way of sharing."
       },
       "IdDocType": {
         "type": "string",
@@ -4717,7 +4873,7 @@
             "type": "string",
             "title": "Name"
           },
-          "area": {
+          "address": {
             "anyOf": [
               {
                 "type": "string"
@@ -4726,7 +4882,7 @@
                 "type": "null"
               }
             ],
-            "title": "Area"
+            "title": "Address"
           },
           "first_month": {
             "type": "string",
@@ -4743,7 +4899,7 @@
           "id",
           "code",
           "name",
-          "area",
+          "address",
           "first_month",
           "setup_done"
         ],
@@ -5024,6 +5180,18 @@
               }
             ]
           },
+          "move_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move From"
+          },
           "contact_editable": {
             "type": "boolean",
             "title": "Contact Editable"
@@ -5060,6 +5228,7 @@
           "status",
           "joined_on",
           "room",
+          "move_from",
           "contact_editable",
           "id_document_type",
           "photo_url"
@@ -5262,6 +5431,50 @@
         "title": "RentBasisChangeOut",
         "description": "A new way of sharing rent, waiting for its month (from the next 1st)."
       },
+      "RentBasisFrom": {
+        "type": "string",
+        "enum": [
+          "this_month",
+          "next_month"
+        ],
+        "title": "RentBasisFrom",
+        "description": "When a way of sharing rent starts (B86)."
+      },
+      "RentChangeIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "starts_on",
+          "reason"
+        ],
+        "title": "RentChangeIn",
+        "description": "The landlord's new monthly rent, from a month's 1st, and why (FR-48)."
+      },
       "RentGapPolicy": {
         "type": "string",
         "enum": [
@@ -5272,6 +5485,55 @@
         ],
         "title": "RentGapPolicy",
         "description": "Who covers the gap when members' rent and the landlord's differ (BR-20)."
+      },
+      "RentOut": {
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "coming": {
+            "type": "boolean",
+            "title": "Coming"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_on",
+          "amount",
+          "difference",
+          "reason",
+          "coming"
+        ],
+        "title": "RentOut",
+        "description": "One of the landlord's rents, for the rent history (B84)."
       },
       "RentSplit": {
         "type": "string",
@@ -5680,18 +5942,18 @@
             "minLength": 1,
             "title": "Home Name"
           },
-          "area": {
+          "address": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 80,
+                "maxLength": 200,
                 "minLength": 1
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Area"
+            "title": "Address"
           },
           "first_month": {
             "type": "string",

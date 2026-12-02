@@ -63,7 +63,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       {
         id: GREEN_HOUSE_ID,
         name: 'Green House',
-        area: null,
+        address: null,
         role: 'owner' as const,
       },
     ];
@@ -395,7 +395,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       {
         id: GREEN_HOUSE_ID,
         name: 'Green House',
-        area: null,
+        address: null,
         role: 'owner' as const,
       },
     ];

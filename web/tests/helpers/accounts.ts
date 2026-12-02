@@ -38,11 +38,11 @@ export function me(
       id: OUR_FLAT_ID,
       code: 'OF-4827',
       name: 'Our Flat',
-      area: 'Mirpur',
+      address: 'Mirpur',
       first_month: '2026-11-01',
       setup_done: false,
     },
-    homes: [{ id: OUR_FLAT_ID, name: 'Our Flat', area: 'Mirpur', role }],
+    homes: [{ id: OUR_FLAT_ID, name: 'Our Flat', address: 'Mirpur', role }],
   };
 }
 
@@ -111,13 +111,13 @@ export const GREEN_HOUSE_ID = '01a1fd00-0000-7000-8000-0000000000a2';
 export const ourFlat: HomeChoice = {
   id: OUR_FLAT_ID,
   name: 'Our Flat',
-  area: 'Mirpur',
+  address: 'Mirpur',
   role: 'owner',
 };
 
 /** Rabbi's homes: owner of "Our Flat", member of "Green House". */
 export const twoHomes: HomeChoice[] = [
-  { id: GREEN_HOUSE_ID, name: 'Green House', area: null, role: 'member' },
+  { id: GREEN_HOUSE_ID, name: 'Green House', address: null, role: 'member' },
   ourFlat,
 ];
 
@@ -131,7 +131,12 @@ export function meIn(
   const base = me(choice.role, { name: 'Rabbi Hasan', ...membership });
   return {
     ...base,
-    home: { ...base.home, id: choice.id, name: choice.name, area: choice.area },
+    home: {
+      ...base.home,
+      id: choice.id,
+      name: choice.name,
+      address: choice.address,
+    },
     homes,
   };
 }

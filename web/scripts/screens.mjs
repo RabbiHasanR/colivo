@@ -22,15 +22,15 @@ const home = {
   id: 'h1',
   code: 'OF-4827',
   name: 'Our Flat',
-  area: 'Mirpur',
+  address: 'Mirpur',
   first_month: '2026-11-01',
   setup_done: false,
 };
 
 /** Rabbi's homes: he owns Our Flat and is a member of Green House. */
 const homes = [
-  { id: 'h2', name: 'Green House', area: 'Dhanmondi', role: 'member' },
-  { id: 'h1', name: 'Our Flat', area: 'Mirpur', role: 'owner' },
+  { id: 'h2', name: 'Green House', address: 'Dhanmondi', role: 'member' },
+  { id: 'h1', name: 'Our Flat', address: 'Mirpur', role: 'owner' },
 ];
 
 const owner = {
@@ -178,7 +178,6 @@ const API = {
   home: {
     name: 'Our Flat',
     code: 'OF-4827',
-    area: 'Mirpur',
     address: 'House 12, Road 5, Mirpur 10, Dhaka',
     lease_started_on: '2025-01-01',
     rent: '15645.00',

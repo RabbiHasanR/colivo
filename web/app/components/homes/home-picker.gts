@@ -14,7 +14,7 @@ interface HomePickerSignature {
 }
 
 /**
- * "Choose a home" (Phase 1b): one row per home with its area and the
+ * "Choose a home" (Phase 1b): one row per home with its address and the
  * person's role there, styled like the Members rows
  * (colivo-design/web/WebMembers.html). Tapping a row chooses that home.
  */
@@ -31,8 +31,8 @@ const HomePicker: TOC<HomePickerSignature> = <template>
           >
             <span class="flex min-w-0 flex-col">
               <span class="truncate font-semibold">{{home.name}}</span>
-              {{#if home.area}}
-                <span class="text-[13px] text-muted">{{home.area}}</span>
+              {{#if home.address}}
+                <span class="text-[13px] text-muted">{{home.address}}</span>
               {{/if}}
             </span>
             <Tag @tone={{roleTone home.role}}>{{roleLabel home.role}}</Tag>
