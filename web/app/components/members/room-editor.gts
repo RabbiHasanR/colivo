@@ -44,17 +44,15 @@ export default class RoomEditor extends Component<RoomEditorSignature> {
     return roomChoices(this.args.rooms.rooms, this.args.member.room?.id);
   }
 
-  /** The earliest day a move may start: today, the join date or the room's. */
+  /** The earliest day a move may start, from the API (B88). */
   get earliest(): string {
-    return latestDate(
-      todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE),
-      this.args.member.joined_on,
-      this.args.member.room?.since,
-    );
+    return this.args.member.move_from ?? '';
   }
 
+  /** Today at first, or the first day allowed when that is still to come. */
   get on(): string {
-    return this.typedOn ?? this.earliest;
+    const today = todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE);
+    return this.typedOn ?? latestDate(today, this.earliest);
   }
 
   get fieldErrors(): Record<string, string[]> {

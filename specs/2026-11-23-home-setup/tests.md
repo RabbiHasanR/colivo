@@ -813,13 +813,13 @@ agreed rules, none loosened:
 - [x] T88.2 unit — `test_a_member_in_no_room_gets_one_from_a_day_earlier_this_month` ✅
 - [x] T88.3 unit — an earlier day is refused: "Choose 1 Nov 2026 or later." _(an earlier test, new text)_ ✅
 - [x] T88.4 integration — the staff's `GET /members` has `move_from`: the stay's start, or their room's if later ✅
-- [x] T88.5 web integration — "Moves on" starts on today, or on `move_from` when that is later _(an earlier test)_
-- [x] T88.6 web integration — a day before today is sent; a day before `move_from` is refused before sending _(an earlier test)_
+- [x] T88.5 web integration — "Moves on" starts on today, or on `move_from` when that is later _(an earlier test)_ ✅
+- [x] T88.6 web integration — a day before today is sent; a day before `move_from` is refused before sending _(an earlier test)_ ✅
 
 ### B89 — An owner who doesn't live there gets no room
 
 - [x] T89.1 unit — `test_an_owner_not_living_there_cant_be_put_in_a_room`: 400 "They don't live in this home." ✅
-- [x] T89.2 web integration — their Edit tab has no Room
+- [x] T89.2 web integration — their Edit tab has no Room ✅
 
 ### B90 — One address instead of an area
 

@@ -99,6 +99,11 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
     this.args.onSaved(changed);
   }
 
+  /** The rooms, for someone living in the home now (B89). */
+  get roomsToMoveTo(): Rooms | undefined {
+    return this.args.member.move_from ? this.args.rooms : undefined;
+  }
+
   /** The member, as a list of one: the contact editor starts afresh per member. */
   get shownMember(): Member[] {
     return [this.args.member];
@@ -189,12 +194,12 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
         </div>
       </Stack>
     </form>
-    {{#if @rooms}}
+    {{#if this.roomsToMoveTo}}
       {{#each this.shownMember key="id" as |shown|}}
         <RoomEditor
           class="mt-4 border-t border-divider pt-4"
           @member={{shown}}
-          @rooms={{@rooms}}
+          @rooms={{this.roomsToMoveTo}}
           @onMoved={{@onSaved}}
         />
       {{/each}}

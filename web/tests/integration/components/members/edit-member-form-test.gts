@@ -3,7 +3,8 @@ import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { member, type Member } from 'colivo-web/tests/helpers/members';
+import { member, owner, type Member } from 'colivo-web/tests/helpers/members';
+import { roomA, roomsBody } from 'colivo-web/tests/helpers/rooms';
 import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import EditMemberForm from 'colivo-web/components/members/edit-member-form';
 
@@ -125,5 +126,33 @@ module('Integration | Component | members/edit-member-form', function (hooks) {
     assert
       .dom('[data-test-contact-note]')
       .hasText('Reactivate them to change their log-in.');
+  });
+
+  test("an owner who doesn't live in the home has no Room", async function (assert) {
+    // GIVEN Room A, Maruf, who lives in the home, and Rabbi, who only runs it
+    // WHEN  each one's Edit form is shown
+    // THEN  Maruf's has Room; Rabbi's doesn't
+    const maruf = member();
+    const rabbi = { ...owner, joined_on: null, move_from: null };
+    const rooms = roomsBody([roomA]);
+    const onSaved = () => {};
+
+    await render(
+      <template>
+        <div data-test-maruf><EditMemberForm
+            @member={{maruf}}
+            @rooms={{rooms}}
+            @onSaved={{onSaved}}
+          /></div>
+        <div data-test-rabbi><EditMemberForm
+            @member={{rabbi}}
+            @rooms={{rooms}}
+            @onSaved={{onSaved}}
+          /></div>
+      </template>,
+    );
+
+    assert.dom('[data-test-maruf] [data-test-room-editor]').exists();
+    assert.dom('[data-test-rabbi] [data-test-room-editor]').doesNotExist();
   });
 });

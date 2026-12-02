@@ -116,10 +116,11 @@ module('Integration | Component | members/room-editor', function (hooks) {
   });
 
   test('the move date starts on the earliest day allowed', async function (assert) {
-    // GIVEN Maruf joined on 1 Dec 2026, and today is 21 Nov 2026
+    // GIVEN Maruf was deactivated and lives here again from 1 Dec 2026, so he
+    //       may move from then; today is 21 Nov 2026
     // WHEN  his Room editor is rendered
     // THEN  "Moves on" starts on 1 Dec 2026, not today
-    const maruf = member({ joined_on: '2026-12-01' });
+    const maruf = member({ joined_on: '2026-09-01', move_from: '2026-12-01' });
     const rooms = roomsBody([roomA]);
     const now = new Date('2026-11-21T10:00:00Z');
     const onMoved = () => {};
@@ -138,21 +139,27 @@ module('Integration | Component | members/room-editor', function (hooks) {
     assert.dom('[data-test-member-room-on]').hasValue('2026-12-01');
   });
 
-  test('an earlier move date is refused before sending', async function (assert) {
-    // GIVEN Maruf has been in Room B since 1 Dec 2026
-    // WHEN  the owner moves him to Room A on 25 Nov 2026
-    // THEN  it says "Choose 1 Dec 2026 or later." and nothing is sent
-    let sent = 0;
-    worker.use(
-      http.put('*/api/v1/members/:id/room', () => {
-        sent += 1;
-        return HttpResponse.json({ success: true, message: 'ok', data: {} });
-      }),
-    );
+  test('a day before today is sent; one before they may move is refused first', async function (assert) {
+    // GIVEN Maruf has lived in Room B since 10 Nov 2026; today is 21 Nov
+    // WHEN  the owner moves him to Room A on 9 Nov, and then on 15 Nov
+    // THEN  9 Nov says "Choose 10 Nov 2026 or later." and sends nothing;
+    //       15 Nov is sent
+    const sent: unknown[] = [];
     const maruf = member({
       joined_on: '2026-11-01',
-      room: { id: roomB.id, name: 'Room B', since: '2026-12-01' },
+      room: { id: roomB.id, name: 'Room B', since: '2026-11-10' },
+      move_from: '2026-11-10',
     });
+    worker.use(
+      http.put('*/api/v1/members/:id/room', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          success: true,
+          message: 'Moved',
+          data: maruf,
+        });
+      }),
+    );
     const rooms = roomsBody([roomA, roomB]);
     const now = new Date('2026-11-21T10:00:00Z');
     const onMoved = () => {};
@@ -166,14 +173,18 @@ module('Integration | Component | members/room-editor', function (hooks) {
         />
       </template>,
     );
+    assert.dom('[data-test-member-room-on]').hasValue('2026-11-21');
 
     await select('[data-test-member-room]', roomA.id);
-    await fillIn('[data-test-member-room-on]', '2026-11-25');
+    await fillIn('[data-test-member-room-on]', '2026-11-09');
     await click('[data-test-move-member]');
-
     assert
       .dom('[data-test-field="on"]')
-      .includesText('Choose 1 Dec 2026 or later.');
-    assert.strictEqual(sent, 0, 'nothing sent');
+      .includesText('Choose 10 Nov 2026 or later.');
+    assert.deepEqual(sent, []);
+
+    await fillIn('[data-test-member-room-on]', '2026-11-15');
+    await click('[data-test-move-member]');
+    assert.deepEqual(sent, [{ room_id: roomA.id, on: '2026-11-15' }]);
   });
 });
