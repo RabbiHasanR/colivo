@@ -48,6 +48,7 @@ from app.modules.homes.models import (
     Home,
     HomePhoto,
     HomeRent,
+    HomeRentBasis,
     HomeRulesVersion,
     RentBasis,
     Room,
@@ -59,7 +60,9 @@ from app.modules.homes.schemas import (
     HomeDetailsPatch,
     HomeDetailsPublicOut,
     HomeRulesIn,
+    HomeRulesOut,
     RentBasisChangeOut,
+    RentBasisFrom,
     RentChangeIn,
     RentOut,
     RoomIn,
@@ -743,8 +746,27 @@ def members_living_there(session: Session, home_id: uuid.UUID, today: date) -> i
     ).one()
 
 
+def rent_bases(session: Session, home_id: uuid.UUID) -> list[HomeRentBasis]:
+    """The home's ways of sharing rent, newest first.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        Each way with the month it starts in; none: by room from the start.
+    """
+    return list(
+        session.exec(
+            select(HomeRentBasis)
+            .where(HomeRentBasis.home_id == home_id)
+            .order_by(col(HomeRentBasis.starts_on).desc())
+        )
+    )
+
+
 def rent_basis_for(session: Session, home_id: uuid.UUID, month: date) -> RentBasis:
-    """How the home shares a month's rent: the rules in force on its 1st (BR-3).
+    """How the home shares a month's rent (BR-3).
 
     Args:
         session: The database session.
@@ -752,32 +774,17 @@ def rent_basis_for(session: Session, home_id: uuid.UUID, month: date) -> RentBas
         month: The 1st of the month.
 
     Returns:
-        The way rent is shared that month. A home whose first rules came
-        after that 1st uses them (they apply at once); By room without rules.
+        The latest way that has started by then, or By room.
     """
-    in_force = session.exec(
-        select(HomeRulesVersion)
-        .where(
-            HomeRulesVersion.home_id == home_id,
-            col(HomeRulesVersion.starts_on) <= month,
-        )
-        .order_by(col(HomeRulesVersion.starts_on).desc())
-    ).first()
-    version = (
-        in_force
-        or session.exec(
-            select(HomeRulesVersion)
-            .where(HomeRulesVersion.home_id == home_id)
-            .order_by(col(HomeRulesVersion.starts_on))
-        ).first()
-    )
-    return version.rent_basis if version else RentBasis.BY_ROOM
+    started = (each for each in rent_bases(session, home_id) if each.starts_on <= month)
+    latest = next(started, None)
+    return latest.rent_basis if latest else RentBasis.BY_ROOM
 
 
 def rent_basis_change(
     session: Session, home_id: uuid.UUID, today: date
 ) -> RentBasisChangeOut | None:
-    """A new way of sharing rent saved this month, waiting for the next 1st.
+    """A new way of sharing rent that waits for next month (B86).
 
     Args:
         session: The database session.
@@ -785,15 +792,49 @@ def rent_basis_change(
         today: Today in the home.
 
     Returns:
-        The new way and the 1st it applies from, or None when nothing waits.
+        The new way and the 1st it starts on, or None when nothing waits.
     """
-    latest = current_rules(session, home_id)
-    this_month = rent_basis_for(session, home_id, month_start(today))
-    if latest is None or latest.rent_basis == this_month:
+    this_month = month_start(today)
+    latest = next(iter(rent_bases(session, home_id)), None)
+    if latest is None or latest.starts_on <= this_month:
         return None
-    return RentBasisChangeOut(
-        rent_basis=latest.rent_basis, starts_on=next_month_start(today)
-    )
+    if latest.rent_basis == rent_basis_for(session, home_id, this_month):
+        return None
+    return RentBasisChangeOut(rent_basis=latest.rent_basis, starts_on=latest.starts_on)
+
+
+def set_rent_basis(
+    session: Session, home_id: uuid.UUID, data: HomeRulesIn, today: date
+) -> None:
+    """Keep how rent is shared, from this month or the next (not committed).
+
+    Without a month, the way last chosen stays with its month, so saving
+    other rules changes nothing (B87); another way starts this month. A
+    change still waiting is dropped when the new way starts before it: it
+    never took effect, and the rules' history keeps it.
+
+    Args:
+        session: The database session.
+        home_id: The home, locked.
+        data: The rules being saved.
+        today: Today in the home.
+    """
+    ways = rent_bases(session, home_id)
+    chosen = ways[0].rent_basis if ways else RentBasis.BY_ROOM
+    if data.rent_basis_from is None and data.rent_basis == chosen:
+        return
+    next_month = data.rent_basis_from == RentBasisFrom.NEXT_MONTH
+    month = next_month_start(today) if next_month else month_start(today)
+    for waiting in ways:
+        if waiting.starts_on > month:
+            session.delete(waiting)
+    way = next((each for each in ways if each.starts_on == month), None)
+    if way is None:
+        way = HomeRentBasis(
+            home_id=home_id, starts_on=month, rent_basis=data.rent_basis
+        )
+        session.add(way)
+    way.rent_basis = data.rent_basis
 
 
 def rent_sharing(session: Session, home_id: uuid.UUID, now: datetime) -> RentSharing:
@@ -914,6 +955,32 @@ def current_rules(session: Session, home_id: uuid.UUID) -> HomeRulesVersion | No
     ).first()
 
 
+def rules_out(
+    session: Session, version: HomeRulesVersion, now: datetime
+) -> HomeRulesOut:
+    """Describe the home's rules, with how rent is shared.
+
+    Args:
+        session: The database session.
+        version: The rules version.
+        now: The current time.
+
+    Returns:
+        The rules, the way of sharing last chosen, and one still waiting.
+    """
+    today = home_today(session, version.home_id, now)
+    latest = next(iter(rent_bases(session, version.home_id)), None)
+    return HomeRulesOut(
+        deposit_months=version.deposit_months,
+        notice_months=version.notice_months,
+        rent_basis=latest.rent_basis if latest else RentBasis.BY_ROOM,
+        rent_split=version.rent_split,
+        rent_gap_policy=version.rent_gap_policy,
+        starts_on=version.starts_on,
+        rent_basis_change=rent_basis_change(session, version.home_id, today),
+    )
+
+
 def save_rules(
     session: Session, owner: Membership, data: HomeRulesIn, now: datetime
 ) -> HomeRulesVersion:
@@ -921,7 +988,7 @@ def save_rules(
 
     Earlier days' versions are kept, so each member keeps the rules in force
     on their join date (BR-11); a second save on the same day changes that
-    day's version.
+    day's version. How rent is shared has its own months (``set_rent_basis``).
 
     Args:
         session: The database session.
@@ -932,31 +999,32 @@ def save_rules(
     Returns:
         The saved version.
     """
-    today = home_today(session, owner.home_id, now)
-    latest = current_rules(session, owner.home_id)
-    old_values: dict[str, object] | None = None
+    # Locked, so two saves can't both write one month's way of sharing.
+    home = session.get_one(Home, owner.home_id, with_for_update=True)
+    today = home_today(session, home.id, now)
+    latest = current_rules(session, home.id)
+    old_values = (
+        rules_out(session, latest, now).model_dump(mode="json") if latest else None
+    )
+    fields = data.model_dump(exclude={"rent_basis", "rent_basis_from"})
     if latest is not None and latest.starts_on == today:
         version = latest
-        old_values = HomeRulesIn.model_validate(
-            version, from_attributes=True
-        ).model_dump(mode="json")
-        for field, value in data.model_dump().items():
+        for field, value in fields.items():
             setattr(version, field, value)
     else:
-        version = HomeRulesVersion(
-            home_id=owner.home_id, starts_on=today, **data.model_dump()
-        )
+        version = HomeRulesVersion(home_id=home.id, starts_on=today, **fields)
         session.add(version)
-        session.flush()
+    set_rent_basis(session, home.id, data, today)
+    session.flush()
     history.record_change(
         session,
-        home_id=owner.home_id,
+        home_id=home.id,
         changed_by=owner.id,
         entity=ChangeEntity.HOME_RULES_VERSION,
         entity_id=version.id,
-        action=ChangeAction.CREATE if old_values is None else ChangeAction.UPDATE,
+        action=ChangeAction.UPDATE if version is latest else ChangeAction.CREATE,
         old_values=old_values,
-        new_values=data.model_dump(mode="json"),
+        new_values=rules_out(session, version, now).model_dump(mode="json"),
     )
     session.commit()
     session.refresh(version)

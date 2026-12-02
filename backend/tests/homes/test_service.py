@@ -24,6 +24,7 @@ from app.modules.homes.models import (
     Home,
     HomePhoto,
     HomeRent,
+    HomeRentBasis,
     HomeRulesVersion,
     RentBasis,
     RentGapPolicy,
@@ -37,6 +38,7 @@ from app.modules.homes.schemas import (
     HomeDetailsPublicOut,
     HomeRulesIn,
     RentBasisChangeOut,
+    RentBasisFrom,
     RentChangeIn,
     RoomAssignIn,
     RoomIn,
@@ -1052,8 +1054,8 @@ def test_a_change_of_rent_basis_applies_from_the_next_first(
 ) -> None:
     """
     GIVEN "Our Flat" first saved its rules By room on 21 Nov 2026
-    WHEN  the owner saves Everyone equally on 22 Nov, then By room again on
-          1 Dec
+    WHEN  the owner saves Everyone equally from next month on 22 Nov, then By
+          room from this month on 1 Dec
     THEN  November stays By room, with Equal pending from 1 Dec; December is
           Equal until the save on 1 Dec, which applies to December at once
     """
@@ -1061,7 +1063,12 @@ def test_a_change_of_rent_basis_applies_from_the_next_first(
     service.save_rules(session, owner, our_rules(), clock())
     clock.advance(timedelta(days=1))
 
-    service.save_rules(session, owner, our_rules(rent_basis=RentBasis.EQUAL), clock())
+    service.save_rules(
+        session,
+        owner,
+        our_rules(rent_basis=RentBasis.EQUAL, rent_basis_from=RentBasisFrom.NEXT_MONTH),
+        clock(),
+    )
     november = service.rent_basis_for(session, home_id, date(2026, 11, 1))
     pending = service.rent_basis_change(session, home_id, date(2026, 11, 22))
     december = service.rent_basis_for(session, home_id, date(2026, 12, 1))
@@ -1545,3 +1552,67 @@ def test_only_a_coming_rent_change_can_be_removed(
 
     assert refused.value.status_code == status
     assert len(rents_of(session, owner)) == 2
+
+
+def ways_of_sharing(
+    session: Session, owner: Membership
+) -> list[tuple[date, RentBasis]]:
+    """The home's ways of sharing rent, oldest first, with their months."""
+    rows = session.exec(
+        select(HomeRentBasis)
+        .where(HomeRentBasis.home_id == owner.home_id)
+        .order_by(col(HomeRentBasis.starts_on))
+    ).all()
+    return [(row.starts_on, row.rent_basis) for row in rows]
+
+
+def equal_from_december(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """Choose Everyone equally from next month (December 2026)."""
+    rules = our_rules(
+        rent_basis=RentBasis.EQUAL, rent_basis_from=RentBasisFrom.NEXT_MONTH
+    )
+    service.save_rules(session, owner, rules, clock())
+
+
+def test_sharing_changed_from_this_month_applies_at_once_and_drops_a_waiting_change(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares by room, with Everyone equally waiting for December
+    WHEN  the owner chooses By room from this month, and then Everyone
+          equally, without saying when
+    THEN  after the first nothing waits; after the second November itself is
+          shared equally
+    """
+    november = date(2026, 11, 1)
+    equal_from_december(session, owner, clock)
+
+    by_room = our_rules(rent_basis_from=RentBasisFrom.THIS_MONTH)
+    service.save_rules(session, owner, by_room, clock())
+    after_first = ways_of_sharing(session, owner)
+    service.save_rules(session, owner, our_rules(rent_basis=RentBasis.EQUAL), clock())
+
+    assert after_first == [(november, RentBasis.BY_ROOM)]
+    assert ways_of_sharing(session, owner) == [(november, RentBasis.EQUAL)]
+
+
+def test_saving_other_rules_keeps_a_waiting_change(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares by room, with Everyone equally waiting for December
+    WHEN  the owner changes only the deposit, twice that day and once on 5 Dec
+    THEN  rent is still shared by room in November and equally from December
+    """
+    equal_from_december(session, owner, clock)
+    before = ways_of_sharing(session, owner)
+
+    for months, wait in ((1, 0), (3, 0), (0, 14)):
+        clock.advance(timedelta(days=wait))
+        rules = our_rules(rent_basis=RentBasis.EQUAL, deposit_months=months)
+        service.save_rules(session, owner, rules, clock())
+
+    assert ways_of_sharing(session, owner) == before
+    assert before == [(date(2026, 12, 1), RentBasis.EQUAL)]

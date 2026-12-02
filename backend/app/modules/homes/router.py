@@ -116,12 +116,13 @@ def get_rules(
     response: Response,
     membership: CurrentMemberDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> HomeRulesOut | None:
     """The home's rules, for every member; none until first saved (B82)."""
     rules = service.current_rules(session, membership.home_id)
     set_response_message(request, "Home rules")
     response.status_code = 200
-    return HomeRulesOut.model_validate(rules, from_attributes=True) if rules else None
+    return service.rules_out(session, rules, clock()) if rules else None
 
 
 @router.put("/home/rules")
@@ -137,7 +138,7 @@ def save_rules(
     rules = service.save_rules(session, owner, data, clock())
     set_response_message(request, "Home rules saved")
     response.status_code = 200
-    return HomeRulesOut.model_validate(rules, from_attributes=True)
+    return service.rules_out(session, rules, clock())
 
 
 @router.get("/home")

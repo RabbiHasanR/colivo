@@ -752,6 +752,8 @@ agreed rules, none loosened:
   revision, not the latest, where the column is gone.
 - `test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past`:
   names the earliest day.
+- `test_owner_saves_the_home_rules_and_reads_them_back`: the answer gains
+  `rent_basis_change` (found while building).
 - `test_members_list_says_whose_log_in_can_be_changed`: the fields gain
   `move_from`. `test_home_answers_a_member_200_with_the_public_fields_only`
   (T81.1): gains `rents`.
@@ -789,17 +791,17 @@ agreed rules, none loosened:
 
 ### B86 — A new way of sharing starts this month or next
 
-- [x] T86.1 unit — `test_sharing_changed_from_this_month_applies_at_once_and_drops_a_waiting_change`
-- [x] T86.2 unit — from next month, this month stays and the change waits _(an earlier test, now choosing the month)_
-- [x] T86.3 integration — `PUT /home/rules` from next month answers the waiting change; an unknown start is 422
-- [x] T86.4 unit (database rule) — two ways from one month, or a start not on the 1st, are refused (parametrised)
-- [x] T86.5 migration — rules saved before keep each month's way: the first from its own month, a later one from the next 1st, the last save for a month wins
+- [x] T86.1 unit — `test_sharing_changed_from_this_month_applies_at_once_and_drops_a_waiting_change` ✅
+- [x] T86.2 unit — from next month, this month stays and the change waits _(an earlier test, now choosing the month)_ ✅
+- [x] T86.3 integration — `PUT /home/rules` from next month answers the waiting change; an unknown start is 422 ✅
+- [x] T86.4 unit (database rule) — two ways from one month, or a start not on the 1st, are refused (parametrised) ✅
+- [x] T86.5 migration — rules saved before keep each month's way: the first from its own month, a later one from the next 1st, the last save for a month wins ✅
 - [x] T86.6 web integration — choosing the other way shows "From this month" (chosen) and "From next month", and sends the one chosen
 - [x] T86.7 web integration — with a change waiting, Home rules says "From 1 Jan 2027, rent is shared equally."
 
 ### B87 — Saving other rules leaves the sharing alone
 
-- [x] T87.1 unit — `test_saving_other_rules_keeps_a_waiting_change`: saved twice the same day and again later
+- [x] T87.1 unit — `test_saving_other_rules_keeps_a_waiting_change`: saved twice the same day and again later ✅
 - [x] T87.2 web integration — changing only the deposit sends no start
 
 ### B88 — A member moves to a room from any day of their stay

@@ -11,6 +11,7 @@ from app.modules.homes.models import (
     Home,
     HomePhoto,
     HomeRent,
+    HomeRentBasis,
     HomeRulesVersion,
     RentBasis,
     RentGapPolicy,
@@ -127,7 +128,6 @@ def rules(home: Home, **changes: object) -> HomeRulesVersion:
         "starts_on": date(2026, 11, 21),
         "deposit_months": 2,
         "notice_months": 2,
-        "rent_basis": RentBasis.BY_ROOM,
         "rent_split": RentSplit.EQUAL,
         "rent_gap_policy": RentGapPolicy.SPLIT_EQUALLY,
     }
@@ -204,6 +204,32 @@ def test_database_checks_why_the_landlords_rent_changed(
             reason=reason,
         )
     )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "months",
+    [
+        pytest.param([date(2026, 12, 1), date(2026, 12, 1)], id="two from one month"),
+        pytest.param([date(2026, 12, 2)], id="not from a 1st"),
+    ],
+)
+def test_database_takes_one_way_of_sharing_rent_per_month(
+    session: Session, months: list[date]
+) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  two ways of sharing rent start in one month, or one on a day that
+          isn't a 1st, past the service
+    THEN  the database refuses them
+    """
+    home = our_flat(session)
+    for month in months:
+        session.add(
+            HomeRentBasis(home_id=home.id, starts_on=month, rent_basis=RentBasis.EQUAL)
+        )
 
     with pytest.raises(IntegrityError):
         session.flush()

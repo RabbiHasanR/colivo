@@ -169,7 +169,6 @@ class HomeRulesVersion(TableBase, table=True):
         CheckConstraint(
             f"notice_months BETWEEN 0 AND {RULE_MONTHS_MAX}", name="notice_months"
         ),
-        check_in("rent_basis", RentBasis),
         check_in("rent_split", RentSplit),
         check_in("rent_gap_policy", RentGapPolicy),
         # The rules in force on a date.
@@ -181,8 +180,6 @@ class HomeRulesVersion(TableBase, table=True):
     starts_on: date
     deposit_months: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
     notice_months: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
-    # A month uses the version in force on its 1st (BR-3).
-    rent_basis: RentBasis = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     rent_split: RentSplit = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     rent_gap_policy: RentGapPolicy = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
 
@@ -203,6 +200,22 @@ class HomeRent(TableBase, table=True):
     amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
     # Why it changed (FR-48); None for the home's first rent.
     reason: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+
+
+class HomeRentBasis(TableBase, table=True):
+    """How the home shares its rent, from a month on (BR-3); none: by room."""
+
+    __table_args__ = (
+        check_in("rent_basis", RentBasis),
+        first_of_month_check("starts_on"),
+        # The way of sharing in a month.
+        UniqueConstraint("home_id", "starts_on"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    # This month or the next when it was chosen (B86).
+    starts_on: date
+    rent_basis: RentBasis = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
 
 
 class HomePhoto(TableBase, table=True):

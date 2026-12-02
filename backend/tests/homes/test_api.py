@@ -454,7 +454,10 @@ def test_owner_saves_the_home_rules_and_reads_them_back(
 
     assert (before.status_code, before.json().get("data")) == (200, None)
     assert saved.status_code == 200
-    assert after.json()["data"] == OUR_RULES | {"starts_on": "2026-11-21"}
+    assert after.json()["data"] == OUR_RULES | {
+        "starts_on": "2026-11-21",
+        "rent_basis_change": None,
+    }
 
 
 def test_owner_shares_rent_equally_from_next_month(
@@ -463,8 +466,8 @@ def test_owner_shares_rent_equally_from_next_month(
     """
     GIVEN the owner of "Our Flat", who lives there, three members, the
           landlord's rent ৳15,645, and rules By room from 21 Nov 2026
-    WHEN  on 22 Nov the owner saves Everyone equally, and Rooms is read that
-          day and on 1 Dec
+    WHEN  on 22 Nov the owner saves Everyone equally from next month, and
+          Rooms is read that day and on 1 Dec
     THEN  on 22 Nov rent is still By room, with Equal from 1 Dec 2026; on
           1 Dec each of the 4 pays ৳3,911.25 and there is no gap
     """
@@ -479,7 +482,10 @@ def test_owner_shares_rent_equally_from_next_month(
     client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "by_room"})
     clock.advance(timedelta(days=1))
 
-    client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "equal"})
+    client.put(
+        "/api/v1/home/rules",
+        json=OUR_RULES | {"rent_basis": "equal", "rent_basis_from": "next_month"},
+    )
     before = client.get("/api/v1/rooms").json()["data"]
     clock.advance(timedelta(days=9))
     after = client.get("/api/v1/rooms").json()["data"]
@@ -1049,3 +1055,30 @@ def test_removing_a_rent_change_answers_the_owner_without_it(
     assert len(home["rents"]) == rents
     if status == 200:
         assert response.json()["data"]["rents"] == home["rents"]
+
+
+def test_rules_from_next_month_answer_the_waiting_change(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", which shares rent by room
+    WHEN  PUT /api/v1/home/rules chooses Everyone equally from next month, and
+          then from an unknown month
+    THEN  the first answers 200 with the change waiting for 1 Dec 2026; the
+          second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put("/api/v1/home/rules", json=OUR_RULES)
+    equal = OUR_RULES | {"rent_basis": "equal", "rent_basis_from": "next_month"}
+
+    waiting = client.put("/api/v1/home/rules", json=equal)
+    unknown = client.put(
+        "/api/v1/home/rules", json=equal | {"rent_basis_from": "next_year"}
+    )
+
+    assert waiting.status_code == 200
+    assert waiting.json()["data"]["rent_basis_change"] == {
+        "rent_basis": "equal",
+        "starts_on": "2026-12-01",
+    }
+    assert unknown.status_code == 422

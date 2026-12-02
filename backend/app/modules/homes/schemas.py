@@ -1,6 +1,7 @@
 import uuid
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -127,20 +128,39 @@ class RoomsOut(BaseModel):
     share: Decimal | None
 
 
-class HomeRulesIn(BaseModel):
+class HomeRules(BaseModel):
     """The home's rules (FR-28, FR-55): deposit, notice and rent changes."""
 
     deposit_months: RuleMonths
     notice_months: RuleMonths
+    # The way of sharing rent, as last chosen: it may start next month.
     rent_basis: RentBasis
     rent_split: RentSplit
     rent_gap_policy: RentGapPolicy
 
 
-class HomeRulesOut(HomeRulesIn):
-    """The home's rules and the day they apply from."""
+class RentBasisFrom(StrEnum):
+    """When a way of sharing rent starts (B86)."""
+
+    THIS_MONTH = "this_month"
+    NEXT_MONTH = "next_month"
+
+
+class HomeRulesIn(HomeRules):
+    """The rules to save, and when the way of sharing rent starts.
+
+    Left out, the way already chosen stays as it is, with its month (B87);
+    another way starts this month.
+    """
+
+    rent_basis_from: RentBasisFrom | None = None
+
+
+class HomeRulesOut(HomeRules):
+    """The home's rules, the day they apply from, and a waiting way of sharing."""
 
     starts_on: date
+    rent_basis_change: RentBasisChangeOut | None
 
 
 class HomeDetailsPatch(BaseModel):
