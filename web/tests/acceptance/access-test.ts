@@ -55,28 +55,4 @@ module('Acceptance | access', function (hooks) {
     assert.dom('[data-test-setup-checklist]').doesNotExist();
     assert.strictEqual(setupRequests, 0, 'no request for the checklist');
   });
-
-  test('a member opening Rooms is sent home', async function (assert) {
-    // GIVEN Maruf, a member, is logged in
-    // WHEN  he opens /settings/rooms
-    // THEN  he lands on his home page instead, and Rooms is never asked for
-    worker.use(loggedInAs('member'));
-
-    await visit('/settings/rooms');
-
-    assert.strictEqual(currentURL(), '/');
-    assert.dom('[data-test-rooms-page]').doesNotExist();
-  });
-
-  test('a member opening Bills & categories is sent home', async function (assert) {
-    // GIVEN Maruf, a member, is logged in
-    // WHEN  he opens /settings/bills
-    // THEN  he lands on his home page instead
-    worker.use(loggedInAs('member'));
-
-    await visit('/settings/bills');
-
-    assert.strictEqual(currentURL(), '/');
-    assert.dom('[data-test-bills-page]').doesNotExist();
-  });
 });

@@ -8,6 +8,7 @@ import {
   type HomeChanges,
   type HomeDetails,
   type LandlordFields,
+  type PublicHome,
 } from '../data/builders/home';
 import type { Contact } from '../data/builders/contacts';
 import type { Doc } from '../data/builders/request';
@@ -21,12 +22,18 @@ export type {
   PublicHome,
 } from '../data/builders/home';
 
-/** Home & landlord (Phase 2): the owner changes it, managers read it. */
+/** Home & landlord (Phase 2): the owner changes it, everyone reads it. */
 export default class HomeDetailsService extends Service {
   @service declare store: Store;
 
   async read(): Promise<HomeDetails> {
     const { content } = await this.store.request<Doc<HomeDetails>>(getHome());
+    return content.data;
+  }
+
+  /** The home's facts, as a member sees them (B81). */
+  async readPublic(): Promise<PublicHome> {
+    const { content } = await this.store.request<Doc<PublicHome>>(getHome());
     return content.data;
   }
 

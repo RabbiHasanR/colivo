@@ -18,7 +18,6 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
 import DocumentList from '../files/document-list';
 import FilePicker, { type Uploaded } from '../files/file-picker';
-import SettingsSections from './settings-sections';
 import Button from '../ui/button';
 import { LinkTo } from '@ember/routing';
 import Card from '../ui/card';
@@ -245,210 +244,207 @@ export default class HomePage extends Component<HomePageSignature> {
         and lease</p>
       <h1 class="text-3xl font-semibold">Home &amp; landlord</h1>
     </header>
-    <div class="flex flex-wrap items-start gap-4">
-      <Card class="min-w-0 flex-[999_1_560px] p-4">
-        <form
-          class="flex flex-col gap-3"
-          data-test-home-page
-          {{on "submit" this.save}}
-        >
-          <h2 class="font-sans text-[17px] font-semibold">The home</h2>
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <Field
-              @label="Home name"
-              @errors={{get this.fieldErrors "name"}}
-              data-test-field="name"
-              as |id|
-            >
-              <TextInput
-                id={{id}}
-                readonly={{if @canChange false true}}
-                @value={{this.name}}
-                @onInput={{this.setName}}
-                data-test-home-name
-              />
-            </Field>
-            <div class="flex flex-col gap-1.5">
-              <span class="text-xs text-muted">Home ID</span>
-              <span
-                class="flex h-[46px] items-center rounded-field border border-field bg-surface px-3 tabular-nums"
-                data-test-home-code
-              >{{this.details.code}}</span>
-            </div>
-          </div>
+    <Card class="min-w-0 p-4">
+      <form
+        class="flex flex-col gap-3"
+        data-test-home-page
+        {{on "submit" this.save}}
+      >
+        <h2 class="font-sans text-[17px] font-semibold">The home</h2>
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Field
-            @label="Address"
-            @errors={{get this.fieldErrors "address"}}
-            data-test-field="address"
+            @label="Home name"
+            @errors={{get this.fieldErrors "name"}}
+            data-test-field="name"
             as |id|
           >
             <TextInput
               id={{id}}
               readonly={{if @canChange false true}}
-              @value={{this.address}}
-              @onInput={{this.setAddress}}
-              data-test-home-address
+              @value={{this.name}}
+              @onInput={{this.setName}}
+              data-test-home-name
             />
           </Field>
-          <div class="flex flex-col gap-2">
-            <span class="text-xs text-muted">Home photos (optional)</span>
-            <div class="flex flex-wrap gap-2">
-              {{#each this.details.photos as |photo|}}
-                <span class="relative">
-                  <img
-                    src={{photo.url}}
-                    alt="The home"
-                    class="h-[72px] w-24 rounded-field object-cover"
-                    data-test-home-photo
-                  />
-                  {{#if @canChange}}
-                    <button
-                      type="button"
-                      aria-label="Remove this photo"
-                      class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
-                      data-test-remove-home-photo
-                      {{on "click" (fn this.removeHomePhoto photo.id)}}
-                    >×</button>
-                  {{/if}}
-                </span>
-              {{/each}}
-              {{#if @canChange}}
-                <FilePicker
-                  @purpose="home_photo"
-                  @look="tile"
-                  @label="+"
-                  @srLabel="Add home photo"
-                  @onUploaded={{this.addHomePhoto}}
-                  data-test-add-home-photo
-                />
-              {{/if}}
-            </div>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs text-muted">Home ID</span>
+            <span
+              class="flex h-[46px] items-center rounded-field border border-field bg-surface px-3 tabular-nums"
+              data-test-home-code
+            >{{this.details.code}}</span>
           </div>
-          <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
-            lease</h2>
-          <div class="flex flex-wrap items-end gap-3">
-            {{#if this.details.landlord}}
-              {{#if @canChange}}
-                <FilePicker
-                  @purpose="contact_photo"
-                  @look="round"
-                  @label="+ Photo"
-                  @imageUrl={{this.details.landlord.photo_url}}
-                  @onUploaded={{this.setLandlordPhoto}}
-                  data-test-landlord-photo
-                />
-              {{else if this.details.landlord.photo_url}}
-                <span
-                  class="size-16 overflow-hidden rounded-full"
-                  data-test-landlord-photo
-                ><img
-                    src={{this.details.landlord.photo_url}}
-                    alt="The landlord"
-                    class="size-full object-cover"
-                  /></span>
-              {{/if}}
-            {{/if}}
-            <Field
-              @label="Landlord name"
-              @errors={{get this.fieldErrors "name"}}
-              class="min-w-0 flex-[1_1_240px] sm:max-w-120"
-              data-test-field="landlord-name"
-              as |id|
-            >
-              <TextInput
-                id={{id}}
-                readonly={{if @canChange false true}}
-                @value={{this.landlordName}}
-                @onInput={{this.setLandlordName}}
-                data-test-landlord-name
-              />
-            </Field>
-          </div>
-          <ContactMethodsEditor
-            class="sm:max-w-140"
-            @methods={{this.landlordMethods}}
-            @onChange={{this.setLandlordMethods}}
-            @readOnly={{if @canChange false true}}
+        </div>
+        <Field
+          @label="Address"
+          @errors={{get this.fieldErrors "address"}}
+          data-test-field="address"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            readonly={{if @canChange false true}}
+            @value={{this.address}}
+            @onInput={{this.setAddress}}
+            data-test-home-address
           />
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <Field
-              @label="Monthly rent (৳)"
-              @errors={{get this.fieldErrors "rent"}}
-              data-test-field="rent"
-              as |id|
-            >
-              <TextInput
-                id={{id}}
-                inputmode="decimal"
-                readonly={{if @canChange false true}}
-                @value={{this.rent}}
-                @onInput={{this.setRent}}
-                data-test-home-rent
+        </Field>
+        <div class="flex flex-col gap-2">
+          <span class="text-xs text-muted">Home photos (optional)</span>
+          <div class="flex flex-wrap gap-2">
+            {{#each this.details.photos as |photo|}}
+              <span class="relative">
+                <img
+                  src={{photo.url}}
+                  alt="The home"
+                  class="h-[72px] w-24 rounded-field object-cover"
+                  data-test-home-photo
+                />
+                {{#if @canChange}}
+                  <button
+                    type="button"
+                    aria-label="Remove this photo"
+                    class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
+                    data-test-remove-home-photo
+                    {{on "click" (fn this.removeHomePhoto photo.id)}}
+                  >×</button>
+                {{/if}}
+              </span>
+            {{/each}}
+            {{#if @canChange}}
+              <FilePicker
+                @purpose="home_photo"
+                @look="tile"
+                @label="+"
+                @srLabel="Add home photo"
+                @onUploaded={{this.addHomePhoto}}
+                data-test-add-home-photo
               />
-            </Field>
-            <Field
-              @label="Lease started"
-              @errors={{get this.fieldErrors "lease_started_on"}}
-              data-test-field="lease_started_on"
-              as |id|
-            >
-              <DateInput
-                id={{id}}
-                readonly={{if @canChange false true}}
-                @value={{this.leaseStartedOn}}
-                @onInput={{this.setLease}}
-                data-test-home-lease
-              />
-            </Field>
+            {{/if}}
           </div>
+        </div>
+        <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
+          lease</h2>
+        <div class="flex flex-wrap items-end gap-3">
           {{#if this.details.landlord}}
             {{#if @canChange}}
-              <DocumentList
-                @documents={{this.details.landlord.documents}}
-                @onAdd={{this.addLandlordDocument}}
-                @onRemove={{this.removeLandlordDocument}}
-                data-test-landlord-documents
+              <FilePicker
+                @purpose="contact_photo"
+                @look="round"
+                @label="+ Photo"
+                @imageUrl={{this.details.landlord.photo_url}}
+                @onUploaded={{this.setLandlordPhoto}}
+                data-test-landlord-photo
               />
-            {{else}}
-              <DocumentList
-                @documents={{this.details.landlord.documents}}
-                data-test-landlord-documents
-              />
+            {{else if this.details.landlord.photo_url}}
+              <span
+                class="size-16 overflow-hidden rounded-full"
+                data-test-landlord-photo
+              ><img
+                  src={{this.details.landlord.photo_url}}
+                  alt="The landlord"
+                  class="size-full object-cover"
+                /></span>
             {{/if}}
-          {{else if @canChange}}
-            <p
-              class="text-[13px] text-muted"
-              data-test-landlord-documents-wait
-            >Save the landlord to add documents.</p>
           {{/if}}
-          <p class="text-[13px] leading-normal text-muted">Only the owner and
-            managers see the landlord's details and documents. Documents are
-            stored encrypted. The cook, internet and other providers are in
-            <LinkTo
-              @route="authenticated.contacts"
-              class="text-primary underline"
-            >Contacts</LinkTo>.</p>
-          {{#if this.refusal.message}}
-            <FormError data-test-home-error>{{this.refusal.message}}</FormError>
-          {{/if}}
-          {{#if this.done}}
-            <p
-              class="text-sm text-primary"
-              role="status"
-              data-test-home-saved
-            >Saved.</p>
-          {{/if}}
+          <Field
+            @label="Landlord name"
+            @errors={{get this.fieldErrors "name"}}
+            class="min-w-0 flex-[1_1_240px] sm:max-w-120"
+            data-test-field="landlord-name"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              readonly={{if @canChange false true}}
+              @value={{this.landlordName}}
+              @onInput={{this.setLandlordName}}
+              data-test-landlord-name
+            />
+          </Field>
+        </div>
+        <ContactMethodsEditor
+          class="sm:max-w-140"
+          @methods={{this.landlordMethods}}
+          @onChange={{this.setLandlordMethods}}
+          @readOnly={{if @canChange false true}}
+        />
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Field
+            @label="Monthly rent (৳)"
+            @errors={{get this.fieldErrors "rent"}}
+            data-test-field="rent"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              readonly={{if @canChange false true}}
+              @value={{this.rent}}
+              @onInput={{this.setRent}}
+              data-test-home-rent
+            />
+          </Field>
+          <Field
+            @label="Lease started"
+            @errors={{get this.fieldErrors "lease_started_on"}}
+            data-test-field="lease_started_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              readonly={{if @canChange false true}}
+              @value={{this.leaseStartedOn}}
+              @onInput={{this.setLease}}
+              data-test-home-lease
+            />
+          </Field>
+        </div>
+        {{#if this.details.landlord}}
           {{#if @canChange}}
-            <Button
-              type="submit"
-              class="self-start"
-              disabled={{unless this.changed true}}
-              data-test-home-save
-            >Save</Button>
+            <DocumentList
+              @documents={{this.details.landlord.documents}}
+              @onAdd={{this.addLandlordDocument}}
+              @onRemove={{this.removeLandlordDocument}}
+              data-test-landlord-documents
+            />
+          {{else}}
+            <DocumentList
+              @documents={{this.details.landlord.documents}}
+              data-test-landlord-documents
+            />
           {{/if}}
-        </form>
-      </Card>
-      <SettingsSections class="min-w-0 flex-[1_1_280px]" />
-    </div>
+        {{else if @canChange}}
+          <p
+            class="text-[13px] text-muted"
+            data-test-landlord-documents-wait
+          >Save the landlord to add documents.</p>
+        {{/if}}
+        <p class="text-[13px] leading-normal text-muted">Only the owner and
+          managers see the landlord's details and documents. Documents are
+          stored encrypted. The cook, internet and other providers are in
+          <LinkTo
+            @route="authenticated.contacts"
+            class="text-primary underline"
+          >Contacts</LinkTo>.</p>
+        {{#if this.refusal.message}}
+          <FormError data-test-home-error>{{this.refusal.message}}</FormError>
+        {{/if}}
+        {{#if this.done}}
+          <p
+            class="text-sm text-primary"
+            role="status"
+            data-test-home-saved
+          >Saved.</p>
+        {{/if}}
+        {{#if @canChange}}
+          <Button
+            type="submit"
+            class="self-start"
+            disabled={{unless this.changed true}}
+            data-test-home-save
+          >Save</Button>
+        {{/if}}
+      </form>
+    </Card>
   </template>
 }

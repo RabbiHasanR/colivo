@@ -57,10 +57,6 @@ export const schemas = [
     photo_url: true,
     documents: true,
   }),
-  resource<Schemas['ContactsSummaryOut']>('contacts-summary', {
-    current: true,
-    past_count: true,
-  }),
   resource<Schemas['BillCategoryOut']>('bill', {
     name: true,
     bill_class: true,
@@ -69,18 +65,23 @@ export const schemas = [
     paid_to: true,
     removable: true,
   }),
-  resource<Schemas['HomeDetailsOut']>('home', {
-    name: true,
-    code: true,
-    area: true,
-    address: true,
-    lease_started_on: true,
-    rent: true,
-    rooms_total: true,
-    rent_gap: true,
-    landlord: true,
-    photos: true,
-  }),
+  // Owners and managers get everything; members the public fields.
+  resource<Schemas['HomeDetailsOut'] & Schemas['HomeDetailsPublicOut']>(
+    'home',
+    {
+      name: true,
+      code: true,
+      area: true,
+      address: true,
+      lease_started_on: true,
+      rent: true,
+      rooms_total: true,
+      rent_gap: true,
+      landlord: true,
+      landlord_name: true,
+      photos: true,
+    },
+  ),
   resource<Schemas['HomeRulesOut']>('home-rules', {
     deposit_months: true,
     notice_months: true,

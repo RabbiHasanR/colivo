@@ -18,7 +18,7 @@ export type IdDocumentFields = Schemas['IdDocumentIn'];
 const MEMBER: Records = { resource: 'member' };
 const ID_DOCUMENT: Records = { resource: 'id-document' };
 
-/** Everyone in the home (owner and managers only). */
+/** Everyone in the home; a member gets the current ones' public details. */
 export function listMembers() {
   return readRequest('members', MEMBER);
 }

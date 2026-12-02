@@ -19,6 +19,7 @@ import {
   type MemberChanges,
   type MemberFields,
   type NewRole,
+  type PublicMember,
 } from '../data/builders/members';
 import type { Doc } from '../data/builders/request';
 import type Store from './store';
@@ -33,12 +34,19 @@ export type {
   PublicMember,
 } from '../data/builders/members';
 
-/** The home's members, for the owner and managers. */
+/** The home's members: the owner and managers change them, members read. */
 export default class MembersService extends Service {
   @service declare store: Store;
 
   async list(): Promise<Member[]> {
     const { content } = await this.store.request<Doc<Member[]>>(listMembers());
+    return content.data;
+  }
+
+  /** The current members, as another member sees them (B80). */
+  async directory(): Promise<PublicMember[]> {
+    const { content } =
+      await this.store.request<Doc<PublicMember[]>>(listMembers());
     return content.data;
   }
 

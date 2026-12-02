@@ -28,7 +28,7 @@ export type LandlordFields = components['schemas']['LandlordIn'];
 
 const HOME: Records = { resource: 'home' };
 
-/** The home, its landlord's rent and the landlord (owner and managers). */
+/** The home, its landlord's rent and the landlord; public facts for members. */
 export function getHome() {
   return readRequest('home', HOME);
 }

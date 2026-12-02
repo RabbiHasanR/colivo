@@ -7,20 +7,13 @@ import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import type { TOC } from '@ember/component/template-only';
-import type ContactsService from '../../services/contacts';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
 import HomeSwitcher from '../homes/home-switcher';
-import { contactsSummary } from '../../utils/contacts';
 import { roleLabel } from '../../utils/roles';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
-
-// A sidebar link; the current page's is teal (LinkTo adds `active`).
-const NAV_LINK =
-  'flex min-h-touch items-center gap-2.5 rounded-field px-3 text-sm ' +
-  'font-medium text-ink-soft hover:bg-page ' +
-  '[&.active]:bg-primary-tint [&.active]:font-semibold [&.active]:text-primary';
+import NavItem from './nav-item';
 
 /** Whether the person can switch: they are in more than one home. */
 function inSeveralHomes(me: Me): boolean {
@@ -57,22 +50,18 @@ interface AppShellSignature {
 /**
  * The page frame from colivo-design/web/WebHomeEmpty.html: a sidebar beside
  * the content from 1024px up; below that, a top bar whose menu button opens
- * and closes the sidebar above the content. Each phase adds its nav links.
+ * and closes the sidebar above the content. Every Home settings page is a
+ * link under its heading, for every member (B77); later phases' daily pages
+ * go beside Home.
  */
 export default class AppShell extends Component<AppShellSignature> {
   @service declare session: SessionService;
   @service declare router: RouterService;
-  @service declare contacts: ContactsService;
-
-  /** The Contacts card's line, once its contacts are read. */
-  get contactsLine(): string | null {
-    const summary = this.contacts.summary;
-    return summary ? contactsSummary(summary.current, summary.pastCount) : null;
-  }
 
   @tracked isMenuOpen = false;
 
   readonly sidebarId = `${guidFor(this)}-sidebar`;
+  readonly settingsId = `${guidFor(this)}-settings`;
 
   @action
   toggleMenu(): void {
@@ -129,70 +118,82 @@ export default class AppShell extends Component<AppShellSignature> {
           {{/if}}
         </div>
         {{#if this.session.me}}
-          <ul class="flex flex-col gap-1">
-            <li><LinkTo
+          <div
+            class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+          >
+            <ul class="flex flex-col gap-1" data-test-nav-main>
+              <NavItem
                 @route="authenticated.index"
-                class={{NAV_LINK}}
+                @label="Home"
                 data-test-nav-home
-              ><svg
-                  class="size-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                ><path
-                    d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
-                  /></svg>Home</LinkTo></li>
-            {{#if this.session.isOwnerOrManager}}
-              <li><LinkTo
+              ><path
+                  d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
+                /></NavItem>
+            </ul>
+            <div class="flex flex-col gap-1">
+              <h2
+                id={{this.settingsId}}
+                class="px-3 font-sans text-xs font-medium text-muted"
+                data-test-nav-settings-title
+              >Home settings</h2>
+              <ul
+                class="flex flex-col gap-1"
+                aria-labelledby={{this.settingsId}}
+                data-test-nav-settings
+              >
+                <NavItem
+                  @route="authenticated.settings.home"
+                  @label="Home & landlord"
+                  data-test-nav-landlord
+                ><circle cx="8" cy="15" r="4" /><path
+                    d="M11 12l9-9M16 7l3 3"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.rooms"
+                  @label="Rooms"
+                  data-test-nav-rooms
+                ><circle cx="7" cy="10.5" r="1.8" /><path
+                    d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"
+                  /></NavItem>
+                <NavItem
                   @route="authenticated.members"
-                  class={{NAV_LINK}}
+                  @label="Members"
                   data-test-nav-members
-                ><svg
-                    class="size-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  ><circle cx="9" cy="8" r="3.5" /><path
-                      d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"
-                    /><circle cx="17" cy="9" r="2.5" /><path
-                      d="M17 14c2.3 0 4 1.5 4.5 4.5"
-                    /></svg>Members</LinkTo></li>
-              <li><LinkTo
-                  @route="authenticated.settings"
-                  class={{NAV_LINK}}
-                  data-test-nav-settings
-                ><svg
-                    class="size-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  ><circle cx="12" cy="12" r="3" /><path
-                      d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                    /></svg>Home settings</LinkTo></li>
-            {{/if}}
-          </ul>
-          {{#if this.contactsLine}}
-            <LinkTo
-              @route="authenticated.contacts"
-              class="mt-3 flex min-h-touch flex-col justify-center gap-0.5 rounded-field border-t border-divider px-3 py-2.5 hover:text-primary [&.active]:border-transparent [&.active]:bg-primary-tint [&.active>span:first-child]:text-primary"
-              data-test-contacts-card
-            >
-              <span class="text-sm font-semibold">Contacts</span>
-              <span class="text-xs text-muted">{{this.contactsLine}}</span>
-            </LinkTo>
-          {{/if}}
+                ><circle cx="9" cy="8" r="3.5" /><path
+                    d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"
+                  /><circle cx="17" cy="9" r="2.5" /><path
+                    d="M17 14c2.3 0 4 1.5 4.5 4.5"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.rules"
+                  @label="Home rules"
+                  data-test-nav-rules
+                ><circle cx="12" cy="12" r="3" /><path
+                    d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.bills"
+                  @label="Bills"
+                  data-test-nav-bills
+                ><rect x="3" y="6" width="18" height="12" rx="2" /><circle
+                    cx="12"
+                    cy="12"
+                    r="2.5"
+                  /><path d="M6.5 12h.01M17.5 12h.01" /></NavItem>
+                <NavItem
+                  @route="authenticated.contacts"
+                  @label="Contacts"
+                  data-test-nav-contacts
+                ><rect x="5" y="3" width="15" height="18" rx="2" /><circle
+                    cx="12.5"
+                    cy="10"
+                    r="2.3"
+                  /><path
+                    d="M8.5 17c.6-2 2.2-3 4-3s3.4 1 4 3M3 8h2M3 12h2M3 16h2"
+                  /></NavItem>
+              </ul>
+            </div>
+          </div>
           <div class="mt-auto flex flex-col gap-1">
             <LinkTo
               @route="authenticated.profile"

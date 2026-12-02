@@ -137,9 +137,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await visit('/');
     for (const screen of screens) await visit(screen);
 
-    const data = reads.filter(
-      (read) => !['me', 'home/setup', 'contacts/summary'].includes(read),
-    );
+    const data = reads.filter((read) => !['me', 'home/setup'].includes(read));
     assert.deepEqual(data.sort(), [
       'bill-categories',
       'contacts?status=current',
@@ -300,8 +298,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     // GIVEN the owner on Contacts: Rahima and SpeedNet now, Salma left; Past
     //       was opened once
     // WHEN  they mark Rahima as left on 20 Nov 2026
-    // THEN  Rahima is under Past, not Current; each list was read once, and
-    //       the sidebar card read again once
+    // THEN  Rahima is under Past, not Current; each list was read once
     const log = readLog();
     worker.use(
       loggedInAs('owner'),
@@ -312,7 +309,6 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await visit('/contacts');
     await click('[data-test-contacts-tab="past"]');
     await click('[data-test-contacts-tab="current"]');
-    const summaries = log.reads('contacts/summary');
     await click('[data-test-end-contact="Rahima Begum"]');
     await fillIn('[data-test-end-contact-on]', '2026-11-20');
     await click('[data-test-end-contact-confirm]');
@@ -329,7 +325,6 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       .doesNotExist();
     assert.strictEqual(log.reads('contacts?status=current'), 1);
     assert.strictEqual(log.reads('contacts?status=past'), 1);
-    assert.strictEqual(log.reads('contacts/summary'), summaries + 1);
   });
 
   test("after moving a member to another room, the rooms are read once for Members' picker, and Rooms opens from the cache", async function (assert) {

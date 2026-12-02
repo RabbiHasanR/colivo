@@ -1,5 +1,5 @@
 import { setupWorker } from 'msw/browser';
-import { http, HttpResponse, type RequestHandler } from 'msw';
+import type { RequestHandler } from 'msw';
 
 /**
  * Network mocking for fast tests (specs/testing.md → Web). MSW intercepts
@@ -19,11 +19,6 @@ import { http, HttpResponse, type RequestHandler } from 'msw';
  * API contract fails `make lint` instead of passing silently.
  */
 export const worker = setupWorker();
-
-/** `GET /contacts` with none: what a new home has. */
-const noContacts = http.get('*/api/v1/contacts', () =>
-  HttpResponse.json({ success: true, message: 'Contacts', data: [] }),
-);
 
 let started: Promise<unknown> | null = null;
 
@@ -64,10 +59,7 @@ export function setupMsw(
   });
 
   hooks.beforeEach(function () {
-    // Every page behind log-in reads the contacts for the sidebar's card
-    // (Phase 2): none unless a test or module says otherwise. Listed last,
-    // so their handlers come first.
-    worker.use(...defaultHandlers, noContacts);
+    worker.use(...defaultHandlers);
   });
 
   hooks.afterEach(function () {

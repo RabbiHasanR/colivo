@@ -16,7 +16,6 @@ import { ApiError, refusalReason } from '../utils/api-error';
 export type { Me, Role } from '../data/builders/me';
 import type RouterService from '@ember/routing/router-service';
 import type Store from './store';
-import type ContactsService from './contacts';
 import type CurrentHomeService from './current-home';
 
 /**
@@ -27,7 +26,6 @@ export default class SessionService extends Service {
   @service declare store: Store;
   @service declare router: RouterService;
   @service declare currentHome: CurrentHomeService;
-  @service declare contacts: ContactsService;
 
   @tracked me: Me | null = null;
 
@@ -91,8 +89,6 @@ export default class SessionService extends Service {
     const alreadyThere = this.router.currentRouteName === route;
     await this.leaveTo(route);
     if (typeof landing === 'string') return;
-    // What the guard does on entering the shell: the sidebar's card.
-    void this.contacts.loadSummary().catch(() => undefined);
     // Already on that page (Home to Home): show the new home's.
     if (alreadyThere) await allowRedirect(this.router.refresh(route));
   }

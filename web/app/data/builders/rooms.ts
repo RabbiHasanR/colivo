@@ -16,7 +16,7 @@ const TABLE: Records = { resource: 'room', list: 'rooms' };
 const ROOM: Records = { resource: 'room' };
 const MEMBER: Records = { resource: 'member' };
 
-/** The home's rooms (owner and managers only). */
+/** The home's rooms. */
 export function listRooms() {
   return readRequest('rooms', TABLE);
 }

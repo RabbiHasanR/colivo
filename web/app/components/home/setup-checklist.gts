@@ -32,7 +32,7 @@ const ROUTES: Record<string, string> = {
   landlord: 'authenticated.settings.home',
   members: 'authenticated.members',
   rooms: 'authenticated.settings.rooms',
-  rules: 'authenticated.settings',
+  rules: 'authenticated.settings.rules',
   bills: 'authenticated.settings.bills',
 };
 

@@ -1,13 +1,12 @@
 import Route from '@ember/routing/route';
 import { service } from '@ember/service';
-import type HomeRulesService from '../../../services/home-rules';
-import type { HomeRules } from '../../../services/home-rules';
+import type RouterService from '@ember/routing/router-service';
 
-/** Home settings: the hub, with the home rules (none until first saved). */
+/** `/settings` was Home rules' address until each page got a sidebar link. */
 export default class AuthenticatedSettingsIndexRoute extends Route {
-  @service declare homeRules: HomeRulesService;
+  @service declare router: RouterService;
 
-  model(): Promise<HomeRules | null> {
-    return this.homeRules.read();
+  beforeModel(): void {
+    this.router.transitionTo('authenticated.settings.rules');
   }
 }

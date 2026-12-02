@@ -1,31 +1,32 @@
 import Route from '@ember/routing/route';
 import { service } from '@ember/service';
-import type RouterService from '@ember/routing/router-service';
 import type MembersService from '../../services/members';
-import type { Member } from '../../services/members';
+import type { Member, PublicMember } from '../../services/members';
 import type RoomsService from '../../services/rooms';
 import type { Rooms } from '../../services/rooms';
 import type SessionService from '../../services/session';
 
-/** Members & roles, for the owner and managers; anyone else goes home. */
+export interface MembersModel {
+  /** For the owner and managers: everyone, and the rooms to put them in. */
+  staff?: { members: Member[]; rooms: Rooms };
+  /** For a member: the current members (B80). */
+  directory?: PublicMember[];
+}
+
+/** Members & roles: the owner and managers change it, members read it. */
 export default class AuthenticatedMembersRoute extends Route {
   @service declare members: MembersService;
   @service declare rooms: RoomsService;
-  @service declare router: RouterService;
   @service declare session: SessionService;
 
-  beforeModel(): void {
+  async model(): Promise<MembersModel> {
     if (!this.session.isOwnerOrManager) {
-      this.router.transitionTo('authenticated.index');
+      return { directory: await this.members.directory() };
     }
-  }
-
-  /** The members, and the rooms for choosing where they live (Phase 2). */
-  async model(): Promise<{ members: Member[]; rooms: Rooms }> {
     const [members, rooms] = await Promise.all([
       this.members.list(),
       this.rooms.list(),
     ]);
-    return { members, rooms };
+    return { staff: { members, rooms } };
   }
 }

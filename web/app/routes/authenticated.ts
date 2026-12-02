@@ -2,7 +2,6 @@ import Route from '@ember/routing/route';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
 import type Transition from '@ember/routing/transition';
-import type ContactsService from '../services/contacts';
 import type SessionService from '../services/session';
 
 const WELCOME = 'authenticated.welcome';
@@ -16,7 +15,6 @@ const WELCOME = 'authenticated.welcome';
 export default class AuthenticatedRoute extends Route {
   @service declare router: RouterService;
   @service declare session: SessionService;
-  @service declare contacts: ContactsService;
 
   async beforeModel(transition: Transition): Promise<void> {
     const me = await this.session.landing();
@@ -27,7 +25,5 @@ export default class AuthenticatedRoute extends Route {
     if (!me.membership.details_checked && transition.to?.name !== WELCOME) {
       this.router.transitionTo(WELCOME);
     }
-    // The sidebar's Contacts card; the page doesn't wait for it.
-    void this.contacts.loadSummary().catch(() => undefined);
   }
 }

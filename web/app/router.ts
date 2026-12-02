@@ -18,11 +18,13 @@ Router.map(function () {
     // My profile (Phase 1c): your name, phone and email.
     this.route('profile');
     this.route('welcome');
-    // Home settings (Phase 2): the hub, then one page per section.
+    // Home settings (Phase 2), with members and contacts above: one page
+    // each, linked from the sidebar, for every member.
     this.route('settings', function () {
       this.route('bills');
       this.route('home');
       this.route('rooms');
+      this.route('rules');
     });
   });
 });

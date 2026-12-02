@@ -37,10 +37,10 @@ module('Integration | Component | home/setup-checklist', function (hooks) {
     assert.dom('[data-test-setup-step="bills"]').includesText('Add bills');
   });
 
-  test('the rooms and rules steps open Rooms and Home settings', async function (assert) {
+  test('the rooms and rules steps open Rooms and Home rules', async function (assert) {
     // GIVEN a new home whose rooms and rules aren't done
     // WHEN  the setup checklist is rendered
-    // THEN  "Add rooms and rent" starts on Rooms, "Set home rules" on Home settings
+    // THEN  "Add rooms and rent" starts on Rooms, "Set home rules" on Home rules
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     const steps = newHomeSetupBody.data?.steps ?? [];
 
@@ -51,7 +51,7 @@ module('Integration | Component | home/setup-checklist', function (hooks) {
       .hasAttribute('href', '/settings/rooms');
     assert
       .dom('[data-test-setup-start="rules"]')
-      .hasAttribute('href', '/settings');
+      .hasAttribute('href', '/settings/rules');
   });
 
   test('the bills step opens Bills & categories', async function (assert) {

@@ -122,24 +122,3 @@ const KIND_LABELS: Record<string, string> = {
 export function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind;
 }
-
-/** The kinds the sidebar's Contacts card names, in its order. */
-const CARD_KINDS = ['cook', 'internet'];
-
-/**
- * The sidebar's Contacts card: "Cook Rahima · Internet SpeedNet · 1 past"
- * (colivo-design/web). Each named by their first word; the past count only
- * when there is one.
- */
-export function contactsSummary(
-  current: Array<{ kind: string; name: string }>,
-  pastCount: number,
-): string {
-  const named = CARD_KINDS.flatMap((kind) =>
-    current
-      .filter((each) => each.kind === kind)
-      .map((each) => `${kindLabel(kind)} ${each.name.split(' ')[0]}`),
-  );
-  const past = pastCount > 0 ? [`${pastCount} past`] : [];
-  return [...named, ...past].join(' · ');
-}

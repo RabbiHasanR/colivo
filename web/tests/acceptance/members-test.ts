@@ -4,7 +4,12 @@ import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
+import {
+  member,
+  membersApi,
+  owner,
+  publicMembersApi,
+} from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | members', function (hooks) {
   setupApplicationTest(hooks);
@@ -151,15 +156,16 @@ module('Acceptance | members', function (hooks) {
     assert.dom('[data-test-edit-member-name]').hasValue('Hijam Shusil');
   });
 
-  test('a manager who lost the role is sent home on their next action', async function (assert) {
+  test('a manager who lost the role stays on Members, now read-only', async function (assert) {
     // GIVEN Hijam is a manager on Members; meanwhile the owner makes him a member
     // WHEN  he tries to add a member and the API answers 403
-    // THEN  he is sent home, and the Members link is gone
+    // THEN  he is still on Members, which now only lists the members
     const NOT_ALLOWED = 'Only the owner or a manager can do this.';
     worker.use(loggedInAs('manager'), ...membersApi());
     await visit('/members');
     worker.use(
       loggedInAs('member'),
+      publicMembersApi(),
       http.post('*/api/v1/members', () =>
         HttpResponse.json(
           { success: false, message: NOT_ALLOWED, errors: [NOT_ALLOWED] },
@@ -173,21 +179,9 @@ module('Acceptance | members', function (hooks) {
     await fillIn('[data-test-add-member-joined-on]', '2026-11-21');
     await click('[data-test-add-member-submit]');
 
-    assert.strictEqual(currentURL(), '/');
-    assert.dom('[data-test-nav-members]').doesNotExist();
-  });
-
-  test('a member has no Members link, and opening Members sends them home', async function (assert) {
-    // GIVEN Maruf, a member (not the owner or a manager), is logged in
-    // WHEN  he looks at the shell, and opens /members
-    // THEN  there is no Members link, and he is sent to his home
-    worker.use(loggedInAs('member'), ...membersApi());
-
-    await visit('/');
-    assert.dom('[data-test-nav-members]').doesNotExist();
-    await visit('/members');
-
-    assert.strictEqual(currentURL(), '/');
+    assert.strictEqual(currentURL(), '/members');
+    assert.dom('[data-test-member-row="Maruf"]').exists();
+    assert.dom('main form, main button').doesNotExist();
   });
 
   test("after changing a member's phone, the Edit tab stays open on the new phone", async function (assert) {

@@ -10,7 +10,7 @@ export type BillClass = Schemas['BillClass'];
 
 const BILL: Records = { resource: 'bill' };
 
-/** The home's bills, A to Z (owner and managers). */
+/** The home's bills, A to Z. */
 export function listBills() {
   return readRequest('bill-categories', BILL);
 }
