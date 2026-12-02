@@ -29,7 +29,7 @@ def our_flat(**changes: object) -> Home:
         {
             "code": "OF-4827",
             "name": "Our Flat",
-            "area": "Mirpur",
+            "address": "Mirpur",
             "first_month": date(2026, 11, 1),
         }
         | changes
@@ -41,7 +41,7 @@ def our_flat(**changes: object) -> Home:
     [
         pytest.param({"name": "  "}, "Rabbi Hasan", id="blank home name"),
         pytest.param({"name": LONG}, "Rabbi Hasan", id="home name over 80"),
-        pytest.param({"area": LONG}, "Rabbi Hasan", id="area over 80"),
+        pytest.param({"address": "x" * 201}, "Rabbi Hasan", id="address over 200"),
         pytest.param(
             {"first_month": date(2026, 11, 2)}, "Rabbi Hasan", id="month not on the 1st"
         ),
@@ -127,7 +127,7 @@ def test_person_has_one_membership_per_home(session: Session) -> None:
     person = Person(phone="+8801812345678")
     session.add(person)
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     session.add(
         Membership(
@@ -152,7 +152,7 @@ def test_database_refuses_two_active_members_with_one_name(session: Session) -> 
     THEN  the database refuses it (names unique among active members, any case)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     people = [Person(phone="+8801812345678"), Person(phone="+8801912345678")]
     session.add_all(people)
@@ -173,7 +173,7 @@ def test_home_has_at_most_one_owner(session: Session) -> None:
     THEN  the database refuses it: a home has exactly one owner (FR-63)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     people = [Person(phone="+8801712345678"), Person(phone="+8801812345678")]
     session.add_all(people)
@@ -202,7 +202,7 @@ def test_stay_cannot_end_before_it_starts(session: Session) -> None:
     THEN  the database refuses it
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801812345678")
     session.add(person)
@@ -231,7 +231,7 @@ def test_owner_is_always_active(session: Session) -> None:
     THEN  the database refuses it: the owner is always active (FR-63)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801712345678")
     session.add(person)
@@ -258,7 +258,7 @@ def test_member_has_one_open_stay(session: Session) -> None:
     THEN  the database refuses it
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801812345678")
     session.add(person)
@@ -293,7 +293,7 @@ def test_database_allows_one_person_active_in_two_homes(session: Session) -> Non
     session.add(person)
     homes = [
         homes_service.create_home(
-            session, name=name, area=None, first_month=date(2026, 11, 1)
+            session, name=name, address=None, first_month=date(2026, 11, 1)
         )
         for name in ("Old Flat", "Our Flat")
     ]

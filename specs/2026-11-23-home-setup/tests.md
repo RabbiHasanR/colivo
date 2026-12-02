@@ -820,8 +820,8 @@ agreed rules, none loosened:
 
 ### B90 — One address instead of an area
 
-- [x] T90.1 unit — sign-up keeps the address _(an earlier test)_
-- [x] T90.2 migration — an area becomes the address of a home with none; a home with an address keeps its own
+- [x] T90.1 unit — sign-up keeps the address _(an earlier test)_ ✅
+- [x] T90.2 migration — an area becomes the address of a home with none; a home with an address keeps its own ✅
 - [x] T90.3 web integration — Create home sends the address _(an earlier test)_
 - [x] T90.4 web integration — Choose a home shows each home's address _(an earlier test)_
 

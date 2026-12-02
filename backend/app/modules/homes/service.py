@@ -136,7 +136,7 @@ def create_home(
     session: Session,
     *,
     name: str,
-    area: str | None,
+    address: str | None,
     first_month: date,
     draw_digits: Callable[[], str] = random_digits,
 ) -> Home:
@@ -149,7 +149,7 @@ def create_home(
     Args:
         session: The database session.
         name: The home's name.
-        area: Its optional area.
+        address: Its optional address.
         first_month: Its first month, as the 1st.
         draw_digits: Where the Home ID's digits come from (tests fix them).
 
@@ -162,7 +162,7 @@ def create_home(
     home = Home(
         code=code,
         name=name,
-        area=area,
+        address=address,
         first_month=first_month,
     )
     session.add(home)
@@ -1298,7 +1298,7 @@ def get_home_details(
         now: The current time.
 
     Returns:
-        Its name, Home ID, area, address and lease start; the landlord's
+        Its name, Home ID, address and lease start; the landlord's
         rent, the rooms' total and the gap; the rent history and the months a
         change may start in; and the landlord.
     """
@@ -1309,7 +1309,6 @@ def get_home_details(
     return HomeDetailsOut(
         name=home.name,
         code=home.code,
-        area=home.area,
         address=home.address,
         lease_started_on=home.lease_started_on,
         rent=rooms.landlord_rent,

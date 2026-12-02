@@ -148,3 +148,35 @@ def test_rules_saved_before_keep_each_months_way_of_sharing(engine: Engine) -> N
         (date(2026, 11, 9), "by_room"),
         (date(2027, 1, 1), "equal"),
     ]
+
+
+def test_an_old_area_becomes_the_address_of_a_home_with_none(engine: Engine) -> None:
+    """
+    GIVEN homes from before: one with only an area, one with an area and an
+          address, and one with neither
+    WHEN  the rent changes revision is applied
+    THEN  the first's area is its address; the others' addresses are unchanged
+    """
+    homes = {
+        "AR-0001": ("Banasree, Dhaka", None),
+        "AR-0002": ("Mirpur", "House 12, Road 5, Mirpur"),
+        "AR-0003": (None, None),
+    }
+    with database_before_rent_changes(engine) as (connection, config):
+        for code, (area, address) in homes.items():
+            home_id = add_old_home(connection, code)
+            connection.execute(
+                text("UPDATE home SET area = :area, address = :address WHERE id = :id"),
+                {"area": area, "address": address, "id": home_id},
+            )
+
+        command.upgrade(config, RENT_CHANGES)
+        addresses = connection.execute(
+            text("SELECT code, address FROM home WHERE code LIKE 'AR-%'")
+        ).all()
+
+    assert {code: address for code, address in addresses} == {
+        "AR-0001": "Banasree, Dhaka",
+        "AR-0002": "House 12, Road 5, Mirpur",
+        "AR-0003": None,
+    }

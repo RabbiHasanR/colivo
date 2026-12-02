@@ -89,7 +89,7 @@ def move_rent_basis_back(connection: sa.Connection) -> None:
 
 
 def upgrade() -> None:
-    """The landlord's rent changes say why; sharing rent has its own months."""
+    """Rent changes say why, sharing rent has its own months, one address."""
     op.add_column("home_rent", sa.Column("reason", sa.Text(), nullable=True))
     op.create_check_constraint(
         op.f("ck_home_rent_reason"),
@@ -135,10 +135,20 @@ def upgrade() -> None:
         op.f("ck_home_rules_version_rent_basis"), "home_rules_version", type_="check"
     )
     op.drop_column("home_rules_version", "rent_basis")
+    # One address: an area was only asked for at sign-up (B90).
+    op.execute("UPDATE home SET address = area WHERE address IS NULL")
+    op.drop_constraint(op.f("ck_home_area"), "home", type_="check")
+    op.drop_column("home", "area")
 
 
 def downgrade() -> None:
-    """Drop the reasons and the months of each way of sharing."""
+    """Put the old columns back; an area's text stays in the address."""
+    op.add_column("home", sa.Column("area", sa.Text(), nullable=True))
+    op.create_check_constraint(
+        op.f("ck_home_area"),
+        "home",
+        "area IS NULL OR char_length(btrim(area)) BETWEEN 1 AND 80",
+    )
     op.add_column(
         "home_rules_version",
         sa.Column("rent_basis", sa.Text(), nullable=False, server_default="by_room"),

@@ -86,7 +86,7 @@ def test_home_code_is_drawn_again_when_taken(session: Session) -> None:
     home = service.create_home(
         session,
         name="Our Flat",
-        area=None,
+        address=None,
         first_month=date(2026, 11, 1),
         draw_digits=lambda: next(draws),
     )
@@ -102,7 +102,7 @@ def test_new_home_checklist_has_only_home_created_done(session: Session) -> None
           rent, members, rooms and rent, home rules and bills (not done)
     """
     home = service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
 
     setup = service.get_setup(session, home.id)
@@ -125,7 +125,7 @@ def test_members_step_is_done_once_another_member_is_active(session: Session) ->
     """
 
     home = service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     people = [Person(phone="+8801712345678"), Person(phone="+8801812345678")]
     session.add_all(people)

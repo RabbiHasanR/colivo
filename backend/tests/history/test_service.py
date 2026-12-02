@@ -16,7 +16,7 @@ def test_record_change_keeps_who_when_and_old_and_new_values(session: Session) -
           the reason and when
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801712345678")
     session.add(person)

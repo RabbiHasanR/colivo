@@ -47,7 +47,7 @@ def test_owner_signs_up_and_home_is_created(
             "code": code,
             "name": "Rabbi Hasan",
             "home_name": "Our Flat",
-            "area": "Mirpur",
+            "address": "Mirpur",
             "first_month": "2026-11-01",
             "lives_here": True,
         },
@@ -71,7 +71,7 @@ def sign_up_body(code: str, **changes: Any) -> dict[str, Any]:
         "code": code,
         "name": "Rabbi Hasan",
         "home_name": "Our Flat",
-        "area": "Mirpur",
+        "address": "Mirpur",
         "first_month": "2026-11-01",
         "lives_here": True,
     } | changes
@@ -108,7 +108,7 @@ def test_sign_up_answers_201_with_the_new_home_and_a_session_cookie(
         pytest.param({"name": None}, id="no name"),
         pytest.param({"name": "   "}, id="blank name"),
         pytest.param({"home_name": "x" * 81}, id="home name over 80"),
-        pytest.param({"area": "x" * 81}, id="area over 80"),
+        pytest.param({"address": "x" * 201}, id="address over 200"),
     ],
 )
 def test_sign_up_answers_422_for_a_bad_name(
@@ -119,7 +119,7 @@ def test_sign_up_answers_422_for_a_bad_name(
 ) -> None:
     """
     GIVEN a valid code
-    WHEN  sign-up is sent with a missing, blank or too long name, home name or area
+    WHEN  sign-up is sent with a missing, blank or too long name, home name or address
     THEN  it answers 422
     """
     code = code_for_phone(redis_client, clock)
@@ -618,7 +618,7 @@ def test_change_me_answers_422_for_a_blank_name(
 def member_of_old_fort(session: Session) -> Membership:
     """Karim, a member of another home, "Old Fort"."""
     home = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     person = Person(phone="+8801612345678")
     session.add(person)
@@ -688,7 +688,7 @@ def test_person_in_two_homes_shows_each_homes_details_only(
     """
     sign_up_owner(client, redis_client, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     person = Person(phone=MARUF_E164)
     session.add(person)
@@ -925,7 +925,7 @@ def rabbi_joins_old_fort(session: Session) -> uuid.UUID:
     """Make Rabbi (01712 345678) an active member of "Old Fort"; its id."""
     person = session.exec(select(Person).where(Person.phone == PHONE_E164)).one()
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     session.add(Membership(home_id=old_fort.id, person_id=person.id, name="Rabbi"))
     session.flush()
@@ -980,7 +980,7 @@ def test_my_homes_lists_active_homes_without_a_header(
     rabbi_joins_old_fort(session)
     person = session.exec(select(Person).where(Person.phone == PHONE_E164)).one()
     green_house = homes_service.create_home(
-        session, name="Green House", area=None, first_month=date(2026, 1, 1)
+        session, name="Green House", address=None, first_month=date(2026, 1, 1)
     )
     session.add(
         Membership(
@@ -1351,7 +1351,7 @@ def maruf_joins_old_fort(
     """Make Maruf (01812 345678) a member of another home, "Old Fort"."""
     person = session.exec(select(Person).where(Person.phone == MARUF_E164)).one()
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     session.add(
         Membership(

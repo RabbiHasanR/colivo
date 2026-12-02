@@ -33,21 +33,19 @@ class Home(TableBase, table=True):
         UniqueConstraint("code"),
         CheckConstraint("code ~ '^[A-Z]{2}-[0-9]{4}$'", name="code"),
         short_text_check("name"),
-        short_text_check("area", optional=True),
         short_text_check("address", optional=True, max_length=ADDRESS_MAX),
         CheckConstraint("extract(day FROM first_month) = 1", name="first_month"),
     )
 
     code: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     name: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
-    area: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     first_month: date
     time_zone: str = Field(
         default=DEFAULT_TIME_ZONE,
         sa_type=Text,  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": DEFAULT_TIME_ZONE},
     )
-    # Home & landlord (Phase 2): a typed address (no map, FR-57) and the lease.
+    # A typed address (no map, FR-57), asked for at sign-up, and the lease.
     address: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     lease_started_on: date | None = None
 

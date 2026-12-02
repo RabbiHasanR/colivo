@@ -249,7 +249,7 @@ def sign_up(
     codes.use_code(redis_client, data.contact, data.code, now)
     person = find_person(session, data.contact) or new_person(data.contact)
     home = homes_service.create_home(
-        session, name=data.home_name, area=data.area, first_month=data.first_month
+        session, name=data.home_name, address=data.address, first_month=data.first_month
     )
     bills_service.add_starting_bills(session, home)
     # No ORM relationships, so the session doesn't order inserts by foreign
@@ -311,7 +311,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             id=home.id,
             code=home.code,
             name=home.name,
-            area=home.area,
+            address=home.address,
             first_month=home.first_month,
             setup_done=homes_service.setup_done(session, home.id),
         ),
@@ -384,7 +384,7 @@ def active_homes(session: Session, person: Person) -> list[HomeChoiceOut]:
         .order_by(col(Home.name))
     ).all()
     return [
-        HomeChoiceOut(id=home.id, name=home.name, area=home.area, role=Role(role))
+        HomeChoiceOut(id=home.id, name=home.name, address=home.address, role=Role(role))
         for home, role in rows
     ]
 

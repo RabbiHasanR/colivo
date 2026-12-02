@@ -11,7 +11,7 @@ from app.modules.accounts.constants import ID_NUMBER_MAX
 from app.modules.accounts.contact import ContactIn
 from app.modules.accounts.models import IdDocType, MembershipStatus, Role
 from app.modules.files.schemas import PhotoIn
-from app.modules.homes.schemas import RoomRefOut
+from app.modules.homes.schemas import Address, RoomRefOut
 
 # Shared with every record that has a photo (Phase 2).
 __all__ = ["PhotoIn"]
@@ -75,7 +75,7 @@ class SignUpIn(BaseModel):
     code: str
     name: ShortText
     home_name: ShortText
-    area: ShortText | None = None
+    address: Address | None = None
     first_month: date
     lives_here: bool
 
@@ -220,7 +220,7 @@ class MeHomeOut(BaseModel):
     id: uuid.UUID
     code: str
     name: str
-    area: str | None
+    address: str | None
     first_month: date
     # Every setup step done: Home stops asking for the checklist (B65).
     setup_done: bool
@@ -231,7 +231,7 @@ class HomeChoiceOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    area: str | None
+    address: str | None
     # The person's role in that home.
     role: Role
 

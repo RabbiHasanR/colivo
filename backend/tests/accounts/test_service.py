@@ -56,7 +56,7 @@ def sign_up_data(contact: Contact, code: str, **changes: object) -> SignUpIn:
         "code": code,
         "name": "Rabbi Hasan",
         "home_name": "Our Flat",
-        "area": "Mirpur",
+        "address": "Mirpur",
         "first_month": date(2026, 11, 1),
         "lives_here": True,
     }
@@ -80,7 +80,7 @@ def test_sign_up_creates_the_home_and_its_owner(
 
     home = session.get(Home, membership.home_id)
     assert home is not None
-    assert (home.name, home.area, home.first_month) == (
+    assert (home.name, home.address, home.first_month) == (
         "Our Flat",
         "Mirpur",
         date(2026, 11, 1),
@@ -207,7 +207,7 @@ def test_person_no_longer_active_anywhere_can_sign_up(
     """
     person = Person(phone=PHONE_E164)
     old_flat = homes_service.create_home(
-        session, name="Old Flat", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Flat", address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -323,12 +323,12 @@ def test_log_in_with_several_homes_lists_them_without_me(
     """
     GIVEN 01712 345678 owns "Our Flat" (Mirpur) and is a member of "Old Fort"
     WHEN  they log in with a new code
-    THEN  the answer lists both homes by name, with area and role, and
+    THEN  the answer lists both homes by name, with address and role, and
           chooses none
     """
     owner = sign_up_with_new_code(session, redis_client, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     session.add(Membership(home_id=old_fort.id, person_id=owner.person_id, name="R"))
     session.flush()
@@ -340,7 +340,7 @@ def test_log_in_with_several_homes_lists_them_without_me(
         session, redis_client, LogInIn(contact=contact, code=code), clock()
     )
 
-    homes = [(home.name, home.area, home.role) for home in answer.homes]
+    homes = [(home.name, home.address, home.role) for home in answer.homes]
     assert homes == [
         ("Old Fort", None, Role.MEMBER),
         ("Our Flat", "Mirpur", Role.OWNER),
@@ -352,7 +352,7 @@ def add_inactive_member(session: Session, phone: str) -> None:
     """Make ``phone`` a deactivated member of "Old Flat"."""
     person = Person(phone=phone)
     old_flat = homes_service.create_home(
-        session, name="Old Flat", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Flat", address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -441,7 +441,7 @@ def add_maruf_to(session: Session, home_name: str, status: MembershipStatus) -> 
     """Make Maruf (01812 345678) a member of a new home called ``home_name``."""
     person = Person(phone=MARUF_E164)
     home = homes_service.create_home(
-        session, name=home_name, area=None, first_month=date(2026, 1, 1)
+        session, name=home_name, address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -1056,7 +1056,7 @@ def test_member_who_joined_another_home_can_be_reactivated(
     owner = sign_up_with_new_code(session, redis_client, clock)
     member = maruf_who_left(session, notifier, owner, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 11, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 11, 1)
     )
     in_old_fort = Membership(
         home_id=old_fort.id, person_id=member.person_id, name="Maruf"
@@ -1228,7 +1228,7 @@ def test_changing_a_person_in_one_home_leaves_the_other_home_unchanged(
 def rabbi_in_old_fort_too(session: Session, owner: Membership) -> Membership:
     """Make the owner of "Our Flat" an active member of "Old Fort" as well."""
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     member = Membership(home_id=old_fort.id, person_id=owner.person_id, name="R")
     session.add(member)
@@ -1285,7 +1285,7 @@ def test_naming_a_home_the_person_is_not_active_in_is_refused(
     old_fort = rabbi_in_old_fort_too(session, owner)
     old_fort.status = MembershipStatus.INACTIVE
     green_house = homes_service.create_home(
-        session, name="Green House", area=None, first_month=date(2026, 1, 1)
+        session, name="Green House", address=None, first_month=date(2026, 1, 1)
     )
     session.flush()
     home_id = {
@@ -1508,7 +1508,7 @@ def also_in_old_fort(
 ) -> Membership:
     """Make ``member``'s person a member of another home, "Old Fort", too."""
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     there = Membership(
         home_id=old_fort.id, person_id=member.person_id, name="Maruf", status=status

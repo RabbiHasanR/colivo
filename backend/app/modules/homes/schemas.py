@@ -201,7 +201,6 @@ class HomeDetailsOut(BaseModel):
 
     name: str
     code: str
-    area: str | None
     address: str | None
     lease_started_on: date | None
     # The landlord's current monthly rent; None until it is set.
