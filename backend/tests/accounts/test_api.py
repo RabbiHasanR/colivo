@@ -1429,6 +1429,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "status",
         "joined_on",
         "room",
+        "move_from",
         "contact_editable",
         "id_document_type",
         "photo_url",
@@ -2209,3 +2210,37 @@ def test_members_answer_a_member_200_with_the_public_fields_only(
     public = {"id", "name", "role", "joined_on", "room", "photo_url"}
     assert [set(person) for person in people] == [public] * 3
     assert (people[1]["role"], people[1]["joined_on"]) == ("member", "2026-11-21")
+
+
+def test_members_list_says_from_when_each_may_move(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" on 21 Nov 2026, with Room B; its owner doesn't live there;
+          Maruf joined on 10 Nov and moved to Room B on 15 Nov; Hijam joined
+          on 10 Nov and has no room
+    WHEN  the owner asks for the members list
+    THEN  Maruf may move from 15 Nov, Hijam from 10 Nov, and the owner never
+    """
+    code = code_for_phone(redis_client, clock)
+    client.post("/api/v1/auth/sign-up", json=sign_up_body(code, lives_here=False))
+    rooms = client.post("/api/v1/rooms", json={"name": "Room B", "rent": 1, "beds": 2})
+    room_id = rooms.json()["data"]["rooms"][0]["id"]
+    for name, contact in (("Maruf", MARUF_PHONE), ("Hijam", "01912 345678")):
+        client.post(
+            "/api/v1/members",
+            json=maruf_body(name=name, contact=contact, joined_on="2026-11-10"),
+        )
+    maruf_id = client.get("/api/v1/members").json()["data"][1]["id"]
+    client.put(
+        f"/api/v1/members/{maruf_id}/room",
+        json={"room_id": room_id, "on": "2026-11-15"},
+    )
+
+    listed = client.get("/api/v1/members").json()["data"]
+
+    assert {each["name"]: each["move_from"] for each in listed} == {
+        "Hijam": "2026-11-10",
+        "Maruf": "2026-11-15",
+        "Rabbi Hasan": None,
+    }

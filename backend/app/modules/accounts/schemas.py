@@ -167,6 +167,8 @@ class MemberOut(BaseModel):
     joined_on: date | None
     # The room they live in now (Phase 2); None for none.
     room: RoomRefOut | None
+    # The earliest day a move to a room may start (B88); None: not living here.
+    move_from: date | None
     # Whether the owner or manager reading it may change their phone or email
     # (Phase 1c); never says why, so no other home is revealed.
     contact_editable: bool

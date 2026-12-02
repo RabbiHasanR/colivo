@@ -17,8 +17,9 @@ ROOM_FULL = "{name} is full: {beds}."
 ROOM_HAS_PEOPLE = "Move its people to another room first."
 BEDS_BELOW_PEOPLE = "{name} has {people} people in it; it needs at least {people} beds."
 ALREADY_IN_ROOM = "They're already in {name}."
-MOVE_LATER = "A move starts today or earlier."
-MOVE_BEFORE_STAY = "A move can't start before their stay or their current room began."
+MOVE_TOO_LATE = "Choose {date} or earlier."
+MOVE_TOO_EARLY = "Choose {date} or later."
+MOVE_NOT_LIVING_HERE = "They don't live in this home."
 MOVE_PAST_MEMBER = "Reactivate them first."
 
 # Home & landlord (Phase 2, groups 3 and 12).

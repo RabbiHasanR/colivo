@@ -577,6 +577,7 @@ def member_out(
         status=membership.status,
         joined_on=joined_on(session, membership),
         room=homes_service.room_of(session, membership),
+        move_from=homes_service.earliest_move(session, membership),
         contact_editable=contact_refusal(session, viewer, membership) is None,
         id_document_type=document.doc_type if document else None,
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),

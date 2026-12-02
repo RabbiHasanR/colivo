@@ -28,9 +28,10 @@ from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
     ALREADY_IN_ROOM,
     BEDS_BELOW_PEOPLE,
-    MOVE_BEFORE_STAY,
-    MOVE_LATER,
+    MOVE_NOT_LIVING_HERE,
     MOVE_PAST_MEMBER,
+    MOVE_TOO_EARLY,
+    MOVE_TOO_LATE,
     PHOTO_NOT_FOUND,
     RENT_CHANGE_MONTH,
     RENT_CHANGE_MONTHS_AHEAD,
@@ -43,7 +44,12 @@ from app.modules.homes.constants import (
     ROOM_NOT_FOUND,
     SETUP_STEPS,
 )
-from app.modules.homes.dates import home_today, month_start, next_month_start
+from app.modules.homes.dates import (
+    day_text,
+    home_today,
+    month_start,
+    next_month_start,
+)
 from app.modules.homes.models import (
     Home,
     HomePhoto,
@@ -539,7 +545,9 @@ def move_to_room(
 ) -> None:
     """Move a member to another room from ``on`` (not committed).
 
-    Their current stay ends on that date, and the new one starts on it.
+    Their current stay ends on that date, and the new one starts on it. Any
+    day since their stay in the home and their current room began is fine, up
+    to today; when their stay starts later, that day (B88).
 
     Args:
         session: The database session.
@@ -550,8 +558,8 @@ def move_to_room(
         now: The current time.
 
     Raises:
-        HTTPException: 400 for a past member, the room they are already in,
-            a day after today, or one before their stay or current room began.
+        HTTPException: 400 for a past member, someone who doesn't live in the
+            home, the room they are already in, or a day not allowed.
     """
     if member.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, MOVE_PAST_MEMBER)
@@ -559,37 +567,42 @@ def move_to_room(
     if stay is not None and stay.room_id == room_id:
         room = session.get_one(Room, room_id)
         raise HTTPException(400, ALREADY_IN_ROOM.format(name=room.name))
-    if on > home_today(session, member.home_id, now):
-        raise HTTPException(400, MOVE_LATER)
-    if on < earliest_move(session, member, stay):
-        raise HTTPException(400, MOVE_BEFORE_STAY)
+    earliest = earliest_move(session, member)
+    if earliest is None:
+        raise HTTPException(400, MOVE_NOT_LIVING_HERE)
+    if on < earliest:
+        raise HTTPException(400, MOVE_TOO_EARLY.format(date=day_text(earliest)))
+    latest = max(home_today(session, member.home_id, now), earliest)
+    if on > latest:
+        raise HTTPException(400, MOVE_TOO_LATE.format(date=day_text(latest)))
     if stay is not None:
         stay.ends_on = on
     if room_id is not None:
         seat(session, editor, member, room_id, on)
 
 
-def earliest_move(
-    session: Session, member: Membership, stay: RoomAssignment | None
-) -> date:
+def earliest_move(session: Session, member: Membership) -> date | None:
     """The first day a member's move can be dated: their stay's or room's start.
 
     Args:
         session: The database session.
         member: The member.
-        stay: Their current room stay, if any.
 
     Returns:
         The later of the start of their open stay in the home and of their
-        current room stay.
+        current room stay; None for someone who doesn't live in the home now
+        (a past member, or an owner who only runs it).
     """
     lived_from = session.exec(
         select(col(MembershipPeriod.starts_on)).where(
             MembershipPeriod.membership_id == member.id,
             col(MembershipPeriod.ends_on).is_(None),
         )
-    ).one()
-    return max(lived_from, stay.starts_on) if stay is not None else lived_from
+    ).first()
+    stay = room_stay(session, member)
+    if lived_from is None or stay is None:
+        return lived_from
+    return max(lived_from, stay.starts_on)
 
 
 def beds_text(beds: int) -> str:

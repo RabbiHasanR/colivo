@@ -11,7 +11,13 @@ from starlette.exceptions import HTTPException
 from app.core.notifier import Channel
 from app.modules.accounts import service as accounts_service
 from app.modules.accounts.contact import Contact
-from app.modules.accounts.models import Membership, MembershipStatus, Person, Role
+from app.modules.accounts.models import (
+    Membership,
+    MembershipPeriod,
+    MembershipStatus,
+    Person,
+    Role,
+)
 from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import BillClass
@@ -524,14 +530,14 @@ def test_no_room_takes_a_member_out_of_their_room(
             False,
             date(2026, 11, 22),
             False,
-            "A move starts today or earlier.",
+            "Choose 21 Nov 2026 or earlier.",
             id="future",
         ),
         pytest.param(
             False,
             date(2026, 10, 31),
             False,
-            "A move can't start before their stay or their current room began.",
+            "Choose 1 Nov 2026 or later.",
             id="before their stay",
         ),
         pytest.param(
@@ -1616,3 +1622,79 @@ def test_saving_other_rules_keeps_a_waiting_change(
 
     assert ways_of_sharing(session, owner) == before
     assert before == [(date(2026, 12, 1), RentBasis.EQUAL)]
+
+
+def move(
+    session: Session,
+    owner: Membership,
+    member: Membership,
+    room: Room,
+    on: date,
+    clock: MovableClock,
+) -> None:
+    """The owner moves ``member`` to ``room`` from ``on``."""
+    accounts_service.move_member(
+        session, owner, member.id, RoomAssignIn(room_id=room.id, on=on), clock()
+    )
+
+
+def test_a_member_reactivated_from_tomorrow_gets_a_room_from_tomorrow(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf was deactivated today, 21 Nov 2026, and reactivated from
+          tomorrow, so he is in no room
+    WHEN  the owner puts him in Room B from tomorrow
+    THEN  he is in Room B from 22 Nov
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    room = service.add_room(session, owner, room_b(), clock())
+    tomorrow = date(2026, 11, 22)
+    accounts_service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 21)), clock()
+    )
+    accounts_service.reactivate(
+        session, owner, maruf.id, ReactivateIn(on=tomorrow), clock()
+    )
+
+    move(session, owner, maruf, room, tomorrow, clock)
+
+    assert room_stays(session, maruf) == [("Room B", tomorrow, None)]
+
+
+def test_a_member_in_no_room_gets_one_from_a_day_earlier_this_month(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf joined on 1 Nov 2026 and is in no room; it is 21 Nov
+    WHEN  the owner puts him in Room B from 5 Nov
+    THEN  he is in Room B from 5 Nov
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    room = service.add_room(session, owner, room_b(), clock())
+
+    move(session, owner, maruf, room, date(2026, 11, 5), clock)
+
+    assert room_stays(session, maruf) == [("Room B", date(2026, 11, 5), None)]
+
+
+def test_an_owner_not_living_there_cant_be_put_in_a_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN an owner who only runs "Our Flat": he has no stay in it
+    WHEN  he puts himself in Room B
+    THEN  it is refused with 400 "They don't live in this home."
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+    for stay in session.exec(select(MembershipPeriod)):
+        session.delete(stay)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        move(session, owner, owner, room, date(2026, 11, 21), clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "They don't live in this home.",
+    )
