@@ -307,6 +307,21 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('button').doesNotExist();
   });
 
+  test("read-only: says the landlord's rent isn't set, with nothing to do about it", async function (assert) {
+    // GIVEN rent shared equally, and no landlord's rent yet
+    // WHEN  the rooms page is rendered read-only
+    // THEN  it says the rent isn't set, with no link to set it
+    const rooms = roomsBody([roomB], { rent_basis: 'equal' });
+
+    await render(
+      <template><RoomsPage @rooms={{rooms}} @readOnly={{true}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText("Each pays —. The landlord's rent isn't set yet.");
+  });
+
   test("shows each room's beds", async function (assert) {
     // GIVEN Room B, with 2 beds
     // WHEN  the rooms page is rendered

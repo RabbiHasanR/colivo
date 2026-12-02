@@ -60,6 +60,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
       .includesText('৳2,500')
       .includesText('Rahima Begum · 01911-223344');
     assert.dom('button').doesNotExist();
+    assert.dom('[data-test-bills-page]').doesNotIncludeText('Manage people');
   });
 
   test('Edit shows the bill and saves; Remove bill asks to confirm, then it leaves the list', async function (assert) {

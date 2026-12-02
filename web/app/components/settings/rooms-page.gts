@@ -124,6 +124,8 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
           <p class="px-4 pb-1 text-[13px] text-muted" data-test-rooms-share>
             {{#if this.shown.share}}
               {{shareText this.shown}}
+            {{else if @readOnly}}
+              Each pays —. The landlord's rent isn't set yet.
             {{else}}
               Each pays —. Set the landlord's rent on
               <LinkTo

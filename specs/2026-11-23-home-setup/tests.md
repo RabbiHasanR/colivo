@@ -716,6 +716,7 @@ may now read the home settings; every case for a change stays:
 - [x] T79.4 web integration — Home rules not saved yet: a member and a manager see "No home rules yet. The owner sets them."; the owner sees the form ✅
 - [x] T79.5 web acceptance — a manager who lost the role and tries to add a member stays on Members, now read-only ✅
 - [x] T79.6 web acceptance — a member opening Members and Bills makes one request each: no rooms, no contacts ✅
+- [x] T79.8 web integration — Rooms, read-only, with rent shared equally and no landlord's rent: says it isn't set, with no link to set it _(added while building)_ ✅
 - [ ] T79.7 Contacts, read-only _(not selected: B26's web test already tests it)_
 
 ### B80 — Members, as a member sees it

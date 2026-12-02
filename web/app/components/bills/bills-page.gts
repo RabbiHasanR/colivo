@@ -116,14 +116,17 @@ export default class BillsPage extends Component<BillsPageSignature> {
             id="bills-title"
             class="font-sans text-[17px] font-semibold"
           >Bills</h2>
-          <p class="text-[13px] leading-normal text-muted">An estimate is
-            optional. Members see their share from the 1st of the month; the
-            actual bill replaces it when entered. Each bill can name one contact
-            it is paid to; two cooks means two Cook bills. Manage people in
-            <LinkTo
-              @route="authenticated.contacts"
-              class="text-primary underline"
-            >Contacts</LinkTo>.</p>
+          {{#unless @readOnly}}
+            <p class="text-[13px] leading-normal text-muted">An estimate is
+              optional. Members see their share from the 1st of the month; the
+              actual bill replaces it when entered. Each bill can name one
+              contact it is paid to; two cooks means two Cook bills. Manage
+              people in
+              <LinkTo
+                @route="authenticated.contacts"
+                class="text-primary underline"
+              >Contacts</LinkTo>.</p>
+          {{/unless}}
         </div>
         <ScrollBox>
           <table class="w-full border-collapse text-sm">
