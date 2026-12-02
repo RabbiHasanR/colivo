@@ -20,6 +20,7 @@ export type {
   HomeDetails,
   LandlordFields,
   PublicHome,
+  Rent,
 } from '../data/builders/home';
 
 /** Home & landlord (Phase 2): the owner changes it, everyone reads it. */

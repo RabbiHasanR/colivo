@@ -1,0 +1,40 @@
+import type { TOC } from '@ember/component/template-only';
+import type { Rent } from '../../services/home-details';
+import { formatShortMonth } from '../../utils/dates';
+import { rentLine } from '../../utils/rents';
+import Card from '../ui/card';
+import Tag from '../ui/tag';
+
+/**
+ * Every rent the landlord has asked, newest first, with what changed and
+ * why (B84). Not in the design, whose Rent page comes in Phase 6.
+ */
+const RentHistory: TOC<{ Args: { rents: Rent[] } }> = <template>
+  {{#if @rents.length}}
+    <Card class="min-w-0 p-4" aria-labelledby="rent-history-title">
+      <h2
+        id="rent-history-title"
+        class="mb-1 font-sans text-[17px] font-semibold"
+      >Rent history</h2>
+      <ul data-test-rent-history>
+        {{#each @rents key="starts_on" as |rent|}}
+          <li
+            class="flex min-h-touch flex-wrap items-center gap-x-3 gap-y-1 border-t border-divider py-2 text-sm first:border-t-0"
+            data-test-rent-row={{rent.starts_on}}
+          >
+            <span
+              class="min-w-0 flex-1 break-words tabular-nums"
+              data-test-rent-line
+            >{{rentLine rent}}</span>
+            {{#if rent.coming}}
+              <Tag @tone="teal" data-test-rent-coming>Starts
+                {{formatShortMonth rent.starts_on}}</Tag>
+            {{/if}}
+          </li>
+        {{/each}}
+      </ul>
+    </Card>
+  {{/if}}
+</template>;
+
+export default RentHistory;

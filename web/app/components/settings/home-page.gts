@@ -18,6 +18,7 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
 import DocumentList from '../files/document-list';
 import FilePicker, { type Uploaded } from '../files/file-picker';
+import RentHistory from './rent-history';
 import Button from '../ui/button';
 import { LinkTo } from '@ember/routing';
 import Card from '../ui/card';
@@ -446,5 +447,6 @@ export default class HomePage extends Component<HomePageSignature> {
         {{/if}}
       </form>
     </Card>
+    <RentHistory @rents={{this.details.rents}} />
   </template>
 }

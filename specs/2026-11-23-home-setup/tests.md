@@ -778,8 +778,8 @@ agreed rules, none loosened:
 ### B84 — Home & landlord lists every rent
 
 - [x] T84.1 unit — `test_rent_history_is_newest_first_with_each_difference`: a rise, a fall, and the first rent with no difference or reason ✅
-- [x] T84.2 web unit — a rent's line: "৳21,000 from Jan 2027 · +৳1,000 · Yearly increase", "−৳500" for a fall, only rent and month for the first
-- [x] T84.3 web integration — the owner and a member both see the history, with "Starts Jan 2027" on one still to come
+- [x] T84.2 web unit — a rent's line: "৳21,000 from Jan 2027 · +৳1,000 · Yearly increase", "−৳500" for a fall, only rent and month for the first ✅
+- [x] T84.3 web integration — the owner and a member both see the history, with "Starts Jan 2027" on one still to come ✅
 - [ ] T84.4 a member gets `rents` from the API _(not selected: T81.1 checks the exact answer and gains it)_
 
 ### B85 — Each month uses the rent in force

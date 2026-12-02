@@ -24,6 +24,12 @@ export function formatDate(isoDate: string | null | undefined): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
+/** A date's month, short: `2027-01-01` is `Jan 2027`. */
+export function formatShortMonth(isoDate: string): string {
+  const [year, month] = isoDate.split('-').map(Number);
+  return `${MONTHS[(month ?? 1) - 1]} ${year}`;
+}
+
 /**
  * How long something lasted, as the design writes it: "1 Oct – 20 Nov 2026",
  * or "1 Mar 2025 – 30 Sep 2026" across years.

@@ -25,6 +25,9 @@ export type HomeDetails = components['schemas']['HomeDetailsOut'];
 export type PublicHome = components['schemas']['HomeDetailsPublicOut'];
 export type HomeChanges = components['schemas']['HomeDetailsPatch'];
 export type LandlordFields = components['schemas']['LandlordIn'];
+/** One of the landlord's rents, and what changes it (group 12). */
+export type Rent = components['schemas']['RentOut'];
+export type RentChange = components['schemas']['RentChangeIn'];
 
 const HOME: Records = { resource: 'home' };
 

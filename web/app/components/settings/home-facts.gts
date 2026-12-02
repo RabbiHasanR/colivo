@@ -3,6 +3,7 @@ import type { PublicHome } from '../../services/home-details';
 import { formatDate } from '../../utils/dates';
 import { formatTaka } from '../../utils/money';
 import Card from '../ui/card';
+import RentHistory from './rent-history';
 
 /** One fact: its label, then its value or "Not added yet". */
 const Fact: TOC<{ Args: { label: string; value: string | null } }> = <template>
@@ -60,6 +61,7 @@ const HomeFacts: TOC<{ Args: { home: PublicHome } }> = <template>
       <Fact @label="Lease started" @value={{leaseText @home}} />
     </dl>
   </Card>
+  <RentHistory @rents={{@home.rents}} />
 </template>;
 
 export default HomeFacts;
