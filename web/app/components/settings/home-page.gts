@@ -7,7 +7,11 @@ import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
 import type { ContactDocument } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
-import type { HomeChanges, HomeDetails } from '../../services/home-details';
+import type {
+  HomeChanges,
+  HomeDetails,
+  Rent,
+} from '../../services/home-details';
 import {
   draftsFrom,
   methodsToSend,
@@ -18,6 +22,8 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
 import DocumentList from '../files/document-list';
 import FilePicker, { type Uploaded } from '../files/file-picker';
+import ChangeRentDialog from './change-rent-dialog';
+import RemoveRentChangeDialog from './remove-rent-change-dialog';
 import RentHistory from './rent-history';
 import Button from '../ui/button';
 import { LinkTo } from '@ember/routing';
@@ -61,6 +67,35 @@ export default class HomePage extends Component<HomePageSignature> {
   @tracked typed: Partial<Draft> = {};
   @tracked refusal: Refusal | null = null;
   @tracked done = false;
+  /** Whether the Change rent dialog is open. */
+  @tracked changingRent = false;
+  /** The rent change being removed (the dialog is open), if any. */
+  @tracked removingRent: Rent | null = null;
+
+  /** The owner changes the rent once there is one (B83). */
+  get canChangeRent(): boolean {
+    return this.args.canChange && this.details.rent_change_months.length > 0;
+  }
+
+  /** Remove, on a coming rent change: the owner only (B101). */
+  @action askToRemoveRent(rent: Rent): void {
+    this.removingRent = rent;
+  }
+
+  @action startChangingRent(): void {
+    this.changingRent = true;
+  }
+
+  @action closeRentDialogs(): void {
+    this.changingRent = false;
+    this.removingRent = null;
+  }
+
+  /** A rent change was added or removed: show the home the API answered. */
+  @action rentChanged(home: HomeDetails): void {
+    this.closeRentDialogs();
+    this.saved = home;
+  }
 
   get details(): HomeDetails {
     return this.saved ?? this.args.details;
@@ -370,21 +405,32 @@ export default class HomePage extends Component<HomePageSignature> {
           @readOnly={{if @canChange false true}}
         />
         <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <Field
-            @label="Monthly rent (৳)"
-            @errors={{get this.fieldErrors "rent"}}
-            data-test-field="rent"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              readonly={{if @canChange false true}}
-              @value={{this.rent}}
-              @onInput={{this.setRent}}
-              data-test-home-rent
-            />
-          </Field>
+          <div class="flex items-end gap-2">
+            <Field
+              @label="Monthly rent (৳)"
+              class="min-w-0 flex-1"
+              @errors={{get this.fieldErrors "rent"}}
+              data-test-field="rent"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                readonly={{if @canChange false true}}
+                @value={{this.rent}}
+                @onInput={{this.setRent}}
+                data-test-home-rent
+              />
+            </Field>
+            {{#if this.canChangeRent}}
+              <Button
+                @variant="secondary"
+                class="min-h-[46px]"
+                data-test-change-rent
+                {{on "click" this.startChangingRent}}
+              >Change rent</Button>
+            {{/if}}
+          </div>
           <Field
             @label="Lease started"
             @errors={{get this.fieldErrors "lease_started_on"}}
@@ -400,6 +446,11 @@ export default class HomePage extends Component<HomePageSignature> {
             />
           </Field>
         </div>
+        {{#if this.canChangeRent}}
+          <p class="text-[13px] leading-normal text-muted">Correct a mistake in
+            Monthly rent. When the landlord changes the rent, use Change rent:
+            the old one stays in the history.</p>
+        {{/if}}
         {{#if this.details.landlord}}
           {{#if @canChange}}
             <DocumentList
@@ -447,6 +498,23 @@ export default class HomePage extends Component<HomePageSignature> {
         {{/if}}
       </form>
     </Card>
-    <RentHistory @rents={{this.details.rents}} />
+    <RentHistory
+      @rents={{this.details.rents}}
+      @onRemove={{if @canChange this.askToRemoveRent}}
+    />
+    {{#if this.changingRent}}
+      <ChangeRentDialog
+        @months={{this.details.rent_change_months}}
+        @onDone={{this.rentChanged}}
+        @onCancel={{this.closeRentDialogs}}
+      />
+    {{/if}}
+    {{#if this.removingRent}}
+      <RemoveRentChangeDialog
+        @rent={{this.removingRent}}
+        @onDone={{this.rentChanged}}
+        @onCancel={{this.closeRentDialogs}}
+      />
+    {{/if}}
   </template>
 }

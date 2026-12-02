@@ -46,6 +46,16 @@ export function setLandlord(fields: LandlordFields) {
   return saveRequest('PUT', 'home/landlord', fields, { resource: 'contact' });
 }
 
+/** Change the landlord's rent from a month, with the reason (owner, B83). */
+export function changeRent(change: RentChange) {
+  return saveRequest('POST', 'home/rent-changes', change, HOME);
+}
+
+/** Remove a rent change that hasn't started, by its month's 1st (B101). */
+export function removeRentChange(month: string) {
+  return saveRequest('DELETE', `home/rent-changes/${month}`, undefined, HOME);
+}
+
 /** Add a photo (a finished upload) of the home (owner only). */
 export function addHomePhoto(attachmentId: string) {
   return saveRequest(

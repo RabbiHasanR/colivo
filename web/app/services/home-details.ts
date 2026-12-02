@@ -1,14 +1,17 @@
 import Service, { service } from '@ember/service';
 import {
   addHomePhoto,
+  changeRent,
   getHome,
   removeHomePhoto,
+  removeRentChange,
   setLandlord,
   updateHome,
   type HomeChanges,
   type HomeDetails,
   type LandlordFields,
   type PublicHome,
+  type RentChange,
 } from '../data/builders/home';
 import type { Contact } from '../data/builders/contacts';
 import type { Doc } from '../data/builders/request';
@@ -44,6 +47,24 @@ export default class HomeDetailsService extends Service {
     );
     // The landlord's rent changes the rooms table's gap: read when next shown.
     this.store.markStale('room');
+    return content.data;
+  }
+
+  /** Change the landlord's rent from a month; it joins the history (B83). */
+  async changeRent(change: RentChange): Promise<HomeDetails> {
+    const { content } = await this.store.request<Doc<HomeDetails>>(
+      changeRent(change),
+    );
+    // From this month it changes the rooms table's gap and share.
+    this.store.markStale('room');
+    return content.data;
+  }
+
+  /** Remove a rent change that hasn't started (B101). */
+  async removeRentChange(month: string): Promise<HomeDetails> {
+    const { content } = await this.store.request<Doc<HomeDetails>>(
+      removeRentChange(month),
+    );
     return content.data;
   }
 

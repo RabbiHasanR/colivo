@@ -771,9 +771,9 @@ agreed rules, none loosened:
 - [x] T83.4 integration — `POST /home/rent-changes` answers a manager and a member 403 ✅
 - [x] T83.5 integration — it answers 422 for a negative rent or a blank reason ✅
 - [x] T83.6 unit (database rule) — a blank reason, or one over 200 characters, is refused ✅
-- [x] T83.7 web integration — Change rent lists the months the API allows, sends the rent, month and reason, and the page shows the answer
-- [x] T83.8 web integration — an empty rent or reason is said under its field and nothing is sent; a 400 is shown in the dialog
-- [x] T83.9 web integration — no Change rent for a manager, nor before the monthly rent is set
+- [x] T83.7 web integration — Change rent lists the months the API allows, sends the rent, month and reason, and the page shows the answer ✅
+- [x] T83.8 web integration — an empty rent or reason is said under its field and nothing is sent; a 400 is shown in the dialog ✅
+- [x] T83.9 web integration — no Change rent for a manager, nor before the monthly rent is set ✅
 
 ### B84 — Home & landlord lists every rent
 
@@ -830,5 +830,5 @@ agreed rules, none loosened:
 - [x] T101.1 unit — `test_removing_a_coming_rent_change_keeps_it_in_history` ✅
 - [x] T101.2 unit — the current rent can't be removed (400); a month with no change is 404 (parametrised) ✅
 - [x] T101.3 integration — `DELETE /home/rent-changes/{month}` answers the owner 200 without it, a manager 403 ✅
-- [x] T101.4 web integration — Remove shows only on a coming change, asks to confirm, then the line goes
+- [x] T101.4 web integration — Remove shows only on a coming change, asks to confirm, then the line goes ✅
 - [ ] T101.5 another home's change _(not selected: it is found by the month in your own home, so there is no id of another home to send)_
