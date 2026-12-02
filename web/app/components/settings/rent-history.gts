@@ -34,7 +34,7 @@ const RentHistory: TOC<RentHistorySignature> = <template>
             data-test-rent-row={{rent.starts_on}}
           >
             <span
-              class="min-w-0 flex-1 break-words tabular-nums"
+              class="min-w-0 flex-1 basis-full break-words tabular-nums sm:basis-0"
               data-test-rent-line
             >{{rentLine rent}}</span>
             {{#if rent.coming}}

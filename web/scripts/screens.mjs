@@ -58,6 +58,7 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     role,
     status,
     joined_on: joinedOn,
+    move_from: joinedOn,
     contact_editable: status === 'active',
     id_document_type: null,
     photo_url: null,
@@ -179,6 +180,30 @@ const API = {
     name: 'Our Flat',
     code: 'OF-4827',
     address: 'House 12, Road 5, Mirpur 10, Dhaka',
+    rents: [
+      {
+        starts_on: '2027-01-01',
+        amount: '16645.00',
+        difference: '1000.00',
+        reason: 'Yearly increase',
+        coming: true,
+      },
+      {
+        starts_on: '2026-06-01',
+        amount: '15645.00',
+        difference: '-500.00',
+        reason: 'The lift was broken for two months, so we agreed on less',
+        coming: false,
+      },
+      {
+        starts_on: '2025-01-01',
+        amount: '16145.00',
+        difference: null,
+        reason: null,
+        coming: false,
+      },
+    ],
+    rent_change_months: ['2026-11-01', '2026-12-01', '2027-01-01'],
     lease_started_on: '2025-01-01',
     rent: '15645.00',
     rooms_total: '14445.00',
@@ -318,6 +343,7 @@ const API = {
     rent_split: 'equal',
     rent_gap_policy: 'split_equally',
     starts_on: '2026-11-21',
+    rent_basis_change: null,
   },
 };
 
@@ -378,6 +404,7 @@ const MEMBER = {
     address: API.home.address,
     lease_started_on: API.home.lease_started_on,
     rent: API.home.rent,
+    rents: API.home.rents,
     landlord_name: API.home.landlord.name,
     photos: API.home.photos ?? [],
   },
@@ -472,6 +499,30 @@ const PAGES = [
       '[data-test-rule="rent_basis"] label:has([data-test-choice="equal"])',
   },
   { name: 'home-landlord', path: '/settings/home', loggedIn: true },
+  {
+    name: 'rent-change',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-change-rent]',
+  },
+  {
+    name: 'rent-change-remove',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-remove-rent-change]',
+  },
+  {
+    name: 'rules-waiting',
+    path: '/settings/rules',
+    loggedIn: true,
+    api: {
+      'home/rules': {
+        ...API['home/rules'],
+        rent_basis: 'equal',
+        rent_basis_change: { rent_basis: 'equal', starts_on: '2026-12-01' },
+      },
+    },
+  },
   { name: 'bills', path: '/settings/bills', loggedIn: true },
   { name: 'contacts', path: '/contacts', loggedIn: true },
   {
