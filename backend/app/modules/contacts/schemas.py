@@ -154,20 +154,3 @@ class ContactPublicOut(BaseModel):
     phones: list[ContactMethodOut]
     # A 5-minute link to their photo (Phase 2); None without one.
     photo_url: str | None
-
-
-class ContactBriefOut(BaseModel):
-    """A contact as the sidebar card names it: "Cook Rahima"."""
-
-    kind: HomeContactKind
-    name: str
-
-
-class ContactsSummaryOut(BaseModel):
-    """The sidebar's Contacts card in one answer (B64).
-
-    ``past_count`` is for the owner and managers; members get None.
-    """
-
-    current: list[ContactBriefOut]
-    past_count: int | None

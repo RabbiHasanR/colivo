@@ -337,43 +337,6 @@ def test_another_homes_contact_answers_404_and_is_never_listed(
     assert client.get("/api/v1/contacts").json().get("data", []) == []
 
 
-def test_contacts_summary_answers_200_for_this_home_only_and_401_logged_out(
-    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
-) -> None:
-    """
-    GIVEN the owner of "Our Flat" with Rahima, the cook; "Old Fort" has its
-          own cook and a past one
-    WHEN  GET /api/v1/contacts/summary is read, then again logged out
-    THEN  the first answers 200 with Rahima only and no past contacts; the
-          second 401
-    """
-    sign_up_owner(client, redis_client, clock)
-    add_rahima(client)
-    karim = member_of_old_fort(session)
-    for name, ended_on in (("Old Fort Cook", None), ("Old Cook", date(2026, 2, 1))):
-        session.add(
-            Contact(
-                home_id=karim.home_id,
-                kind=HomeContactKind.COOK,
-                name=name,
-                started_on=date(2026, 1, 1),
-                ended_on=ended_on,
-            )
-        )
-    session.flush()
-
-    summary = client.get("/api/v1/contacts/summary")
-    client.cookies.clear()
-    logged_out = client.get("/api/v1/contacts/summary")
-
-    assert summary.status_code == 200
-    assert summary.json()["data"] == {
-        "current": [{"kind": "cook", "name": "Rahima Begum"}],
-        "past_count": 0,
-    }
-    assert logged_out.status_code == 401
-
-
 def test_staff_set_a_contacts_photo_and_add_a_document(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:

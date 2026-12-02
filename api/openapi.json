@@ -2688,57 +2688,6 @@
         }
       }
     },
-    "/api/v1/contacts/summary": {
-      "get": {
-        "tags": [
-          "Contacts"
-        ],
-        "summary": "Contacts Summary",
-        "description": "The sidebar's Contacts card in one request (B64).",
-        "operationId": "contacts_summary_api_v1_contacts_summary_get",
-        "parameters": [
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_ContactsSummaryOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/contacts/{contact_id}/photo": {
       "put": {
         "tags": [
@@ -3658,24 +3607,6 @@
         "title": "Contact",
         "description": "A phone (E.164) or an email address (lower case), and how to reach it."
       },
-      "ContactBriefOut": {
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/HomeContactKind"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "name"
-        ],
-        "title": "ContactBriefOut",
-        "description": "A contact as the sidebar card names it: \"Cook Rahima\"."
-      },
       "ContactChangeIn": {
         "properties": {
           "contact": {
@@ -4092,35 +4023,6 @@
         ],
         "title": "ContactStatus",
         "description": "Which contacts to list: current ones, or past ones (FR-110)."
-      },
-      "ContactsSummaryOut": {
-        "properties": {
-          "current": {
-            "items": {
-              "$ref": "#/components/schemas/ContactBriefOut"
-            },
-            "type": "array",
-            "title": "Current"
-          },
-          "past_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Past Count"
-          }
-        },
-        "type": "object",
-        "required": [
-          "current",
-          "past_count"
-        ],
-        "title": "ContactsSummaryOut",
-        "description": "The sidebar's Contacts card in one answer (B64).\n\n``past_count`` is for the owner and managers; members get None."
       },
       "DeactivateIn": {
         "properties": {
@@ -5980,48 +5882,6 @@
           "message"
         ],
         "title": "StandardResponse[ContactOut]"
-      },
-      "StandardResponse_ContactsSummaryOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ContactsSummaryOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[ContactsSummaryOut]"
       },
       "StandardResponse_HealthOut_": {
         "properties": {

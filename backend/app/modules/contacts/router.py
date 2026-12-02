@@ -14,7 +14,6 @@ from app.modules.contacts.schemas import (
     ContactOut,
     ContactPatch,
     ContactPublicOut,
-    ContactsSummaryOut,
     ContactStatus,
     LandlordIn,
 )
@@ -104,19 +103,6 @@ def list_contacts(
     set_response_message(request, "Contacts")
     response.status_code = 200
     return service.list_contacts_for(session, membership, status)
-
-
-@router.get("/contacts/summary")
-def contacts_summary(
-    request: Request,
-    response: Response,
-    membership: CurrentMemberDep,
-    session: SessionDep,
-) -> ContactsSummaryOut:
-    """The sidebar's Contacts card in one request (B64)."""
-    set_response_message(request, "Contacts summary")
-    response.status_code = 200
-    return service.contacts_summary(session, membership)
 
 
 @router.put("/contacts/{contact_id}/photo")

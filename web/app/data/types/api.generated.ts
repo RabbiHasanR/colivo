@@ -752,26 +752,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/contacts/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Contacts Summary
-         * @description The sidebar's Contacts card in one request (B64).
-         */
-        get: operations["contacts_summary_api_v1_contacts_summary_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/contacts/{contact_id}/photo": {
         parameters: {
             query?: never;
@@ -1058,15 +1038,6 @@ export interface components {
             value: string;
         };
         /**
-         * ContactBriefOut
-         * @description A contact as the sidebar card names it: "Cook Rahima".
-         */
-        ContactBriefOut: {
-            kind: components["schemas"]["HomeContactKind"];
-            /** Name */
-            name: string;
-        };
-        /**
          * ContactChangeIn
          * @description A new phone or email to log in with, and the code sent to it (Phase 1c).
          */
@@ -1224,18 +1195,6 @@ export interface components {
          * @enum {string}
          */
         ContactStatus: "current" | "past";
-        /**
-         * ContactsSummaryOut
-         * @description The sidebar's Contacts card in one answer (B64).
-         *
-         *     ``past_count`` is for the owner and managers; members get None.
-         */
-        ContactsSummaryOut: {
-            /** Current */
-            current: components["schemas"]["ContactBriefOut"][];
-            /** Past Count */
-            past_count: number | null;
-        };
         /**
          * DeactivateIn
          * @description Deactivate a member from a date: today or earlier (FR-92).
@@ -1968,16 +1927,6 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["ContactOut"] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
-        /** StandardResponse[ContactsSummaryOut] */
-        StandardResponse_ContactsSummaryOut_: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            data?: components["schemas"]["ContactsSummaryOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -3823,37 +3772,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_ContactOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    contacts_summary_api_v1_contacts_summary_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_ContactsSummaryOut_"];
                 };
             };
             /** @description Validation Error */

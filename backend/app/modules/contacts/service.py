@@ -5,7 +5,7 @@ from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.contact import national_phone
-from app.modules.accounts.models import Membership, Role
+from app.modules.accounts.models import STAFF, Membership, Role
 from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
@@ -26,7 +26,6 @@ from app.modules.contacts.models import (
     MethodKind,
 )
 from app.modules.contacts.schemas import (
-    ContactBriefOut,
     ContactEndIn,
     ContactIn,
     ContactMethodIn,
@@ -34,7 +33,6 @@ from app.modules.contacts.schemas import (
     ContactOut,
     ContactPatch,
     ContactPublicOut,
-    ContactsSummaryOut,
     ContactStatus,
     LandlordIn,
 )
@@ -530,7 +528,7 @@ def list_contacts_for(
     Raises:
         HTTPException: 403 for a member asking for past contacts.
     """
-    if viewer.role in (Role.OWNER, Role.MANAGER):
+    if viewer.role in STAFF:
         return list_contacts(session, viewer, status)
     if status == ContactStatus.PAST:
         raise HTTPException(403, PAST_FOR_STAFF)
@@ -734,37 +732,3 @@ def remove_contact_document(
     session.commit()
     session.refresh(contact)
     return contact
-
-
-def contacts_summary(session: Session, viewer: Membership) -> ContactsSummaryOut:
-    """The sidebar's Contacts card: current kinds and names, and past ones.
-
-    Members see the same as on Contacts (FR-112): no landlord, no past count.
-
-    Args:
-        session: The database session.
-        viewer: Who is reading it.
-
-    Returns:
-        Current contacts A to Z, and how many left (None for members).
-    """
-    staff = viewer.role in (Role.OWNER, Role.MANAGER)
-    ended = col(Contact.ended_on)
-    current = session.exec(
-        select(Contact.kind, Contact.name)
-        .where(Contact.home_id == viewer.home_id, ended.is_(None))
-        .order_by(func.lower(Contact.name))
-    ).all()
-    past_count = session.exec(
-        select(func.count())
-        .select_from(Contact)
-        .where(Contact.home_id == viewer.home_id, ended.is_not(None))
-    ).one()
-    return ContactsSummaryOut(
-        current=[
-            ContactBriefOut(kind=HomeContactKind(kind), name=name)
-            for kind, name in current
-            if staff or kind != HomeContactKind.LANDLORD
-        ],
-        past_count=past_count if staff else None,
-    )
