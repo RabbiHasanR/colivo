@@ -296,8 +296,9 @@ Gate 1 for B77–B100 approved the same day.
   photos, lease start and monthly rent, and the landlord's name; no landlord
   phones, emails, photo or documents. [backend] [web]
 - B82 — A member sees Rooms, Home rules and Bills as the owner does; a bill's
-  Paid to shows the contact's phone, except the landlord's, who is shown by
-  name only. [backend] [web]
+  Paid to shows the contact's phone, except the landlord and a contact who
+  left, who are shown by name only. [backend] [web] _(a contact who left:
+  agreed at the sketch)_
 
 ### Rent changes, rent sharing and rooms
 

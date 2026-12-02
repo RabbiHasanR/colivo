@@ -669,3 +669,67 @@ the real API or app, none loosened:
 ### B76 — Tests count requests
 
 - [ ] T76.1 _(not selected: every test above counts its requests, and "an unchanged form makes no request" is B60's test already)_
+
+## Group 11 — Home settings in the sidebar
+
+Backend acceptance: `backend/tests/homes/test_api.py::test_member_reads_the_home_settings_without_private_details`
+Web acceptance: `web/tests/acceptance/settings-nav-test.ts` › member opens every Home settings page from the sidebar, read-only
+
+Earlier tests changed for this group (approved 2 Dec 2026), because members
+may now read the home settings; every case for a change stays:
+
+- `test_members_answer_403_for_a_member`, `test_rooms_answer_403_for_a_member`,
+  `test_home_rules_answer_403_unless_the_owner_saves_them`,
+  `test_home_and_landlord_answer_403_unless_the_owner_changes_them` and
+  `test_bills_answer_403_for_a_member`: the `GET` case goes.
+- `test_role_follows_the_chosen_home`: the refusal is proved with
+  `GET /home/setup`, which stays for the owner and managers.
+- The three contacts summary tests (two in `contacts/test_service.py`, one in
+  `contacts/test_api.py`): deleted with the endpoint.
+- `app-shell-test` › shows Home settings to the owner and managers, not to a
+  member: replaced by T77.1; › the Contacts card comes from one summary
+  request: deleted with the card.
+- `access-test` › a member opening Rooms, and Bills & categories, is sent
+  home, and `members-test` › a member has no Members link: replaced by the web
+  acceptance test.
+- `members-test` › a manager who lost the role is sent home: becomes T79.5.
+- `setup-checklist-test`: "Set home rules" links to `/settings/rules`.
+- `cache-test`: the summary card's parts of two tests go.
+
+### B77 — The sidebar lists Home, then the six Home settings pages
+
+- [x] T77.1 web integration — the shell lists Home, then under "Home settings" the six links in order, the same for an owner, a manager and a member
+- [x] T77.2 web acceptance — opening `/settings` lands on Home rules at `/settings/rules`
+- [ ] T77.3 no Sections list, Contacts card or summary request _(not selected: the code is removed; the screenshots check the pages)_
+
+### B78 — The phone menu closes when a page is chosen
+
+- [x] T78.1 web integration — with the menu open, choosing Rooms closes it
+- [ ] T78.2 the sidebar scrolls on a short screen _(not selected: layout, checked with a screenshot at 390px and a short desktop window)_
+
+### B79 — Every member opens the six pages read-only
+
+- [ ] T79.1 a member's changes answer 403 _(not selected: the POST, PUT, PATCH and DELETE cases of B10, B15, B20, B27 and B36 already test it)_
+- [x] T79.2 web integration — Rooms, read-only: the table shows, with no Edit or Add a room
+- [x] T79.3 web integration — Bills, read-only: the table shows, with no Edit or Add a bill
+- [x] T79.4 web integration — Home rules not saved yet: a member and a manager see "No home rules yet. The owner sets them."; the owner sees the form
+- [x] T79.5 web acceptance — a manager who lost the role and tries to add a member stays on Members, now read-only
+- [x] T79.6 web acceptance — a member opening Members and Bills makes one request each: no rooms, no contacts
+- [ ] T79.7 Contacts, read-only _(not selected: B26's web test already tests it)_
+
+### B80 — Members, as a member sees it
+
+- [x] T80.1 unit — `test_a_member_sees_only_current_members`: a deactivated member is left out; the owner still gets both
+- [x] T80.2 integration — `GET /members` answers a member 200 with exactly `id`, `name`, `role`, `joined_on`, `room` and `photo_url` for each person
+- [x] T80.3 web integration — the members directory shows Name, Room, Role and Joined, with "—" for no room or no join date
+
+### B81 — Home & landlord, as a member sees it
+
+- [x] T81.1 integration — `GET /home` answers a member 200 with exactly `name`, `code`, `address`, `lease_started_on`, `rent`, `landlord_name` and `photos`; the landlord's phone, email and photo are nowhere in the answer
+- [x] T81.2 unit — `test_a_home_with_no_landlord_or_rent_answers_a_member_none_for_both`
+- [x] T81.3 web integration — the page shows the home's and the lease's facts and the landlord's name, with no form field; "Not added yet" for what is missing
+
+### B82 — Rooms, Home rules and Bills, as a member sees them
+
+- [x] T82.1 unit — `test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left`: the cook's phone shows; a manager gets all three phones
+- [x] T82.2 integration — `GET /rooms` and `GET /home/rules` answer a member 200 with what the owner gets (parametrised)
