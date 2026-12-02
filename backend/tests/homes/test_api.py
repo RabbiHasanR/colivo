@@ -787,3 +787,51 @@ def test_removing_a_home_photo_answers_without_it(
     assert removed.status_code == 200
     assert removed.json()["data"]["photos"] == []
     assert again.status_code == 404
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: members read the home settings (B79-B82)"
+)
+def test_member_reads_the_home_settings_without_private_details(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with rules, Room A, Maruf (a phone), and the landlord
+          Nurul Hossain (a phone and an email), whom Landlord rent is paid to
+    WHEN  Hijam, a member, opens Home & landlord, Rooms, Members, Home rules
+          and Bills
+    THEN  each answers 200 with its names, and no answer has Maruf's phone or
+          the landlord's phone or email
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put("/api/v1/home/rules", json=OUR_RULES)
+    add_room_a(client)
+    client.post("/api/v1/members", json=maruf_body())
+    client.put(
+        "/api/v1/home/landlord",
+        json={
+            "name": "Nurul Hossain",
+            "methods": [
+                {"kind": "phone", "value": "01711-234567"},
+                {"kind": "email", "value": "nurul@example.com"},
+            ],
+        },
+    )
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    home, rooms, members, rules, bills = (
+        client.get(f"/api/v1/{path}")
+        for path in ("home", "rooms", "members", "home/rules", "bill-categories")
+    )
+
+    answers = (home, rooms, members, rules, bills)
+    assert [answer.status_code for answer in answers] == [200] * 5
+    assert "Nurul Hossain" in home.text
+    assert "Room A" in rooms.text
+    assert "Maruf" in members.text
+    assert rules.json()["data"]["deposit_months"] == 2
+    assert "Landlord rent" in bills.text
+    # Phones are sent as +8801711234567 or shown as 01711-234567.
+    everything = "".join(answer.text for answer in answers).replace("-", "")
+    for private in ("1812345678", "1711234567", "nurul@example.com"):
+        assert private not in everything
