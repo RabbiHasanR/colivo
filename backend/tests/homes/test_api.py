@@ -902,3 +902,54 @@ def test_member_reads_the_home_settings_without_private_details(
     everything = "".join(answer.text for answer in answers).replace("-", "")
     for private in ("1812345678", "1711234567", "nurul@example.com"):
         assert private not in everything
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: the landlord's rent changes from a month (B83-B85)"
+)
+def test_owner_raises_the_landlord_rent_from_next_month(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" on 21 Nov 2026, with Room A at ৳6,670 and
+          the landlord's rent ৳15,645
+    WHEN  they change the landlord's rent to ৳16,645 from December, and Rooms
+          is read that day and on 1 Dec
+    THEN  Home & landlord lists both rents with the difference and the reason;
+          November still compares with ৳15,645, and December with ৳16,645
+    """
+    sign_up_owner(client, redis_client, clock)
+    add_room_a(client)
+    client.patch("/api/v1/home", json={"rent": "15645"})
+
+    changed = client.post(
+        "/api/v1/home/rent-changes",
+        json={
+            "amount": "16645",
+            "starts_on": "2026-12-01",
+            "reason": "Yearly increase",
+        },
+    )
+    november = client.get("/api/v1/rooms").json()["data"]
+    clock.advance(timedelta(days=10))
+    december = client.get("/api/v1/rooms").json()["data"]
+
+    assert changed.status_code == 201
+    home = changed.json()["data"]
+    assert home["rent"] == "15645.00"
+    assert home["rents"] == [
+        {
+            "starts_on": "2026-12-01",
+            "amount": "16645.00",
+            "difference": "1000.00",
+            "reason": "Yearly increase",
+        },
+        {
+            "starts_on": "2026-11-01",
+            "amount": "15645.00",
+            "difference": None,
+            "reason": None,
+        },
+    ]
+    assert (november["landlord_rent"], november["rent_gap"]) == ("15645.00", "-8975.00")
+    assert (december["landlord_rent"], december["rent_gap"]) == ("16645.00", "-9975.00")
