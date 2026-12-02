@@ -3,7 +3,13 @@ import { click, currentURL, visit } from '@ember/test-helpers';
 import { http } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { loggedInAs } from 'colivo-web/tests/helpers/accounts';
+import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import {
+  homesApi,
+  loggedInAs,
+  newHomeSetup,
+  OUR_FLAT_ID,
+} from 'colivo-web/tests/helpers/accounts';
 import { billsApi } from 'colivo-web/tests/helpers/bills';
 import {
   publicContactsApi,
@@ -91,5 +97,36 @@ module('Acceptance | settings nav', function (hooks) {
     await visit('/settings/bills');
 
     assert.deepEqual(reads, ['me', 'members', 'bill-categories']);
+  });
+
+  test('choosing a page closes the phone menu', async function (assert) {
+    // GIVEN Maruf on his Home page, with the phone menu open
+    // WHEN  he chooses Rooms
+    // THEN  Rooms opens and the menu is closed
+    worker.use(loggedInAs('member'), ...roomsApi([roomB]));
+    await visit('/');
+    await click('[data-test-menu-button]');
+    assert.dom('[data-test-sidebar]').hasAttribute('data-open', 'true');
+
+    await click('[data-test-nav-rooms]');
+
+    assert.strictEqual(currentURL(), '/settings/rooms');
+    assert.dom('[data-test-sidebar]').hasAttribute('data-open', 'false');
+  });
+
+  test('switching home closes the phone menu', async function (assert) {
+    // GIVEN Rabbi, in "Our Flat" and "Green House", with the phone menu open
+    // WHEN  he switches to Green House
+    // THEN  Green House opens and the menu is closed
+    worker.use(...homesApi(undefined, { loggedIn: true }), newHomeSetup);
+    sessionStorage.setItem(TAB_HOME_KEY, OUR_FLAT_ID);
+    await visit('/');
+    await click('[data-test-menu-button]');
+
+    await click('[data-test-home-switcher]');
+    await click('[data-test-home-switch="Green House"]');
+
+    assert.dom('[data-test-shell-home]').includesText('Green House');
+    assert.dom('[data-test-sidebar]').hasAttribute('data-open', 'false');
   });
 });

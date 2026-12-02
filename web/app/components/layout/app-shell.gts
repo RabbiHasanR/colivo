@@ -68,8 +68,15 @@ export default class AppShell extends Component<AppShellSignature> {
     this.isMenuOpen = !this.isMenuOpen;
   }
 
+  /** A page or home was chosen: on a phone, show it instead of the menu. */
+  @action
+  closeMenu(): void {
+    this.isMenuOpen = false;
+  }
+
   @action
   openHome(homeId: string): void {
+    this.closeMenu();
     void this.session.openHome(homeId);
   }
 
@@ -126,6 +133,7 @@ export default class AppShell extends Component<AppShellSignature> {
                 @route="authenticated.index"
                 @label="Home"
                 data-test-nav-home
+                {{on "click" this.closeMenu}}
               ><path
                   d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
                 /></NavItem>
@@ -145,6 +153,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.settings.home"
                   @label="Home & landlord"
                   data-test-nav-landlord
+                  {{on "click" this.closeMenu}}
                 ><circle cx="8" cy="15" r="4" /><path
                     d="M11 12l9-9M16 7l3 3"
                   /></NavItem>
@@ -152,6 +161,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.settings.rooms"
                   @label="Rooms"
                   data-test-nav-rooms
+                  {{on "click" this.closeMenu}}
                 ><circle cx="7" cy="10.5" r="1.8" /><path
                     d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"
                   /></NavItem>
@@ -159,6 +169,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.members"
                   @label="Members"
                   data-test-nav-members
+                  {{on "click" this.closeMenu}}
                 ><circle cx="9" cy="8" r="3.5" /><path
                     d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"
                   /><circle cx="17" cy="9" r="2.5" /><path
@@ -168,6 +179,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.settings.rules"
                   @label="Home rules"
                   data-test-nav-rules
+                  {{on "click" this.closeMenu}}
                 ><circle cx="12" cy="12" r="3" /><path
                     d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"
                   /></NavItem>
@@ -175,6 +187,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.settings.bills"
                   @label="Bills"
                   data-test-nav-bills
+                  {{on "click" this.closeMenu}}
                 ><rect x="3" y="6" width="18" height="12" rx="2" /><circle
                     cx="12"
                     cy="12"
@@ -184,6 +197,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   @route="authenticated.contacts"
                   @label="Contacts"
                   data-test-nav-contacts
+                  {{on "click" this.closeMenu}}
                 ><rect x="5" y="3" width="15" height="18" rx="2" /><circle
                     cx="12.5"
                     cy="10"
@@ -199,6 +213,7 @@ export default class AppShell extends Component<AppShellSignature> {
               @route="authenticated.profile"
               class="flex min-h-touch items-center gap-2.5 rounded-xl bg-page p-2.5 hover:bg-line"
               data-test-nav-profile
+              {{on "click" this.closeMenu}}
             >
               <Avatar
                 @name={{this.session.me.membership.name}}

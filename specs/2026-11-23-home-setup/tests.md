@@ -704,7 +704,8 @@ may now read the home settings; every case for a change stays:
 
 ### B78 — The phone menu closes when a page is chosen
 
-- [x] T78.1 web integration — with the menu open, choosing Rooms closes it
+- [x] T78.1 web acceptance — with the menu open, choosing Rooms closes it _(planned as web integration; a real link starts real navigation)_ ✅
+- [x] T78.3 web acceptance — with the menu open, switching home closes it _(added while building: the sketch's "or another home")_ ✅
 - [ ] T78.2 the sidebar scrolls on a short screen _(not selected: layout, checked with a screenshot at 390px and a short desktop window)_
 
 ### B79 — Every member opens the six pages read-only
