@@ -4,6 +4,8 @@ import type { components } from '../types/api.generated';
 type Schemas = components['schemas'];
 /** A member of the home, for the members list (`MemberOut`). */
 export type Member = Schemas['MemberOut'];
+/** Someone as the home's other members see them (B80). */
+export type PublicMember = Schemas['MemberPublicOut'];
 export type MemberFields = Schemas['MemberIn'];
 export type MemberChanges = Schemas['MemberUpdateIn'];
 export type NewRole = Schemas['RoleIn']['role'];

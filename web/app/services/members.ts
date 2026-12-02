@@ -30,6 +30,7 @@ export type {
   Member,
   MemberChanges,
   MemberFields,
+  PublicMember,
 } from '../data/builders/members';
 
 /** The home's members, for the owner and managers. */

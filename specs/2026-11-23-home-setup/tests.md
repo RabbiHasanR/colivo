@@ -721,7 +721,7 @@ may now read the home settings; every case for a change stays:
 
 - [x] T80.1 unit — `test_a_member_sees_only_current_members`: a deactivated member is left out; the owner still gets both ✅
 - [x] T80.2 integration — `GET /members` answers a member 200 with exactly `id`, `name`, `role`, `joined_on`, `room` and `photo_url` for each person ✅
-- [x] T80.3 web integration — the members directory shows Name, Room, Role and Joined, with "—" for no room or no join date
+- [x] T80.3 web integration — the members directory shows Name, Room, Role and Joined, with "—" for no room or no join date ✅
 
 ### B81 — Home & landlord, as a member sees it
 
