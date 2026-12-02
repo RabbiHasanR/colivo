@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import Request, Response
 
-from app.api.deps import OwnerOrManagerDep
+from app.api.deps import CurrentMemberDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -21,13 +21,13 @@ router = CoreRouter()
 def list_bills(
     request: Request,
     response: Response,
-    membership: OwnerOrManagerDep,
+    membership: CurrentMemberDep,
     session: SessionDep,
 ) -> list[BillCategoryOut]:
-    """The home's bills, A to Z (owner or manager)."""
+    """The home's bills, A to Z, as the one asking may see them (B82)."""
     set_response_message(request, "Bills")
     response.status_code = 200
-    return service.list_bills(session, membership.home_id)
+    return service.list_bills_for(session, membership)
 
 
 @router.post("/bill-categories")

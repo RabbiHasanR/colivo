@@ -7,7 +7,7 @@ from redis import Redis
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import Membership, Role
 from app.modules.bills import service
 from app.modules.bills.models import BillCategory, BillClass
 from app.modules.bills.schemas import BillCategoryIn, BillCategoryPatch
@@ -18,7 +18,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
 from tests.accounts.test_service import sign_up_with_new_code
-from tests.conftest import MovableClock
+from tests.conftest import MovableClock, new_member
 from tests.contacts.test_service import nurul, rahima
 
 
@@ -364,3 +364,65 @@ def test_saving_the_landlord_makes_landlord_rent_paid_to_them(
     )
     assert first is not None and first.name == "Nurul Hossain"
     assert after.paid_to is not None and after.paid_to.name == "Rahima Begum"
+
+
+@pytest.mark.parametrize(
+    ("role", "phones"),
+    [
+        pytest.param(
+            Role.MEMBER,
+            {"Cook": "01911-223344", "Landlord": None, "Old cook": None},
+            id="a member",
+        ),
+        pytest.param(
+            Role.MANAGER,
+            {
+                "Cook": "01911-223344",
+                "Landlord": "01711-234567",
+                "Old cook": "01311-556677",
+            },
+            id="a manager",
+        ),
+    ],
+)
+def test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    role: Role,
+    phones: dict[str, str | None],
+) -> None:
+    """
+    GIVEN bills paid to Rahima (the cook), to the landlord, and to Salma, a
+          cook who left; each has a phone
+    WHEN  a member, or a manager, reads the bills
+    THEN  the member gets every name and only Rahima's phone; the manager
+          gets all three phones
+    """
+    cook = add_rahima(session, owner, clock)
+    landlord = contacts_service.set_landlord(session, owner, nurul(), clock())
+    salma = contacts_service.add_contact(
+        session,
+        owner,
+        rahima(
+            name="Salma Khatun", methods=[{"kind": "phone", "value": "01311-556677"}]
+        ),
+        clock(),
+    )
+    for name, contact in (("Cook", cook), ("Landlord", landlord), ("Old cook", salma)):
+        bill = cook_bill(name=name, paid_to_contact_id=contact.id)
+        service.add_bill(session, owner, bill, clock())
+    contacts_service.end_contact(
+        session, owner, salma.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", role)
+
+    bills = service.list_bills_for(session, hijam)
+
+    paid_to = {bill.name: bill.paid_to for bill in bills if bill.paid_to}
+    assert {name: each.phone for name, each in paid_to.items()} == phones
+    assert [each.name for each in paid_to.values()] == [
+        "Rahima Begum",
+        "Nurul Hossain",
+        "Salma Khatun",
+    ]

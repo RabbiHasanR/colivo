@@ -322,7 +322,6 @@ def test_members_and_me_show_the_members_room(
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        pytest.param("GET", "/api/v1/rooms", id="list rooms"),
         pytest.param("POST", "/api/v1/rooms", id="add a room"),
         pytest.param("PATCH", "/api/v1/rooms/{room}", id="change a room"),
         pytest.param("DELETE", "/api/v1/rooms/{room}", id="remove a room"),
@@ -339,7 +338,7 @@ def test_rooms_answer_403_for_a_member(
 ) -> None:
     """
     GIVEN "Our Flat" with Room A and Maruf, and Hijam logged in as a member
-    WHEN  Hijam lists, adds, changes or removes rooms, or moves Maruf
+    WHEN  Hijam adds, changes or removes rooms, or moves Maruf
     THEN  each answers 403
     """
     sign_up_owner(client, redis_client, clock)
@@ -531,31 +530,23 @@ def test_save_rules_answers_422_for_bad_months_or_policy(
     assert client.get("/api/v1/home/rules").json().get("data") is None
 
 
-@pytest.mark.parametrize(
-    ("role", "method"),
-    [
-        pytest.param(Role.MANAGER, "PUT", id="manager saves"),
-        pytest.param(Role.MEMBER, "PUT", id="member saves"),
-        pytest.param(Role.MEMBER, "GET", id="member reads"),
-    ],
-)
+@pytest.mark.parametrize("role", [Role.MANAGER, Role.MEMBER])
 def test_home_rules_answer_403_unless_the_owner_saves_them(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     clock: MovableClock,
     role: Role,
-    method: str,
 ) -> None:
     """
     GIVEN "Our Flat", and Hijam logged in as a manager or a member
-    WHEN  Hijam saves the home rules, or a member reads them
-    THEN  it answers 403: only the owner saves them; managers may read them
+    WHEN  Hijam saves the home rules
+    THEN  it answers 403: only the owner saves them
     """
     sign_up_owner(client, redis_client, clock)
     log_in_as_new(client, session, redis_client, clock, role=role)
 
-    response = client.request(method, "/api/v1/home/rules", json=OUR_RULES)
+    response = client.put("/api/v1/home/rules", json=OUR_RULES)
 
     assert response.status_code == 403
 
@@ -841,9 +832,33 @@ def test_home_answers_a_member_200_with_the_public_fields_only(
     assert photo_id not in response.text
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: members read the home settings (B79-B82)"
-)
+@pytest.mark.parametrize("path", ["rooms", "home/rules"])
+def test_rooms_and_rules_answer_a_member_200_with_what_the_owner_gets(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    path: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with Room A, the landlord's rent and the home rules
+    WHEN  the owner, and then Hijam, a member, reads Rooms or Home rules
+    THEN  Hijam gets 200 with the same answer
+    """
+    sign_up_owner(client, redis_client, clock)
+    add_room_a(client)
+    client.patch("/api/v1/home", json={"rent": "15645"})
+    client.put("/api/v1/home/rules", json=OUR_RULES)
+    owners = client.get(f"/api/v1/{path}").json()["data"]
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.get(f"/api/v1/{path}")
+
+    assert response.status_code == 200
+    assert owners is not None
+    assert response.json()["data"] == owners
+
+
 def test_member_reads_the_home_settings_without_private_details(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:

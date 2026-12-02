@@ -180,7 +180,6 @@ def test_contacts_list_the_bills_paid_to_them(
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        pytest.param("GET", "/api/v1/bill-categories", id="list"),
         pytest.param("POST", "/api/v1/bill-categories", id="add"),
         pytest.param("PATCH", "/api/v1/bill-categories/{id}", id="change"),
         pytest.param("DELETE", "/api/v1/bill-categories/{id}", id="remove"),
@@ -196,7 +195,7 @@ def test_bills_answer_403_for_a_member(
 ) -> None:
     """
     GIVEN "Our Flat" with the Cook bill, and Hijam logged in as a member
-    WHEN  Hijam lists, adds, changes or removes bills
+    WHEN  Hijam adds, changes or removes bills
     THEN  each answers 403
     """
     sign_up_owner(client, redis_client, clock)

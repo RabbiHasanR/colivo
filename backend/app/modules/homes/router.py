@@ -82,11 +82,11 @@ def update_room(
 def list_rooms(
     request: Request,
     response: Response,
-    membership: OwnerOrManagerDep,
+    membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> RoomsOut:
-    """The home's rooms with who is in them (owner or manager)."""
+    """The home's rooms with who is in them, for every member (B82)."""
     set_response_message(request, "Rooms")
     response.status_code = 200
     return service.list_rooms(session, membership.home_id, clock())
@@ -112,10 +112,10 @@ def remove_room(
 def get_rules(
     request: Request,
     response: Response,
-    membership: OwnerOrManagerDep,
+    membership: CurrentMemberDep,
     session: SessionDep,
 ) -> HomeRulesOut | None:
-    """The home's rules; none until the owner first saves them."""
+    """The home's rules, for every member; none until first saved (B82)."""
     rules = service.current_rules(session, membership.home_id)
     set_response_message(request, "Home rules")
     response.status_code = 200

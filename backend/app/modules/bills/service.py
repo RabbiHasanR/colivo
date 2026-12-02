@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import STAFF, Membership
 from app.modules.bills.constants import (
     BILL_NAME_TAKEN,
     BILL_NOT_FOUND,
@@ -22,7 +22,7 @@ from app.modules.bills.schemas import (
     BillPaidToOut,
 )
 from app.modules.contacts import service as contacts_service
-from app.modules.contacts.models import Contact, MethodKind
+from app.modules.contacts.models import Contact, HomeContactKind, MethodKind
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.models import Home
@@ -213,6 +213,27 @@ def list_bills(session: Session, home_id: uuid.UUID) -> list[BillCategoryOut]:
         .order_by(func.lower(BillCategory.name))
     ).all()
     return [bill_out(session, bill) for bill in bills]
+
+
+def list_bills_for(session: Session, viewer: Membership) -> list[BillCategoryOut]:
+    """The home's bills, A to Z, as ``viewer`` may see them (B82).
+
+    Args:
+        session: The database session.
+        viewer: Who is reading them.
+
+    Returns:
+        Each active bill. A member gets no phone of the landlord or of a
+        contact who left, as on Contacts (FR-112).
+    """
+    bills = list_bills(session, viewer.home_id)
+    if viewer.role in STAFF:
+        return bills
+    for bill in bills:
+        paid_to = bill.paid_to
+        if paid_to and (paid_to.left or paid_to.kind == HomeContactKind.LANDLORD):
+            paid_to.phone = None
+    return bills
 
 
 def get_bill(

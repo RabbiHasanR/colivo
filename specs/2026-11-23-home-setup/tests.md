@@ -731,5 +731,5 @@ may now read the home settings; every case for a change stays:
 
 ### B82 — Rooms, Home rules and Bills, as a member sees them
 
-- [x] T82.1 unit — `test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left`: the cook's phone shows; a manager gets all three phones
-- [x] T82.2 integration — `GET /rooms` and `GET /home/rules` answer a member 200 with what the owner gets (parametrised)
+- [x] T82.1 unit — `test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left`: the cook's phone shows; a manager gets all three phones ✅
+- [x] T82.2 integration — `GET /rooms` and `GET /home/rules` answer a member 200 with what the owner gets (parametrised) ✅
