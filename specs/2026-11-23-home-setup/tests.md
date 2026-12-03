@@ -883,7 +883,7 @@ agreed behaviour, none loosened:
 
 ### B93 — Saving an ID document shows its type at once
 
-- [x] T93.1 integration — `PUT /members/{id}/id-document` answers the member with `nid`
+- [x] T93.1 integration — `PUT /members/{id}/id-document` answers the member with `nid` ✅
 - [x] T93.2 web acceptance, 2 min — saving an ID on the Edit tab shows "NID ✓" in the list after one save and no read
 
 ### B94 — View opens an ID with one request

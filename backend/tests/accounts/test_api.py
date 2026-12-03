@@ -1965,6 +1965,26 @@ def test_saving_an_id_document_answers_422_for_an_unknown_type(
     assert response.status_code == 422
 
 
+def test_saving_an_id_document_answers_the_member_with_its_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf, and uploaded his NID
+    WHEN  PUT /api/v1/members/{id}/id-document saves it
+    THEN  it answers Maruf as the members list has him, with the type "nid"
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    nid = nid_body(upload(client, "id_document"), upload(client, "id_document"))
+
+    saved = client.put(f"/api/v1/members/{maruf_id}/id-document", json=nid)
+
+    assert saved.status_code == 200
+    member = saved.json()["data"]
+    assert (member["name"], member["id_document_type"]) == ("Maruf", "nid")
+    assert member in client.get("/api/v1/members").json()["data"]
+
+
 HIJAM_PHONE = "01912 345678"
 HIJAM_E164 = "+8801912345678"
 

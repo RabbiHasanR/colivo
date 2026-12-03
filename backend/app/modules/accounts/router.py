@@ -260,12 +260,16 @@ def set_id_document(
     editor: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
-) -> IdDocumentOut:
-    """Save a member's ID document: type, number, front and back images."""
-    document = service.set_id_document(session, editor, member_id, data, clock())
+) -> MemberOut:
+    """Save a member's ID document: type, number, front and back images.
+
+    Answers with the member, whose ID type changed (B93).
+    """
+    service.set_id_document(session, editor, member_id, data, clock())
+    member = service.get_member(session, editor.home_id, member_id)
     set_response_message(request, "ID document saved")
     response.status_code = 200
-    return service.id_document_out(document)
+    return service.member_out(session, member, editor)
 
 
 @router.get("/members/{member_id}/id-document")
