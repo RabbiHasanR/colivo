@@ -26,7 +26,7 @@ const PhotoDialog: TOC<PhotoDialogSignature> = <template>
       {{yield}}
       <Button
         @variant="secondary"
-        class="min-h-12"
+        class="min-h-12!"
         data-test-photo-close
         {{on "click" @onClose}}
       >Close</Button>
