@@ -270,7 +270,10 @@ unchanged; the web reshapes its answers into records.
   expire in 10 minutes), `/me` (read on purpose for what is true now), and
   the setup checklist (nearly every setup save changes it; Home stops
   asking once setup is done, B65). [web] _(`/me` and the checklist added at
-  the sketch, 1 Dec 2026)_
+  the sketch, 1 Dec 2026)_ _(changed
+  3 Dec 2026, from the user's check: `/me` follows B71 too. My profile makes
+  no request while it is under a minute old, and what you change on your own
+  row on Members shows in the app at once)_
 - B76 — Tests count requests: opening a screen makes at most one request
   per kind of data it shows, and none when cached; a save makes one; an
   unchanged form makes none. [web]

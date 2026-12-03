@@ -893,6 +893,14 @@ agreed behaviour, none loosened:
 - [x] T94.3 web integration — the row shows the type, and View shows both images _(earlier tests, on My profile and the Edit tab)_ ✅
 - [x] T94.4 web acceptance — opening My profile and the Edit tab reads no ID; each View reads it once _(an earlier test)_ ✅
 
+### B75, changed 3 Dec 2026 — `/me` follows the same rule as every read
+
+From the user's check: opening My profile right after log-in asked for `/me`
+again.
+
+- [x] T75.2 web acceptance — My profile makes no request when `/me` is under a minute old; after that it shows what it has and reads once in the background; after four minutes it waits _(was: read each time)_ ✅
+- [x] T75.3 web acceptance — your own name changed on your Members row shows in the sidebar and on My profile, with only that save ✅
+
 ### B95 — Edit forms send only what changed
 
 - [x] T95.1 web integration — a room sends only its rent, or only its beds _(two earlier tests)_ ✅

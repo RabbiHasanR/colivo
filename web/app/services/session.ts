@@ -11,12 +11,14 @@ import {
 } from '../data/builders/auth';
 import { getMe, setMyPhoto, updateMe, type Me } from '../data/builders/me';
 import { ApiError, refusalReason } from '../utils/api-error';
+import { FRESH_FOR_MS, KEPT_FOR_MS } from './store';
 
 // For components, which don't import the data layer.
 export type { Me, Role } from '../data/builders/me';
 import type RouterService from '@ember/routing/router-service';
 import type Store from './store';
 import type CurrentHomeService from './current-home';
+import type { Member } from './members';
 
 /**
  * Who is logged in. The log-in itself is an httpOnly cookie the browser
@@ -28,6 +30,8 @@ export default class SessionService extends Service {
   @service declare currentHome: CurrentHomeService;
 
   @tracked me: Me | null = null;
+  /** When the API last answered `me`, in milliseconds. */
+  private answeredAt = 0;
 
   /** Whether the logged-in person is the home's owner. */
   get isOwner(): boolean {
@@ -51,8 +55,7 @@ export default class SessionService extends Service {
     if (this.me) return this.me;
     try {
       const { content } = await this.store.request<Me>(getMe());
-      this.me = content;
-      return content;
+      return this.show(content);
     } catch (error) {
       if (error instanceof ApiError && error.kind === 'unauthorized') {
         return 'log-in';
@@ -62,15 +65,54 @@ export default class SessionService extends Service {
     }
   }
 
+  /** Show who the API says is logged in, and remember when it said so. */
+  private show(me: Me): Me {
+    this.me = me;
+    this.answeredAt = Date.now();
+    return me;
+  }
+
   /**
-   * Read who is logged in again (`GET /me`), for a page that must show what
-   * the API has now: a phone or email can change elsewhere, on Members or in
-   * another browser (Phase 1c). Errors go to the error handlers as usual.
+   * Keep `me` as recent as any other read (B71), for My profile: no request
+   * under a minute; then it is read in the background; after four minutes it
+   * is waited for. Someone else may change your details, or you may in
+   * another browser.
    */
-  async reloadMe(): Promise<Me> {
+  async keepMeFresh(): Promise<void> {
+    const age = Date.now() - this.answeredAt;
+    if (age < FRESH_FOR_MS) return;
+    const reading = this.readMeAgain();
+    if (age >= KEPT_FOR_MS) await reading;
+    // In the background a failed read changes nothing: the page stays.
+    else reading.catch(() => undefined);
+  }
+
+  /** Read `me` again, unless it changed meanwhile (a save, another home). */
+  private async readMeAgain(): Promise<void> {
+    const before = this.me;
     const { content } = await this.store.request<Me>(getMe());
-    this.me = content;
-    return content;
+    if (this.me === before) this.show(content);
+  }
+
+  /**
+   * A save on Members answered a member: if it is you, My profile and the
+   * sidebar show it at once.
+   */
+  showMember(member: Member): void {
+    const { me } = this;
+    if (me?.membership.id !== member.id) return;
+    this.me = {
+      ...me,
+      person: { phone: member.phone, email: member.email },
+      membership: {
+        ...me.membership,
+        name: member.name,
+        joined_on: member.joined_on,
+        room: member.room,
+        id_document_type: member.id_document_type,
+        photo_url: member.photo_url,
+      },
+    };
   }
 
   /**
@@ -104,22 +146,19 @@ export default class SessionService extends Service {
   async signUp(fields: SignUpFields): Promise<Me> {
     const { content } = await this.store.request<Me>(signUp(fields));
     this.currentHome.choose(content.home.id);
-    this.me = content;
-    return content;
+    return this.show(content);
   }
 
   /** Fix your own name and finish the first log-in check (FR-86). */
   async updateMe(name: string): Promise<Me> {
     const { content } = await this.store.request<Me>(updateMe(name));
-    this.me = content;
-    return content;
+    return this.show(content);
   }
 
   /** Set your own profile photo (Phase 2); the app shows it at once. */
   async setMyPhoto(attachmentId: string): Promise<Me> {
     const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
-    this.me = content;
-    return content;
+    return this.show(content);
   }
 
   /**
@@ -132,7 +171,7 @@ export default class SessionService extends Service {
     );
     if (content.me) {
       this.currentHome.choose(content.me.home.id);
-      this.me = content.me;
+      this.show(content.me);
     } else {
       // Several homes: they choose; never a home remembered from before.
       this.currentHome.forget();
@@ -182,7 +221,7 @@ export default class SessionService extends Service {
     const before = this.me?.membership.role;
     if (!before) return;
     const { content } = await this.store.request<Me>(getMe());
-    this.me = content;
+    this.show(content);
     if (content.membership.role !== before) {
       // What they may see changed: nothing read before stays (B74).
       this.store.clearCache();

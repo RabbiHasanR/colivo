@@ -19,6 +19,7 @@ import {
   homesApi,
   idDocumentApi,
   loggedInAs,
+  me,
   newHomeSetup,
   ourFlat,
 } from 'colivo-web/tests/helpers/accounts';
@@ -583,12 +584,12 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     }
   });
 
-  test('an ID is read once for each View, and never before; /me each time Profile opens', async function (assert) {
+  test('an ID is read once for each View, and never before', async function (assert) {
     // GIVEN Rabbi and Maruf each have a NID
     // WHEN  Rabbi opens My profile and views his ID twice, then Maruf's Edit
-    //       tab and views Maruf's, then My profile again
+    //       tab and views Maruf's
     // THEN  neither page reads the ID before View; each View reads it once
-    //       (its links end), and each Profile visit reads /me
+    //       (its links end)
     const log = readLog();
     const maruf = member({ id_document_type: 'nid' });
     worker.use(
@@ -612,9 +613,55 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.strictEqual(log.reads(his), 0, 'not before View');
     await click('[data-test-id-document-view]');
     assert.strictEqual(log.reads(his), 1, 'once for View');
+  });
 
-    const meReads = log.reads('me');
+  test('My profile reads /me by its age: not when fresh, in the background after a minute, first after four', async function (assert) {
+    // GIVEN Rabbi is logged in; each time /me is read, his phone is a new one
+    // WHEN  he opens My profile right away, again 2 minutes later, and again
+    //       5 minutes after that
+    // THEN  the first makes no request; the second shows what it had while
+    //       one read runs, then the new phone; the third waits for its read
+    const phone = '[data-test-contact-input="phone"]';
+    const log = requestLog();
+    let reads = 0;
+    let held: Promise<void> | null = null;
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/me', async () => {
+        reads += 1;
+        const person = { phone: `+880171234567${reads}`, email: null };
+        await held;
+        return HttpResponse.json({
+          success: true,
+          message: 'Logged in',
+          data: { ...me('owner'), person },
+        });
+      }),
+    );
+    await visit('/');
+    log.clear();
+
     await visit('/profile');
-    assert.strictEqual(log.reads('me'), meReads + 1, '/me read again');
+    assert.dom(phone).hasValue('+8801712345671');
+    assert.deepEqual(await log.sent(), [], 'fresh: no request');
+
+    await visit('/');
+    log.clear();
+    clock.forward(2);
+    let release = () => {};
+    held = new Promise((resolve) => (release = resolve));
+    void visit('/profile');
+    await waitFor(phone);
+    assert.dom(phone).hasValue('+8801712345671', 'shown while it is read');
+    assert.deepEqual(await log.sent(), ['GET me']);
+    release();
+    await settled();
+    assert.dom(phone).hasValue('+8801712345672', 'then what it answered');
+
+    held = null;
+    await visit('/');
+    clock.forward(5);
+    await visit('/profile');
+    assert.dom(phone).hasValue('+8801712345673', 'waited for the read');
   });
 });

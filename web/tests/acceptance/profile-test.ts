@@ -10,6 +10,7 @@ import {
   newHomeSetup,
 } from 'colivo-web/tests/helpers/accounts';
 import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 
 module('Acceptance | profile', function (hooks) {
   setupApplicationTest(hooks);
@@ -75,5 +76,36 @@ module('Acceptance | profile', function (hooks) {
     await click('[data-test-nav-profile]');
 
     assert.dom('[data-test-contact-input="phone"]').hasValue('+8801912345678');
+  });
+
+  test('what you change on your own row on Members shows in the app at once', async function (assert) {
+    // GIVEN Rabbi, the owner, on Members
+    // WHEN  he changes his own name on his row, then opens My profile
+    // THEN  the sidebar and My profile show the new name, and only that save
+    //       was sent
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.patch('*/api/v1/members/:id', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Member changed',
+          data: { ...owner, name: 'Rabbi H.' },
+        }),
+      ),
+      ...membersApi([owner]),
+    );
+    await visit('/members');
+    log.clear();
+
+    await click('[data-test-edit-member="Rabbi Hasan"]');
+    await fillIn('[data-test-edit-member-name]', 'Rabbi H.');
+    await click('[data-test-edit-member-submit]');
+    assert.dom('[data-test-nav-profile]').includesText('Rabbi H.');
+    await click('[data-test-nav-profile]');
+
+    assert.dom('[data-test-profile-name]').hasText('Rabbi H.');
+    assert.deepEqual(await log.sent(), [`PATCH members/${owner.id}`]);
   });
 });

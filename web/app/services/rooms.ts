@@ -13,6 +13,7 @@ import {
 } from '../data/builders/rooms';
 import type { Member } from '../data/builders/members';
 import type { Doc } from '../data/builders/request';
+import type SessionService from './session';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -26,6 +27,7 @@ export type {
 /** The home's rooms, for the owner and managers (Phase 2). */
 export default class RoomsService extends Service {
   @service declare store: Store;
+  @service declare session: SessionService;
 
   /** The rooms table, from the cache while fresh (B70). */
   async list(): Promise<Rooms> {
@@ -83,6 +85,7 @@ export default class RoomsService extends Service {
     );
     // Who is in which room changed: the table is read when next shown.
     this.store.markStale('room');
+    this.session.showMember(content.data);
     return content.data;
   }
 }

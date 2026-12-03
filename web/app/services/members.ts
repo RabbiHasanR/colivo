@@ -23,6 +23,7 @@ import {
 } from '../data/builders/members';
 import type { CodeSent } from '../data/builders/auth';
 import type { Doc } from '../data/builders/request';
+import type SessionService from './session';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -39,6 +40,7 @@ export type {
 /** The home's members: the owner and managers change them, members read. */
 export default class MembersService extends Service {
   @service declare store: Store;
+  @service declare session: SessionService;
 
   async list(): Promise<Member[]> {
     const { content } = await this.store.request<Doc<Member[]>>(listMembers());
@@ -92,6 +94,7 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       updateMember(id, changes),
     );
+    this.session.showMember(content.data);
     return content.data;
   }
 
@@ -111,6 +114,7 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       setIdDocument(id, fields),
     );
+    this.session.showMember(content.data);
     return content.data;
   }
 
@@ -119,6 +123,7 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       setMemberPhoto(id, attachmentId),
     );
+    this.session.showMember(content.data);
     return content.data;
   }
 
@@ -135,6 +140,7 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       setMemberContact(id, contact, code),
     );
+    this.session.showMember(content.data);
     return content.data;
   }
 
@@ -143,6 +149,7 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       removeMemberContact(id, kind),
     );
+    this.session.showMember(content.data);
     return content.data;
   }
 }
