@@ -1,6 +1,7 @@
 import Service, { service } from '@ember/service';
 import {
   addRoom,
+  addRoomPerson,
   addRoomPhotos,
   listRooms,
   removeRoom,
@@ -81,6 +82,29 @@ export default class RoomsService extends Service {
   /** The rooms' total and gap on Home & landlord are read when next shown. */
   private roomsChanged(): void {
     this.store.markStale('home');
+  }
+
+  /** Put someone who lives in the home in a room, from a day (B119). */
+  async addPerson(id: string, memberId: string, on: string): Promise<Rooms> {
+    const rooms = table(
+      await this.store.request<Doc<Room[]>>(addRoomPerson(id, memberId, on)),
+    );
+    this.showMoved(rooms, [memberId]);
+    return rooms;
+  }
+
+  /** Members and My profile show who moved, with no new read (B119). */
+  private showMoved({ rooms }: Rooms, memberIds: string[]): void {
+    for (const { id, name, people } of rooms) {
+      for (const { membership_id, since } of people) {
+        if (!memberIds.includes(membership_id)) continue;
+        const room = { id, name, since };
+        // They can't move again before the day this stay began (B88).
+        const move_from = since;
+        this.store.updateIfRead('member', membership_id, { room, move_from });
+        this.session.showRoom(membership_id, room);
+      }
+    }
   }
 
   async moveMember(

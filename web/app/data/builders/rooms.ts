@@ -43,6 +43,16 @@ export function removeRoom(id: string) {
   });
 }
 
+/** Put someone living in the home in a room; the answer is the new table. */
+export function addRoomPerson(id: string, memberId: string, on: string) {
+  return saveRequest(
+    'POST',
+    `rooms/${id}/people`,
+    { membership_id: memberId, on },
+    { ...TABLE, replaces: 'rooms' },
+  );
+}
+
 /** Put a member in a room from a date; `null` takes them out of theirs. */
 export function setMemberRoom(
   memberId: string,

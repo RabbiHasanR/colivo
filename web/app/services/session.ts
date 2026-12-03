@@ -130,6 +130,13 @@ export default class SessionService extends Service {
     };
   }
 
+  /** Someone moved to a room from its page: if it is you, the app shows it. */
+  showRoom(memberId: string, room: Member['room']): void {
+    const { me } = this;
+    if (me?.membership.id !== memberId) return;
+    this.me = { ...me, membership: { ...me.membership, room } };
+  }
+
   /** The home was saved on Home & landlord: the app shows it at once (B104). */
   showHome(home: Pick<Me['home'], 'name' | 'address'>): void {
     const { me } = this;

@@ -3,6 +3,7 @@ import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -136,6 +137,37 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert.dom('[data-test-room-beds]').hasValue('3');
     await click('[data-test-room-submit]');
     assert.deepEqual(sent, [{ beds: 3 }]);
+  });
+
+  test('on Edit, someone is added at once, and what was typed stays', async function (assert) {
+    // GIVEN Room B (3 beds) with Hijam and Maruf, open for editing, with
+    //       "8000" typed as its rent; Rabbi is in no room
+    // WHEN  the owner adds Rabbi from the form
+    // THEN  it is one save; the table and the form list the three, and the
+    //       rent still says 8000
+    const log = requestLog();
+    const ours = { ...roomB, beds: 3 };
+    worker.use(
+      log.handler,
+      ...roomsApi([ours], [owner]),
+      ...membersApi([owner]),
+    );
+    const rooms = roomsBody([ours]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+    await click('[data-test-edit-room="Room B"]');
+    await fillIn('[data-test-room-rent]', '8000');
+    await click('[data-test-add-person]');
+    await fillIn('[data-test-person]', owner.id);
+    log.clear();
+
+    await click('[data-test-person-submit]');
+
+    assert.deepEqual(await log.sent(), [`POST rooms/${ours.id}/people`]);
+    assert
+      .dom('[data-test-room-row="Room B"] [data-test-room-people]')
+      .hasText('3 · Hijam, Maruf, Rabbi Hasan');
+    assert.dom('[data-test-person-row]').exists({ count: 3 });
+    assert.dom('[data-test-room-rent]').hasValue('8000');
   });
 
   test('Remove room asks to confirm, then the room leaves the list', async function (assert) {

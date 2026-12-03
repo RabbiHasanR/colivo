@@ -45,7 +45,7 @@ module('Integration | Component | settings/room-page', function (hooks) {
     assert.dom('[data-test-photo]').hasAttribute('src', viewUrl('bed'));
     assert
       .dom('[data-test-person-row="Maruf"]')
-      .hasText(/Maruf\s+since 1 Nov 2026/);
+      .includesText('Maruf since 1 Nov 2026');
 
     await render(
       <template><RoomPage @rooms={{equally}} @roomId={{ours.id}} /></template>,

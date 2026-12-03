@@ -1,0 +1,192 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { get } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type MembersService from '../../services/members';
+import type { Member } from '../../services/members';
+import { checkFields, required } from '../../utils/form-checks';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { moveDay, peopleToAdd, tooEarly } from '../../utils/rooms';
+import Button from '../ui/button';
+import DateInput from '../ui/date-input';
+import Field from '../ui/field';
+import FormError from '../ui/form-error';
+import Select, { type SelectOption } from '../ui/select';
+import Stack from '../ui/stack';
+
+/** Who was chosen to live in a room, and from which day. */
+export interface PickedPerson {
+  member: Member;
+  on: string;
+}
+
+interface RoomPersonPickerSignature {
+  Args: {
+    /** Ids of people not to offer: in the room already, or picked. */
+    without: string[];
+    /** Takes the person; a refusal it throws is said in the form. */
+    onPicked: (person: PickedPerson) => void | Promise<void>;
+    /** Shows "New person": someone who isn't in the home yet (B120). */
+    onNew?: () => void;
+  };
+}
+
+/**
+ * "+ Add a member" for a room: someone who lives in the home, and the day
+ * they move in (B119, B121). The members are read when it opens.
+ */
+export default class RoomPersonPicker extends Component<RoomPersonPickerSignature> {
+  @service declare members: MembersService;
+
+  /** The home's members while the form is open. */
+  @tracked everyone: Member[] | null = null;
+  @tracked memberId = '';
+  @tracked typedOn: string | null = null;
+  @tracked refusal: Refusal | null = null;
+
+  get people(): Member[] {
+    return peopleToAdd(this.everyone ?? [], this.args.without);
+  }
+
+  get choices(): SelectOption[] {
+    return [
+      { value: '', label: 'Choose' },
+      ...this.people.map(({ id, name, room }) => ({
+        value: id,
+        label: `${name} · ${room?.name ?? 'no room'}`,
+      })),
+    ];
+  }
+
+  get chosen(): Member | undefined {
+    return this.people.find(({ id }) => id === this.memberId);
+  }
+
+  get on(): string {
+    return this.typedOn ?? moveDay(this.chosen?.move_from);
+  }
+
+  get fieldErrors(): Record<string, string[]> {
+    return this.refusal?.fieldErrors ?? {};
+  }
+
+  @action
+  async open(): Promise<void> {
+    this.everyone = await this.members.list();
+  }
+
+  @action close(): void {
+    this.everyone = null;
+    this.memberId = '';
+    this.typedOn = null;
+    this.refusal = null;
+  }
+
+  @action setMember(value: string): void {
+    this.memberId = value;
+  }
+
+  @action setOn(value: string): void {
+    this.typedOn = value;
+  }
+
+  @action startNew(): void {
+    this.close();
+    this.args.onNew?.();
+  }
+
+  @action
+  async submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const { chosen, on: day } = this;
+    this.refusal = checksRefusal(
+      checkFields({
+        membership_id: required(this.memberId, 'Member'),
+        on: tooEarly(day, chosen?.move_from),
+      }),
+    );
+    if (this.refusal || !chosen) return;
+    try {
+      await this.args.onPicked({ member: chosen, on: day });
+    } catch (error) {
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+      return;
+    }
+    this.close();
+  }
+
+  <template>
+    {{#if this.everyone}}
+      <form
+        class="rounded-xl bg-page p-3.5"
+        data-test-person-form
+        {{on "submit" this.submit}}
+      >
+        <Stack>
+          <div
+            class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5"
+          >
+            <Field
+              @label="Member"
+              @errors={{get this.fieldErrors "membership_id"}}
+              data-test-field="membership_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.choices}}
+                @value={{this.memberId}}
+                @onChange={{this.setMember}}
+                data-test-person
+              />
+            </Field>
+            <Field
+              @label="Moves in on"
+              @errors={{get this.fieldErrors "on"}}
+              data-test-field="on"
+              as |id|
+            >
+              <DateInput
+                id={{id}}
+                @value={{this.on}}
+                @onInput={{this.setOn}}
+                data-test-person-on
+              />
+            </Field>
+          </div>
+          {{#if this.refusal.message}}
+            <FormError
+              data-test-person-error
+            >{{this.refusal.message}}</FormError>
+          {{/if}}
+          <div class="flex flex-wrap items-center gap-2">
+            <Button type="submit" data-test-person-submit>Add</Button>
+            <Button
+              @variant="secondary"
+              data-test-person-cancel
+              {{on "click" this.close}}
+            >Cancel</Button>
+            {{#if @onNew}}
+              <Button
+                @variant="link"
+                class="ms-auto"
+                data-test-new-person
+                {{on "click" this.startNew}}
+              >New person</Button>
+            {{/if}}
+          </div>
+        </Stack>
+      </form>
+    {{else}}
+      <Button
+        @variant="dashed"
+        class="self-start"
+        data-test-add-person
+        {{on "click" this.open}}
+      >+ Add a member</Button>
+    {{/if}}
+  </template>
+}

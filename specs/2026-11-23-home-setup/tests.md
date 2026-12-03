@@ -1115,14 +1115,16 @@ has several photos; none loosened:
 ### B119 — Someone living in the home is added to the room
 
 - [x] T119.1 integration — `POST /rooms/{id}/people`: 201 with the whole table and the person moved; 403 for a member, 404 for another home's room or member, 422 ✅
-- [x] T119.2 web integration — offers only people who live here and aren't in this room, from the first allowed day; one request
-- [x] T119.3 web integration — a full room offers no one; a refusal is shown
-- [x] T119.4 web acceptance — Members and My profile show the new room with no request
+- [x] T119.2 web integration — offers only people who live here and aren't in this room, from the first allowed day; one request ✅
+- [x] T119.3 web integration — a full room offers no one; a refusal is shown ✅
+- [x] T119.4 web acceptance — Members and My profile show the new room with no request ✅
+- [x] T119.6 web integration — in Edit under the table it is one save too, the table follows, and what was typed stays _(added while building)_ ✅
+- [x] T119.7 web integration — with nobody chosen, or a day before the first allowed, it says so and sends nothing _(added while building)_ ✅
 - [ ] T119.5 the bed and date rules again _(not selected: the same code as Members, tested in B7, B88 and B89)_
 
 ### B120 — A new person from the room
 
-- [x] T120.1 web acceptance — the form opens with this room chosen; after one save and one read the room shows them
+- [x] T120.1 web acceptance — the form opens with this room chosen; after one save and one read the room shows them ✅
 
 ### B122 — A file already in use
 

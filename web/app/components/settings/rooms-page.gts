@@ -11,6 +11,7 @@ import type { Room, Rooms } from '../../services/rooms';
 import Button from '../ui/button';
 import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
+import RoomPeople from './room-people';
 import RoomPhotos from './room-photos';
 import { formatTaka, gapText } from '../../utils/money';
 import {
@@ -45,8 +46,8 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
   @tracked answered: Rooms | null = null;
   /** Whether the "Add a room" form is open. */
   @tracked adding = false;
-  /** The room whose edit form is open, if any. */
-  @tracked editing: Room | null = null;
+  /** The room whose edit form is open, by id, if any. */
+  @tracked editingId: string | null = null;
   /** The room being removed (the dialog is open), if any. */
   @tracked removing: Room | null = null;
 
@@ -56,6 +57,11 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
 
   @action closeDialog(): void {
     this.removing = null;
+  }
+
+  /** The room being edited, as the table shows it now. */
+  get editing(): Room | null {
+    return this.shown.rooms.find(({ id }) => id === this.editingId) ?? null;
   }
 
   /** The room being edited, as a list of one: a new form for each room. */
@@ -70,7 +76,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
       await this.rooms.renewPhotoLinks();
     } finally {
       this.adding = false;
-      this.editing = room;
+      this.editingId = room.id;
     }
   }
 
@@ -90,21 +96,26 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
   }
 
   @action startAdding(): void {
-    this.editing = null;
+    this.editingId = null;
     this.adding = true;
   }
 
   /** Close the Add or Edit form without saving. */
   @action closeForm(): void {
     this.adding = false;
-    this.editing = null;
+    this.editingId = null;
   }
 
-  /** A room was added, changed or removed: show the table the API answered. */
+  /** Show the table the API answered: someone was added to a room. */
+  @action show(rooms: Rooms): void {
+    this.answered = rooms;
+  }
+
+  /** A room was added, changed or removed: its form is done too. */
   @action saved(rooms: Rooms): void {
     this.closeForm();
     this.closeDialog();
-    this.answered = rooms;
+    this.show(rooms);
   }
 
   <template>
@@ -256,6 +267,14 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                 @most={{this.shown.room_photos_max}}
                 @canChange={{true}}
               />
+              <div class="flex flex-col gap-2">
+                <span class="text-xs text-muted">People</span>
+                <RoomPeople
+                  @room={{room}}
+                  @rooms={{this.shown}}
+                  @onChanged={{this.show}}
+                />
+              </div>
             </RoomForm>
           </FormCard>
         {{else}}

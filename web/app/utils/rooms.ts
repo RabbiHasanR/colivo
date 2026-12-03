@@ -1,5 +1,7 @@
-import { formatDate } from './dates';
+import { formatDate, latestDate, todayIn } from './dates';
 import { formatTaka } from './money';
+import { DEFAULT_TIME_ZONE } from './months';
+import { byName } from './names';
 
 /** Who lives in a room: as much of the API's room as this file needs. */
 interface RoomPeople {
@@ -75,6 +77,57 @@ export function roomsWithMembers(
 export function peopleText(room: RoomPeople): string {
   const names = room.people.map((person) => person.name);
   return names.length ? `${names.length} · ${names.join(', ')}` : '0';
+}
+
+/** A member as much as choosing people for a room needs. */
+interface PersonToAdd {
+  id: string;
+  name: string;
+  status: string;
+  /** The first day a move may start; none when they don't live here. */
+  move_from: string | null;
+}
+
+/** Who can be put in a room: they live in the home, and aren't in `without`. */
+export function peopleToAdd<T extends PersonToAdd>(
+  members: T[],
+  without: string[],
+): T[] {
+  return byName(
+    members.filter(
+      ({ id, status, move_from }) =>
+        status === 'active' && move_from !== null && !without.includes(id),
+    ),
+  );
+}
+
+/**
+ * The day a move starts on at first: today, or the first day allowed when
+ * that is still to come (B88).
+ */
+export function moveDay(
+  moveFrom: string | null | undefined,
+  now = new Date(),
+): string {
+  return latestDate(todayIn(now, DEFAULT_TIME_ZONE), moveFrom);
+}
+
+/** Why a move can't start `on` that day, or null: before the first allowed. */
+export function tooEarly(
+  on: string,
+  moveFrom: string | null | undefined,
+): string | null {
+  return moveFrom && on < moveFrom
+    ? `Choose ${formatDate(moveFrom)} or later.`
+    : null;
+}
+
+/** "Room B is full: 2 beds.", as the API says it; null with a free bed. */
+export function fullText(
+  room: RoomPeople & { name: string; beds: number },
+): string | null {
+  if (room.people.length < room.beds) return null;
+  return `${room.name} is full: ${room.beds} ${room.beds === 1 ? 'bed' : 'beds'}.`;
 }
 
 /** A room's beds and how many are free: "3 · 2 free", or "2 · full". */

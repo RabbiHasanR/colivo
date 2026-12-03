@@ -61,8 +61,12 @@ export default class RoomPage extends Component<RoomPageSignature> {
     this.removing = false;
   }
 
-  @action saved(rooms: Rooms): void {
+  @action show(rooms: Rooms): void {
     this.answered = rooms;
+  }
+
+  @action saved(rooms: Rooms): void {
+    this.show(rooms);
     this.closeForm();
   }
 
@@ -114,7 +118,11 @@ export default class RoomPage extends Component<RoomPageSignature> {
           id="room-people-title"
           class="font-sans text-[17px] font-semibold"
         >People</h2>
-        <RoomPeople @room={{this.room}} />
+        <RoomPeople
+          @room={{this.room}}
+          @rooms={{this.shown}}
+          @onChanged={{unless @readOnly this.show}}
+        />
       </Card>
       {{#if this.removing}}
         <RemoveRoomDialog

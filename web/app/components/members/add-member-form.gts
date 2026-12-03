@@ -33,6 +33,8 @@ interface AddMemberFormSignature {
   Args: {
     /** The home's rooms, for the Room select (Phase 2); none: no select. */
     rooms?: RoomsToChoose;
+    /** The room chosen at first, when added from a room (B120). */
+    roomId?: string;
     onAdded: (member: Member) => void;
   };
 }
@@ -64,7 +66,7 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
   @tracked joinedOn = '';
   @tracked role: NewRole = 'member';
   /** The chosen room's id; empty for no room. */
-  @tracked roomId = '';
+  @tracked roomId = this.args.roomId ?? '';
   /** Their ID, sent once its front is uploaded (optional, FR-60). */
   @tracked idDraft: IdDraft = NO_ID;
 
@@ -149,7 +151,7 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
     this.contact = '';
     this.joinedOn = '';
     this.role = 'member';
-    this.roomId = '';
+    this.roomId = this.args.roomId ?? '';
     this.idDraft = NO_ID;
   }
 

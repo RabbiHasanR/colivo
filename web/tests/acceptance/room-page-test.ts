@@ -13,7 +13,13 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
-import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
+import {
+  person,
+  roomA,
+  roomB,
+  roomsApi,
+  roomsBody,
+} from 'colivo-web/tests/helpers/rooms';
 
 const inRoomB = { id: roomB.id, name: roomB.name, since: '2026-11-01' };
 const maruf = member({ room: inRoomB, move_from: '2026-11-01' });
@@ -164,5 +170,79 @@ module('Acceptance | a room', function (hooks) {
     await visit('/settings/rooms');
 
     assert.deepEqual(await log.sent(), ['GET rooms']);
+  });
+
+  test('someone added to a room shows there on Members and My profile, with no request', async function (assert) {
+    // GIVEN the owner, in no room, opened My profile and Members, then Room
+    //       A's page
+    // WHEN  they add themselves to Room A
+    // THEN  it is one request, and Members and My profile say Room A with no
+    //       other
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...roomsApi([roomA], everyone),
+      ...membersApi(everyone),
+    );
+    await visit('/profile');
+    await visit('/members');
+    await visit(`/settings/rooms/${roomA.id}`);
+    await click('[data-test-add-person]');
+    await fillIn('[data-test-person]', owner.id);
+    log.clear();
+
+    await click('[data-test-person-submit]');
+    assert.dom('[data-test-person-row="Rabbi Hasan"]').exists();
+    assert.dom('[data-test-fact="Beds"]').hasText('1 · full');
+    await visit('/members');
+    assert.dom('[data-test-member-row="Rabbi Hasan"]').includesText('Room A');
+    await visit('/profile');
+    assert.dom('main').includesText('Room A');
+
+    assert.deepEqual(await log.sent(), [`POST rooms/${roomA.id}/people`]);
+  });
+
+  test('a new person is added from the room, with it chosen', async function (assert) {
+    // GIVEN Room A, with nobody in it, open on its page
+    // WHEN  the owner presses "+ Add a member", "New person", and fills in
+    //       Nadia
+    // THEN  Room A was chosen and is sent; after that one save and one read
+    //       of the rooms, Nadia is on the page
+    const log = requestLog();
+    const sent: Array<Record<string, unknown>> = [];
+    const rooms = [roomA];
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.get('*/api/v1/rooms', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Rooms',
+          data: roomsBody(rooms),
+        }),
+      ),
+      http.post('*/api/v1/members', async ({ request }) => {
+        sent.push((await request.clone().json()) as Record<string, unknown>);
+        rooms[0] = { ...roomA, people: [person({ name: 'Nadia' })] };
+        return undefined;
+      }),
+      ...membersApi(everyone),
+    );
+    await visit(`/settings/rooms/${roomA.id}`);
+    await click('[data-test-add-person]');
+    await click('[data-test-new-person]');
+    assert.dom('[data-test-add-member-room]').hasValue(roomA.id);
+    await fillIn('[data-test-add-member-name]', 'Nadia');
+    await fillIn('[data-test-add-member-contact]', '01612345678');
+    await fillIn('[data-test-add-member-joined-on]', '2026-11-21');
+    log.clear();
+
+    await click('[data-test-add-member-submit]');
+
+    assert.strictEqual(sent[0]?.['room_id'], roomA.id);
+    assert.deepEqual(await log.sent(), ['POST members', 'GET rooms']);
+    assert.dom('[data-test-person-row="Nadia"]').exists();
+    assert.dom('[data-test-add-member-form]').doesNotExist();
   });
 });

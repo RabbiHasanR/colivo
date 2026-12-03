@@ -6,11 +6,12 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type { Member } from '../../services/members';
 import type RoomsService from '../../services/rooms';
-import { formatDate, latestDate, todayIn } from '../../utils/dates';
-import { DEFAULT_TIME_ZONE } from '../../utils/months';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { checkFields } from '../../utils/form-checks';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import {
+  moveDay,
   roomChoices,
+  tooEarly,
   type RoomChoice,
   type RoomsToChoose,
 } from '../../utils/rooms';
@@ -47,15 +48,8 @@ export default class RoomEditor extends Component<RoomEditorSignature> {
     return roomChoices(this.args.rooms.rooms, this.args.member.room?.id);
   }
 
-  /** The earliest day a move may start, from the API (B88). */
-  get earliest(): string {
-    return this.args.member.move_from ?? '';
-  }
-
-  /** Today at first, or the first day allowed when that is still to come. */
   get on(): string {
-    const today = todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE);
-    return this.typedOn ?? latestDate(today, this.earliest);
+    return this.typedOn ?? moveDay(this.args.member.move_from, this.args.now);
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -73,12 +67,10 @@ export default class RoomEditor extends Component<RoomEditorSignature> {
   @action
   async move(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
-    if (this.on < this.earliest) {
-      const message = `Choose ${formatDate(this.earliest)} or later.`;
-      this.refusal = { fieldErrors: { on: [message] }, message: null };
-      return;
-    }
+    this.refusal = checksRefusal(
+      checkFields({ on: tooEarly(this.on, this.args.member.move_from) }),
+    );
+    if (this.refusal) return;
     let moved: Member;
     try {
       moved = await this.rooms.moveMember(
