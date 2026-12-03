@@ -286,8 +286,7 @@ After this phase, a month can be closed and balances carry forward.
 
 - **Custom deals**: a fixed amount for one member and bill, the rest shared.
 - **Rent for the days stayed**: a full month by default; an option to charge one
-  member, for one month, by the days they stayed (asked for on 3 Dec 2026). To
-  decide: who covers the rest.
+  member, for one month, by the days they stayed (asked for on 3 Dec 2026). The others who share that rent cover the rest, split equally: in their room by room, or everyone who shares it under Everyone equally.
 - **Members with no room**: the owner includes them in all or some bills
   (`expense_share`; the rent part is in Phase 2).
 

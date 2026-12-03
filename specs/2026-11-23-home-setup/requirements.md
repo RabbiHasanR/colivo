@@ -381,7 +381,7 @@ Added on 3 Dec 2026, group 16, from the user's check after group 15.
 - **Rent for the days stayed:** a full month is the default. An option to charge
   someone for the days they stayed in a month comes with custom deals in Phase 6:
   the days are given for that person and month, so a room needs no exact dates.
-  Still to decide then: who covers the rest of the rent.
+  The others who share that rent cover the rest, split equally between them, so the landlord is still paid in full (user's choice, 3 Dec 2026).
 
 ## Screens
 
