@@ -835,3 +835,106 @@ agreed rules, none loosened:
 - [x] T101.3 integration — `DELETE /home/rent-changes/{month}` answers the owner 200 without it, a manager 403 ✅
 - [x] T101.4 web integration — Remove shows only on a coming change, asks to confirm, then the line goes ✅
 - [ ] T101.5 another home's change _(not selected: it is found by the month in your own home, so there is no id of another home to send)_
+
+## Group 13 — Fewer requests, code timers and returning contacts
+
+Backend acceptance: `backend/tests/contacts/test_api.py::test_contact_is_added_with_its_photo_and_documents_in_one_request`
+Web acceptance: `web/tests/acceptance/one-request-test.ts` › owner adds a contact with a photo and a document two minutes after opening Contacts, in one save and no read
+
+"2 min": the list was read two minutes before the save, so it is past its
+fresh minute. Group 10's tests saved at once, which is what they missed.
+
+Earlier tests changed for this group (approved 3 Dec 2026), each to match the
+agreed behaviour, none loosened:
+
+- `test_log_in_with_one_home_returns_it`: no homes beside `me`.
+- `test_me_lists_the_persons_homes_for_the_switcher`: only the other homes.
+- `test_remove_room_answers_200_with_the_archived_room`: the rooms table;
+  renamed.
+- `cache-test`: the five save tests use a list read two minutes ago, and a
+  room move reads no rooms on Members; "11 minutes ago" becomes 5; viewing an
+  ID twice counts ID reads instead of file links.
+- `contact-form-test` (files on Add): one request instead of three.
+- `rooms-page-test` and `room-form-test`: editing sends only the changed field.
+- `contacts-page-test` and `bills-page-test` (Edit): start from a list read
+  through the app, since the page no longer reads it again.
+- `id-document-row-test` and `id-document-editor-test`: the new ID answer.
+- `home-switcher-test`: is given only the other homes.
+- The web helpers: the new answers, and a clock tests can move forward.
+
+### B91 — A save makes one request and reads no list after it
+
+- [x] T91.1 integration — `DELETE /rooms/{id}` answers the table without the room _(an earlier test)_
+- [x] T91.2 web acceptance, 2 min — adding, deactivating and reactivating a member each make one request, and the list shows it
+- [x] T91.3 web acceptance, 2 min — moving a member into Room A shows "Room A (full)" with no rooms read; opening Rooms then reads it once _(an earlier test)_
+- [x] T91.4 web acceptance, 2 min — removing a room makes one request and updates the total
+- [x] T91.5 web acceptance, 2 min — the landlord's photo and a document show with no home read _(an earlier test, gains the document)_
+- [x] T91.6 web acceptance, 2 min — renaming a member, adding and removing a bill, and marking a contact as left read no list _(three earlier tests)_
+- [x] T91.7 web unit — names sort A to Z, whatever their capitals
+
+### B92 — A contact is added with its photo and documents in one save
+
+- [x] T92.1 unit — `test_adding_a_contact_keeps_its_files_in_the_history`
+- [x] T92.2 unit — `test_a_contact_is_not_added_when_a_file_is_refused`: another home's document (404), a photo uploaded for something else (400), a file that never arrived (400) (parametrised)
+- [x] T92.3 unit — `test_the_same_document_sent_twice_is_saved_once`
+- [x] T92.4 integration — a document already on another contact is refused (400), when adding a contact and when adding a document (parametrised)
+- [x] T92.5 web integration — Add sends the photo and documents with the contact, in one request _(an earlier test)_
+- [x] T92.6 web integration — a refused file shows why and keeps the form; Remove drops a picked document
+
+### B93 — Saving an ID document shows its type at once
+
+- [x] T93.1 integration — `PUT /members/{id}/id-document` answers the member with `nid`
+- [x] T93.2 web acceptance, 2 min — saving an ID on the Edit tab shows "NID ✓" in the list after one save and no read
+
+### B94 — View opens an ID with one request
+
+- [x] T94.1 integration — a member's ID and your own give links that open the front and back, no file ids, and no back for a passport
+- [x] T94.2 integration — `GET /me` has your ID's type
+- [x] T94.3 web integration — the row shows the type, and View shows both images _(earlier tests, on My profile and the Edit tab)_
+- [x] T94.4 web acceptance — opening My profile and the Edit tab reads no ID; each View reads it once _(an earlier test)_
+
+### B95 — Edit forms send only what changed
+
+- [x] T95.1 web integration — a room sends only its rent, or only its beds _(two earlier tests)_
+- [x] T95.2 web integration — a member sends only the name; Save stays off until something changes
+- [x] T95.3 web integration — a contact sends only the note _(an earlier test)_
+- [x] T95.4 web integration — a bill sends only the estimate
+- [x] T95.5 web integration — My profile's Save stays off until the name changes, and is off again when it is typed back
+- [x] T95.6 web integration — saved rules keep Save off until a change and again after saving; a home with no rules can save them as shown
+
+### B96 — Nothing is sent twice at log-in
+
+- [x] T96.1 unit — one home answers `me` and no homes _(an earlier test)_
+- [x] T96.2 unit — several homes answer the homes and no `me` _(an earlier test, unchanged)_
+- [x] T96.3 integration — `me` lists only the other homes _(an earlier test)_
+- [x] T96.4 web acceptance — after log-in, Choose a home makes no homes request; opened later, it makes one
+- [x] T96.5 web integration — the home menu lists the other homes _(an earlier test)_
+
+### B97 — The code step counts down
+
+- [x] T97.1 web integration — Log in counts down from 5:00; Resend code starts it again; Change removes it
+- [x] T97.2 web integration — Create home does the same
+- [x] T97.3 web integration — the phone and email editor does too, with its Resend code; typing a different phone goes back to Send code
+- [x] T97.4 web integration — an "expired" or "locked" refusal removes the countdown; the hourly limit leaves it
+- [ ] T97.5 My profile and Members each on their own _(not selected: both use the editor of T97.3)_
+
+### B98 — At 0:00 the code can't be submitted
+
+- [x] T98.1 web integration — Log in says "This code expired. Send a new one." and its button is off until a new code is sent
+- [x] T98.2 web integration — the same on Create home
+- [x] T98.3 web integration — the same in the phone and email editor
+- [x] T98.4 web integration — after three minutes in the background it shows 2:00
+
+### B99 — Working again brings a past contact back
+
+- [x] T99.1 unit — `test_a_past_contact_is_brought_back_as_they_were`: current, the same details and start date, the old end date in history
+- [x] T99.2 unit — `test_a_bill_paid_to_a_returning_contact_no_longer_says_they_left`
+- [x] T99.3 unit — `test_a_current_contact_cant_be_brought_back`: 400
+- [x] T99.4 integration — `POST /contacts/{id}/reactivate` answers 200; a member 403 and another home's contact 404 _(two earlier tests gain a case)_
+- [x] T99.5 web acceptance, 2 min — after the confirm they move from Past to Current with one request
+- [x] T99.6 web integration — a refusal shows in the dialog; Cancel changes nothing
+
+### B100 — No photo shows from an ended link
+
+- [x] T100.1 web acceptance — rooms read 5 minutes ago wait for a new read _(an earlier test, was 11 minutes)_
+- [x] T100.2 web acceptance — on Rooms and Contacts left open for 5 minutes, Edit reads the list once and shows the photo from its new link; after 2 minutes it reads nothing
