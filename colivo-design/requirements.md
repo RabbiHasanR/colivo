@@ -540,7 +540,7 @@ Example: groceries ৳10,000, 100 billable meals and 4 home-guest meals → cost
 
 **BR-24 Cook for.** For a date and session: every member's own meals + guest meals + home guests, without weights (it is the number of plates, not the bill).
 
-**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise, as the home rules say: by room, room total rent ÷ occupants; or everyone equally, landlord rent ÷ the members living in the home. A cycle uses the way in force on its 1st. _(Changed 25 Nov 2026, build Phase 2: Everyone equally added, from the Phase 4 list. Changed 2 Dec 2026: the owner starts a new way from the open month or from the next.)_
+**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise, as the home rules say: by room, room total rent ÷ occupants; or everyone equally, landlord rent ÷ the members living in the home. A cycle uses the way in force on its 1st. _(Changed 25 Nov 2026, build Phase 2: Everyone equally added, from the Phase 4 list. Changed 2 Dec 2026: the owner starts a new way from the open month or from the next. Changed 3 Dec 2026: a member with no room shares no rent and no bill unless the owner includes them, so everyone equally means the members with a room and those included; rent is for the full month, with an option for the days stayed in build Phase 6.)_
 
 **BR-4 Balanced utility redistribution.** Members with an override pay exactly their override; the rest of the bill is split equally among the active members without one. Applied per utility category, so a member with only an Internet deal still pays an equal share of Electricity and Cook.
 

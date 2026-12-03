@@ -469,6 +469,42 @@ Added on 3 Dec 2026, group 15, from the user's check of Rooms.
   already says. [backend] _(found while planning: for a home photo it was a
   server error; the web never sends one twice)_
 
+### Rooms by month, leaving a room, and who shares
+
+Added on 3 Dec 2026, group 16, from the user's check after group 15. The rules
+of B58 and B88 (any day from an earlier one up to today) are replaced.
+
+- B123 — A room is joined or left from a month: this month (chosen at first) or
+  the next. Any other month is refused: "Choose December 2026 or January 2027."
+  (400). Someone whose stay in the home starts next month has only that month;
+  one whose stay starts later can't have a room yet. A new member's room starts
+  in their first month, or this month when they joined before it; their join
+  date stays. Rooms, Members and My profile say the month ("since Dec 2026").
+  Room stays saved before keep their dates. [backend] [web]
+- B124 — A room from next month is a plan: until then the person lives in, and
+  shares, the room they have now, and the new room shows them as "from Jan
+  2027". On the 1st it changes by itself. Choosing again replaces the plan.
+  Nobody is in two rooms in one month. [backend] [web]
+- B125 — A room's beds hold everyone who lives there and everyone with a plan to:
+  a month is offered only while a bed is free from it on ("Room B is full: 2
+  beds."). Beds can't be set below them, and a room with a plan can't be
+  removed. [backend] [web]
+- B126 — On the room's page and in Edit, the owner or a manager removes someone
+  from the room, from this month or the next, after a confirm: they stay a
+  member, in no room, and the people left share the room's rent. Someone
+  leaving next month shows "until Jan 2027", with Keep. Removing someone with a
+  plan to move in cancels the plan, and they stay where they are. One request,
+  answering the whole table; Members and My profile follow. A member can't
+  (403); someone who isn't in the room is 404. [backend] [web]
+- B127 — A member in no room shares nothing by default. Under Everyone equally
+  the landlord's rent ÷ the members with a room this month; with nobody in a
+  room it shows "—", "Nobody has a room yet." [backend] [web]
+- B128 — Under Everyone equally, the owner includes a member with no room in the
+  rent: "Shares the rent", when removing them from a room, or on Members → Edit.
+  Rooms names them. It ends when they get a room or leave the home. Only the
+  owner can (403 for a manager). By room it isn't offered: a room's rent is
+  shared by the people in it. [backend] [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -493,7 +529,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–15) is complete: each selected
+Every group's section in `tests.md` (groups 2–16) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
@@ -532,7 +568,9 @@ groundwork and has no tests.
    "+৳1,000", and Rooms keeps this month's gap. Change how rent is shared to
    Everyone equally from this month: Rooms shows the share at once.
    Deactivate Maruf today, reactivate him from tomorrow and put him back in
-   Room B from tomorrow.
+   Room B. Remove him from Room B this month: the others' share goes up; tick
+   Shares the rent on Members: it goes down again. Plan Hijam's move to Room A
+   for next month: both rooms say so, and this month's shares stay.
    On Rooms, add Room C with two photos and Hijam in it: one save, and Hijam
    has left Room B. Open Room C's page from its row, add a photo, see it full
    size, remove it, and add a new person there.

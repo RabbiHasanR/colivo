@@ -636,7 +636,37 @@ room itself.
 - `services/rooms.ts`: `addPhotos`, `removePhoto`, `addPerson`; someone who moved
   is updated in the cached members and in My profile.
 
-## 16. Verify and document
+## 16. Rooms by month, leaving a room, and who shares (slice 15)
+
+Added on 3 Dec 2026 from the user's check: a member can't be removed from a room
+on the room itself, a room could be joined in an earlier month, and a member
+with no room still counted in an equal share.
+
+- **Behaviours:** B123–B128.
+- **Acceptance:** backend:
+  `backend/tests/homes/test_api.py::test_leaving_a_room_changes_who_shares_the_rent`.
+  Web: `web/tests/acceptance/room-month-test.ts` › owner removes a member from a
+  room, then includes them in the rent.
+- **Tables:** new `expense_share` (agreed 3 Dec 2026). `room_assignment` keeps
+  its shape; new rows start on a month's 1st.
+
+### Backend
+
+- `homes`: one function changes a member's room from a month
+  (`set_room`), for Members, Add a room, the room's page and a new member; who
+  is in a room is asked for a day. `remove_room_person`, `set_rent_share`.
+
+### Contract
+
+- `on` becomes `starts_on` (a month's 1st) wherever a room is chosen;
+  `make api-export`, `make api-types`.
+
+### Web
+
+- A From select (two months) instead of a date; Remove, Keep and plans in
+  `settings/room-people.gts`; Shares the rent on Members → Edit.
+
+## 17. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under

@@ -26,7 +26,7 @@ placeholders.
 | Area                | Entities                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | People and access   | `person`, `membership`, `membership_period`, `fund_keeper`, `id_document`; log-in codes, lockouts and sessions in Redis (FR-94) |
-| Home setup          | `room`, `room_assignment`, `home_rules_version`, `home_rent_basis`, `contact`, `contact_method`, `bill_category`                |
+| Home setup          | `room`, `room_assignment`, `expense_share`, `home_rules_version`, `home_rent_basis`, `contact`, `contact_method`, `bill_category`                |
 | Month               | `month`                                                                                                                         |
 | Meals               | `meal_session`, `meal_session_day`, `meal_entry`                                                                                |
 | Rent and charges    | `room_rent`, `rent_override`, `rent_revision`, `charge_override`, `bill_estimate`, `bill`                                       |
@@ -439,12 +439,20 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
   the old value in `change_log`.
 - **Each pays = room rent ÷ the people in the room now** (BR-3, US-A1, the
   "occupant count" edge case), or, when the rules say Everyone equally,
-  the landlord's rent ÷ the members with an open `membership_period` (agreed
-  25 Nov 2026; which way, from `home_rent_basis`, below). `room.beds` is only a cap; an empty room's
+  the landlord's rent ÷ the members with a room now and those included
+  without one (`expense_share`, below; agreed 3 Dec 2026, until then everyone
+  with an open `membership_period`; which way, from `home_rent_basis`, below). `room.beds` is only a cap; an empty room's
   rent shows as a shortfall against `home_rent`.
 - **Who lives where is `room_assignment`**, the same shape as
   `membership_period`: one open stay per member; deactivating ends it on
-  the same date.
+  the same date. Since group 16 (3 Dec 2026) a stay starts and ends on a
+  month's 1st, this month's or the next's: the next month's is a plan. A
+  stay is in force on a day when it has started and hasn't ended by it; one
+  replaced before it started ends on the day it starts, so it never is.
+- **A member with no room shares nothing** (agreed 3 Dec 2026), unless
+  `expense_share` has a row for the bill: the owner includes them in the
+  Landlord rent now, in other bills from Phase 6. It ends when they get a
+  room or leave.
 - **The landlord's rent changes from a month** (agreed 2 Dec 2026): Change
   rent adds a `home_rent` row with its reason, after the month the current
   row began and up to 12 months ahead; changing it again for the same coming
@@ -661,6 +669,8 @@ erDiagram
   attachment |o--o{ contact : photo
   room ||--o{ room_photo : ""
   attachment ||--o| room_photo : ""
+  membership ||--o{ expense_share : "with no room, shares"
+  bill_category ||--o{ expense_share : ""
   home ||--o{ home_photo : ""
   attachment ||--o| home_photo : ""
   contact ||--o{ contact_document : ""
@@ -798,6 +808,14 @@ erDiagram
     uuid home_id FK
     uuid attachment_id FK
     timestamptz removed_at
+  }
+  expense_share {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid bill_category_id FK
+    date starts_on
+    date ends_on
   }
   room_photo {
     uuid id PK
@@ -996,8 +1014,8 @@ Group 2 migration.
 | home_id       | uuid | no   | —       | FK `home`                    | Tenant                                      |
 | room_id       | uuid | no   | —       | FK `room`                    |                                             |
 | membership_id | uuid | no   | —       | FK `membership`              |                                             |
-| starts_on     | date | no   | —       | —                            | The join date, or the date of a move        |
-| ends_on       | date | yes  | —       | CHECK `ends_on >= starts_on` | Set by a move or a deactivation             |
+| starts_on     | date | no   | —       | —                            | A month's 1st (group 16; a day before it)   |
+| ends_on       | date | yes  | —       | CHECK `ends_on >= starts_on` | The first day they no longer live there; may be next month's 1st |
 
 The beds cap compares rows, so the service checks it inside the transaction
 after locking the room row (`SELECT … FOR UPDATE`).
@@ -1006,6 +1024,24 @@ after locking the room row (`SELECT … FOR UPDATE`).
 | ------------------------------------------------------------- | --------------------------------------- |
 | `room_assignment(membership_id) WHERE ends_on IS NULL` UNIQUE | One room per member at a time           |
 | `room_assignment(home_id, room_id) WHERE ends_on IS NULL`     | Who is in each room now; Each pays      |
+
+### expense_share _(Phase 2, planned)_
+
+A bill that a member with no room shares, from a month (agreed 3 Dec 2026).
+No row: they don't. Group 16 migration.
+
+| Column           | Type | Null | Default | Constraint                              | Why                                     |
+| ---------------- | ---- | ---- | ------- | --------------------------------------- | --------------------------------------- |
+| id               | uuid | no   | UUIDv7  | PK                                      | Convention                              |
+| home_id          | uuid | no   | —       | FK `home`                               | Tenant                                  |
+| membership_id    | uuid | no   | —       | FK `membership`                         | Who                                     |
+| bill_category_id | uuid | no   | —       | FK `bill_category`                      | Landlord rent now; every bill in Phase 6 |
+| starts_on        | date | no   | —       | CHECK the 1st of a month                | From this month                         |
+| ends_on          | date | yes  | —       | CHECK `ends_on >= starts_on`            | Got a room, left, or the owner stopped it |
+
+| Index                                                                         | Serves                       |
+| ----------------------------------------------------------------------------- | ---------------------------- |
+| `expense_share(membership_id, bill_category_id) WHERE ends_on IS NULL` UNIQUE | One open row per bill        |
 
 ### home_rules_version _(Phase 2, planned)_
 
@@ -1208,3 +1244,4 @@ Group 5 migration; `room_photo` in group 15.
 | Phase 2 (25 Nov 2026) | Planned: `home_rules_version.rent_basis` (`by_room`, `equal`), existing rows `by_room` (group 7); a month uses the version in force on its 1st. Rejected: a column on `home`, reusing `rent_split`, a separate "from" date |
 | Phase 2 (2 Dec 2026) | Planned (group 12): `home_rent.reason`; new `home_rent_basis`, filled from `home_rules_version.rent_basis`, which is dropped; `home.area` dropped, copied into an empty `address`. Rejected: a "starts from" date on `home_rules_version` (two saves on one day update one row, so the earlier way would be lost) |
 | Phase 2 (3 Dec 2026) | Planned (group 15): new `room_photo` (several photos per room); `room.photo_id` dropped, its photo moved. Rejected: a `room_id` on `home_photo` (two things with different rules) |
+| Phase 2 (3 Dec 2026) | Planned (group 16): new `expense_share`; `room_assignment` rows start and end on a month's 1st, next month's being a plan. Rejected: a yes or no on `membership` |

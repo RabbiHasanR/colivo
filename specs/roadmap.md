@@ -282,6 +282,15 @@ After this phase, a month can be closed and balances carry forward.
 - Month closed on an estimate: the difference is added to the open month as
   an adjustment line (reuses the correction logic above).
 
+### Custom charges
+
+- **Custom deals**: a fixed amount for one member and bill, the rest shared.
+- **Rent for the days stayed**: a full month by default; an option to charge one
+  member, for one month, by the days they stayed (asked for on 3 Dec 2026). To
+  decide: who covers the rest.
+- **Members with no room**: the owner includes them in all or some bills
+  (`expense_share`; the rent part is in Phase 2).
+
 ### Rent changes
 
 - Change rent for the home, a room or a member from a chosen month. Phase 2
