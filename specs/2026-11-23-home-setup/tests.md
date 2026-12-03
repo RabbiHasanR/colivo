@@ -1256,3 +1256,17 @@ a member's log-in is changed with no code now; the rules they check stay:
 - [x] T135.1 web integration — the photo's popup changes and removes it; with none, the circle adds one; a manager on the owner only looks ✅
 - [x] T135.2 web integration — Change room and Change ID open popups, save in one request and close ✅
 - [x] T135.3 web acceptance — after Change room, Members shows it with no other request _(changes the cache test)_ ✅
+
+## Group 19 — Rooms read only when needed
+
+Web acceptance: `web/tests/acceptance/cache-test.ts` › Members reads the rooms only for Change room and Add a member
+
+Earlier tests changed (agreed with the plan on 3 Dec 2026): those that expect the
+rooms with Members, or Shares the rent on the details. "Members shows it full with
+no rooms read" (B91) reads them once when the form is next opened.
+
+### B136 — Read when pressed
+
+- [x] T136.1 web acceptance — no rooms with Members or a member's page; one read for Change room, none for Add a member after it, one again after a move, with "(full)"
+- [x] T136.2 web acceptance — none when Rooms was just opened
+- [x] T136.3 web integration — Shares the rent in the popup, for whom and when as before _(changes T128.5)_

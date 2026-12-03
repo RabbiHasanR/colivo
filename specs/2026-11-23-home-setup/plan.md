@@ -713,7 +713,19 @@ Added on 3 Dec 2026 from the user's check of a member's page.
   and popups around `room-editor.gts` and `id-document-editor.gts`.
 - `contact/contact-editor.gts` is My profile's only.
 
-## 19. Verify and document
+## 19. Rooms read only when needed (slice 18)
+
+Added on 3 Dec 2026: Members read the rooms each time, for two forms that now open
+from buttons.
+
+- **Behaviours:** B136. **Acceptance:** web:
+  `web/tests/acceptance/cache-test.ts` › Members reads the rooms only for Change
+  room and Add a member. No backend, no tables.
+- The `members` route reads the members alone; `member-card.gts` and
+  `members-page.gts` read the rooms when their button is pressed.
+  `roomsWithMembers` goes: a change to who lives where marks the rooms stale.
+
+## 20. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Look there at how often an owner can send an SMS to a number of

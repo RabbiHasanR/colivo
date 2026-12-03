@@ -550,6 +550,15 @@ Added on 3 Dec 2026, group 18, from the user's check of a member's page.
   popup and one request. Others only look. The owner's Shares the rent is under
   the room. [web]
 
+### Rooms read only when needed
+
+Added on 3 Dec 2026, group 19, from the user's check of the requests.
+
+- B136 — Opening Members or a member's page reads no rooms. Change room and "+ Add
+  a member" read them when pressed, by the cache's rule (no request while fresh),
+  and open once they are there. Shares the rent is in the Change room popup, by
+  B128's rules. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -574,7 +583,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–18) is complete: each selected
+Every group's section in `tests.md` (groups 2–19) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
