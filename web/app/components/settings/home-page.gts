@@ -18,6 +18,7 @@ import {
   type MethodDraft,
 } from '../../utils/contacts';
 import { changedFields } from '../../utils/changes';
+import { amountToType } from '../../utils/money';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
 import DocumentList from '../files/document-list';
@@ -39,12 +40,6 @@ interface HomePageSignature {
     /** The owner changes Home & landlord; managers only see it (FR-28). */
     canChange: boolean;
   };
-}
-
-/** A rent as the form shows it: "15645", no paisa when there are none. */
-function rentToType(rent: string | null | undefined): string {
-  if (!rent) return '';
-  return rent.endsWith('.00') ? rent.slice(0, -3) : rent;
 }
 
 interface Draft {
@@ -120,7 +115,7 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   get rent(): string {
-    return this.typed.rent ?? rentToType(this.details.rent);
+    return this.typed.rent ?? amountToType(this.details.rent);
   }
 
   get leaseStartedOn(): string {
@@ -220,7 +215,7 @@ export default class HomePage extends Component<HomePageSignature> {
       name,
       address: address?.trim() || null,
       lease_started_on: lease || null,
-      ...(rent ? { rent } : {}),
+      ...(rent.trim() ? { rent: amountToType(rent) } : {}),
     };
   }
 
@@ -232,7 +227,7 @@ export default class HomePage extends Component<HomePageSignature> {
         saved.name,
         saved.address,
         saved.lease_started_on,
-        rentToType(saved.rent),
+        amountToType(saved.rent),
       ),
       this.homeFields(this.name, this.address, this.leaseStartedOn, this.rent),
     );

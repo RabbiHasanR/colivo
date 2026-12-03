@@ -22,4 +22,27 @@ module('Unit | Utils | changes', function () {
     assert.deepEqual(edited, { address: 'House 12' });
     assert.deepEqual(changedFields(saved, { ...saved }), {});
   });
+
+  test('extra spaces are no change, nor are spaces and dashes in a phone', function (assert) {
+    // GIVEN Rabbi Hasan with the phone 01711-234567, as saved
+    // WHEN  each is typed again with other spacing, or really changed
+    // THEN  only a different value counts as a change
+    const phone = (value: string) => [{ kind: 'phone', value, label: null }];
+    const saved = { name: 'Rabbi Hasan', methods: phone('01711-234567') };
+
+    for (const name of ['Rabbi Hasan ', '  Rabbi Hasan', 'Rabbi   Hasan']) {
+      assert.deepEqual(changedFields(saved, { ...saved, name }), {}, name);
+    }
+    for (const value of ['01711 234567', '01711234567', ' 01711-234-567 ']) {
+      const methods = phone(value);
+      assert.deepEqual(changedFields(saved, { ...saved, methods }), {}, value);
+    }
+    assert.deepEqual(
+      changedFields(saved, {
+        name: 'RabbiHasan',
+        methods: phone('01711-234568'),
+      }),
+      { name: 'RabbiHasan', methods: phone('01711-234568') },
+    );
+  });
 });

@@ -7,6 +7,7 @@ import type { ContactKind } from '../../services/members';
 import type ProfileService from '../../services/profile';
 import type { CodeSent, IdDocument } from '../../services/profile';
 import type SessionService from '../../services/session';
+import { hasChanges } from '../../utils/changes';
 import { formatMonth } from '../../utils/months';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { roleLabel } from '../../utils/roles';
@@ -69,7 +70,7 @@ export default class ProfilePage extends Component {
 
   /** Save is on once the name changed (B95). */
   get nameChanged(): boolean {
-    return this.nameValue !== this.name;
+    return hasChanges({ name: this.name }, { name: this.nameValue });
   }
 
   @action setName(value: string): void {

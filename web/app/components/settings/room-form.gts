@@ -11,7 +11,7 @@ import type {
   RoomFields,
   Rooms,
 } from '../../services/rooms';
-import { formatTaka } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { changedFields } from '../../utils/changes';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import {
@@ -42,11 +42,6 @@ interface RoomFormSignature {
   };
 }
 
-/** A room's rent as the form shows it: "7775", no paisa when there are none. */
-function rentToType(rent: string | undefined): string {
-  return rent?.endsWith('.00') ? rent.slice(0, -3) : (rent ?? '');
-}
-
 /** "Add a room" or "Edit Room B" (colivo-design/web/WebSetRooms.html). */
 export default class RoomForm extends Component<RoomFormSignature> {
   @service declare rooms: RoomsService;
@@ -54,7 +49,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
   // The room's own values when editing it; empty when adding one. The page
   // makes a new form for each room, so these never carry over to another.
   @tracked name = this.args.room?.name ?? '';
-  @tracked rent = rentToType(this.args.room?.rent);
+  @tracked rent = amountToType(this.args.room?.rent);
   /** The room's photo link, as the API last answered (editing only). */
   @tracked photoUrl: string | null = this.args.room?.photo_url ?? null;
 
@@ -77,7 +72,11 @@ export default class RoomForm extends Component<RoomFormSignature> {
 
   /** A room as the API takes it; under Everyone equally it has no rent. */
   roomFields(name: string, rent: string, beds: string): RoomFields {
-    return { name, ...(this.byRoom ? { rent } : {}), beds: Number(beds) };
+    return {
+      name,
+      ...(this.byRoom ? { rent: amountToType(rent) } : {}),
+      beds: Number(beds),
+    };
   }
 
   /** What is typed, as the API takes it. */
@@ -88,7 +87,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
   /** What differs from the room being edited: only this is sent (B95). */
   changesTo(room: Room): RoomChanges {
     return changedFields(
-      this.roomFields(room.name, rentToType(room.rent), String(room.beds)),
+      this.roomFields(room.name, room.rent, String(room.beds)),
       this.fields,
     );
   }

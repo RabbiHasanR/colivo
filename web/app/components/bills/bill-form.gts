@@ -9,6 +9,7 @@ import type { Bill, BillClass, BillFields } from '../../services/bills';
 import type { Contact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { changedFields } from '../../utils/changes';
+import { amountToType } from '../../utils/money';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { amount, checkFields, required } from '../../utils/form-checks';
 import Button from '../ui/button';
@@ -44,12 +45,6 @@ interface BillFormSignature {
   };
 }
 
-/** An estimate as the form shows it: "2500", no paisa when there are none. */
-function estimateToType(estimate: string | null | undefined): string {
-  if (!estimate) return '';
-  return estimate.endsWith('.00') ? estimate.slice(0, -3) : estimate;
-}
-
 /** "Add a bill", or "Edit Cook" (colivo-design/web/WebSetBills.html). */
 export default class BillForm extends Component<BillFormSignature> {
   @service declare bills: BillsService;
@@ -70,7 +65,7 @@ export default class BillForm extends Component<BillFormSignature> {
 
   get estimate(): string {
     return (
-      this.typed.estimate ?? estimateToType(this.args.bill?.default_estimate)
+      this.typed.estimate ?? amountToType(this.args.bill?.default_estimate)
     );
   }
 
@@ -83,7 +78,7 @@ export default class BillForm extends Component<BillFormSignature> {
     return {
       name: this.name,
       bill_class: this.billClass,
-      default_estimate: this.estimate.trim() || null,
+      default_estimate: amountToType(this.estimate) || null,
       paid_to_contact_id: this.paidTo || null,
     };
   }
@@ -94,7 +89,7 @@ export default class BillForm extends Component<BillFormSignature> {
       {
         name: bill.name,
         bill_class: bill.bill_class,
-        default_estimate: estimateToType(bill.default_estimate) || null,
+        default_estimate: amountToType(bill.default_estimate) || null,
         paid_to_contact_id: bill.paid_to?.id ?? null,
       },
       this.fields,

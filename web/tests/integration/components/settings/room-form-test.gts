@@ -213,6 +213,22 @@ module('Integration | Component | settings/room-form', function (hooks) {
     assert.dom('[data-test-room-submit]').isEnabled();
   });
 
+  test('on Edit, the same name with a space and the same rent keep Save room off', async function (assert) {
+    // GIVEN Room B's edit form: ৳7,775 a month
+    // WHEN  a space is typed after its name, and its rent as "7775.00"
+    // THEN  Save room stays off: nothing really changed
+    const room = { ...roomB, rent: '7775.00' };
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @room={{room}} @onSaved={{onSaved}} /></template>,
+    );
+
+    await fillIn('[data-test-room-name]', `${room.name} `);
+    await fillIn('[data-test-room-rent]', '7775.00');
+
+    assert.dom('[data-test-room-submit]').isDisabled();
+  });
+
   test('Add with nothing typed shows what is missing and sends nothing', async function (assert) {
     // GIVEN an empty "Add a room" form
     // WHEN  the owner presses "Add room"

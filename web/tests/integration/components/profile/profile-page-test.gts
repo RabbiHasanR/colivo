@@ -165,4 +165,16 @@ module('Integration | Component | profile/profile-page', function (hooks) {
 
     assert.dom('[data-test-profile-name-save]').isDisabled();
   });
+
+  test('Save stays off when only a space is added to your name', async function (assert) {
+    // GIVEN Rabbi Hasan on My profile
+    // WHEN  he types a space after his name
+    // THEN  Save stays off: the name is the same
+    this.owner.lookup('service:session').me = me('owner');
+    await render(<template><ProfilePage /></template>);
+
+    await fillIn('[data-test-profile-name-input]', 'Rabbi Hasan ');
+
+    assert.dom('[data-test-profile-name-save]').isDisabled();
+  });
 });

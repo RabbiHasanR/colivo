@@ -990,9 +990,9 @@ each to match the new page, none loosened:
 
 ### B106 — Only a different value is a change
 
-- [x] T106.1 web unit — `changedFields` ignores extra spaces, and spaces and dashes in a phone; "Rabbi Hasan" → "RabbiHasan" is a change
-- [x] T106.2 web unit — `amountToType` shows `15645.00`, `15645` and `15645` as `15645`, keeps `15645.50`, and leaves what isn't an amount as typed
-- [x] T106.3 web integration — a room's Save stays off for a space after its name and `7775.00` for `7775`
-- [x] T106.4 web integration — My profile's Save stays off when only a space is added to the name
-- [x] T106.5 web integration — a space or a dash added to a log-in phone offers no code
+- [x] T106.1 web unit — `changedFields` ignores extra spaces, and spaces and dashes in a phone; "Rabbi Hasan" → "RabbiHasan" is a change ✅
+- [x] T106.2 web unit — `amountToType` shows `15645.00`, `15645` and `15645` as `15645`, keeps `15645.50`, and leaves what isn't an amount as typed ✅
+- [x] T106.3 web integration — a room's Save stays off for a space after its name and `7775.00` for `7775` ✅
+- [x] T106.4 web integration — My profile's Save stays off when only a space is added to the name ✅
+- [x] T106.5 web integration — a space or a dash added to a log-in phone offers no code ✅
 - [ ] T106.6 the member, contact, bill and home forms each on their own _(not selected: the same shared check, T106.1)_

@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { formatTaka, gapText } from 'colivo-web/utils/money';
+import { amountToType, formatTaka, gapText } from 'colivo-web/utils/money';
 
 module('Unit | Utils | money', function () {
   test('formatTaka shows taka with Bangladeshi grouping, paisa only when there are some', function (assert) {
@@ -31,6 +31,27 @@ module('Unit | Utils | money', function () {
     ];
     for (const [gap, words] of cases) {
       assert.strictEqual(gapText(gap), words, String(gap));
+    }
+  });
+
+  test('amountToType shows an amount the same way however it was written', function (assert) {
+    // GIVEN amounts as the API sends them and as people type them
+    // WHEN  each is made ready for a form's field
+    // THEN  the same amount is the same text, with paisa only when there are
+    //       some; what isn't an amount stays as typed, for the form's check
+    for (const [amount, shown] of [
+      ['15645.00', '15645'],
+      [' 15645 ', '15645'],
+      ['15645', '15645'],
+      ['15645.50', '15645.50'],
+      ['15645.5', '15645.50'],
+      ['0.00', '0'],
+      [null, ''],
+      [undefined, ''],
+      ['15,645', '15,645'],
+      ['1.234', '1.234'],
+    ] as const) {
+      assert.strictEqual(amountToType(amount), shown, String(amount));
     }
   });
 });

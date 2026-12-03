@@ -205,6 +205,19 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
     assert.dom(sendPhone).doesNotExist();
   });
 
+  test('offers no code for the same phone or email with a space or a dash', async function (assert) {
+    // GIVEN Maruf logs in with +8801812345678 and maruf@example.com
+    // WHEN  spaces and a dash are typed into the phone, and a space after the
+    //       email
+    // THEN  neither offers Send code: they are the same
+    await renderFor(this, { phone: MARUF.phone, email: 'maruf@example.com' });
+
+    await fillIn('[data-test-contact-input="phone"]', '+880 1812-345678 ');
+    await fillIn('[data-test-contact-input="email"]', 'maruf@example.com ');
+
+    assert.dom('[data-test-contact-send-code]').doesNotExist();
+  });
+
   test('shows why a new phone or email was refused as not valid', async function (assert) {
     // GIVEN the API answers 422: what was typed isn't a phone or an email
     // WHEN  the owner types "01812" as Maruf's new phone and presses Send code

@@ -30,3 +30,16 @@ export function gapText(gap: string | null | undefined): string {
   if (/^0+(\.0+)?$/.test(gap)) return "Matches the landlord's rent";
   return `${formatTaka(gap)} over landlord`;
 }
+
+/**
+ * An amount as a form's field shows and compares it: "15645", "15645.50",
+ * however it was written (B106). What isn't an amount stays as typed, for
+ * the form's check to say so.
+ */
+export function amountToType(amount: string | null | undefined): string {
+  const typed = amount?.trim() ?? '';
+  const [, whole, paisa = ''] = /^(\d+)(?:\.(\d{1,2}))?$/.exec(typed) ?? [];
+  if (!whole) return typed;
+  const cents = paisa.padEnd(2, '0');
+  return cents === '00' ? whole : `${whole}.${cents}`;
+}

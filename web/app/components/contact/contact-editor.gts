@@ -4,6 +4,7 @@ import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import type { ContactKind } from '../../services/members';
+import { hasChanges } from '../../utils/changes';
 import {
   codeErrorFrom,
   isLocked,
@@ -98,7 +99,12 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     const message = refusal?.message ?? null;
     const errors = refusal?.fieldErrors['contact'] ?? [];
     const value = this.valueOf(kind);
-    const changed = value.trim() !== '' && value !== (this.args[kind] ?? '');
+    const changed =
+      value.trim() !== '' &&
+      hasChanges(
+        { contact: { kind, value: this.args[kind] ?? '' } },
+        { contact: { kind, value } },
+      );
     const placeholder = PLACEHOLDERS[kind];
     const showSendCode = changed && this.confirming !== kind;
     const showRemove = this.canRemove && !changed;
