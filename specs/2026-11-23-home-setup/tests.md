@@ -1060,3 +1060,69 @@ its tests find its buttons by the shared names.
 
 - [x] T113.1 web integration — Remove asks first, naming the file; Cancel keeps it and Remove takes it off ✅
 - [x] T113.2 web integration — the landlord's Edit has no photo or documents ✅
+
+## Group 15 — Room photos, a room's page and people
+
+Backend acceptance: `backend/tests/homes/test_api.py::test_a_room_is_added_with_its_photos_and_people`
+Web acceptance: `web/tests/acceptance/room-page-test.ts` › owner adds a room with photos and a member, then opens its page
+
+Earlier tests changed for this group (agreed on 3 Dec 2026), because a room now
+has several photos; none loosened:
+
+- T46.2 and the room half of T46.3 use the new add and remove endpoints.
+- T46.4 adds its room photo the new way.
+- T46.7: the form's one photo button became the tiles of B115 and B116.
+- T100.2: the Rooms half checks a tile.
+
+### B114 — Several photos per room
+
+- [x] T114.1 unit — `test_staff_add_and_remove_room_photos`: several in order, one removed, history keeps both _(was T46.2)_
+- [x] T114.2 unit — `test_room_photos_are_saved_together_or_not_at_all`
+- [x] T114.3 unit — `test_a_room_has_at_most_five_photos`: removed ones don't count
+- [x] T114.4 integration — `POST` and `DELETE /rooms/{id}/photos`: 201 for the owner, 403 for a member, 404 for another home's room, 422 with no photos, 404 when removed twice _(was T46.3's room half)_
+- [x] T114.5 unit — `test_database_takes_a_room_photo_once` (`test_models.py`)
+- [ ] T114.6 two saves at the same moment _(not selected: the same kind of row lock as T109.5)_
+- [ ] T114.7 the migration moves each room's photo _(not selected: checked by hand on a copy of the data, up and down)_
+
+### B115 — Photos on Edit and the room's page
+
+- [x] T115.1 web integration — two picked at once are one save, the count follows, and there is no "+" at 5
+- [x] T115.2 web integration — × asks first and removes only that photo; Cancel keeps it
+- [x] T115.3 web integration — a member opens a photo full size, and has no × or "+"
+- [x] T115.4 web integration — in Edit, adding a photo keeps what was typed
+- [x] T115.5 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_
+
+### B116 and B121 — Photos and people in "Add a room"
+
+- [x] T116.1 unit — `test_a_room_is_added_with_everything_or_not_at_all`: a wrong file, over 5 photos, more people than beds, a day not allowed (parametrised)
+- [x] T116.2 web integration — picked photos show, one is taken off, and the rest go with the room in one request
+- [x] T121.1 web integration — two people with their dates go in the same request; someone chosen isn't offered again
+- [x] T121.2 web integration — a refusal is shown, and what was filled in stays
+
+### B117 — The room's page
+
+- [x] T117.1 integration — `GET /rooms`: each person has their photo's link and since when
+- [x] T117.2 web integration — shows beds, free beds, rent and each pays; no rent under Everyone equally
+- [x] T117.3 web acceptance — opened from the row with no request; from its own address; a room that is gone shows Rooms
+- [x] T117.4 web integration — a member sees no buttons
+
+### B118 — Edit on the room's page
+
+- [x] T118.1 web integration — Save is one request with only what changed; Cancel drops what was typed
+- [x] T118.2 web acceptance — Remove room, after the confirm, goes back to Rooms
+
+### B119 — Someone living in the home is added to the room
+
+- [x] T119.1 integration — `POST /rooms/{id}/people`: 201 with the whole table and the person moved; 403 for a member, 404 for another home's room or member, 422
+- [x] T119.2 web integration — offers only people who live here and aren't in this room, from the first allowed day; one request
+- [x] T119.3 web integration — a full room offers no one; a refusal is shown
+- [x] T119.4 web acceptance — Members and My profile show the new room with no request
+- [ ] T119.5 the bed and date rules again _(not selected: the same code as Members, tested in B7, B88 and B89)_
+
+### B120 — A new person from the room
+
+- [x] T120.1 web acceptance — the form opens with this room chosen; after one save and one read the room shows them
+
+### B122 — A file already in use
+
+- [x] T122.1 integration — a home photo, a room photo and a contact's document are each refused the second time (400, parametrised)
