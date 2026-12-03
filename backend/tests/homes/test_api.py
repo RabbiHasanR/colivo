@@ -334,6 +334,35 @@ def test_move_member_answers_200_with_their_new_room(
     assert refused.status_code == 422
 
 
+def test_adding_someone_to_a_room_answers_the_whole_table(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf in Room A since 21 Nov 2026, and Room B with nobody in it
+    WHEN  the owner adds Maruf to Room B from that day, and then sends it
+          without a date
+    THEN  the first answers 201 with the table: Maruf in Room B, paying all of
+          its rent, and nobody in Room A; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf = client.post("/api/v1/members", json=maruf_body(room_id=add_room_a(client)))
+    body = {"membership_id": maruf.json()["data"]["id"]}
+    room_b = {"name": "Room B", "rent": "7775", "beds": 2}
+    room_id = room_in(client.post("/api/v1/rooms", json=room_b), "Room B")["id"]
+    path = f"/api/v1/rooms/{room_id}/people"
+
+    added = client.post(path, json=body | {"on": "2026-11-21"})
+    refused = client.post(path, json=body)
+
+    assert added.status_code == 201
+    shown = room_in(added, "Room B")
+    [person] = shown["people"]
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert shown["each_pays"] == "7775.00"
+    assert room_in(added, "Room A")["people"] == []
+    assert refused.status_code == 422
+
+
 def test_members_and_me_show_the_members_room(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -364,6 +393,7 @@ def test_members_and_me_show_the_members_room(
         pytest.param("PATCH", "/api/v1/rooms/{room}", id="change a room"),
         pytest.param("DELETE", "/api/v1/rooms/{room}", id="remove a room"),
         pytest.param("PUT", "/api/v1/members/{member}/room", id="move someone"),
+        pytest.param("POST", "/api/v1/rooms/{room}/people", id="add someone to it"),
     ],
 )
 def test_rooms_answer_403_for_a_member(
@@ -388,7 +418,7 @@ def test_rooms_answer_403_for_a_member(
         method,
         path.format(room=room_id, member=maruf_id),
         json={"name": "Room Z", "rent": "1", "beds": 1, "room_id": room_id}
-        | {"on": "2026-11-21"},
+        | {"on": "2026-11-21", "membership_id": maruf_id},
     )
 
     assert response.status_code == 403
@@ -412,6 +442,18 @@ def test_rooms_answer_403_for_a_member(
             "/api/v1/members/{karim}/room",
             {"room_id": "{our_room}", "on": "2026-11-21"},
             id="move their member into ours",
+        ),
+        pytest.param(
+            "POST",
+            "/api/v1/rooms/{their_room}/people",
+            {"membership_id": "{maruf}", "on": "2026-11-21"},
+            id="add ours to their room",
+        ),
+        pytest.param(
+            "POST",
+            "/api/v1/rooms/{our_room}/people",
+            {"membership_id": "{karim}", "on": "2026-11-21"},
+            id="add their member to ours",
         ),
     ],
 )

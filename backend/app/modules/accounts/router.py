@@ -19,6 +19,7 @@ from app.core.schemas import StandardResponse
 from app.core.utils import set_response_message
 from app.modules.accounts import service, sessions
 from app.modules.accounts.constants import SESSION_COOKIE, SESSION_LIFETIME
+from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Role
 from app.modules.accounts.schemas import (
     CodeErrorOut,
@@ -267,7 +268,7 @@ def set_id_document(
     Answers with the member, whose ID type changed (B93).
     """
     service.set_id_document(session, editor, member_id, data, clock())
-    member = service.get_member(session, editor.home_id, member_id)
+    member = get_member(session, editor.home_id, member_id)
     set_response_message(request, "ID document saved")
     response.status_code = 200
     return service.member_out(session, member, editor)

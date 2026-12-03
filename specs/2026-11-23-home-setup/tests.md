@@ -1113,7 +1113,7 @@ has several photos; none loosened:
 
 ### B119 — Someone living in the home is added to the room
 
-- [x] T119.1 integration — `POST /rooms/{id}/people`: 201 with the whole table and the person moved; 403 for a member, 404 for another home's room or member, 422
+- [x] T119.1 integration — `POST /rooms/{id}/people`: 201 with the whole table and the person moved; 403 for a member, 404 for another home's room or member, 422 ✅
 - [x] T119.2 web integration — offers only people who live here and aren't in this room, from the first allowed day; one request
 - [x] T119.3 web integration — a full room offers no one; a refusal is shown
 - [x] T119.4 web acceptance — Members and My profile show the new room with no request

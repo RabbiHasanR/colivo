@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
 
+from app.modules.accounts.members import get_member
 from app.modules.accounts.models import (
     STAFF,
     Membership,
@@ -81,6 +82,7 @@ from app.modules.homes.schemas import (
     RoomIn,
     RoomOut,
     RoomPatch,
+    RoomPersonIn,
     RoomPersonOut,
     RoomPhotosIn,
     RoomRefOut,
@@ -587,6 +589,53 @@ def move_to_room(
         stay.ends_on = on
     if room_id is not None:
         seat(session, editor, member, room_id, on)
+
+
+def add_room_person(
+    session: Session,
+    editor: Membership,
+    room_id: uuid.UUID,
+    person: RoomPersonIn,
+    now: datetime,
+) -> None:
+    """Put someone living in the home in a room, from a date (B119).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager doing it.
+        room_id: The room.
+        person: Who, and the day they move in.
+        now: The current time.
+
+    Raises:
+        HTTPException: As ``move_in``.
+    """
+    move_in(session, editor, room_id, person, now)
+    session.commit()
+
+
+def move_in(
+    session: Session,
+    editor: Membership,
+    room_id: uuid.UUID,
+    person: RoomPersonIn,
+    now: datetime,
+) -> None:
+    """Move a member to a room, their row locked first (not committed).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager doing it.
+        room_id: The room.
+        person: Who, and the day they move in.
+        now: The current time.
+
+    Raises:
+        HTTPException: 404 for another home's member or room; 400 for a full
+            room, or as ``move_to_room``.
+    """
+    member = get_member(session, editor.home_id, person.membership_id, lock=True)
+    move_to_room(session, editor, member, room_id, person.on, now)
 
 
 def earliest_move(session: Session, member: Membership) -> date | None:

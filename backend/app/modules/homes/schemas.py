@@ -47,6 +47,13 @@ class SetupOut(BaseModel):
     steps: list[SetupStep]
 
 
+class RoomPersonIn(BaseModel):
+    """Someone living in the home to put in a room, from a date (B119)."""
+
+    membership_id: uuid.UUID
+    on: date
+
+
 class RoomIn(BaseModel):
     """A new room: its name, total rent and beds (FR-02).
 

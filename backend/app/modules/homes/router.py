@@ -20,6 +20,7 @@ from app.modules.homes.schemas import (
     RoomIn,
     RoomOut,
     RoomPatch,
+    RoomPersonIn,
     RoomPhotosIn,
     RoomsOut,
     SetupOut,
@@ -225,6 +226,26 @@ def add_home_photos(
     set_response_message(request, "Photos added")
     response.status_code = 201
     return service.get_home_details(session, owner.home_id, clock())
+
+
+@router.post("/rooms/{room_id}/people")
+def add_room_person(
+    request: Request,
+    response: Response,
+    room_id: uuid.UUID,
+    data: RoomPersonIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RoomsOut:
+    """Put someone living in the home in a room, from a date (owner or manager).
+
+    Answers with the whole rooms table: they may leave another room (B119).
+    """
+    service.add_room_person(session, membership, room_id, data, clock())
+    set_response_message(request, "Member added to the room")
+    response.status_code = 201
+    return service.list_rooms(session, membership.home_id, clock())
 
 
 @router.post("/rooms/{room_id}/photos")

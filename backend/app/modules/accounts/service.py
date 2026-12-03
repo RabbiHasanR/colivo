@@ -12,6 +12,7 @@ from app.core.notifier import Channel, Notifier
 from app.modules.accounts import codes, sessions
 from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
+from app.modules.accounts.members import get_member
 from app.modules.accounts.models import (
     STAFF,
     IdDocType,
@@ -65,7 +66,6 @@ PAST_MEMBER = "This person was a member of this home. Reactivate them instead."
 NAME_TAKEN = "Someone in this home already has that name."
 NO_STAY = "Only someone who lives in the home has a join date."
 JOINED_AFTER_LEAVING = "The join date can't be after the end of their first stay."
-MEMBER_NOT_FOUND = "Member not found."
 OWNER_ROLE_FIXED = "The owner's role can't change."
 DEACTIVATE_LATER = "Deactivation starts today or earlier."
 ALREADY_INACTIVE = "This member is already deactivated."
@@ -686,38 +686,6 @@ def update_member(
         )
     session.commit()
     session.refresh(member)
-    return member
-
-
-def get_member(
-    session: Session,
-    home_id: uuid.UUID,
-    member_id: uuid.UUID,
-    *,
-    lock: bool = False,
-) -> Membership:
-    """A member of ``home_id``; another home's members are never found.
-
-    Args:
-        session: The database session.
-        home_id: The home the request is for.
-        member_id: The member asked for.
-        lock: Lock their row until the commit (status changes), so two
-            changes at the same moment can't both pass their checks.
-
-    Returns:
-        The membership.
-
-    Raises:
-        HTTPException: 404 for another home's member or an unknown id, so
-            nobody learns another home's members exist (NFR-03).
-    """
-    query = select(Membership).where(Membership.id == member_id)
-    if lock:
-        query = query.with_for_update()
-    member = session.exec(query).first()
-    if member is None or member.home_id != home_id:
-        raise HTTPException(404, MEMBER_NOT_FOUND)
     return member
 
 
