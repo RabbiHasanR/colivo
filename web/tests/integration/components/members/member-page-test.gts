@@ -22,12 +22,10 @@ import { member, owner } from 'colivo-web/tests/helpers/members';
 import {
   NEXT_MONTH,
   roomA,
-  roomsBody,
+  roomsApi,
   THIS_MONTH,
 } from 'colivo-web/tests/helpers/rooms';
 import MemberPage from 'colivo-web/components/members/member-page';
-
-const rooms = roomsBody([]);
 
 /** What the viewer may do: Edit, the role and the status. */
 function buttons(): string[] {
@@ -62,11 +60,7 @@ module('Integration | Component | members/member-page', function (hooks) {
 
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{maruf.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{maruf.id}} />
       </template>,
     );
     assert.dom('h1').hasText('Maruf');
@@ -81,11 +75,7 @@ module('Integration | Component | members/member-page', function (hooks) {
 
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{sumi.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{sumi.id}} />
       </template>,
     );
     assert.dom('[data-test-fact="Room"]').hasText('No room · shares the rent');
@@ -116,11 +106,7 @@ module('Integration | Component | members/member-page', function (hooks) {
       session.me = me(role);
       await render(
         <template>
-          <MemberPage
-            @members={{members}}
-            @rooms={{rooms}}
-            @memberId={{who.id}}
-          />
+          <MemberPage @members={{members}} @memberId={{who.id}} />
         </template>,
       );
       assert.deepEqual(buttons(), [...expected], `${role} sees ${who.name}`);
@@ -152,22 +138,14 @@ module('Integration | Component | members/member-page', function (hooks) {
     const pick = { files: [pngFile('new.png')] };
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{sumi.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{sumi.id}} />
       </template>,
     );
     await triggerEvent('[data-test-member-photo] input', 'change', pick);
 
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{maruf.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{maruf.id}} />
       </template>,
     );
     await click('[data-test-view-member-photo]');
@@ -185,36 +163,33 @@ module('Integration | Component | members/member-page', function (hooks) {
 
   test('Change room and Change ID open in popups that close once saved', async function (assert) {
     // GIVEN Maruf in no room, with a NID, and Room A with a free bed
-    // WHEN  the owner opens Change room and Cancel; then moves him to Room A;
+    // WHEN  the owner opens Change room and Close; then moves him to Room A;
     //       then opens Change ID and saves a passport
-    // THEN  Cancel sends nothing; each save is one request and closes its popup
+    // THEN  the rooms are read, and Close saves nothing; each save is one request and closes its popup
     this.owner.lookup('service:session').me = me('owner');
     const log = requestLog();
     const maruf = member({ id_document_type: 'nid' });
     const members = [maruf];
-    const withRoomA = roomsBody([roomA]);
     const answer = () =>
       HttpResponse.json({ success: true, message: 'Saved', data: maruf });
     worker.use(
       log.handler,
       ...uploadsApi(),
+      ...roomsApi([roomA]),
       http.put('*/api/v1/members/:id/room', answer),
       http.put('*/api/v1/members/:id/id-document', answer),
     );
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{withRoomA}}
-          @memberId={{maruf.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{maruf.id}} />
       </template>,
     );
 
     await click('[data-test-change-room]');
-    await click('[data-test-change-cancel]');
+    await click('[data-test-change-close]');
     assert.dom('dialog').doesNotExist();
-    assert.deepEqual(await log.sent(), []);
+    assert.deepEqual(await log.sent(), ['GET rooms']);
+    log.clear();
     await click('[data-test-change-room]');
     await select('[data-test-member-room]', roomA.id);
     await click('[data-test-move-member]');
@@ -261,11 +236,7 @@ module('Integration | Component | members/member-page', function (hooks) {
     const members = [maruf];
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{maruf.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{maruf.id}} />
       </template>,
     );
 
@@ -296,11 +267,7 @@ module('Integration | Component | members/member-page', function (hooks) {
     session.me = me('manager');
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{rooms}}
-          @memberId={{rabbi.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{rabbi.id}} />
       </template>,
     );
     await click('[data-test-view-member-photo]');
@@ -310,7 +277,7 @@ module('Integration | Component | members/member-page', function (hooks) {
     session.me = me('owner');
     await render(
       <template>
-        <MemberPage @members={{away}} @rooms={{rooms}} @memberId={{owner.id}} />
+        <MemberPage @members={{away}} @memberId={{owner.id}} />
       </template>,
     );
     assert.dom('[data-test-change-id]').hasText('Add ID');

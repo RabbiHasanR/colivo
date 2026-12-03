@@ -5,11 +5,7 @@ import type { MemberModel } from '../../../routes/authenticated/members/member';
 
 const MemberTemplate: TOC<{ Args: { model: MemberModel } }> = <template>
   {{#if @model.staff}}
-    <MemberPage
-      @members={{@model.staff.members}}
-      @rooms={{@model.staff.rooms}}
-      @memberId={{@model.memberId}}
-    />
+    <MemberPage @members={{@model.staff}} @memberId={{@model.memberId}} />
   {{else if @model.directory}}
     <MemberPublicPage
       @members={{@model.directory}}

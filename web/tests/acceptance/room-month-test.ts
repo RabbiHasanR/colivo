@@ -88,6 +88,7 @@ module('Acceptance | rooms by month', function (hooks) {
 
     log.clear();
     await click('[data-test-member-row="Maruf"]');
+    await click('[data-test-change-room]');
     await click('[data-test-shares-rent]');
     await visit('/settings/rooms');
 

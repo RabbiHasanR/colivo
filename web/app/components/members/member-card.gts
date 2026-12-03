@@ -11,7 +11,9 @@ import type SessionService from '../../services/session';
 import { formatDate } from '../../utils/dates';
 import { canChangeStatus } from '../../utils/members';
 import { roleLabel } from '../../utils/roles';
-import { planText, sharesEqually, type RoomsToChoose } from '../../utils/rooms';
+import type RoomsService from '../../services/rooms';
+import type { Rooms } from '../../services/rooms';
+import { planText, sharesEqually } from '../../utils/rooms';
 import { eq } from '../../utils/template';
 import IdDocumentRow from '../profile/id-document-row';
 import Button, { buttonClasses } from '../ui/button';
@@ -26,8 +28,6 @@ import RoomEditor from './room-editor';
 interface MemberCardSignature {
   Args: {
     member: Member;
-    /** The home's rooms, full or not by who lives in them now. */
-    rooms: RoomsToChoose;
     /** Edits them, and lets their room and ID be changed: who may. */
     onEdit?: () => void;
     onDeactivate: (member: Member) => void;
@@ -44,10 +44,12 @@ function nothing(): void {}
  */
 export default class MemberCard extends Component<MemberCardSignature> {
   @service declare members: MembersService;
+  @service declare rooms: RoomsService;
   @service declare session: SessionService;
 
-  /** What is being changed in a popup, if anything. */
-  @tracked changing: 'room' | 'id' | null = null;
+  /** The rooms to choose from, while the Change room popup is open. */
+  @tracked changingRoom: Rooms | null = null;
+  @tracked changingId = false;
 
   get viewer(): NonNullable<SessionService['me']>['membership'] | null {
     return this.session.me?.membership ?? null;
@@ -71,12 +73,11 @@ export default class MemberCard extends Component<MemberCardSignature> {
 
   /** The owner includes someone with no room in an equal share (B128). */
   get canShareRent(): boolean {
-    const { member, rooms } = this.args;
     return (
       this.session.isOwner &&
-      this.canChangeRoom &&
-      !member.room &&
-      sharesEqually(rooms)
+      !this.args.member.room &&
+      this.changingRoom !== null &&
+      sharesEqually(this.changingRoom)
     );
   }
 
@@ -85,16 +86,19 @@ export default class MemberCard extends Component<MemberCardSignature> {
     return this.session.isOwner && this.args.member.role !== 'owner';
   }
 
-  @action changeRoom(): void {
-    this.changing = 'room';
+  /** The popup needs the rooms: read them unless they are fresh (B136). */
+  @action
+  async changeRoom(): Promise<void> {
+    this.changingRoom = await this.rooms.list();
   }
 
   @action changeId(): void {
-    this.changing = 'id';
+    this.changingId = true;
   }
 
   @action closeChange(): void {
-    this.changing = null;
+    this.changingRoom = null;
+    this.changingId = false;
   }
 
   /** Their ID, read when View is pressed (B94). */
@@ -167,9 +171,6 @@ export default class MemberCard extends Component<MemberCardSignature> {
           </Fact>
         {{/unless}}
       </dl>
-      {{#if this.canShareRent}}
-        <RentShareEditor @member={{@member}} />
-      {{/if}}
       {{#if @member.id_document_type}}
         <IdDocumentRow
           @type={{@member.id_document_type}}
@@ -206,18 +207,21 @@ export default class MemberCard extends Component<MemberCardSignature> {
         {{/if}}
       </div>
     </Card>
-    {{#if (eq this.changing "room")}}
+    {{#if this.changingRoom}}
       <ChangeDialog
         @title="{{@member.name}}'s room"
         @onClose={{this.closeChange}}
       >
         <RoomEditor
           @member={{@member}}
-          @rooms={{@rooms}}
+          @rooms={{this.changingRoom}}
           @onMoved={{this.closeChange}}
         />
+        {{#if this.canShareRent}}
+          <RentShareEditor class="mt-2" @member={{@member}} />
+        {{/if}}
       </ChangeDialog>
-    {{else if (eq this.changing "id")}}
+    {{else if this.changingId}}
       <ChangeDialog
         @title="{{@member.name}}'s ID document"
         @onClose={{this.closeChange}}

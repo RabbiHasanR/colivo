@@ -85,42 +85,6 @@ export function roomChoices(
   ];
 }
 
-/** A member and their rooms, now and planned, as much as this file needs. */
-interface Roommate {
-  name: string;
-  room: (Stay & { id: string }) | null;
-  coming_room: (Stay & { id: string }) | null;
-}
-
-/**
- * The rooms with who lives in them by the members list: after a save it
- * already has the change, so "(full)" is right without reading the rooms
- * again (B91).
- */
-export function roomsWithMembers(
-  rooms: RoomsToChoose,
-  members: Roommate[],
-): RoomsToChoose {
-  const inRoom = (id: string, which: 'room' | 'coming_room') =>
-    members.flatMap(({ name, [which]: stay }) =>
-      stay?.id === id
-        ? [{ name, since: stay.since, leaves_on: stay.leaves_on }]
-        : [],
-    );
-  return {
-    room_months: rooms.room_months,
-    rent_basis: rooms.rent_basis,
-    rent_basis_change: rooms.rent_basis_change,
-    rooms: rooms.rooms.map(({ id, name, beds }) => ({
-      id,
-      name,
-      beds,
-      people: inRoom(id, 'room'),
-      coming: inRoom(id, 'coming_room'),
-    })),
-  };
-}
-
 /** A member as much as choosing people for a room needs. */
 interface PersonToAdd {
   id: string;

@@ -1267,6 +1267,6 @@ no rooms read" (B91) reads them once when the form is next opened.
 
 ### B136 — Read when pressed
 
-- [x] T136.1 web acceptance — no rooms with Members or a member's page; one read for Change room, none for Add a member after it, one again after a move, with "(full)"
-- [x] T136.2 web acceptance — none when Rooms was just opened
-- [x] T136.3 web integration — Shares the rent in the popup, for whom and when as before _(changes T128.5)_
+- [x] T136.1 web acceptance — no rooms with Members or a member's page; one read for Change room, none for Add a member after it, one again after a move, with "(full)" ✅
+- [x] T136.2 web acceptance — none when Rooms was just opened ✅
+- [x] T136.3 web integration — Shares the rent in the popup, for whom and when as before _(changes T128.5)_ ✅

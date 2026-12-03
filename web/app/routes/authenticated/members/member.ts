@@ -19,7 +19,7 @@ export default class AuthenticatedMembersMemberRoute extends Route {
   async model({ member_id }: { member_id: string }): Promise<MemberModel> {
     const model = this.modelFor('authenticated.members') as MembersModel;
     await this.members.renewPhotoLinks();
-    const list = model.staff?.members ?? model.directory ?? [];
+    const list = model.staff ?? model.directory ?? [];
     if (!list.some(({ id }) => id === member_id)) {
       this.router.replaceWith('authenticated.members');
     }

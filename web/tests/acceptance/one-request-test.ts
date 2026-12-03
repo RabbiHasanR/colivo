@@ -97,6 +97,8 @@ module('Acceptance | one request per save', function (hooks) {
     clock.forward(2);
 
     await click('[data-test-add-member]');
+    // Opening the form reads the rooms (B136); the save is what counts here.
+    log.clear();
     await fillIn('[data-test-add-member-name]', 'Abir');
     await fillIn('[data-test-add-member-contact]', '01812 345679');
     await fillIn('[data-test-add-member-joined-on]', '2026-11-21');

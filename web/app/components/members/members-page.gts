@@ -5,9 +5,9 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import type { Member } from '../../services/members';
+import type RoomsService from '../../services/rooms';
 import type { Rooms } from '../../services/rooms';
 import { byName } from '../../utils/names';
-import { roomsWithMembers, type RoomsToChoose } from '../../utils/rooms';
 import Button from '../ui/button';
 import FormCard from '../ui/form-card';
 import AddMemberForm from './add-member-form';
@@ -18,8 +18,6 @@ import ReactivateDialog from './reactivate-dialog';
 interface MembersPageSignature {
   Args: {
     members: Member[];
-    /** The home's rooms, for choosing where members live (Phase 2). */
-    rooms?: Rooms;
   };
 }
 
@@ -28,10 +26,11 @@ interface MembersPageSignature {
  * form once its button is pressed (B129). A row opens the member's own page.
  */
 export default class MembersPage extends Component<MembersPageSignature> {
+  @service declare rooms: RoomsService;
   @service declare session: SessionService;
 
-  /** Whether the "Add a member" form is open. */
-  @tracked adding = false;
+  /** The rooms to choose from, while the "Add a member" form is open. */
+  @tracked adding: Rooms | null = null;
   /** The member being deactivated (the dialog is open), if any. */
   @tracked deactivating: Member | null = null;
   /** The member being reactivated (the dialog is open), if any. */
@@ -42,18 +41,14 @@ export default class MembersPage extends Component<MembersPageSignature> {
     return byName(this.args.members);
   }
 
-  /** The rooms to choose from, full or not by who lives in them now. */
-  get roomsToChoose(): RoomsToChoose | undefined {
-    const { rooms, members } = this.args;
-    return rooms && roomsWithMembers(rooms, members);
-  }
-
-  @action startAdding(): void {
-    this.adding = true;
+  /** The form needs the rooms: read them unless they are fresh (B136). */
+  @action
+  async startAdding(): Promise<void> {
+    this.adding = await this.rooms.list();
   }
 
   @action stopAdding(): void {
-    this.adding = false;
+    this.adding = null;
   }
 
   @action askToDeactivate(member: Member): void {
@@ -103,7 +98,7 @@ export default class MembersPage extends Component<MembersPageSignature> {
         >
           <FormCard @title="Add a member" @onCancel={{this.stopAdding}}>
             <AddMemberForm
-              @rooms={{this.roomsToChoose}}
+              @rooms={{this.adding}}
               @onAdded={{this.stopAdding}}
             />
           </FormCard>

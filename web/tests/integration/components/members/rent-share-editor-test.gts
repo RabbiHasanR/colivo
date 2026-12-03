@@ -20,6 +20,15 @@ const equallySoon = roomsBody([roomB], {
   rent_basis_change: { rent_basis: 'equal', starts_on: NEXT_MONTH },
 });
 
+/** The API answers these rooms, read when Change room is pressed. */
+function roomsAre(rooms: typeof equally) {
+  worker.use(
+    http.get('*/api/v1/rooms', () =>
+      HttpResponse.json({ success: true, message: 'Rooms', data: rooms }),
+    ),
+  );
+}
+
 module('Integration | Component | members/rent-share-editor', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
@@ -31,6 +40,7 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
     this.owner.lookup('service:session').me = me('owner');
     const sent: unknown[] = [];
     let maruf = member();
+    roomsAre(equally);
     worker.use(
       http.put('*/api/v1/members/:id/rent-share', async ({ request }) => {
         const body = (await request.json()) as { shares_rent: boolean };
@@ -47,14 +57,11 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
     const members = [shown];
     await render(
       <template>
-        <MemberPage
-          @members={{members}}
-          @rooms={{equally}}
-          @memberId={{shown.id}}
-        />
+        <MemberPage @members={{members}} @memberId={{shown.id}} />
       </template>,
     );
 
+    await click('[data-test-change-room]');
     assert.dom(TICK).isNotChecked();
     await click(TICK);
     assert.dom(TICK).isChecked();
@@ -66,10 +73,11 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
 
   test('only the owner sees it, under Everyone equally, for someone with no room', async function (assert) {
     // GIVEN Maruf, with and without a room, and each way of sharing rent
-    // WHEN  his page is shown to the owner, and to a manager
+    // WHEN  the owner, or a manager, presses Change room on his page
     // THEN  the tick is there only for the owner, with no room, while rent is
     //       shared equally, or will be from next month
     const session = this.owner.lookup('service:session');
+    const store = this.owner.lookup('service:store');
     const inRoomB = {
       id: roomB.id,
       name: 'Room B',
@@ -91,16 +99,15 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
 
     for (const { role, maruf, rooms, seen } of cases) {
       session.me = me(role);
+      roomsAre(rooms);
+      store.clearCache();
       const members = [maruf];
       await render(
         <template>
-          <MemberPage
-            @members={{members}}
-            @rooms={{rooms}}
-            @memberId={{maruf.id}}
-          />
+          <MemberPage @members={{members}} @memberId={{maruf.id}} />
         </template>,
       );
+      await click('[data-test-change-room]');
       assert.dom(TICK).exists({ count: seen });
     }
   });

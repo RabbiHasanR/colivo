@@ -6,10 +6,8 @@ import { concat } from '@ember/helper';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
-import type { Rooms } from '../../services/rooms';
 import type SessionService from '../../services/session';
 import { canEditDetails } from '../../utils/members';
-import { roomsWithMembers, type RoomsToChoose } from '../../utils/rooms';
 import { eq } from '../../utils/template';
 import FormCard from '../ui/form-card';
 import DeactivateDialog from './deactivate-dialog';
@@ -22,7 +20,6 @@ interface MemberPageSignature {
   Args: {
     /** The cached list, which every save's answer updates (B91). */
     members: Member[];
-    rooms: Rooms;
     memberId: string;
   };
 }
@@ -58,11 +55,6 @@ export default class MemberPage extends Component<MemberPageSignature> {
 
   get showsForm(): boolean {
     return this.editing && this.canEdit;
-  }
-
-  /** The rooms to choose from, full or not by who lives in them now. */
-  get roomsToChoose(): RoomsToChoose {
-    return roomsWithMembers(this.args.rooms, this.args.members);
   }
 
   @action edit(): void {
@@ -104,7 +96,6 @@ export default class MemberPage extends Component<MemberPageSignature> {
         {{else}}
           <MemberCard
             @member={{member}}
-            @rooms={{this.roomsToChoose}}
             @onEdit={{if this.canEdit this.edit}}
             @onDeactivate={{this.askToDeactivate}}
             @onReactivate={{this.askToReactivate}}

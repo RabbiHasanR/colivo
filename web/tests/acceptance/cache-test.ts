@@ -47,6 +47,7 @@ import {
 } from 'colivo-web/tests/helpers/files';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import {
+  person,
   roomA,
   roomB,
   roomsApi,
@@ -411,38 +412,49 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.deepEqual(await log.sent(), [`POST contacts/${rahima.id}/end`]);
   });
 
-  test('after moving a member to another room, Members shows it full with no rooms read; Rooms then reads it once', async function (assert) {
-    // GIVEN the owner opened Members two minutes ago: Room A (1 bed), Room B,
-    //       and Maruf in no room
-    // WHEN  they move Maruf into Room A
-    // THEN  only the move is sent, and the Room select says "Room A (full)"
-    //       at once; opening Rooms then reads it once
+  test('Members reads the rooms only for Change room and Add a member', async function (assert) {
+    // GIVEN Room A (1 bed) and Maruf in no room; the rooms weren't read yet
+    // WHEN  the owner opens Members and Maruf's page; presses Change room,
+    //       closes it, and opens Add a member; then moves Maruf into Room A,
+    //       and opens Add a member again
+    // THEN  no rooms are read at first; Change room reads them once and the
+    //       form uses that; after the move they are read once more, and Room A
+    //       is full
     const log = requestLog();
     const maruf = member();
+    let rooms = roomsBody([roomA]);
     worker.use(
       loggedInAs('owner'),
       log.handler,
-      ...roomsApi([roomA, roomB]),
+      http.get('*/api/v1/rooms', () =>
+        HttpResponse.json({ success: true, message: 'Rooms', data: rooms }),
+      ),
       ...membersApi([owner, maruf]),
-      http.put('*/api/v1/members/:id/room', () =>
-        HttpResponse.json({
+      http.put('*/api/v1/members/:id/room', () => {
+        rooms = roomsBody([{ ...roomA, people: [person()] }]);
+        const { id, name } = roomA;
+        const room = { id, name, since: '2026-11-01', leaves_on: null };
+        return HttpResponse.json({
           success: true,
           message: 'Room changed',
-          data: member({
-            room: {
-              id: roomA.id,
-              name: roomA.name,
-              since: '2026-12-01',
-              leaves_on: null,
-            },
-          }),
-        }),
-      ),
+          data: { ...maruf, room },
+        });
+      }),
     );
 
     await visit('/members');
+    await click('[data-test-member-row="Maruf"]');
+    assert.notOk((await log.sent()).includes('GET rooms'));
+
     log.clear();
-    clock.forward(2);
+    await click('[data-test-change-room]');
+    await click('[data-test-change-close]');
+    await click('[data-test-back-to-members]');
+    await click('[data-test-add-member]');
+    assert.dom('[data-test-add-member-room]').exists();
+    assert.deepEqual(await log.sent(), ['GET rooms']);
+
+    log.clear();
     await click('[data-test-member-row="Maruf"]');
     await click('[data-test-change-room]');
     await select('[data-test-member-room]', roomA.id);
@@ -452,11 +464,31 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert
       .dom(`[data-test-add-member-room] option[value="${roomA.id}"]`)
       .hasText('Room A (full)');
-    assert.deepEqual(await log.sent(), [`PUT members/${maruf.id}/room`]);
+    assert.deepEqual(await log.sent(), [
+      `PUT members/${maruf.id}/room`,
+      'GET rooms',
+    ]);
+  });
 
-    log.clear();
+  test('Change room reads nothing when Rooms was just opened', async function (assert) {
+    // GIVEN the owner has just opened Rooms, then Maruf's page
+    // WHEN  they press Change room
+    // THEN  the popup opens with no request
+    const log = requestLog();
+    worker.use(
+      loggedInAs('owner'),
+      log.handler,
+      ...roomsApi([roomA]),
+      ...membersApi([owner, member()]),
+    );
     await visit('/settings/rooms');
-    assert.deepEqual(await log.sent(), ['GET rooms']);
+    await visit(`/members/${member().id}`);
+    log.clear();
+
+    await click('[data-test-change-room]');
+
+    assert.dom('[data-test-member-room]').exists();
+    assert.deepEqual(await log.sent(), []);
   });
 
   test("the landlord's photo and a document show on Home & landlord with no home request", async function (assert) {

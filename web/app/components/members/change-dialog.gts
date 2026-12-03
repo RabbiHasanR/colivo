@@ -16,9 +16,9 @@ const ChangeDialog: TOC<ChangeDialogSignature> = <template>
     <Button
       @variant="secondary"
       class="mt-3 w-full"
-      data-test-change-cancel
+      data-test-change-close
       {{on "click" @onClose}}
-    >Cancel</Button>
+    >Close</Button>
   </Dialog>
 </template>;
 
