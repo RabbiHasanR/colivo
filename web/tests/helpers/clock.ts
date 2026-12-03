@@ -1,3 +1,5 @@
+import { waitUntil } from '@ember/test-helpers';
+
 /**
  * A clock tests can move forward, so a list is "read two minutes ago" without
  * waiting: `Date.now()` and `new Date()` are ahead by the minutes passed.
@@ -35,4 +37,19 @@ export function setupClock(hooks: NestedHooks) {
       ahead += minutes * 60_000;
     },
   };
+}
+
+/**
+ * Wait until the code countdown reads like `text`: it ticks once a second,
+ * and test waiters don't track that.
+ */
+export async function codeTimerReads(text: RegExp): Promise<void> {
+  const shown = () =>
+    (document.querySelector('[data-test-code-timer]')?.textContent ?? '')
+      .trim()
+      .replace(/\s+/g, ' ');
+  await waitUntil(() => text.test(shown()), {
+    timeout: 2500,
+    timeoutMessage: `The countdown never read ${text}`,
+  });
 }

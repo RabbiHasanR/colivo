@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, fillIn, render, typeIn } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { codeTimerReads, setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { codeSentBody } from 'colivo-web/tests/helpers/accounts';
 import { member } from 'colivo-web/tests/helpers/members';
@@ -38,6 +39,7 @@ async function renderFor(
 module('Integration | Component | contact/contact-editor', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+  const clock = setupClock(hooks);
 
   test('sends a code to a new email, then saves it with the code', async function (assert) {
     // GIVEN Maruf logs in with a phone only
@@ -240,5 +242,58 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
     assert.dom('[data-test-contact-input="phone"]').isFocused();
     assert.dom('[data-test-contact-input="phone"]').hasValue('+88018123456789');
+  });
+
+  /** The API sends codes; counts them. */
+  function codesApi() {
+    let sent = 0;
+    worker.use(
+      http.post('*/api/v1/members/:id/contact/code', () => {
+        sent += 1;
+        return HttpResponse.json(codeSentBody);
+      }),
+    );
+    return () => sent;
+  }
+
+  test('counts down how long the code works; Resend code starts again, typing another email goes back', async function (assert) {
+    // GIVEN a code was sent to Maruf's new email
+    // WHEN  a minute passes, the owner presses Resend code, then types
+    //       another email
+    // THEN  it counts down, starts again from 5:00 with a second code, then
+    //       the code step is gone and Send code is back
+    const sent = codesApi();
+    await renderFor(this, { phone: MARUF.phone, email: null });
+    await fillIn('[data-test-contact-input="email"]', 'maruf@example.com');
+    await click('[data-test-contact-send-code="email"]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+
+    clock.forward(1);
+    await codeTimerReads(/Code expires in (4:00|3:59)/);
+    await click('[data-test-resend]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    assert.strictEqual(sent(), 2);
+    await fillIn('[data-test-contact-input="email"]', 'maruf@example.org');
+
+    assert.dom('[data-test-code-timer]').doesNotExist();
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-contact-send-code="email"]').exists();
+  });
+
+  test('at 0:00 the code has expired, and Save is off until a new one is sent', async function (assert) {
+    // GIVEN a code was sent to Maruf's new email
+    // WHEN  five minutes pass, and then Resend code is pressed
+    // THEN  it says the code expired, with Save off; then it is on
+    codesApi();
+    await renderFor(this, { phone: MARUF.phone, email: null });
+    await fillIn('[data-test-contact-input="email"]', 'maruf@example.com');
+    await click('[data-test-contact-send-code="email"]');
+
+    clock.forward(5);
+    await codeTimerReads(/This code expired\. Send a new one\./);
+    assert.dom('[data-test-contact-save="email"]').isDisabled();
+    await click('[data-test-resend]');
+
+    assert.dom('[data-test-contact-save="email"]').isEnabled();
   });
 });

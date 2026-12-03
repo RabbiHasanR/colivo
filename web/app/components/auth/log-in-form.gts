@@ -5,7 +5,12 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
-import { codeErrorFrom, type CodeError } from '../../utils/code-error';
+import {
+  codeErrorFrom,
+  codeIsDead,
+  type CodeError,
+} from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import Stack from '../ui/stack';
@@ -32,6 +37,8 @@ export default class LogInForm extends Component<LogInFormSignature> {
   @tracked contact = '';
   @tracked code = '';
   @tracked sentTo: string | null = null;
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
   @tracked codeError: CodeError | null = null;
   /** The phone or email no home uses, after a 404 (FR-87). */
   @tracked notAdded: string | null = null;
@@ -98,7 +105,8 @@ export default class LogInForm extends Component<LogInFormSignature> {
   }
 
   async sendCode(): Promise<void> {
-    await this.session.requestCode(this.contact);
+    const sent = await this.session.requestCode(this.contact);
+    this.expiresAt = endsAt(sent.expires_in_seconds);
     this.sentTo = this.contact;
     this.code = '';
     this.resentTo = null;
@@ -115,6 +123,7 @@ export default class LogInForm extends Component<LogInFormSignature> {
     try {
       await step();
     } catch (error) {
+      if (codeIsDead(error)) this.expiresAt = null;
       if (error instanceof ApiError && error.kind === 'not-found') {
         this.notAdded = this.contact;
         return;
@@ -161,11 +170,18 @@ export default class LogInForm extends Component<LogInFormSignature> {
               @code={{this.code}}
               @onCodeInput={{this.setCode}}
               @invalid={{this.codeRefused}}
+              @expiresAt={{this.expiresAt}}
               @resentTo={{this.resentTo}}
               @onResend={{this.resend}}
               @onChange={{this.changeContact}}
+              as |expired|
             >
-              <Button type="submit" @size="lg" data-test-log-in-submit>Log in</Button>
+              <Button
+                type="submit"
+                @size="lg"
+                disabled={{expired}}
+                data-test-log-in-submit
+              >Log in</Button>
             </CodeStep>
           {{else}}
             <Button type="submit" @size="lg" data-test-log-in-send-code>Send

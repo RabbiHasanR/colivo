@@ -5,3 +5,8 @@ export function formatCountdown(seconds: number): string {
   const rest = String(left % 60).padStart(2, '0');
   return `${minutes}:${rest}`;
 }
+
+/** When `seconds` from now is, as a clock time in milliseconds. */
+export function endsAt(seconds: number | null): number {
+  return Date.now() + (seconds ?? 0) * 1000;
+}

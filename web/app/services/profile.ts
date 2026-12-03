@@ -8,10 +8,12 @@ import {
   type IdDocument,
   type MePerson,
 } from '../data/builders/me';
+import type { CodeSent } from '../data/builders/auth';
 import type SessionService from './session';
 import type Store from './store';
 
 // For components, which don't import the data layer.
+export type { CodeSent } from '../data/builders/auth';
 export type { IdDocument } from '../data/builders/me';
 
 /** Your own phone and email, changed on My profile (Phase 1c). */
@@ -28,8 +30,11 @@ export default class ProfileService extends Service {
   }
 
   /** Send a code to your new phone or email. */
-  async sendContactCode(contact: string): Promise<void> {
-    await this.store.request(requestMyContactCode(contact));
+  async sendContactCode(contact: string): Promise<CodeSent> {
+    const { content } = await this.store.request<CodeSent>(
+      requestMyContactCode(contact),
+    );
+    return content;
   }
 
   /** Save your new phone or email with its code. */

@@ -21,10 +21,12 @@ import {
   type NewRole,
   type PublicMember,
 } from '../data/builders/members';
+import type { CodeSent } from '../data/builders/auth';
 import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
+export type { CodeSent } from '../data/builders/auth';
 export type {
   ContactKind,
   IdDocument,
@@ -121,8 +123,11 @@ export default class MembersService extends Service {
   }
 
   /** Send a code to a member's new phone or email (Phase 1c). */
-  async sendContactCode(id: string, contact: string): Promise<void> {
-    await this.store.request(requestMemberContactCode(id, contact));
+  async sendContactCode(id: string, contact: string): Promise<CodeSent> {
+    const { content } = await this.store.request<CodeSent>(
+      requestMemberContactCode(id, contact),
+    );
+    return content;
   }
 
   /** Save a member's new phone or email with its code. */

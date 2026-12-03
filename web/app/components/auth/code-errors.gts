@@ -1,6 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
 import { on } from '@ember/modifier';
 import { eq } from '../../utils/template';
+import { endsAt } from '../../utils/countdown';
 import { triesLeftText, type CodeError } from '../../utils/code-error';
 import Button from '../ui/button';
 import Countdown from '../ui/countdown';
@@ -28,8 +29,10 @@ const CodeErrors: TOC<CodeErrorsSignature> = <template>
       data-test-code-error
     >
       To keep your account safe, try again in
-      <Countdown @seconds={{@error.retryInSeconds}} />. Your home's data isn't
-      affected.
+      <Countdown
+        @until={{endsAt @error.retryInSeconds}}
+        as |left|
+      >{{left}}</Countdown>. Your home's data isn't affected.
     </Notice>
     <Button
       @variant="secondary"

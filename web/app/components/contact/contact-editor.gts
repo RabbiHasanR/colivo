@@ -4,12 +4,19 @@ import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import type { ContactKind } from '../../services/members';
-import { codeErrorFrom, type CodeError } from '../../utils/code-error';
+import {
+  codeErrorFrom,
+  codeIsDead,
+  type CodeError,
+} from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import CodeErrors from '../auth/code-errors';
 import CodeField from '../auth/code-field';
+import CodeTimeLeft from '../auth/code-time-left';
 import Button from '../ui/button';
+import Countdown from '../ui/countdown';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
@@ -23,7 +30,7 @@ interface ContactEditorSignature {
     /** Why they can't be changed here, shown when not ``editable``. */
     note?: string;
     /** Send a code to the new phone or email. */
-    onSendCode: (contact: string) => Promise<unknown>;
+    onSendCode: (contact: string) => Promise<{ expires_in_seconds: number }>;
     /** Save the new phone or email with the code typed. */
     onSave: (contact: string, code: string) => Promise<unknown>;
     /** Stop logging in with the phone or the email. */
@@ -68,6 +75,8 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
   /** The row waiting for its code, if any. */
   @tracked confirming: ContactKind | null = null;
   @tracked code = '';
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
   /** Why the code for the row being confirmed was refused, if it was. */
   @tracked codeError: CodeError | null = null;
   /** Any other refusal, and the row it is about. */
@@ -111,7 +120,9 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     return this.typed[kind] ?? this.args[kind] ?? '';
   }
 
+  /** Typing another one goes back to Send code: the code was for the last. */
   @action type(kind: ContactKind, value: string): void {
+    if (this.confirming === kind) this.stopConfirming();
     this.typed = { ...this.typed, [kind]: value };
   }
 
@@ -138,8 +149,10 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
   }
 
   async sendCode(kind: ContactKind): Promise<void> {
-    await this.args.onSendCode(this.valueOf(kind));
+    const sent = await this.args.onSendCode(this.valueOf(kind));
+    this.expiresAt = endsAt(sent.expires_in_seconds);
     this.confirming = kind;
+    this.code = '';
   }
 
   async confirm(kind: ContactKind): Promise<void> {
@@ -155,6 +168,7 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     try {
       await step();
     } catch (error) {
+      if (codeIsDead(error)) this.expiresAt = null;
       this.codeError = codeErrorFrom(error);
       if (this.codeError) return;
       const refusal = refusalFrom(error);
@@ -228,16 +242,26 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
             </span>
           </Field>
           {{#if (eq this.confirming row.kind)}}
-            <CodeField
-              @value={{this.code}}
-              @onInput={{this.setCode}}
-              @invalid={{if this.codeError true false}}
-            >
-              <Button
-                type="submit"
-                data-test-contact-save={{row.kind}}
-              >Save</Button>
-            </CodeField>
+            <Countdown @until={{this.expiresAt}} as |left expired|>
+              <CodeField
+                @value={{this.code}}
+                @onInput={{this.setCode}}
+                @invalid={{if this.codeError true false}}
+              >
+                <Button
+                  type="submit"
+                  disabled={{expired}}
+                  data-test-contact-save={{row.kind}}
+                >Save</Button>
+              </CodeField>
+              <CodeTimeLeft @left={{left}} @over={{expired}} />
+            </Countdown>
+            <Button
+              @variant="link"
+              class="self-start"
+              data-test-resend
+              {{on "click" this.sendNewCode}}
+            >Resend code</Button>
             {{#if this.codeError}}
               <CodeErrors
                 @error={{this.codeError}}

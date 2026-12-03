@@ -31,6 +31,16 @@ export function codeErrorFrom(error: unknown): CodeError | null {
   };
 }
 
+/**
+ * Whether the API said the code that was sent is dead: expired (replaced by
+ * a newer one, say) or locked. Over the hourly limit, only a new one was
+ * refused.
+ */
+export function codeIsDead(error: unknown): boolean {
+  const reason = codeErrorFrom(error)?.reason;
+  return reason === 'expired' || reason === 'locked';
+}
+
 /** "3 tries left." / "1 try left.", or nothing when the API sent no count. */
 export function triesLeftText(triesLeft: number | null): string {
   if (triesLeft === null) return '';

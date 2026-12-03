@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, fillIn, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { codeTimerReads, setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   codeSentBody,
@@ -21,6 +22,7 @@ async function sendCodeAndType(code: string): Promise<void> {
 module('Integration | Component | auth/log-in-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+  const clock = setupClock(hooks);
 
   test('sends a code, then logs in with it', async function (assert) {
     // GIVEN the API sends a code and accepts it
@@ -271,4 +273,96 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
       .dom('[data-test-code-resent]')
       .hasText('New code sent to 01712 345678. The old one no longer works.');
   });
+
+  test('counts down how long the code works; Resend code starts again, Change removes it', async function (assert) {
+    // GIVEN the API sends codes that work for 5 minutes
+    // WHEN  someone sends one, waits, resends it a minute later, then
+    //       presses Change
+    // THEN  it counts down from 5:00, starts again from 5:00, then is gone
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onLoggedIn = () => {};
+    await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
+
+    await sendCodeAndType('');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    await codeTimerReads(/Code expires in 4:59/);
+    clock.forward(1);
+    await codeTimerReads(/Code expires in 3:5/);
+    await click('[data-test-resend]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-code-timer]').doesNotExist();
+  });
+
+  test('at 0:00 the code has expired, and Log in is off until a new one is sent', async function (assert) {
+    // GIVEN a code was sent to 01712 345678
+    // WHEN  five minutes pass, and then Resend code is pressed
+    // THEN  it says the code expired, with Log in off; the new code turns it
+    //       on again, from 5:00
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onLoggedIn = () => {};
+    await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
+    await sendCodeAndType('123456');
+    assert.dom('[data-test-log-in-submit]').isEnabled();
+
+    clock.forward(5);
+    await codeTimerReads(/expired/);
+    assert
+      .dom('[data-test-code-timer]')
+      .hasText('This code expired. Send a new one.');
+    assert.dom('[data-test-log-in-submit]').isDisabled();
+    await click('[data-test-resend]');
+
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    assert.dom('[data-test-log-in-submit]').isEnabled();
+  });
+
+  for (const [reason, status, shown] of [
+    ['expired', 400, false],
+    ['locked', 429, false],
+    ['hourly_limit', 429, true],
+  ] as const) {
+    test(`a refused code (${reason}) ${shown ? 'leaves' : 'removes'} the countdown`, async function (assert) {
+      // GIVEN a code was sent; the API then refuses the log-in or the next
+      //       code, as expired, locked, or over the hourly limit
+      // WHEN  that answer comes
+      // THEN  the countdown goes when the code is dead, and stays when only
+      //       a new one was refused
+      const refuse = () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Refused.',
+            errors: ['Refused.'],
+            data: { reason, retry_in_seconds: 600 },
+          },
+          { status },
+        );
+      worker.use(
+        http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+        http.post('*/api/v1/auth/log-in', refuse),
+      );
+      const onLoggedIn = () => {};
+      await render(
+        <template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>,
+      );
+      await sendCodeAndType('123456');
+      assert.dom('[data-test-code-timer]').exists('before the refusal');
+      worker.use(http.post('*/api/v1/auth/codes', refuse));
+
+      await click(
+        reason === 'hourly_limit'
+          ? '[data-test-resend]'
+          : '[data-test-log-in-submit]',
+      );
+
+      assert.dom('[data-test-code-error]').exists();
+      assert.dom('[data-test-code-timer]').exists({ count: shown ? 1 : 0 });
+    });
+  }
 });

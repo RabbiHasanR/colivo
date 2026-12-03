@@ -5,7 +5,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type { ContactKind } from '../../services/members';
 import type ProfileService from '../../services/profile';
-import type { IdDocument } from '../../services/profile';
+import type { CodeSent, IdDocument } from '../../services/profile';
 import type SessionService from '../../services/session';
 import { formatMonth } from '../../utils/months';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
@@ -117,8 +117,8 @@ export default class ProfilePage extends Component {
   }
 
   @action
-  async sendContactCode(contact: string): Promise<void> {
-    await this.profile.sendContactCode(contact);
+  sendContactCode(contact: string): Promise<CodeSent> {
+    return this.profile.sendContactCode(contact);
   }
 
   @action

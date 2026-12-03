@@ -1,8 +1,10 @@
 import type { TOC } from '@ember/component/template-only';
 import { on } from '@ember/modifier';
 import Button from '../ui/button';
+import Countdown from '../ui/countdown';
 import Notice from '../ui/notice';
 import CodeField from './code-field';
+import CodeTimeLeft from './code-time-left';
 
 interface CodeStepSignature {
   Args: {
@@ -14,6 +16,8 @@ interface CodeStepSignature {
     errors?: string[];
     /** The code was refused: the box is marked invalid. */
     invalid?: boolean;
+    /** When the code stops working; null when it already has (refused). */
+    expiresAt: number | null;
     /** After Resend code: where the new code went. */
     resentTo: string | null;
     /** Send a new code; any time, no wait (B55). */
@@ -21,14 +25,14 @@ interface CodeStepSignature {
     /** Back to the first step, to change the phone or email. */
     onChange: () => void;
   };
-  /** The form's submit button: Log in, or Create home. */
-  Blocks: { default: [] };
+  /** The form's submit button: Log in, or Create home; off once expired. */
+  Blocks: { default: [expired: boolean] };
 }
 
 /**
  * The step after Send code, shared by Log in and Create your home (B54,
- * B56): where the code went with Change, the 6-digit code, the form's own
- * button, and Resend code.
+ * B56): where the code went with Change, the 6-digit code and how long it
+ * works (B97), the form's own button, and Resend code.
  */
 const CodeStep: TOC<CodeStepSignature> = <template>
   <p class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
@@ -40,13 +44,16 @@ const CodeStep: TOC<CodeStepSignature> = <template>
       {{on "click" @onChange}}
     >Change</Button>
   </p>
-  <CodeField
-    @value={{@code}}
-    @onInput={{@onCodeInput}}
-    @errors={{@errors}}
-    @invalid={{@invalid}}
-  />
-  {{yield}}
+  <Countdown @until={{@expiresAt}} as |left expired|>
+    <CodeField
+      @value={{@code}}
+      @onInput={{@onCodeInput}}
+      @errors={{@errors}}
+      @invalid={{@invalid}}
+    />
+    <CodeTimeLeft @left={{left}} @over={{expired}} />
+    {{yield expired}}
+  </Countdown>
   <Button @variant="secondary" data-test-resend {{on "click" @onResend}}>Resend
     code</Button>
   {{#if @resentTo}}

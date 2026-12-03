@@ -6,6 +6,8 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
+import { codeIsDead } from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import { DEFAULT_TIME_ZONE, firstMonthChoices } from '../../utils/months';
 import Button from '../ui/button';
 import Checkbox from '../ui/checkbox';
@@ -51,6 +53,8 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
   @tracked livesHere = true;
   @tracked code = '';
   @tracked sentTo: string | null = null;
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
   /** Shown after Resend code: where the new code went. */
   @tracked resentTo: string | null = null;
   /** The API's 422 messages, by field name (`name`, `home_name` …). */
@@ -95,7 +99,8 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
   }
 
   async sendCode(): Promise<void> {
-    await this.session.requestCode(this.contact);
+    const sent = await this.session.requestCode(this.contact);
+    this.expiresAt = endsAt(sent.expires_in_seconds);
     this.sentTo = this.contact;
     this.code = '';
     this.resentTo = null;
@@ -117,6 +122,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     try {
       await step();
     } catch (error) {
+      if (codeIsDead(error)) this.expiresAt = null;
       if (!this.showRefusal(error)) throw error;
     }
   }
@@ -252,12 +258,18 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
             @code={{this.code}}
             @onCodeInput={{this.setCode}}
             @errors={{get this.fieldErrors "code"}}
+            @expiresAt={{this.expiresAt}}
             @resentTo={{this.resentTo}}
             @onResend={{this.resend}}
             @onChange={{this.changeContact}}
+            as |expired|
           >
-            <Button type="submit" @size="lg" data-test-sign-up-submit>Create
-              home</Button>
+            <Button
+              type="submit"
+              @size="lg"
+              disabled={{expired}}
+              data-test-sign-up-submit
+            >Create home</Button>
           </CodeStep>
         {{else}}
           <Button type="submit" @size="lg" data-test-sign-up-send-code>Send code</Button>

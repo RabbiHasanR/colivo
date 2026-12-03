@@ -912,18 +912,18 @@ agreed behaviour, none loosened:
 
 ### B97 — The code step counts down
 
-- [x] T97.1 web integration — Log in counts down from 5:00; Resend code starts it again; Change removes it
-- [x] T97.2 web integration — Create home does the same
-- [x] T97.3 web integration — the phone and email editor does too, with its Resend code; typing a different phone goes back to Send code
-- [x] T97.4 web integration — an "expired" or "locked" refusal removes the countdown; the hourly limit leaves it
+- [x] T97.1 web integration — Log in counts down from 5:00; Resend code starts it again; Change removes it ✅
+- [x] T97.2 web integration — Create home does the same ✅
+- [x] T97.3 web integration — the phone and email editor does too, with its Resend code; typing a different phone goes back to Send code ✅
+- [x] T97.4 web integration — an "expired" or "locked" refusal removes the countdown; the hourly limit leaves it ✅
 - [ ] T97.5 My profile and Members each on their own _(not selected: both use the editor of T97.3)_
 
 ### B98 — At 0:00 the code can't be submitted
 
-- [x] T98.1 web integration — Log in says "This code expired. Send a new one." and its button is off until a new code is sent
-- [x] T98.2 web integration — the same on Create home
-- [x] T98.3 web integration — the same in the phone and email editor
-- [x] T98.4 web integration — after three minutes in the background it shows 2:00
+- [x] T98.1 web integration — Log in says "This code expired. Send a new one." and its button is off until a new code is sent ✅
+- [x] T98.2 web integration — the same on Create home ✅
+- [x] T98.3 web integration — the same in the phone and email editor ✅
+- [x] T98.4 web integration — after three minutes in the background it shows 2:00 ✅
 
 ### B99 — Working again brings a past contact back
 

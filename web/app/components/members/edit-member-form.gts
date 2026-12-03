@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type {
+  CodeSent,
   ContactKind,
   Member,
   MemberChanges,
@@ -129,8 +130,8 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
   }
 
   @action
-  async sendContactCode(contact: string): Promise<void> {
-    await this.members.sendContactCode(this.args.member.id, contact);
+  sendContactCode(contact: string): Promise<CodeSent> {
+    return this.members.sendContactCode(this.args.member.id, contact);
   }
 
   @action

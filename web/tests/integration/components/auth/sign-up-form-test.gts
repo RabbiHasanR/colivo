@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, fillIn, render, select } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { codeTimerReads, setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { codeSentBody, meBody } from 'colivo-web/tests/helpers/accounts';
 import SignUpForm from 'colivo-web/components/auth/sign-up-form';
@@ -21,6 +22,7 @@ async function fillInOurFlat(): Promise<void> {
 module('Integration | Component | auth/sign-up-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+  const clock = setupClock(hooks);
 
   test('sends a code, then creates the home with every field', async function (assert) {
     // GIVEN the API accepts a code request and the sign-up
@@ -237,5 +239,55 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
     assert.dom('[data-test-sign-up-name]').hasValue('Rabbi Hasan');
     assert.dom('[data-test-sign-up-contact]').hasValue('01712 345678');
     assert.dom('[data-test-sign-up-home-name]').hasValue('Our Flat');
+  });
+
+  test('counts down how long the code works; Resend code starts again, Change removes it', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  a minute passes, the owner presses Resend code, then Change
+    // THEN  it counts down, starts again from 5:00, then is gone
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+
+    clock.forward(1);
+    await codeTimerReads(/Code expires in (4:00|3:59)/);
+    await click('[data-test-resend]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-code-timer]').doesNotExist();
+  });
+
+  test('at 0:00 the code has expired, and Create home is off until a new one is sent', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  five minutes pass, and then Resend code is pressed
+    // THEN  it says the code expired, with Create home off; then it is on
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    clock.forward(5);
+    await codeTimerReads(/This code expired\. Send a new one\./);
+    assert.dom('[data-test-sign-up-submit]').isDisabled();
+    await click('[data-test-resend]');
+
+    assert.dom('[data-test-sign-up-submit]').isEnabled();
   });
 });
