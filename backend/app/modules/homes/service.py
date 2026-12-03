@@ -33,6 +33,7 @@ from app.modules.homes.constants import (
     MOVE_PAST_MEMBER,
     MOVE_TOO_EARLY,
     MOVE_TOO_LATE,
+    PHOTO_IN_USE,
     PHOTO_NOT_FOUND,
     PHOTOS_FULL,
     PHOTOS_OVER,
@@ -1447,7 +1448,8 @@ def check_photos(
 
     Raises:
         HTTPException: 404 for another home's file; 400 for an unfinished
-            upload, another kind of file, or more photos than fit.
+            upload, another kind of file, a photo already used (B122), or
+            more photos than fit.
     """
     whose, most = PHOTO_LIMITS[purpose]
     left = most - have
@@ -1455,7 +1457,9 @@ def check_photos(
         refusal = PHOTOS_OVER if left > 0 else PHOTOS_FULL
         raise HTTPException(400, refusal.format(whose=whose, most=most, left=left))
     for photo_id in photo_ids:
-        files_service.ready_attachment(session, home_id, photo_id, purpose)
+        photo = files_service.ready_attachment(session, home_id, photo_id, purpose)
+        if files_service.is_shared_photo(session, photo):
+            raise HTTPException(400, PHOTO_IN_USE)
 
 
 def add_home_photos(session: Session, owner: Membership, data: HomePhotosIn) -> None:

@@ -825,6 +825,34 @@ def test_removing_a_room_photo_answers_without_it(
     assert (again.status_code, refused.status_code) == (404, 403)
 
 
+@pytest.mark.parametrize("whose", ["home", "room"])
+def test_a_photo_already_in_use_is_refused(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+    whose: str,
+) -> None:
+    """
+    GIVEN a photo added to "Our Flat", or to its Room A
+    WHEN  the owner adds the same photo again
+    THEN  it answers 400, saying to upload it again
+    """
+    sign_up_owner(client, redis_client, clock)
+    path = "/api/v1/home/photos"
+    if whose == "room":
+        path = f"/api/v1/rooms/{add_room_a(client)}/photos"
+    body = {"attachment_ids": [upload(client, f"{whose}_photo")]}
+    client.post(path, json=body)
+
+    again = client.post(path, json=body)
+
+    assert (again.status_code, again.json()["message"]) == (
+        400,
+        "That photo is already in use; upload it again.",
+    )
+
+
 @pytest.mark.parametrize("kind", ["home photo", "room photo", "profile photo"])
 def test_any_member_opens_home_room_and_profile_photos(
     client: TestClient,

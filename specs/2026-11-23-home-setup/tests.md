@@ -1125,4 +1125,4 @@ has several photos; none loosened:
 
 ### B122 — A file already in use
 
-- [x] T122.1 integration — a home photo and a room photo are each refused the second time (400, parametrised); a contact's document already is
+- [x] T122.1 integration — a home photo and a room photo are each refused the second time (400, parametrised); a contact's document already is ✅
