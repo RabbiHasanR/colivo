@@ -737,12 +737,12 @@ def test_adding_no_home_photos_answers_422(
 @pytest.mark.parametrize(
     ("whose", "role", "status"),
     [
-        pytest.param("ours", Role.OWNER, 200, id="the owner"),
+        pytest.param("ours", Role.OWNER, 201, id="the owner"),
         pytest.param("ours", Role.MEMBER, 403, id="a member"),
         pytest.param("Old Fort's", Role.OWNER, 404, id="another home's room"),
     ],
 )
-def test_a_room_photo_is_set_by_staff_of_its_home(
+def test_room_photos_are_added_by_staff_of_its_home(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -753,16 +753,13 @@ def test_a_room_photo_is_set_by_staff_of_its_home(
     status: int,
 ) -> None:
     """
-    GIVEN Room B of "Our Flat", and a room of "Old Fort"
-    WHEN  the owner sets Room B's photo, a member does, or the owner sets
-          Old Fort's room's
-    THEN  200 with the photo's link; 403; 404
+    GIVEN Room A of "Our Flat", and a room of "Old Fort"
+    WHEN  the owner adds a photo to Room A, a member does, or the owner adds
+          one to Old Fort's room
+    THEN  201 with the photo, its link showing it; 403; 404
     """
     sign_up_owner(client, redis_client, clock)
-    added = client.post(
-        "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
-    )
-    room_id = room_in(added, "Room B")["id"]
+    room_id = add_room_a(client)
     photo = upload(client, "room_photo")
     if whose == "Old Fort's":
         theirs = Room(home_id=member_of_old_fort(session).home_id, name="Room 1")
@@ -772,13 +769,60 @@ def test_a_room_photo_is_set_by_staff_of_its_home(
     if role == Role.MEMBER:
         log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
 
-    response = client.put(
-        f"/api/v1/rooms/{room_id}/photo", json={"attachment_id": photo}
+    response = client.post(
+        f"/api/v1/rooms/{room_id}/photos", json={"attachment_ids": [photo]}
     )
 
     assert response.status_code == status
-    if status == 200:
-        assert httpx2.get(response.json()["data"]["photo_url"]).content == PNG
+    if status == 201:
+        [shown] = response.json()["data"]["photos"]
+        assert shown["id"] == photo
+        assert httpx2.get(shown["url"]).content == PNG
+
+
+def test_adding_no_room_photos_answers_422(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room A of "Our Flat"
+    WHEN  the owner adds photos to it with an empty list
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+
+    response = client.post(
+        f"/api/v1/rooms/{room_id}/photos", json={"attachment_ids": []}
+    )
+
+    assert response.status_code == 422
+
+
+def test_removing_a_room_photo_answers_without_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Room A has one photo
+    WHEN  the owner removes it, then removes it again; then a member tries
+    THEN  the first answers 200 with no photos; the second 404; the member 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    photo = upload(client, "room_photo")
+    path = f"/api/v1/rooms/{add_room_a(client)}/photos"
+    client.post(path, json={"attachment_ids": [photo]})
+
+    removed = client.delete(f"{path}/{photo}")
+    again = client.delete(f"{path}/{photo}")
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+    refused = client.delete(f"{path}/{photo}")
+
+    assert removed.status_code == 200
+    assert removed.json()["data"]["photos"] == []
+    assert (again.status_code, refused.status_code) == (404, 403)
 
 
 @pytest.mark.parametrize("kind", ["home photo", "room photo", "profile photo"])
@@ -791,24 +835,22 @@ def test_any_member_opens_home_room_and_profile_photos(
     kind: str,
 ) -> None:
     """
-    GIVEN the owner of "Our Flat" added a home photo, Room B's photo and
+    GIVEN the owner of "Our Flat" added a home photo, a photo of Room A and
           their own profile photo
     WHEN  a member asks for the link to one of them
     THEN  it answers 200: these photos are for everyone in the home
     """
     sign_up_owner(client, redis_client, clock)
-    added = client.post(
-        "/api/v1/rooms", json={"name": "Room B", "rent": "7775.00", "beds": 2}
-    )
-    room_id = room_in(added, "Room B")["id"]
+    room_id = add_room_a(client)
     photos = {
         "home photo": upload(client, "home_photo"),
         "room photo": upload(client, "room_photo"),
         "profile photo": upload(client, "profile_photo"),
     }
     client.post("/api/v1/home/photos", json={"attachment_ids": [photos["home photo"]]})
-    client.put(
-        f"/api/v1/rooms/{room_id}/photo", json={"attachment_id": photos["room photo"]}
+    client.post(
+        f"/api/v1/rooms/{room_id}/photos",
+        json={"attachment_ids": [photos["room photo"]]},
     )
     client.put("/api/v1/me/photo", json={"attachment_id": photos["profile photo"]})
     log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)

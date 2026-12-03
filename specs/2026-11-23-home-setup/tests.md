@@ -1076,13 +1076,13 @@ has several photos; none loosened:
 
 ### B114 — Several photos per room
 
-- [x] T114.1 unit — `test_staff_add_and_remove_room_photos`: several in order, one removed, history keeps both _(was T46.2)_
-- [x] T114.2 unit — `test_room_photos_are_saved_together_or_not_at_all`
-- [x] T114.3 unit — `test_a_room_has_at_most_five_photos`: removed ones don't count
-- [x] T114.4 integration — `POST` and `DELETE /rooms/{id}/photos`: 201 for the owner, 403 for a member, 404 for another home's room, 422 with no photos, 404 when removed twice _(was T46.3's room half)_
-- [x] T114.5 unit — `test_database_takes_a_room_photo_once` (`test_models.py`)
+- [x] T114.1 unit — `test_staff_add_and_remove_room_photos`: several in order, one removed, history keeps both _(was T46.2)_ ✅
+- [x] T114.2 unit — `test_room_photos_are_saved_together_or_not_at_all` ✅
+- [x] T114.3 unit — `test_a_room_has_at_most_five_photos`: removed ones don't count ✅
+- [x] T114.4 integration — `POST` and `DELETE /rooms/{id}/photos`: 201 for the owner, 403 for a member, 404 for another home's room, 422 with no photos, 404 when removed twice _(was T46.3's room half)_ ✅
+- [x] T114.5 unit — `test_database_takes_a_room_photo_once` (`test_models.py`) ✅
 - [ ] T114.6 two saves at the same moment _(not selected: the same kind of row lock as T109.5)_
-- [x] T114.7 migration — `test_a_rooms_photo_becomes_its_first_photo`: an archived room's too; undoing puts the oldest current one back _(added while building: the repo tests migrations that move data)_
+- [x] T114.7 migration — `test_a_rooms_photo_becomes_its_first_photo`: an archived room's too; undoing puts the oldest current one back _(added while building: the repo tests migrations that move data)_ ✅
 
 ### B115 — Photos on Edit and the room's page
 

@@ -22,20 +22,20 @@ from app.modules.bills.models import BillCategory
 from app.modules.contacts import service as contacts_service
 from app.modules.files import service as files_service
 from app.modules.files.models import AttachmentPurpose
-from app.modules.files.schemas import PhotoIn, PhotoOut
+from app.modules.files.schemas import PhotoOut
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
     ALREADY_IN_ROOM,
     BEDS_BELOW_PEOPLE,
-    HOME_PHOTOS_FULL,
     HOME_PHOTOS_MAX,
-    HOME_PHOTOS_OVER,
     MOVE_NOT_LIVING_HERE,
     MOVE_PAST_MEMBER,
     MOVE_TOO_EARLY,
     MOVE_TOO_LATE,
     PHOTO_NOT_FOUND,
+    PHOTOS_FULL,
+    PHOTOS_OVER,
     RENT_CHANGE_MONTH,
     RENT_CHANGE_MONTHS_AHEAD,
     RENT_CHANGE_NOT_FOUND,
@@ -45,6 +45,7 @@ from app.modules.homes.constants import (
     ROOM_HAS_PEOPLE,
     ROOM_NAME_TAKEN,
     ROOM_NOT_FOUND,
+    ROOM_PHOTOS_MAX,
     SETUP_STEPS,
 )
 from app.modules.homes.dates import (
@@ -62,6 +63,7 @@ from app.modules.homes.models import (
     RentBasis,
     Room,
     RoomAssignment,
+    RoomPhoto,
     RoomRent,
 )
 from app.modules.homes.schemas import (
@@ -79,6 +81,7 @@ from app.modules.homes.schemas import (
     RoomOut,
     RoomPatch,
     RoomPersonOut,
+    RoomPhotosIn,
     RoomRefOut,
     RoomsOut,
     SetupOut,
@@ -913,7 +916,7 @@ def room_out(
             if people
             else None
         ),
-        photo_url=files_service.file_url(room.home_id, room.photo_id),
+        photos=room_photos(session, room.id),
     )
 
 
@@ -1419,6 +1422,42 @@ def record_home_change(
     )
 
 
+# Whose photos they are, and the most there can be (B109, B114).
+PHOTO_LIMITS = {
+    AttachmentPurpose.HOME_PHOTO: ("home", HOME_PHOTOS_MAX),
+    AttachmentPurpose.ROOM_PHOTO: ("room", ROOM_PHOTOS_MAX),
+}
+
+
+def check_photos(
+    session: Session,
+    home_id: uuid.UUID,
+    photo_ids: list[uuid.UUID],
+    purpose: AttachmentPurpose,
+    have: int,
+) -> None:
+    """Check that photos can be added to the home or a room, before any is.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        photo_ids: The files to add.
+        purpose: A home's photos or a room's.
+        have: How many photos it has now.
+
+    Raises:
+        HTTPException: 404 for another home's file; 400 for an unfinished
+            upload, another kind of file, or more photos than fit.
+    """
+    whose, most = PHOTO_LIMITS[purpose]
+    left = most - have
+    if len(photo_ids) > left:
+        refusal = PHOTOS_OVER if left > 0 else PHOTOS_FULL
+        raise HTTPException(400, refusal.format(whose=whose, most=most, left=left))
+    for photo_id in photo_ids:
+        files_service.ready_attachment(session, home_id, photo_id, purpose)
+
+
 def add_home_photos(session: Session, owner: Membership, data: HomePhotosIn) -> None:
     """Add photos of the home (FR-58), all or none, each kept in the history.
 
@@ -1433,14 +1472,13 @@ def add_home_photos(session: Session, owner: Membership, data: HomePhotosIn) -> 
     """
     # Locked: two saves at once can't both take the last place.
     session.get_one(Home, owner.home_id, with_for_update=True)
-    left = HOME_PHOTOS_MAX - len(home_photos(session, owner.home_id))
-    if len(data.attachment_ids) > left:
-        refusal = HOME_PHOTOS_OVER if left > 0 else HOME_PHOTOS_FULL
-        raise HTTPException(400, refusal.format(most=HOME_PHOTOS_MAX, left=left))
-    for attachment_id in data.attachment_ids:
-        files_service.ready_attachment(
-            session, owner.home_id, attachment_id, AttachmentPurpose.HOME_PHOTO
-        )
+    check_photos(
+        session,
+        owner.home_id,
+        data.attachment_ids,
+        AttachmentPurpose.HOME_PHOTO,
+        have=len(home_photos(session, owner.home_id)),
+    )
     for attachment_id in data.attachment_ids:
         session.add(HomePhoto(home_id=owner.home_id, attachment_id=attachment_id))
         session.flush()
@@ -1455,39 +1493,121 @@ def add_home_photos(session: Session, owner: Membership, data: HomePhotosIn) -> 
     session.commit()
 
 
-def set_room_photo(
-    session: Session, editor: Membership, room_id: uuid.UUID, data: PhotoIn
+def room_photos(session: Session, room_id: uuid.UUID) -> list[PhotoOut]:
+    """A room's photos, oldest first; removed ones are left out.
+
+    Args:
+        session: The database session.
+        room_id: The room.
+
+    Returns:
+        Each photo's file and a 5-minute link to it.
+    """
+    photos = session.exec(
+        select(RoomPhoto)
+        .where(RoomPhoto.room_id == room_id, col(RoomPhoto.removed_at).is_(None))
+        .order_by(col(RoomPhoto.created_at), col(RoomPhoto.id))
+    ).all()
+    return [
+        PhotoOut(
+            id=photo.attachment_id,
+            url=files_service.link_to(photo.home_id, photo.attachment_id),
+        )
+        for photo in photos
+    ]
+
+
+def add_room_photos(
+    session: Session, editor: Membership, room_id: uuid.UUID, data: RoomPhotosIn
 ) -> Room:
-    """Set or remove a room's one photo (FR-58), kept in the history.
+    """Add photos of a room (B114), all or none, each kept in the history.
 
     Args:
         session: The database session.
         editor: The owner or a manager.
         room_id: The room.
-        data: A finished room photo upload, or None to remove it.
+        data: Finished room photo uploads, in the order to show them.
 
     Returns:
         The room.
 
     Raises:
         HTTPException: 404 for another home's room or file; 400 for an
-            unfinished upload or another kind of file.
+            unfinished upload, another kind of file, or more photos than a
+            room can have.
     """
+    # Locked: two saves at once can't both take the last place.
     room = get_room(session, editor.home_id, room_id, lock=True)
-    if data.attachment_id is not None:
-        files_service.ready_attachment(
-            session, room.home_id, data.attachment_id, AttachmentPurpose.ROOM_PHOTO
+    check_photos(
+        session,
+        room.home_id,
+        data.attachment_ids,
+        AttachmentPurpose.ROOM_PHOTO,
+        have=len(room_photos(session, room.id)),
+    )
+    for attachment_id in data.attachment_ids:
+        session.add(
+            RoomPhoto(
+                home_id=room.home_id, room_id=room.id, attachment_id=attachment_id
+            )
         )
+        session.flush()
+        record_home_change(
+            session,
+            editor,
+            ChangeEntity.ROOM,
+            room.id,
+            None,
+            {"photo_id": str(attachment_id)},
+        )
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def remove_room_photo(
+    session: Session,
+    editor: Membership,
+    room_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    now: datetime,
+) -> Room:
+    """Take a photo off a room (B114): it is kept, marked removed.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        room_id: The room.
+        attachment_id: The photo's file.
+        now: The current time.
+
+    Returns:
+        The room.
+
+    Raises:
+        HTTPException: 404 for another home's room, or a file that isn't one
+            of the room's photos.
+    """
+    room = get_room(session, editor.home_id, room_id)
+    photo = session.exec(
+        select(RoomPhoto).where(
+            RoomPhoto.room_id == room.id,
+            RoomPhoto.attachment_id == attachment_id,
+            col(RoomPhoto.removed_at).is_(None),
+        )
+    ).first()
+    if photo is None:
+        raise HTTPException(404, PHOTO_NOT_FOUND)
+    photo.removed_at = now
+    session.add(photo)
     record_home_change(
         session,
         editor,
         ChangeEntity.ROOM,
         room.id,
-        {"photo_id": room.photo_id and str(room.photo_id)},
-        {"photo_id": data.attachment_id and str(data.attachment_id)},
+        {"photo_id": str(attachment_id)},
+        None,
     )
-    room.photo_id = data.attachment_id
-    session.add(room)
     session.commit()
     session.refresh(room)
     return room

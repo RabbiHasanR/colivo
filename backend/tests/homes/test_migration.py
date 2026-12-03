@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 
 from alembic import command
 from alembic.config import Config
@@ -15,6 +15,8 @@ BEFORE_RENT_BASIS = "e2cfcde7282e"
 RENT_BASIS = "b907ef5b7866"
 # The revision that gives the way of sharing rent its own months.
 RENT_CHANGES = "55f4a30f315e"
+# The revision that gives a room several photos.
+ROOM_PHOTOS = "6d1f0c7a92be"
 
 
 def test_rules_saved_before_rent_basis_keep_by_room(engine: Engine) -> None:
@@ -60,14 +62,14 @@ def test_rules_saved_before_rent_basis_keep_by_room(engine: Engine) -> None:
 
 
 @contextmanager
-def database_before_rent_changes(engine: Engine) -> Iterator[tuple[Connection, Config]]:
-    """The test database as it was before that revision; put back afterwards."""
+def database_at(engine: Engine, revision: str) -> Iterator[tuple[Connection, Config]]:
+    """The test database as it was at ``revision``; put back afterwards."""
     with engine.connect() as connection:
         transaction = connection.begin()
         try:
             config = Config(str(ALEMBIC_INI))
             config.attributes["connection"] = connection
-            command.downgrade(config, RENT_BASIS)
+            command.downgrade(config, revision)
             yield connection, config
         finally:
             transaction.rollback()
@@ -101,7 +103,7 @@ def test_rules_saved_before_keep_each_months_way_of_sharing(engine: Engine) -> N
         (date(2026, 11, 9), "by_room"),
         (date(2027, 1, 1), "equal"),
     ]
-    with database_before_rent_changes(engine) as (connection, config):
+    with database_at(engine, RENT_BASIS) as (connection, config):
         home_id = add_old_home(connection, "OL-0001")
         for starts_on, basis in saves:
             connection.execute(
@@ -162,7 +164,7 @@ def test_an_old_area_becomes_the_address_of_a_home_with_none(engine: Engine) -> 
         "AR-0002": ("Mirpur", "House 12, Road 5, Mirpur"),
         "AR-0003": (None, None),
     }
-    with database_before_rent_changes(engine) as (connection, config):
+    with database_at(engine, RENT_BASIS) as (connection, config):
         for code, (area, address) in homes.items():
             home_id = add_old_home(connection, code)
             connection.execute(
@@ -180,3 +182,75 @@ def test_an_old_area_becomes_the_address_of_a_home_with_none(engine: Engine) -> 
         "AR-0002": "House 12, Road 5, Mirpur",
         "AR-0003": None,
     }
+
+
+def test_a_rooms_photo_becomes_its_first_photo(engine: Engine) -> None:
+    """
+    GIVEN rooms from before: Room A with a photo, Room B with none, and Room C,
+          removed, with a photo
+    WHEN  the room photos revision is applied, and then undone
+    THEN  Room A and Room C have their photo as one of several; undoing gives
+          each room the photo it had
+    """
+    with database_at(engine, RENT_CHANGES) as (connection, config):
+        home_id = add_old_home(connection, "PH-0001")
+        ids = {"home": home_id, "person": uuid.uuid7(), "owner": uuid.uuid7()}
+        connection.execute(
+            text("INSERT INTO person (id, phone) VALUES (:person, '+8801500000009')"),
+            ids,
+        )
+        connection.execute(
+            text(
+                "INSERT INTO membership (id, home_id, person_id, name, role, status) "
+                "VALUES (:owner, :home, :person, 'Owner', 'owner', 'active')"
+            ),
+            ids,
+        )
+        photos = {"Room A": uuid.uuid7(), "Room B": None, "Room C": uuid.uuid7()}
+        for name, photo in photos.items():
+            if photo:
+                connection.execute(
+                    text(
+                        "INSERT INTO attachment (id, home_id, purpose, status, "
+                        "content_type, size_bytes, filename, created_by) VALUES "
+                        "(:id, :home, 'room_photo', 'ready', 'image/png', 9, "
+                        "'room.png', :owner)"
+                    ),
+                    ids | {"id": photo},
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO room (id, home_id, name, photo_id, archived_at) "
+                    "VALUES (:id, :home, :name, :photo, :archived)"
+                ),
+                {
+                    "id": uuid.uuid7(),
+                    "home": home_id,
+                    "name": name,
+                    "photo": photo,
+                    "archived": datetime(2026, 11, 5, tzinfo=UTC)
+                    if name == "Room C"
+                    else None,
+                },
+            )
+
+        command.upgrade(config, ROOM_PHOTOS)
+        moved = connection.execute(
+            text(
+                "SELECT room.name, photo.attachment_id FROM room_photo photo "
+                "JOIN room ON room.id = photo.room_id "
+                "WHERE photo.home_id = :home AND photo.removed_at IS NULL "
+                "ORDER BY room.name"
+            ),
+            ids,
+        ).all()
+        command.downgrade(config, RENT_CHANGES)
+        undone = connection.execute(
+            text("SELECT name, photo_id FROM room WHERE home_id = :home"), ids
+        ).all()
+
+    assert [tuple(row) for row in moved] == [
+        ("Room A", photos["Room A"]),
+        ("Room C", photos["Room C"]),
+    ]
+    assert {name: photo for name, photo in undone} == photos

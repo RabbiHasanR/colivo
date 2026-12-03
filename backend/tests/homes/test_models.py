@@ -18,6 +18,7 @@ from app.modules.homes.models import (
     RentSplit,
     Room,
     RoomAssignment,
+    RoomPhoto,
     RoomRent,
 )
 from tests.conftest import a_file
@@ -182,6 +183,25 @@ def test_database_takes_a_home_photo_once(session: Session, owner: Membership) -
     photo = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
     for _ in range(2):
         session.add(HomePhoto(home_id=owner.home_id, attachment_id=photo.id))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_database_takes_a_room_photo_once(session: Session, owner: Membership) -> None:
+    """
+    GIVEN a photo added to Room B's photos
+    WHEN  the same file is added to it again, past the service
+    THEN  the database refuses it: a file belongs to one record
+    """
+    room = Room(home_id=owner.home_id, name="Room B")
+    session.add(room)
+    session.flush()
+    photo = a_file(session, owner, purpose=AttachmentPurpose.ROOM_PHOTO)
+    for _ in range(2):
+        session.add(
+            RoomPhoto(home_id=owner.home_id, room_id=room.id, attachment_id=photo.id)
+        )
 
     with pytest.raises(IntegrityError):
         session.flush()

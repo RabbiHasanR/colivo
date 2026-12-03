@@ -23,7 +23,6 @@ from app.modules.bills import service as bills_service
 from app.modules.bills.models import BillClass
 from app.modules.bills.schemas import BillCategoryIn
 from app.modules.files.models import Attachment, AttachmentPurpose
-from app.modules.files.schemas import PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import (
@@ -50,6 +49,7 @@ from app.modules.homes.schemas import (
     RoomAssignIn,
     RoomIn,
     RoomPatch,
+    RoomPhotosIn,
     SetupStep,
 )
 from tests.conftest import FakeNotifier, MovableClock, a_file, new_member
@@ -1330,35 +1330,98 @@ def test_two_photo_saves_at_once_never_pass_five(engine: Engine) -> None:
             )
 
 
-def test_staff_set_and_remove_a_room_photo(
+def room_files(session: Session, uploader: Membership, count: int) -> list[Attachment]:
+    """``count`` uploaded photos of a room, not added to one yet."""
+    return [
+        a_file(session, uploader, purpose=AttachmentPurpose.ROOM_PHOTO)
+        for _ in range(count)
+    ]
+
+
+def room_photos_in(*photos: Attachment) -> RoomPhotosIn:
+    """These files, as the photos to add to a room."""
+    return RoomPhotosIn(attachment_ids=[photo.id for photo in photos])
+
+
+def photo_ids_of(session: Session, room: Room, clock: MovableClock) -> list[uuid.UUID]:
+    """The photos Rooms shows for a room, in order."""
+    return [photo.id for photo in service.room_out(session, room, clock()).photos]
+
+
+def test_staff_add_and_remove_room_photos(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN Room B; Hijam, a manager, uploaded a photo of it
-    WHEN  Hijam sets it as Room B's photo, then removes it
-    THEN  Room B showed the photo, then none; the history keeps both
-          changes, by Hijam
+    GIVEN Room B; Hijam, a manager, uploaded two photos of it
+    WHEN  Hijam adds both in one save, then removes the first
+    THEN  Room B showed both in that order, then the second; the history keeps
+          each change, by Hijam
     """
     hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
     room = service.add_room(session, owner, room_b(), clock())
-    photo = a_file(session, hijam, purpose=AttachmentPurpose.ROOM_PHOTO)
+    first, second = room_files(session, hijam, 2)
 
-    with_photo = service.set_room_photo(
-        session, hijam, room.id, PhotoIn(attachment_id=photo.id)
-    )
-    shown = service.room_out(session, with_photo, clock()).photo_url
-    without = service.set_room_photo(
-        session, hijam, room.id, PhotoIn(attachment_id=None)
-    )
+    service.add_room_photos(session, hijam, room.id, room_photos_in(first, second))
+    after_adding = photo_ids_of(session, room, clock)
+    service.remove_room_photo(session, hijam, room.id, first.id, clock())
 
-    assert shown is not None
-    assert service.room_out(session, without, clock()).photo_url is None
+    assert after_adding == [first.id, second.id]
+    assert photo_ids_of(session, room, clock) == [second.id]
     assert [
-        (each.changed_by, each.new_values) for each in history_of(session, room.id)[1:]
+        (each.changed_by, each.old_values, each.new_values)
+        for each in history_of(session, room.id)[1:]
     ] == [
-        (hijam.id, {"photo_id": str(photo.id)}),
-        (hijam.id, {"photo_id": None}),
+        (hijam.id, None, {"photo_id": str(first.id)}),
+        (hijam.id, None, {"photo_id": str(second.id)}),
+        (hijam.id, {"photo_id": str(first.id)}, None),
     ]
+
+
+def test_room_photos_are_saved_together_or_not_at_all(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B; the owner uploaded a photo of it and one of the home
+    WHEN  they add both to Room B in one save
+    THEN  it is refused with 400, and Room B has no photos
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+    [good] = room_files(session, owner, 1)
+    wrong = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_room_photos(session, owner, room.id, room_photos_in(good, wrong))
+
+    assert refused.value.status_code == 400
+    assert photo_ids_of(session, room, clock) == []
+
+
+def test_a_room_has_at_most_five_photos(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B has 4 photos, one of them removed since
+    WHEN  the owner adds 3 more, then 2 more
+    THEN  the first is refused with 400, saying 2 fit, and none are saved;
+          the second makes 5: a removed photo doesn't count
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+    four = room_files(session, owner, 4)
+    service.add_room_photos(session, owner, room.id, room_photos_in(*four))
+    service.remove_room_photo(session, owner, room.id, four[0].id, clock())
+    files = room_files(session, owner, 3)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_room_photos(session, owner, room.id, room_photos_in(*files))
+    after_refusal = photo_ids_of(session, room, clock)
+    service.add_room_photos(session, owner, room.id, room_photos_in(*files[:2]))
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A room can have 5 photos. You can add 2 more.",
+    )
+    assert len(after_refusal) == 3
+    assert len(photo_ids_of(session, room, clock)) == 5
 
 
 def test_removing_a_home_photo_keeps_it_as_removed(

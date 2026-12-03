@@ -8,7 +8,6 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
-from app.modules.files.schemas import PhotoIn
 from app.modules.homes import service
 from app.modules.homes.schemas import (
     HomeDetailsOut,
@@ -21,6 +20,7 @@ from app.modules.homes.schemas import (
     RoomIn,
     RoomOut,
     RoomPatch,
+    RoomPhotosIn,
     RoomsOut,
     SetupOut,
 )
@@ -227,19 +227,36 @@ def add_home_photos(
     return service.get_home_details(session, owner.home_id, clock())
 
 
-@router.put("/rooms/{room_id}/photo")
-def set_room_photo(
+@router.post("/rooms/{room_id}/photos")
+def add_room_photos(
     request: Request,
     response: Response,
     room_id: uuid.UUID,
-    data: PhotoIn,
+    data: RoomPhotosIn,
     editor: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> RoomOut:
-    """Set or remove a room's photo (owner or manager)."""
-    room = service.set_room_photo(session, editor, room_id, data)
-    set_response_message(request, "Photo saved")
+    """Add one or several photos of a room, all or none (owner or manager)."""
+    room = service.add_room_photos(session, editor, room_id, data)
+    set_response_message(request, "Photos added")
+    response.status_code = 201
+    return service.room_out(session, room, clock())
+
+
+@router.delete("/rooms/{room_id}/photos/{attachment_id}")
+def remove_room_photo(
+    request: Request,
+    response: Response,
+    room_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RoomOut:
+    """Take a photo off a room; it is kept, marked removed (owner or manager)."""
+    room = service.remove_room_photo(session, editor, room_id, attachment_id, clock())
+    set_response_message(request, "Photo removed")
     response.status_code = 200
     return service.room_out(session, room, clock())
 

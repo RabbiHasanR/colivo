@@ -22,7 +22,7 @@ from app.modules.files.constants import (
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.rules import PURPOSE_RULES
 from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
-from app.modules.homes.models import HomePhoto, Room
+from app.modules.homes.models import HomePhoto, RoomPhoto
 
 
 def check_file(uploader: Membership, data: UploadIn) -> None:
@@ -181,13 +181,13 @@ def is_contact_document(session: Session, attachment_id: uuid.UUID) -> bool:
 def is_shared_photo(session: Session, attachment: Attachment) -> bool:
     """Whether a file is a photo every member sees.
 
-    The home's (removed ones included), a room's, or someone's profile photo.
+    The home's and the rooms' (removed ones included), and profile photos.
     """
     match attachment.purpose:
         case AttachmentPurpose.HOME_PHOTO:
             query = select(HomePhoto.id).where(HomePhoto.attachment_id == attachment.id)
         case AttachmentPurpose.ROOM_PHOTO:
-            query = select(Room.id).where(Room.photo_id == attachment.id)
+            query = select(RoomPhoto.id).where(RoomPhoto.attachment_id == attachment.id)
         case AttachmentPurpose.PROFILE_PHOTO:
             query = select(Membership.id).where(Membership.photo_id == attachment.id)
         case _:

@@ -98,8 +98,8 @@ class RoomOut(BaseModel):
     people: list[RoomPersonOut]
     # Rent ÷ people in it, to the paisa; None while nobody is in it.
     each_pays: Decimal | None
-    # A 5-minute link to the room's photo (Phase 2); None without one.
-    photo_url: str | None
+    # The room's photos, oldest first (B114), each with a 5-minute link.
+    photos: list[PhotoOut]
 
 
 class RentBasisChangeOut(BaseModel):
@@ -178,6 +178,12 @@ class HomeDetailsPatch(BaseModel):
 
 class HomePhotosIn(BaseModel):
     """Photos to add to the home, saved together: finished uploads (B108)."""
+
+    attachment_ids: Annotated[AttachmentIds, Field(min_length=1)]
+
+
+class RoomPhotosIn(BaseModel):
+    """Photos to add to a room, saved together: finished uploads (B114)."""
 
     attachment_ids: Annotated[AttachmentIds, Field(min_length=1)]
 
