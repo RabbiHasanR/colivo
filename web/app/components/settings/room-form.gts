@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { get } from '@ember/helper';
+import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { guidFor } from '@ember/object/internals';
 import { service } from '@ember/service';
@@ -25,11 +25,14 @@ import {
 import type { Picked } from '../files/files-picker';
 import PhotoTiles from '../files/photo-tiles';
 import type { Photo } from '../../utils/files';
+import { formatDate } from '../../utils/dates';
+import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import RoomPersonPicker, { type PickedPerson } from './room-person-picker';
 
 interface RoomFormSignature {
   Args: {
@@ -63,6 +66,8 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Photos picked for a new room, saved with it (B116). */
   @tracked photos: Photo[] = [];
+  /** People picked to live in it, each from their day (B121). */
+  @tracked people: PickedPerson[] = [];
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
@@ -88,12 +93,20 @@ export default class RoomForm extends Component<RoomFormSignature> {
     );
   }
 
-  /** A new room: its fields, and the photos picked for it. */
+  /** A new room: its fields, and the photos and people picked for it. */
   get newRoom(): RoomFields {
-    const { photos } = this;
+    const { photos, people } = this;
     return {
       ...this.fields,
       ...(photos.length ? { photo_ids: photos.map(({ id }) => id) } : {}),
+      ...(people.length
+        ? {
+            people: people.map(({ member, on: day }) => ({
+              membership_id: member.id,
+              on: day,
+            })),
+          }
+        : {}),
     };
   }
 
@@ -138,6 +151,18 @@ export default class RoomForm extends Component<RoomFormSignature> {
 
   @action removePhoto(id: string): void {
     this.photos = this.photos.filter((photo) => photo.id !== id);
+  }
+
+  get pickedIds(): string[] {
+    return this.people.map(({ member }) => member.id);
+  }
+
+  @action addPerson(person: PickedPerson): void {
+    this.people = [...this.people, person];
+  }
+
+  @action removePerson(person: PickedPerson): void {
+    this.people = this.people.filter((each) => each !== person);
   }
 
   @action
@@ -238,6 +263,36 @@ export default class RoomForm extends Component<RoomFormSignature> {
           @onAdd={{this.addPhotos}}
           @onRemove={{this.removePhoto}}
         />
+        <div class="flex flex-col gap-2">
+          <span class="text-xs text-muted">People</span>
+          {{#each this.people as |picked|}}
+            <div
+              class="flex items-center gap-2.5 text-sm"
+              data-test-picked-person={{picked.member.name}}
+            >
+              <Avatar
+                @name={{picked.member.name}}
+                @photoUrl={{picked.member.photo_url}}
+              />
+              <span class="min-w-0 break-words"><span
+                  class="font-medium"
+                >{{picked.member.name}}</span>
+                <span class="text-muted">from
+                  {{formatDate picked.on}}</span></span>
+              <Button
+                @variant="danger-link"
+                class="ms-auto"
+                aria-label="Take {{picked.member.name}} off"
+                data-test-unpick-person={{picked.member.name}}
+                {{on "click" (fn this.removePerson picked)}}
+              >Remove</Button>
+            </div>
+          {{/each}}
+          <RoomPersonPicker
+            @without={{this.pickedIds}}
+            @onPicked={{this.addPerson}}
+          />
+        </div>
       {{/if}}
       {{#if this.refusal.message}}
         <FormError data-test-room-error>{{this.refusal.message}}</FormError>

@@ -1,8 +1,15 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -147,6 +154,102 @@ module('Integration | Component | settings/room-form', function (hooks) {
       { name: 'Room A', rent: '6670', beds: 1, photo_ids },
     ]);
     assert.deepEqual(await log.sent(), ['POST rooms']);
+  });
+
+  /** Pick someone for the new room, from `on`. */
+  async function pick(id: string, on: string): Promise<void> {
+    await click('[data-test-add-person]');
+    await select('[data-test-person]', id);
+    await fillIn('[data-test-person-on]', on);
+    await click('[data-test-person-submit]');
+  }
+
+  test('people picked for a new room go with it, each from their day', async function (assert) {
+    // GIVEN "Add a room", filled in for Room A; Rabbi, Maruf and Hijam live in
+    //       the home since November
+    // WHEN  the owner picks Rabbi, Maruf and Hijam, takes Rabbi off, and
+    //       presses "Add room"
+    // THEN  someone picked isn't offered again, and Maruf and Hijam are sent
+    //       with the room, each with their day, in one request
+    const hijam = member({ id: 'hijam', name: 'Hijam' });
+    const log = requestLog();
+    const sent: unknown[] = [];
+    worker.use(
+      log.handler,
+      http.post('*/api/v1/rooms', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { success: true, message: 'Room added', data: roomsBody([roomA]) },
+          { status: 201 },
+        );
+      }),
+      ...membersApi([owner, member(), hijam]),
+    );
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+    );
+    await fillInRoomA();
+
+    await pick(owner.id, '2026-11-21');
+    await pick(member().id, '2026-11-21');
+    await click('[data-test-add-person]');
+    assert.dom('[data-test-person] option').exists({ count: 2 });
+    assert.dom('[data-test-person]').includesText('Hijam');
+    await click('[data-test-person-cancel]');
+    await pick(hijam.id, '2026-11-25');
+    await click('[data-test-unpick-person="Rabbi Hasan"]');
+    assert.dom('[data-test-picked-person]').exists({ count: 2 });
+    log.clear();
+    await click('[data-test-room-submit]');
+
+    assert.deepEqual(sent, [
+      {
+        name: 'Room A',
+        rent: '6670',
+        beds: 1,
+        people: [
+          { membership_id: member().id, on: '2026-11-21' },
+          { membership_id: hijam.id, on: '2026-11-25' },
+        ],
+      },
+    ]);
+    assert.deepEqual(await log.sent(), ['POST rooms']);
+  });
+
+  test('a refused new room says why and keeps its photos and people', async function (assert) {
+    // GIVEN Room A with 1 bed, a photo, and Rabbi and Maruf picked; the API
+    //       refuses the room: it is full
+    // WHEN  the owner presses "Add room"
+    // THEN  the form says so, with everything still filled in
+    const refusal = 'Room A is full: 1 bed.';
+    worker.use(
+      http.post('*/api/v1/rooms', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 400 },
+        ),
+      ),
+      ...uploadsApi(),
+      ...membersApi([owner, member()]),
+    );
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+    );
+    await fillInRoomA();
+    await triggerEvent('[data-test-add-photo] input', 'change', {
+      files: [pngFile('bed.png')],
+    });
+    await pick(owner.id, '2026-11-21');
+    await pick(member().id, '2026-11-21');
+
+    await click('[data-test-room-submit]');
+
+    assert.dom('[data-test-room-error]').hasText(refusal);
+    assert.dom('[data-test-room-name]').hasValue('Room A');
+    assert.dom('[data-test-photo]').exists({ count: 1 });
+    assert.dom('[data-test-picked-person]').exists({ count: 2 });
   });
 
   test('under Everyone equally, Add and Edit neither show nor send a rent', async function (assert) {

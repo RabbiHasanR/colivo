@@ -36,51 +36,48 @@ module('Acceptance | a room', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test.todo(
-    'acceptance: owner adds a room with photos and a member, then opens its page',
-    async function (assert) {
-      // GIVEN the owner of "Our Flat"; Hijam and Maruf are in Room B
-      // WHEN  they add Room A with two photos and Hijam, then click its row
-      // THEN  it was one save with no read after it, Hijam has left Room B,
-      //       and Room A's page opens with no request, showing both photos
-      //       and Hijam
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...roomsApi([roomB], everyone),
-        ...membersApi(everyone),
-        ...uploadsApi(),
-      );
-      await visit('/settings/rooms');
-      await click('[data-test-add-room]');
-      await fillIn('[data-test-room-name]', 'Room A');
-      await fillIn('[data-test-room-rent]', '6670');
-      await fillIn('[data-test-room-beds]', '1');
-      await triggerEvent('[data-test-add-photo] input', 'change', {
-        files: [pngFile('bed.png'), pngFile('window.png')],
-      });
-      await click('[data-test-add-person]');
-      await fillIn('[data-test-person]', hijam.id);
-      await click('[data-test-person-submit]');
-      log.clear();
+  test('acceptance: owner adds a room with photos and a member, then opens its page', async function (assert) {
+    // GIVEN the owner of "Our Flat"; Hijam and Maruf are in Room B
+    // WHEN  they add Room A with two photos and Hijam, then click its row
+    // THEN  it was one save with no read after it, Hijam has left Room B,
+    //       and Room A's page opens with no request, showing both photos
+    //       and Hijam
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...roomsApi([roomB], everyone),
+      ...membersApi(everyone),
+      ...uploadsApi(),
+    );
+    await visit('/settings/rooms');
+    await click('[data-test-add-room]');
+    await fillIn('[data-test-room-name]', 'Room A');
+    await fillIn('[data-test-room-rent]', '6670');
+    await fillIn('[data-test-room-beds]', '1');
+    await triggerEvent('[data-test-add-photo] input', 'change', {
+      files: [pngFile('bed.png'), pngFile('window.png')],
+    });
+    await click('[data-test-add-person]');
+    await fillIn('[data-test-person]', hijam.id);
+    await click('[data-test-person-submit]');
+    log.clear();
 
-      await click('[data-test-room-submit]');
-      assert.deepEqual(await log.sent(), ['POST rooms']);
-      assert
-        .dom('[data-test-room-row="Room B"] [data-test-room-people]')
-        .hasText('1 · Maruf');
+    await click('[data-test-room-submit]');
+    assert.deepEqual(await log.sent(), ['POST rooms']);
+    assert
+      .dom('[data-test-room-row="Room B"] [data-test-room-people]')
+      .hasText('1 · Maruf');
 
-      log.clear();
-      await click('[data-test-room-row="Room A"]');
+    log.clear();
+    await click('[data-test-room-row="Room A"]');
 
-      assert.deepEqual(await log.sent(), []);
-      assert.dom('h1').hasText('Room A');
-      assert.dom('[data-test-photo]').exists({ count: 2 });
-      assert.dom('[data-test-person-row]').exists({ count: 1 });
-      assert.dom('[data-test-person-row="Hijam"]').exists();
-    },
-  );
+    assert.deepEqual(await log.sent(), []);
+    assert.dom('h1').hasText('Room A');
+    assert.dom('[data-test-photo]').exists({ count: 2 });
+    assert.dom('[data-test-person-row]').exists({ count: 1 });
+    assert.dom('[data-test-person-row="Hijam"]').exists();
+  });
 
   test('a row opens the room with no request, and "Rooms" goes back', async function (assert) {
     // GIVEN Maruf, a member of "Our Flat", has just opened Rooms

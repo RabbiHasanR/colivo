@@ -45,6 +45,11 @@ export default class RoomsService extends Service {
   async add(fields: RoomFields): Promise<Rooms> {
     const rooms = table(await this.store.request<Doc<Room[]>>(addRoom(fields)));
     this.roomsChanged();
+    const { people = [] } = fields;
+    this.showMoved(
+      rooms,
+      people.map(({ membership_id }) => membership_id),
+    );
     return rooms;
   }
 
