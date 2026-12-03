@@ -5,7 +5,15 @@ import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { homeSavesApi } from 'colivo-web/tests/helpers/contacts';
+import { billsApi } from 'colivo-web/tests/helpers/bills';
+import {
+  contactsApi,
+  homeDetails,
+  homeSavesApi,
+  nurul,
+  rahima,
+} from 'colivo-web/tests/helpers/contacts';
+import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
 
 /** Home & landlord: text, and a form for the card being edited (group 14). */
 module('Acceptance | home & landlord', function (hooks) {
@@ -46,5 +54,108 @@ module('Acceptance | home & landlord', function (hooks) {
       .dom('[data-test-landlord-method="phone"]')
       .includesText('01711-234567');
     assert.dom('input').doesNotExist();
+  });
+
+  test('a landlord added after Contacts was read shows there with no request, and Bills is read again', async function (assert) {
+    // GIVEN the owner opened Contacts (the cook only) and Bills, and has no
+    //       landlord yet
+    // WHEN  they add the landlord Nurul, then open Contacts and Bills
+    // THEN  Contacts lists him with no request; Bills is read once, for its
+    //       "Paid to"
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...homeSavesApi(),
+      ...contactsApi([rahima]),
+      ...billsApi(),
+    );
+    await visit('/contacts');
+    await visit('/settings/bills');
+    await visit('/settings/home');
+
+    await click('[data-test-edit-landlord]');
+    await fillIn('[data-test-landlord-name]', 'Nurul Hossain');
+    await click('[data-test-landlord-save]');
+    log.clear();
+    await visit('/contacts');
+    assert.dom('[data-test-contact-row="Nurul Hossain"]').exists();
+    assert.deepEqual(await log.sent(), []);
+
+    await visit('/settings/bills');
+    assert.deepEqual(await log.sent(), ['GET bill-categories']);
+  });
+
+  test('a new home name shows in the sidebar with only that save', async function (assert) {
+    // GIVEN the owner of Our Flat on Home & landlord
+    // WHEN  they rename it to Lake View
+    // THEN  the sidebar says Lake View, and only the save was sent
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'), ...homeSavesApi());
+    await visit('/settings/home');
+    log.clear();
+
+    await click('[data-test-edit-home]');
+    await fillIn('[data-test-home-name]', 'Lake View');
+    await click('[data-test-home-save]');
+
+    assert.dom('[data-test-shell-home]').hasText('Lake View');
+    assert.deepEqual(await log.sent(), ['PATCH home']);
+  });
+
+  test('Rooms is read again after a new rent, not after a new address', async function (assert) {
+    // GIVEN the owner opened Rooms, then Home & landlord
+    // WHEN  they change the address and open Rooms, then change the rent and
+    //       open Rooms again
+    // THEN  the first time Rooms makes no request; the second time, one
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...homeSavesApi(),
+      ...roomsApi([roomA, roomB]),
+    );
+    const change = async (field: string, value: string) => {
+      await visit('/settings/home');
+      await click('[data-test-edit-home]');
+      await fillIn(`[data-test-home-${field}]`, value);
+      await click('[data-test-home-save]');
+      log.clear();
+      await visit('/settings/rooms');
+    };
+    await visit('/settings/rooms');
+
+    await change('address', 'House 12, Mirpur');
+    assert.deepEqual(await log.sent(), []);
+
+    await change('rent', '15645');
+    assert.deepEqual(await log.sent(), ['GET rooms']);
+  });
+
+  test("a new lease start shows as the landlord's on Contacts with no request", async function (assert) {
+    // GIVEN the owner opened Contacts: the landlord Nurul, since 1 Sep 2025
+    // WHEN  they set the lease start to 1 Jan 2025 and open Contacts again
+    // THEN  Nurul is since 1 Jan 2025, with no request
+    const landlord = { ...nurul, started_on: '2025-09-01' };
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...homeSavesApi(homeDetails({ landlord })),
+      ...contactsApi([landlord]),
+    );
+    await visit('/contacts');
+    await visit('/settings/home');
+
+    await click('[data-test-edit-home]');
+    await fillIn('[data-test-home-lease]', '2025-01-01');
+    await click('[data-test-home-save]');
+    log.clear();
+    await visit('/contacts');
+
+    assert
+      .dom('[data-test-contact-row="Nurul Hossain"]')
+      .includesText('Since 1 Jan 2025');
+    assert.deepEqual(await log.sent(), []);
   });
 });

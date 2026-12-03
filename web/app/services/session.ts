@@ -130,6 +130,12 @@ export default class SessionService extends Service {
     };
   }
 
+  /** The home was saved on Home & landlord: the app shows it at once (B104). */
+  showHome(home: Pick<Me['home'], 'name' | 'address'>): void {
+    const { me } = this;
+    if (me) this.me = { ...me, home: { ...me.home, ...home } };
+  }
+
   /**
    * Open `homeId` in this tab, from "Choose a home" or the home switcher.
    * Who they are there is read first, so the tab goes straight to where

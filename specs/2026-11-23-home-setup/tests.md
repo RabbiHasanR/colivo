@@ -976,18 +976,18 @@ each to match the new page, none loosened:
 
 - [x] T103.1 web acceptance, 2 min — the acceptance test: `PATCH /home` only, then `PUT /home/landlord` only, no read, and both show as text ✅
 - [x] T103.2 web integration — a landlord's phone with no name says "Landlord name is required."; a home with no name says "Home name is required."; nothing is sent ✅
-- [x] T103.3 web acceptance — a landlord added after Contacts was read shows there with no request, and Bills is read again _(a bug found while planning this)_
+- [x] T103.3 web acceptance — a landlord added after Contacts was read shows there with no request, and Bills is read again _(a bug found while planning this)_ ✅
 - [x] T103.4 web integration — a landlord's phone the API refuses is said under the phones _(a bug found while building this: nothing was said)_ ✅
 
 ### B104 — A changed home shows everywhere, with no needless read
 
-- [x] T104.1 web acceptance — a new home name shows in the sidebar with only that save
-- [x] T104.2 web acceptance — after a new address, Rooms makes no request; after a new rent, one
+- [x] T104.1 web acceptance — a new home name shows in the sidebar with only that save ✅
+- [x] T104.2 web acceptance — after a new address, Rooms makes no request; after a new rent, one ✅
 
 ### B105 — The landlord's start date follows the lease start
 
 - [x] T105.1 unit — `test_the_landlords_start_date_follows_the_lease_start`: set or corrected, it follows and is in the history; cleared, it stays (parametrised) ✅
-- [x] T105.2 web acceptance — a new lease start shows on Contacts ("Since 1 Jan 2025") with no request
+- [x] T105.2 web acceptance — a new lease start shows on Contacts ("Since 1 Jan 2025") with no request ✅
 
 ### B106 — Only a different value is a change
 

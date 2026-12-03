@@ -13,8 +13,9 @@ import {
   type PublicHome,
   type RentChange,
 } from '../data/builders/home';
-import type { Contact } from '../data/builders/contacts';
+import { listContacts, type Contact } from '../data/builders/contacts';
 import type { Doc } from '../data/builders/request';
+import type SessionService from './session';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -29,6 +30,7 @@ export type {
 /** Home & landlord (Phase 2): the owner changes it, everyone reads it. */
 export default class HomeDetailsService extends Service {
   @service declare store: Store;
+  @service declare session: SessionService;
 
   async read(): Promise<HomeDetails> {
     const { content } = await this.store.request<Doc<HomeDetails>>(getHome());
@@ -41,12 +43,20 @@ export default class HomeDetailsService extends Service {
     return content.data;
   }
 
+  /** Save the home; the sidebar and Contacts show it at once (B104, B105). */
   async change(changes: HomeChanges): Promise<HomeDetails> {
     const { content } = await this.store.request<Doc<HomeDetails>>(
       updateHome(changes),
     );
+    const { name, address, landlord } = content.data;
+    this.session.showHome({ name, address });
+    if (landlord) {
+      // Their start date follows the lease's.
+      const { started_on } = landlord;
+      this.store.updateIfRead('contact', landlord.id, { started_on });
+    }
     // The landlord's rent changes the rooms table's gap: read when next shown.
-    this.store.markStale('room');
+    if (changes.rent) this.store.markStale('room');
     return content.data;
   }
 
@@ -88,6 +98,9 @@ export default class HomeDetailsService extends Service {
       setLandlord(fields),
     );
     this.showLandlord(content.data.id);
+    // Contacts lists them at once; Bills' "Paid to" is read when next shown.
+    this.store.addToList(listContacts(), 'contact', content.data.id);
+    this.store.markStale('bill');
     return content.data;
   }
 
