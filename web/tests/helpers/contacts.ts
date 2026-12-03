@@ -223,6 +223,7 @@ export function homeDetails(fields: Partial<HomeDetails> = {}): HomeDetails {
     rent_change_months: [],
     landlord: null,
     photos: [],
+    photos_max: 5,
     ...fields,
   };
 }

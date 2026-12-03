@@ -56,12 +56,12 @@ export function removeRentChange(month: string) {
   return saveRequest('DELETE', `home/rent-changes/${month}`, undefined, HOME);
 }
 
-/** Add a photo (a finished upload) of the home (owner only). */
-export function addHomePhoto(attachmentId: string) {
+/** Add photos (finished uploads) of the home, saved together (owner only). */
+export function addHomePhotos(attachmentIds: string[]) {
   return saveRequest(
     'POST',
     'home/photos',
-    { attachment_id: attachmentId },
+    { attachment_ids: attachmentIds },
     HOME,
   );
 }

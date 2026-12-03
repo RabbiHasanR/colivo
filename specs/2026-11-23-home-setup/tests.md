@@ -1006,22 +1006,22 @@ the acceptance test); the "+" tile's test adds from the card (T46.6).
 
 ### B107 — The owner changes photos on the cards
 
-- [x] T107.1 web integration — the landlord's photo is changed by clicking it on the card, and set with "+ Photo" when there is none
-- [x] T107.2 web integration — the "+" tile on the card adds a home photo beside the others; a manager has no tile _(an earlier test, T46.6)_
-- [x] T107.3 web integration — changing the landlord's photo while the home is being edited keeps what was typed
+- [x] T107.1 web integration — the landlord's photo is changed by clicking it on the card, and set with "+ Photo" when there is none ✅
+- [x] T107.2 web integration — the "+" tile on the card adds a home photo beside the others; a manager has no tile _(an earlier test, T46.6)_ ✅
+- [x] T107.3 web integration — changing the landlord's photo while the home is being edited keeps what was typed ✅
 
 ### B108 — Several home photos at once
 
 - [x] T108.1 unit — `test_owner_adds_home_photos_in_order`: several in one save, in order, each in the history _(an earlier test)_ ✅
 - [x] T108.2 unit — `test_home_photos_are_saved_together_or_not_at_all`: one file that isn't a home photo → 400, none saved ✅
 - [x] T108.3 integration — `POST /home/photos` with no photos answers 422 ✅
-- [x] T108.4 web acceptance, 2 min — three photos picked: three uploads, one save, no read, and all three show
-- [x] T108.5 web integration — a file that can't be used is named with why, and the other is saved
+- [x] T108.4 web acceptance, 2 min — three photos picked: three uploads, one save, no read, and all three show ✅
+- [x] T108.5 web integration — a file that can't be used is named with why, and the other is saved ✅
 
 ### B109 — At most 5 photos
 
 - [x] T109.1 unit — `test_a_home_has_at_most_five_photos`: with 3, adding 3 is refused (400, "You can add 2 more.") and none are saved; adding 2 works ✅
 - [x] T109.2 unit — `test_removing_a_home_photo_makes_room_for_another`: at 5 it is refused ("Remove one first."); after a removal it works ✅
 - [x] T109.5 unit — `test_two_photo_saves_at_once_never_pass_five`: on two connections, with room for one of them ✅
-- [x] T109.3 web integration — the owner sees "3 of 5", and no "+" tile at 5
-- [x] T109.4 web integration — picking more than fit uploads nothing and says how many can be added
+- [x] T109.3 web integration — the owner sees "3 of 5", and no "+" tile at 5 ✅
+- [x] T109.4 web integration — picking more than fit uploads nothing and says how many can be added ✅

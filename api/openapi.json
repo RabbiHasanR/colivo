@@ -2285,9 +2285,9 @@
         "tags": [
           "Homes"
         ],
-        "summary": "Add Home Photo",
-        "description": "Add a photo of the home (owner only).",
-        "operationId": "add_home_photo_api_v1_home_photos_post",
+        "summary": "Add Home Photos",
+        "description": "Add one or several photos of the home, all or none (owner only).",
+        "operationId": "add_home_photos_api_v1_home_photos_post",
         "parameters": [
           {
             "name": "X-Colivo-Home",
@@ -2312,7 +2312,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DocumentIn"
+                "$ref": "#/components/schemas/HomePhotosIn"
               }
             }
           }
@@ -4469,6 +4469,10 @@
             },
             "type": "array",
             "title": "Photos"
+          },
+          "photos_max": {
+            "type": "integer",
+            "title": "Photos Max"
           }
         },
         "type": "object",
@@ -4483,7 +4487,8 @@
           "rents",
           "rent_change_months",
           "landlord",
-          "photos"
+          "photos",
+          "photos_max"
         ],
         "title": "HomeDetailsOut",
         "description": "The home on Home & landlord (FR-28, FR-88)."
@@ -4631,6 +4636,25 @@
         ],
         "title": "HomeDetailsPublicOut",
         "description": "The home as every member sees it (B81): the landlord by name only."
+      },
+      "HomePhotosIn": {
+        "properties": {
+          "attachment_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Attachment Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attachment_ids"
+        ],
+        "title": "HomePhotosIn",
+        "description": "Photos to add to the home, saved together: finished uploads (B108)."
       },
       "HomeRefusalOut": {
         "properties": {

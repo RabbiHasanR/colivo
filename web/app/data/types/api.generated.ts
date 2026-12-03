@@ -660,10 +660,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Add Home Photo
-         * @description Add a photo of the home (owner only).
+         * Add Home Photos
+         * @description Add one or several photos of the home, all or none (owner only).
          */
-        post: operations["add_home_photo_api_v1_home_photos_post"];
+        post: operations["add_home_photos_api_v1_home_photos_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1369,6 +1369,8 @@ export interface components {
             landlord: components["schemas"]["ContactOut"] | null;
             /** Photos */
             photos: components["schemas"]["PhotoOut"][];
+            /** Photos Max */
+            photos_max: number;
         };
         /**
          * HomeDetailsPatch
@@ -1408,6 +1410,14 @@ export interface components {
             landlord_name: string | null;
             /** Photos */
             photos: components["schemas"]["PhotoOut"][];
+        };
+        /**
+         * HomePhotosIn
+         * @description Photos to add to the home, saved together: finished uploads (B108).
+         */
+        HomePhotosIn: {
+            /** Attachment Ids */
+            attachment_ids: string[];
         };
         /**
          * HomeRefusalOut
@@ -3682,7 +3692,7 @@ export interface operations {
             };
         };
     };
-    add_home_photo_api_v1_home_photos_post: {
+    add_home_photos_api_v1_home_photos_post: {
         parameters: {
             query?: never;
             header?: {
@@ -3693,7 +3703,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DocumentIn"];
+                "application/json": components["schemas"]["HomePhotosIn"];
             };
         };
         responses: {

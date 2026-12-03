@@ -6,6 +6,7 @@ import { formatTaka } from '../../utils/money';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
+import HomePhotos from './home-photos';
 
 interface HomeCardSignature {
   Args: {
@@ -14,6 +15,8 @@ interface HomeCardSignature {
     onEdit?: () => void;
     /** Shows Change rent: the owner, once there is a rent (B83). */
     onChangeRent?: () => void;
+    /** Shows the "+" tile to add photos: the owner only (B107). */
+    onPhotosChanged?: (home: HomeDetails) => void;
   };
   /** More facts: the landlord's name, for a member (B81). */
   Blocks: { default: [] };
@@ -21,6 +24,11 @@ interface HomeCardSignature {
 
 function rentText(home: HomeDetails | PublicHome): string {
   return home.rent ? formatTaka(home.rent) : '';
+}
+
+/** Only the owner adds photos, so a member's home doesn't say the most. */
+function mostPhotos(home: HomeDetails | PublicHome): number {
+  return 'photos_max' in home ? home.photos_max : 0;
 }
 
 /** "The home" on Home & landlord, as text (B102). */
@@ -62,7 +70,13 @@ const HomeCard: TOC<HomeCardSignature> = <template>
       </Fact>
       {{yield}}
     </dl>
-    {{#if @home.photos.length}}
+    {{#if @onPhotosChanged}}
+      <HomePhotos
+        @photos={{@home.photos}}
+        @most={{mostPhotos @home}}
+        @onChanged={{@onPhotosChanged}}
+      />
+    {{else if @home.photos.length}}
       <ul class="flex flex-wrap gap-2" aria-label="Home photos">
         {{#each @home.photos as |photo|}}
           <li><img

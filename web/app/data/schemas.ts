@@ -82,6 +82,7 @@ export const schemas = [
       landlord: true,
       landlord_name: true,
       photos: true,
+      photos_max: true,
     },
   ),
   resource<Schemas['HomeRulesOut']>('home-rules', {

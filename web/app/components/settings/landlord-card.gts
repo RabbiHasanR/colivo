@@ -3,6 +3,7 @@ import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import type { Contact } from '../../services/contacts';
 import DocumentList from '../files/document-list';
+import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
@@ -50,6 +51,8 @@ interface LandlordCardSignature {
     landlord: Contact | null;
     /** Shows Edit, or Add landlord: the owner only (FR-28). */
     onEdit?: () => void;
+    /** The photo can be clicked to change it: the owner only (B107). */
+    onPhotoPicked?: (uploaded: Uploaded) => void;
   };
 }
 
@@ -78,7 +81,16 @@ const LandlordCard: TOC<LandlordCardSignature> = <template>
       {{/if}}
     </div>
     {{#if @landlord}}
-      {{#if @landlord.photo_url}}
+      {{#if @onPhotoPicked}}
+        <FilePicker
+          @purpose="contact_photo"
+          @look="round"
+          @label={{if @landlord.photo_url "Change photo" "+ Photo"}}
+          @imageUrl={{@landlord.photo_url}}
+          @onUploaded={{@onPhotoPicked}}
+          data-test-landlord-photo
+        />
+      {{else if @landlord.photo_url}}
         <span
           class="size-16 overflow-hidden rounded-full"
           data-test-landlord-photo

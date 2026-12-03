@@ -155,8 +155,11 @@ export function homeApi(details: HomeDetails) {
   return [
     http.get('*/api/v1/home', () => answer()),
     http.post('*/api/v1/home/photos', async ({ request }) => {
-      const { attachment_id } = (await request.json()) as FileRef;
-      details.photos.push({ id: attachment_id, url: viewUrl(attachment_id) });
+      const { attachment_ids } =
+        (await request.json()) as Schemas['HomePhotosIn'];
+      details.photos.push(
+        ...attachment_ids.map((id) => ({ id, url: viewUrl(id) })),
+      );
       return answer(201);
     }),
     http.delete('*/api/v1/home/photos/:file', ({ params }) => {

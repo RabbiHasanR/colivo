@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn, get } from '@ember/helper';
+import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type HomeDetailsService from '../../services/home-details';
@@ -10,13 +10,13 @@ import { changedFields } from '../../utils/changes';
 import { amount, checkFields, required } from '../../utils/form-checks';
 import { amountToType } from '../../utils/money';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
-import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import HomePhotos from './home-photos';
 
 interface HomeFormSignature {
   Args: {
@@ -93,16 +93,6 @@ export default class HomeForm extends Component<HomeFormSignature> {
 
   @action setLease(value: string): void {
     this.leaseStartedOn = value;
-  }
-
-  @action
-  async addPhoto(uploaded: Uploaded): Promise<void> {
-    this.args.onPhotosChanged(await this.homeDetails.addPhoto(uploaded.id));
-  }
-
-  @action
-  async removePhoto(id: string): Promise<void> {
-    this.args.onPhotosChanged(await this.homeDetails.removePhoto(id));
   }
 
   @action
@@ -197,37 +187,14 @@ export default class HomeForm extends Component<HomeFormSignature> {
             Monthly rent here. When the landlord changes the rent, press Cancel
             and use Change rent: the old one stays in the history.</p>
         {{/if}}
-        <div class="flex flex-col gap-2">
-          <span class="text-xs text-muted">Home photos (optional), saved as you
-            add or remove them</span>
-          <div class="flex flex-wrap gap-2">
-            {{#each @home.photos as |photo|}}
-              <span class="relative">
-                <img
-                  src={{photo.url}}
-                  alt="The home"
-                  class="h-[72px] w-24 rounded-field object-cover"
-                  data-test-home-photo
-                />
-                <button
-                  type="button"
-                  aria-label="Remove this photo"
-                  class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
-                  data-test-remove-home-photo
-                  {{on "click" (fn this.removePhoto photo.id)}}
-                >×</button>
-              </span>
-            {{/each}}
-            <FilePicker
-              @purpose="home_photo"
-              @look="tile"
-              @label="+"
-              @srLabel="Add home photo"
-              @onUploaded={{this.addPhoto}}
-              data-test-add-home-photo
-            />
-          </div>
-        </div>
+        <HomePhotos
+          @photos={{@home.photos}}
+          @most={{@home.photos_max}}
+          @canRemove={{true}}
+          @onChanged={{@onPhotosChanged}}
+        />
+        <p class="text-[13px] leading-normal text-muted">Photos are saved as you
+          add or remove them.</p>
         {{#if this.refusal.message}}
           <FormError data-test-home-error>{{this.refusal.message}}</FormError>
         {{/if}}

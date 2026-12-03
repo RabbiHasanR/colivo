@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, fillIn, visit } from '@ember/test-helpers';
+import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -13,6 +13,13 @@ import {
   nurul,
   rahima,
 } from 'colivo-web/tests/helpers/contacts';
+import {
+  homeApi,
+  pngFile,
+  uploadLog,
+  uploadsApi,
+  viewUrl,
+} from 'colivo-web/tests/helpers/files';
 import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
 
 /** Home & landlord: text, and a form for the card being edited (group 14). */
@@ -53,7 +60,7 @@ module('Acceptance | home & landlord', function (hooks) {
     assert
       .dom('[data-test-landlord-method="phone"]')
       .includesText('01711-234567');
-    assert.dom('input').doesNotExist();
+    assert.dom('input:not([type="file"])').doesNotExist();
   });
 
   test('a landlord added after Contacts was read shows there with no request, and Bills is read again', async function (assert) {
@@ -157,5 +164,42 @@ module('Acceptance | home & landlord', function (hooks) {
       .dom('[data-test-contact-row="Nurul Hossain"]')
       .includesText('Since 1 Jan 2025');
     assert.deepEqual(await log.sent(), []);
+  });
+
+  test('three home photos picked at once are one save, with no read', async function (assert) {
+    // GIVEN the owner opened Home & landlord two minutes ago; no photos yet
+    // WHEN  they pick three photos with the "+" tile
+    // THEN  each file is started, then one save adds them all, in order
+    const log = requestLog();
+    const files = uploadLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(files),
+      ...homeApi(homeDetails()),
+    );
+    await visit('/settings/home');
+    log.clear();
+    clock.forward(2);
+
+    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+      files: ['front.png', 'kitchen.png', 'roof.png'].map((name) =>
+        pngFile(name),
+      ),
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST attachments',
+      'POST attachments',
+      'POST attachments',
+      'POST home/photos',
+    ]);
+    const shown = [...document.querySelectorAll('[data-test-home-photo]')].map(
+      (each) => each.getAttribute('src'),
+    );
+    const picked = ['front.png', 'kitchen.png', 'roof.png'].map((name) =>
+      viewUrl(files.started.find((each) => each.filename === name)!.id),
+    );
+    assert.deepEqual(shown, picked);
   });
 });

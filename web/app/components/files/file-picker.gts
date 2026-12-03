@@ -48,7 +48,8 @@ const LOOKS: Record<Look, string> = {
   round: 'size-16 rounded-full border border-primary text-[11px] text-primary',
 };
 
-function lookClasses(look: Look = 'dashed'): string {
+/** A picker's classes, also for the home photos' own "+" tile. */
+export function lookClasses(look: Look = 'dashed'): string {
   return `flex cursor-pointer items-center justify-center overflow-hidden border-dashed bg-surface font-semibold focus-within:outline-2 focus-within:outline-primary hover:bg-page ${LOOKS[look]}`;
 }
 
@@ -114,7 +115,7 @@ export default class FilePicker extends Component<FilePickerSignature> {
 }
 
 /** What the picker says when an upload fails: the API's words, or try again. */
-function whyNot(error: unknown): string {
+export function whyNot(error: unknown): string {
   if (error instanceof StorageError) return NOT_UPLOADED;
   const refusal = refusalFrom(error);
   if (!refusal) throw error;

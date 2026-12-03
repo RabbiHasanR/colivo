@@ -176,7 +176,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
     test(`${who} sees the home and the landlord as text`, async function (assert) {
       // GIVEN Our Flat with its address, rent, lease and landlord, Nurul
       // WHEN  the owner or a manager opens Home & landlord
-      // THEN  everything is text, with no field; only the owner has Edit
+      // THEN  everything is text, with nothing to type in; only the owner has
+      //       Edit and the photo pickers
       const details = homeDetails({
         address: 'House 12, Road 5, Mirpur',
         rent: '15645.00',
@@ -206,7 +207,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
         'Mobile 01711-234567 Primary',
         'bKash 01811-765432',
       ]);
-      assert.dom('input').doesNotExist();
+      assert.dom('input:not([type="file"])').doesNotExist();
+      assert.dom('input[type="file"]').exists({ count: canChange ? 2 : 0 });
       assert.dom('[data-test-edit-home]').exists({ count: canChange ? 1 : 0 });
       assert
         .dom('[data-test-edit-landlord]')
@@ -404,7 +406,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test('shows the home photos, and the owner adds one with the "+" tile', async function (assert) {
     // GIVEN Our Flat with one photo; the API takes uploads and home photos
-    // WHEN  the owner edits the home and adds another with the "+" tile
+    // WHEN  the owner adds another with the "+" tile on the card
     // THEN  both show as thumbnails, in order; a manager gets no tile
     const log = uploadLog();
     const details = homeDetails({
@@ -416,7 +418,6 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await click('[data-test-edit-home]');
     await triggerEvent('[data-test-add-home-photo] input', 'change', {
       files: [pngFile('kitchen.png')],
     });
@@ -434,6 +435,130 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
     assert.dom('[data-test-add-home-photo]').doesNotExist();
+  });
+
+  test("the owner changes the landlord's photo by clicking it, and sets one with + Photo", async function (assert) {
+    // GIVEN Nurul, the landlord, with no photo
+    // WHEN  the owner picks one with "+ Photo" on the card, then clicks that
+    //       photo and picks another
+    // THEN  each shows on the card at once, without Edit
+    const log = uploadLog();
+    const landlord = structuredClone(nurul);
+    const details = homeDetails({ landlord });
+    worker.use(...uploadsApi(log), ...contactFilesApi([landlord], log));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+    const picker = '[data-test-landlord-card] [data-test-landlord-photo]';
+
+    assert.dom(picker).hasText('+ Photo');
+    for (const index of [0, 1]) {
+      await triggerEvent(`${picker} input`, 'change', {
+        files: [pngFile('nurul.png')],
+      });
+      assert
+        .dom(`${picker} img`)
+        .hasAttribute('src', viewUrl(log.uploaded[index]!));
+    }
+  });
+
+  test("changing the landlord's photo while the home is edited keeps what was typed", async function (assert) {
+    // GIVEN the owner is editing the home, with a new address typed
+    // WHEN  they change the landlord's photo on its card
+    // THEN  the photo shows, and the form still has the typed address
+    const log = uploadLog();
+    const landlord = structuredClone(nurul);
+    const details = homeDetails({ landlord });
+    worker.use(...uploadsApi(log), ...contactFilesApi([landlord], log));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await click('[data-test-edit-home]');
+    await fillIn('[data-test-home-address]', 'House 99');
+    await triggerEvent('[data-test-landlord-photo] input', 'change', {
+      files: [pngFile('nurul.png')],
+    });
+
+    assert.dom('[data-test-landlord-photo] img').exists();
+    assert.dom('[data-test-home-address]').hasValue('House 99');
+  });
+
+  test("a photo that can't be used is named, and the others are saved", async function (assert) {
+    // GIVEN Our Flat with no photos
+    // WHEN  the owner picks kitchen.png and cv.pdf together
+    // THEN  the kitchen is added, and the page says why cv.pdf wasn't
+    const log = uploadLog();
+    const details = homeDetails();
+    worker.use(...uploadsApi(log), ...homeApi(details));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+      files: [pngFile('kitchen.png'), pdfFile('cv.pdf')],
+    });
+
+    assert.dom('[data-test-home-photo]').exists({ count: 1 });
+    assert
+      .dom('[data-test-file-error]')
+      .hasText('cv.pdf: Choose a JPEG, PNG or WebP image.');
+  });
+
+  /** `count` photos of the home, as the API sends them. */
+  const photos = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `photo-${index}`,
+      url: viewUrl(`photo-${index}`),
+    }));
+
+  test('the owner sees how many photos there are, and no "+" tile at the most', async function (assert) {
+    // GIVEN a home with 3 of its 5 photos, then with all 5
+    // WHEN  the owner opens Home & landlord
+    // THEN  it says "3 of 5" with the tile, then "5 of 5" without it
+    for (const [count, tiles] of [
+      [3, 1],
+      [5, 0],
+    ] as const) {
+      const details = homeDetails({ photos: photos(count) });
+      await render(
+        <template>
+          <HomePage @details={{details}} @canChange={{true}} />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-home-photos-count]')
+        .hasText(`Home photos · ${count} of 5`);
+      assert.dom('[data-test-add-home-photo]').exists({ count: tiles });
+    }
+  });
+
+  test('picking more photos than fit uploads nothing and says how many do', async function (assert) {
+    // GIVEN a home with 3 of its 5 photos
+    // WHEN  the owner picks 3 more together
+    // THEN  nothing is uploaded, and it says 2 can be added
+    const log = uploadLog();
+    const details = homeDetails({ photos: photos(3) });
+    worker.use(...uploadsApi(log), ...homeApi(structuredClone(details)));
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+      files: [pngFile('a.png'), pngFile('b.png'), pngFile('c.png')],
+    });
+
+    assert
+      .dom('[data-test-file-error]')
+      .hasText('A home can have 5 photos. You can add 2 more.');
+    assert.deepEqual(log.started, []);
+    assert.dom('[data-test-home-photo]').exists({ count: 3 });
   });
 
   test('Remove takes a document and a home photo off the page', async function (assert) {

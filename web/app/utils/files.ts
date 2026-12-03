@@ -26,7 +26,7 @@ interface PurposeRule {
 }
 
 const MB = 1024 * 1024;
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const IMAGE: PurposeRule = {
   types: IMAGE_TYPES,
   maxBytes: 5 * MB,

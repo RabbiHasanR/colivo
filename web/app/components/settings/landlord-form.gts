@@ -30,8 +30,10 @@ interface LandlordFormSignature {
   Args: {
     /** None: the owner is adding them. */
     landlord: Contact | null;
-    /** Their photo or documents changed: saved at once, the form stays open. */
-    onFilesChanged: (landlord: Contact) => void;
+    /** A new photo was uploaded: the page saves it at once. */
+    onPhotoPicked: (uploaded: Uploaded) => void;
+    /** Their documents changed: saved at once, the form stays open. */
+    onDocumentsChanged: (landlord: Contact) => void;
     onSaved: (landlord: Contact) => void;
   };
 }
@@ -78,19 +80,10 @@ export default class LandlordForm extends Component<LandlordFormSignature> {
   }
 
   @action
-  async setPhoto(uploaded: Uploaded): Promise<void> {
-    const { landlord } = this.args;
-    if (!landlord) return;
-    this.args.onFilesChanged(
-      await this.contacts.setPhoto(landlord.id, uploaded.id),
-    );
-  }
-
-  @action
   async addDocument(uploaded: Uploaded): Promise<void> {
     const { landlord } = this.args;
     if (!landlord) return;
-    this.args.onFilesChanged(
+    this.args.onDocumentsChanged(
       await this.contacts.addDocument(landlord.id, uploaded.id),
     );
   }
@@ -99,7 +92,7 @@ export default class LandlordForm extends Component<LandlordFormSignature> {
   async removeDocument(document: ContactDocument): Promise<void> {
     const { landlord } = this.args;
     if (!landlord) return;
-    this.args.onFilesChanged(
+    this.args.onDocumentsChanged(
       await this.contacts.removeDocument(landlord.id, document.id),
     );
   }
@@ -130,9 +123,9 @@ export default class LandlordForm extends Component<LandlordFormSignature> {
             <FilePicker
               @purpose="contact_photo"
               @look="round"
-              @label="+ Photo"
+              @label={{if @landlord.photo_url "Change photo" "+ Photo"}}
               @imageUrl={{@landlord.photo_url}}
-              @onUploaded={{this.setPhoto}}
+              @onUploaded={{@onPhotoPicked}}
               data-test-landlord-photo
             />
           {{/if}}

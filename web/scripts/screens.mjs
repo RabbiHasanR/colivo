@@ -209,6 +209,7 @@ const API = {
     rent: '15645.00',
     rooms_total: '14445.00',
     rent_gap: '-1200.00',
+    photos_max: 5,
     photos: [
       { id: 'p1', url: sampleImage('#e8e5dc', 'Front') },
       { id: 'p2', url: sampleImage('#dfe9e5', 'Kitchen') },
