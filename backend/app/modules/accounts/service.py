@@ -317,7 +317,9 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             first_month=home.first_month,
             setup_done=homes_service.setup_done(session, home.id),
         ),
-        homes=active_homes(session, person),
+        other_homes=[
+            each for each in active_homes(session, person) if each.id != home.id
+        ],
     )
 
 
@@ -396,8 +398,8 @@ def log_in(
 ) -> tuple[Person, LogInOut]:
     """Log in with a one-time code (FR-84).
 
-    A person in one home goes straight to it; with several, the answer
-    lists them and the client asks which one (Phase 1b).
+    A person in one home goes straight to it: the answer is ``me``. With
+    several, it is their homes, and the client asks which one (Phase 1b).
 
     Args:
         session: The database session.
@@ -406,8 +408,8 @@ def log_in(
         now: The current time.
 
     Returns:
-        The person, for the session, and the answer: their homes, and
-        ``me`` when there is exactly one.
+        The person, for the session, and the answer: ``me`` when they are in
+        one home, otherwise their homes (B96).
 
     Raises:
         HTTPException: 404 "Not added yet" when the person is active in no
@@ -419,11 +421,10 @@ def log_in(
     if not person or not homes:
         # Only after the right code, so nobody learns who has an account.
         raise HTTPException(404, NOT_ADDED)
-    me = None
-    if len(homes) == 1:
-        membership = membership_in(session, person, homes[0].id)
-        me = membership and get_me(session, membership)
-    return person, LogInOut(homes=homes, me=me)
+    if len(homes) > 1:
+        return person, LogInOut(homes=homes)
+    membership = membership_for(session, person, homes[0].id)
+    return person, LogInOut(me=get_me(session, membership))
 
 
 def add_member(
@@ -1428,11 +1429,16 @@ def id_document_out(document: IdDocument) -> IdDocumentOut:
     Returns:
         Its type, number, links to its images and when it was saved.
     """
-    links = {
-        "front_url": files_service.link_to(document.home_id, document.front_id),
-        "back_url": files_service.file_url(document.home_id, document.back_id),
-    }
-    return IdDocumentOut.model_validate(document.model_dump() | links)
+    return IdDocumentOut.model_validate(
+        {
+            "id": document.id,
+            "doc_type": document.doc_type,
+            "number": document.number,
+            "front_url": files_service.link_to(document.home_id, document.front_id),
+            "back_url": files_service.file_url(document.home_id, document.back_id),
+            "created_at": document.created_at,
+        }
+    )
 
 
 def read_id_document(

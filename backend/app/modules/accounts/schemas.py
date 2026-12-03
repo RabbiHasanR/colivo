@@ -240,22 +240,23 @@ class HomeChoiceOut(BaseModel):
 
 
 class MeOut(BaseModel):
-    """Who is logged in, and in which home; ``homes`` for switching homes."""
+    """Who is logged in, and in which home, and the homes to switch to."""
 
     person: MePersonOut
     membership: MeMembershipOut
     home: MeHomeOut
-    homes: list[HomeChoiceOut]
+    # Their other active homes; empty for someone in one home (B96).
+    other_homes: list[HomeChoiceOut]
 
 
 class LogInOut(BaseModel):
-    """The answer to a log-in: the person's homes, and ``me`` for one home.
+    """The answer to a log-in: ``me`` for one home, or the homes to choose from.
 
-    With several homes, ``me`` is None and the client asks which home.
+    The other one is None: nothing is sent twice (B96).
     """
 
-    homes: list[HomeChoiceOut]
     me: MeOut | None = None
+    homes: list[HomeChoiceOut] | None = None
 
 
 class HomeRefusalReason(StrEnum):

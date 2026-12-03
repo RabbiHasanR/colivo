@@ -1026,13 +1026,13 @@ def test_me_shows_the_chosen_homes_first_log_in_check(
     )
 
 
-def test_me_lists_the_persons_homes_for_the_switcher(
+def test_me_lists_the_persons_other_homes_for_the_switcher(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN Rabbi owns "Our Flat" and is a member of "Old Fort"
     WHEN  he asks who he is in Our Flat
-    THEN  the answer lists both his homes, for switching
+    THEN  the answer lists only Old Fort to switch to, and no homes besides
     """
     sign_up_owner(client, redis_client, clock)
     our_flat_id = owner_home_id(client)
@@ -1040,8 +1040,9 @@ def test_me_lists_the_persons_homes_for_the_switcher(
 
     response = client.get("/api/v1/me", headers={HOME_HEADER: str(our_flat_id)})
 
-    homes = [home["name"] for home in response.json()["data"]["homes"]]
-    assert homes == ["Old Fort", "Our Flat"]
+    me = response.json()["data"]
+    assert [home["name"] for home in me["other_homes"]] == ["Old Fort"]
+    assert set(me) == {"person", "membership", "home", "other_homes"}
 
 
 def test_adding_a_member_without_naming_a_home_changes_nothing(

@@ -904,9 +904,9 @@ agreed behaviour, none loosened:
 
 ### B96 — Nothing is sent twice at log-in
 
-- [x] T96.1 unit — one home answers `me` and no homes _(an earlier test)_
-- [x] T96.2 unit — several homes answer the homes and no `me` _(an earlier test, unchanged)_
-- [x] T96.3 integration — `me` lists only the other homes _(an earlier test)_
+- [x] T96.1 unit — one home answers `me` and no homes _(an earlier test)_ ✅
+- [x] T96.2 unit — several homes answer the homes and no `me` _(an earlier test, unchanged)_ ✅
+- [x] T96.3 integration — `me` lists only the other homes _(an earlier test)_ ✅
 - [x] T96.4 web acceptance — after log-in, Choose a home makes no homes request; opened later, it makes one
 - [x] T96.5 web integration — the home menu lists the other homes _(an earlier test)_
 

@@ -129,7 +129,8 @@ def log_in(
 ) -> LogInOut:
     """Log in with a phone or email and its one-time code.
 
-    The answer lists the person's homes; ``me`` is set only for one home.
+    The answer is ``me`` for a person in one home, or their homes to choose
+    from.
     """
     person, answer = service.log_in(session, redis_client, data, clock())
     token = sessions.create_session(redis_client, person.id, clock())

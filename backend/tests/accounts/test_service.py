@@ -301,7 +301,8 @@ def test_log_in_with_one_home_returns_it(
     """
     GIVEN 01712 345678 owns "Our Flat" and no other home
     WHEN  they log in with a new code
-    THEN  the answer is their owner membership of Our Flat, the one home
+    THEN  the answer is their owner membership of Our Flat, and no homes to
+          choose from
     """
     owner = sign_up_with_new_code(session, redis_client, clock)
     clock.advance(timedelta(minutes=2))
@@ -314,7 +315,7 @@ def test_log_in_with_one_home_returns_it(
 
     assert person.id == owner.person_id
     assert answer.me is not None and answer.me.membership.id == owner.id
-    assert [home.name for home in answer.homes] == ["Our Flat"]
+    assert answer.homes is None
 
 
 def test_log_in_with_several_homes_lists_them_without_me(
@@ -340,7 +341,7 @@ def test_log_in_with_several_homes_lists_them_without_me(
         session, redis_client, LogInIn(contact=contact, code=code), clock()
     )
 
-    homes = [(home.name, home.address, home.role) for home in answer.homes]
+    homes = [(home.name, home.address, home.role) for home in answer.homes or []]
     assert homes == [
         ("Old Fort", None, Role.MEMBER),
         ("Our Flat", "Mirpur", Role.OWNER),
