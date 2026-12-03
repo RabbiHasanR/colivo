@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { planText } from '../../utils/rooms';
 import type { Member } from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
@@ -72,11 +73,14 @@ export default class MemberList extends Component<MemberListSignature> {
                   {{member.name}}
                 </span>
               </th>
-              <td class={{CELL}} data-test-member-room-name>{{if
-                  member.room
-                  member.room.name
-                  "—"
-                }}</td>
+              <td class={{CELL}} data-test-member-room-name>
+                {{if member.room member.room.name "—"}}
+                {{#let (planText member) as |plan|}}
+                  {{#if plan}}
+                    <span class="block text-xs text-muted">{{plan}}</span>
+                  {{/if}}
+                {{/let}}
+              </td>
               <td class={{CELL}}><Tag @tone={{roleTone member.role}}>{{roleLabel
                     member.role
                   }}</Tag></td>

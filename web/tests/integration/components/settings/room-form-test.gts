@@ -13,13 +13,17 @@ import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  NEXT_MONTH,
   roomA,
   roomB,
   roomsApi,
   roomsBody,
+  THIS_MONTH,
   type Rooms,
 } from 'colivo-web/tests/helpers/rooms';
 import RoomForm from 'colivo-web/components/settings/room-form';
+
+const MONTHS = [THIS_MONTH, NEXT_MONTH];
 
 /** Fill in Room A: ৳6,670 and 1 bed. */
 async function fillInRoomA(): Promise<void> {
@@ -136,7 +140,9 @@ module('Integration | Component | settings/room-form', function (hooks) {
     );
     const onSaved = () => {};
     await render(
-      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+      <template>
+        <RoomForm @photosMax={{5}} @months={{MONTHS}} @onSaved={{onSaved}} />
+      </template>,
     );
     await fillInRoomA();
     await triggerEvent('[data-test-add-photo] input', 'change', {
@@ -157,21 +163,21 @@ module('Integration | Component | settings/room-form', function (hooks) {
     assert.deepEqual(await log.sent(), ['POST rooms']);
   });
 
-  /** Pick someone for the new room, from `on`. */
-  async function pick(id: string, on: string): Promise<void> {
+  /** Pick someone for the new room, from a month. */
+  async function pick(id: string, month = THIS_MONTH): Promise<void> {
     await click('[data-test-add-person]');
     await select('[data-test-person]', id);
-    await fillIn('[data-test-person-on]', on);
+    await select('[data-test-person-from]', month);
     await click('[data-test-person-submit]');
   }
 
-  test('people picked for a new room go with it, each from their day', async function (assert) {
+  test('people picked for a new room go with it, each from their month', async function (assert) {
     // GIVEN "Add a room", filled in for Room A; Rabbi, Maruf and Hijam live in
     //       the home since November
     // WHEN  the owner picks Rabbi, Maruf and Hijam, takes Rabbi off, and
     //       presses "Add room"
     // THEN  someone picked isn't offered again, and Maruf and Hijam are sent
-    //       with the room, each with their day, in one request
+    //       with the room, each with their month, in one request
     const hijam = member({ id: 'hijam', name: 'Hijam' });
     const log = requestLog();
     const sent: unknown[] = [];
@@ -188,17 +194,19 @@ module('Integration | Component | settings/room-form', function (hooks) {
     );
     const onSaved = () => {};
     await render(
-      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+      <template>
+        <RoomForm @photosMax={{5}} @months={{MONTHS}} @onSaved={{onSaved}} />
+      </template>,
     );
     await fillInRoomA();
 
-    await pick(owner.id, '2026-11-21');
-    await pick(member().id, '2026-11-21');
+    await pick(owner.id);
+    await pick(member().id);
     await click('[data-test-add-person]');
     assert.dom('[data-test-person] option').exists({ count: 2 });
     assert.dom('[data-test-person]').includesText('Hijam');
     await click('[data-test-person-cancel]');
-    await pick(hijam.id, '2026-11-25');
+    await pick(hijam.id, NEXT_MONTH);
     await click('[data-test-unpick-person="Rabbi Hasan"]');
     assert.dom('[data-test-picked-person]').exists({ count: 2 });
     log.clear();
@@ -210,8 +218,8 @@ module('Integration | Component | settings/room-form', function (hooks) {
         rent: '6670',
         beds: 1,
         people: [
-          { membership_id: member().id, on: '2026-11-21' },
-          { membership_id: hijam.id, on: '2026-11-25' },
+          { membership_id: member().id, starts_on: THIS_MONTH },
+          { membership_id: hijam.id, starts_on: NEXT_MONTH },
         ],
       },
     ]);
@@ -229,7 +237,9 @@ module('Integration | Component | settings/room-form', function (hooks) {
     worker.use(log.handler, ...roomsApi(), ...membersApi([owner]));
     const onSaved = () => {};
     await render(
-      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+      <template>
+        <RoomForm @photosMax={{5}} @months={{MONTHS}} @onSaved={{onSaved}} />
+      </template>,
     );
     await fillInRoomA();
     await click('[data-test-add-person]');
@@ -265,14 +275,16 @@ module('Integration | Component | settings/room-form', function (hooks) {
     );
     const onSaved = () => {};
     await render(
-      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+      <template>
+        <RoomForm @photosMax={{5}} @months={{MONTHS}} @onSaved={{onSaved}} />
+      </template>,
     );
     await fillInRoomA();
     await triggerEvent('[data-test-add-photo] input', 'change', {
       files: [pngFile('bed.png')],
     });
-    await pick(owner.id, '2026-11-21');
-    await pick(member().id, '2026-11-21');
+    await pick(owner.id);
+    await pick(member().id);
 
     await click('[data-test-room-submit]');
 

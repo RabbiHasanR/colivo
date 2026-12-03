@@ -89,6 +89,7 @@ module('Integration | Component | auth/first-log-in-check', function (hooks) {
         id: '01a1fd00-0000-7000-8000-0000000000b2',
         name: 'Room B',
         since: '2026-11-01',
+        leaves_on: null,
       },
     });
     const onChecked = () => {};

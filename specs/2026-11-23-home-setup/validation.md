@@ -492,7 +492,7 @@ of B58 and B88 (any day from an earlier one up to today) are replaced.
 - B126 — On the room's page and in Edit, the owner or a manager removes someone
   from the room, from this month or the next, after a confirm: they stay a
   member, in no room, and the people left share the room's rent. Someone
-  leaving next month shows "until Jan 2027", with Keep. Removing someone with a
+  leaving next month shows "until the end of Dec 2026", with Keep. Removing someone with a
   plan to move in cancels the plan, and they stay where they are. One request,
   answering the whole table; Members and My profile follow. A member can't
   (403); someone who isn't in the room is 404. [backend] [web]

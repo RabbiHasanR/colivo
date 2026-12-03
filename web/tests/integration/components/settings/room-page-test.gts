@@ -20,7 +20,7 @@ module('Integration | Component | settings/room-page', function (hooks) {
 
   test("shows the room's beds, rent, share, photos and people", async function (assert) {
     // GIVEN Room B (৳7,775, 3 beds) with one photo, and Maruf in it since
-    //       1 Nov 2026
+    //       November 2026
     // WHEN  its page is rendered, for rent by room and for Everyone equally
     // THEN  it shows 2 beds free, its photo, Maruf and since when, and what he
     //       pays; its rent only by room
@@ -45,7 +45,7 @@ module('Integration | Component | settings/room-page', function (hooks) {
     assert.dom('[data-test-photo]').hasAttribute('src', viewUrl('bed'));
     assert
       .dom('[data-test-person-row="Maruf"]')
-      .includesText('Maruf since 1 Nov 2026');
+      .includesText('Maruf since Nov 2026');
 
     await render(
       <template><RoomPage @rooms={{equally}} @roomId={{ours.id}} /></template>,

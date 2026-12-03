@@ -218,6 +218,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{member_id}/rent-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Rent Share
+         * @description Include a member with no room in the rent, or stop it (owner only, B128).
+         */
+        put: operations["set_rent_share_api_v1_members__member_id__rent_share_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{member_id}/id-document": {
         parameters: {
             query?: never;
@@ -681,12 +701,35 @@ export interface paths {
         put?: never;
         /**
          * Add Room Person
-         * @description Put someone living in the home in a room, from a date (owner or manager).
+         * @description Put someone living in the home in a room, from a month (owner or manager).
          *
          *     Answers with the whole rooms table: they may leave another room (B119).
          */
         post: operations["add_room_person_api_v1_rooms__room_id__people_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{room_id}/people/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Room Person
+         * @description Take someone out of a room, from a month; they stay a member (B126).
+         *
+         *     Someone who only has a plan to live in it loses the plan. Answers with
+         *     the whole rooms table, as adding someone does.
+         */
+        delete: operations["remove_room_person_api_v1_rooms__room_id__people__member_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1727,8 +1770,11 @@ export interface components {
             /** Joined On */
             joined_on: string | null;
             room: components["schemas"]["RoomRefOut"] | null;
+            coming_room: components["schemas"]["RoomRefOut"] | null;
             /** Move From */
             move_from: string | null;
+            /** Shares Rent */
+            shares_rent: boolean;
             /** Contact Editable */
             contact_editable: boolean;
             id_document_type: components["schemas"]["IdDocType"] | null;
@@ -1873,6 +1919,14 @@ export interface components {
             coming: boolean;
         };
         /**
+         * RentShareIn
+         * @description Whether a member with no room shares the rent, from this month (B128).
+         */
+        RentShareIn: {
+            /** Shares Rent */
+            shares_rent: boolean;
+        };
+        /**
          * RentSplit
          * @description How a landlord's rent change is shared by default (BR-19).
          * @enum {string}
@@ -1897,16 +1951,16 @@ export interface components {
         };
         /**
          * RoomAssignIn
-         * @description Move a member to a room from a date; no room takes them out of theirs.
+         * @description Put a member in a room from a month's 1st; no room takes them out (B123).
          */
         RoomAssignIn: {
             /** Room Id */
             room_id: string | null;
             /**
-             * On
+             * Starts On
              * Format: date
              */
-            on: string;
+            starts_on: string;
         };
         /**
          * RoomIn
@@ -1954,6 +2008,8 @@ export interface components {
             beds: number;
             /** People */
             people: components["schemas"]["RoomPersonOut"][];
+            /** Coming */
+            coming: components["schemas"]["RoomPersonOut"][];
             /** Each Pays */
             each_pays: string | null;
             /** Photos */
@@ -1973,7 +2029,7 @@ export interface components {
         };
         /**
          * RoomPersonIn
-         * @description Someone living in the home to put in a room, from a date (B119).
+         * @description Someone living in the home to put in a room, from a month (B119, B123).
          */
         RoomPersonIn: {
             /**
@@ -1982,14 +2038,14 @@ export interface components {
              */
             membership_id: string;
             /**
-             * On
+             * Starts On
              * Format: date
              */
-            on: string;
+            starts_on: string;
         };
         /**
          * RoomPersonOut
-         * @description Someone living in a room now, and since when (B117).
+         * @description Someone in a room: since or from when, and when they leave, if planned.
          */
         RoomPersonOut: {
             /**
@@ -2004,6 +2060,8 @@ export interface components {
              * Format: date
              */
             since: string;
+            /** Leaves On */
+            leaves_on: string | null;
             /** Photo Url */
             photo_url: string | null;
         };
@@ -2017,7 +2075,7 @@ export interface components {
         };
         /**
          * RoomRefOut
-         * @description The room a member lives in, and since when (a move can't start earlier).
+         * @description A member's room: since when, and when they leave it, if that is planned.
          */
         RoomRefOut: {
             /**
@@ -2032,6 +2090,8 @@ export interface components {
              * Format: date
              */
             since: string;
+            /** Leaves On */
+            leaves_on: string | null;
         };
         /**
          * RoomsOut
@@ -2054,6 +2114,10 @@ export interface components {
             members: number;
             /** Share */
             share: string | null;
+            /** Sharers Without Room */
+            sharers_without_room: string[];
+            /** Room Months */
+            room_months: string[];
             /** Room Photos Max */
             room_photos_max: number;
         };
@@ -2824,6 +2888,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RoomAssignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rent_share_api_v1_members__member_id__rent_share_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RentShareIn"];
             };
         };
         responses: {
@@ -3826,6 +3927,43 @@ export interface operations {
                 "application/json": components["schemas"]["RoomPersonIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_room_person_api_v1_rooms__room_id__people__member_id__delete: {
+        parameters: {
+            query: {
+                starts_on: string;
+                shares_rent?: boolean;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -427,7 +427,12 @@ module('Acceptance | WarpDrive cache', function (hooks) {
           success: true,
           message: 'Room changed',
           data: member({
-            room: { id: roomA.id, name: roomA.name, since: '2026-12-01' },
+            room: {
+              id: roomA.id,
+              name: roomA.name,
+              since: '2026-12-01',
+              leaves_on: null,
+            },
           }),
         }),
       ),

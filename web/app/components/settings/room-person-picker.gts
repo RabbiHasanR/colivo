@@ -8,22 +8,24 @@ import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
 import { checkFields, required } from '../../utils/form-checks';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
-import { moveDay, peopleToAdd, tooEarly } from '../../utils/rooms';
+import { monthsFor, peopleToAdd } from '../../utils/rooms';
 import Button from '../ui/button';
-import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import MonthSelect from '../ui/month-select';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 
-/** Who was chosen to live in a room, and from which day. */
+/** Who was chosen to live in a room, and from which month. */
 export interface PickedPerson {
   member: Member;
-  on: string;
+  startsOn: string;
 }
 
 interface RoomPersonPickerSignature {
   Args: {
+    /** The months someone may move in from: those with a free bed. */
+    months: string[];
     /** Ids of people not to offer: in the room already, or picked. */
     without: string[];
     /** Takes the person; a refusal it throws is said in the form. */
@@ -36,8 +38,8 @@ interface RoomPersonPickerSignature {
 }
 
 /**
- * "+ Add a member" for a room: someone who lives in the home, and the day
- * they move in (B119, B121). The members are read when it opens.
+ * "+ Add a member" for a room: someone who lives in the home, and the
+ * month they move in (B119, B121, B123). The members are read when it opens.
  */
 export default class RoomPersonPicker extends Component<RoomPersonPickerSignature> {
   @service declare members: MembersService;
@@ -45,11 +47,15 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
   /** The home's members while the form is open. */
   @tracked everyone: Member[] | null = null;
   @tracked memberId = '';
-  @tracked typedOn: string | null = null;
+  @tracked chosenMonth: string | null = null;
   @tracked refusal: Refusal | null = null;
 
   get people(): Member[] {
-    return peopleToAdd(this.everyone ?? [], this.args.without);
+    return peopleToAdd(
+      this.everyone ?? [],
+      this.args.without,
+      this.args.months,
+    );
   }
 
   get choices(): SelectOption[] {
@@ -66,8 +72,17 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
     return this.people.find(({ id }) => id === this.memberId);
   }
 
-  get on(): string {
-    return this.typedOn ?? moveDay(this.chosen?.move_from);
+  /** The months for who is chosen; all of them until someone is. */
+  get months(): string[] {
+    const { months } = this.args;
+    return this.chosen ? monthsFor(this.chosen, months) : months;
+  }
+
+  get startsOn(): string {
+    const { chosenMonth, months } = this;
+    return chosenMonth && months.includes(chosenMonth)
+      ? chosenMonth
+      : (months[0] ?? '');
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -83,7 +98,7 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
     this.args.onChoosing?.(null);
     this.everyone = null;
     this.memberId = '';
-    this.typedOn = null;
+    this.chosenMonth = null;
     this.refusal = null;
   }
 
@@ -92,8 +107,8 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
     this.args.onChoosing?.(this.chosen?.name ?? null);
   }
 
-  @action setOn(value: string): void {
-    this.typedOn = value;
+  @action setMonth(month: string): void {
+    this.chosenMonth = month;
   }
 
   @action startNew(): void {
@@ -104,16 +119,13 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const { chosen, on: day } = this;
+    const { chosen, startsOn } = this;
     this.refusal = checksRefusal(
-      checkFields({
-        membership_id: required(this.memberId, 'Member'),
-        on: tooEarly(day, chosen?.move_from),
-      }),
+      checkFields({ membership_id: required(this.memberId, 'Member') }),
     );
     if (this.refusal || !chosen) return;
     try {
-      await this.args.onPicked({ member: chosen, on: day });
+      await this.args.onPicked({ member: chosen, startsOn });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -147,19 +159,13 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
                 data-test-person
               />
             </Field>
-            <Field
-              @label="Moves in on"
-              @errors={{get this.fieldErrors "on"}}
-              data-test-field="on"
-              as |id|
-            >
-              <DateInput
-                id={{id}}
-                @value={{this.on}}
-                @onInput={{this.setOn}}
-                data-test-person-on
-              />
-            </Field>
+            <MonthSelect
+              @months={{this.months}}
+              @value={{this.startsOn}}
+              @onChange={{this.setMonth}}
+              @errors={{get this.fieldErrors "starts_on"}}
+              data-test-person-from
+            />
           </div>
           {{#if this.refusal.message}}
             <FormError

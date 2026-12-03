@@ -13,6 +13,10 @@ type RoomFields = Schemas['RoomIn'];
 type PersonFields = Schemas['RoomPersonIn'];
 type HomeRulesFields = Schemas['HomeRulesIn'];
 
+/** The two months a room may be joined or left from, in these tests. */
+export const THIS_MONTH = '2026-11-01';
+export const NEXT_MONTH = '2026-12-01';
+
 /** A room of "Our Flat", with any field changed: Room B, empty, by default. */
 export function room(fields: Partial<Room> = {}): Room {
   return {
@@ -21,6 +25,7 @@ export function room(fields: Partial<Room> = {}): Room {
     rent: '7775.00',
     beds: 2,
     people: [],
+    coming: [],
     each_pays: null,
     photos: [],
     ...fields,
@@ -33,6 +38,7 @@ export function person(fields: Partial<Person> = {}): Person {
     membership_id: '01a1fd00-0000-7000-8000-000000000010',
     name: 'Maruf',
     since: '2026-11-01',
+    leaves_on: null,
     photo_url: null,
     ...fields,
   };
@@ -76,6 +82,8 @@ export function roomsBody(list: Room[], fields: Partial<Rooms> = {}): Rooms {
     members: people,
     share: null,
     room_photos_max: 5,
+    room_months: [THIS_MONTH, NEXT_MONTH],
+    sharers_without_room: [],
     ...fields,
   };
 }
@@ -96,15 +104,27 @@ export function roomsApi(rooms: Room[] = [], members: Member[] = []) {
     );
   const photosOf = (ids: string[]) =>
     ids.map((id) => ({ id, url: viewUrl(id) }));
-  /** They leave the room they were in, and live in `target` from `on`. */
-  const moveIn = (target: Room, { membership_id, on }: PersonFields) => {
+  /** They leave their room from a month, and lose any plan (B124). */
+  const leave = (membership_id: string, starts_on: string | null) => {
+    const others = (each: Person) => each.membership_id !== membership_id;
     for (const each of list) {
-      each.people = each.people.filter(
-        (one) => one.membership_id !== membership_id,
-      );
+      each.coming = each.coming.filter(others);
+      if (starts_on === THIS_MONTH) each.people = each.people.filter(others);
+      for (const one of each.people) {
+        if (!others(one)) one.leaves_on = starts_on;
+      }
     }
+  };
+  /** They live in `target` from a month; living there already, they stay. */
+  const moveIn = (target: Room, { membership_id, starts_on }: PersonFields) => {
+    const there = target.people.find(
+      (each) => each.membership_id === membership_id,
+    );
+    leave(membership_id, there ? null : starts_on);
+    if (there) return;
     const { name } = members.find((each) => each.id === membership_id)!;
-    target.people.push(person({ membership_id, name, since: on }));
+    const moved = person({ membership_id, name, since: starts_on });
+    (starts_on === THIS_MONTH ? target.people : target.coming).push(moved);
   };
   return [
     http.get('*/api/v1/rooms', () =>
@@ -156,6 +176,19 @@ export function roomsApi(rooms: Room[] = [], members: Member[] = []) {
         { success: true, message: 'Member added', data: roomsBody(list) },
         { status: 201 },
       );
+    }),
+    http.delete('*/api/v1/rooms/:id/people/:member', ({ params, request }) => {
+      const target = found(params['id']);
+      if (!target) return notFound();
+      const id = String(params['member']);
+      const planned = target.coming.some((each) => each.membership_id === id);
+      const month = new URL(request.url).searchParams.get('starts_on');
+      leave(id, planned ? null : month);
+      return HttpResponse.json({
+        success: true,
+        message: 'Removed from the room',
+        data: roomsBody(list),
+      });
     }),
     http.post('*/api/v1/rooms/:id/photos', async ({ params, request }) => {
       const changed = found(params['id']);

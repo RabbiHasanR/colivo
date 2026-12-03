@@ -5,6 +5,12 @@ type Schemas = components['schemas'];
 /** The home's rooms and the All rooms row (`RoomsOut`). */
 export type Rooms = Schemas['RoomsOut'];
 export type Room = Schemas['RoomOut'];
+export type RoomPerson = Schemas['RoomPersonOut'];
+/** From which month someone leaves a room, and if they go on sharing rent. */
+export interface RoomLeave {
+  starts_on: string;
+  shares_rent: boolean;
+}
 // The API has defaults for these: ৳0 (B53), no photos and nobody. The types
 // tool writes fields with a default as required, so they are made optional.
 type WithDefaults = 'rent' | 'photo_ids' | 'people';
@@ -44,25 +50,40 @@ export function removeRoom(id: string) {
 }
 
 /** Put someone living in the home in a room; the answer is the new table. */
-export function addRoomPerson(id: string, memberId: string, on: string) {
+export function addRoomPerson(id: string, memberId: string, startsOn: string) {
   return saveRequest(
     'POST',
     `rooms/${id}/people`,
-    { membership_id: memberId, on },
+    { membership_id: memberId, starts_on: startsOn },
     { ...TABLE, replaces: 'rooms' },
   );
 }
 
-/** Put a member in a room from a date; `null` takes them out of theirs. */
+/** Take someone out of a room, or cancel their plan; the answer is the table. */
+export function removeRoomPerson(
+  id: string,
+  memberId: string,
+  { starts_on, shares_rent }: RoomLeave,
+) {
+  const query = `starts_on=${starts_on}&shares_rent=${shares_rent}`;
+  return saveRequest(
+    'DELETE',
+    `rooms/${id}/people/${memberId}?${query}`,
+    undefined,
+    { ...TABLE, replaces: 'rooms' },
+  );
+}
+
+/** Put a member in a room from a month; `null` takes them out of theirs. */
 export function setMemberRoom(
   memberId: string,
   roomId: string | null,
-  on: string,
+  startsOn: string,
 ) {
   return saveRequest(
     'PUT',
     `members/${memberId}/room`,
-    { room_id: roomId, on },
+    { room_id: roomId, starts_on: startsOn },
     MEMBER,
   );
 }

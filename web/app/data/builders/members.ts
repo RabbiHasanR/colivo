@@ -94,3 +94,13 @@ export function setMemberPhoto(id: string, attachmentId: string | null) {
     MEMBER,
   );
 }
+
+/** Include a member with no room in the rent, or stop it (owner, B128). */
+export function setRentShare(id: string, sharesRent: boolean) {
+  return saveRequest(
+    'PUT',
+    `members/${id}/rent-share`,
+    { shares_rent: sharesRent },
+    MEMBER,
+  );
+}

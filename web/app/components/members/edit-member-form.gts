@@ -13,10 +13,12 @@ import type {
 } from '../../services/members';
 import { changedFields } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
-import type { RoomsToChoose } from '../../utils/rooms';
+import type SessionService from '../../services/session';
+import { sharesEqually, type RoomsToChoose } from '../../utils/rooms';
 import ContactEditor from '../contact/contact-editor';
 import FilePicker, { type Uploaded } from '../files/file-picker';
 import IdDocumentEditor from './id-document-editor';
+import RentShareEditor from './rent-share-editor';
 import RoomEditor from './room-editor';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -47,6 +49,7 @@ interface Draft {
 /** Change a member's name or join date (FR-86), owner and managers only. */
 export default class EditMemberForm extends Component<EditMemberFormSignature> {
   @service declare members: MembersService;
+  @service declare session: SessionService;
 
   /**
    * What was typed, and for whom. The page reuses this form when Edit is
@@ -122,6 +125,17 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
   /** The rooms, for someone living in the home now (B89). */
   get roomsToMoveTo(): RoomsToChoose | undefined {
     return this.args.member.move_from ? this.args.rooms : undefined;
+  }
+
+  /** The owner includes someone with no room in an equal share (B128). */
+  get canShareRent(): boolean {
+    const rooms = this.roomsToMoveTo;
+    return (
+      this.session.isOwner &&
+      !this.args.member.room &&
+      rooms !== undefined &&
+      sharesEqually(rooms)
+    );
   }
 
   /** The member, as a list of one: the contact editor starts afresh per member. */
@@ -223,6 +237,9 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
           @rooms={{this.roomsToMoveTo}}
           @onMoved={{@onSaved}}
         />
+        {{#if this.canShareRent}}
+          <RentShareEditor class="mt-2" @member={{shown}} />
+        {{/if}}
       {{/each}}
     {{/if}}
     <FilePicker

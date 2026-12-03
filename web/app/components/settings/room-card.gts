@@ -38,7 +38,7 @@ const RoomCard: TOC<RoomCardSignature> = <template>
       {{/if}}
     </div>
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <Fact @label="Beds" @value={{bedsText @room}} />
+      <Fact @label="Beds" @value={{bedsText @room @rooms.room_months}} />
       {{! Under Everyone equally a room's own rent is nobody's share. }}
       {{#if (eq @rooms.rent_basis "by_room")}}
         <Fact @label="Rent" @value={{formatTaka @room.rent}} />

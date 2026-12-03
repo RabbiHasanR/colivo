@@ -73,6 +73,7 @@ module('Integration | Component | profile/profile-page', function (hooks) {
         id: '01a1fd00-0000-7000-8000-0000000000b1',
         name: 'Room A',
         since: '2026-11-01',
+        leaves_on: null,
       },
     });
 

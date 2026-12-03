@@ -5,12 +5,14 @@ import {
   addRoomPhotos,
   listRooms,
   removeRoom,
+  removeRoomPerson,
   removeRoomPhoto,
   setMemberRoom,
   updateRoom,
   type Room,
   type RoomChanges,
   type RoomFields,
+  type RoomLeave,
   type Rooms,
 } from '../data/builders/rooms';
 import type { Member } from '../data/builders/members';
@@ -23,6 +25,7 @@ export type {
   Room,
   RoomChanges,
   RoomFields,
+  RoomPerson,
   Rooms,
 } from '../data/builders/rooms';
 
@@ -89,36 +92,71 @@ export default class RoomsService extends Service {
     this.store.markStale('home');
   }
 
-  /** Put someone who lives in the home in a room, from a day (B119). */
-  async addPerson(id: string, memberId: string, on: string): Promise<Rooms> {
+  /** Put someone who lives in the home in a room, from a month (B119). */
+  async addPerson(
+    id: string,
+    memberId: string,
+    startsOn: string,
+  ): Promise<Rooms> {
     const rooms = table(
-      await this.store.request<Doc<Room[]>>(addRoomPerson(id, memberId, on)),
+      await this.store.request<Doc<Room[]>>(
+        addRoomPerson(id, memberId, startsOn),
+      ),
     );
     this.showMoved(rooms, [memberId]);
     return rooms;
   }
 
-  /** Members and My profile show who moved, with no new read (B119). */
-  private showMoved({ rooms }: Rooms, memberIds: string[]): void {
-    for (const { id, name, people } of rooms) {
-      for (const { membership_id, since } of people) {
-        if (!memberIds.includes(membership_id)) continue;
-        const room = { id, name, since };
-        // They can't move again before the day this stay began (B88).
-        const move_from = since;
-        this.store.updateIfRead('member', membership_id, { room, move_from });
-        this.session.showRoom(membership_id, room);
+  /** Take someone out of a room, or cancel their plan for it (B126). */
+  async removePerson(
+    id: string,
+    memberId: string,
+    leave: RoomLeave,
+  ): Promise<Rooms> {
+    const rooms = table(
+      await this.store.request<Doc<Room[]>>(
+        removeRoomPerson(id, memberId, leave),
+      ),
+    );
+    this.showMoved(rooms, [memberId]);
+    return rooms;
+  }
+
+  /**
+   * Members and My profile show who moved, with no new read (B119, B126):
+   * their rooms now and planned, as the rooms table answered them.
+   */
+  private showMoved(table: Rooms, memberIds: string[]): void {
+    const find = (memberId: string, which: 'people' | 'coming') => {
+      for (const { id, name, [which]: list } of table.rooms) {
+        const stay = list.find((each) => each.membership_id === memberId);
+        if (stay) {
+          return { id, name, since: stay.since, leaves_on: stay.leaves_on };
+        }
       }
+      return null;
+    };
+    for (const memberId of memberIds) {
+      const room = find(memberId, 'people');
+      const coming_room = find(memberId, 'coming');
+      const { name } = this.store.plain<Partial<Member>>('member', memberId);
+      const shares_rent = table.sharers_without_room.includes(name ?? '');
+      this.store.updateIfRead('member', memberId, {
+        room,
+        coming_room,
+        shares_rent,
+      });
+      this.session.showRoom(memberId, room);
     }
   }
 
   async moveMember(
     memberId: string,
     roomId: string | null,
-    on: string,
+    startsOn: string,
   ): Promise<Member> {
     const { content } = await this.store.request<Doc<Member>>(
-      setMemberRoom(memberId, roomId, on),
+      setMemberRoom(memberId, roomId, startsOn),
     );
     // Who is in which room changed: the table is read when next shown.
     this.store.markStale('room');

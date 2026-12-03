@@ -668,6 +668,77 @@
         }
       }
     },
+    "/api/v1/members/{member_id}/rent-share": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Set Rent Share",
+        "description": "Include a member with no room in the rent, or stop it (owner only, B128).",
+        "operationId": "set_rent_share_api_v1_members__member_id__rent_share_put",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RentShareIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/members/{member_id}/id-document": {
       "put": {
         "tags": [
@@ -2347,7 +2418,7 @@
           "Homes"
         ],
         "summary": "Add Room Person",
-        "description": "Put someone living in the home in a room, from a date (owner or manager).\n\nAnswers with the whole rooms table: they may leave another room (B119).",
+        "description": "Put someone living in the home in a room, from a month (owner or manager).\n\nAnswers with the whole rooms table: they may leave another room (B119).",
         "operationId": "add_room_person_api_v1_rooms__room_id__people_post",
         "parameters": [
           {
@@ -2388,6 +2459,97 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rooms/{room_id}/people/{member_id}": {
+      "delete": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Remove Room Person",
+        "description": "Take someone out of a room, from a month; they stay a member (B126).\n\nSomeone who only has a plan to live in it loses the plan. Answers with\nthe whole rooms table, as adding someone does.",
+        "operationId": "remove_room_person_api_v1_rooms__room_id__people__member_id__delete",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "starts_on",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Starts On"
+            }
+          },
+          {
+            "name": "shares_rent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Shares Rent"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5444,6 +5606,16 @@
               }
             ]
           },
+          "coming_room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "move_from": {
             "anyOf": [
               {
@@ -5455,6 +5627,10 @@
               }
             ],
             "title": "Move From"
+          },
+          "shares_rent": {
+            "type": "boolean",
+            "title": "Shares Rent"
           },
           "contact_editable": {
             "type": "boolean",
@@ -5492,7 +5668,9 @@
           "status",
           "joined_on",
           "room",
+          "coming_room",
           "move_from",
+          "shares_rent",
           "contact_editable",
           "id_document_type",
           "photo_url"
@@ -5799,6 +5977,20 @@
         "title": "RentOut",
         "description": "One of the landlord's rents, for the rent history (B84)."
       },
+      "RentShareIn": {
+        "properties": {
+          "shares_rent": {
+            "type": "boolean",
+            "title": "Shares Rent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shares_rent"
+        ],
+        "title": "RentShareIn",
+        "description": "Whether a member with no room shares the rent, from this month (B128)."
+      },
       "RentSplit": {
         "type": "string",
         "enum": [
@@ -5850,19 +6042,19 @@
             ],
             "title": "Room Id"
           },
-          "on": {
+          "starts_on": {
             "type": "string",
             "format": "date",
-            "title": "On"
+            "title": "Starts On"
           }
         },
         "type": "object",
         "required": [
           "room_id",
-          "on"
+          "starts_on"
         ],
         "title": "RoomAssignIn",
-        "description": "Move a member to a room from a date; no room takes them out of theirs."
+        "description": "Put a member in a room from a month's 1st; no room takes them out (B123)."
       },
       "RoomIn": {
         "properties": {
@@ -5943,6 +6135,13 @@
             "type": "array",
             "title": "People"
           },
+          "coming": {
+            "items": {
+              "$ref": "#/components/schemas/RoomPersonOut"
+            },
+            "type": "array",
+            "title": "Coming"
+          },
           "each_pays": {
             "anyOf": [
               {
@@ -5969,6 +6168,7 @@
           "rent",
           "beds",
           "people",
+          "coming",
           "each_pays",
           "photos"
         ],
@@ -6030,19 +6230,19 @@
             "format": "uuid",
             "title": "Membership Id"
           },
-          "on": {
+          "starts_on": {
             "type": "string",
             "format": "date",
-            "title": "On"
+            "title": "Starts On"
           }
         },
         "type": "object",
         "required": [
           "membership_id",
-          "on"
+          "starts_on"
         ],
         "title": "RoomPersonIn",
-        "description": "Someone living in the home to put in a room, from a date (B119)."
+        "description": "Someone living in the home to put in a room, from a month (B119, B123)."
       },
       "RoomPersonOut": {
         "properties": {
@@ -6059,6 +6259,18 @@
             "type": "string",
             "format": "date",
             "title": "Since"
+          },
+          "leaves_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaves On"
           },
           "photo_url": {
             "anyOf": [
@@ -6077,10 +6289,11 @@
           "membership_id",
           "name",
           "since",
+          "leaves_on",
           "photo_url"
         ],
         "title": "RoomPersonOut",
-        "description": "Someone living in a room now, and since when (B117)."
+        "description": "Someone in a room: since or from when, and when they leave, if planned."
       },
       "RoomPhotosIn": {
         "properties": {
@@ -6116,16 +6329,29 @@
             "type": "string",
             "format": "date",
             "title": "Since"
+          },
+          "leaves_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaves On"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "since"
+          "since",
+          "leaves_on"
         ],
         "title": "RoomRefOut",
-        "description": "The room a member lives in, and since when (a move can't start earlier)."
+        "description": "A member's room: since when, and when they leave it, if that is planned."
       },
       "RoomsOut": {
         "properties": {
@@ -6194,6 +6420,21 @@
             ],
             "title": "Share"
           },
+          "sharers_without_room": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sharers Without Room"
+          },
+          "room_months": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Room Months"
+          },
           "room_photos_max": {
             "type": "integer",
             "title": "Room Photos Max"
@@ -6210,6 +6451,8 @@
           "rent_basis_change",
           "members",
           "share",
+          "sharers_without_room",
+          "room_months",
           "room_photos_max"
         ],
         "title": "RoomsOut",

@@ -25,7 +25,7 @@ import {
 import type { Picked } from '../files/files-picker';
 import PhotoTiles from '../files/photo-tiles';
 import type { Photo } from '../../utils/files';
-import { formatDate } from '../../utils/dates';
+import { formatShortMonth } from '../../utils/dates';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import Field from '../ui/field';
@@ -41,6 +41,8 @@ interface RoomFormSignature {
     rentBasis?: Rooms['rent_basis'];
     /** Adding: the most photos a room can have. */
     photosMax?: number;
+    /** Adding: the months someone may move in from. */
+    months?: string[];
     /** Saved: the whole rooms table, as the API answers (B63). */
     onSaved: (rooms: Rooms) => void;
     /** Editing: shows "+ Add a room" beside Save room, as in the design. */
@@ -66,7 +68,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
   /** Photos picked for a new room, saved with it (B116). */
   @tracked photos: Photo[] = [];
-  /** People picked to live in it, each from their day (B121). */
+  /** People picked to live in it, each from their month (B121). */
   @tracked people: PickedPerson[] = [];
   /** Someone chosen for it whose Add wasn't pressed yet, by name. */
   @tracked choosing: string | null = null;
@@ -103,9 +105,9 @@ export default class RoomForm extends Component<RoomFormSignature> {
       ...(photos.length ? { photo_ids: photos.map(({ id }) => id) } : {}),
       ...(people.length
         ? {
-            people: people.map(({ member, on: day }) => ({
+            people: people.map(({ member, startsOn }) => ({
               membership_id: member.id,
-              on: day,
+              starts_on: startsOn,
             })),
           }
         : {}),
@@ -116,6 +118,10 @@ export default class RoomForm extends Component<RoomFormSignature> {
   get changed(): boolean {
     const { room } = this.args;
     return !room || Object.keys(this.changesTo(room)).length > 0;
+  }
+
+  get months(): string[] {
+    return this.args.months ?? [];
   }
 
   get photosMax(): number {
@@ -289,7 +295,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
                   class="font-medium"
                 >{{picked.member.name}}</span>
                 <span class="text-muted">from
-                  {{formatDate picked.on}}</span></span>
+                  {{formatShortMonth picked.startsOn}}</span></span>
               <Button
                 @variant="danger-link"
                 class="ms-auto"
@@ -301,6 +307,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
           {{/each}}
           <RoomPersonPicker
             @without={{this.pickedIds}}
+            @months={{this.months}}
             @onPicked={{this.addPerson}}
             @onChoosing={{this.setChoosing}}
           />

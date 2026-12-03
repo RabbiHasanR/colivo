@@ -7,6 +7,7 @@ import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  NEXT_MONTH,
   person,
   room,
   roomA,
@@ -314,6 +315,46 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert
       .dom('[data-test-rooms-share] a')
       .hasAttribute('href', '/settings/home');
+  });
+
+  test('under Everyone equally, names who shares with no room, or says nobody has one', async function (assert) {
+    // GIVEN the landlord's ৳20,000 shared equally by Rabbi, in a room, and
+    //       Maruf, included with none; and then nobody in a room
+    // WHEN  the rooms page is rendered for each
+    // THEN  the first names Maruf; the second says nobody has a room yet
+    const equal = { rent_basis: 'equal', landlord_rent: '20000.00' } as const;
+    const withMaruf = roomsBody([roomA], {
+      ...equal,
+      members: 2,
+      share: '10000.00',
+      sharers_without_room: ['Maruf'],
+    });
+    const nobody = roomsBody([roomA], { ...equal, members: 0 });
+
+    await render(<template><RoomsPage @rooms={{withMaruf}} /></template>);
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText(
+        'Landlord rent ৳20,000 shared by 2 members: ৳10,000 each. Maruf shares it with no room.',
+      );
+
+    await render(<template><RoomsPage @rooms={{nobody}} /></template>);
+    assert
+      .dom('[data-test-rooms-share]')
+      .hasText('Each pays —. Nobody has a room yet.');
+  });
+
+  test('the table says who is coming to a room', async function (assert) {
+    // GIVEN Room A, with nobody in it and Maruf coming in December
+    // WHEN  the rooms page is rendered
+    // THEN  its people say 0 now, and Maruf from Dec 2026
+    const rooms = roomsBody([
+      { ...roomA, coming: [person({ since: NEXT_MONTH })] },
+    ]);
+
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+
+    assert.dom('[data-test-room-people]').hasText('0 · Maruf from Dec 2026');
   });
 
   test('says when a new way of sharing rent starts', async function (assert) {

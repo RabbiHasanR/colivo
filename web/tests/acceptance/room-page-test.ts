@@ -21,7 +21,12 @@ import {
   roomsBody,
 } from 'colivo-web/tests/helpers/rooms';
 
-const inRoomB = { id: roomB.id, name: roomB.name, since: '2026-11-01' };
+const inRoomB = {
+  id: roomB.id,
+  name: roomB.name,
+  since: '2026-11-01',
+  leaves_on: null,
+};
 const maruf = member({ room: inRoomB, move_from: '2026-11-01' });
 const hijam = member({
   id: '01a1fd00-0000-7000-8000-000000000011',

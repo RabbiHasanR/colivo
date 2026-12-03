@@ -11,6 +11,7 @@ import {
   setIdDocument,
   setMemberPhoto,
   setMemberContact,
+  setRentShare,
   updateMember,
   type ContactKind,
   type IdDocument,
@@ -117,6 +118,16 @@ export default class MembersService extends Service {
       setIdDocument(id, fields),
     );
     this.session.showMember(content.data);
+    return content.data;
+  }
+
+  /** Include a member with no room in the rent, or stop it (B128). */
+  async setRentShare(id: string, sharesRent: boolean): Promise<Member> {
+    const { content } = await this.store.request<Doc<Member>>(
+      setRentShare(id, sharesRent),
+    );
+    // Everyone's share changed: the rooms table is read when next shown.
+    this.store.markStale('room');
     return content.data;
   }
 

@@ -71,7 +71,8 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
   @tracked idDraft: IdDraft = NO_ID;
 
   get roomChoices(): RoomChoice[] {
-    return this.args.rooms ? roomChoices(this.args.rooms.rooms) : [];
+    const { rooms } = this.args;
+    return rooms ? roomChoices(rooms.rooms, rooms.room_months) : [];
   }
   /** Why the API refused the member: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;

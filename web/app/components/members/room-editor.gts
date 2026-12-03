@@ -6,19 +6,18 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type { Member } from '../../services/members';
 import type RoomsService from '../../services/rooms';
-import { checkFields } from '../../utils/form-checks';
-import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { refusalFrom, type Refusal } from '../../utils/refusal';
 import {
-  moveDay,
+  monthsFor,
+  openMonths,
   roomChoices,
-  tooEarly,
   type RoomChoice,
   type RoomsToChoose,
 } from '../../utils/rooms';
 import Button from '../ui/button';
-import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import MonthSelect from '../ui/month-select';
 import Select from '../ui/select';
 import Stack from '../ui/stack';
 
@@ -27,29 +26,52 @@ interface RoomEditorSignature {
   Args: {
     member: Member;
     rooms: RoomsToChoose;
-    /** The current time; tests fix it. */
-    now?: Date;
     onMoved: (member: Member) => void;
   };
 }
 
 /**
  * The Edit tab's Room: put a member in a room, move them or take them out,
- * from a date (Phase 2). The page makes a new one for each member.
+ * from this month or the next (B123). The page makes a new one for each
+ * member.
  */
 export default class RoomEditor extends Component<RoomEditorSignature> {
   @service declare rooms: RoomsService;
 
-  @tracked roomId = this.args.member.room?.id ?? '';
-  @tracked typedOn: string | null = null;
+  /** The room they have a plan for, or are in now. */
+  @tracked roomId =
+    this.args.member.coming_room?.id ?? this.args.member.room?.id ?? '';
+  @tracked chosenMonth: string | null = null;
   @tracked refusal: Refusal | null = null;
 
-  get choices(): RoomChoice[] {
-    return roomChoices(this.args.rooms.rooms, this.args.member.room?.id);
+  /** Their own rooms, now and planned: never full for them. */
+  get ownRoomIds(): Array<string | undefined> {
+    const { room, coming_room } = this.args.member;
+    return [room?.id, coming_room?.id];
   }
 
-  get on(): string {
-    return this.typedOn ?? moveDay(this.args.member.move_from, this.args.now);
+  /** The months this member may move from. */
+  get memberMonths(): string[] {
+    return monthsFor(this.args.member, this.args.rooms.room_months);
+  }
+
+  get choices(): RoomChoice[] {
+    const { rooms } = this.args.rooms;
+    return roomChoices(rooms, this.memberMonths, this.ownRoomIds);
+  }
+
+  /** Those with a free bed in the chosen room (B125). */
+  get months(): string[] {
+    const room = this.args.rooms.rooms.find(({ id }) => id === this.roomId);
+    if (!room || this.ownRoomIds.includes(room.id)) return this.memberMonths;
+    return openMonths(room, this.memberMonths);
+  }
+
+  get startsOn(): string {
+    const { chosenMonth, months } = this;
+    return chosenMonth && months.includes(chosenMonth)
+      ? chosenMonth
+      : (months[0] ?? '');
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -60,23 +82,20 @@ export default class RoomEditor extends Component<RoomEditorSignature> {
     this.roomId = value;
   }
 
-  @action setOn(value: string): void {
-    this.typedOn = value;
+  @action setMonth(month: string): void {
+    this.chosenMonth = month;
   }
 
   @action
   async move(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = checksRefusal(
-      checkFields({ on: tooEarly(this.on, this.args.member.move_from) }),
-    );
-    if (this.refusal) return;
+    this.refusal = null;
     let moved: Member;
     try {
       moved = await this.rooms.moveMember(
         this.args.member.id,
         this.roomId || null,
-        this.on,
+        this.startsOn,
       );
     } catch (error) {
       this.refusal = refusalFrom(error);
@@ -106,19 +125,13 @@ export default class RoomEditor extends Component<RoomEditorSignature> {
               data-test-member-room
             />
           </Field>
-          <Field
-            @label="Moves on"
-            @errors={{get this.fieldErrors "on"}}
-            data-test-field="on"
-            as |id|
-          >
-            <DateInput
-              id={{id}}
-              @value={{this.on}}
-              @onInput={{this.setOn}}
-              data-test-member-room-on
-            />
-          </Field>
+          <MonthSelect
+            @months={{this.months}}
+            @value={{this.startsOn}}
+            @onChange={{this.setMonth}}
+            @errors={{get this.fieldErrors "starts_on"}}
+            data-test-member-room-from
+          />
         </div>
         {{#if this.refusal.message}}
           <FormError data-test-member-room-error>

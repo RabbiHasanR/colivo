@@ -18,7 +18,12 @@ module('Integration | Component | members/member-directory', function (hooks) {
     // THEN  Maruf's row has his room, role and date; Rabbi's has "—" for both
     const people = [
       member({
-        room: { id: 'room-b', name: 'Room B', since: '2026-11-21' },
+        room: {
+          id: 'room-b',
+          name: 'Room B',
+          since: '2026-11-21',
+          leaves_on: null,
+        },
       }),
       { ...owner, joined_on: null },
     ].map(asPublicMember);
