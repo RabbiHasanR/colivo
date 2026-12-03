@@ -97,7 +97,10 @@ export default class MembersPage extends Component<MembersPageSignature> {
         />
       </div>
       {{#if this.adding}}
-        <div class="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
+        {{! Above the list until there is room beside it. }}
+        <div
+          class="order-first flex min-w-0 flex-[1_1_340px] flex-col gap-4 min-[1360px]:order-none"
+        >
           <FormCard @title="Add a member" @onCancel={{this.stopAdding}}>
             <AddMemberForm
               @rooms={{this.roomsToChoose}}

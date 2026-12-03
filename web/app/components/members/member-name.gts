@@ -15,7 +15,7 @@ const MemberName: TOC<MemberNameSignature> = <template>
   <LinkTo
     @route="authenticated.members.member"
     @model={{@member.id}}
-    class="inline-flex items-center gap-2.5 hover:text-primary hover:underline"
+    class="inline-flex items-center gap-2.5 align-middle hover:text-primary hover:underline"
     data-test-open-member={{@member.name}}
   >
     <Avatar
