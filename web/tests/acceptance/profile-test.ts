@@ -6,11 +6,13 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   loggedInAs,
   me,
+  meBody,
   myContactApi,
   newHomeSetup,
 } from 'colivo-web/tests/helpers/accounts';
-import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
+import { roomA, roomsBody } from 'colivo-web/tests/helpers/rooms';
 
 module('Acceptance | profile', function (hooks) {
   setupApplicationTest(hooks);
@@ -107,5 +109,82 @@ module('Acceptance | profile', function (hooks) {
 
     assert.dom('[data-test-profile-name]').hasText('Rabbi H.');
     assert.deepEqual(await log.sent(), [`PATCH members/${owner.id}`]);
+  });
+
+  test('what you change on My profile shows on Members and Rooms', async function (assert) {
+    // GIVEN Rabbi opened Members and Rooms a moment ago; he lives in Room A
+    // WHEN  he changes his name on My profile, then opens both again
+    // THEN  Members shows the new name with no request, and Rooms, which
+    //       lists people by name, is read once and shows it
+    const log = requestLog();
+    const people = (name: string) => [{ membership_id: owner.id, name }];
+    let name = 'Rabbi Hasan';
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.patch('*/api/v1/me', () => {
+        name = 'Rabbi H.';
+        return HttpResponse.json(meBody('owner', { name }));
+      }),
+      http.get('*/api/v1/rooms', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Rooms',
+          data: roomsBody([{ ...roomA, people: people(name) }]),
+        }),
+      ),
+      ...membersApi([owner]),
+    );
+    await visit('/members');
+    await visit('/settings/rooms');
+    await visit('/profile');
+    log.clear();
+
+    await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
+    await click('[data-test-profile-name-save]');
+    await visit('/settings/rooms');
+    assert.dom('[data-test-room-people]').hasText('1 · Rabbi H.');
+    await visit('/members');
+
+    assert.dom('[data-test-member-row="Rabbi H."]').exists();
+    assert.deepEqual(await log.sent(), ['PATCH me', 'GET rooms']);
+  });
+
+  test('a member renamed on Members shows on Rooms', async function (assert) {
+    // GIVEN the owner opened Rooms a moment ago: Maruf is in Room A
+    // WHEN  they rename him to Maruf Hossain on Members, then open Rooms
+    // THEN  Room A lists Maruf Hossain
+    const maruf = member();
+    let name = 'Maruf';
+    worker.use(
+      loggedInAs('owner'),
+      http.patch('*/api/v1/members/:id', () => {
+        name = 'Maruf Hossain';
+        return HttpResponse.json({
+          success: true,
+          message: 'Member changed',
+          data: { ...maruf, name },
+        });
+      }),
+      http.get('*/api/v1/rooms', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Rooms',
+          data: roomsBody([
+            { ...roomA, people: [{ membership_id: maruf.id, name }] },
+          ]),
+        }),
+      ),
+      ...membersApi([owner, maruf]),
+    );
+    await visit('/settings/rooms');
+    await visit('/members');
+
+    await click('[data-test-edit-member="Maruf"]');
+    await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
+    await click('[data-test-edit-member-submit]');
+    await visit('/settings/rooms');
+
+    assert.dom('[data-test-room-people]').hasText('1 · Maruf Hossain');
   });
 });

@@ -125,6 +125,14 @@ export default class Store extends BaseStore {
     this.cache.patch({ op: 'update', record, field, value: value as never });
   }
 
+  /** Set fields of a record, if it was read: your own row on Members (B72). */
+  updateIfRead(type: string, id: string, fields: object): void {
+    if (!this.cache.peek(this.recordKey(type, id))) return;
+    for (const [field, value] of Object.entries(fields)) {
+      this.setField(type, id, field, value);
+    }
+  }
+
   /** A cached record as plain data, the way the API sent it. */
   plain<T>(type: string, id: string): T {
     const resource = this.cache.peek(this.recordKey(type, id)) as {

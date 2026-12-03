@@ -53,10 +53,11 @@ export default class ProfileService extends Service {
     this.showPerson(content);
   }
 
-  /** The page and the shell show the phone and email the API answered. */
+  /** The page, the shell and Members show the phone and email answered. */
   showPerson(person: MePerson): void {
     const me = this.session.me;
     if (me) this.session.me = { ...me, person };
+    this.session.showOnMembers();
   }
 }
 

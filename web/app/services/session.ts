@@ -95,6 +95,22 @@ export default class SessionService extends Service {
   }
 
   /**
+   * You changed your own details on My profile: Members shows them with no
+   * new read; Rooms, which lists people by name, is read when next shown.
+   */
+  showOnMembers(): void {
+    const { me } = this;
+    if (!me) return;
+    this.store.updateIfRead('member', me.membership.id, {
+      name: me.membership.name,
+      photo_url: me.membership.photo_url,
+      phone: me.person.phone,
+      email: me.person.email,
+    });
+    this.store.markStale('room');
+  }
+
+  /**
    * A save on Members answered a member: if it is you, My profile and the
    * sidebar show it at once.
    */
@@ -152,13 +168,17 @@ export default class SessionService extends Service {
   /** Fix your own name and finish the first log-in check (FR-86). */
   async updateMe(name: string): Promise<Me> {
     const { content } = await this.store.request<Me>(updateMe(name));
-    return this.show(content);
+    this.show(content);
+    this.showOnMembers();
+    return content;
   }
 
   /** Set your own profile photo (Phase 2); the app shows it at once. */
   async setMyPhoto(attachmentId: string): Promise<Me> {
     const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
-    return this.show(content);
+    this.show(content);
+    this.showOnMembers();
+    return content;
   }
 
   /**

@@ -900,6 +900,8 @@ again.
 
 - [x] T75.2 web acceptance — My profile makes no request when `/me` is under a minute old; after that it shows what it has and reads once in the background; after four minutes it waits _(was: read each time)_ ✅
 - [x] T75.3 web acceptance — your own name changed on your Members row shows in the sidebar and on My profile, with only that save ✅
+- [x] T72.7 web acceptance — your name changed on My profile shows on Members with no request, and on Rooms _(a bug found while building this: both showed the old name for up to a minute)_ ✅
+- [x] T72.8 web acceptance — a member renamed on Members shows on Rooms _(the same bug)_ ✅
 
 ### B95 — Edit forms send only what changed
 

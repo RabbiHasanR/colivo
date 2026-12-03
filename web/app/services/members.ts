@@ -94,6 +94,8 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       updateMember(id, changes),
     );
+    // Rooms lists people by name: the table is read when next shown.
+    if (changes.name) this.store.markStale('room');
     this.session.showMember(content.data);
     return content.data;
   }
