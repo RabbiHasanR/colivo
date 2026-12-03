@@ -1239,16 +1239,16 @@ a member's log-in is changed with no code now; the rules they check stay:
 
 ### B133 — No code for a member
 
-- [x] T133.1 integration — the acceptance test: name, phone and email in one save; he logs in with the new ones _(was B2's)_
-- [x] T133.2 unit — a phone taken, also at the same moment: 409, and the new name isn't saved either
-- [x] T133.3 unit — the last one can't be removed; a phone swapped for an email in one save can
-- [x] T133.4 unit and integration — who is told, whose sessions end, and the history _(B15 to B17's)_
-- [x] T133.5 integration — 422 for what isn't a phone, or isn't an email
+- [x] T133.1 integration — the acceptance test: name, phone and email in one save; he logs in with the new ones _(was B2's)_ ✅
+- [x] T133.2 unit — a phone taken, also at the same moment: 409, and the new name isn't saved either ✅
+- [x] T133.3 unit — the last one can't be removed; a phone swapped for an email in one save can ✅
+- [x] T133.4 unit and integration — who is told, whose sessions end, and the history _(B15 to B17's)_ ✅
+- [x] T133.5 integration — 422 for what isn't a phone, or isn't an email ✅
 
 ### B134 — Not this way
 
-- [x] T134.1 integration — your own: 403, and `contact_editable` is false for your row
-- [x] T134.2 integration — someone also in another home 403, the owner by a manager 403, another home's member 404; a past member's 400 _(B9 to B12's)_
+- [x] T134.1 integration — your own: 403, and `contact_editable` is false for your row ✅
+- [x] T134.2 integration — someone also in another home 403, the owner by a manager 403, another home's member 404; a past member's 400 _(B9 to B12's)_ ✅
 - [x] T134.3 web integration — each is shown as text, with why _(changes the earlier two)_
 
 ### B135 — Photo, room and ID on the details

@@ -8,7 +8,7 @@ from pydantic import BaseModel, StringConstraints
 from app.core.notifier import Channel
 from app.core.schemas import ShortText
 from app.modules.accounts.constants import ID_NUMBER_MAX
-from app.modules.accounts.contact import ContactIn
+from app.modules.accounts.contact import ContactIn, EmailIn, PhoneIn
 from app.modules.accounts.models import IdDocType, MembershipStatus, Role
 from app.modules.files.schemas import PhotoIn
 from app.modules.homes.schemas import Address, RoomRefOut
@@ -126,10 +126,15 @@ class MemberIn(BaseModel):
 
 
 class MemberUpdateIn(BaseModel):
-    """Change a member's name or join date; leave out what stays the same."""
+    """Change a member's details; leave out what stays the same.
+
+    A phone or an email sent as null is removed (B133).
+    """
 
     name: ShortText | None = None
     joined_on: date | None = None
+    phone: PhoneIn | None = None
+    email: EmailIn | None = None
 
 
 class MeUpdateIn(BaseModel):

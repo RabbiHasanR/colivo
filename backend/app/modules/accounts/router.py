@@ -230,10 +230,17 @@ def update_member(
     data: MemberUpdateIn,
     editor: OwnerOrManagerDep,
     session: SessionDep,
+    redis_client: RedisDep,
+    notifier: NotifierDep,
     clock: ClockDep,
 ) -> MemberOut:
-    """Change a member's name or join date."""
-    member = service.update_member(session, editor, member_id, data, clock())
+    """Change a member's name, join date, phone or email, all or nothing (B133).
+
+    A phone or email needs no code here; your own does, on My profile.
+    """
+    member = service.update_member(
+        session, redis_client, notifier, editor, member_id, data, clock()
+    )
     set_response_message(request, "Member changed")
     response.status_code = 200
     return service.member_out(session, member, editor, clock())
@@ -423,83 +430,6 @@ def reactivate(
     return service.member_out(session, member, editor, clock())
 
 
-@router.post("/members/{member_id}/contact/code", responses=CODE_ERRORS)
-def request_member_contact_code(
-    request: Request,
-    response: Response,
-    member_id: uuid.UUID,
-    data: CodeRequestIn,
-    editor: OwnerOrManagerDep,
-    session: SessionDep,
-    redis_client: RedisDep,
-    notifier: NotifierDep,
-    clock: ClockDep,
-) -> CodeSentOut:
-    """Send a code to a member's new phone or email, to confirm it."""
-    sent = service.request_member_contact_code(
-        session, redis_client, notifier, editor, member_id, data.contact, clock()
-    )
-    set_response_message(request, "Code sent")
-    response.status_code = 200
-    return sent
-
-
-@router.put("/members/{member_id}/contact", responses=CODE_ERRORS)
-def set_member_contact(
-    request: Request,
-    response: Response,
-    member_id: uuid.UUID,
-    data: ContactChangeIn,
-    editor: OwnerOrManagerDep,
-    session: SessionDep,
-    redis_client: RedisDep,
-    notifier: NotifierDep,
-    clock: ClockDep,
-) -> MemberOut:
-    """Save a member's new phone or email with the code sent to it."""
-    member = service.set_member_contact(
-        session,
-        redis_client,
-        notifier,
-        editor,
-        member_id,
-        data,
-        clock(),
-        keep_token=request.cookies[SESSION_COOKIE],
-    )
-    set_response_message(request, "Log-in changed")
-    response.status_code = 200
-    return service.member_out(session, member, editor, clock())
-
-
-@router.delete("/members/{member_id}/contact/{channel}")
-def remove_member_contact(
-    request: Request,
-    response: Response,
-    member_id: uuid.UUID,
-    channel: ContactKind,
-    editor: OwnerOrManagerDep,
-    session: SessionDep,
-    redis_client: RedisDep,
-    notifier: NotifierDep,
-    clock: ClockDep,
-) -> MemberOut:
-    """Stop a member logging in with their phone or their email."""
-    member = service.remove_member_contact(
-        session,
-        redis_client,
-        notifier,
-        editor,
-        member_id,
-        channel,
-        clock(),
-        keep_token=request.cookies[SESSION_COOKIE],
-    )
-    set_response_message(request, "Log-in changed")
-    response.status_code = 200
-    return service.member_out(session, member, editor, clock())
-
-
 @router.post("/me/contact/code", responses=CODE_ERRORS)
 def request_my_contact_code(
     request: Request,
@@ -512,7 +442,7 @@ def request_my_contact_code(
 ) -> CodeSentOut:
     """Send a code to your new phone or email; needs no home (Phase 1c)."""
     sent = service.request_contact_code(
-        redis_client, notifier, person, data.contact, clock(), yourself=True
+        redis_client, notifier, person, data.contact, clock()
     )
     set_response_message(request, "Code sent")
     response.status_code = 200
@@ -563,7 +493,6 @@ def remove_my_contact(
         person,
         channel,
         keep_token=request.cookies[SESSION_COOKIE],
-        yourself=True,
     )
     set_response_message(request, "Log-in changed")
     response.status_code = 200

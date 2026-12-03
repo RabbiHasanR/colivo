@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
@@ -79,8 +80,8 @@ DEACTIVATE_BEFORE_STAY = "Deactivation can't start before their stay began."
 LAST_CONTACT = "They need a phone or an email to log in."
 LAST_CONTACT_YOURS = "You need a phone or an email to log in."
 CONTACT_TAKEN = "Someone else logs in with that phone or email."
-SAME_CONTACT = "That's already their phone or email."
-SAME_CONTACT_YOURS = "That's already your phone or email."
+SAME_CONTACT = "That's already your phone or email."
+CHANGE_YOURS = "Change yours on My profile."
 ONLY_THEY_CAN = "Only they can change their log-in, from My profile."
 REACTIVATE_FIRST = "Reactivate them first."
 BACK_NEEDED = "Add a photo of the back too; only a passport has one page."
@@ -648,20 +649,25 @@ def list_members(
 
 def update_member(
     session: Session,
+    redis_client: Redis,
+    notifier: Notifier,
     editor: Membership,
     member_id: uuid.UUID,
     data: MemberUpdateIn,
     now: datetime,
 ) -> Membership:
-    """Change a member's name or join date (FR-86), for the owner or a manager.
+    """Change a member's details, for the owner or a manager: all or nothing.
 
-    The join date is the start of the member's first stay, so that stay moves.
+    The join date is the start of the member's first stay, so that stay moves
+    (FR-86). A phone or email is changed with no code (B133), unlike your own.
 
     Args:
         session: The database session.
+        redis_client: Where sessions are kept.
+        notifier: Tells the member that their log-in changed.
         editor: The owner or manager making the change.
         member_id: The member to change.
-        data: The new name or join date; what is left out stays.
+        data: The new name, join date, phone or email; what is left out stays.
         now: The current time.
 
     Returns:
@@ -670,7 +676,7 @@ def update_member(
     Raises:
         HTTPException: 404 for a member of another home; 403 for a manager
             changing the owner; 400 for a join date they can't have; 409 for
-            a name an active member already has.
+            a name an active member already has; as ``change_log_in``.
     """
     member = get_member(session, editor.home_id, member_id)
     if member.role == Role.OWNER and editor.role != Role.OWNER:
@@ -696,9 +702,95 @@ def update_member(
             old_values=old_values,
             new_values=new_values,
         )
+    tell = change_log_in(session, redis_client, notifier, editor, member, data)
     session.commit()
+    # Only once it is saved: a refused change tells nobody.
+    tell()
     session.refresh(member)
     return member
+
+
+def change_log_in(
+    session: Session,
+    redis_client: Redis,
+    notifier: Notifier,
+    editor: Membership,
+    member: Membership,
+    data: MemberUpdateIn,
+) -> Callable[[], None]:
+    """Change the phone and email a member logs in with (not committed, B133).
+
+    Args:
+        session: The database session.
+        redis_client: Where sessions are kept.
+        notifier: Tells the member.
+        editor: The owner or manager making the change.
+        member: The member.
+        data: Only the phone or email sent counts; null removes it.
+
+    Returns:
+        What to do once it is saved: tell the member on their old and new
+        phone or email, and end their sessions when one was taken away.
+
+    Raises:
+        HTTPException: As ``contact_refusal``; 400 for the last way they log
+            in; 409 when someone else logs in with it.
+    """
+    # Locked: their own change at the same moment can't leave them with none.
+    person = session.get_one(
+        Person, member.person_id, with_for_update=True, populate_existing=True
+    )
+    new = {
+        kind: getattr(data, kind)
+        for kind in ContactKind
+        if kind in data.model_fields_set
+        and getattr(data, kind) != getattr(person, kind)
+    }
+    if not new:
+        return lambda: None
+    refusal = contact_refusal(session, editor, member)
+    if refusal is not None:
+        raise refusal
+    before = contacts_of(person)
+    old = {kind: getattr(person, kind) for kind in new}
+    added = [
+        Contact(channel=channel_of(kind), value=value)
+        for kind, value in new.items()
+        if value is not None
+    ]
+    if not added and all(kind in new for kind in map(kind_of, before)):
+        raise HTTPException(400, LAST_CONTACT)
+    for contact in added:
+        # Not their own: that one didn't change.
+        if find_person(session, contact) is not None:
+            raise HTTPException(409, CONTACT_TAKEN)
+    try:
+        for kind, value in new.items():
+            setattr(person, kind, value)
+        record_log_in_change(
+            session,
+            person,
+            editor,
+            {str(kind): value for kind, value in old.items()},
+            {str(kind): value for kind, value in new.items()},
+        )
+        session.flush()
+    except IntegrityError as error:
+        # Taken by someone else after the check above: the unique index decides.
+        session.rollback()
+        raise HTTPException(409, CONTACT_TAKEN) from error
+
+    def tell() -> None:
+        if any(value is not None for value in old.values()):
+            # A way to log in was taken away: they log in again everywhere.
+            sessions.end_sessions(redis_client, person.id)
+        for contact in added:
+            tell_added(notifier, before, contact)
+        for kind, value in old.items():
+            if value is not None and new[kind] is None:
+                tell_removed(notifier, kind, value)
+
+    return tell
 
 
 def first_stay(session: Session, member: Membership) -> MembershipPeriod | None:
@@ -1054,16 +1146,31 @@ def other_kind(kind: ContactKind) -> ContactKind:
     return ContactKind.PHONE if kind == ContactKind.EMAIL else ContactKind.EMAIL
 
 
+def tell_added(notifier: Notifier, before: list[Contact], added: Contact) -> None:
+    """Tell someone on their phone and email so far, and on the new one (B16)."""
+    text = CONTACT_ADDED.format(shown=partly_hidden(added))
+    for contact in before:
+        notifier.send(contact.channel, contact.value, text)
+    notifier.send(
+        added.channel,
+        added.value,
+        f"You can now log in to Colivo with this {kind_of(added)}.",
+    )
+
+
+def tell_removed(notifier: Notifier, kind: ContactKind, removed: str) -> None:
+    """Tell someone, on the phone or email removed, that it no longer logs in."""
+    notifier.send(channel_of(kind), removed, CONTACT_REMOVED.format(kind=kind))
+
+
 def request_contact_code(
     redis_client: Redis,
     notifier: Notifier,
     person: Person,
     contact: Contact,
     now: datetime,
-    *,
-    yourself: bool = False,
 ) -> CodeSentOut:
-    """Send a code to a new phone or email for ``person`` to log in with.
+    """Send a code to your new phone or email, from My profile.
 
     Args:
         redis_client: Where codes are kept.
@@ -1071,7 +1178,6 @@ def request_contact_code(
         person: Whose log-in changes.
         contact: The new phone or email.
         now: The current time.
-        yourself: The person asks on My profile: refusals say "your".
 
     Returns:
         How the code was sent, how long it works and when a new one can be
@@ -1081,7 +1187,7 @@ def request_contact_code(
         HTTPException: 400 when it is the one they already have.
     """
     if getattr(person, kind_of(contact)) == contact.value:
-        raise HTTPException(400, SAME_CONTACT_YOURS if yourself else SAME_CONTACT)
+        raise HTTPException(400, SAME_CONTACT)
     scope = codes.change_scope(person.id)
     return request_code(redis_client, notifier, contact, now, scope)
 
@@ -1094,10 +1200,9 @@ def set_contact(
     data: ContactChangeIn,
     now: datetime,
     *,
-    changed_by: Membership | None = None,
     keep_token: str | None = None,
 ) -> Person:
-    """Save a new phone or email for ``person``, with the code sent to it.
+    """Save your new phone or email, with the code sent to it (My profile).
 
     A phone replaces their phone and an email their email.
 
@@ -1108,7 +1213,6 @@ def set_contact(
         person: Whose log-in changes.
         data: The new phone or email and its code.
         now: The current time.
-        changed_by: The owner or manager making it; None for the person.
         keep_token: The caller's session, kept when theirs ends.
 
     Returns:
@@ -1129,7 +1233,7 @@ def set_contact(
     try:
         setattr(person, kind, data.contact.value)
         record_log_in_change(
-            session, person, changed_by, {kind: old_value}, {kind: data.contact.value}
+            session, person, None, {kind: old_value}, {kind: data.contact.value}
         )
         session.commit()
     except IntegrityError as error:
@@ -1140,14 +1244,7 @@ def set_contact(
     if old_value is not None:
         # A way to log in was taken away: every other browser logs in again.
         sessions.end_sessions(redis_client, person.id, keep_token)
-    added = CONTACT_ADDED.format(shown=partly_hidden(data.contact))
-    for old in before:
-        notifier.send(old.channel, old.value, added)
-    notifier.send(
-        data.contact.channel,
-        data.contact.value,
-        f"You can now log in to Colivo with this {kind}.",
-    )
+    tell_added(notifier, before, data.contact)
     return person
 
 
@@ -1178,7 +1275,8 @@ def contact_refusal(
 
     A log-in belongs to the person in every home, so for someone also in
     another home only they may change it; otherwise one home's owner could
-    take over their log-in everywhere.
+    take over their log-in everywhere. Your own needs a code, on My profile:
+    without one, anyone at your open browser could take your account (B134).
 
     Args:
         session: The database session.
@@ -1192,101 +1290,11 @@ def contact_refusal(
         return HTTPException(400, REACTIVATE_FIRST)
     if member.role == Role.OWNER and editor.role != Role.OWNER:
         return HTTPException(403, OWNER_DETAILS_FOR_OWNER)
-    yourself = editor.person_id == member.person_id
-    if not yourself and in_another_home(session, member):
+    if editor.person_id == member.person_id:
+        return HTTPException(403, CHANGE_YOURS)
+    if in_another_home(session, member):
         return HTTPException(403, ONLY_THEY_CAN)
     return None
-
-
-def member_to_change(
-    session: Session, editor: Membership, member_id: uuid.UUID
-) -> tuple[Membership, Person]:
-    """The member whose log-in ``editor`` changes, and their person.
-
-    Args:
-        session: The database session.
-        editor: The owner or manager.
-        member_id: The member asked for.
-
-    Returns:
-        The member and the person behind them.
-
-    Raises:
-        HTTPException: 404 for another home's member; the refusal from
-            ``contact_refusal``.
-    """
-    member = get_member(session, editor.home_id, member_id)
-    refusal = contact_refusal(session, editor, member)
-    if refusal is not None:
-        raise refusal
-    return member, session.get_one(Person, member.person_id)
-
-
-def request_member_contact_code(
-    session: Session,
-    redis_client: Redis,
-    notifier: Notifier,
-    editor: Membership,
-    member_id: uuid.UUID,
-    contact: Contact,
-    now: datetime,
-) -> CodeSentOut:
-    """Send a code to a member's new phone or email, for the owner or a manager.
-
-    Args:
-        session: The database session.
-        redis_client: Where codes are kept.
-        notifier: Sends the SMS or email.
-        editor: The owner or manager making the change.
-        member_id: The member whose log-in changes.
-        contact: The new phone or email.
-        now: The current time.
-
-    Returns:
-        How the code was sent.
-    """
-    _, person = member_to_change(session, editor, member_id)
-    return request_contact_code(redis_client, notifier, person, contact, now)
-
-
-def set_member_contact(
-    session: Session,
-    redis_client: Redis,
-    notifier: Notifier,
-    editor: Membership,
-    member_id: uuid.UUID,
-    data: ContactChangeIn,
-    now: datetime,
-    *,
-    keep_token: str | None = None,
-) -> Membership:
-    """Save a member's new phone or email with its code (owner or manager).
-
-    Args:
-        session: The database session.
-        redis_client: Where codes are kept.
-        notifier: Sends the notices.
-        editor: The owner or manager making the change.
-        member_id: The member whose log-in changes.
-        data: The new phone or email and its code.
-        now: The current time.
-        keep_token: The editor's session, kept if they change their own row.
-
-    Returns:
-        The member.
-    """
-    member, person = member_to_change(session, editor, member_id)
-    set_contact(
-        session,
-        redis_client,
-        notifier,
-        person,
-        data,
-        now,
-        changed_by=editor,
-        keep_token=keep_token,
-    )
-    return member
 
 
 def remove_contact(
@@ -1296,13 +1304,11 @@ def remove_contact(
     person: Person,
     kind: ContactKind,
     *,
-    changed_by: Membership | None = None,
     keep_token: str | None = None,
-    yourself: bool = False,
 ) -> Person:
-    """Stop ``person`` logging in with their phone or their email.
+    """Stop logging in with your phone or your email (My profile).
 
-    Their sessions end, except the caller's.
+    Your sessions end, except the caller's.
 
     Args:
         session: The database session.
@@ -1310,9 +1316,7 @@ def remove_contact(
         notifier: Tells the removed phone or email.
         person: Whose log-in changes.
         kind: Which one to remove.
-        changed_by: The owner or manager removing it; None for the person.
         keep_token: The caller's session, kept when theirs ends.
-        yourself: The person removes their own: refusals say "you".
 
     Returns:
         The changed person.
@@ -1323,14 +1327,13 @@ def remove_contact(
     """
     removed = getattr(person, kind)
     if removed is None:
-        who = "You have" if yourself else "They have"
-        raise HTTPException(400, f"{who} no {kind} to remove.")
-    last = HTTPException(400, LAST_CONTACT_YOURS if yourself else LAST_CONTACT)
+        raise HTTPException(400, f"You have no {kind} to remove.")
+    last = HTTPException(400, LAST_CONTACT_YOURS)
     if getattr(person, other_kind(kind)) is None:
         raise last
     try:
         setattr(person, kind, None)
-        record_log_in_change(session, person, changed_by, {kind: removed}, {kind: None})
+        record_log_in_change(session, person, None, {kind: removed}, {kind: None})
         session.commit()
     except IntegrityError as error:
         # The other one was removed at the same moment, after the check above:
@@ -1339,47 +1342,8 @@ def remove_contact(
         raise last from error
     session.refresh(person)
     sessions.end_sessions(redis_client, person.id, keep_token)
-    notifier.send(channel_of(kind), removed, CONTACT_REMOVED.format(kind=kind))
+    tell_removed(notifier, kind, removed)
     return person
-
-
-def remove_member_contact(
-    session: Session,
-    redis_client: Redis,
-    notifier: Notifier,
-    editor: Membership,
-    member_id: uuid.UUID,
-    kind: ContactKind,
-    now: datetime,
-    *,
-    keep_token: str | None = None,
-) -> Membership:
-    """Remove a member's phone or email, for the owner or a manager.
-
-    Args:
-        session: The database session.
-        redis_client: Where sessions are kept.
-        notifier: Sends the notice.
-        editor: The owner or manager making the change.
-        member_id: The member whose log-in changes.
-        kind: Which one to remove.
-        now: The current time.
-        keep_token: The editor's session, kept if they change their own row.
-
-    Returns:
-        The member.
-    """
-    member, person = member_to_change(session, editor, member_id)
-    remove_contact(
-        session,
-        redis_client,
-        notifier,
-        person,
-        kind,
-        changed_by=editor,
-        keep_token=keep_token,
-    )
-    return member
 
 
 def current_id_document(session: Session, member: Membership) -> IdDocument | None:
