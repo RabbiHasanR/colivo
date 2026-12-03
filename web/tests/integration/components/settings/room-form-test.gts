@@ -1,8 +1,10 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   roomA,
   roomB,
@@ -102,6 +104,49 @@ module('Integration | Component | settings/room-form', function (hooks) {
     assert
       .dom('[data-test-field="beds"] [data-test-field-error]')
       .hasText('Input should be less than or equal to 50');
+  });
+
+  test('photos picked for a new room show, and go with it in its one save', async function (assert) {
+    // GIVEN "Add a room", filled in for Room A
+    // WHEN  the owner picks three photos together, takes the first off and
+    //       presses "Add room"
+    // THEN  the other two show and are sent with the room, in order, in one
+    //       request
+    const uploads = uploadLog();
+    const log = requestLog();
+    const sent: unknown[] = [];
+    worker.use(
+      log.handler,
+      ...uploadsApi(uploads),
+      http.post('*/api/v1/rooms', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(
+          { success: true, message: 'Room added', data: roomsBody([roomA]) },
+          { status: 201 },
+        );
+      }),
+    );
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+    );
+    await fillInRoomA();
+    await triggerEvent('[data-test-add-photo] input', 'change', {
+      files: [pngFile('bed.png'), pngFile('window.png'), pngFile('door.png')],
+    });
+    assert.dom('[data-test-photos-count]').hasText('Room photos · 3 of 5');
+
+    await click(`[data-test-remove-photo="${uploads.started[0]!.id}"]`);
+    await click('[data-test-confirm]');
+    assert.dom('[data-test-photo]').exists({ count: 2 });
+    log.clear();
+    await click('[data-test-room-submit]');
+
+    const photo_ids = uploads.started.slice(1).map(({ id }) => id);
+    assert.deepEqual(sent, [
+      { name: 'Room A', rent: '6670', beds: 1, photo_ids },
+    ]);
+    assert.deepEqual(await log.sent(), ['POST rooms']);
   });
 
   test('under Everyone equally, Add and Edit neither show nor send a rent', async function (assert) {

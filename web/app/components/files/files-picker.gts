@@ -8,6 +8,11 @@ import { acceptedTypes, checkFile, type FilePurpose } from '../../utils/files';
 import FormError from '../ui/form-error';
 import { lookClasses, whyNot, type Look, type Uploaded } from './file-picker';
 
+/** A finished upload, with the file itself to show before it is saved. */
+export interface Picked extends Uploaded {
+  file: File;
+}
+
 interface FilesPickerSignature {
   Element: HTMLLabelElement;
   Args: {
@@ -22,7 +27,7 @@ interface FilesPickerSignature {
     /** …and what is said when more are: nothing is uploaded then. */
     overLimit?: string;
     /** The files that arrived, in the order picked: saves them together. */
-    onUploaded: (files: Uploaded[]) => void | Promise<void>;
+    onUploaded: (files: Picked[]) => void | Promise<void>;
   };
 }
 
@@ -72,7 +77,7 @@ export default class FilesPicker extends Component<FilesPickerSignature> {
   }
 
   /** The finished upload, or null when the file can't be used: it says why. */
-  private async upload(file: File): Promise<Uploaded | null> {
+  private async upload(file: File): Promise<Picked | null> {
     const { purpose } = this.args;
     let problem = checkFile(purpose, file);
     if (!problem) {
@@ -80,6 +85,7 @@ export default class FilesPicker extends Component<FilesPickerSignature> {
         return {
           id: await this.uploads.upload(purpose, file),
           name: file.name,
+          file,
         };
       } catch (error) {
         problem = whyNot(error);

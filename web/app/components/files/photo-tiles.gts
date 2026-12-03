@@ -5,8 +5,7 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import type { Photo } from '../../utils/files';
 import ConfirmDialog from '../ui/confirm-dialog';
-import FilesPicker from './files-picker';
-import type { Uploaded } from './file-picker';
+import FilesPicker, { type Picked } from './files-picker';
 import PhotoDialog from './photo-dialog';
 
 interface PhotoTilesSignature {
@@ -18,10 +17,10 @@ interface PhotoTilesSignature {
     most: number;
     /** What they show: "The home", "Room B". */
     alt: string;
-    /** Renews the photos' links if they have ended, before one is shown. */
-    onShow: () => Promise<void>;
+    /** Renews saved photos' links if they have ended, before one is shown. */
+    onShow?: () => Promise<void>;
     /** Adds photos, and takes one off; without them, people just look. */
-    onAdd?: (files: Uploaded[]) => void | Promise<void>;
+    onAdd?: (files: Picked[]) => void | Promise<void>;
     onRemove?: (id: string) => void | Promise<void>;
   };
 }
@@ -65,13 +64,13 @@ export default class PhotoTiles extends Component<PhotoTilesSignature> {
 
   @action
   async view(photo: Photo): Promise<void> {
-    await this.args.onShow();
+    await this.args.onShow?.();
     this.viewingId = photo.id;
   }
 
   @action
   async askToRemove(photo: Photo): Promise<void> {
-    await this.args.onShow();
+    await this.args.onShow?.();
     this.removingId = photo.id;
   }
 
@@ -81,7 +80,7 @@ export default class PhotoTiles extends Component<PhotoTilesSignature> {
   }
 
   @action
-  async add(files: Uploaded[]): Promise<void> {
+  async add(files: Picked[]): Promise<void> {
     await this.args.onAdd?.(files);
   }
 

@@ -22,6 +22,9 @@ import {
   wholeNumber,
 } from '../../utils/form-checks';
 
+import type { Picked } from '../files/files-picker';
+import PhotoTiles from '../files/photo-tiles';
+import type { Photo } from '../../utils/files';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
@@ -33,6 +36,8 @@ interface RoomFormSignature {
     room?: Room;
     /** How the home shares rent; under Everyone equally rooms have no rent. */
     rentBasis?: Rooms['rent_basis'];
+    /** Adding: the most photos a room can have. */
+    photosMax?: number;
     /** Saved: the whole rooms table, as the API answers (B63). */
     onSaved: (rooms: Rooms) => void;
     /** Editing: shows "+ Add a room" beside Save room, as in the design. */
@@ -40,7 +45,7 @@ interface RoomFormSignature {
     /** Editing: shows Remove room, which the page confirms in a dialog. */
     onRemove?: () => void;
   };
-  /** Above the buttons: what is saved on its own (photos, people). */
+  /** Editing, above the buttons: what is saved on its own (its photos). */
   Blocks: { default: [] };
 }
 
@@ -56,6 +61,8 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @tracked name = this.args.room?.name ?? '';
   @tracked rent = amountToType(this.args.room?.rent);
   @tracked beds = this.args.room ? String(this.args.room.beds) : '';
+  /** Photos picked for a new room, saved with it (B116). */
+  @tracked photos: Photo[] = [];
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
@@ -81,10 +88,23 @@ export default class RoomForm extends Component<RoomFormSignature> {
     );
   }
 
+  /** A new room: its fields, and the photos picked for it. */
+  get newRoom(): RoomFields {
+    const { photos } = this;
+    return {
+      ...this.fields,
+      ...(photos.length ? { photo_ids: photos.map(({ id }) => id) } : {}),
+    };
+  }
+
   /** Adding, or editing with a changed field: Save is on (B60). */
   get changed(): boolean {
     const { room } = this.args;
     return !room || Object.keys(this.changesTo(room)).length > 0;
+  }
+
+  get photosMax(): number {
+    return this.args.photosMax ?? 0;
   }
 
   /** Rent by room: the form shows and sends the room's rent (B53). */
@@ -108,6 +128,18 @@ export default class RoomForm extends Component<RoomFormSignature> {
     this.beds = value;
   }
 
+  /** Photos not saved yet show from the files themselves. */
+  @action addPhotos(files: Picked[]): void {
+    this.photos = [
+      ...this.photos,
+      ...files.map(({ id, file }) => ({ id, url: URL.createObjectURL(file) })),
+    ];
+  }
+
+  @action removePhoto(id: string): void {
+    this.photos = this.photos.filter((photo) => photo.id !== id);
+  }
+
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -124,7 +156,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
     try {
       saved = room
         ? await this.rooms.update(room.id, this.changesTo(room))
-        : await this.rooms.add(this.fields);
+        : await this.rooms.add(this.newRoom);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -186,8 +218,8 @@ export default class RoomForm extends Component<RoomFormSignature> {
           />
         </Field>
       </form>
-      {{yield}}
       {{#if @room}}
+        {{yield}}
         <p
           class="rounded-xl bg-page px-3.5 py-3 text-sm leading-normal"
           data-test-room-note
@@ -197,6 +229,15 @@ export default class RoomForm extends Component<RoomFormSignature> {
           {{/if}}{{#if this.byRoom}}A rent change here corrects this room's
             rent; dated rent changes come later.{{/if}}
         </p>
+      {{else}}
+        <PhotoTiles
+          @whose="room"
+          @photos={{this.photos}}
+          @most={{this.photosMax}}
+          @alt="The new room"
+          @onAdd={{this.addPhotos}}
+          @onRemove={{this.removePhoto}}
+        />
       {{/if}}
       {{#if this.refusal.message}}
         <FormError data-test-room-error>{{this.refusal.message}}</FormError>

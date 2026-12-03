@@ -253,6 +253,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
             >
               <RoomForm
                 @rentBasis={{this.shown.rent_basis}}
+                @photosMax={{this.shown.room_photos_max}}
                 @onSaved={{this.saved}}
               />
             </FormCard>
