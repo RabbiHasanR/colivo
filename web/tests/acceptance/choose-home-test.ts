@@ -13,6 +13,7 @@ import {
   twoHomes,
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { roomsApi } from 'colivo-web/tests/helpers/rooms';
 
 module('Acceptance | choose a home', function (hooks) {
@@ -44,6 +45,30 @@ module('Acceptance | choose a home', function (hooks) {
 
     assert.strictEqual(currentURL(), '/');
     assert.dom('[data-test-shell-home]').hasText('Our Flat');
+  });
+
+  test('after log-in, Choose a home uses the homes log-in answered; opened later, it asks', async function (assert) {
+    // GIVEN Rabbi owns Our Flat and is a member of Green House
+    // WHEN  he logs in, chooses Our Flat, and later opens Choose a home again
+    // THEN  both homes showed after log-in with no request for them; the
+    //       later visit makes one
+    const log = requestLog();
+    worker.use(log.handler, ...homesApi());
+    await visit('/log-in');
+    await fillIn('[data-test-log-in-contact]', '01712 345678');
+    await click('[data-test-log-in-send-code]');
+    await fillIn('[data-test-log-in-form] [data-test-code-field]', '123456');
+    log.clear();
+    await click('[data-test-log-in-submit]');
+
+    assert.dom('[data-test-home-choice]').exists({ count: 2 });
+    assert.deepEqual(await log.sent(), ['POST auth/log-in']);
+    await click('[data-test-home-choice="Our Flat"]');
+    log.clear();
+    await visit('/choose-home');
+
+    assert.dom('[data-test-home-choice]').exists({ count: 2 });
+    assert.deepEqual(await log.sent(), ['GET me/homes']);
   });
 
   test("switching home from a page other than Home opens the new home's Home", async function (assert) {

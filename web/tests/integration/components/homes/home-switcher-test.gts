@@ -8,20 +8,23 @@ import {
 } from 'colivo-web/tests/helpers/accounts';
 import HomeSwitcher from 'colivo-web/components/homes/home-switcher';
 
+const greenHouse = twoHomes[0]!;
+
 module('Integration | Component | homes/home-switcher', function (hooks) {
   setupRenderingTest(hooks);
 
   test('lists the other homes and switches to the chosen one', async function (assert) {
-    // GIVEN Rabbi is in Our Flat, and also in Green House
+    // GIVEN Rabbi is in Our Flat, and his other home is Green House
     // WHEN  he opens the home menu and picks Green House
     // THEN  the menu lists only Green House, and Green House is chosen
     let chosen: string | null = null;
+    const otherHomes = [greenHouse];
     const onChoose = (homeId: string) => (chosen = homeId);
     await render(
       <template>
         <HomeSwitcher
           @current={{ourFlat}}
-          @homes={{twoHomes}}
+          @homes={{otherHomes}}
           @onChoose={{onChoose}}
         />
       </template>,

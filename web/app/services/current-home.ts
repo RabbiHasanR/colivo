@@ -54,6 +54,9 @@ export default class CurrentHomeService extends Service {
   /** The home this tab was just removed from, for "Choose a home" to say. */
   @tracked leftHomeName: string | null = null;
 
+  /** The homes log-in answered, for "Choose a home" right after it (B96). */
+  homesFromLogIn: HomeChoice[] | null = null;
+
   /** Forget the home in this tab and for new tabs (log-out). */
   forget(): void {
     this.homeId = null;
@@ -61,8 +64,14 @@ export default class CurrentHomeService extends Service {
     writeHome(() => localStorage, LAST_HOME_KEY, null);
   }
 
-  /** The logged-in person's homes, to choose one (`GET /me/homes`). */
+  /**
+   * The logged-in person's homes, to choose one: what log-in just answered,
+   * once; otherwise they are asked for (`GET /me/homes`).
+   */
   async loadHomes(): Promise<HomeChoice[]> {
+    const answered = this.homesFromLogIn;
+    this.homesFromLogIn = null;
+    if (answered) return answered;
     const { content } = await this.store.request<HomeChoice[]>(getMyHomes());
     return content;
   }

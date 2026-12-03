@@ -15,11 +15,6 @@ import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import NavItem from './nav-item';
 
-/** Whether the person can switch: they are in more than one home. */
-function inSeveralHomes(me: Me): boolean {
-  return me.homes.length > 1;
-}
-
 interface ShellHomeSignature {
   Args: { me: Me; onChoose: (homeId: string) => void };
 }
@@ -31,10 +26,10 @@ interface ShellHomeSignature {
  */
 const ShellHome: TOC<ShellHomeSignature> = <template>
   <span class="text-xs text-muted" data-test-shell-home>
-    {{#if (inSeveralHomes @me)}}
+    {{#if @me.other_homes.length}}
       <HomeSwitcher
         @current={{@me.home}}
-        @homes={{@me.homes}}
+        @homes={{@me.other_homes}}
         @onChoose={{@onChoose}}
       />
     {{else}}

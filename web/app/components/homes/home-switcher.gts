@@ -12,7 +12,7 @@ interface HomeSwitcherSignature {
   Args: {
     /** The home this tab is in. */
     current: { id: string; name: string };
-    /** All of the person's homes; the current one isn't offered. */
+    /** The person's other homes, to switch to. */
     homes: HomeChoice[];
     onChoose: (homeId: string) => void;
   };
@@ -33,10 +33,6 @@ export default class HomeSwitcher extends Component<HomeSwitcherSignature> {
   @tracked isOpen = false;
 
   readonly menuId = `${guidFor(this)}-homes`;
-
-  get otherHomes(): HomeChoice[] {
-    return this.args.homes.filter((home) => home.id !== this.args.current.id);
-  }
 
   @action
   toggle(): void {
@@ -98,7 +94,7 @@ export default class HomeSwitcher extends Component<HomeSwitcherSignature> {
           class="absolute top-full left-0 z-10 mt-1 flex min-w-52 flex-col rounded-field border border-line bg-surface p-1 shadow-lg"
           {{focusFirst}}
         >
-          {{#each this.otherHomes as |home|}}
+          {{#each @homes as |home|}}
             <li role="none"><button
                 type="button"
                 role="menuitem"

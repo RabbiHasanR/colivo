@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { viewUrl } from './files';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -42,7 +43,7 @@ export function me(
       first_month: '2026-11-01',
       setup_done: false,
     },
-    homes: [{ id: OUR_FLAT_ID, name: 'Our Flat', address: 'Mirpur', role }],
+    other_homes: [],
   };
 }
 
@@ -137,16 +138,16 @@ export function meIn(
       name: choice.name,
       address: choice.address,
     },
-    homes,
+    other_homes: homes.filter((home) => home.id !== homeId),
   };
 }
 
-/** The log-in answer: the homes, and `me` only for one home. */
+/** The log-in answer: `me` for one home, or the homes to choose from (B96). */
 export function logInBody(homes: HomeChoice[], loggedIn: Me | null): LogInBody {
   return {
     success: true,
     message: 'Logged in',
-    data: { homes, me: loggedIn },
+    data: loggedIn ? { me: loggedIn } : { homes },
   };
 }
 
@@ -224,17 +225,22 @@ export function homesApi(
 
 type MePerson = Schemas['MePersonOut'];
 
-/** `GET /me/id-document`: your own ID document, none by default (Phase 2). */
-export function myIdDocumentApi(
-  document: Schemas['IdDocumentOut'] | null = null,
-) {
-  return http.get('*/api/v1/me/id-document', () =>
-    HttpResponse.json({
-      success: true,
-      message: 'Your ID document',
-      ...(document ? { data: document } : {}),
-    }),
-  );
+/** `GET` an ID document, yours or a member's (group 13): a NID. */
+export function idDocumentApi() {
+  const nid: Schemas['IdDocumentOut'] = {
+    id: '01a1fd00-0000-7000-8000-0000000d0001',
+    doc_type: 'nid',
+    number: '1234567890',
+    front_url: viewUrl('front'),
+    back_url: viewUrl('back'),
+    created_at: '2026-11-21T10:00:00Z',
+  };
+  const answer = () =>
+    HttpResponse.json({ success: true, message: 'ID document', data: nid });
+  return [
+    http.get('*/api/v1/me/id-document', answer),
+    http.get('*/api/v1/members/:id/id-document', answer),
+  ];
 }
 
 /**

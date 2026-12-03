@@ -136,6 +136,7 @@ export default class SessionService extends Service {
     } else {
       // Several homes: they choose; never a home remembered from before.
       this.currentHome.forget();
+      this.currentHome.homesFromLogIn = content.homes ?? null;
     }
     return content;
   }
