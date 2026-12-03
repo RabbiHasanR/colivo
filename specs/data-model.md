@@ -472,10 +472,11 @@ FR-100, FR-109–FR-112, BR-3, BR-11).
 - **Files** follow [Files](#files-s3-and-presigned-urls-agreed-21-nov-2026):
   `attachment.purpose` decides the allowed types and size, who may upload
   and see it, and encryption. Single files are FK columns
-  (`membership.photo_id`, `contact.photo_id`, `room.photo_id`,
+  (`membership.photo_id`, `contact.photo_id`,
   `id_document.front_id` / `back_id`); several are link tables
-  (`contact_document`, `home_photo`) with `removed_at`, so removing one
-  keeps the row.
+  (`contact_document`, `home_photo`, `room_photo`) with `removed_at`, so
+  removing one keeps the row. A room had one `photo_id` until group 15
+  (3 Dec 2026).
 
 Rejected: a `room.rent` column (a data migration later and a late start to
 the history), the landlord's rent on `home_rules_version` (a rent change
@@ -658,7 +659,8 @@ erDiagram
   membership ||--o{ attachment : "uploaded by"
   attachment |o--o{ membership : "profile photo"
   attachment |o--o{ contact : photo
-  attachment |o--o{ room : photo
+  room ||--o{ room_photo : ""
+  attachment ||--o| room_photo : ""
   home ||--o{ home_photo : ""
   attachment ||--o| home_photo : ""
   contact ||--o{ contact_document : ""
@@ -696,7 +698,6 @@ erDiagram
     uuid home_id FK
     text name
     int beds
-    uuid photo_id FK
     timestamptz archived_at
   }
   room_rent {
@@ -795,6 +796,13 @@ erDiagram
   home_photo {
     uuid id PK
     uuid home_id FK
+    uuid attachment_id FK
+    timestamptz removed_at
+  }
+  room_photo {
+    uuid id PK
+    uuid home_id FK
+    uuid room_id FK
     uuid attachment_id FK
     timestamptz removed_at
   }
@@ -945,7 +953,8 @@ limits and sessions (Phase 1c adds change codes and `person_sessions`; see
 ### room _(Phase 2, planned)_
 
 A room of the home ([Home setup](#home-setup-agreed-23-nov-2026)). Group 2
-migration; `photo_id` in group 5.
+migration. Its photos are in `room_photo` (group 15; one `photo_id` here in
+group 5).
 
 | Column      | Type        | Null | Default | Constraint                       | Why                                       |
 | ----------- | ----------- | ---- | ------- | -------------------------------- | ----------------------------------------- |
@@ -953,7 +962,6 @@ migration; `photo_id` in group 5.
 | home_id     | uuid        | no   | —       | FK `home`                        | Tenant                                    |
 | name        | text        | no   | —       | CHECK 1–40 characters after trim | FR-02                                     |
 | beds        | integer     | no   | 1       | CHECK `beds >= 1`                | The most people it holds (FR-02)          |
-| photo_id    | uuid        | yes  | —       | FK `attachment`                  | One room photo (FR-58). Group 5           |
 | archived_at | timestamptz | yes  | —       | —                                | Removed rooms are archived, never deleted |
 
 | Index                                                         | Serves                                                    |
@@ -1156,16 +1164,17 @@ Seen only by the owner, managers and the member. Group 5 migration.
 | --------------------------------------------------------- | -------------------------------------- |
 | `id_document(membership_id) WHERE replaced_at IS NULL` UNIQUE | One current ID per member; "ID missing" |
 
-### contact_document, home_photo _(Phase 2, planned)_
+### contact_document, home_photo, room_photo _(Phase 2, planned)_
 
 Link tables for records with several files. Removing one sets `removed_at`.
-Group 5 migration.
+Group 5 migration; `room_photo` in group 15.
 
 | Column        | Type        | Null | Default | Constraint               | Why                                        |
 | ------------- | ----------- | ---- | ------- | ------------------------ | ------------------------------------------ |
 | id            | uuid        | no   | UUIDv7  | PK                       | Convention                                 |
 | home_id       | uuid        | no   | —       | FK `home`                | Tenant                                     |
 | contact_id    | uuid        | no   | —       | FK `contact`             | `contact_document` only                    |
+| room_id       | uuid        | no   | —       | FK `room`                | `room_photo` only                          |
 | attachment_id | uuid        | no   | —       | FK `attachment`; UNIQUE  | A file belongs to one record               |
 | removed_at    | timestamptz | yes  | —       | —                        | Off the record, kept in history            |
 
@@ -1173,6 +1182,7 @@ Group 5 migration.
 | ------------------------------------------------------- | --------------------- |
 | `contact_document(contact_id) WHERE removed_at IS NULL` | A contact's documents |
 | `home_photo(home_id) WHERE removed_at IS NULL`          | Home photos           |
+| `room_photo(room_id) WHERE removed_at IS NULL`          | A room's photos       |
 
 ## Change log
 
@@ -1197,3 +1207,4 @@ Group 5 migration.
 | Phase 2 (23 Nov 2026) | Planned: `room`, `room_rent`, `room_assignment`, `home_rules_version` (group 2); `home.address`, `home.lease_started_on`, `home_rent`, `contact`, `contact_method` (group 3); `bill_category` with Household and Landlord rent on every home (group 4); `attachment`, `id_document`, `contact_document`, `home_photo` and `photo_id` on `membership`, `contact`, `room` (group 5); `change_log` gains six entity values. Rent as rows from a month, Each pays by people, rules versions from a date; the deposit and notice snapshot waits for Phase 7 |
 | Phase 2 (25 Nov 2026) | Planned: `home_rules_version.rent_basis` (`by_room`, `equal`), existing rows `by_room` (group 7); a month uses the version in force on its 1st. Rejected: a column on `home`, reusing `rent_split`, a separate "from" date |
 | Phase 2 (2 Dec 2026) | Planned (group 12): `home_rent.reason`; new `home_rent_basis`, filled from `home_rules_version.rent_basis`, which is dropped; `home.area` dropped, copied into an empty `address`. Rejected: a "starts from" date on `home_rules_version` (two saves on one day update one row, so the earlier way would be lost) |
+| Phase 2 (3 Dec 2026) | Planned (group 15): new `room_photo` (several photos per room); `room.photo_id` dropped, its photo moved. Rejected: a `room_id` on `home_photo` (two things with different rules) |

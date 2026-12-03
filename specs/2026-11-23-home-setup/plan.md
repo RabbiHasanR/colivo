@@ -595,7 +595,45 @@ adding only a space to a name sent one.
   `files/files-picker.gts` takes several files at once, for home photos and
   documents; `ui/confirm-dialog.gts` asks before a file is removed.
 
-## 15. Verify and document
+## 15. Room photos, a room's page and people (slice 14)
+
+Added on 3 Dec 2026 from the user's check of Rooms: photos when adding a room
+and several per room, a details view from the row, and adding members from the
+room itself.
+
+- **Behaviours:** B114–B122.
+- **Acceptance:** backend:
+  `backend/tests/homes/test_api.py::test_a_room_is_added_with_its_photos_and_people`.
+  Web: `web/tests/acceptance/room-page-test.ts` › owner adds a room with photos
+  and a member, then opens its page.
+- **Tables:** new `room_photo`; `room` drops `photo_id`, its photo moved
+  (agreed 3 Dec 2026, [data-model.md](../data-model.md)).
+
+### Backend
+
+- `homes`: `RoomPhoto` and its migration; `add_room_photos`,
+  `remove_room_photo`, `add_room_person`; `add_room` takes photos and people;
+  `RoomOut` has `photos` instead of `photo_url`, and each person's `since` and
+  `photo_url`. `set_room_photo` goes.
+- `files`: a room's photos are found through `room_photo`; one shared check for
+  a file already in use (B122).
+
+### Contract
+
+- `make api-export`, `make api-types`.
+
+### Web
+
+- Route `settings/rooms/:room_id`, found in the cached Rooms list.
+- `settings/room-page.gts` (the room's page), with `settings/room-photos.gts` and
+  `settings/room-people.gts`, which Rooms' Edit uses too. `settings/room-form.gts`
+  keeps the photos and people picked for a new room until it is saved.
+- What home photos and room photos share (tiles, ×, "+", full size) becomes one
+  component.
+- `services/rooms.ts`: `addPhotos`, `removePhoto`, `addPerson`; someone who moved
+  is updated in the cached members and in My profile.
+
+## 16. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under

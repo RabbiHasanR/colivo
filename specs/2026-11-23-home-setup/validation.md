@@ -160,7 +160,7 @@ still hold.
   owner, for the landlord's lease and NID); documents are seen only by the
   owner and managers. [backend] [web]
 - B46 — The owner adds home photos on Home & landlord, and the owner or a
-  manager adds one photo per room. [backend] [web]
+  manager adds one photo per room. [backend] [web] _(B114: several per room)_
 - B47 — Removing a document or photo takes it off its record and keeps it in
   history. [backend] [web]
 - B48 — Uploads left unfinished for 24 hours are removed by the clean-up
@@ -427,6 +427,48 @@ Added on 3 Dec 2026, group 14, from the user's check after group 13.
 - B113 — The owner removes a landlord's document on the card, after a confirm.
   The landlord's Edit has only the name, phones and emails. [web]
 
+### Room photos, a room's page and people
+
+Added on 3 Dec 2026, group 15, from the user's check of Rooms.
+
+- B114 — A room has several photos, at most 5, not counting removed ones. The
+  owner or a manager adds one or several in one save, in the order picked, all
+  or none, and removes one; both are kept in history. A save that would pass 5
+  is refused (400). A room's photo from before this is kept. A member can't
+  (403); another home's room is 404. [backend] _(replaces B46's one photo per
+  room)_
+- B115 — On Edit and on the room's page, the owner or a manager adds photos with
+  the "+" tile, without Save: "Room photos · 3 of 5", no tile at 5, and a × that
+  asks first. Clicking a photo opens it full size, for everyone; a photo whose
+  link has ended is read again first. A member only looks. [web]
+- B116 — Photos picked in "Add a room" show there, and each can be taken off
+  again; they are saved with the room in its one request. If a file is refused,
+  no room is added. [backend] [web]
+- B117 — Clicking a room's row opens its page, for every member: its beds and how
+  many are free, its rent (only By room), what each pays, its photos, and who
+  lives there with their photo and since when. It makes no request while Rooms
+  is fresh, opens from its own address, and goes back to Rooms. A room that is
+  gone shows Rooms instead. [backend] [web]
+- B118 — On the room's page, the owner's or a manager's Edit turns the room's
+  facts into the form (name, rent, beds): one request, nothing sent when nothing
+  really changed, and Cancel drops what was typed. Remove room, after its
+  confirm, goes back to Rooms. [web]
+- B119 — From Edit and the room's page, the owner or a manager puts someone
+  living in the home in the room, from a date, by the rules of B7, B88 and B89;
+  someone from another room moves. It is one request that answers the whole
+  rooms table; Members and My profile show the new room with no request. A room
+  with no free bed says so and offers no one. A member can't (403); another
+  home's room or member is 404. [backend] [web]
+- B120 — From the same places, "New person" opens the Add a member form with this
+  room chosen; once added, the room shows them. [web]
+- B121 — "Add a room" also takes people living in the home, each with their date,
+  saved with the room in its one request. If one is refused (more people than
+  beds, a day not allowed), no room is added and nobody moves. [backend] [web]
+- B122 — A file that a record already uses can't be added again as a home photo,
+  a room photo or a document: "This file is already in use. Upload it again."
+  (400). [backend] _(found while planning: it was a server error; the web never
+  sends one twice)_
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -451,7 +493,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–14) is complete: each selected
+Every group's section in `tests.md` (groups 2–15) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
@@ -491,6 +533,9 @@ groundwork and has no tests.
    Everyone equally from this month: Rooms shows the share at once.
    Deactivate Maruf today, reactivate him from tomorrow and put him back in
    Room B from tomorrow.
+   On Rooms, add Room C with two photos and Hijam in it: one save, and Hijam
+   has left Room B. Open Room C's page from its row, add a photo, see it full
+   size, remove it, and add a new person there.
 5. **Requests and timers.** With the Network tab open, wait two minutes on a
    form before saving: a member, a room move, an ID document, a contact with
    a photo and a document, and the landlord's photo each make one save and
