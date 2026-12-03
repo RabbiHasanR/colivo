@@ -402,6 +402,16 @@ Added on 3 Dec 2026, group 14, from the user's check after group 13.
   dashes in a phone, nor `15645.00` for `15645`. With nothing really changed,
   Save stays off, a log-in phone or email offers no code, and nothing is
   sent. [web]
+- B107 — On Home & landlord's cards, without Edit, the owner clicks the
+  landlord's photo (or "+ Photo") to change it, and adds home photos with the
+  "+" tile. A manager and a member only see them. [web]
+- B108 — The owner picks one or several home photos at once: they are saved
+  together in one request, in the order picked. A file that can't be used is
+  named with why, and the others are still saved. [backend] [web]
+- B109 — A home has at most 5 photos, not counting removed ones; a save that
+  would pass 5 is refused (400) and none of its photos are saved. The owner
+  sees "Home photos · 3 of 5"; at 5 the "+" tile goes. Picking more than fit
+  uploads nothing and says how many can be added. [backend] [web]
 
 ### Security review follow-ups
 

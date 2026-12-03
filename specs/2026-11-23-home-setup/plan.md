@@ -560,11 +560,12 @@ Added on 3 Dec 2026 from the user's check after group 13: the page opened as
 a form, changing the home and the landlord together sent two requests, and
 adding only a space to a name sent one.
 
-- **Behaviours:** B102–B106.
+- **Behaviours:** B102–B106; B107–B109 (photos on the cards, several at once,
+  at most 5) added the same day, from the user's next check.
 - **Acceptance:** web: `web/tests/acceptance/home-landlord-test.ts` › owner
   changes the home, then adds the landlord, with one request each. Backend:
   none of its own; one rule (T105.1).
-- **Tables:** none. **Contract:** unchanged.
+- **Tables:** none. **Contract:** only for the photos, below.
 
 ### Backend
 
@@ -581,6 +582,14 @@ adding only a space to a name sent one.
   with the landlord's name in it.
 - `services/home-details.ts`: a saved home updates the sidebar and the
   landlord on Contacts; a saved landlord joins the cached contacts.
+
+### Photos (B107–B109)
+
+- Backend: `POST /home/photos` takes `attachment_ids` and locks the home while
+  it counts; `HomeDetailsOut` gains `photos_max`. Contract: `make api-export`,
+  `make api-types`.
+- Web: `settings/home-photos.gts` is the photos block of the card and the
+  form; the landlord's photo is set by the page, from the card or the form.
 
 ## 15. Verify and document
 
