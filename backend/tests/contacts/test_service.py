@@ -651,3 +651,51 @@ def test_the_same_document_sent_twice_is_saved_once(
     )
 
     assert [doc.id for doc in service.documents_of(session, cook.id)] == [nid.id]
+
+
+def test_a_past_contact_is_brought_back_as_they_were(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook since 1 Oct 2026, left on 20 Nov
+    WHEN  the owner brings her back
+    THEN  she is current, with her phone, email, note and first start date;
+          the history keeps that she had left on 20 Nov
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+    before = service.contact_out(session, cook)
+    service.end_contact(
+        session, owner, cook.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+    service.reactivate_contact(session, owner, cook.id)
+
+    [back] = service.list_contacts(session, owner, ContactStatus.CURRENT)
+    assert back == before
+    assert service.list_contacts(session, owner, ContactStatus.PAST) == []
+    change = contact_changes(session, cook.id)[-1]
+    assert (change.changed_by, change.old_values, change.new_values) == (
+        owner.id,
+        {"ended_on": "2026-11-20"},
+        {"ended_on": None},
+    )
+
+
+def test_a_current_contact_cant_be_brought_back(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, still working
+    WHEN  the owner brings her back
+    THEN  it is refused with 400, and nothing is added to her history
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.reactivate_contact(session, owner, cook.id)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "They haven't left.",
+    )
+    assert len(contact_changes(session, cook.id)) == 1

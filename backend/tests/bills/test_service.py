@@ -332,6 +332,27 @@ def test_a_contact_who_left_stays_on_their_bills_marked_left(
     assert (bill.paid_to.name, bill.paid_to.left) == ("Rahima Begum", True)
 
 
+def test_a_bill_paid_to_a_returning_contact_no_longer_says_they_left(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill, paid to Rahima Begum, who left on 20 Nov 2026
+    WHEN  the owner brings Rahima back
+    THEN  the Cook bill is paid to her, no longer marked as left
+    """
+    cook = add_rahima(session, owner, clock)
+    service.add_bill(session, owner, cook_bill(paid_to_contact_id=cook.id), clock())
+    contacts_service.end_contact(
+        session, owner, cook.id, ContactEndIn(ended_on=date(2026, 11, 20)), clock()
+    )
+
+    contacts_service.reactivate_contact(session, owner, cook.id)
+
+    [bill] = service.list_bills(session, owner.home_id)
+    assert bill.paid_to is not None
+    assert (bill.paid_to.name, bill.paid_to.left) == ("Rahima Begum", False)
+
+
 def test_saving_the_landlord_makes_landlord_rent_paid_to_them(
     session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:

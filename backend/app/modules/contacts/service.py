@@ -10,6 +10,7 @@ from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
+    CONTACT_NOT_LEFT,
     DOCUMENT_IN_USE,
     DOCUMENT_NOT_FOUND,
     LANDLORD_CHANGED_ON_HOME,
@@ -489,6 +490,46 @@ def end_contact(
         action=ChangeAction.UPDATE,
         old_values={"ended_on": None},
         new_values={"ended_on": data.ended_on.isoformat()},
+    )
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def reactivate_contact(
+    session: Session, editor: Membership, contact_id: uuid.UUID
+) -> Contact:
+    """Bring a past contact back to Current, as they were (B99).
+
+    Their first start date stays; the day they had left is only in the
+    history.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager bringing them back.
+        contact_id: The contact.
+
+    Returns:
+        The contact.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 400 for one who
+            hasn't left.
+    """
+    contact = get_contact(session, editor.home_id, contact_id, lock=True)
+    if contact.ended_on is None:
+        raise HTTPException(400, CONTACT_NOT_LEFT)
+    left_on = contact.ended_on.isoformat()
+    contact.ended_on = None
+    history.record_change(
+        session,
+        home_id=contact.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=contact.id,
+        action=ChangeAction.UPDATE,
+        old_values={"ended_on": left_on},
+        new_values={"ended_on": None},
     )
     session.commit()
     session.refresh(contact)

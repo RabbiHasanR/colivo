@@ -87,6 +87,21 @@ def end_contact(
     return service.contact_out(session, contact)
 
 
+@router.post("/contacts/{contact_id}/reactivate")
+def reactivate_contact(
+    request: Request,
+    response: Response,
+    contact_id: uuid.UUID,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+) -> ContactOut:
+    """Bring back a contact who left; they move to Current (owner or manager)."""
+    contact = service.reactivate_contact(session, editor, contact_id)
+    set_response_message(request, "Working again")
+    response.status_code = 200
+    return service.contact_out(session, contact)
+
+
 @router.get("/contacts")
 def list_contacts(
     request: Request,

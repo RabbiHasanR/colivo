@@ -256,6 +256,29 @@ def test_end_contact_answers_200_and_needs_a_date(
     assert ended.json()["data"]["ended_on"] == "2026-11-20"
 
 
+def test_reactivate_contact_answers_200_with_the_contact(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" is logged in; Rahima Begum left on 20 Nov 2026
+    WHEN  POST /api/v1/contacts/{id}/reactivate brings her back
+    THEN  it answers 200 with her, no end date, and her first start date
+    """
+    sign_up_owner(client, redis_client, clock)
+    contact_id = add_rahima(client)
+    client.post(f"/api/v1/contacts/{contact_id}/end", json={"ended_on": "2026-11-20"})
+
+    response = client.post(f"/api/v1/contacts/{contact_id}/reactivate")
+
+    assert response.status_code == 200
+    back = response.json()["data"]
+    assert (back["id"], back["started_on"], back["ended_on"]) == (
+        contact_id,
+        "2026-10-01",
+        None,
+    )
+
+
 def test_a_member_sees_current_contacts_names_kinds_and_phones_only(
     client: TestClient,
     session: Session,
@@ -296,6 +319,7 @@ def test_a_member_sees_current_contacts_names_kinds_and_phones_only(
         pytest.param(
             "POST", "/api/v1/contacts/{id}/end", {"ended_on": "2026-11-20"}, id="end"
         ),
+        pytest.param("POST", "/api/v1/contacts/{id}/reactivate", {}, id="bring back"),
     ],
 )
 def test_contacts_answer_403_for_a_member(
@@ -309,7 +333,8 @@ def test_contacts_answer_403_for_a_member(
 ) -> None:
     """
     GIVEN "Our Flat" with Rahima Begum, the cook, and Hijam logged in as a member
-    WHEN  Hijam adds a contact, changes Rahima or marks her as left
+    WHEN  Hijam adds a contact, changes Rahima, marks her as left or brings her
+          back
     THEN  each answers 403
     """
     sign_up_owner(client, redis_client, clock)
@@ -328,6 +353,7 @@ def test_contacts_answer_403_for_a_member(
         pytest.param(
             "POST", "/api/v1/contacts/{id}/end", {"ended_on": "2026-11-20"}, id="end"
         ),
+        pytest.param("POST", "/api/v1/contacts/{id}/reactivate", {}, id="bring back"),
     ],
 )
 def test_another_homes_contact_answers_404_and_is_never_listed(
@@ -341,7 +367,7 @@ def test_another_homes_contact_answers_404_and_is_never_listed(
 ) -> None:
     """
     GIVEN the owner of "Our Flat" is logged in; "Old Fort" has its own cook
-    WHEN  the owner changes Old Fort's cook or marks her as left
+    WHEN  the owner changes Old Fort's cook, marks her as left or brings her back
     THEN  it answers 404, she is unchanged, and Our Flat's list never has her
     """
     sign_up_owner(client, redis_client, clock)
