@@ -1025,3 +1025,12 @@ the acceptance test); the "+" tile's test adds from the card (T46.6).
 - [x] T109.5 unit — `test_two_photo_saves_at_once_never_pass_five`: on two connections, with room for one of them ✅
 - [x] T109.3 web integration — the owner sees "3 of 5", and no "+" tile at 5 ✅
 - [x] T109.4 web integration — picking more than fit uploads nothing and says how many can be added ✅
+
+### B110 — The owner removes a home photo on the card
+
+Earlier test changed (agreed 3 Dec 2026): "Remove takes a document and a home
+photo off the page" keeps the document half; the photo half is T110.1.
+
+- [x] T110.1 web integration — × asks first, with that photo; Remove takes only it off, and the count and the "+" tile follow
+- [x] T110.2 web integration — Cancel removes nothing; a refusal is said in the dialog
+- [x] T110.3 web integration — a manager has no ×, and the home's Edit has no photos

@@ -412,6 +412,10 @@ Added on 3 Dec 2026, group 14, from the user's check after group 13.
   would pass 5 is refused (400) and none of its photos are saved. The owner
   sees "Home photos · 3 of 5"; at 5 the "+" tile goes. Picking more than fit
   uploads nothing and says how many can be added. [backend] [web]
+- B110 — Each home photo on the card has a × at its top right corner, for the
+  owner only: it asks first, then removes the photo in one request, and the
+  count and the "+" tile follow. Cancel removes nothing; a refusal is said in
+  the dialog. Edit has no photos. [web]
 
 ### Security review follow-ups
 
