@@ -1,13 +1,14 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { get } from '@ember/helper';
+import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
 import type {
   Contact,
   ContactDocument,
+  ContactFields,
   ContactKind,
 } from '../../services/contacts';
 import {
@@ -63,7 +64,7 @@ export default class ContactForm extends Component<ContactFormSignature> {
   @tracked refusal: Refusal | null = null;
   /** The contact as the API last answered (Edit: after a file change). */
   @tracked current: Contact | null = null;
-  /** Add: the files to put on the contact once it is saved. */
+  /** Add: the files picked, sent with the contact (B92). */
   @tracked pendingPhoto: Uploaded | null = null;
   @tracked pendingDocuments: Uploaded[] = [];
 
@@ -113,16 +114,20 @@ export default class ContactForm extends Component<ContactFormSignature> {
     this.current = await this.contacts.removeDocument(contact.id, document.id);
   }
 
-  /** Add: put the photo and documents on the contact just saved. */
-  async attachPending(saved: Contact): Promise<Contact> {
-    let latest = saved;
-    if (this.pendingPhoto) {
-      latest = await this.contacts.setPhoto(saved.id, this.pendingPhoto.id);
-    }
-    for (const document of this.pendingDocuments) {
-      latest = await this.contacts.addDocument(saved.id, document.id);
-    }
-    return latest;
+  /** What to send of the files picked: nothing when there are none. */
+  get pendingFiles(): Pick<ContactFields, 'photo_id' | 'document_ids'> {
+    const documents = this.pendingDocuments.map((each) => each.id);
+    return {
+      ...(this.pendingPhoto ? { photo_id: this.pendingPhoto.id } : {}),
+      ...(documents.length ? { document_ids: documents } : {}),
+    };
+  }
+
+  /** Add: don't send this document after all. */
+  @action dropPending(document: Uploaded): void {
+    this.pendingDocuments = this.pendingDocuments.filter(
+      (each) => each !== document,
+    );
   }
 
   get kind(): ContactKind {
@@ -232,7 +237,10 @@ export default class ContactForm extends Component<ContactFormSignature> {
     try {
       saved = this.args.contact
         ? await this.contacts.update(this.args.contact.id, fields)
-        : await this.attachPending(await this.contacts.add(fields));
+        : await this.contacts.add({
+            ...fields,
+            ...this.pendingFiles,
+          });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -309,9 +317,17 @@ export default class ContactForm extends Component<ContactFormSignature> {
           data-test-contact-photo
         />
         {{#each this.pendingDocuments as |document|}}
-          <p class="text-[13px] text-muted" data-test-pending-document>
-            {{document.name}}
-            ✓
+          <p
+            class="flex flex-wrap items-center gap-x-3 text-[13px] text-muted"
+            data-test-pending-document={{document.name}}
+          >
+            <span class="min-w-0 break-words">{{document.name}} ✓</span>
+            <Button
+              @variant="danger-link"
+              aria-label="Remove {{document.name}}"
+              data-test-remove-pending={{document.name}}
+              {{on "click" (fn this.dropPending document)}}
+            >Remove</Button>
           </p>
         {{/each}}
         {{#if @contact}}

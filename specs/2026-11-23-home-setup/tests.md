@@ -878,8 +878,8 @@ agreed behaviour, none loosened:
 - [x] T92.2 unit — `test_a_contact_is_not_added_when_a_file_is_refused`: another home's document (404), a photo uploaded for something else (400), a file that never arrived (400) (parametrised) ✅
 - [x] T92.3 unit — `test_the_same_document_sent_twice_is_saved_once` ✅
 - [x] T92.4 integration — a document already on another contact is refused (400), when adding a contact and when adding a document (parametrised) ✅
-- [x] T92.5 web integration — Add sends the photo and documents with the contact, in one request _(an earlier test)_
-- [x] T92.6 web integration — a refused file shows why and keeps the form; Remove drops a picked document
+- [x] T92.5 web integration — Add sends the photo and documents with the contact, in one request _(an earlier test)_ ✅
+- [x] T92.6 web integration — a refused file shows why and keeps the form; Remove drops a picked document ✅
 
 ### B93 — Saving an ID document shows its type at once
 
@@ -890,8 +890,8 @@ agreed behaviour, none loosened:
 
 - [x] T94.1 integration — a member's ID and your own give links that open the front and back, no file ids, and no back for a passport ✅
 - [x] T94.2 integration — `GET /me` has your ID's type ✅
-- [x] T94.3 web integration — the row shows the type, and View shows both images _(earlier tests, on My profile and the Edit tab)_
-- [x] T94.4 web acceptance — opening My profile and the Edit tab reads no ID; each View reads it once _(an earlier test)_
+- [x] T94.3 web integration — the row shows the type, and View shows both images _(earlier tests, on My profile and the Edit tab)_ ✅
+- [x] T94.4 web acceptance — opening My profile and the Edit tab reads no ID; each View reads it once _(an earlier test)_ ✅
 
 ### B95 — Edit forms send only what changed
 
@@ -907,8 +907,8 @@ agreed behaviour, none loosened:
 - [x] T96.1 unit — one home answers `me` and no homes _(an earlier test)_ ✅
 - [x] T96.2 unit — several homes answer the homes and no `me` _(an earlier test, unchanged)_ ✅
 - [x] T96.3 integration — `me` lists only the other homes _(an earlier test)_ ✅
-- [x] T96.4 web acceptance — after log-in, Choose a home makes no homes request; opened later, it makes one
-- [x] T96.5 web integration — the home menu lists the other homes _(an earlier test)_
+- [x] T96.4 web acceptance — after log-in, Choose a home makes no homes request; opened later, it makes one ✅
+- [x] T96.5 web integration — the home menu lists the other homes _(an earlier test)_ ✅
 
 ### B97 — The code step counts down
 

@@ -144,39 +144,23 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
       .hasText('note.pdf · PDF · 2 KB');
   });
 
-  test('on Add, the photo and documents are added right after the contact is saved', async function (assert) {
-    // GIVEN the API adds contacts and takes uploads and contact files
+  test('on Add, the photo and documents go with the contact, in one request', async function (assert) {
+    // GIVEN the API adds contacts and takes uploads
     // WHEN  the owner fills in SpeedNet, adds a photo and "contract.pdf",
     //       then "Add contact"
-    // THEN  the contact is added, then its photo and document go to it
+    // THEN  one request adds SpeedNet with both files
     const log = uploadLog();
-    const sent: string[] = [];
+    const sent: Array<Record<string, unknown>> = [];
     const added = structuredClone(speedNet);
     worker.use(
       ...uploadsApi(log),
-      http.post('*/api/v1/contacts', () => {
-        sent.push('add');
+      http.post('*/api/v1/contacts', async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json(
           { success: true, message: 'Contact added', data: added },
           { status: 201 },
         );
       }),
-      http.put('*/api/v1/contacts/:id/photo', async ({ params, request }) => {
-        const body = (await request.json()) as { attachment_id: string };
-        sent.push(`photo ${String(params['id'])} ${body.attachment_id}`);
-        return HttpResponse.json({ success: true, message: 'ok', data: added });
-      }),
-      http.post(
-        '*/api/v1/contacts/:id/documents',
-        async ({ params, request }) => {
-          const body = (await request.json()) as { attachment_id: string };
-          sent.push(`document ${String(params['id'])} ${body.attachment_id}`);
-          return HttpResponse.json(
-            { success: true, message: 'ok', data: added },
-            { status: 201 },
-          );
-        },
-      ),
     );
     let saved: Contact | null = null;
     const onSaved = (contact: Contact) => (saved = contact);
@@ -191,16 +175,64 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
     await triggerEvent('[data-test-add-document] input', 'change', {
       files: [pdfFile('contract.pdf')],
     });
-    assert.dom('[data-test-pending-document]').hasText('contract.pdf ✓');
+    assert
+      .dom('[data-test-pending-document="contract.pdf"]')
+      .includesText('contract.pdf ✓');
     await click('[data-test-contact-submit]');
 
     const [photo, contract] = log.uploaded;
-    assert.deepEqual(sent, [
-      'add',
-      `photo ${added.id} ${photo}`,
-      `document ${added.id} ${contract}`,
-    ]);
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0]?.['name'], 'SpeedNet');
+    assert.strictEqual(sent[0]?.['photo_id'], photo);
+    assert.deepEqual(sent[0]?.['document_ids'], [contract]);
     assert.strictEqual((saved as Contact | null)?.id, added.id);
+  });
+
+  test('a refused file shows why and keeps the form; Remove drops the picked document', async function (assert) {
+    // GIVEN "Add a contact" with Rahima and "nid.pdf", which the API says
+    //       hasn't arrived
+    // WHEN  the owner presses "Add contact", removes nid.pdf, and tries again
+    // THEN  the first shows why and keeps her name; the second sends her
+    //       with no document
+    const refusal = "The file hasn't arrived; upload it again.";
+    const sent: unknown[] = [];
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/contacts', async ({ request }) => {
+        const { document_ids } = (await request.json()) as {
+          document_ids?: string[];
+        };
+        sent.push(document_ids);
+        return document_ids
+          ? HttpResponse.json(
+              { success: false, message: refusal, errors: [refusal] },
+              { status: 400 },
+            )
+          : HttpResponse.json(
+              { success: true, message: 'Contact added', data: rahima },
+              { status: 201 },
+            );
+      }),
+    );
+    let saved = 0;
+    const onSaved = () => (saved += 1);
+    await render(<template><ContactForm @onSaved={{onSaved}} /></template>);
+    await fillIn('[data-test-contact-name]', 'Rahima Begum');
+    await fillIn('[data-test-contact-started-on]', '2026-10-01');
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('nid.pdf')],
+    });
+
+    await click('[data-test-contact-submit]');
+    assert.dom('[data-test-contact-error]').hasText(refusal);
+    assert.dom('[data-test-contact-name]').hasValue('Rahima Begum');
+    assert.strictEqual(saved, 0, 'not added');
+    await click('[data-test-remove-pending="nid.pdf"]');
+    assert.dom('[data-test-pending-document]').doesNotExist();
+    await click('[data-test-contact-submit]');
+
+    assert.strictEqual(sent[1], undefined, 'no document');
+    assert.strictEqual(saved, 1);
   });
 
   test('on Edit, Save stays off until a field changes', async function (assert) {

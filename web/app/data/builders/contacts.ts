@@ -5,7 +5,10 @@ type Schemas = components['schemas'];
 /** A contact with everything (owner and managers), or as members see it. */
 export type Contact = Schemas['ContactOut'];
 export type PublicContact = Schemas['ContactPublicOut'];
-export type ContactFields = Schemas['ContactIn'];
+// The API defaults missing documents to none; openapi-typescript writes
+// fields with a default as required, so they are made optional here.
+export type ContactFields = Omit<Schemas['ContactIn'], 'document_ids'> &
+  Partial<Pick<Schemas['ContactIn'], 'document_ids'>>;
 export type ContactChanges = Schemas['ContactPatch'];
 export type ContactKind = Schemas['HomeContactKind'];
 /** A record's document: open it through its link (owner and managers). */
