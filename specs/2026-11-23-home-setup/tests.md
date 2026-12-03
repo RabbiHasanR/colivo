@@ -874,10 +874,10 @@ agreed behaviour, none loosened:
 
 ### B92 — A contact is added with its photo and documents in one save
 
-- [x] T92.1 unit — `test_adding_a_contact_keeps_its_files_in_the_history`
-- [x] T92.2 unit — `test_a_contact_is_not_added_when_a_file_is_refused`: another home's document (404), a photo uploaded for something else (400), a file that never arrived (400) (parametrised)
-- [x] T92.3 unit — `test_the_same_document_sent_twice_is_saved_once`
-- [x] T92.4 integration — a document already on another contact is refused (400), when adding a contact and when adding a document (parametrised)
+- [x] T92.1 unit — `test_adding_a_contact_keeps_its_files_in_the_history` ✅
+- [x] T92.2 unit — `test_a_contact_is_not_added_when_a_file_is_refused`: another home's document (404), a photo uploaded for something else (400), a file that never arrived (400) (parametrised) ✅
+- [x] T92.3 unit — `test_the_same_document_sent_twice_is_saved_once` ✅
+- [x] T92.4 integration — a document already on another contact is refused (400), when adding a contact and when adding a document (parametrised) ✅
 - [x] T92.5 web integration — Add sends the photo and documents with the contact, in one request _(an earlier test)_
 - [x] T92.6 web integration — a refused file shows why and keeps the form; Remove drops a picked document
 

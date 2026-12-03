@@ -20,11 +20,12 @@ from app.modules.contacts.schemas import (
     ContactStatus,
     LandlordIn,
 )
-from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.schemas import DocumentIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import HomeDetailsPatch
+from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
 
 
@@ -556,3 +557,97 @@ def test_removing_a_contact_document_keeps_it_as_removed(
     assert contact_changes(session, cook.id)[-1].old_values == {
         "document_id": str(nid.id)
     }
+
+
+def test_adding_a_contact_keeps_its_files_in_the_history(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner uploaded a photo and a NID
+    WHEN  they add Rahima Begum, the cook, with both
+    THEN  she has both, and her history has the one entry, with both files
+    """
+    photo = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_PHOTO)
+    nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+
+    cook = service.add_contact(
+        session, owner, rahima(photo_id=photo.id, document_ids=[nid.id]), clock()
+    )
+
+    assert cook.photo_id == photo.id
+    assert [doc.id for doc in service.documents_of(session, cook.id)] == [nid.id]
+    [created] = contact_changes(session, cook.id)
+    assert created.new_values is not None
+    assert created.new_values["photo_id"] == str(photo.id)
+    assert created.new_values["document_ids"] == [str(nid.id)]
+
+
+@pytest.mark.parametrize(
+    ("bad_file", "status"),
+    [
+        pytest.param("another home's document", 404, id="another home's document"),
+        pytest.param("profile photo", 400, id="a photo for something else"),
+        pytest.param("never arrived", 400, id="a file that never arrived"),
+    ],
+)
+def test_a_contact_is_not_added_when_a_file_is_refused(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    clean_storage: str,
+    bad_file: str,
+    status: int,
+) -> None:
+    """
+    GIVEN a good photo and NID, and one bad file: another home's document, a
+          profile photo as the contact's photo, or a document whose upload
+          never arrived
+    WHEN  the owner adds Rahima Begum with the good files and the bad one
+    THEN  it is refused, and there is no contact and no document
+    """
+    photo = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_PHOTO)
+    nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+    photo_id, document_ids = photo.id, [nid.id]
+    if bad_file == "another home's document":
+        karim = member_of_old_fort(session)
+        theirs = a_file(session, karim, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+        document_ids.append(theirs.id)
+    elif bad_file == "profile photo":
+        photo_id = a_file(session, owner, purpose=AttachmentPurpose.PROFILE_PHOTO).id
+    else:
+        missing = a_file(
+            session,
+            owner,
+            purpose=AttachmentPurpose.CONTACT_DOCUMENT,
+            status=AttachmentStatus.PENDING,
+        )
+        document_ids.append(missing.id)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_contact(
+            session,
+            owner,
+            rahima(photo_id=photo_id, document_ids=document_ids),
+            clock(),
+        )
+
+    assert refused.value.status_code == status
+    assert session.exec(select(Contact)).all() == []
+    assert session.exec(select(ContactDocument)).all() == []
+
+
+def test_the_same_document_sent_twice_is_saved_once(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner uploaded Rahima's NID
+    WHEN  they add Rahima with the NID named twice
+    THEN  she has it once
+    """
+    nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+
+    cook = service.add_contact(
+        session, owner, rahima(document_ids=[nid.id, nid.id]), clock()
+    )
+
+    assert [doc.id for doc in service.documents_of(session, cook.id)] == [nid.id]

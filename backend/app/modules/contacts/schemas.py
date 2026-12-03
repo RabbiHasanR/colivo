@@ -70,6 +70,11 @@ def one_primary_each(methods: list[ContactMethodIn]) -> list[ContactMethodIn]:
 Methods = Annotated[list[ContactMethodIn], AfterValidator(one_primary_each)]
 
 
+def without_repeats(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Keep each id once, in the order first sent."""
+    return list(dict.fromkeys(ids))
+
+
 class LandlordIn(BaseModel):
     """The home's landlord, edited on Home & landlord (owner only)."""
 
@@ -86,6 +91,9 @@ class ContactIn(BaseModel):
     account_ref: AccountRef | None = None
     note: Note | None = None
     methods: Methods = []
+    # Finished uploads, saved with the contact or not at all (B92).
+    photo_id: uuid.UUID | None = None
+    document_ids: Annotated[list[uuid.UUID], AfterValidator(without_repeats)] = []
 
 
 class ContactPatch(BaseModel):

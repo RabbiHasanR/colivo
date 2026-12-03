@@ -67,9 +67,6 @@ def test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone(
     assert not {"emails", "methods", "note", "account_ref"} & set(cook)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a contact is added with its files in one save"
-)
 def test_contact_is_added_with_its_photo_and_documents_in_one_request(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:
@@ -626,3 +623,39 @@ def test_owner_adds_the_lease_and_only_staff_can_view_it(
     assert hijam_opens.status_code == 200
     assert httpx2.get(hijam_opens.json()["data"]["url"]).content == LEASE_PDF
     assert maruf_opens.status_code == 403
+
+
+@pytest.mark.parametrize("how", ["adding a contact", "adding a document"])
+def test_a_document_already_on_another_contact_is_refused(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    clean_storage: str,
+    how: str,
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with her NID as a document
+    WHEN  the owner adds SpeedNet with the same file, or adds it to SpeedNet
+    THEN  it answers 400, and only Rahima has it
+    """
+    sign_up_owner(client, redis_client, clock)
+    nid = upload(client, "contact_document", filename="nid.png")
+    client.post("/api/v1/contacts", json=rahima(document_ids=[nid]))
+    speednet = rahima(name="SpeedNet", kind="internet", methods=[])
+
+    if how == "adding a contact":
+        speednet["document_ids"] = [nid]
+        response = client.post("/api/v1/contacts", json=speednet)
+    else:
+        added = client.post("/api/v1/contacts", json=speednet).json()["data"]
+        response = client.post(
+            f"/api/v1/contacts/{added['id']}/documents", json={"attachment_id": nid}
+        )
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "That file is already on a contact; upload it again.",
+    )
+    listed = client.get("/api/v1/contacts").json()["data"]
+    having_it = [each["name"] for each in listed if each["documents"]]
+    assert having_it == ["Rahima Begum"]

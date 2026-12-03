@@ -10,6 +10,7 @@ from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts.constants import (
     CONTACT_LEFT,
     CONTACT_NOT_FOUND,
+    DOCUMENT_IN_USE,
     DOCUMENT_NOT_FOUND,
     LANDLORD_CHANGED_ON_HOME,
     LANDLORD_FILES_FOR_OWNER,
@@ -293,17 +294,25 @@ def add_contact(
     Args:
         session: The database session.
         editor: The owner or manager adding them.
-        data: Their kind, name, start, account ID, note, phones and emails.
+        data: Their kind, name, start, account ID, note, phones and emails,
+            and the uploaded photo and documents.
         now: The current time.
 
     Returns:
         The new contact.
 
     Raises:
-        HTTPException: 400 for the landlord, who is added on Home & landlord.
+        HTTPException: 400 for the landlord, who is added on Home & landlord;
+            400 or 404 for a photo or document that can't be used, and then
+            nothing is saved.
     """
     if data.kind == HomeContactKind.LANDLORD:
         raise HTTPException(400, LANDLORD_ON_HOME)
+    # Before anything is saved: a refused file adds no contact (B92).
+    if data.photo_id is not None:
+        check_photo(session, editor.home_id, data.photo_id)
+    for document_id in data.document_ids:
+        check_document(session, editor.home_id, document_id)
     contact = Contact(
         home_id=editor.home_id,
         kind=data.kind,
@@ -311,10 +320,13 @@ def add_contact(
         account_ref=data.account_ref,
         note=data.note,
         started_on=data.started_on,
+        photo_id=data.photo_id,
     )
     session.add(contact)
     session.flush()
     replace_methods(session, contact, data.methods)
+    for document_id in data.document_ids:
+        attach_document(session, contact, document_id)
     history.record_change(
         session,
         home_id=contact.home_id,
@@ -613,6 +625,38 @@ def record_file_change(
     )
 
 
+def check_photo(session: Session, home_id: uuid.UUID, photo_id: uuid.UUID) -> None:
+    """Refuse a photo a contact can't use: not the home's, or not uploaded."""
+    files_service.ready_attachment(
+        session, home_id, photo_id, AttachmentPurpose.CONTACT_PHOTO
+    )
+
+
+def check_document(
+    session: Session, home_id: uuid.UUID, document_id: uuid.UUID
+) -> None:
+    """Refuse a document a contact can't use.
+
+    Not the home's, not uploaded, or on a contact already (removed ones
+    included: a file belongs to one record).
+    """
+    files_service.ready_attachment(
+        session, home_id, document_id, AttachmentPurpose.CONTACT_DOCUMENT
+    )
+    if files_service.is_contact_document(session, document_id):
+        raise HTTPException(400, DOCUMENT_IN_USE)
+
+
+def attach_document(session: Session, contact: Contact, document_id: uuid.UUID) -> None:
+    """Put a checked document on a contact (not committed)."""
+    session.add(
+        ContactDocument(
+            home_id=contact.home_id, contact_id=contact.id, attachment_id=document_id
+        )
+    )
+    session.flush()
+
+
 def set_contact_photo(
     session: Session, editor: Membership, contact_id: uuid.UUID, data: PhotoIn
 ) -> Contact:
@@ -633,12 +677,7 @@ def set_contact_photo(
     """
     contact = contact_for_files(session, editor, contact_id)
     if data.attachment_id is not None:
-        files_service.ready_attachment(
-            session,
-            contact.home_id,
-            data.attachment_id,
-            AttachmentPurpose.CONTACT_PHOTO,
-        )
+        check_photo(session, contact.home_id, data.attachment_id)
     record_file_change(
         session,
         editor,
@@ -669,20 +708,12 @@ def add_contact_document(
 
     Raises:
         HTTPException: 404 for another home's contact or file; 400 for an
-            unfinished upload or another kind of file.
+            unfinished upload, another kind of file, or one already on a
+            contact.
     """
     contact = contact_for_files(session, editor, contact_id)
-    files_service.ready_attachment(
-        session, contact.home_id, data.attachment_id, AttachmentPurpose.CONTACT_DOCUMENT
-    )
-    session.add(
-        ContactDocument(
-            home_id=contact.home_id,
-            contact_id=contact.id,
-            attachment_id=data.attachment_id,
-        )
-    )
-    session.flush()
+    check_document(session, contact.home_id, data.attachment_id)
+    attach_document(session, contact, data.attachment_id)
     record_file_change(
         session, editor, contact, None, {"document_id": str(data.attachment_id)}
     )
