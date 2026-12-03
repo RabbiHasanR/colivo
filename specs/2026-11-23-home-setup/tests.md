@@ -1185,3 +1185,31 @@ for it, because the rule they check changed; none loosened:
 - [x] T128.3 integration — `PUT /members/{id}/rent-share`: 200, 403 for a manager, 400 with a room, 404; a manager can't send it when removing someone (403) ✅
 - [x] T128.4 unit — the database refuses two open rows for one bill, and a start that isn't a 1st ✅
 - [x] T128.5 web integration — the tick on Members → Edit and in the Remove dialog: the owner only, under Everyone equally only ✅
+
+## Group 17 — A member's own page
+
+Backend acceptance: none (web only)
+Web acceptance: `web/tests/acceptance/member-page-test.ts` › owner opens a member from the list, edits them, and is back on their details
+
+Earlier tests changed for this group (agreed with the plan on 3 Dec 2026), none
+loosened: those that add a member press "+ Add a member" first; those that edit
+one check the member's page instead of the list or the Edit tab. "Owner switches
+between the add form and an open edit" is removed, because the tabs are.
+
+### B129 — The add form opens from its button
+
+- [x] T129.1 web acceptance — the form isn't there until "+ Add a member"; Cancel closes it; it closes after someone is added _(changes "owner adds a member")_
+
+### B130 — A member's page
+
+- [x] T130.1 web acceptance — the acceptance test: from the row, with no request but the save
+- [x] T130.2 web acceptance — from its own address; someone not listed shows Members
+- [x] T130.3 web integration — shows their details; the owner's and a manager's buttons, for a member, a manager, the owner and a past member
+- [x] T130.4 web acceptance — a member opens another's page: no phone, email or ID, and no button that changes anything
+- [x] T130.5 web acceptance — after five minutes the photo opens full size from a new link
+
+### B131 — One Edit form
+
+- [x] T131.1 web acceptance — Edit in the table opens it on their page; Cancel sends nothing and shows the details _(changes "owner opens Edit…")_
+- [x] T131.2 web acceptance — a manager at the owner's edit address sees the details
+- [x] T131.3 web acceptance — deactivating on the page shows Reactivate, with one request

@@ -666,7 +666,26 @@ with no room still counted in an equal share.
 - A From select (two months) instead of a date; Remove, Keep and plans in
   `settings/room-people.gts`; Shares the rent on Members → Edit.
 
-## 17. Verify and document
+## 17. A member's own page (slice 16)
+
+Added on 3 Dec 2026 from the user's check: the add form was always open, and a
+member had no details view.
+
+- **Behaviours:** B129–B131.
+- **Acceptance:** web: `web/tests/acceptance/member-page-test.ts` › owner opens a
+  member from the list, edits them, and is back on their details. No backend, no
+  contract, no tables.
+
+### Web
+
+- Routes under `members`: `index`, `member` (`:member_id`) and `edit`
+  (`:member_id/edit`). They share the list `members` read, so moving between them
+  reads nothing.
+- `members/member-page.gts`, `members/member-card.gts` (the owner and managers)
+  and `members/member-public-page.gts` (members). `members-page.gts` keeps the
+  list and the add form.
+
+## 18. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under

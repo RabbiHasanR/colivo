@@ -505,6 +505,25 @@ of B58 and B88 (any day from an earlier one up to today) are replaced.
   owner can (403 for a manager). By room it isn't offered: a room's rent is
   shared by the people in it. [backend] [web]
 
+### A member's own page
+
+Added on 3 Dec 2026, group 17, from the user's check of Members.
+
+- B129 — Members shows only the list. "+ Add a member" opens the form beside it;
+  Cancel closes it, and it closes once someone is added. [web]
+- B130 — Clicking a member's row opens their page (`/members/{id}`), past members
+  too: photo, phone, email, join date, room (linked) and any plan, role, status
+  and ID, with the buttons the viewer may use (Edit, Make manager, Deactivate,
+  Reactivate). Another member sees only the photo, name, role, room and join
+  date, with no button that changes anything. It makes no request while
+  Members is fresh, also from its own address after the one read; someone who
+  isn't listed shows Members. The photo opens full size, from a link that works.
+  [web]
+- B131 — Edit, in the table or on the page, opens the one edit form on their page
+  (`/members/{id}/edit`). A save shows their details; a phone or email change
+  keeps the form open; Cancel drops what was typed. Someone who may not edit
+  them sees the details. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -529,7 +548,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–16) is complete: each selected
+Every group's section in `tests.md` (groups 2–17) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
