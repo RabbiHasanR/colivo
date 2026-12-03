@@ -775,7 +775,7 @@ const PAGES = [
   },
   {
     name: 'member-no-room',
-    path: '/members',
+    path: '/members/m3',
     loggedIn: true,
     api: {
       rooms: { ...ROOMS_EQUAL, sharers_without_room: ['Maruf'] },
@@ -796,7 +796,7 @@ const PAGES = [
             : each,
       ),
     },
-    click: '[data-test-member-row="Maruf"]',
+    click: '[data-test-change-room]',
   },
   {
     name: 'room-page-new-person',
