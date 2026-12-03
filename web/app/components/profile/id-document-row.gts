@@ -2,46 +2,35 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
-import { service } from '@ember/service';
 import type { IdDocument } from '../../services/profile';
-import type UploadsService from '../../services/uploads';
-import { idTypeLabel } from '../../utils/id-documents';
+import { idTypeLabel, type IdDocType } from '../../utils/id-documents';
 import Button from '../ui/button';
 import Dialog from '../ui/dialog';
 
 interface IdDocumentRowSignature {
   Args: {
-    document: IdDocument | null;
+    /** The ID's type; null: "ID missing". */
+    type: IdDocType | null;
+    /** Read the ID document, with links to its images (5 minutes). */
+    onView: () => Promise<IdDocument | null>;
     /** Whose ID, for the images' words: "your" (default), or "Maruf's". */
     whose?: string;
   };
 }
 
-/** The links to an ID's images, while the View dialog is open. */
-interface Shown {
-  front: string;
-  back: string | null;
-}
-
 /**
  * My profile's ID row (colivo-design/web/WebProfile.html): "ID document ·
  * NID · uploaded ✓" with View, or "ID missing". Only you see your own;
- * the owner and managers see it on the member's Edit tab (B59).
+ * the owner and managers see it on the member's Edit tab (B59). The ID
+ * itself is read only on View, with one request (B94).
  */
 export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
-  @service declare uploads: UploadsService;
-
-  @tracked shown: Shown | null = null;
+  /** The ID being viewed: the dialog is open. */
+  @tracked shown: IdDocument | null = null;
 
   @action
   async view(): Promise<void> {
-    const { document } = this.args;
-    if (!document) return;
-    const [front, back] = await Promise.all([
-      this.uploads.link(document.front_id),
-      document.back_id ? this.uploads.link(document.back_id) : null,
-    ]);
-    this.shown = { front: front.url, back: back?.url ?? null };
+    this.shown = await this.args.onView();
   }
 
   @action close(): void {
@@ -53,9 +42,9 @@ export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
       class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line px-3.5 py-3"
       data-test-id-document-row
     >
-      {{#if @document}}
+      {{#if @type}}
         <span class="text-sm">ID document ·
-          {{idTypeLabel @document.doc_type}}
+          {{idTypeLabel @type}}
           · uploaded ✓</span>
         <Button
           @variant="secondary"
@@ -74,14 +63,14 @@ export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
       <Dialog @title="ID document" @onClose={{this.close}}>
         <div class="flex flex-col gap-3">
           <img
-            src={{this.shown.front}}
+            src={{this.shown.front_url}}
             alt="Front of {{if @whose @whose 'your'}} ID"
             class="w-full rounded-field border border-line"
             data-test-id-image="front"
           />
-          {{#if this.shown.back}}
+          {{#if this.shown.back_url}}
             <img
-              src={{this.shown.back}}
+              src={{this.shown.back_url}}
               alt="Back of {{if @whose @whose 'your'}} ID"
               class="w-full rounded-field border border-line"
               data-test-id-image="back"

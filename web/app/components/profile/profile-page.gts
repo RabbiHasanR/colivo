@@ -24,12 +24,7 @@ import TextInput from '../ui/text-input';
  * My profile (colivo-design/web/WebProfile.html): who you are in this home,
  * and the phone and email you log in with everywhere (Phase 1c).
  */
-interface ProfilePageSignature {
-  /** Your ID document; none: "ID missing" (Phase 2). */
-  Args: { idDocument?: IdDocument | null };
-}
-
-export default class ProfilePage extends Component<ProfilePageSignature> {
+export default class ProfilePage extends Component {
   @service declare session: SessionService;
   @service declare profile: ProfileService;
 
@@ -54,8 +49,14 @@ export default class ProfilePage extends Component<ProfilePageSignature> {
     await this.session.setMyPhoto(uploaded.id);
   }
 
-  get idDocument(): IdDocument | null {
-    return this.args.idDocument ?? null;
+  /** Your ID's type; none: "ID missing" (Phase 2). */
+  get idType(): IdDocument['doc_type'] | null {
+    return this.session.me?.membership.id_document_type ?? null;
+  }
+
+  /** Your ID, read only when View is pressed (B94). */
+  @action viewIdDocument(): Promise<IdDocument | null> {
+    return this.profile.myIdDocument();
   }
 
   get name(): string {
@@ -193,7 +194,7 @@ export default class ProfilePage extends Component<ProfilePageSignature> {
         @onSave={{this.saveContact}}
         @onRemove={{this.removeContact}}
       />
-      <IdDocumentRow @document={{this.idDocument}} />
+      <IdDocumentRow @type={{this.idType}} @onView={{this.viewIdDocument}} />
     </Card>
   </template>
 }

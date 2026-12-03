@@ -15,8 +15,8 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   GREEN_HOUSE_ID,
   homesApi,
+  idDocumentApi,
   loggedInAs,
-  myIdDocumentApi,
   newHomeSetup,
   ourFlat,
 } from 'colivo-web/tests/helpers/accounts';
@@ -486,37 +486,37 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     }
   });
 
-  test('file links and /me are read each time: viewing an ID twice, opening Profile twice', async function (assert) {
-    // GIVEN Rabbi has an ID document (front and back) on My profile
-    // WHEN  he views it twice, then opens Profile again
-    // THEN  each view asks for both file links again (they expire), and each
-    //       Profile visit reads /me
+  test('an ID is read once for each View, and never before; /me each time Profile opens', async function (assert) {
+    // GIVEN Rabbi and Maruf each have a NID
+    // WHEN  Rabbi opens My profile and views his ID twice, then Maruf's Edit
+    //       tab and views Maruf's, then My profile again
+    // THEN  neither page reads the ID before View; each View reads it once
+    //       (its links end), and each Profile visit reads /me
     const log = readLog();
-    const front = '01a1fd00-0000-7000-8000-0000000f0001';
-    const back = '01a1fd00-0000-7000-8000-0000000f0002';
+    const maruf = member({ id_document_type: 'nid' });
     worker.use(
       log.handler,
-      loggedInAs('owner'),
-      myIdDocumentApi({
-        id: '01a1fd00-0000-7000-8000-0000000d0001',
-        doc_type: 'nid',
-        number: '1234567890',
-        front_id: front,
-        back_id: back,
-        created_at: '2026-11-21T10:00:00Z',
-      }),
-      ...uploadsApi(),
+      loggedInAs('owner', { id_document_type: 'nid' }),
+      ...idDocumentApi(),
+      ...membersApi([owner, maruf]),
     );
 
     await visit('/profile');
+    assert.strictEqual(log.reads('me/id-document'), 0, 'not before View');
     await click('[data-test-id-document-view]');
+    assert.dom('[data-test-id-image]').exists({ count: 2 });
     await click('[data-test-id-document-close]');
     await click('[data-test-id-document-view]');
-    assert.strictEqual(log.reads(`attachments/${front}/link`), 2, 'front');
-    assert.strictEqual(log.reads(`attachments/${back}/link`), 2, 'back');
+    assert.strictEqual(log.reads('me/id-document'), 2, 'once for each View');
+
+    await visit('/members');
+    await click('[data-test-edit-member="Maruf"]');
+    const his = `members/${maruf.id}/id-document`;
+    assert.strictEqual(log.reads(his), 0, 'not before View');
+    await click('[data-test-id-document-view]');
+    assert.strictEqual(log.reads(his), 1, 'once for View');
 
     const meReads = log.reads('me');
-    await visit('/');
     await visit('/profile');
     assert.strictEqual(log.reads('me'), meReads + 1, '/me read again');
   });

@@ -7,15 +7,13 @@ import {
   loggedInAs,
   me,
   myContactApi,
-  myIdDocumentApi,
   newHomeSetup,
 } from 'colivo-web/tests/helpers/accounts';
 import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | profile', function (hooks) {
   setupApplicationTest(hooks);
-  // My profile reads your ID document too (Phase 2): none here.
-  setupMsw(hooks, newHomeSetup, myIdDocumentApi());
+  setupMsw(hooks, newHomeSetup);
 
   test('person changes their own phone on My profile', async function (assert) {
     // GIVEN Rabbi Hasan is logged in with +8801712345678

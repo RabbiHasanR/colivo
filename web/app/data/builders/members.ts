@@ -1,4 +1,10 @@
-import { jsonRequest, readRequest, saveRequest, type Records } from './request';
+import {
+  apiRequest,
+  jsonRequest,
+  readRequest,
+  saveRequest,
+  type Records,
+} from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -16,7 +22,6 @@ export type IdDocument = Schemas['IdDocumentOut'];
 export type IdDocumentFields = Schemas['IdDocumentIn'];
 
 const MEMBER: Records = { resource: 'member' };
-const ID_DOCUMENT: Records = { resource: 'id-document' };
 
 /** Everyone in the home; a member gets the current ones' public details. */
 export function listMembers() {
@@ -68,17 +73,14 @@ export function removeMemberContact(id: string, kind: ContactKind) {
   );
 }
 
-/** A member's current ID document, if any (owner and managers, B59). */
+/** A member's current ID document, if any; never cached: its links end (B94). */
 export function getIdDocument(id: string) {
-  return readRequest(`members/${id}/id-document`, ID_DOCUMENT);
+  return apiRequest('GET', `members/${id}/id-document`);
 }
 
-/** Save a member's ID document; their current one becomes replaced. */
+/** Save a member's ID document; the answer is the member, with its type. */
 export function setIdDocument(id: string, fields: IdDocumentFields) {
-  return saveRequest('PUT', `members/${id}/id-document`, fields, {
-    ...ID_DOCUMENT,
-    replaces: `members/${id}/id-document`,
-  });
+  return saveRequest('PUT', `members/${id}/id-document`, fields, MEMBER);
 }
 
 /** Set a member's profile photo (a finished upload), or remove it with null. */

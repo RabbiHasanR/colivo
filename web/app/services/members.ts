@@ -93,20 +93,20 @@ export default class MembersService extends Service {
     return content.data;
   }
 
-  /** A member's current ID document, or null (owner and managers, B59). */
+  /**
+   * A member's current ID document, or null (owner and managers, B59). Read
+   * each time: its image links end after 5 minutes.
+   */
   async idDocument(id: string): Promise<IdDocument | null> {
-    const { content } = await this.store.request<Doc<IdDocument | null>>(
+    const { content } = await this.store.request<IdDocument | null>(
       getIdDocument(id),
     );
-    return content.data;
+    return content;
   }
 
-  /** Save a member's ID document (owner and managers, Phase 2). */
-  async setIdDocument(
-    id: string,
-    fields: IdDocumentFields,
-  ): Promise<IdDocument> {
-    const { content } = await this.store.request<Doc<IdDocument>>(
+  /** Save a member's ID document; the list shows its type (B93). */
+  async setIdDocument(id: string, fields: IdDocumentFields): Promise<Member> {
+    const { content } = await this.store.request<Doc<Member>>(
       setIdDocument(id, fields),
     );
     return content.data;

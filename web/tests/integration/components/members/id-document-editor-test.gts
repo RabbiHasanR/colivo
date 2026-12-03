@@ -9,7 +9,7 @@ import {
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { member } from 'colivo-web/tests/helpers/members';
+import { member, type Member } from 'colivo-web/tests/helpers/members';
 import {
   pngFile,
   uploadLog,
@@ -28,7 +28,8 @@ module(
       // GIVEN Maruf has no ID document; the API takes uploads and saves IDs
       // WHEN  the owner chooses Passport, number A1234567, uploads its photo
       //       page and presses Save ID
-      // THEN  the passport is sent for Maruf, with no back, and the page is told
+      // THEN  the passport is sent for Maruf, with no back, and the page is
+      //       told of him with a passport
       const log = uploadLog();
       const sent: unknown[] = [];
       worker.use(
@@ -40,21 +41,14 @@ module(
             return HttpResponse.json({
               success: true,
               message: 'ID document saved',
-              data: {
-                id: 'doc',
-                doc_type: 'passport',
-                number: 'A1234567',
-                front_id: log.uploaded[0]!,
-                back_id: null,
-                created_at: '2026-11-21T10:00:00Z',
-              },
+              data: member({ id_document_type: 'passport' }),
             });
           },
         ),
       );
       const maruf = member();
-      let saved = 0;
-      const onSaved = () => (saved += 1);
+      let saved: Member | null = null;
+      const onSaved = (changed: Member) => (saved = changed);
       await render(
         <template>
           <IdDocumentEditor @member={{maruf}} @onSaved={{onSaved}} />
@@ -80,7 +74,10 @@ module(
         ],
       ]);
       assert.dom('[data-test-id-back]').doesNotExist('a passport has no back');
-      assert.strictEqual(saved, 1);
+      assert.strictEqual(
+        (saved as Member | null)?.id_document_type,
+        'passport',
+      );
     });
 
     test("shows the member's current ID and opens its images", async function (assert) {
@@ -97,13 +94,12 @@ module(
               id: 'doc',
               doc_type: 'nid',
               number: '1990123456789',
-              front_id: 'front',
-              back_id: 'back',
+              front_url: viewUrl('front'),
+              back_url: viewUrl('back'),
               created_at: '2026-11-21T10:00:00Z',
             },
           }),
         ),
-        ...uploadsApi(),
       );
       const maruf = member({ id_document_type: 'nid' });
       const onSaved = () => {};

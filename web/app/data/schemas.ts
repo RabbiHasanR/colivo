@@ -94,11 +94,4 @@ export const schemas = [
     rent_basis_change: true,
   }),
   resource<Schemas['SetupOut']>('setup', { steps: true }),
-  resource<Schemas['IdDocumentOut']>('id-document', {
-    doc_type: true,
-    number: true,
-    front_id: true,
-    back_id: true,
-    created_at: true,
-  }),
 ];

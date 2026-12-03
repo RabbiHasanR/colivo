@@ -1,11 +1,9 @@
 import Component from '@glimmer/component';
-import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import { waitForPromise } from '@ember/test-waiters';
 import type { IdDocument, Member } from '../../services/members';
 import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
@@ -29,18 +27,10 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
 
   @tracked draft: IdDraft = NO_ID;
   @tracked refusal: Refusal | null = null;
-  /** Their current ID, read when they have one, to view it (B59). */
-  @tracked current: IdDocument | null = null;
 
-  constructor(owner: Owner, args: IdDocumentEditorSignature['Args']) {
-    super(owner, args);
-    if (args.member.id_document_type) {
-      void waitForPromise(this.loadCurrent());
-    }
-  }
-
-  async loadCurrent(): Promise<void> {
-    this.current = await this.members.idDocument(this.args.member.id);
+  /** Their current ID, read when View is pressed (B59, B94). */
+  @action viewCurrent(): Promise<IdDocument | null> {
+    return this.members.idDocument(this.args.member.id);
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -62,14 +52,15 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
     const fields = idDocumentFrom(this.draft);
     if (!fields) return;
     this.refusal = null;
+    let saved: Member;
     try {
-      await this.members.setIdDocument(this.args.member.id, fields);
+      saved = await this.members.setIdDocument(this.args.member.id, fields);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
       return;
     }
-    this.args.onSaved(this.args.member);
+    this.args.onSaved(saved);
   }
 
   <template>
@@ -81,9 +72,10 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
     >
       <Stack>
         <h3 class="font-sans text-sm font-semibold">ID document</h3>
-        {{#if this.current}}
+        {{#if @member.id_document_type}}
           <IdDocumentRow
-            @document={{this.current}}
+            @type={{@member.id_document_type}}
+            @onView={{this.viewCurrent}}
             @whose="{{@member.name}}'s"
           />
         {{/if}}
