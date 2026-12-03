@@ -1213,3 +1213,46 @@ between the add form and an open edit" is removed, because the tabs are.
 - [x] T131.1 web acceptance — Edit in the table opens it on their page; Cancel sends nothing and shows the details _(changes "owner opens Edit…")_ ✅
 - [x] T131.2 web acceptance — a manager at the owner's edit address sees the details ✅
 - [x] T131.3 web acceptance — deactivating on the page shows Reactivate, with one request ✅
+
+## Group 18 — Changing a member where it is shown
+
+Backend acceptance: `backend/tests/accounts/test_api.py::test_owner_changes_a_members_log_in_without_a_code`
+Web acceptance: `web/tests/acceptance/member-page-test.ts` › owner changes a member's name, phone and email in one save
+
+Earlier tests changed for this group (agreed with the plan on 3 Dec 2026), because
+a member's log-in is changed with no code now; the rules they check stay:
+
+- Phase 1c's tests of a member's phone and email use the PATCH. Those about the
+  code itself ("wrong code", "goes to the new contact", "answers the same for
+  someone else's phone", "a code for the one they have", "an unknown kind") go:
+  My profile's tests check its code. "A log-in code cannot confirm a change" and
+  the two about changes at the same moment use My profile's path.
+- "The owner changing their own phone stays logged in" and "your own row is not
+  blocked" become T134.1: it is refused now.
+- The edit form's tests of the photo, room, ID and code step move to the details.
+
+### B132 — Edit in place
+
+- [x] T132.1 web acceptance — the acceptance test: four fields, one request with only what changed, then the details
+- [x] T132.2 web acceptance — from the table the form is open, Cancel shows the details; a refresh shows the details _(changes T131.1)_
+- [x] T132.3 web integration — Save stays off until something really changed; a refusal is shown; missing name or both emptied says so and sends nothing
+
+### B133 — No code for a member
+
+- [x] T133.1 integration — the acceptance test: name, phone and email in one save; he logs in with the new ones _(was B2's)_
+- [x] T133.2 unit — a phone taken, also at the same moment: 409, and the new name isn't saved either
+- [x] T133.3 unit — the last one can't be removed; a phone swapped for an email in one save can
+- [x] T133.4 unit and integration — who is told, whose sessions end, and the history _(B15 to B17's)_
+- [x] T133.5 integration — 422 for what isn't a phone, or isn't an email
+
+### B134 — Not this way
+
+- [x] T134.1 integration — your own: 403, and `contact_editable` is false for your row
+- [x] T134.2 integration — someone also in another home 403, the owner by a manager 403, another home's member 404; a past member's 400 _(B9 to B12's)_
+- [x] T134.3 web integration — each is shown as text, with why _(changes the earlier two)_
+
+### B135 — Photo, room and ID on the details
+
+- [x] T135.1 web integration — the photo's popup changes and removes it; with none, the circle adds one; a manager on the owner only looks
+- [x] T135.2 web integration — Change room and Change ID open popups, save in one request and close
+- [x] T135.3 web acceptance — after Change room, Members shows it with no other request _(changes the cache test)_

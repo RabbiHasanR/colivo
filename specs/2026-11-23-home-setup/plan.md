@@ -685,10 +685,39 @@ member had no details view.
   and `members/member-public-page.gts` (members). `members-page.gts` keeps the
   list and the add form.
 
-## 18. Verify and document
+## 18. Changing a member where it is shown (slice 17)
+
+Added on 3 Dec 2026 from the user's check of a member's page.
+
+- **Behaviours:** B132–B135.
+- **Acceptance:** backend:
+  `backend/tests/accounts/test_api.py::test_owner_changes_a_members_log_in_without_a_code`.
+  Web: `web/tests/acceptance/member-page-test.ts` › owner changes a member's name,
+  phone and email in one save.
+- **Tables:** none.
+
+### Backend
+
+- `accounts`: `MemberUpdateIn` gains `phone` and `email`; `update_member` saves all
+  or nothing. `request_member_contact_code`, `set_member_contact` and
+  `remove_member_contact` go, with their three endpoints; `/me/contact` stays.
+
+### Contract
+
+- `make api-export`, `make api-types`.
+
+### Web
+
+- `members/member-page.gts` switches its card to the form; the `edit` route goes.
+- `members/edit-member-form.gts`: four fields, one Save. `members/member-photo.gts`,
+  and popups around `room-editor.gts` and `id-document-editor.gts`.
+- `contact/contact-editor.gts` is My profile's only.
+
+## 19. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
-  of the branch. Findings the user accepts as fixes become behaviours under
+  of the branch. Look there at how often an owner can send an SMS to a number of
+  their choice: adding a member and changing a phone have no limit. Findings the user accepts as fixes become behaviours under
   **Security review follow-ups**, built test-first.
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
   matching the migrations; a Change log row.

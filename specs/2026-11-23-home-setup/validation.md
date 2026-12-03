@@ -524,6 +524,32 @@ Added on 3 Dec 2026, group 17, from the user's check of Members.
   keeps the form open; Cancel drops what was typed. Someone who may not edit
   them sees the details. [web]
 
+### Changing a member where it is shown
+
+Added on 3 Dec 2026, group 18, from the user's check of a member's page.
+
+- B132 — On a member's page, Edit turns the Member card into a form in place, with
+  name, joined on, phone and email. One Save sends only what changed, in one
+  request; Cancel drops what was typed and shows the details. There is no edit
+  address: Edit in the table opens the page with the form open. _(replaces B131)_
+  [web]
+- B133 — The owner or a manager changes, adds or removes a member's phone or email
+  with no code, together with the name and join date or not at all. An emptied
+  one is removed, but not the last: "They need a phone or an email to log in."
+  (400). One someone else logs in with is 409. The member is told on the old and
+  the new, their sessions end when one is replaced or removed, and the history
+  keeps it. _(changes Phase 1c's B2, B3 and B6: they needed a code)_ [backend]
+  [web]
+- B134 — Not this way: your own phone and email (403, "Change yours on My profile.",
+  where the code stays for everyone), those of someone also in another home
+  (403), of the owner by a manager (403), or of a past member (400). Edit shows
+  them as text with why. [backend] [web]
+- B135 — On the details, whoever may edit a member changes their photo by clicking
+  it (Change photo and Remove in the popup; with no photo, the circle adds one),
+  their room with Change room and their ID with Change ID or Add ID, each in a
+  popup and one request. Others only look. The owner's Shares the rent is under
+  the room. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -548,7 +574,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–17) is complete: each selected
+Every group's section in `tests.md` (groups 2–18) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
