@@ -985,7 +985,7 @@ each to match the new page, none loosened:
 
 ### B105 — The landlord's start date follows the lease start
 
-- [x] T105.1 unit — `test_the_landlords_start_date_follows_the_lease_start`: set or corrected, it follows and is in the history; cleared, it stays (parametrised)
+- [x] T105.1 unit — `test_the_landlords_start_date_follows_the_lease_start`: set or corrected, it follows and is in the history; cleared, it stays (parametrised) ✅
 - [x] T105.2 web acceptance — a new lease start shows on Contacts ("Since 1 Jan 2025") with no request
 
 ### B106 — Only a different value is a change

@@ -104,6 +104,51 @@ def test_owner_sets_the_landlord_then_changes_them(
     assert len(changes) == 2
 
 
+@pytest.mark.parametrize(
+    ("lease_started_on", "since"),
+    [
+        pytest.param(date(2025, 1, 1), date(2025, 1, 1), id="set: they follow it"),
+        pytest.param(None, date(2025, 9, 1), id="cleared: they keep their date"),
+    ],
+)
+def test_the_landlords_start_date_follows_the_lease_start(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    lease_started_on: date | None,
+    since: date,
+) -> None:
+    """
+    GIVEN "Our Flat", its lease since 1 Sep 2025 and its landlord Nurul since
+          the same day
+    WHEN  the owner corrects the lease start to 1 Jan 2025, or clears it
+    THEN  Nurul is since 1 Jan 2025, with the old date in the history; a
+          cleared lease start leaves their date as it was
+    """
+    homes_service.update_home_details(
+        session, owner, HomeDetailsPatch(lease_started_on=date(2025, 9, 1)), clock()
+    )
+    landlord = service.set_landlord(session, owner, nurul(), clock())
+
+    homes_service.update_home_details(
+        session, owner, HomeDetailsPatch(lease_started_on=lease_started_on), clock()
+    )
+
+    session.refresh(landlord)
+    assert landlord.started_on == since
+    date_changes = session.exec(
+        select(ChangeLog.old_values, ChangeLog.new_values).where(
+            ChangeLog.entity_id == landlord.id,
+            ChangeLog.action == ChangeAction.UPDATE,
+        )
+    ).all()
+    assert date_changes == (
+        [({"started_on": "2025-09-01"}, {"started_on": "2025-01-01"})]
+        if lease_started_on
+        else []
+    )
+
+
 def rahima(**changes: object) -> ContactIn:
     """Rahima Begum, the cook since 1 Oct 2026, with a phone and an email."""
     fields: dict[str, object] = {

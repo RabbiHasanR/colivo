@@ -1235,8 +1235,8 @@ def update_home_details(
     The first landlord rent applies from this month, or from the home's first
     month if that is still to come; until a month is closed (Phase 6), a
     change corrects the rent in force in place. A rent that really changed is
-    a new one from its month (``change_home_rent``). The old values stay in
-    the history.
+    a new one from its month (``change_home_rent``). The landlord's start date
+    follows the lease start (B105). The old values stay in the history.
 
     Args:
         session: The database session.
@@ -1258,6 +1258,8 @@ def update_home_details(
             old_values[field] = old.isoformat() if isinstance(old, date) else old
             new_values[field] = new.isoformat() if isinstance(new, date) else new
             setattr(home, field, new)
+    if data.lease_started_on is not None:
+        contacts_service.follow_lease_start(session, owner, data.lease_started_on)
     if data.rent is not None:
         this_month = month_start(home_today(session, home.id, now))
         rent = home_rent_for(session, home.id, this_month)

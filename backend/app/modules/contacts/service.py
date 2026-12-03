@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlmodel import Session, col, func, select
 from starlette.exceptions import HTTPException
@@ -214,6 +214,35 @@ def set_landlord(
     session.commit()
     session.refresh(landlord)
     return landlord
+
+
+def follow_lease_start(
+    session: Session, owner: Membership, lease_started_on: date
+) -> None:
+    """Make the landlord's start date the lease's, kept in the history (B105).
+
+    Nothing happens with no landlord yet (their first save uses the lease
+    start) or when the dates already match. The caller commits.
+
+    Args:
+        session: The database session.
+        owner: The owner who saved the lease start.
+        lease_started_on: The day the lease started.
+    """
+    landlord = active_landlord(session, owner.home_id)
+    if landlord is None or landlord.started_on == lease_started_on:
+        return
+    history.record_change(
+        session,
+        home_id=owner.home_id,
+        changed_by=owner.id,
+        entity=ChangeEntity.CONTACT,
+        entity_id=landlord.id,
+        action=ChangeAction.UPDATE,
+        old_values={"started_on": landlord.started_on.isoformat()},
+        new_values={"started_on": lease_started_on.isoformat()},
+    )
+    landlord.started_on = lease_started_on
 
 
 def method_out(method: ContactMethod) -> ContactMethodOut:
