@@ -40,7 +40,7 @@ from app.modules.contacts.schemas import (
 )
 from app.modules.files import service as files_service
 from app.modules.files.models import Attachment, AttachmentPurpose
-from app.modules.files.schemas import DocumentIn, DocumentOut, PhotoIn
+from app.modules.files.schemas import DocumentOut, DocumentsIn, PhotoIn
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import home_today
@@ -762,16 +762,16 @@ def set_contact_photo(
     return contact
 
 
-def add_contact_document(
-    session: Session, editor: Membership, contact_id: uuid.UUID, data: DocumentIn
+def add_contact_documents(
+    session: Session, editor: Membership, contact_id: uuid.UUID, data: DocumentsIn
 ) -> Contact:
-    """Add a document to a contact (FR-109), kept in the history.
+    """Add documents to a contact (FR-109), all or none, each in the history.
 
     Args:
         session: The database session.
         editor: The owner or a manager.
         contact_id: The contact.
-        data: A finished contact document upload.
+        data: Finished contact document uploads, in the order to list them.
 
     Returns:
         The contact.
@@ -782,11 +782,13 @@ def add_contact_document(
             contact.
     """
     contact = contact_for_files(session, editor, contact_id)
-    check_document(session, contact.home_id, data.attachment_id)
-    attach_document(session, contact, data.attachment_id)
-    record_file_change(
-        session, editor, contact, None, {"document_id": str(data.attachment_id)}
-    )
+    for document_id in data.attachment_ids:
+        check_document(session, contact.home_id, document_id)
+    for document_id in data.attachment_ids:
+        attach_document(session, contact, document_id)
+        record_file_change(
+            session, editor, contact, None, {"document_id": str(document_id)}
+        )
     session.commit()
     session.refresh(contact)
     return contact

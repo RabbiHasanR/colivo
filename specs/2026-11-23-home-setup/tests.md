@@ -1034,3 +1034,29 @@ photo off the page" keeps the document half; the photo half is T110.1.
 - [x] T110.1 web integration — × asks first, with that photo; Remove takes only it off, and the count and the "+" tile follow ✅
 - [x] T110.2 web integration — Cancel removes nothing; a refusal is said in the dialog ✅
 - [x] T110.3 web integration — a manager has no ×, and the home's Edit has no photos ✅
+
+### B111 — Photos open full size
+
+Earlier tests changed for B111 to B113 (agreed 3 Dec 2026): the landlord's photo
+is changed in its popup (T107.1); the tests that add or remove a landlord's
+document or photo in Edit do it on the card; the backend tests that add a
+document send a list; the home photo's confirm dialog uses the shared one, so
+its tests find its buttons by the shared names.
+
+- [x] T111.1 web integration — clicking a home photo opens that one full size, for the owner and for a member; Close closes it
+- [x] T111.2 web integration — clicking the landlord's photo opens it; the owner changes it there, a manager can't
+- [x] T111.3 web acceptance — on a page open for five minutes, a photo reads the home once and opens from its new link; after two minutes it reads nothing
+
+### B112 — Several documents at once
+
+- [x] T112.1 unit — `test_staff_add_a_contacts_photo_and_documents`: both documents in one save _(an earlier test)_ ✅
+- [x] T112.2 unit — `test_contact_documents_are_saved_together_or_not_at_all` ✅
+- [x] T112.3 integration — `POST /contacts/{id}/documents` with no files answers 422 _(an earlier test)_ ✅
+- [x] T112.4 web acceptance, 2 min — two documents added on the landlord's card: two uploads, one save, no read
+- [x] T112.5 web integration — a file that can't be used is named with why, and the other is saved
+- [x] T112.6 web integration — Contacts: two documents picked on Edit are one save
+
+### B113 — The owner removes a landlord's document on the card
+
+- [x] T113.1 web integration — Remove asks first, naming the file; Cancel keeps it and Remove takes it off
+- [x] T113.2 web integration — the landlord's Edit has no photo or documents

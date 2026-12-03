@@ -560,8 +560,8 @@ Added on 3 Dec 2026 from the user's check after group 13: the page opened as
 a form, changing the home and the landlord together sent two requests, and
 adding only a space to a name sent one.
 
-- **Behaviours:** B102–B106; B107–B110 (photos on the cards, several at once,
-  at most 5, removed from the card) added the same day, from the user's next check.
+- **Behaviours:** B102–B106; B107–B113 (photos and the landlord's documents on
+  the cards, several at once, at most 5 photos, seen full size) added the same day, from the user's next check.
 - **Acceptance:** web: `web/tests/acceptance/home-landlord-test.ts` › owner
   changes the home, then adds the landlord, with one request each. Backend:
   none of its own; one rule (T105.1).
@@ -583,12 +583,17 @@ adding only a space to a name sent one.
 - `services/home-details.ts`: a saved home updates the sidebar and the
   landlord on Contacts; a saved landlord joins the cached contacts.
 
-### Photos (B107–B109)
+### Photos and documents (B107–B113)
 
 - Backend: `POST /home/photos` takes `attachment_ids` and locks the home while
   it counts; `HomeDetailsOut` gains `photos_max`. Contract: `make api-export`,
   `make api-types`.
-- Web: `settings/home-photos.gts` is the photos block of the owner's card; the landlord's photo is set by the page, from the card or the form.
+- Web: `settings/home-photos.gts` is the photos block of the owner's card;
+  `settings/landlord-photo.gts` and `settings/landlord-documents.gts` are on the
+  landlord's card; `files/photo-dialog.gts` shows a photo full size.
+- Documents: `POST /contacts/{id}/documents` takes `attachment_ids`.
+  `files/files-picker.gts` takes several files at once, for home photos and
+  documents; `ui/confirm-dialog.gts` asks before a file is removed.
 
 ## 15. Verify and document
 

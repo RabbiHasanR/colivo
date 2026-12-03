@@ -21,7 +21,7 @@ from app.modules.contacts.schemas import (
     LandlordIn,
 )
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
-from app.modules.files.schemas import DocumentIn, PhotoIn
+from app.modules.files.schemas import DocumentsIn, PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import HomeDetailsPatch
@@ -448,13 +448,18 @@ def contact_changes(session: Session, contact_id: object) -> list[ChangeLog]:
     )
 
 
+def documents_in(*files: Attachment) -> DocumentsIn:
+    """These files, as the documents to add to a contact."""
+    return DocumentsIn(attachment_ids=[file.id for file in files])
+
+
 def test_staff_add_a_contacts_photo_and_documents(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
     GIVEN Rahima Begum, the cook; Hijam, a manager, uploaded her photo, her
           NID's front and a note from her
-    WHEN  Hijam sets the photo and adds the two documents
+    WHEN  Hijam sets the photo and adds the two documents together
     THEN  her contact has the photo and both documents, in order, and each
           change is in her history, by Hijam
     """
@@ -473,12 +478,7 @@ def test_staff_add_a_contacts_photo_and_documents(
     )
 
     service.set_contact_photo(session, hijam, cook.id, PhotoIn(attachment_id=photo.id))
-    service.add_contact_document(
-        session, hijam, cook.id, DocumentIn(attachment_id=nid.id)
-    )
-    service.add_contact_document(
-        session, hijam, cook.id, DocumentIn(attachment_id=note.id)
-    )
+    service.add_contact_documents(session, hijam, cook.id, documents_in(nid, note))
 
     shown = service.contact_out(session, session.get_one(Contact, cook.id))
     assert shown.photo_url is not None
@@ -489,6 +489,25 @@ def test_staff_add_a_contacts_photo_and_documents(
         (hijam.id, {"document_id": str(nid.id)}),
         (hijam.id, {"document_id": str(note.id)}),
     ]
+
+
+def test_contact_documents_are_saved_together_or_not_at_all(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook; the owner uploaded her NID and a home photo
+    WHEN  the owner adds both to her as documents in one save
+    THEN  it is refused with 400, and she has no documents
+    """
+    cook = service.add_contact(session, owner, rahima(), clock())
+    nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+    wrong = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_contact_documents(session, owner, cook.id, documents_in(nid, wrong))
+
+    assert refused.value.status_code == 400
+    assert service.documents_of(session, cook.id) == []
 
 
 def add_photo(session: Session, editor: Membership, contact: Contact) -> None:
@@ -502,9 +521,7 @@ def add_photo(session: Session, editor: Membership, contact: Contact) -> None:
 def add_document(session: Session, editor: Membership, contact: Contact) -> None:
     """``editor`` adds a contact document they uploaded to ``contact``."""
     document = a_file(session, editor, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
-    service.add_contact_document(
-        session, editor, contact.id, DocumentIn(attachment_id=document.id)
-    )
+    service.add_contact_documents(session, editor, contact.id, documents_in(document))
 
 
 # Adds a file to a contact: (session, editor, contact).
@@ -562,8 +579,8 @@ def test_a_contact_file_must_be_a_finished_upload_of_its_purpose(
     refused: list[int] = []
 
     for add in (
-        lambda: service.add_contact_document(
-            session, owner, cook.id, DocumentIn(attachment_id=profile.id)
+        lambda: service.add_contact_documents(
+            session, owner, cook.id, documents_in(profile)
         ),
         lambda: service.set_contact_photo(
             session, owner, cook.id, PhotoIn(attachment_id=profile.id)
@@ -587,9 +604,7 @@ def test_removing_a_contact_document_keeps_it_as_removed(
     """
     cook = service.add_contact(session, owner, rahima(), clock())
     nid = a_file(session, owner, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
-    service.add_contact_document(
-        session, owner, cook.id, DocumentIn(attachment_id=nid.id)
-    )
+    service.add_contact_documents(session, owner, cook.id, documents_in(nid))
 
     service.remove_contact_document(session, owner, cook.id, nid.id, clock())
 

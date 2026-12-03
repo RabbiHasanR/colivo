@@ -407,7 +407,7 @@ def test_staff_set_a_contacts_photo_and_add_a_document(
         f"/api/v1/contacts/{cook_id}/photo", json={"attachment_id": photo}
     )
     with_nid = client.post(
-        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": nid}
+        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_ids": [nid]}
     )
 
     assert with_photo.status_code == 200
@@ -428,7 +428,7 @@ def test_staff_set_a_contacts_photo_and_add_a_document(
             "member",
             "POST",
             "documents",
-            {"attachment_id": "01a1fd00-0000-7000-8000-000000000001"},
+            {"attachment_ids": ["01a1fd00-0000-7000-8000-000000000001"]},
             403,
             id="member document",
         ),
@@ -436,11 +436,13 @@ def test_staff_set_a_contacts_photo_and_add_a_document(
             "owner",
             "POST",
             "documents",
-            {"attachment_id": "01a1fd00-0000-7000-8000-000000000001"},
+            {"attachment_ids": ["01a1fd00-0000-7000-8000-000000000001"]},
             404,
             id="another home's contact",
         ),
-        pytest.param("owner", "POST", "documents", {}, 422, id="no attachment_id"),
+        pytest.param(
+            "owner", "POST", "documents", {"attachment_ids": []}, 422, id="no files"
+        ),
     ],
 )
 def test_contact_files_answer_403_404_and_422(
@@ -457,7 +459,7 @@ def test_contact_files_answer_403_404_and_422(
     """
     GIVEN "Our Flat" with Rahima Begum, the cook; "Old Fort" with its own cook
     WHEN  a member changes Rahima's files; the owner adds a document to Old
-          Fort's cook; or sends no attachment_id
+          Fort's cook; or sends no files
     THEN  they answer 403, 404 and 422
     """
     sign_up_owner(client, redis_client, clock)
@@ -537,7 +539,7 @@ def test_contact_files_open_only_for_whom_they_are(
     )
     client.post(
         f"/api/v1/contacts/{cook_id}/documents",
-        json={"attachment_id": files["cook document"]},
+        json={"attachment_ids": [files["cook document"]]},
     )
     client.post(
         "/api/v1/members",
@@ -568,7 +570,7 @@ def test_a_member_sees_a_contacts_photo_but_not_their_documents(
     client.put(f"/api/v1/contacts/{cook_id}/photo", json={"attachment_id": photo})
     document = upload(client, "contact_document")
     client.post(
-        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": document}
+        f"/api/v1/contacts/{cook_id}/documents", json={"attachment_ids": [document]}
     )
     client.post("/api/v1/members", json=maruf_body())
     log_in_with(client, notifier, "01812 345678", "+8801812345678")
@@ -590,7 +592,7 @@ def test_removing_a_contact_document_answers_without_it(
     sign_up_owner(client, redis_client, clock)
     cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
     nid = upload(client, "contact_document")
-    client.post(f"/api/v1/contacts/{cook_id}/documents", json={"attachment_id": nid})
+    client.post(f"/api/v1/contacts/{cook_id}/documents", json={"attachment_ids": [nid]})
 
     removed = client.delete(f"/api/v1/contacts/{cook_id}/documents/{nid}")
     again = client.delete(f"/api/v1/contacts/{cook_id}/documents/{nid}")
@@ -635,7 +637,7 @@ def test_owner_adds_the_lease_and_only_staff_can_view_it(
     )
 
     added = client.post(
-        f"/api/v1/contacts/{nurul_id}/documents", json={"attachment_id": lease}
+        f"/api/v1/contacts/{nurul_id}/documents", json={"attachment_ids": [lease]}
     )
     log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
     hijam_opens = client.get(f"/api/v1/attachments/{lease}/link")
@@ -675,7 +677,7 @@ def test_a_document_already_on_another_contact_is_refused(
     else:
         added = client.post("/api/v1/contacts", json=speednet).json()["data"]
         response = client.post(
-            f"/api/v1/contacts/{added['id']}/documents", json={"attachment_id": nid}
+            f"/api/v1/contacts/{added['id']}/documents", json={"attachment_ids": [nid]}
         )
 
     assert (response.status_code, response.json()["message"]) == (

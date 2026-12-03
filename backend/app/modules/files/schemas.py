@@ -51,10 +51,10 @@ class PhotoIn(BaseModel):
     attachment_id: uuid.UUID | None
 
 
-class DocumentIn(BaseModel):
-    """Add a document: a finished upload."""
+class DocumentsIn(BaseModel):
+    """Add documents, saved together: finished uploads (B112)."""
 
-    attachment_id: uuid.UUID
+    attachment_ids: Annotated[AttachmentIds, Field(min_length=1)]
 
 
 class DocumentOut(BaseModel):

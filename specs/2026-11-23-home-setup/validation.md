@@ -402,9 +402,9 @@ Added on 3 Dec 2026, group 14, from the user's check after group 13.
   dashes in a phone, nor `15645.00` for `15645`. With nothing really changed,
   Save stays off, a log-in phone or email offers no code, and nothing is
   sent. [web]
-- B107 — On Home & landlord's cards, without Edit, the owner clicks the
-  landlord's photo (or "+ Photo") to change it, and adds home photos with the
-  "+" tile. A manager and a member only see them. [web]
+- B107 — On Home & landlord's cards, without Edit, the owner changes the
+  landlord's photo (B111) or sets one with "+ Photo", and adds home photos with
+  the "+" tile. A manager and a member only see them. [web]
 - B108 — The owner picks one or several home photos at once: they are saved
   together in one request, in the order picked. A file that can't be used is
   named with why, and the others are still saved. [backend] [web]
@@ -416,6 +416,16 @@ Added on 3 Dec 2026, group 14, from the user's check after group 13.
   owner only: it asks first, then removes the photo in one request, and the
   count and the "+" tile follow. Cancel removes nothing; a refusal is said in
   the dialog. Edit has no photos. [web]
+- B111 — On Home & landlord, clicking a home photo or the landlord's opens it
+  full size in a popup, for everyone who sees it. The owner's popup of the
+  landlord's photo has Change photo. A photo whose link has ended is read again
+  first. [web]
+- B112 — The owner adds one or several of the landlord's documents on the card,
+  saved together in one request (all or none); on Contacts, the owner and
+  managers do the same for a contact. A file that can't be used is named with
+  why, and the others are still saved. [backend] [web]
+- B113 — The owner removes a landlord's document on the card, after a confirm.
+  The landlord's Edit has only the name, phones and emails. [web]
 
 ### Security review follow-ups
 
