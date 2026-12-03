@@ -96,7 +96,7 @@ export default class SessionService extends Service {
 
   /**
    * You changed your own details on My profile: Members shows them with no
-   * new read; Rooms, which lists people by name, is read when next shown.
+   * new read (B72).
    */
   showOnMembers(): void {
     const { me } = this;
@@ -107,7 +107,6 @@ export default class SessionService extends Service {
       phone: me.person.phone,
       email: me.person.email,
     });
-    this.store.markStale('room');
   }
 
   /**
@@ -170,6 +169,8 @@ export default class SessionService extends Service {
     const { content } = await this.store.request<Me>(updateMe(name));
     this.show(content);
     this.showOnMembers();
+    // Rooms lists people by name: the table is read when next shown.
+    this.store.markStale('room');
     return content;
   }
 
