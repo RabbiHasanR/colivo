@@ -825,6 +825,27 @@ def test_removing_a_room_photo_answers_without_it(
     assert (again.status_code, refused.status_code) == (404, 403)
 
 
+def test_rooms_show_each_persons_photo_and_since_when(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN Maruf in Room A since 21 Nov 2026, with a profile photo
+    WHEN  the owner opens Rooms
+    THEN  Room A lists him with the link to his photo and that day
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf = client.post("/api/v1/members", json=maruf_body(room_id=add_room_a(client)))
+    photo = upload(client, "profile_photo")
+    maruf_id = maruf.json()["data"]["id"]
+    client.put(f"/api/v1/members/{maruf_id}/photo", json={"attachment_id": photo})
+
+    rooms = client.get("/api/v1/rooms")
+
+    [person] = room_in(rooms, "Room A")["people"]
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert httpx2.get(person["photo_url"]).content == PNG
+
+
 @pytest.mark.parametrize("whose", ["home", "room"])
 def test_a_photo_already_in_use_is_refused(
     client: TestClient,

@@ -1101,7 +1101,7 @@ has several photos; none loosened:
 
 ### B117 — The room's page
 
-- [x] T117.1 integration — `GET /rooms`: each person has their photo's link and since when
+- [x] T117.1 integration — `GET /rooms`: each person has their photo's link and since when ✅
 - [x] T117.2 web integration — shows beds, free beds, rent and each pays; no rent under Everyone equally
 - [x] T117.3 web acceptance — opened from the row with no request; from its own address; a room that is gone shows Rooms
 - [x] T117.4 web integration — a member sees no buttons

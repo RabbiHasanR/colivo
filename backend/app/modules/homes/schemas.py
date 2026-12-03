@@ -82,10 +82,13 @@ class RoomRefOut(BaseModel):
 
 
 class RoomPersonOut(BaseModel):
-    """Someone living in a room now."""
+    """Someone living in a room now, and since when (B117)."""
 
     membership_id: uuid.UUID
     name: str
+    since: date
+    # A 5-minute link to their profile photo; None: initials.
+    photo_url: str | None
 
 
 class RoomOut(BaseModel):

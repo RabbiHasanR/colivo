@@ -696,10 +696,10 @@ def people_in(session: Session, room: Room) -> list[RoomPersonOut]:
         room: The room.
 
     Returns:
-        Their membership ids and names.
+        Their membership ids, names and photos, and since when.
     """
     rows = session.exec(
-        select(Membership.id, Membership.name)
+        select(Membership, col(RoomAssignment.starts_on))
         .join(RoomAssignment, col(RoomAssignment.membership_id) == Membership.id)
         .where(
             RoomAssignment.room_id == room.id,
@@ -708,7 +708,13 @@ def people_in(session: Session, room: Room) -> list[RoomPersonOut]:
         .order_by(func.lower(Membership.name))
     ).all()
     return [
-        RoomPersonOut(membership_id=member_id, name=name) for member_id, name in rows
+        RoomPersonOut(
+            membership_id=member.id,
+            name=member.name,
+            since=since,
+            photo_url=files_service.file_url(member.home_id, member.photo_id),
+        )
+        for member, since in rows
     ]
 
 
