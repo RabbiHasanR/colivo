@@ -39,6 +39,11 @@ export default class ContactsService extends Service {
     return content.data;
   }
 
+  /** Before a contact's photo shows: renew its link if it has ended (B100). */
+  renewPhotoLinks(): Promise<void> {
+    return this.store.renewIfOld(listContacts('current'));
+  }
+
   /** A new contact shows in the cached Current list at once (B72). */
   async add(fields: ContactFields): Promise<Contact> {
     const { content } = await this.store.request<Doc<Contact>>(

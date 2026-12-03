@@ -42,6 +42,7 @@ import {
   pngFile,
   uploadLog,
   uploadsApi,
+  viewUrl,
 } from 'colivo-web/tests/helpers/files';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import {
@@ -202,11 +203,12 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.dom('[data-test-rooms-total-rent]').hasText('৳14,445');
   });
 
-  test('rooms read 11 minutes ago wait for a new read', async function (assert) {
-    // GIVEN the owner read Rooms 11 minutes ago (Room B); Room A was added since
+  test('rooms read 5 minutes ago wait for a new read', async function (assert) {
+    // GIVEN the owner read Rooms 5 minutes ago (Room B), when its photo links
+    //       ended; Room A was added since
     // WHEN  they open Rooms again
     // THEN  nothing old shows while the new read runs; then both rooms show
-    const rooms = agedRooms(11);
+    const rooms = agedRooms(5);
     worker.use(loggedInAs('owner'), rooms.handler);
     await visit('/settings/rooms');
     await visit('/');
@@ -220,6 +222,67 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.dom('[data-test-room-row="Room A"]').exists();
     assert.dom('[data-test-room-row="Room B"]').exists();
   });
+
+  for (const [minutes, reads, link] of [
+    [5, 1, 'photo-2'],
+    [2, 0, 'photo-1'],
+  ] as const) {
+    test(`Edit on a page left open ${minutes} minutes shows the photo from a link that still works`, async function (assert) {
+      // GIVEN the owner left Rooms, then Contacts, open for 5 minutes (the
+      //       photo links have ended) or 2 (they still work); Room B and
+      //       Rahima have photos, with a new link in each answer
+      // WHEN  they press Edit
+      // THEN  after 5 minutes the list is read once first, and the photo
+      //       shows from its new link; after 2 nothing is read
+      const log = requestLog();
+      let answers = 0;
+      const photo_url = () => {
+        answers += 1;
+        return viewUrl(`photo-${answers}`);
+      };
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        http.get('*/api/v1/rooms', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Rooms',
+            data: roomsBody([{ ...roomB, photo_url: photo_url() }]),
+          }),
+        ),
+        http.get('*/api/v1/contacts', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Contacts',
+            data: [{ ...rahima, photo_url: photo_url() }],
+          }),
+        ),
+      );
+
+      for (const [page, edit, photo] of [
+        [
+          '/settings/rooms',
+          '[data-test-edit-room="Room B"]',
+          '[data-test-room-photo] img',
+        ],
+        [
+          '/contacts',
+          '[data-test-edit-contact="Rahima Begum"]',
+          '[data-test-contact-photo] img',
+        ],
+      ] as const) {
+        answers = 0;
+        await visit(page);
+        log.clear();
+        clock.forward(minutes);
+
+        await click(edit);
+
+        assert.dom(photo).hasAttribute('src', viewUrl(link), page);
+        assert.strictEqual((await log.sent()).length, reads, page);
+      }
+    });
+  }
 
   /**
    * Open a page whose own read is refused: the refusal rejects the visit,

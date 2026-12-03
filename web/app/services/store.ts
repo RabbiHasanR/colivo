@@ -9,6 +9,7 @@ import { ErrorHandler } from '../data/handlers/errors';
 import { createAuthHandler } from '../data/handlers/auth';
 import { createEnvelopeHandler } from '../data/handlers/api-envelope';
 import { createErrorWatchHandler } from '../data/handlers/error-watch';
+import type { readRequest } from '../data/builders/request';
 import { createRecordsHandler } from '../data/handlers/records';
 import type { Handler } from '../data/handlers/types';
 import type { ApiError } from '../utils/api-error';
@@ -32,11 +33,14 @@ let onForbidden: (error: ApiError) => void = () => {};
 let homeId: () => string | null = () => null;
 
 /** A cached read's request, as `readRequest` builds it. */
-type CachedRead = { url: string; cacheOptions: { key: string } };
+type CachedRead = ReturnType<typeof readRequest>;
 
-/** How long a cached read stays fresh, and when it must be read again (B71). */
+/**
+ * How long a cached read stays fresh, and when it must be read again (B71):
+ * before the 5-minute photo links in it end (B100).
+ */
 export const FRESH_FOR_MS = 60 * 1000;
-export const KEPT_FOR_MS = 10 * 60 * 1000;
+export const KEPT_FOR_MS = 4 * 60 * 1000;
 
 /**
  * Requests go through: the cache (B70) -> session end -> role check ->
@@ -88,6 +92,15 @@ export default class Store extends BaseStore {
   clearCache(): void {
     nextCacheNumber();
     this.unloadAll();
+  }
+
+  /**
+   * Read a list that is on screen again if it was kept too long: the page
+   * stayed open, and the photo links in its records may have ended (B100).
+   */
+  async renewIfOld(list: CachedRead): Promise<void> {
+    const key = this.cacheKeyManager.peekRequestKey(list);
+    if (key && policy.isHardExpired(key, this)) await this.request(list);
   }
 
   /** Put a saved record into a cached list, if that list was read (B72). */

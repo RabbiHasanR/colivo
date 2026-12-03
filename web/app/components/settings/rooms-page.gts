@@ -4,6 +4,8 @@ import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
+import { service } from '@ember/service';
+import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
 import Button from '../ui/button';
 import RemoveRoomDialog from './remove-room-dialog';
@@ -33,6 +35,8 @@ function eachPays(amount: string | null | undefined): string {
 
 /** Settings · Rooms (colivo-design/web/WebSetRooms.html). */
 export default class RoomsPage extends Component<RoomsPageSignature> {
+  @service declare rooms: RoomsService;
+
   /** The table a save here answered; until then, the route's. */
   @tracked answered: Rooms | null = null;
   /** Whether the "Add a room" form is open. */
@@ -55,9 +59,15 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     return this.editing ? [this.editing] : [];
   }
 
-  @action edit(room: Room): void {
-    this.adding = false;
-    this.editing = room;
+  /** Open a room's form; its photo needs a link that still works (B100). */
+  @action
+  async edit(room: Room): Promise<void> {
+    try {
+      await this.rooms.renewPhotoLinks();
+    } finally {
+      this.adding = false;
+      this.editing = room;
+    }
   }
 
   get shown(): Rooms {

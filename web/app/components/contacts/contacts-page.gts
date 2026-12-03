@@ -126,9 +126,15 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     return this.editing ? [this.editing] : [];
   }
 
-  @action edit(contact: Contact): void {
-    this.adding = false;
-    this.editing = contact;
+  /** Open a contact's form; their photo needs a link that still works (B100). */
+  @action
+  async edit(contact: Contact): Promise<void> {
+    try {
+      await this.contacts.renewPhotoLinks();
+    } finally {
+      this.adding = false;
+      this.editing = contact;
+    }
   }
 
   @action startAdding(): void {

@@ -32,6 +32,11 @@ export default class RoomsService extends Service {
     return table(await this.store.request<Doc<Room[]>>(listRooms()));
   }
 
+  /** Before a room's photo shows: renew its link if it has ended (B100). */
+  renewPhotoLinks(): Promise<void> {
+    return this.store.renewIfOld(listRooms());
+  }
+
   /** Add a room; the API answers with the whole table (B63), now cached. */
   async add(fields: RoomFields): Promise<Rooms> {
     const rooms = table(await this.store.request<Doc<Room[]>>(addRoom(fields)));

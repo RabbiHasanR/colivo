@@ -936,5 +936,5 @@ agreed behaviour, none loosened:
 
 ### B100 — No photo shows from an ended link
 
-- [x] T100.1 web acceptance — rooms read 5 minutes ago wait for a new read _(an earlier test, was 11 minutes)_
-- [x] T100.2 web acceptance — on Rooms and Contacts left open for 5 minutes, Edit reads the list once and shows the photo from its new link; after 2 minutes it reads nothing
+- [x] T100.1 web acceptance — rooms read 5 minutes ago wait for a new read _(an earlier test, was 11 minutes)_ ✅
+- [x] T100.2 web acceptance — on Rooms and Contacts left open for 5 minutes, Edit reads the list once and shows the photo from its new link; after 2 minutes it reads nothing ✅
