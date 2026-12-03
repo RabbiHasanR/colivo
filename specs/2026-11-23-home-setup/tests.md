@@ -864,7 +864,7 @@ agreed behaviour, none loosened:
 
 ### B91 — A save makes one request and reads no list after it
 
-- [x] T91.1 integration — `DELETE /rooms/{id}` answers the table without the room _(an earlier test)_
+- [x] T91.1 integration — `DELETE /rooms/{id}` answers the table without the room _(an earlier test)_ ✅
 - [x] T91.2 web acceptance, 2 min — adding, deactivating and reactivating a member each make one request, and the list shows it
 - [x] T91.3 web acceptance, 2 min — moving a member into Room A shows "Room A (full)" with no rooms read; opening Rooms then reads it once _(an earlier test)_
 - [x] T91.4 web acceptance, 2 min — removing a room makes one request and updates the total

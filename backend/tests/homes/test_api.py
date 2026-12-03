@@ -247,25 +247,27 @@ def test_update_room_answers_200_with_the_whole_table(
     assert refused.status_code == 422
 
 
-def test_remove_room_answers_200_with_the_archived_room(
+def test_remove_room_answers_200_with_the_rooms_left(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN the owner of "Our Flat" is logged in, and Room A with nobody in it
-    WHEN  DELETE /api/v1/rooms/{id} removes it
-    THEN  it answers 200 with the room, and Rooms no longer lists it
+    GIVEN the owner of "Our Flat" is logged in, with Room A (৳6,670) and
+          Room B (৳7,775), nobody in them
+    WHEN  DELETE /api/v1/rooms/{id} removes Room A
+    THEN  it answers 200 with the whole table: Room B, and ৳7,775 in all, as
+          Rooms then reads it
     """
     sign_up_owner(client, redis_client, clock)
     room_id = add_room_a(client)
+    client.post("/api/v1/rooms", json={"name": "Room B", "beds": 2, "rent": "7775"})
 
     response = client.delete(f"/api/v1/rooms/{room_id}")
 
-    assert response.status_code == 200
-    assert (response.json()["message"], response.json()["data"]["id"]) == (
-        "Room removed",
-        room_id,
-    )
-    assert client.get("/api/v1/rooms").json()["data"]["rooms"] == []
+    assert (response.status_code, response.json()["message"]) == (200, "Room removed")
+    table = response.json()["data"]
+    assert [room["name"] for room in table["rooms"]] == ["Room B"]
+    assert table["rent_total"] == "7775.00"
+    assert client.get("/api/v1/rooms").json()["data"] == table
 
 
 def test_move_member_answers_200_with_their_new_room(

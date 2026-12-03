@@ -102,12 +102,15 @@ def remove_room(
     membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
-) -> RoomOut:
-    """Remove an empty room; it is archived (owner or manager)."""
-    room = service.remove_room(session, membership, room_id, clock())
+) -> RoomsOut:
+    """Remove an empty room; it is archived (owner or manager).
+
+    Answers with the whole rooms table, as adding one does (B91).
+    """
+    service.remove_room(session, membership, room_id, clock())
     set_response_message(request, "Room removed")
     response.status_code = 200
-    return service.room_out(session, room, clock())
+    return service.list_rooms(session, membership.home_id, clock())
 
 
 @router.get("/home/rules")
