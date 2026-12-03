@@ -12,7 +12,7 @@ import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { contactsApi, rahima } from 'colivo-web/tests/helpers/contacts';
+import { contactsApi, rahima, salma } from 'colivo-web/tests/helpers/contacts';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
 import {
@@ -177,5 +177,43 @@ module('Acceptance | one request per save', function (hooks) {
     assert.dom('[data-test-room-row="Room B"]').exists();
     assert.dom('[data-test-rooms-total-rent]').hasText('৳7,775');
     assert.deepEqual(await log.sent(), [`DELETE rooms/${roomA.id}`]);
+  });
+
+  test('Working again moves a past contact back to Current', async function (assert) {
+    // GIVEN the owner opened Contacts and its Past tab two minutes ago:
+    //       Rahima now, and Salma, the cook since 1 Mar 2026, who left
+    // WHEN  they press Working again on Salma and confirm
+    // THEN  the dialog said what stays; Salma is under Current since 1 Mar
+    //       2026, not Past; and only that is sent
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...contactsApi([rahima, salma]),
+    );
+    await visit('/contacts');
+    await click('[data-test-contacts-tab="past"]');
+    log.clear();
+    clock.forward(2);
+
+    await click('[data-test-reactivate-contact="Salma Khatun"]');
+    assert
+      .dom('[data-test-reactivate-contact-dialog]')
+      .hasAttribute('aria-label', 'Bring back Salma Khatun?')
+      .includesText('1 Mar 2026');
+    await click('[data-test-reactivate-contact-confirm]');
+
+    assert
+      .dom('[data-test-contacts-past] [data-test-contact-row]')
+      .doesNotExist();
+    await click('[data-test-contacts-tab="current"]');
+    assert
+      .dom(
+        '[data-test-contacts-current] [data-test-contact-row="Salma Khatun"]',
+      )
+      .includesText('Since 1 Mar 2026');
+    assert.deepEqual(await log.sent(), [
+      `POST contacts/${salma.id}/reactivate`,
+    ]);
   });
 });

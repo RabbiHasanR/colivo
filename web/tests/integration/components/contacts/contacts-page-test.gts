@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { click, fillIn, render } from '@ember/test-helpers';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -224,5 +224,39 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
       .dom('[data-test-contacts-past] [data-test-contact-row="Salma Khatun"]')
       .exists();
     assert.dom('[data-test-contacts-current]').doesNotExist();
+  });
+
+  test('Working again: a refusal shows in the dialog, and Cancel changes nothing', async function (assert) {
+    // GIVEN Salma under Past; someone else already brought her back (400)
+    // WHEN  the owner presses Working again, confirms, then Cancel
+    // THEN  the dialog says "They haven't left."; after Cancel it is gone
+    //       and Salma is still under Past
+    const refusal = "They haven't left.";
+    worker.use(
+      http.post('*/api/v1/contacts/:id/reactivate', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 400 },
+        ),
+      ),
+      ...contactsApi([rahima, salma]),
+    );
+    const current = [rahima];
+    await render(
+      <template>
+        <ContactsPage @current={{current}} @canChange={{true}} />
+      </template>,
+    );
+    await click('[data-test-contacts-tab="past"]');
+
+    await click('[data-test-reactivate-contact="Salma Khatun"]');
+    await click('[data-test-reactivate-contact-confirm]');
+    assert.dom('[data-test-reactivate-contact-error]').hasText(refusal);
+    await click('[data-test-reactivate-contact-cancel]');
+
+    assert.dom('[data-test-reactivate-contact-dialog]').doesNotExist();
+    assert
+      .dom('[data-test-contacts-past] [data-test-contact-row="Salma Khatun"]')
+      .exists();
   });
 });

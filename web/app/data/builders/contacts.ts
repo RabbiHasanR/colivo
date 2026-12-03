@@ -41,6 +41,11 @@ export function endContact(id: string, endedOn: string) {
   );
 }
 
+/** Bring back a contact who left (B99). */
+export function reactivateContact(id: string) {
+  return saveRequest('POST', `contacts/${id}/reactivate`, undefined, CONTACT);
+}
+
 /** Set a contact's photo (a finished upload), or remove it with null. */
 export function setContactPhoto(id: string, attachmentId: string | null) {
   return saveRequest(

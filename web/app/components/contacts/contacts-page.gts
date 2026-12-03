@@ -20,6 +20,7 @@ import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import { eq } from '../../utils/template';
 import ContactForm from './contact-form';
 import EndContactDialog from './end-contact-dialog';
+import ReactivateContactDialog from './reactivate-contact-dialog';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -76,6 +77,8 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
   @tracked editing: Contact | null = null;
   /** The contact being marked as left (the dialog is open), if any. */
   @tracked ending: Contact | null = null;
+  /** The past contact being brought back (the dialog is open), if any. */
+  @tracked returning: Contact | null = null;
 
   /** Open a contact's document in a new tab, through its link. */
   @action viewDocument(id: string): Promise<void> {
@@ -86,8 +89,13 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     this.ending = contact;
   }
 
+  @action askToReactivate(contact: Contact): void {
+    this.returning = contact;
+  }
+
   @action closeDialog(): void {
     this.ending = null;
+    this.returning = null;
   }
 
   /** The cached lists, which every save's answer updates (B91). */
@@ -321,6 +329,9 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                   <th scope="col" class={{HEAD}}>Kind</th>
                   <th scope="col" class={{HEAD}}>Phones and emails</th>
                   <th scope="col" class={{HEAD}}>Note</th>
+                  <th scope="col" class={{HEAD}}><span
+                      class="sr-only"
+                    >Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -356,6 +367,14 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
                     <td
                       class="{{CELL}} text-[13px] text-muted"
                     >{{contact.note}}</td>
+                    <td class="{{CELL}} text-right whitespace-nowrap">
+                      <Button
+                        @variant="secondary"
+                        aria-label="{{contact.name}} is working again"
+                        data-test-reactivate-contact={{contact.name}}
+                        {{on "click" (fn this.askToReactivate contact)}}
+                      >Working again</Button>
+                    </td>
                   </tr>
                 {{/each}}
               </tbody>
@@ -395,6 +414,13 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     {{#if this.ending}}
       <EndContactDialog
         @contact={{this.ending}}
+        @onDone={{this.saved}}
+        @onCancel={{this.closeDialog}}
+      />
+    {{/if}}
+    {{#if this.returning}}
+      <ReactivateContactDialog
+        @contact={{this.returning}}
         @onDone={{this.saved}}
         @onCancel={{this.closeDialog}}
       />

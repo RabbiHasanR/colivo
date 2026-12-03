@@ -931,8 +931,8 @@ agreed behaviour, none loosened:
 - [x] T99.2 unit — `test_a_bill_paid_to_a_returning_contact_no_longer_says_they_left` ✅
 - [x] T99.3 unit — `test_a_current_contact_cant_be_brought_back`: 400 ✅
 - [x] T99.4 integration — `POST /contacts/{id}/reactivate` answers 200; a member 403 and another home's contact 404 _(two earlier tests gain a case)_ ✅
-- [x] T99.5 web acceptance, 2 min — after the confirm they move from Past to Current with one request
-- [x] T99.6 web integration — a refusal shows in the dialog; Cancel changes nothing
+- [x] T99.5 web acceptance, 2 min — after the confirm they move from Past to Current with one request ✅
+- [x] T99.6 web integration — a refusal shows in the dialog; Cancel changes nothing ✅
 
 ### B100 — No photo shows from an ended link
 

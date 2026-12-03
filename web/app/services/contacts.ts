@@ -4,6 +4,7 @@ import {
   addContactDocument,
   endContact,
   listContacts,
+  reactivateContact,
   removeContactDocument,
   setContactPhoto,
   updateContact,
@@ -85,6 +86,17 @@ export default class ContactsService extends Service {
     // They move from Current to Past, wherever those lists are cached (B72).
     this.store.removeFromList(listContacts('current'), 'contact', id);
     this.store.addToList(listContacts('past'), 'contact', id);
+    this.contactsChanged();
+    return content.data;
+  }
+
+  /** Bring back a contact who left: they move from Past to Current (B99). */
+  async reactivate(id: string): Promise<Contact> {
+    const { content } = await this.store.request<Doc<Contact>>(
+      reactivateContact(id),
+    );
+    this.store.removeFromList(listContacts('past'), 'contact', id);
+    this.store.addToList(listContacts('current'), 'contact', id);
     this.contactsChanged();
     return content.data;
   }
