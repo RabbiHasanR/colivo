@@ -77,7 +77,8 @@ export interface paths {
          * Log In
          * @description Log in with a phone or email and its one-time code.
          *
-         *     The answer lists the person's homes; ``me`` is set only for one home.
+         *     The answer is ``me`` for a person in one home, or their homes to choose
+         *     from.
          */
         post: operations["log_in_api_v1_auth_log_in_post"];
         delete?: never;
@@ -232,6 +233,8 @@ export interface paths {
         /**
          * Set Id Document
          * @description Save a member's ID document: type, number, front and back images.
+         *
+         *     Answers with the member, whose ID type changed (B93).
          */
         put: operations["set_id_document_api_v1_members__member_id__id_document_put"];
         post?: never;
@@ -541,6 +544,8 @@ export interface paths {
         /**
          * Remove Room
          * @description Remove an empty room; it is archived (owner or manager).
+         *
+         *     Answers with the whole rooms table, as adding one does (B91).
          */
         delete: operations["remove_room_api_v1_rooms__room_id__delete"];
         options?: never;
@@ -786,6 +791,26 @@ export interface paths {
          * @description Mark a contact as left from a date; they move to Past (owner or manager).
          */
         post: operations["end_contact_api_v1_contacts__contact_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contacts/{contact_id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate Contact
+         * @description Bring back a contact who left; they move to Current (owner or manager).
+         */
+        post: operations["reactivate_contact_api_v1_contacts__contact_id__reactivate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1120,6 +1145,13 @@ export interface components {
              * @default []
              */
             methods: components["schemas"]["ContactMethodIn"][];
+            /** Photo Id */
+            photo_id?: string | null;
+            /**
+             * Document Ids
+             * @default []
+             */
+            document_ids: string[];
         };
         /**
          * ContactKind
@@ -1452,7 +1484,7 @@ export interface components {
         };
         /**
          * IdDocumentOut
-         * @description A member's current ID document; its images open through their links.
+         * @description A member's current ID document, with 5-minute links to its images.
          */
         IdDocumentOut: {
             /**
@@ -1463,13 +1495,10 @@ export interface components {
             doc_type: components["schemas"]["IdDocType"];
             /** Number */
             number: string;
-            /**
-             * Front Id
-             * Format: uuid
-             */
-            front_id: string;
-            /** Back Id */
-            back_id: string | null;
+            /** Front Url */
+            front_url: string;
+            /** Back Url */
+            back_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1514,14 +1543,14 @@ export interface components {
         };
         /**
          * LogInOut
-         * @description The answer to a log-in: the person's homes, and ``me`` for one home.
+         * @description The answer to a log-in: ``me`` for one home, or the homes to choose from.
          *
-         *     With several homes, ``me`` is None and the client asks which home.
+         *     The other one is None: nothing is sent twice (B96).
          */
         LogInOut: {
-            /** Homes */
-            homes: components["schemas"]["HomeChoiceOut"][];
             me?: components["schemas"]["MeOut"] | null;
+            /** Homes */
+            homes?: components["schemas"]["HomeChoiceOut"][] | null;
         };
         /**
          * MeHomeOut
@@ -1571,19 +1600,20 @@ export interface components {
              */
             details_checked: boolean;
             room?: components["schemas"]["RoomRefOut"] | null;
+            id_document_type?: components["schemas"]["IdDocType"] | null;
             /** Photo Url */
             photo_url?: string | null;
         };
         /**
          * MeOut
-         * @description Who is logged in, and in which home; ``homes`` for switching homes.
+         * @description Who is logged in, and in which home, and the homes to switch to.
          */
         MeOut: {
             person: components["schemas"]["MePersonOut"];
             membership: components["schemas"]["MeMembershipOut"];
             home: components["schemas"]["MeHomeOut"];
-            /** Homes */
-            homes: components["schemas"]["HomeChoiceOut"][];
+            /** Other Homes */
+            other_homes: components["schemas"]["HomeChoiceOut"][];
         };
         /**
          * MePersonOut
@@ -2058,16 +2088,6 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["HomeRulesOut"] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
-        /** StandardResponse[IdDocumentOut] */
-        StandardResponse_IdDocumentOut_: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            data?: components["schemas"]["IdDocumentOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2790,7 +2810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_IdDocumentOut_"];
+                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3411,7 +3431,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3923,6 +3943,39 @@ export interface operations {
                 "application/json": components["schemas"]["ContactEndIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ContactOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reactivate_contact_api_v1_contacts__contact_id__reactivate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

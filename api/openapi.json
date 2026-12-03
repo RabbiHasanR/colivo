@@ -168,7 +168,7 @@
           "Accounts"
         ],
         "summary": "Log In",
-        "description": "Log in with a phone or email and its one-time code.\n\nThe answer lists the person's homes; ``me`` is set only for one home.",
+        "description": "Log in with a phone or email and its one-time code.\n\nThe answer is ``me`` for a person in one home, or their homes to choose\nfrom.",
         "operationId": "log_in_api_v1_auth_log_in_post",
         "requestBody": {
           "content": {
@@ -674,7 +674,7 @@
           "Accounts"
         ],
         "summary": "Set Id Document",
-        "description": "Save a member's ID document: type, number, front and back images.",
+        "description": "Save a member's ID document: type, number, front and back images.\n\nAnswers with the member, whose ID type changed (B93).",
         "operationId": "set_id_document_api_v1_members__member_id__id_document_put",
         "parameters": [
           {
@@ -721,7 +721,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_IdDocumentOut_"
+                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
                 }
               }
             }
@@ -1865,7 +1865,7 @@
           "Homes"
         ],
         "summary": "Remove Room",
-        "description": "Remove an empty room; it is archived (owner or manager).",
+        "description": "Remove an empty room; it is archived (owner or manager).\n\nAnswers with the whole rooms table, as adding one does (B91).",
         "operationId": "remove_room_api_v1_rooms__room_id__delete",
         "parameters": [
           {
@@ -1902,7 +1902,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
                 }
               }
             }
@@ -2786,6 +2786,67 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ContactOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{contact_id}/reactivate": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Reactivate Contact",
+        "description": "Bring back a contact who left; they move to Current (owner or manager).",
+        "operationId": "reactivate_contact_api_v1_contacts__contact_id__reactivate_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3812,6 +3873,27 @@
             "type": "array",
             "title": "Methods",
             "default": []
+          },
+          "photo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Id"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Document Ids",
+            "default": []
           }
         },
         "type": "object",
@@ -4733,22 +4815,20 @@
             "type": "string",
             "title": "Number"
           },
-          "front_id": {
+          "front_url": {
             "type": "string",
-            "format": "uuid",
-            "title": "Front Id"
+            "title": "Front Url"
           },
-          "back_id": {
+          "back_url": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Back Id"
+            "title": "Back Url"
           },
           "created_at": {
             "type": "string",
@@ -4761,12 +4841,12 @@
           "id",
           "doc_type",
           "number",
-          "front_id",
-          "back_id",
+          "front_url",
+          "back_url",
           "created_at"
         ],
         "title": "IdDocumentOut",
-        "description": "A member's current ID document; its images open through their links."
+        "description": "A member's current ID document, with 5-minute links to its images."
       },
       "LandlordIn": {
         "properties": {
@@ -4833,13 +4913,6 @@
       },
       "LogInOut": {
         "properties": {
-          "homes": {
-            "items": {
-              "$ref": "#/components/schemas/HomeChoiceOut"
-            },
-            "type": "array",
-            "title": "Homes"
-          },
           "me": {
             "anyOf": [
               {
@@ -4849,14 +4922,25 @@
                 "type": "null"
               }
             ]
+          },
+          "homes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HomeChoiceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homes"
           }
         },
         "type": "object",
-        "required": [
-          "homes"
-        ],
         "title": "LogInOut",
-        "description": "The answer to a log-in: the person's homes, and ``me`` for one home.\n\nWith several homes, ``me`` is None and the client asks which home."
+        "description": "The answer to a log-in: ``me`` for one home, or the homes to choose from.\n\nThe other one is None: nothing is sent twice (B96)."
       },
       "MeHomeOut": {
         "properties": {
@@ -4961,6 +5045,16 @@
               }
             ]
           },
+          "id_document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdDocType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "photo_url": {
             "anyOf": [
               {
@@ -4994,12 +5088,12 @@
           "home": {
             "$ref": "#/components/schemas/MeHomeOut"
           },
-          "homes": {
+          "other_homes": {
             "items": {
               "$ref": "#/components/schemas/HomeChoiceOut"
             },
             "type": "array",
-            "title": "Homes"
+            "title": "Other Homes"
           }
         },
         "type": "object",
@@ -5007,10 +5101,10 @@
           "person",
           "membership",
           "home",
-          "homes"
+          "other_homes"
         ],
         "title": "MeOut",
-        "description": "Who is logged in, and in which home; ``homes`` for switching homes."
+        "description": "Who is logged in, and in which home, and the homes to switch to."
       },
       "MePersonOut": {
         "properties": {
@@ -6312,48 +6406,6 @@
           "message"
         ],
         "title": "StandardResponse[HomeRulesOut]"
-      },
-      "StandardResponse_IdDocumentOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IdDocumentOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[IdDocumentOut]"
       },
       "StandardResponse_LinkOut_": {
         "properties": {
