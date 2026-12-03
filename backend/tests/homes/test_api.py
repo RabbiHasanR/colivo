@@ -672,15 +672,30 @@ def test_owner_adds_a_home_photo_and_a_manager_cannot(
     sign_up_owner(client, redis_client, clock)
     photo = upload(client, "home_photo")
 
-    added = client.post("/api/v1/home/photos", json={"attachment_id": photo})
+    added = client.post("/api/v1/home/photos", json={"attachment_ids": [photo]})
     log_in_as_new(client, session, redis_client, clock, role=Role.MANAGER)
-    refused = client.post("/api/v1/home/photos", json={"attachment_id": photo})
+    refused = client.post("/api/v1/home/photos", json={"attachment_ids": [photo]})
 
     assert added.status_code == 201
     [shown] = added.json()["data"]["photos"]
     assert shown["id"] == photo
     assert httpx2.get(shown["url"]).content == PNG
     assert refused.status_code == 403
+
+
+def test_adding_no_home_photos_answers_422(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat"
+    WHEN  they add home photos with an empty list
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    response = client.post("/api/v1/home/photos", json={"attachment_ids": []})
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -755,7 +770,7 @@ def test_any_member_opens_home_room_and_profile_photos(
         "room photo": upload(client, "room_photo"),
         "profile photo": upload(client, "profile_photo"),
     }
-    client.post("/api/v1/home/photos", json={"attachment_id": photos["home photo"]})
+    client.post("/api/v1/home/photos", json={"attachment_ids": [photos["home photo"]]})
     client.put(
         f"/api/v1/rooms/{room_id}/photo", json={"attachment_id": photos["room photo"]}
     )
@@ -777,7 +792,7 @@ def test_removing_a_home_photo_answers_without_it(
     """
     sign_up_owner(client, redis_client, clock)
     photo = upload(client, "home_photo")
-    client.post("/api/v1/home/photos", json={"attachment_id": photo})
+    client.post("/api/v1/home/photos", json={"attachment_ids": [photo]})
 
     removed = client.delete(f"/api/v1/home/photos/{photo}")
     again = client.delete(f"/api/v1/home/photos/{photo}")

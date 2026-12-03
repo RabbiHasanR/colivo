@@ -22,8 +22,8 @@ from app.modules.accounts.schemas import DeactivateIn, MemberIn, ReactivateIn
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import BillClass
 from app.modules.bills.schemas import BillCategoryIn
-from app.modules.files.models import AttachmentPurpose
-from app.modules.files.schemas import DocumentIn, PhotoIn
+from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.schemas import PhotoIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service
 from app.modules.homes.models import (
@@ -42,6 +42,7 @@ from app.modules.homes.models import (
 from app.modules.homes.schemas import (
     HomeDetailsPatch,
     HomeDetailsPublicOut,
+    HomePhotosIn,
     HomeRulesIn,
     RentBasisChangeOut,
     RentBasisFrom,
@@ -1154,12 +1155,17 @@ def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
     )
 
 
+def photos_in(*photos: Attachment) -> HomePhotosIn:
+    """These files, as the photos to add to the home."""
+    return HomePhotosIn(attachment_ids=[photo.id for photo in photos])
+
+
 def test_owner_adds_home_photos_in_order(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
     GIVEN the owner of "Our Flat" uploaded two photos of the home
-    WHEN  they add both
+    WHEN  they add both in one save
     THEN  Home & landlord shows them in that order, and the history keeps
           each addition, by the owner
     """
@@ -1167,8 +1173,7 @@ def test_owner_adds_home_photos_in_order(
         a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO) for _ in range(2)
     )
 
-    for photo in (first, second):
-        service.add_home_photo(session, owner, DocumentIn(attachment_id=photo.id))
+    service.add_home_photos(session, owner, photos_in(first, second))
 
     shown = service.get_home_details(session, owner.home_id, clock())
     assert [photo.id for photo in shown.photos] == [first.id, second.id]
@@ -1179,6 +1184,150 @@ def test_owner_adds_home_photos_in_order(
         (ChangeEntity.HOME, owner.id, {"photo_id": str(first.id)}),
         (ChangeEntity.HOME, owner.id, {"photo_id": str(second.id)}),
     ]
+
+
+def test_home_photos_are_saved_together_or_not_at_all(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner uploaded a photo of the home and one of a room
+    WHEN  they add both to the home in one save
+    THEN  it is refused with 400, and the home has no photos
+    """
+    good = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+    wrong = a_file(session, owner, purpose=AttachmentPurpose.ROOM_PHOTO)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_home_photos(session, owner, photos_in(good, wrong))
+
+    assert refused.value.status_code == 400
+    assert service.get_home_details(session, owner.home_id, clock()).photos == []
+
+
+def home_with_photos(session: Session, owner: Membership, count: int) -> None:
+    """Give the home ``count`` photos."""
+    service.add_home_photos(
+        session, owner, photos_in(*home_files(session, owner, count))
+    )
+
+
+def home_files(session: Session, owner: Membership, count: int) -> list[Attachment]:
+    """``count`` uploaded photos of the home, not added to it yet."""
+    return [
+        a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
+        for _ in range(count)
+    ]
+
+
+def test_a_home_has_at_most_five_photos(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has 3 photos
+    WHEN  the owner adds 3 more, then 2 more
+    THEN  the first is refused with 400, saying 2 fit, and none are saved;
+          the second makes 5
+    """
+    home_with_photos(session, owner, 3)
+    files = home_files(session, owner, 3)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_home_photos(session, owner, photos_in(*files))
+    after_refusal = service.get_home_details(session, owner.home_id, clock())
+    service.add_home_photos(session, owner, photos_in(*files[:2]))
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A home can have 5 photos. You can add 2 more.",
+    )
+    assert len(after_refusal.photos) == 3
+    shown = service.get_home_details(session, owner.home_id, clock())
+    assert (len(shown.photos), shown.photos_max) == (5, 5)
+
+
+def test_removing_a_home_photo_makes_room_for_another(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" has 5 photos
+    WHEN  the owner adds another, then removes one and adds it again
+    THEN  it is refused with 400 at first, and added after the removal
+    """
+    home_with_photos(session, owner, 5)
+    [extra] = home_files(session, owner, 1)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_home_photos(session, owner, photos_in(extra))
+    first = service.get_home_details(session, owner.home_id, clock()).photos[0]
+    service.remove_home_photo(session, owner, first.id, clock())
+    service.add_home_photos(session, owner, photos_in(extra))
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A home can have 5 photos. Remove one first.",
+    )
+    shown = service.get_home_details(session, owner.home_id, clock())
+    assert [photo.id for photo in shown.photos][-1] == extra.id
+
+
+def test_two_photo_saves_at_once_never_pass_five(engine: Engine) -> None:
+    """
+    GIVEN a home with 4 photos and two more uploaded, committed
+    WHEN  each is added at the same moment, on two connections
+    THEN  one is added and the other is refused
+    """
+    with Session(engine) as setup:
+        home = Home(code="RC-0002", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000002", Role.OWNER)
+        home_with_photos(setup, owner, 4)
+        file_ids = [each.id for each in home_files(setup, owner, 2)]
+        setup.commit()
+        home_id, owner_id = home.id, owner.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def add(file_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            editor = own.get_one(Membership, owner_id)
+            start.wait()
+            try:
+                service.add_home_photos(
+                    own, editor, HomePhotosIn(attachment_ids=[file_id])
+                )
+                outcomes.append("added")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=add, args=(each,)) for each in file_ids]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [
+            "A home can have 5 photos. Remove one first.",
+            "added",
+        ]
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "home_photo",
+                "attachment",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(text("DELETE FROM person WHERE phone = '+8801500000002'"))
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
 
 
 def test_staff_set_and_remove_a_room_photo(
@@ -1222,7 +1371,7 @@ def test_removing_a_home_photo_keeps_it_as_removed(
           the history keeps the removal
     """
     photo = a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO)
-    service.add_home_photo(session, owner, DocumentIn(attachment_id=photo.id))
+    service.add_home_photos(session, owner, photos_in(photo))
 
     service.remove_home_photo(session, owner, photo.id, clock())
 

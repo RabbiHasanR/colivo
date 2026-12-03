@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.modules.files.constants import FILENAME_MAX
 from app.modules.files.models import AttachmentPurpose
@@ -10,6 +10,15 @@ from app.modules.files.models import AttachmentPurpose
 Filename = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FILENAME_MAX)
 ]
+
+
+def without_repeats(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Keep each id once, in the order first sent."""
+    return list(dict.fromkeys(ids))
+
+
+# Finished uploads to save together; the same one sent twice is saved once.
+AttachmentIds = Annotated[list[uuid.UUID], AfterValidator(without_repeats)]
 
 
 class UploadIn(BaseModel):

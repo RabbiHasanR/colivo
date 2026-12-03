@@ -28,6 +28,10 @@ RENT_REASON_MAX = 200
 # How far ahead a landlord's rent change may start.
 RENT_CHANGE_MONTHS_AHEAD = 12
 PHOTO_NOT_FOUND = "Photo not found."
+# The home's current photos; removed ones don't count (B109).
+HOME_PHOTOS_MAX = 5
+HOME_PHOTOS_OVER = "A home can have {most} photos. You can add {left} more."
+HOME_PHOTOS_FULL = "A home can have {most} photos. Remove one first."
 RENT_CHANGE_NOT_FOUND = "There's no rent change from that month."
 RENT_STARTED = "This rent has started. Correct the monthly rent instead."
 RENT_NOT_SET = "Set the monthly rent first."

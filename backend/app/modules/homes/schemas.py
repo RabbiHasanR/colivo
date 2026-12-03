@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.schemas import Money, ShortText
 from app.modules.contacts.schemas import ContactOut
-from app.modules.files.schemas import PhotoOut
+from app.modules.files.schemas import AttachmentIds, PhotoOut
 from app.modules.homes.constants import (
     ADDRESS_MAX,
     RENT_REASON_MAX,
@@ -176,6 +176,12 @@ class HomeDetailsPatch(BaseModel):
     rent: Money | None = None
 
 
+class HomePhotosIn(BaseModel):
+    """Photos to add to the home, saved together: finished uploads (B108)."""
+
+    attachment_ids: Annotated[AttachmentIds, Field(min_length=1)]
+
+
 class RentChangeIn(BaseModel):
     """The landlord's new monthly rent, from a month's 1st, and why (FR-48)."""
 
@@ -214,6 +220,8 @@ class HomeDetailsOut(BaseModel):
     landlord: ContactOut | None
     # The home's photos, oldest first (FR-58), each with a 5-minute link.
     photos: list[PhotoOut]
+    # The most photos a home can have (B109).
+    photos_max: int
 
 
 class HomeDetailsPublicOut(BaseModel):

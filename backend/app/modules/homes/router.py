@@ -8,12 +8,13 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
-from app.modules.files.schemas import DocumentIn, PhotoIn
+from app.modules.files.schemas import PhotoIn
 from app.modules.homes import service
 from app.modules.homes.schemas import (
     HomeDetailsOut,
     HomeDetailsPatch,
     HomeDetailsPublicOut,
+    HomePhotosIn,
     HomeRulesIn,
     HomeRulesOut,
     RentChangeIn,
@@ -211,17 +212,17 @@ def remove_rent_change(
 
 
 @router.post("/home/photos")
-def add_home_photo(
+def add_home_photos(
     request: Request,
     response: Response,
-    data: DocumentIn,
+    data: HomePhotosIn,
     owner: OwnerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> HomeDetailsOut:
-    """Add a photo of the home (owner only)."""
-    service.add_home_photo(session, owner, data)
-    set_response_message(request, "Photo added")
+    """Add one or several photos of the home, all or none (owner only)."""
+    service.add_home_photos(session, owner, data)
+    set_response_message(request, "Photos added")
     response.status_code = 201
     return service.get_home_details(session, owner.home_id, clock())
 

@@ -9,7 +9,7 @@ from app.core.schemas import ShortText
 from app.modules.accounts.contact import normalise_email, normalise_phone
 from app.modules.contacts.constants import ACCOUNT_REF_MAX, LABEL_MAX, NOTE_MAX
 from app.modules.contacts.models import HomeContactKind, MethodKind
-from app.modules.files.schemas import DocumentOut
+from app.modules.files.schemas import AttachmentIds, DocumentOut
 
 Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=LABEL_MAX)
@@ -70,11 +70,6 @@ def one_primary_each(methods: list[ContactMethodIn]) -> list[ContactMethodIn]:
 Methods = Annotated[list[ContactMethodIn], AfterValidator(one_primary_each)]
 
 
-def without_repeats(ids: list[uuid.UUID]) -> list[uuid.UUID]:
-    """Keep each id once, in the order first sent."""
-    return list(dict.fromkeys(ids))
-
-
 class LandlordIn(BaseModel):
     """The home's landlord, edited on Home & landlord (owner only)."""
 
@@ -93,7 +88,7 @@ class ContactIn(BaseModel):
     methods: Methods = []
     # Finished uploads, saved with the contact or not at all (B92).
     photo_id: uuid.UUID | None = None
-    document_ids: Annotated[list[uuid.UUID], AfterValidator(without_repeats)] = []
+    document_ids: AttachmentIds = []
 
 
 class ContactPatch(BaseModel):

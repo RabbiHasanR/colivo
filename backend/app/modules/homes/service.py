@@ -22,12 +22,15 @@ from app.modules.bills.models import BillCategory
 from app.modules.contacts import service as contacts_service
 from app.modules.files import service as files_service
 from app.modules.files.models import AttachmentPurpose
-from app.modules.files.schemas import DocumentIn, PhotoIn, PhotoOut
+from app.modules.files.schemas import PhotoIn, PhotoOut
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
     ALREADY_IN_ROOM,
     BEDS_BELOW_PEOPLE,
+    HOME_PHOTOS_FULL,
+    HOME_PHOTOS_MAX,
+    HOME_PHOTOS_OVER,
     MOVE_NOT_LIVING_HERE,
     MOVE_PAST_MEMBER,
     MOVE_TOO_EARLY,
@@ -65,6 +68,7 @@ from app.modules.homes.schemas import (
     HomeDetailsOut,
     HomeDetailsPatch,
     HomeDetailsPublicOut,
+    HomePhotosIn,
     HomeRulesIn,
     HomeRulesOut,
     RentBasisChangeOut,
@@ -1320,6 +1324,7 @@ def get_home_details(
         rent_change_months=rent_change_months(session, home_id, today),
         landlord=contacts_service.contact_out(session, landlord) if landlord else None,
         photos=home_photos(session, home_id),
+        photos_max=HOME_PHOTOS_MAX,
     )
 
 
@@ -1414,31 +1419,39 @@ def record_home_change(
     )
 
 
-def add_home_photo(session: Session, owner: Membership, data: DocumentIn) -> None:
-    """Add a photo of the home (FR-58), kept in the history (owner only).
+def add_home_photos(session: Session, owner: Membership, data: HomePhotosIn) -> None:
+    """Add photos of the home (FR-58), all or none, each kept in the history.
 
     Args:
         session: The database session.
         owner: The owner.
-        data: A finished home photo upload.
+        data: Finished home photo uploads, in the order to show them.
 
     Raises:
         HTTPException: 404 for another home's file; 400 for an unfinished
-            upload or another kind of file.
+            upload, another kind of file, or more photos than a home can have.
     """
-    files_service.ready_attachment(
-        session, owner.home_id, data.attachment_id, AttachmentPurpose.HOME_PHOTO
-    )
-    session.add(HomePhoto(home_id=owner.home_id, attachment_id=data.attachment_id))
-    session.flush()
-    record_home_change(
-        session,
-        owner,
-        ChangeEntity.HOME,
-        owner.home_id,
-        None,
-        {"photo_id": str(data.attachment_id)},
-    )
+    # Locked: two saves at once can't both take the last place.
+    session.get_one(Home, owner.home_id, with_for_update=True)
+    left = HOME_PHOTOS_MAX - len(home_photos(session, owner.home_id))
+    if len(data.attachment_ids) > left:
+        refusal = HOME_PHOTOS_OVER if left > 0 else HOME_PHOTOS_FULL
+        raise HTTPException(400, refusal.format(most=HOME_PHOTOS_MAX, left=left))
+    for attachment_id in data.attachment_ids:
+        files_service.ready_attachment(
+            session, owner.home_id, attachment_id, AttachmentPurpose.HOME_PHOTO
+        )
+    for attachment_id in data.attachment_ids:
+        session.add(HomePhoto(home_id=owner.home_id, attachment_id=attachment_id))
+        session.flush()
+        record_home_change(
+            session,
+            owner,
+            ChangeEntity.HOME,
+            owner.home_id,
+            None,
+            {"photo_id": str(attachment_id)},
+        )
     session.commit()
 
 
