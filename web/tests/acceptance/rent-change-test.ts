@@ -24,7 +24,7 @@ module('Acceptance | rent change', function (hooks) {
     await click('[data-test-change-rent-submit]');
 
     assert.dom('[data-test-change-rent-dialog]').doesNotExist();
-    assert.dom('[data-test-home-rent]').hasValue('20000');
+    assert.dom('[data-test-fact="Monthly rent"]').hasText('৳20,000');
     assert.dom('[data-test-rent-row]').exists({ count: 2 });
     assert
       .dom('[data-test-rent-row="2027-01-01"]')

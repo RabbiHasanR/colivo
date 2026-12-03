@@ -38,7 +38,11 @@ export default class DocumentList extends Component<DocumentListSignature> {
 
   <template>
     <div class="flex flex-col gap-1.5" ...attributes>
-      <span class="text-xs text-muted">Documents (optional)</span>
+      <span class="text-xs text-muted">{{if
+          @onAdd
+          "Documents (optional)"
+          "Documents"
+        }}</span>
       {{#each @documents as |document|}}
         <div
           class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-page px-3 py-1.5 text-[13px] sm:max-w-[584px]"
@@ -72,6 +76,11 @@ export default class DocumentList extends Component<DocumentListSignature> {
         </div>
       {{/each}}
       {{yield}}
+      {{#unless @documents.length}}
+        {{#unless @onAdd}}
+          <p class="text-[15px] text-muted">Not added yet</p>
+        {{/unless}}
+      {{/unless}}
       {{#if @onAdd}}
         <FilePicker
           @purpose="contact_document"

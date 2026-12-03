@@ -19,8 +19,6 @@ interface ContactMethodsEditorSignature {
   Args: {
     methods: MethodDraft[];
     onChange: (methods: MethodDraft[]) => void;
-    /** Managers looking at the landlord: shown, not changed. */
-    readOnly?: boolean;
     /** The API's messages about the phones and emails (422). */
     errors?: string[];
   };
@@ -85,7 +83,6 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
                     "Personal"
                   }}
                   aria-label="Label"
-                  readonly={{@readOnly}}
                   @value={{row.draft.label}}
                   @onInput={{fn this.setLabel row.at}}
                   data-test-method-label={{row.key}}
@@ -101,30 +98,26 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
                     "Phone number"
                     "Email address"
                   }}
-                  readonly={{@readOnly}}
                   @value={{row.draft.value}}
                   @onInput={{fn this.setValue row.at}}
                   data-test-method-value={{row.key}}
                 />
-                {{#unless @readOnly}}
-                  <Button
-                    @variant="link"
-                    class="w-touch text-base text-muted"
-                    aria-label="Remove"
-                    data-test-method-remove={{row.key}}
-                    {{on "click" (fn this.remove row.at)}}
-                  >×</Button>
-                {{/unless}}
+                <Button
+                  @variant="link"
+                  class="w-touch text-base text-muted"
+                  aria-label="Remove"
+                  data-test-method-remove={{row.key}}
+                  {{on "click" (fn this.remove row.at)}}
+                >×</Button>
               </div>
               <label
-                class="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-muted has-focus-visible:outline-2 has-focus-visible:outline-primary has-disabled:cursor-default"
+                class="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-muted has-focus-visible:outline-2 has-focus-visible:outline-primary"
               >
                 <input
                   type="radio"
                   class="sr-only"
                   name="{{this.id}}-{{section.kind}}"
                   checked={{row.draft.is_primary}}
-                  disabled={{@readOnly}}
                   data-test-method-primary={{row.key}}
                   {{on "change" (fn this.primary row.at)}}
                 />
@@ -134,21 +127,19 @@ export default class ContactMethodsEditor extends Component<ContactMethodsEditor
                   >Primary</span>
                   {{#if (eqKind section.kind "phone")}}used for calls and on
                     Bills to pay{{/if}}
-                {{else}}{{#unless @readOnly}}
-                    <span class="font-semibold text-primary">Make primary</span>
-                  {{/unless}}{{/if}}
+                {{else}}
+                  <span class="font-semibold text-primary">Make primary</span>
+                {{/if}}
               </label>
             </div>
           {{/each}}
-          {{#unless @readOnly}}
-            <Button
-              @variant="dashed"
-              class="self-start"
-              data-test-add-phone={{if (eqKind section.kind "phone") true}}
-              data-test-add-email={{if (eqKind section.kind "email") true}}
-              {{on "click" (fn this.add section.kind)}}
-            >{{section.add}}</Button>
-          {{/unless}}
+          <Button
+            @variant="dashed"
+            class="self-start"
+            data-test-add-phone={{if (eqKind section.kind "phone") true}}
+            data-test-add-email={{if (eqKind section.kind "email") true}}
+            {{on "click" (fn this.add section.kind)}}
+          >{{section.add}}</Button>
         </fieldset>
       {{/each}}
       {{#each @errors as |error|}}

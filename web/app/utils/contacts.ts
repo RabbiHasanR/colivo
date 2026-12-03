@@ -108,6 +108,13 @@ export function methodsToSend(drafts: MethodDraft[]): Array<{
     }));
 }
 
+/** The API's messages about any phone or email ("methods.0", …). */
+export function methodErrors(fieldErrors: Record<string, string[]>): string[] {
+  return Object.entries(fieldErrors)
+    .filter(([field]) => field === 'methods' || field.startsWith('methods.'))
+    .flatMap(([, messages]) => messages);
+}
+
 /** A contact's kind as the app says it (FR-109). */
 const KIND_LABELS: Record<string, string> = {
   landlord: 'Landlord',

@@ -249,6 +249,41 @@ export function publicHomeApi(home: PublicHome = publicHome()) {
   );
 }
 
+/**
+ * `GET` and `PATCH /home`, and `PUT /home/landlord`, over one home: each save
+ * shows in the next answer, and the landlord's start date follows the lease's.
+ */
+export function homeSavesApi(details: HomeDetails = homeDetails()) {
+  const home = structuredClone(details);
+  const answer = () =>
+    HttpResponse.json({ success: true, message: 'Home', data: home });
+  return [
+    http.get('*/api/v1/home', answer),
+    http.patch('*/api/v1/home', async ({ request }) => {
+      const changes = (await request.json()) as Schemas['HomeDetailsPatch'];
+      Object.assign(home, changes);
+      if (changes.rent) home.rent = Number(changes.rent).toFixed(2);
+      if (changes.lease_started_on && home.landlord) {
+        home.landlord.started_on = changes.lease_started_on;
+      }
+      return answer();
+    }),
+    http.put('*/api/v1/home/landlord', async ({ request }) => {
+      const fields = (await request.json()) as Schemas['LandlordIn'];
+      home.landlord = {
+        ...(home.landlord ?? { ...nurul, methods: [] }),
+        name: fields.name,
+        methods: methodsOut(fields),
+      };
+      return HttpResponse.json({
+        success: true,
+        message: 'Landlord saved',
+        data: home.landlord,
+      });
+    }),
+  ];
+}
+
 /** The landlord's ৳20,000 since November 2026, with any field changed. */
 export function rent(fields: Partial<Rent> = {}): Rent {
   return {

@@ -19,11 +19,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("the home card shows the home's details and saves changes", async function (assert) {
+  test("the home's Save sends only what changed, and no landlord", async function (assert) {
     // GIVEN Our Flat (OF-4827), with no address, lease start or rent yet
-    // WHEN  the owner types the address, the rent and the lease start, and saves
-    // THEN  the name and Home ID showed, and only the changed fields are
-    //       sent (not the name); no landlord is sent while its name is empty
+    // WHEN  the owner edits the home: the address, the rent and the lease
+    //       start, and saves
+    // THEN  only the changed fields are sent (not the name), and no landlord
     const sent: Array<[string, unknown]> = [];
     worker.use(
       http.patch('*/api/v1/home', async ({ request }) => {
@@ -50,8 +50,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
-    assert.dom('[data-test-home-name]').hasValue('Our Flat');
-    assert.dom('[data-test-home-code]').hasText('OF-4827');
+    await click('[data-test-edit-home]');
     await fillIn('[data-test-home-address]', 'House 12, Road 5, Mirpur');
     await fillIn('[data-test-home-rent]', '15645');
     await fillIn('[data-test-home-lease]', '2025-01-01');
@@ -71,10 +70,9 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test("the landlord card saves the landlord's name, phones and emails", async function (assert) {
     // GIVEN Our Flat, with no landlord yet
-    // WHEN  the owner types Nurul Hossain, his phone labelled "Mobile" and an
-    //       email, and saves
-    // THEN  only the landlord is sent (the home didn't change), with his
-    //       phone (primary) and email
+    // WHEN  the owner adds Nurul Hossain, with a phone labelled "Mobile" and
+    //       an email, and saves
+    // THEN  only the landlord is sent, with the phone (primary) and the email
     const sent: Array<[string, unknown]> = [];
     worker.use(
       http.patch('*/api/v1/home', async ({ request }) => {
@@ -101,12 +99,13 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
+    await click('[data-test-edit-landlord]');
     await fillIn('[data-test-landlord-name]', 'Nurul Hossain');
     await fillIn('[data-test-method-value="phone-0"]', '01711-234567');
     await fillIn('[data-test-method-label="phone-0"]', 'Mobile');
     await click('[data-test-add-email]');
     await fillIn('[data-test-method-value="email-0"]', 'nurul@example.com');
-    await click('[data-test-home-save]');
+    await click('[data-test-landlord-save]');
 
     assert.strictEqual(sent.length, 1, 'no home request');
     assert.deepEqual(sent[0], [
@@ -133,8 +132,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test('Save stays off until a change, and sends only what changed', async function (assert) {
     // GIVEN Our Flat with its landlord, Nurul Hossain
-    // WHEN  the owner opens Home & landlord, then changes only the address
-    //       and saves
+    // WHEN  the owner edits the home, changes only the address and saves
     // THEN  Save was off at first; only `{address}` is sent, and no landlord
     const sent: Array<[string, unknown]> = [];
     worker.use(
@@ -162,6 +160,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
+    await click('[data-test-edit-home]');
     assert.dom('[data-test-home-save]').isDisabled();
     await fillIn('[data-test-home-address]', 'House 12');
     assert.dom('[data-test-home-save]').isEnabled();
@@ -170,31 +169,176 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.deepEqual(sent, [['home', { address: 'House 12' }]]);
   });
 
-  test('a manager sees Home & landlord read-only, without Save', async function (assert) {
-    // GIVEN Our Flat with its landlord, and a manager looking at it
-    // WHEN  Home & landlord is rendered without the right to change it
-    // THEN  the fields are read-only, and there is no Save or "+ Add phone"
-    const details = homeDetails({ landlord: nurul });
+  for (const [who, canChange] of [
+    ['the owner', true],
+    ['a manager', false],
+  ] as const) {
+    test(`${who} sees the home and the landlord as text`, async function (assert) {
+      // GIVEN Our Flat with its address, rent, lease and landlord, Nurul
+      // WHEN  the owner or a manager opens Home & landlord
+      // THEN  everything is text, with no field; only the owner has Edit
+      const details = homeDetails({
+        address: 'House 12, Road 5, Mirpur',
+        rent: '15645.00',
+        lease_started_on: '2025-01-01',
+        landlord: nurul,
+      });
+      await render(
+        <template>
+          <HomePage @details={{details}} @canChange={{canChange}} />
+        </template>,
+      );
+
+      for (const [fact, text] of [
+        ['Home name', 'Our Flat'],
+        ['Home ID', 'OF-4827'],
+        ['Address', 'House 12, Road 5, Mirpur'],
+        ['Monthly rent', '৳15,645'],
+        ['Lease started', '1 Jan 2025'],
+        ['Landlord name', 'Nurul Hossain'],
+      ]) {
+        assert.dom(`[data-test-fact="${fact}"]`).hasText(text!);
+      }
+      const phones = [
+        ...document.querySelectorAll('[data-test-landlord-method="phone"]'),
+      ].map((each) => each.textContent?.trim().replace(/\s+/g, ' '));
+      assert.deepEqual(phones, [
+        'Mobile 01711-234567 Primary',
+        'bKash 01811-765432',
+      ]);
+      assert.dom('input').doesNotExist();
+      assert.dom('[data-test-edit-home]').exists({ count: canChange ? 1 : 0 });
+      assert
+        .dom('[data-test-edit-landlord]')
+        .exists({ count: canChange ? 1 : 0 });
+    });
+  }
+
+  test('Edit opens one card as a form with its values, and Cancel drops what was typed', async function (assert) {
+    // GIVEN Our Flat at House 12 for ৳15,645, with its landlord, Nurul
+    // WHEN  the owner edits the home, types another address and cancels, then
+    //       edits the landlord
+    // THEN  each form has its own values, and while it is open the other card
+    //       is text with no Edit; the address is as it was
+    const details = homeDetails({
+      address: 'House 12',
+      rent: '15645.00',
+      landlord: nurul,
+    });
     await render(
       <template>
-        <HomePage @details={{details}} @canChange={{false}} />
+        <HomePage @details={{details}} @canChange={{true}} />
       </template>,
     );
 
-    assert.dom('[data-test-home-name]').hasAttribute('readonly');
-    assert
-      .dom('[data-test-landlord-name]')
-      .hasValue('Nurul Hossain')
-      .hasAttribute('readonly');
+    await click('[data-test-edit-home]');
+    assert.dom('[data-test-home-name]').hasValue('Our Flat');
+    assert.dom('[data-test-home-rent]').hasValue('15645');
+    assert.dom('[data-test-fact="Landlord name"]').hasText('Nurul Hossain');
+    assert.dom('[data-test-edit-landlord]').doesNotExist();
+    await fillIn('[data-test-home-address]', 'House 99');
+    await click('[data-test-form-cancel]');
+    assert.dom('[data-test-fact="Address"]').hasText('House 12');
+
+    await click('[data-test-edit-landlord]');
+    assert.dom('[data-test-landlord-name]').hasValue('Nurul Hossain');
     assert.dom('[data-test-method-value="phone-0"]').hasValue('01711-234567');
-    assert.dom('[data-test-home-save]').doesNotExist();
-    assert.dom('[data-test-add-phone]').doesNotExist();
+    assert.dom('[data-test-home-form]').doesNotExist();
+    assert.dom('[data-test-edit-home]').doesNotExist();
+  });
+
+  test('with no landlord yet, it says so and offers Add landlord', async function (assert) {
+    // GIVEN Our Flat, with no landlord yet
+    // WHEN  the owner opens Home & landlord and presses Add landlord
+    // THEN  the card said "Not added yet", and the form opens empty
+    const details = homeDetails();
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-landlord-card]').includesText('Not added yet');
+    assert.dom('[data-test-edit-landlord]').hasText('Add landlord');
+    await click('[data-test-edit-landlord]');
+
+    assert.dom('[data-test-landlord-name]').hasValue('');
+  });
+
+  test('a home or a landlord with no name is said under the field, and nothing is sent', async function (assert) {
+    // GIVEN Our Flat, with no landlord yet
+    // WHEN  the owner saves the home with its name cleared, then a landlord
+    //       with only a phone
+    // THEN  each says the name is required, and nothing is sent
+    let sent = 0;
+    worker.use(
+      http.all('*/api/v1/home*', () => {
+        sent += 1;
+        return HttpResponse.json({ success: true, message: 'ok', data: {} });
+      }),
+    );
+    const details = homeDetails();
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-edit-home]');
+    await fillIn('[data-test-home-name]', ' ');
+    await click('[data-test-home-save]');
+    assert
+      .dom('[data-test-field="name"]')
+      .includesText('Home name is required.');
+
+    await click('[data-test-form-cancel]');
+    await click('[data-test-edit-landlord]');
+    await fillIn('[data-test-method-value="phone-0"]', '01711-234567');
+    await click('[data-test-landlord-save]');
+    assert
+      .dom('[data-test-field="landlord-name"]')
+      .includesText('Landlord name is required.');
+    assert.strictEqual(sent, 0, 'nothing sent');
+  });
+
+  test("a landlord's phone the API refuses is said under the phones", async function (assert) {
+    // GIVEN the API answers 422: "01711" isn't a phone number
+    // WHEN  the owner adds Nurul Hossain with it
+    // THEN  the form stays open, with why under the phones
+    const notValid = 'Value error, Enter a phone number.';
+    worker.use(
+      http.put('*/api/v1/home/landlord', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Validation Error',
+            errors: [`body.methods.0: ${notValid}`],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const details = homeDetails();
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-edit-landlord]');
+    await fillIn('[data-test-landlord-name]', 'Nurul Hossain');
+    await fillIn('[data-test-method-value="phone-0"]', '01711');
+    await click('[data-test-landlord-save]');
+
+    assert.dom('[data-test-methods-error]').includesText('a phone number');
   });
 
   test("the owner adds the landlord's photo and a document", async function (assert) {
     // GIVEN Our Flat, whose landlord Nurul Hossain has no photo or documents
-    // WHEN  the owner adds his photo, then "Lease agreement.pdf" (1.2 MB)
-    // THEN  his photo shows, and the document is listed with its type and size
+    // WHEN  the owner edits him: adds his photo, then "Lease agreement.pdf"
+    //       (1.2 MB)
+    // THEN  his photo shows, and the document is listed with its type and
+    //       size; both stay after Cancel, which only drops what was typed
     const log = uploadLog();
     const landlord = structuredClone(nurul);
     const details = homeDetails({ landlord });
@@ -208,12 +352,14 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
+    await click('[data-test-edit-landlord]');
     await triggerEvent('[data-test-landlord-photo] input', 'change', {
       files: [pngFile('nurul.png')],
     });
     await triggerEvent('[data-test-add-document] input', 'change', {
       files: [pdfFile('Lease agreement.pdf')],
     });
+    await click('[data-test-form-cancel]');
 
     assert
       .dom('[data-test-landlord-photo] img')
@@ -258,7 +404,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test('shows the home photos, and the owner adds one with the "+" tile', async function (assert) {
     // GIVEN Our Flat with one photo; the API takes uploads and home photos
-    // WHEN  the owner adds another with the "+" tile
+    // WHEN  the owner edits the home and adds another with the "+" tile
     // THEN  both show as thumbnails, in order; a manager gets no tile
     const log = uploadLog();
     const details = homeDetails({
@@ -270,6 +416,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
+    await click('[data-test-edit-home]');
     await triggerEvent('[data-test-add-home-photo] input', 'change', {
       files: [pngFile('kitchen.png')],
     });
@@ -291,7 +438,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test('Remove takes a document and a home photo off the page', async function (assert) {
     // GIVEN the landlord's lease, and one photo of the home
-    // WHEN  the owner removes the lease, then the photo
+    // WHEN  the owner edits each and removes the lease, then the photo
     // THEN  neither shows any more
     const log = uploadLog();
     const landlord = {
@@ -315,7 +462,10 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
+    await click('[data-test-edit-landlord]');
     await click('[data-test-remove-document="Lease agreement.pdf"]');
+    await click('[data-test-form-cancel]');
+    await click('[data-test-edit-home]');
     await click('[data-test-remove-home-photo]');
 
     assert.dom('[data-test-document]').doesNotExist();
@@ -324,7 +474,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test('before the landlord is saved, documents wait for them', async function (assert) {
     // GIVEN Our Flat, with no landlord yet
-    // WHEN  the owner opens Home & landlord
+    // WHEN  the owner presses Add landlord
     // THEN  it says "Save the landlord to add documents", with no document
     //       picker
     const details = homeDetails();
@@ -333,6 +483,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
         <HomePage @details={{details}} @canChange={{true}} />
       </template>,
     );
+
+    await click('[data-test-edit-landlord]');
 
     assert
       .dom('[data-test-landlord-documents-wait]')

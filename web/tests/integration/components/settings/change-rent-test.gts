@@ -111,7 +111,7 @@ module('Integration | Component | settings/change-rent', function (hooks) {
         </template>,
       );
 
-      assert.dom('[data-test-home-rent]').exists();
+      assert.dom('[data-test-fact="Monthly rent"]').exists();
       assert.dom('[data-test-change-rent]').doesNotExist();
     });
   }

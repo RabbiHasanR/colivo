@@ -577,7 +577,8 @@ adding only a space to a name sent one.
   `amountToType` replaces three copies. Every edit form uses them.
 - `settings/home-card.gts` and `settings/landlord-card.gts` (text),
   `settings/home-form.gts` and `settings/landlord-form.gts`; `home-page.gts`
-  shows one or the other. Members' `home-facts.gts` uses `home-card.gts` too.
+  shows one or the other. Members' `home-facts.gts` uses `home-card.gts` too,
+  with the landlord's name in it.
 - `services/home-details.ts`: a saved home updates the sidebar and the
   landlord on Contacts; a saved landlord joins the cached contacts.
 

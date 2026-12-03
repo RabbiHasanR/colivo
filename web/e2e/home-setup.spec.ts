@@ -44,10 +44,15 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
   await signUp(rabbi, randomPhone('0171'), { home: 'Setup Flat' });
 
   await rabbi.goto('/settings/home');
+  await rabbi.locator('[data-test-edit-landlord]').click();
   await rabbi.locator('[data-test-landlord-name]').fill('Nurul Hossain');
+  await rabbi.locator('[data-test-landlord-save]').click();
+  await rabbi.locator('[data-test-edit-home]').click();
   await rabbi.locator('[data-test-home-rent]').fill('15645');
   await rabbi.locator('[data-test-home-save]').click();
-  await expect(rabbi.locator('[data-test-home-saved]')).toBeVisible();
+  await expect(rabbi.locator('[data-test-fact="Monthly rent"]')).toHaveText(
+    '৳15,645',
+  );
   await addRoom(rabbi, 'Room A', '6670', '1');
   await addRoom(rabbi, 'Room B', '7775', '2');
 

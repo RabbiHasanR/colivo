@@ -968,15 +968,16 @@ each to match the new page, none loosened:
 
 ### B102 — Home & landlord opens as text
 
-- [x] T102.1 web integration — the owner sees the home and the landlord as text with no form field; a manager sees the same without Edit _(an earlier test, T20.2)_
-- [x] T102.2 web integration — Edit opens only that card's form, with its values, and the other card's Edit goes; Cancel drops what was typed
-- [x] T102.3 web integration — with no landlord it says "Not added yet", and Add landlord opens an empty form
+- [x] T102.1 web integration — the owner sees the home and the landlord as text with no form field; a manager sees the same without Edit _(an earlier test, T20.2)_ ✅
+- [x] T102.2 web integration — Edit opens only that card's form, with its values, and the other card's Edit goes; Cancel drops what was typed ✅
+- [x] T102.3 web integration — with no landlord it says "Not added yet", and Add landlord opens an empty form ✅
 
 ### B103 — Each card saves only its own record
 
-- [x] T103.1 web acceptance, 2 min — the acceptance test: `PATCH /home` only, then `PUT /home/landlord` only, no read, and both show as text
-- [x] T103.2 web integration — a landlord's phone with no name says "Landlord name is required."; a home with no name says "Home name is required."; nothing is sent
+- [x] T103.1 web acceptance, 2 min — the acceptance test: `PATCH /home` only, then `PUT /home/landlord` only, no read, and both show as text ✅
+- [x] T103.2 web integration — a landlord's phone with no name says "Landlord name is required."; a home with no name says "Home name is required."; nothing is sent ✅
 - [x] T103.3 web acceptance — a landlord added after Contacts was read shows there with no request, and Bills is read again _(a bug found while planning this)_
+- [x] T103.4 web integration — a landlord's phone the API refuses is said under the phones _(a bug found while building this: nothing was said)_ ✅
 
 ### B104 — A changed home shows everywhere, with no needless read
 

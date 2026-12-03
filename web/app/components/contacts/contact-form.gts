@@ -13,6 +13,7 @@ import type {
 } from '../../services/contacts';
 import {
   draftsFrom,
+  methodErrors,
   methodsToSend,
   type MethodDraft,
 } from '../../utils/contacts';
@@ -191,13 +192,6 @@ export default class ContactForm extends Component<ContactFormSignature> {
     return this.refusal?.fieldErrors ?? {};
   }
 
-  /** The API's messages about any phone or email ("methods.0", …). */
-  get methodErrors(): string[] {
-    return Object.entries(this.fieldErrors)
-      .filter(([field]) => field === 'methods' || field.startsWith('methods.'))
-      .flatMap(([, messages]) => messages);
-  }
-
   type(changes: Partial<Draft>): void {
     this.typed = { ...this.typed, ...changes };
   }
@@ -306,7 +300,7 @@ export default class ContactForm extends Component<ContactFormSignature> {
         <ContactMethodsEditor
           @methods={{this.methods}}
           @onChange={{this.setMethods}}
-          @errors={{this.methodErrors}}
+          @errors={{methodErrors this.fieldErrors}}
         />
         <FilePicker
           @purpose="contact_photo"
