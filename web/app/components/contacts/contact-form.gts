@@ -317,20 +317,6 @@ export default class ContactForm extends Component<ContactFormSignature> {
           class="self-start"
           data-test-contact-photo
         />
-        {{#each this.pendingDocuments as |document|}}
-          <p
-            class="flex flex-wrap items-center gap-x-3 text-[13px] text-muted"
-            data-test-pending-document={{document.name}}
-          >
-            <span class="min-w-0 break-words">{{document.name}} ✓</span>
-            <Button
-              @variant="danger-link"
-              aria-label="Remove {{document.name}}"
-              data-test-remove-pending={{document.name}}
-              {{on "click" (fn this.dropPending document)}}
-            >Remove</Button>
-          </p>
-        {{/each}}
         {{#if @contact}}
           <DocumentList
             @documents={{this.documents}}
@@ -343,7 +329,22 @@ export default class ContactForm extends Component<ContactFormSignature> {
             @documents={{this.documents}}
             @onAdd={{this.addDocument}}
             @addLabel="+ Document (optional)"
-          />
+          >
+            {{#each this.pendingDocuments as |document|}}
+              <div
+                class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-page px-3 py-1.5 text-[13px] sm:max-w-[584px]"
+                data-test-pending-document={{document.name}}
+              >
+                <span class="min-w-0 break-words">{{document.name}} ✓</span>
+                <Button
+                  @variant="danger-link"
+                  aria-label="Remove {{document.name}}"
+                  data-test-remove-pending={{document.name}}
+                  {{on "click" (fn this.dropPending document)}}
+                >Remove</Button>
+              </div>
+            {{/each}}
+          </DocumentList>
         {{/if}}
         <Field
           @label="Note (optional)"

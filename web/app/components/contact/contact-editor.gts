@@ -254,14 +254,16 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
                   data-test-contact-save={{row.kind}}
                 >Save</Button>
               </CodeField>
-              <CodeTimeLeft @left={{left}} @over={{expired}} />
+              <div class="flex flex-wrap items-center justify-between gap-x-3">
+                <CodeTimeLeft @left={{left}} @over={{expired}} />
+                <Button
+                  @variant="link"
+                  class="ms-auto"
+                  data-test-resend
+                  {{on "click" this.sendNewCode}}
+                >Resend code</Button>
+              </div>
             </Countdown>
-            <Button
-              @variant="link"
-              class="self-start"
-              data-test-resend
-              {{on "click" this.sendNewCode}}
-            >Resend code</Button>
             {{#if this.codeError}}
               <CodeErrors
                 @error={{this.codeError}}

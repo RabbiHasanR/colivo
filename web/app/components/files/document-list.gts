@@ -11,6 +11,8 @@ import FilePicker, { type Uploaded } from './file-picker';
 
 interface DocumentListSignature {
   Element: HTMLDivElement;
+  /** Documents picked but not saved yet, under the saved ones. */
+  Blocks: { default: [] };
   Args: {
     documents: ContactDocument[];
     /** Shows "+ Add document"; none for someone who may only look. */
@@ -69,6 +71,7 @@ export default class DocumentList extends Component<DocumentListSignature> {
           </span>
         </div>
       {{/each}}
+      {{yield}}
       {{#if @onAdd}}
         <FilePicker
           @purpose="contact_document"

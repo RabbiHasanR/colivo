@@ -44,9 +44,10 @@ const owner = {
     added_by_name: null,
     details_checked: true,
     room: { id: 'r1', name: 'Room A' },
+    id_document_type: 'nid',
   },
   home,
-  homes,
+  other_homes: homes.filter(({ id }) => id !== home.id),
 };
 
 function member(id, name, role, status, joinedOn, changes = {}) {
@@ -318,24 +319,20 @@ const API = {
     ),
     bill('b7', 'Service charge', 'postpaid', null, null),
   ],
-  // Phase 2, group 5: your own NID, and the links that open its images.
+  // Your own NID, with the links that open its images (group 13).
   'me/id-document': {
     id: 'd1',
     doc_type: 'nid',
     number: '1234567890',
-    front_id: 'front',
-    back_id: 'back',
+    front_url: sampleImage('#e7f1fb', 'NID front'),
+    back_url: sampleImage('#f9eeda', 'NID back'),
     created_at: '2026-11-21T10:00:00Z',
   },
-  'attachments/front/link': {
-    url: sampleImage('#e7f1fb', 'NID front'),
-    expires_at: '2026-11-21T10:05:00Z',
-  },
-  'attachments/back/link': {
-    url: sampleImage('#f9eeda', 'NID back'),
-    expires_at: '2026-11-21T10:05:00Z',
-  },
+  // An upload "sent" to the app's own address, so no storage is needed.
+  attachments: { id: 'a1', url: `${BASE}/api/v1/stored`, fields: {} },
+  stored: null,
   'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
+  'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
@@ -467,6 +464,14 @@ const PAGES = [
     fill: ['[data-test-sign-up-contact]', '01712 345678'],
     then: '[data-test-sign-up-send-code]',
   },
+  {
+    name: 'log-in-code-expired',
+    path: '/log-in',
+    loggedIn: false,
+    fill: ['[data-test-log-in-contact]', '01712 345678'],
+    then: '[data-test-log-in-send-code]',
+    pass: '05:00',
+  },
   { name: 'home', path: '/', loggedIn: true },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
   {
@@ -488,6 +493,13 @@ const PAGES = [
     path: '/profile',
     loggedIn: true,
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
+  },
+  {
+    name: 'profile-code',
+    path: '/profile',
+    loggedIn: true,
+    fill: ['[data-test-contact-input="phone"]', '01912345678'],
+    then: '[data-test-contact-send-code="phone"]',
   },
   { name: 'rules', path: '/settings/rules', loggedIn: true },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
@@ -530,6 +542,20 @@ const PAGES = [
     path: '/contacts',
     loggedIn: true,
     click: '[data-test-contacts-tab="past"]',
+  },
+  {
+    name: 'contact-return',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-contacts-tab="past"]',
+    then: '[data-test-reactivate-contact]',
+  },
+  {
+    name: 'contact-add-files',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-add-contact]',
+    upload: ['[data-test-add-document] input', 'contract.pdf'],
   },
   {
     name: 'contact-edit',
@@ -679,10 +705,13 @@ async function main() {
     await waitForServer();
     for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
       const { name, path, loggedIn, click, fill, then, api } = one;
+      const { pass, upload } = one;
       const { widths = WIDTHS, height = 900, fullPage = true } = one;
       for (const width of widths) {
         const page = await browser.newPage({ viewport: { width, height } });
         await answerApi(page, loggedIn, api);
+        // A clock that can jump, e.g. to when a code has expired.
+        if (pass) await page.clock.install();
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
         if (click) await page.click(click);
         if (fill) await page.fill(...fill);
@@ -691,6 +720,16 @@ async function main() {
           await page.click(then);
           await page.waitForLoadState('networkidle');
         }
+        if (upload) {
+          const [input, name] = upload;
+          const file = { name, mimeType: 'application/pdf' };
+          await page.setInputFiles(input, {
+            ...file,
+            buffer: Buffer.from('%'),
+          });
+          await page.waitForSelector('[data-test-pending-document]');
+        }
+        if (pass) await page.clock.fastForward(pass);
         const file = `${OUT}/${name}-${width}.png`;
         await page.screenshot({ path: file, fullPage });
         console.log(file);
