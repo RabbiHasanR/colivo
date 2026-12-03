@@ -43,7 +43,12 @@ const owner = {
     joined_on: '2026-11-01',
     added_by_name: null,
     details_checked: true,
-    room: { id: 'r1', name: 'Room A' },
+    room: {
+      id: 'r1',
+      name: 'Room A',
+      since: '2026-11-01',
+      leaves_on: null,
+    },
     id_document_type: 'nid',
   },
   home,
@@ -59,7 +64,9 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     role,
     status,
     joined_on: joinedOn,
-    move_from: joinedOn,
+    coming_room: null,
+    move_from: '2026-11-01',
+    shares_rent: false,
     contact_editable: status === 'active',
     id_document_type: null,
     photo_url: null,
@@ -128,19 +135,34 @@ const API = {
   },
   members: [
     member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01', {
-      room: { id: 'r1', name: 'Room A' },
+      room: {
+        id: 'r1',
+        name: 'Room A',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
       id_document_type: 'nid',
     }),
     // Hijam is also in another home, so only he changes his log-in.
     member('m2', 'Hijam Shusil', 'manager', 'active', '2026-11-05', {
       contact_editable: false,
-      room: { id: 'r2', name: 'Room B' },
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
       id_document_type: 'passport',
       photo_url: samplePhoto(),
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
-      room: { id: 'r2', name: 'Room B' },
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
     }),
     member('m4', 'Nafis Islam', 'member', 'inactive', '2026-09-01'),
   ],
@@ -353,11 +375,15 @@ API.contacts = API.contacts.map(withFiles);
 API['contacts?past'] = API['contacts?past'].map(withFiles);
 API.home.landlord = withFiles(API.home.landlord);
 API.rooms.room_photos_max = 5;
+API.rooms.room_months = ['2026-11-01', '2026-12-01'];
+API.rooms.sharers_without_room = [];
 API.rooms.rooms = API.rooms.rooms.map((room) => ({
   photos: [],
+  coming: [],
   ...room,
   people: room.people.map((person) => ({
-    since: '2026-11-05',
+    since: '2026-11-01',
+    leaves_on: null,
     photo_url: person.name === 'Hijam' ? samplePhoto() : null,
     ...person,
   })),
@@ -392,6 +418,32 @@ const ROOMS_WITH_A_FREE_BED = {
   ),
 };
 
+/** Room B with Maruf leaving after November, and Rabbi coming. */
+const ROOMS_WITH_PLANS = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) =>
+    room.id === 'r2'
+      ? {
+          ...room,
+          people: room.people.map((person) =>
+            person.name === 'Maruf'
+              ? { ...person, leaves_on: '2026-12-01' }
+              : person,
+          ),
+          coming: [
+            {
+              membership_id: 'm1',
+              name: 'Rabbi Hasan',
+              since: '2026-12-01',
+              leaves_on: null,
+              photo_url: null,
+            },
+          ],
+        }
+      : room,
+  ),
+};
+
 const ROOMS_EQUAL = {
   ...API.rooms,
   rooms: API.rooms.rooms.map((room) => ({ ...room, each_pays: '3911.25' })),
@@ -412,7 +464,12 @@ const MEMBER = {
       name: 'Maruf',
       role: 'member',
       added_by_name: 'Rabbi Hasan',
-      room: { id: 'r2', name: 'Room B' },
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
     },
     homes: [{ ...homes[1], role: 'member' }],
   },
@@ -678,6 +735,44 @@ const PAGES = [
     click: '[data-test-add-person]',
   },
   {
+    name: 'room-page-plans',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_PLANS },
+  },
+  {
+    name: 'room-page-remove',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+    click: '[data-test-remove-person="Maruf"]',
+  },
+  {
+    name: 'member-no-room',
+    path: '/members',
+    loggedIn: true,
+    api: {
+      rooms: { ...ROOMS_EQUAL, sharers_without_room: ['Maruf'] },
+      members: API.members.map((each) =>
+        each.name === 'Maruf'
+          ? { ...each, room: null, shares_rent: true }
+          : each.name === 'Hijam Shusil'
+            ? {
+                ...each,
+                room: { ...each.room, leaves_on: '2026-12-01' },
+                coming_room: {
+                  id: 'r1',
+                  name: 'Room A',
+                  since: '2026-12-01',
+                  leaves_on: null,
+                },
+              }
+            : each,
+      ),
+    },
+    click: '[data-test-edit-member="Maruf"]',
+  },
+  {
     name: 'room-page-new-person',
     path: '/settings/rooms/r2',
     loggedIn: true,
@@ -704,7 +799,12 @@ const PAGES = [
           role: 'member',
           added_by_name: 'Rabbi Hasan',
           details_checked: false,
-          room: { id: 'r2', name: 'Room B' },
+          room: {
+            id: 'r2',
+            name: 'Room B',
+            since: '2026-11-01',
+            leaves_on: null,
+          },
         },
       },
     },

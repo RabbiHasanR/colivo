@@ -77,7 +77,8 @@ export default class RemovePersonDialog extends Component<RemovePersonDialogSign
           {{formatMonth @person.since}}. They stay where they are now.</p>
       {{else}}
         <p class="text-sm leading-normal text-muted">They stay a member of the
-          home, in no room, and share no rent or bills.</p>
+          home, in no room.
+          {{#unless this.sharesRent}}They share no rent or bills.{{/unless}}</p>
         <MonthSelect
           @months={{@rooms.room_months}}
           @value={{this.startsOn}}
