@@ -15,7 +15,7 @@ interface HomeCardSignature {
     onEdit?: () => void;
     /** Shows Change rent: the owner, once there is a rent (B83). */
     onChangeRent?: () => void;
-    /** Shows the "+" tile to add photos: the owner only (B107). */
+    /** Lets photos be added and removed: the owner only (B107, B110). */
     onPhotosChanged?: (home: HomeDetails) => void;
   };
   /** More facts: the landlord's name, for a member (B81). */

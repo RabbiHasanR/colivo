@@ -141,11 +141,7 @@ export default class HomePage extends Component<HomePageSignature> {
     </header>
     {{#if this.editsHome}}
       <FormCard @title="Edit the home" @onCancel={{this.closeForm}}>
-        <HomeForm
-          @home={{this.details}}
-          @onPhotosChanged={{this.showHome}}
-          @onSaved={{this.homeSaved}}
-        />
+        <HomeForm @home={{this.details}} @onSaved={{this.homeSaved}} />
       </FormCard>
     {{else}}
       <HomeCard

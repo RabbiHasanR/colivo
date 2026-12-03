@@ -1031,6 +1031,6 @@ the acceptance test); the "+" tile's test adds from the card (T46.6).
 Earlier test changed (agreed 3 Dec 2026): "Remove takes a document and a home
 photo off the page" keeps the document half; the photo half is T110.1.
 
-- [x] T110.1 web integration — × asks first, with that photo; Remove takes only it off, and the count and the "+" tile follow
-- [x] T110.2 web integration — Cancel removes nothing; a refusal is said in the dialog
-- [x] T110.3 web integration — a manager has no ×, and the home's Edit has no photos
+- [x] T110.1 web integration — × asks first, with that photo; Remove takes only it off, and the count and the "+" tile follow ✅
+- [x] T110.2 web integration — Cancel removes nothing; a refusal is said in the dialog ✅
+- [x] T110.3 web integration — a manager has no ×, and the home's Edit has no photos ✅

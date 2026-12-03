@@ -561,10 +561,10 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-home-photo]').exists({ count: 3 });
   });
 
-  test('Remove takes a document and a home photo off the page', async function (assert) {
-    // GIVEN the landlord's lease, and one photo of the home
-    // WHEN  the owner edits each and removes the lease, then the photo
-    // THEN  neither shows any more
+  test('Remove takes a document off the page', async function (assert) {
+    // GIVEN the landlord's lease
+    // WHEN  the owner edits the landlord and removes the lease
+    // THEN  it doesn't show any more
     const log = uploadLog();
     const landlord = {
       ...structuredClone(nurul),
@@ -577,10 +577,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
         },
       ],
     };
-    const details = homeDetails({
-      landlord,
-      photos: [{ id: 'front-door', url: viewUrl('front-door') }],
-    });
+    const details = homeDetails({ landlord });
     worker.use(...homeApi(details), ...contactFilesApi([landlord], log));
     const shown = structuredClone(details);
     await render(
@@ -589,11 +586,91 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
     await click('[data-test-edit-landlord]');
     await click('[data-test-remove-document="Lease agreement.pdf"]');
-    await click('[data-test-form-cancel]');
-    await click('[data-test-edit-home]');
-    await click('[data-test-remove-home-photo]');
 
     assert.dom('[data-test-document]').doesNotExist();
+  });
+
+  test('× removes a home photo after a confirm, and makes room for another', async function (assert) {
+    // GIVEN a home with all 5 of its photos
+    // WHEN  the owner presses × on the second and confirms
+    // THEN  the dialog showed that photo; only it goes, the count says 4 of
+    //       5, and the "+" tile is back
+    const details = homeDetails({ photos: photos(5) });
+    worker.use(...homeApi(details));
+    const shown = structuredClone(details);
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await click('[data-test-remove-home-photo="photo-1"]');
+    assert
+      .dom('[data-test-remove-home-photo-dialog] img')
+      .hasAttribute('src', viewUrl('photo-1'));
+    assert.dom('[data-test-home-photo]').exists({ count: 5 });
+    await click('[data-test-remove-home-photo-confirm]');
+
+    assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
+    assert.dom('[data-test-home-photo]').exists({ count: 4 });
+    assert.dom('[data-test-remove-home-photo="photo-1"]').doesNotExist();
+    assert.dom('[data-test-home-photos-count]').hasText('Home photos · 4 of 5');
+    assert.dom('[data-test-add-home-photo]').exists();
+  });
+
+  test('a home photo stays after Cancel, and a refusal is said in the dialog', async function (assert) {
+    // GIVEN a home with one photo, which someone already removed elsewhere
+    // WHEN  the owner presses × and cancels, then presses × and confirms
+    // THEN  Cancel sends nothing; the refusal shows with the dialog open
+    let requests = 0;
+    worker.use(
+      http.delete('*/api/v1/home/photos/:file', () => {
+        requests += 1;
+        const message = 'Photo not found.';
+        return HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 404 },
+        );
+      }),
+    );
+    const details = homeDetails({ photos: photos(1) });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-remove-home-photo]');
+    await click('[data-test-remove-home-photo-cancel]');
+    assert.strictEqual(requests, 0, 'nothing sent');
+    assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
+
+    await click('[data-test-remove-home-photo]');
+    await click('[data-test-remove-home-photo-confirm]');
+    assert
+      .dom('[data-test-remove-home-photo-error]')
+      .hasText('Photo not found.');
+    assert.dom('[data-test-home-photo]').exists({ count: 1 });
+  });
+
+  test("a manager has no × on the photos, and the home's Edit has no photos", async function (assert) {
+    // GIVEN a home with two photos
+    // WHEN  a manager opens Home & landlord, and the owner edits the home
+    // THEN  the manager sees them with no ×; the form has none
+    const details = homeDetails({ photos: photos(2) });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{false}} />
+      </template>,
+    );
+    assert.dom('[data-test-home-photo]').exists({ count: 2 });
+    assert.dom('[data-test-remove-home-photo]').doesNotExist();
+
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+    await click('[data-test-edit-home]');
+    assert.dom('[data-test-home-form]').exists();
     assert.dom('[data-test-home-photo]').doesNotExist();
   });
 

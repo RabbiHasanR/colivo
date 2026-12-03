@@ -16,13 +16,10 @@ import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
-import HomePhotos from './home-photos';
 
 interface HomeFormSignature {
   Args: {
     home: HomeDetails;
-    /** A photo was added or removed: saved at once, the form stays open. */
-    onPhotosChanged: (home: HomeDetails) => void;
     onSaved: (home: HomeDetails) => void;
   };
 }
@@ -187,14 +184,6 @@ export default class HomeForm extends Component<HomeFormSignature> {
             Monthly rent here. When the landlord changes the rent, press Cancel
             and use Change rent: the old one stays in the history.</p>
         {{/if}}
-        <HomePhotos
-          @photos={{@home.photos}}
-          @most={{@home.photos_max}}
-          @canRemove={{true}}
-          @onChanged={{@onPhotosChanged}}
-        />
-        <p class="text-[13px] leading-normal text-muted">Photos are saved as you
-          add or remove them.</p>
         {{#if this.refusal.message}}
           <FormError data-test-home-error>{{this.refusal.message}}</FormError>
         {{/if}}

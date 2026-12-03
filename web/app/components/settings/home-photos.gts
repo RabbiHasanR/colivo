@@ -10,16 +10,17 @@ import type UploadsService from '../../services/uploads';
 import { checkFile, IMAGE_TYPES } from '../../utils/files';
 import { lookClasses, whyNot } from '../files/file-picker';
 import FormError from '../ui/form-error';
+import RemoveHomePhotoDialog from './remove-home-photo-dialog';
+
+type Photo = HomeDetails['photos'][number];
 
 interface HomePhotosSignature {
   Args: {
-    photos: HomeDetails['photos'];
+    photos: Photo[];
     /** The most photos the home can have. */
     most: number;
     /** Photos were added or removed, and saved: the home the API answered. */
     onChanged: (home: HomeDetails) => void;
-    /** Shows × on each photo: in Edit only, so none goes by a stray tap. */
-    canRemove?: boolean;
   };
 }
 
@@ -27,14 +28,16 @@ const ACCEPTED = IMAGE_TYPES.join(',');
 
 /**
  * The home's photos for the owner (colivo-design/web/WebSetHome.html), with a
- * "+" tile that takes one or several at once, up to the home's most (B107 to
- * B109). Each file goes to the storage; one save then adds them all.
+ * "+" tile that takes one or several at once, up to the home's most, and a ×
+ * on each (B107 to B110). Each file goes to the storage; one save then adds them all.
  */
 export default class HomePhotos extends Component<HomePhotosSignature> {
   @service declare homeDetails: HomeDetailsService;
   @service declare uploads: UploadsService;
 
   @tracked uploading = false;
+  /** The photo being removed (the dialog is open), if any. */
+  @tracked removing: Photo | null = null;
   /** Why photos weren't added: one line per file, or one for them all. */
   @tracked problems: string[] = [];
 
@@ -90,10 +93,18 @@ export default class HomePhotos extends Component<HomePhotosSignature> {
     return null;
   }
 
-  @action
-  async remove(id: string): Promise<void> {
-    this.args.onChanged(await this.homeDetails.removePhoto(id));
+  @action askToRemove(photo: Photo): void {
+    this.removing = photo;
+  }
+
+  @action keep(): void {
+    this.removing = null;
+  }
+
+  @action removed(home: HomeDetails): void {
+    this.removing = null;
     this.problems = [];
+    this.args.onChanged(home);
   }
 
   <template>
@@ -111,15 +122,16 @@ export default class HomePhotos extends Component<HomePhotosSignature> {
               class="h-[72px] w-24 rounded-field object-cover"
               data-test-home-photo
             />
-            {{#if @canRemove}}
-              <button
-                type="button"
-                aria-label="Remove this photo"
-                class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
-                data-test-remove-home-photo
-                {{on "click" (fn this.remove photo.id)}}
-              >×</button>
-            {{/if}}
+            {{! A small ×, in a corner big enough to tap (44px). }}
+            <button
+              type="button"
+              aria-label="Remove this photo"
+              class="absolute top-0 right-0 flex size-11 items-start justify-end p-1"
+              data-test-remove-home-photo={{photo.id}}
+              {{on "click" (fn this.askToRemove photo)}}
+            ><span
+                class="flex size-6 items-center justify-center rounded-full bg-surface/90 text-sm text-owes-ink"
+              >×</span></button>
           </span>
         {{/each}}
         {{#if this.left}}
@@ -144,6 +156,13 @@ export default class HomePhotos extends Component<HomePhotosSignature> {
       {{#each this.problems as |problem|}}
         <FormError data-test-file-error>{{problem}}</FormError>
       {{/each}}
+      {{#if this.removing}}
+        <RemoveHomePhotoDialog
+          @photo={{this.removing}}
+          @onDone={{this.removed}}
+          @onCancel={{this.keep}}
+        />
+      {{/if}}
     </div>
   </template>
 }
