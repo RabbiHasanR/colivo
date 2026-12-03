@@ -5,15 +5,11 @@ import {
   deactivateMember,
   listMembers,
   reactivateMember,
-  removeMemberContact,
-  requestMemberContactCode,
   getIdDocument,
   setIdDocument,
   setMemberPhoto,
-  setMemberContact,
   setRentShare,
   updateMember,
-  type ContactKind,
   type IdDocument,
   type IdDocumentFields,
   type Member,
@@ -22,15 +18,12 @@ import {
   type NewRole,
   type PublicMember,
 } from '../data/builders/members';
-import type { CodeSent } from '../data/builders/auth';
 import type { Doc } from '../data/builders/request';
 import type SessionService from './session';
 import type Store from './store';
 
 // For components, which don't import the data layer.
-export type { CodeSent } from '../data/builders/auth';
 export type {
-  ContactKind,
   IdDocument,
   Member,
   MemberChanges,
@@ -42,6 +35,21 @@ export type {
 export default class MembersService extends Service {
   @service declare store: Store;
   @service declare session: SessionService;
+
+  /** Whose edit form opens with their page, if Edit in the table was pressed. */
+  private editingNext: string | null = null;
+
+  /** Open a member's edit form when their page next opens (B132). */
+  editNext(id: string): void {
+    this.editingNext = id;
+  }
+
+  /** Whether their form opens now; only once. */
+  takeEditing(id: string): boolean {
+    const editing = this.editingNext === id;
+    this.editingNext = null;
+    return editing;
+  }
 
   async list(): Promise<Member[]> {
     const { content } = await this.store.request<Doc<Member[]>>(listMembers());
@@ -136,39 +144,13 @@ export default class MembersService extends Service {
     return content.data;
   }
 
-  /** Set a member's profile photo (owner and managers, Phase 2). */
-  async setPhoto(id: string, attachmentId: string): Promise<Member> {
+  /** Set a member's profile photo, or remove it with null (owner, managers). */
+  async setPhoto(id: string, attachmentId: string | null): Promise<Member> {
     const { content } = await this.store.request<Doc<Member>>(
       setMemberPhoto(id, attachmentId),
     );
     // A room's page shows it: the rooms are read when next shown.
     this.store.markStale('room');
-    this.session.showMember(content.data);
-    return content.data;
-  }
-
-  /** Send a code to a member's new phone or email (Phase 1c). */
-  async sendContactCode(id: string, contact: string): Promise<CodeSent> {
-    const { content } = await this.store.request<CodeSent>(
-      requestMemberContactCode(id, contact),
-    );
-    return content;
-  }
-
-  /** Save a member's new phone or email with its code. */
-  async setContact(id: string, contact: string, code: string): Promise<Member> {
-    const { content } = await this.store.request<Doc<Member>>(
-      setMemberContact(id, contact, code),
-    );
-    this.session.showMember(content.data);
-    return content.data;
-  }
-
-  /** Stop a member logging in with their phone or their email. */
-  async removeContact(id: string, kind: ContactKind): Promise<Member> {
-    const { content } = await this.store.request<Doc<Member>>(
-      removeMemberContact(id, kind),
-    );
     this.session.showMember(content.data);
     return content.data;
   }

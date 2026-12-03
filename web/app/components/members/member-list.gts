@@ -1,11 +1,11 @@
 import Component from '@glimmer/component';
 import { action } from '@ember/object';
-import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { planText } from '../../utils/rooms';
+import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
@@ -14,7 +14,7 @@ import { canChangeStatus, canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
 import { roleLabel, roleTone } from '../../utils/roles';
 import { onOwnControl } from '../../utils/rows';
-import Button, { buttonClasses } from '../ui/button';
+import Button from '../ui/button';
 import Tag from '../ui/tag';
 import ScrollBox from '../ui/scroll-box';
 import MemberName from './member-name';
@@ -35,6 +35,7 @@ interface MemberListSignature {
 
 /** Members & roles (colivo-design/web/WebMembers.html), one row each. */
 export default class MemberList extends Component<MemberListSignature> {
+  @service declare members: MembersService;
   @service declare router: RouterService;
   @service declare session: SessionService;
 
@@ -45,6 +46,12 @@ export default class MemberList extends Component<MemberListSignature> {
 
   @action open(member: Member, event: Event): void {
     if (onOwnControl(event)) return;
+    this.router.transitionTo('authenticated.members.member', member.id);
+  }
+
+  /** Their page, with the edit form open (B132). */
+  @action edit(member: Member): void {
+    this.members.editNext(member.id);
     this.router.transitionTo('authenticated.members.member', member.id);
   }
 
@@ -118,13 +125,12 @@ export default class MemberList extends Component<MemberListSignature> {
                     {{/if}}
                   {{/if}}
                   {{#if (canEditDetails this.viewer member)}}
-                    <LinkTo
-                      @route="authenticated.members.edit"
-                      @model={{member.id}}
-                      class={{buttonClasses "link"}}
+                    <Button
+                      @variant="link"
                       aria-label="Edit {{member.name}}"
                       data-test-edit-member={{member.name}}
-                    >Edit</LinkTo>
+                      {{on "click" (fn this.edit member)}}
+                    >Edit</Button>
                   {{/if}}
                   {{#if (eq member.status "active")}}
                     {{#if @onDeactivate}}

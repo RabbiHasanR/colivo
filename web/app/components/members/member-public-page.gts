@@ -26,7 +26,7 @@ export default class MemberPublicPage extends Component<MemberPublicPageSignatur
   <template>
     {{#let this.member as |member|}}
       {{#if member}}
-        <MemberHeader @name={{member.name}} @photoUrl={{member.photo_url}} />
+        <MemberHeader @member={{member}} />
         <Card
           class="flex min-w-0 flex-col gap-3 p-4"
           aria-labelledby="member-card-title"

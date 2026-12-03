@@ -3,7 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import type { ContactKind } from '../../services/members';
+import type { ContactKind } from '../../services/profile';
 import { hasChanges } from '../../utils/changes';
 import {
   codeErrorFrom,
@@ -27,9 +27,6 @@ interface ContactEditorSignature {
   Args: {
     phone: string | null;
     email: string | null;
-    editable: boolean;
-    /** Why they can't be changed here, shown when not ``editable``. */
-    note?: string;
     /** Send a code to the new phone or email. */
     onSendCode: (contact: string) => Promise<{ expires_in_seconds: number }>;
     /** Save the new phone or email with the code typed. */
@@ -41,8 +38,6 @@ interface ContactEditorSignature {
 
 interface Row {
   kind: ContactKind;
-  /** "Phone" or "Email", as shown when nothing can be typed. */
-  name: string;
   /** The field's label: "(optional)" on the one they don't have yet. */
   label: string;
   value: string;
@@ -67,8 +62,9 @@ const PLACEHOLDERS: Record<ContactKind, string> = {
 };
 
 /**
- * The phone and email someone logs in with (Phase 1c). A new one is saved
- * only with the code sent to it; the page decides whose log-in it is.
+ * Your own phone and email on My profile (Phase 1c): a new one is saved only
+ * with the code sent to it. The owner and managers change a member's in
+ * `members/edit-member-form.gts`, without one.
  */
 export default class ContactEditor extends Component<ContactEditorSignature> {
   /** What was typed in each row, until it is saved. */
@@ -85,11 +81,6 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
 
   get rows(): Row[] {
     return [this.row('phone', 'Phone'), this.row('email', 'Email')];
-  }
-
-  /** The rows to change, only when this page may change them. */
-  get editableRows(): Row[] {
-    return this.args.editable ? this.rows : [];
   }
 
   /** A row; the one they don't have yet is "(optional)", as in the design. */
@@ -110,7 +101,6 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     const showRemove = this.canRemove && !changed;
     return {
       kind,
-      name,
       label,
       value,
       message,
@@ -197,24 +187,7 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
 
   <template>
     <div class="flex flex-col gap-3" data-test-contact-editor ...attributes>
-      {{#unless @editable}}
-        <dl class="flex flex-col gap-2 text-sm">
-          {{#each this.rows key="kind" as |row|}}
-            <div class="flex flex-col gap-0.5">
-              <dt class="text-xs text-muted">{{row.name}}</dt>
-              <dd class="break-words" data-test-contact-value={{row.kind}}>{{if
-                  row.value
-                  row.value
-                  "—"
-                }}</dd>
-            </div>
-          {{/each}}
-        </dl>
-        {{#if @note}}
-          <p class="text-xs text-muted" data-test-contact-note>{{@note}}</p>
-        {{/if}}
-      {{/unless}}
-      {{#each this.editableRows key="kind" as |row|}}
+      {{#each this.rows key="kind" as |row|}}
         <form
           class="flex flex-col gap-2"
           data-test-contact-row={{row.kind}}

@@ -23,22 +23,21 @@ module('Acceptance | a member', function (hooks) {
   setupMsw(hooks, newHomeSetup);
   const clock = setupClock(hooks);
 
-  test('acceptance: owner opens a member from the list, edits them, and is back on their details', async function (assert) {
+  test("acceptance: owner changes a member's name, phone and email in one save", async function (assert) {
     // GIVEN the owner opened Members two minutes ago, with Maruf
-    // WHEN  they click his row, press Edit, save a new name, and go back
-    // THEN  his page opens with his phone; after the save it shows the new
-    //       name as text, and so does the list; only the save was sent
+    // WHEN  they click his row, press Edit, type a new name, phone and email,
+    //       save, and go back
+    // THEN  his page opens with his phone; the three are one request, with no
+    //       code; then his details show them as text, and so does the list
     const log = requestLog();
+    const sent: unknown[] = [];
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      http.patch('*/api/v1/members/:id', () =>
-        HttpResponse.json({
-          success: true,
-          message: 'Member changed',
-          data: { ...maruf, name: 'Maruf Hossain' },
-        }),
-      ),
+      http.patch('*/api/v1/members/:id', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
       ...membersApi([owner, maruf]),
     );
     await visit('/members');
@@ -52,11 +51,23 @@ module('Acceptance | a member', function (hooks) {
     assert.dom('[data-test-nav-members]').hasClass('active');
 
     await click('[data-test-edit-this-member]');
+    assert.strictEqual(currentURL(), marufPage, 'in place');
     await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
+    await fillIn('[data-test-edit-member-phone]', '+8801912345678');
+    await fillIn('[data-test-edit-member-email]', 'mh@example.com');
     await click('[data-test-edit-member-submit]');
-    assert.strictEqual(currentURL(), marufPage);
-    assert.dom('main h1').hasText('Maruf Hossain');
+
+    assert.deepEqual(sent, [
+      {
+        name: 'Maruf Hossain',
+        phone: '+8801912345678',
+        email: 'mh@example.com',
+      },
+    ]);
     assert.dom('[data-test-edit-member-form]').doesNotExist();
+    assert.dom('main h1').hasText('Maruf Hossain');
+    assert.dom('[data-test-fact="Phone"]').hasText('+8801912345678');
+    assert.dom('[data-test-fact="Email"]').hasText('mh@example.com');
     await click('[data-test-back-to-members]');
 
     assert.strictEqual(currentURL(), '/members');
@@ -86,7 +97,7 @@ module('Acceptance | a member', function (hooks) {
 
   test("a member opens another's page, with nothing private and nothing to change", async function (assert) {
     // GIVEN Hijam, a member of "Our Flat"
-    // WHEN  he clicks Rabbi's row, and then opens Maruf's edit address
+    // WHEN  he clicks Rabbi's row, and then opens Maruf's address
     // THEN  each shows their name, role and join date; no phone, email or ID,
     //       and no form or button
     worker.use(loggedInAs('member'), publicMembersApi([owner, maruf]));
@@ -96,7 +107,7 @@ module('Acceptance | a member', function (hooks) {
     assert.strictEqual(currentURL(), `/members/${owner.id}`);
     assert.dom('[data-test-fact="Role"]').hasText('Owner');
     assert.dom('[data-test-fact="Joined on"]').hasText('1 Nov 2026');
-    await visit(`${marufPage}/edit`);
+    await visit(marufPage);
 
     assert.strictEqual(currentURL(), marufPage);
     assert.dom('main h1').hasText('Maruf');
@@ -104,18 +115,6 @@ module('Acceptance | a member', function (hooks) {
     assert.dom('[data-test-fact="Email"]').doesNotExist();
     assert.dom('[data-test-id-document-row]').doesNotExist();
     assert.dom('main form, main button').doesNotExist();
-  });
-
-  test("a manager at the owner's edit address sees the details", async function (assert) {
-    // GIVEN Hijam, a manager, who may not edit the owner
-    // WHEN  he opens the owner's edit address
-    // THEN  he sees the owner's details, with no form
-    worker.use(loggedInAs('manager'), ...membersApi([owner, maruf]));
-
-    await visit(`/members/${owner.id}/edit`);
-
-    assert.strictEqual(currentURL(), `/members/${owner.id}`);
-    assert.dom('[data-test-edit-member-form]').doesNotExist();
   });
 
   test('deactivating a member on their page shows them as past, in one request', async function (assert) {

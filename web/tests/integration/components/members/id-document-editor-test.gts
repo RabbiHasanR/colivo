@@ -10,12 +10,7 @@ import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member, type Member } from 'colivo-web/tests/helpers/members';
-import {
-  pngFile,
-  uploadLog,
-  uploadsApi,
-  viewUrl,
-} from 'colivo-web/tests/helpers/files';
+import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import IdDocumentEditor from 'colivo-web/components/members/id-document-editor';
 
 module(
@@ -24,7 +19,7 @@ module(
     setupRenderingTest(hooks);
     setupMsw(hooks);
 
-    test("saves a member's ID document from the Edit tab, then tells the page", async function (assert) {
+    test("saves a member's ID document, then tells the page", async function (assert) {
       // GIVEN Maruf has no ID document; the API takes uploads and saves IDs
       // WHEN  the owner chooses Passport, number A1234567, uploads its photo
       //       page and presses Save ID
@@ -78,48 +73,6 @@ module(
         (saved as Member | null)?.id_document_type,
         'passport',
       );
-    });
-
-    test("shows the member's current ID and opens its images", async function (assert) {
-      // GIVEN Maruf has a NID, front and back
-      // WHEN  the owner opens his Edit tab and presses View
-      // THEN  it says "ID document · NID · uploaded ✓", and the dialog shows
-      //       the front and back through their links
-      worker.use(
-        http.get('*/api/v1/members/:id/id-document', () =>
-          HttpResponse.json({
-            success: true,
-            message: 'ID document',
-            data: {
-              id: 'doc',
-              doc_type: 'nid',
-              number: '1990123456789',
-              front_url: viewUrl('front'),
-              back_url: viewUrl('back'),
-              created_at: '2026-11-21T10:00:00Z',
-            },
-          }),
-        ),
-      );
-      const maruf = member({ id_document_type: 'nid' });
-      const onSaved = () => {};
-      await render(
-        <template>
-          <IdDocumentEditor @member={{maruf}} @onSaved={{onSaved}} />
-        </template>,
-      );
-
-      assert
-        .dom('[data-test-id-document-row]')
-        .hasText('ID document · NID · uploaded ✓ View');
-      await click('[data-test-id-document-view]');
-
-      assert
-        .dom('[data-test-id-image="front"]')
-        .hasAttribute('src', viewUrl('front'));
-      assert
-        .dom('[data-test-id-image="back"]')
-        .hasAttribute('src', viewUrl('back'));
     });
   },
 );

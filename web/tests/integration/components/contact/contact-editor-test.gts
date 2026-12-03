@@ -5,29 +5,25 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { codeTimerReads, setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { codeSentBody } from 'colivo-web/tests/helpers/accounts';
-import { member } from 'colivo-web/tests/helpers/members';
 import ContactEditor from 'colivo-web/components/contact/contact-editor';
 import type { TestContext } from '@ember/test-helpers';
 
-const MARUF = member();
+const MARUF = { phone: '+8801812345678' };
 
-/** The editor for Maruf, wired to the real members service (MSW answers). */
+/** The editor for Maruf, wired to the real profile service (MSW answers). */
 async function renderFor(
   context: TestContext,
   contact: { phone: string | null; email: string | null },
 ) {
-  const members = context.owner.lookup('service:members');
-  const sendCode = (value: string) => members.sendContactCode(MARUF.id, value);
-  const save = (value: string, code: string) =>
-    members.setContact(MARUF.id, value, code);
-  const remove = (kind: 'phone' | 'email') =>
-    members.removeContact(MARUF.id, kind);
+  const profile = context.owner.lookup('service:profile');
+  const sendCode = (value: string) => profile.sendContactCode(value);
+  const save = (value: string, code: string) => profile.setContact(value, code);
+  const remove = (kind: 'phone' | 'email') => profile.removeContact(kind);
   await render(
     <template>
       <ContactEditor
         @phone={{contact.phone}}
         @email={{contact.email}}
-        @editable={{true}}
         @onSendCode={{sendCode}}
         @onSave={{save}}
         @onRemove={{remove}}
@@ -43,21 +39,21 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('sends a code to a new email, then saves it with the code', async function (assert) {
     // GIVEN Maruf logs in with a phone only
-    // WHEN  the owner types his email, presses Send code, types the code, Save
+    // WHEN  he types his email, presses Send code, types the code, Save
     // THEN  the code field shows only after Send code, and the email and the
     //       code are sent
     const sent: unknown[] = [];
     worker.use(
-      http.post('*/api/v1/members/:id/contact/code', async ({ request }) => {
+      http.post('*/api/v1/me/contact/code', async ({ request }) => {
         sent.push(['code', await request.json()]);
         return HttpResponse.json(codeSentBody);
       }),
-      http.put('*/api/v1/members/:id/contact', async ({ request }) => {
+      http.put('*/api/v1/me/contact', async ({ request }) => {
         sent.push(['save', await request.json()]);
         return HttpResponse.json({
           success: true,
           message: 'Log-in changed',
-          data: member({ email: 'maruf@example.com' }),
+          data: { phone: MARUF.phone, email: 'maruf@example.com' },
         });
       }),
     );
@@ -97,16 +93,16 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('offers Remove only while both exist, and removes that one', async function (assert) {
     // GIVEN Maruf logs in with a phone and an email
-    // WHEN  his log-in is shown, and the owner presses Remove on the email
+    // WHEN  his log-in is shown, and he presses Remove on the email
     // THEN  both rows offer Remove, and the email's removal is sent
     const removed: unknown[] = [];
     worker.use(
-      http.delete('*/api/v1/members/:id/contact/:channel', ({ params }) => {
+      http.delete('*/api/v1/me/contact/:channel', ({ params }) => {
         removed.push(params['channel']);
         return HttpResponse.json({
           success: true,
           message: 'Log-in changed',
-          data: member({ email: null }),
+          data: { phone: MARUF.phone, email: null },
         });
       }),
     );
@@ -140,13 +136,13 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('shows why a code was refused, with the tries left', async function (assert) {
     // GIVEN Maruf logs in with a phone; the API refuses the code as wrong
-    // WHEN  the owner saves his new email with that code
+    // WHEN  he saves his new email with that code
     // THEN  the email row says the code isn't right and 4 tries are left
     worker.use(
-      http.post('*/api/v1/members/:id/contact/code', () =>
+      http.post('*/api/v1/me/contact/code', () =>
         HttpResponse.json(codeSentBody),
       ),
-      http.put('*/api/v1/members/:id/contact', () =>
+      http.put('*/api/v1/me/contact', () =>
         HttpResponse.json(
           {
             success: false,
@@ -168,14 +164,14 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('says when someone else logs in with that phone or email', async function (assert) {
     // GIVEN the API answers 409: the right code, but the email is taken
-    // WHEN  the owner saves Maruf's new email with the code
+    // WHEN  he saves his new email with the code
     // THEN  the email row says someone else logs in with it
     const taken = 'Someone else logs in with that phone or email.';
     worker.use(
-      http.post('*/api/v1/members/:id/contact/code', () =>
+      http.post('*/api/v1/me/contact/code', () =>
         HttpResponse.json(codeSentBody),
       ),
-      http.put('*/api/v1/members/:id/contact', () =>
+      http.put('*/api/v1/me/contact', () =>
         HttpResponse.json(
           { success: false, message: taken, errors: [taken] },
           { status: 409 },
@@ -220,11 +216,11 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('shows why a new phone or email was refused as not valid', async function (assert) {
     // GIVEN the API answers 422: what was typed isn't a phone or an email
-    // WHEN  the owner types "01812" as Maruf's new phone and presses Send code
+    // WHEN  he types "01812" as his new phone and presses Send code
     // THEN  the phone row says to enter a phone number or an email
     const notValid = 'Value error, Enter a phone number or an email.';
     worker.use(
-      http.post('*/api/v1/members/:id/contact/code', () =>
+      http.post('*/api/v1/me/contact/code', () =>
         HttpResponse.json(
           {
             success: false,
@@ -261,7 +257,7 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
   function codesApi() {
     let sent = 0;
     worker.use(
-      http.post('*/api/v1/members/:id/contact/code', () => {
+      http.post('*/api/v1/me/contact/code', () => {
         sent += 1;
         return HttpResponse.json(codeSentBody);
       }),
@@ -271,7 +267,7 @@ module('Integration | Component | contact/contact-editor', function (hooks) {
 
   test('counts down how long the code works; Resend code starts again, typing another email goes back', async function (assert) {
     // GIVEN a code was sent to Maruf's new email
-    // WHEN  a minute passes, the owner presses Resend code, then types
+    // WHEN  a minute passes, he presses Resend code, then types
     //       another email
     // THEN  it counts down, starts again from 5:00 with a second code, then
     //       the code step is gone and Send code is back

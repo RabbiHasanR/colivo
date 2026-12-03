@@ -1233,9 +1233,9 @@ a member's log-in is changed with no code now; the rules they check stay:
 
 ### B132 — Edit in place
 
-- [x] T132.1 web acceptance — the acceptance test: four fields, one request with only what changed, then the details
-- [x] T132.2 web acceptance — from the table the form is open, Cancel shows the details; a refresh shows the details _(changes T131.1)_
-- [x] T132.3 web integration — Save stays off until something really changed; a refusal is shown; missing name or both emptied says so and sends nothing
+- [x] T132.1 web acceptance — the acceptance test: four fields, one request with only what changed, then the details ✅
+- [x] T132.2 web acceptance — from the table the form is open, Cancel shows the details; a refresh shows the details _(changes T131.1)_ ✅
+- [x] T132.3 web integration — Save stays off until something really changed; a refusal is shown; missing name or both emptied says so and sends nothing ✅
 
 ### B133 — No code for a member
 
@@ -1249,10 +1249,10 @@ a member's log-in is changed with no code now; the rules they check stay:
 
 - [x] T134.1 integration — your own: 403, and `contact_editable` is false for your row ✅
 - [x] T134.2 integration — someone also in another home 403, the owner by a manager 403, another home's member 404; a past member's 400 _(B9 to B12's)_ ✅
-- [x] T134.3 web integration — each is shown as text, with why _(changes the earlier two)_
+- [x] T134.3 web integration — each is shown as text, with why _(changes the earlier two)_ ✅
 
 ### B135 — Photo, room and ID on the details
 
-- [x] T135.1 web integration — the photo's popup changes and removes it; with none, the circle adds one; a manager on the owner only looks
-- [x] T135.2 web integration — Change room and Change ID open popups, save in one request and close
-- [x] T135.3 web acceptance — after Change room, Members shows it with no other request _(changes the cache test)_
+- [x] T135.1 web integration — the photo's popup changes and removes it; with none, the circle adds one; a manager on the owner only looks ✅
+- [x] T135.2 web integration — Change room and Change ID open popups, save in one request and close ✅
+- [x] T135.3 web acceptance — after Change room, Members shows it with no other request _(changes the cache test)_ ✅

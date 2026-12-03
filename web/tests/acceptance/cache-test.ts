@@ -443,7 +443,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await visit('/members');
     log.clear();
     clock.forward(2);
-    await click('[data-test-edit-member="Maruf"]');
+    await click('[data-test-member-row="Maruf"]');
+    await click('[data-test-change-room]');
     await select('[data-test-member-room]', roomA.id);
     await click('[data-test-move-member]');
     await click('[data-test-back-to-members]');
@@ -597,8 +598,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
 
   test('an ID is read once for each View, and never before', async function (assert) {
     // GIVEN Rabbi and Maruf each have a NID
-    // WHEN  Rabbi opens My profile and views his ID twice, then Maruf's Edit
-    //       tab and views Maruf's
+    // WHEN  Rabbi opens My profile and views his ID twice, then Maruf's
+    //       page and views Maruf's
     // THEN  neither page reads the ID before View; each View reads it once
     //       (its links end)
     const log = readLog();
@@ -619,7 +620,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.strictEqual(log.reads('me/id-document'), 2, 'once for each View');
 
     await visit('/members');
-    await click('[data-test-edit-member="Maruf"]');
+    await click('[data-test-member-row="Maruf"]');
     const his = `members/${maruf.id}/id-document`;
     assert.strictEqual(log.reads(his), 0, 'not before View');
     await click('[data-test-id-document-view]');

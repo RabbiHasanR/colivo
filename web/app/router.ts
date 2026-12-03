@@ -12,10 +12,9 @@ Router.map(function () {
   this.route('choose-home');
   // Everything behind log-in; its index is the home page at "/".
   this.route('authenticated', { path: '' }, function () {
-    // The list; a member's own page, and its edit form (group 17).
+    // The list, and a member's own page (group 17).
     this.route('members', function () {
       this.route('member', { path: '/:member_id' });
-      this.route('edit', { path: '/:member_id/edit' });
     });
     // The home's contacts (Phase 2): every member; changes for the staff.
     this.route('contacts');

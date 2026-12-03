@@ -71,7 +71,8 @@ module('Acceptance | members', function (hooks) {
     // GIVEN the owner and Maruf; the API would save any change
     // WHEN  the owner presses Edit on Maruf, changes his name, then Cancel
     // THEN  his page opened with the form, showing his details; after Cancel
-    //       his details are shown as they were, and nothing was sent
+    //       his details are shown as they were, and nothing was sent; opened
+    //       from its row later, it has no form
     let sent = 0;
     worker.use(
       loggedInAs('owner'),
@@ -84,15 +85,18 @@ module('Acceptance | members', function (hooks) {
 
     await visit('/members');
     await click('[data-test-edit-member="Maruf"]');
-    assert.strictEqual(currentURL(), `/members/${member().id}/edit`);
+    assert.strictEqual(currentURL(), `/members/${member().id}`);
     assert.dom('[data-test-edit-member-name]').hasValue('Maruf');
     await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
-    await click('[data-test-edit-member-cancel]');
+    await click('[data-test-form-cancel]');
 
     assert.strictEqual(currentURL(), `/members/${member().id}`);
     assert.dom('[data-test-edit-member-form]').doesNotExist();
     assert.dom('main h1').hasText('Maruf');
     assert.strictEqual(sent, 0);
+    await click('[data-test-back-to-members]');
+    await click('[data-test-member-row="Maruf"]');
+    assert.dom('[data-test-edit-member-form]').doesNotExist();
   });
 
   test('editing another member starts from their details', async function (assert) {
@@ -144,49 +148,5 @@ module('Acceptance | members', function (hooks) {
     assert.strictEqual(currentURL(), '/members');
     assert.dom('[data-test-member-row="Maruf"]').exists();
     assert.dom('main form, main button').doesNotExist();
-  });
-
-  test("after changing a member's phone, the form stays open on the new phone", async function (assert) {
-    // GIVEN the owner of "Our Flat" and Maruf, who logs in with 01812 345678
-    // WHEN  the owner changes Maruf's phone on his page, with the code
-    // THEN  the form is still open on Maruf and shows the new phone
-    worker.use(loggedInAs('owner'), ...membersApi([owner, member()]));
-
-    await visit('/members');
-    await click('[data-test-edit-member="Maruf"]');
-    await fillIn('[data-test-contact-input="phone"]', '+8801912345678');
-    await click('[data-test-contact-send-code="phone"]');
-    await fillIn(
-      '[data-test-contact-row="phone"] [data-test-code-field]',
-      '123456',
-    );
-    await click('[data-test-contact-save="phone"]');
-
-    assert.dom('main h1').hasText('Maruf');
-    assert.dom('[data-test-contact-input="phone"]').hasValue('+8801912345678');
-  });
-
-  test('owner adds an email to a member with a code', async function (assert) {
-    // GIVEN the owner of "Our Flat" and Maruf, who logs in with a phone
-    // WHEN  the owner opens Edit on Maruf, types his email, sends a code,
-    //       types it and saves
-    // THEN  the form shows Maruf's phone and his new email
-    worker.use(loggedInAs('owner'), ...membersApi([owner, member()]));
-
-    await visit('/members');
-    await click('[data-test-edit-member="Maruf"]');
-    await fillIn('[data-test-contact-input="email"]', 'maruf@example.com');
-    await click('[data-test-contact-send-code="email"]');
-    await fillIn(
-      '[data-test-contact-row="email"] [data-test-code-field]',
-      '123456',
-    );
-    await click('[data-test-contact-save="email"]');
-
-    assert.dom('main h1').hasText('Maruf');
-    assert.dom('[data-test-contact-input="phone"]').hasValue('+8801812345678');
-    assert
-      .dom('[data-test-contact-input="email"]')
-      .hasValue('maruf@example.com');
   });
 });

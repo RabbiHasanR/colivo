@@ -193,7 +193,9 @@ export interface paths {
         head?: never;
         /**
          * Update Member
-         * @description Change a member's name or join date.
+         * @description Change a member's name, join date, phone or email, all or nothing (B133).
+         *
+         *     A phone or email needs no code here; your own does, on My profile.
          */
         patch: operations["update_member_api_v1_members__member_id__patch"];
         trace?: never;
@@ -379,66 +381,6 @@ export interface paths {
          */
         post: operations["reactivate_api_v1_members__member_id__reactivate_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}/contact/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Request Member Contact Code
-         * @description Send a code to a member's new phone or email, to confirm it.
-         */
-        post: operations["request_member_contact_code_api_v1_members__member_id__contact_code_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}/contact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Member Contact
-         * @description Save a member's new phone or email with the code sent to it.
-         */
-        put: operations["set_member_contact_api_v1_members__member_id__contact_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/{member_id}/contact/{channel}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove Member Contact
-         * @description Stop a member logging in with their phone or their email.
-         */
-        delete: operations["remove_member_contact_api_v1_members__member_id__contact__channel__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1802,13 +1744,19 @@ export interface components {
         };
         /**
          * MemberUpdateIn
-         * @description Change a member's name or join date; leave out what stays the same.
+         * @description Change a member's details; leave out what stays the same.
+         *
+         *     A phone or an email sent as null is removed (B133).
          */
         MemberUpdateIn: {
             /** Name */
             name?: string | null;
             /** Joined On */
             joined_on?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Email */
+            email?: string | null;
         };
         /**
          * MembershipStatus
@@ -3211,150 +3159,6 @@ export interface operations {
                 "application/json": components["schemas"]["ReactivateIn"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    request_member_contact_code_api_v1_members__member_id__contact_code_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CodeRequestIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_CodeSentOut_"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_CodeErrorOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_CodeErrorOut_"];
-                };
-            };
-        };
-    };
-    set_member_contact_api_v1_members__member_id__contact_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path: {
-                member_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContactChangeIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_MemberOut_"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_CodeErrorOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_CodeErrorOut_"];
-                };
-            };
-        };
-    };
-    remove_member_contact_api_v1_members__member_id__contact__channel__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path: {
-                member_id: string;
-                channel: components["schemas"]["ContactKind"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

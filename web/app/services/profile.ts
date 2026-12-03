@@ -14,7 +14,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type { CodeSent } from '../data/builders/auth';
-export type { IdDocument } from '../data/builders/me';
+export type { ContactKind, IdDocument } from '../data/builders/me';
 
 /** Your own phone and email, changed on My profile (Phase 1c). */
 export default class ProfileService extends Service {

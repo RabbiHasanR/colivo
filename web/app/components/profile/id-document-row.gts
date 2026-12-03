@@ -16,12 +16,14 @@ interface IdDocumentRowSignature {
     /** Whose ID, for the images' words: "your" (default), or "Maruf's". */
     whose?: string;
   };
+  /** Beside View: "Change ID", on a member's page. */
+  Blocks: { default: [] };
 }
 
 /**
  * My profile's ID row (colivo-design/web/WebProfile.html): "ID document ·
  * NID · uploaded ✓" with View, or "ID missing". Only you see your own;
- * the owner and managers see it on the member's Edit tab (B59). The ID
+ * the owner and managers see it on the member's page (B59). The ID
  * itself is read only on View, with one request (B94).
  */
 export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
@@ -46,11 +48,14 @@ export default class IdDocumentRow extends Component<IdDocumentRowSignature> {
         <span class="text-sm">ID document ·
           {{idTypeLabel @type}}
           · uploaded ✓</span>
-        <Button
-          @variant="secondary"
-          data-test-id-document-view
-          {{on "click" this.view}}
-        >View</Button>
+        <span class="flex items-center gap-3">
+          {{yield}}
+          <Button
+            @variant="secondary"
+            data-test-id-document-view
+            {{on "click" this.view}}
+          >View</Button>
+        </span>
       {{else}}
         <span class="flex flex-col gap-0.5 text-sm">
           <span class="text-owes">ID missing</span>

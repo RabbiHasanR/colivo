@@ -4,14 +4,13 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import type { IdDocument, Member } from '../../services/members';
+import type { Member } from '../../services/members';
 import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import IdDocumentFields from './id-document-fields';
-import IdDocumentRow from '../profile/id-document-row';
 
 interface IdDocumentEditorSignature {
   Element: HTMLFormElement;
@@ -19,19 +18,14 @@ interface IdDocumentEditorSignature {
 }
 
 /**
- * The Edit tab's ID document: add one, or replace the current one (the
- * old one is kept). The page makes a new one for each member.
+ * A member's ID document: add one, or replace the current one (the old one
+ * is kept). It opens in a popup on their page (B135).
  */
 export default class IdDocumentEditor extends Component<IdDocumentEditorSignature> {
   @service declare members: MembersService;
 
   @tracked draft: IdDraft = NO_ID;
   @tracked refusal: Refusal | null = null;
-
-  /** Their current ID, read when View is pressed (B59, B94). */
-  @action viewCurrent(): Promise<IdDocument | null> {
-    return this.members.idDocument(this.args.member.id);
-  }
 
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
@@ -71,14 +65,6 @@ export default class IdDocumentEditor extends Component<IdDocumentEditorSignatur
       {{on "submit" this.save}}
     >
       <Stack>
-        <h3 class="font-sans text-sm font-semibold">ID document</h3>
-        {{#if @member.id_document_type}}
-          <IdDocumentRow
-            @type={{@member.id_document_type}}
-            @onView={{this.viewCurrent}}
-            @whose="{{@member.name}}'s"
-          />
-        {{/if}}
         <IdDocumentFields
           @draft={{this.draft}}
           @onChange={{this.setDraft}}

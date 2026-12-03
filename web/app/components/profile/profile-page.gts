@@ -3,7 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type { ContactKind } from '../../services/members';
+import type { ContactKind } from '../../services/profile';
 import type ProfileService from '../../services/profile';
 import type { CodeSent, IdDocument } from '../../services/profile';
 import type SessionService from '../../services/session';
@@ -199,7 +199,6 @@ export default class ProfilePage extends Component {
       <ContactEditor
         @phone={{this.phone}}
         @email={{this.email}}
-        @editable={{true}}
         @onSendCode={{this.sendContactCode}}
         @onSave={{this.saveContact}}
         @onRemove={{this.removeContact}}

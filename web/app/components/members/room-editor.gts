@@ -31,9 +31,8 @@ interface RoomEditorSignature {
 }
 
 /**
- * The Edit tab's Room: put a member in a room, move them or take them out,
- * from this month or the next (B123). The page makes a new one for each
- * member.
+ * A member's room: put them in one, move them or take them out, from this
+ * month or the next (B123). It opens in a popup on their page (B135).
  */
 export default class RoomEditor extends Component<RoomEditorSignature> {
   @service declare rooms: RoomsService;

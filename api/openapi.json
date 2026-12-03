@@ -532,7 +532,7 @@
           "Accounts"
         ],
         "summary": "Update Member",
-        "description": "Change a member's name or join date.",
+        "description": "Change a member's name, join date, phone or email, all or nothing (B133).\n\nA phone or email needs no code here; your own does, on My profile.",
         "operationId": "update_member_api_v1_members__member_id__patch",
         "parameters": [
           {
@@ -1259,257 +1259,6 @@
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/members/{member_id}/contact/code": {
-      "post": {
-        "tags": [
-          "Accounts"
-        ],
-        "summary": "Request Member Contact Code",
-        "description": "Send a code to a member's new phone or email, to confirm it.",
-        "operationId": "request_member_contact_code_api_v1_members__member_id__contact_code_post",
-        "parameters": [
-          {
-            "name": "member_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Member Id"
-            }
-          },
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodeRequestIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_CodeSentOut_"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_CodeErrorOut_"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_CodeErrorOut_"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/members/{member_id}/contact": {
-      "put": {
-        "tags": [
-          "Accounts"
-        ],
-        "summary": "Set Member Contact",
-        "description": "Save a member's new phone or email with the code sent to it.",
-        "operationId": "set_member_contact_api_v1_members__member_id__contact_put",
-        "parameters": [
-          {
-            "name": "member_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Member Id"
-            }
-          },
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContactChangeIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_MemberOut_"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_CodeErrorOut_"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_CodeErrorOut_"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/members/{member_id}/contact/{channel}": {
-      "delete": {
-        "tags": [
-          "Accounts"
-        ],
-        "summary": "Remove Member Contact",
-        "description": "Stop a member logging in with their phone or their email.",
-        "operationId": "remove_member_contact_api_v1_members__member_id__contact__channel__delete",
-        "parameters": [
-          {
-            "name": "member_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Member Id"
-            }
-          },
-          {
-            "name": "channel",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ContactKind"
-            }
-          },
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5764,11 +5513,33 @@
               }
             ],
             "title": "Joined On"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           }
         },
         "type": "object",
         "title": "MemberUpdateIn",
-        "description": "Change a member's name or join date; leave out what stays the same."
+        "description": "Change a member's details; leave out what stays the same.\n\nA phone or an email sent as null is removed (B133)."
       },
       "MembershipStatus": {
         "type": "string",

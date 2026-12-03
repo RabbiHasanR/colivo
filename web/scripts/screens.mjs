@@ -568,6 +568,24 @@ const PAGES = [
   { name: 'member-page', path: '/members/m2', loggedIn: true },
   { name: 'member-page-no-id', path: '/members/m3', loggedIn: true },
   {
+    name: 'member-page-photo',
+    path: '/members/m2',
+    loggedIn: true,
+    click: '[data-test-view-member-photo]',
+  },
+  {
+    name: 'member-page-room',
+    path: '/members/m3',
+    loggedIn: true,
+    click: '[data-test-change-room]',
+  },
+  {
+    name: 'member-page-id',
+    path: '/members/m2',
+    loggedIn: true,
+    click: '[data-test-change-id]',
+  },
+  {
     name: 'member-edit',
     path: '/members',
     loggedIn: true,
@@ -778,7 +796,7 @@ const PAGES = [
             : each,
       ),
     },
-    click: '[data-test-edit-member="Maruf"]',
+    click: '[data-test-member-row="Maruf"]',
   },
   {
     name: 'room-page-new-person',

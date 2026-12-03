@@ -142,7 +142,8 @@ module('Acceptance | one request per save', function (hooks) {
       ...membersApi([maruf, owner]),
     );
     await visit('/members');
-    await click('[data-test-edit-member="Maruf"]');
+    await click('[data-test-member-row="Maruf"]');
+    await click('[data-test-change-id]');
     await select('[data-test-id-type]', 'passport');
     await fillIn('[data-test-id-number]', 'A1234567');
     await triggerEvent('[data-test-id-front] input', 'change', {

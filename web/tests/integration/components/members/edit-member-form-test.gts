@@ -1,11 +1,10 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { me } from 'colivo-web/tests/helpers/accounts';
 import { member, owner, type Member } from 'colivo-web/tests/helpers/members';
-import { roomA, roomsBody } from 'colivo-web/tests/helpers/rooms';
-import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import EditMemberForm from 'colivo-web/components/members/edit-member-form';
 
 module('Integration | Component | members/edit-member-form', function (hooks) {
@@ -49,111 +48,99 @@ module('Integration | Component | members/edit-member-form', function (hooks) {
     assert.strictEqual((saved as Member | null)?.name, 'Maruf Hossain');
   });
 
-  test("sets a member's photo from the Edit tab, then tells the page", async function (assert) {
-    // GIVEN Maruf has no photo; the API takes uploads and saves photos
-    // WHEN  the owner adds a photo on his Edit tab
-    // THEN  it is sent as Maruf's photo, and the page is told
-    const log = uploadLog();
+  /** Maruf's form, with what it sends; the API saves everything. */
+  async function formFor(maruf: Member) {
     const sent: unknown[] = [];
-    const maruf = member();
     worker.use(
-      ...uploadsApi(log),
-      http.put('*/api/v1/members/:id/photo', async ({ params, request }) => {
-        sent.push([params['id'], await request.json()]);
+      http.patch('*/api/v1/members/:id', async ({ request }) => {
+        sent.push(await request.json());
         return HttpResponse.json({
           success: true,
-          message: 'Photo saved',
-          data: member({ photo_url: 'http://storage.test/colivo/view/maruf' }),
+          message: 'Member changed',
+          data: maruf,
         });
       }),
     );
-    let saved = 0;
-    const onSaved = () => (saved += 1);
-    await render(
-      <template>
-        <EditMemberForm @member={{maruf}} @onSaved={{onSaved}} />
-      </template>,
-    );
-
-    await triggerEvent('[data-test-member-photo] input', 'change', {
-      files: [pngFile('maruf.png')],
-    });
-
-    assert.deepEqual(sent, [[maruf.id, { attachment_id: log.uploaded[0] }]]);
-    assert.strictEqual(saved, 1);
-  });
-
-  test('shows the log-in read-only for a member who is also in another home', async function (assert) {
-    // GIVEN Maruf, whose log-in this home may not change (he is in another home)
-    // WHEN  the owner opens his Edit tab
-    // THEN  his phone and email are shown as text with "Only they can …",
-    //       and there is nothing to type in or send
-    const maruf = member({
-      email: 'maruf@example.com',
-      contact_editable: false,
-    });
     const onSaved = () => {};
     await render(
       <template>
         <EditMemberForm @member={{maruf}} @onSaved={{onSaved}} />
       </template>,
     );
+    return sent;
+  }
 
-    assert.dom('[data-test-contact-value="phone"]').hasText('+8801812345678');
+  test('an emptied email is removed; with both emptied it says so and sends nothing', async function (assert) {
+    // GIVEN Maruf, with a phone and an email
+    // WHEN  the owner empties both and the name and saves; then types the
+    //       name and phone again and saves
+    // THEN  each missing one is said under its field, and nothing is sent;
+    //       then only the email is sent, as removed
+    const sent = await formFor(member({ email: 'maruf@example.com' }));
+
+    await fillIn('[data-test-edit-member-name]', ' ');
+    await fillIn('[data-test-edit-member-phone]', '');
+    await fillIn('[data-test-edit-member-email]', '');
+    await click('[data-test-edit-member-submit]');
     assert
-      .dom('[data-test-contact-value="email"]')
-      .hasText('maruf@example.com');
+      .dom('[data-test-field="name"] [data-test-field-error]')
+      .hasText('Name is required.');
     assert
-      .dom('[data-test-contact-note]')
-      .hasText('Only they can change their log-in, from My profile.');
-    assert.dom('[data-test-contact-input]').doesNotExist();
-    assert.dom('[data-test-contact-remove]').doesNotExist();
+      .dom('[data-test-field="phone"] [data-test-field-error]')
+      .hasText('They need a phone or an email to log in.');
+    assert.deepEqual(sent, []);
+
+    await fillIn('[data-test-edit-member-name]', 'Maruf');
+    await fillIn('[data-test-edit-member-phone]', '+880 1812-345678');
+    await click('[data-test-edit-member-submit]');
+    assert.deepEqual(sent, [{ email: null }]);
   });
 
-  test('tells the owner to reactivate a past member to change their log-in', async function (assert) {
-    // GIVEN Maruf was deactivated, so his log-in can't be changed
-    // WHEN  the owner opens his Edit tab
-    // THEN  his phone shows as text with "Reactivate them to change their log-in."
-    const maruf = member({ status: 'inactive', contact_editable: false });
-    const onSaved = () => {};
-    await render(
-      <template>
-        <EditMemberForm @member={{maruf}} @onSaved={{onSaved}} />
-      </template>,
+  test('shows why a phone was refused, and keeps what was typed', async function (assert) {
+    // GIVEN someone else logs in with 01912 345678: the API answers 409
+    // WHEN  the owner saves it as Maruf's phone
+    // THEN  the form says so, with the phone still typed
+    const taken = 'Someone else logs in with that phone or email.';
+    await formFor(member());
+    worker.use(
+      http.patch('*/api/v1/members/:id', () =>
+        HttpResponse.json(
+          { success: false, message: taken, errors: [taken] },
+          { status: 409 },
+        ),
+      ),
     );
 
-    assert.dom('[data-test-contact-value="phone"]').hasText('+8801812345678');
-    assert
-      .dom('[data-test-contact-note]')
-      .hasText('Reactivate them to change their log-in.');
+    await fillIn('[data-test-edit-member-phone]', '01912 345678');
+    await click('[data-test-edit-member-submit]');
+
+    assert.dom('[data-test-edit-member-error]').hasText(taken);
+    assert.dom('[data-test-edit-member-phone]').hasValue('01912 345678');
   });
 
-  test("an owner who doesn't live in the home has no Room", async function (assert) {
-    // GIVEN Room A, Maruf, who lives in the home, and Rabbi, who only runs it
-    // WHEN  each one's Edit form is shown
-    // THEN  Maruf's has Room; Rabbi's doesn't
-    const maruf = member();
-    const rabbi = { ...owner, joined_on: null, move_from: null };
-    const rooms = roomsBody([roomA]);
-    const onSaved = () => {};
+  test("a phone and email that can't be changed here are text, with why", async function (assert) {
+    // GIVEN Maruf, also in another home; Karim, a past member; and Rabbi, the
+    //       owner, himself
+    // WHEN  Rabbi opens each one's form
+    // THEN  the phone is text, with who can change it and where
+    this.owner.lookup('service:session').me = me('owner');
+    const locked = { contact_editable: false };
+    const cases = [
+      [member(locked), 'Only they can change their log-in, from My profile.'],
+      [
+        member({ ...locked, status: 'inactive' }),
+        'Reactivate them to change their log-in.',
+      ],
+      [{ ...owner, ...locked }, 'Change yours on My profile.'],
+    ] as const;
 
-    await render(
-      <template>
-        <div data-test-maruf><EditMemberForm
-            @member={{maruf}}
-            @rooms={{rooms}}
-            @onSaved={{onSaved}}
-          /></div>
-        <div data-test-rabbi><EditMemberForm
-            @member={{rabbi}}
-            @rooms={{rooms}}
-            @onSaved={{onSaved}}
-          /></div>
-      </template>,
-    );
-
-    assert.dom('[data-test-maruf] [data-test-room-editor]').exists();
-    assert.dom('[data-test-rabbi] [data-test-room-editor]').doesNotExist();
+    for (const [who, note] of cases) {
+      await formFor(who);
+      assert.dom('[data-test-fact="Phone"]').hasText(who.phone!);
+      assert.dom('[data-test-contact-note]').hasText(note);
+      assert.dom('[data-test-edit-member-phone]').doesNotExist();
+      assert.dom('[data-test-edit-member-email]').doesNotExist();
+    }
   });
 
   test('Save stays off until something changes, then sends only that', async function (assert) {

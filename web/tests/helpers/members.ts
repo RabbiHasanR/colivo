@@ -1,13 +1,11 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
-import { codeSentBody } from './accounts';
 
 /** Typed API bodies for the members list, shared by web tests. */
 type Schemas = components['schemas'];
 export type Member = Schemas['MemberOut'];
 export type PublicMember = Schemas['MemberPublicOut'];
 export type MemberFields = Schemas['MemberIn'];
-type ContactChange = Schemas['ContactChangeIn'];
 
 /** A member of "Our Flat", with any field changed. */
 export function member(fields: Partial<Member> = {}): Member {
@@ -63,7 +61,7 @@ export function publicMembersApi(members: Member[] = [owner, member()]) {
  * a member added shows in the next list, as on the real API.
  */
 export function membersApi(members: Member[] = [owner]) {
-  const list = [...members];
+  const list = members.map((each) => ({ ...each }));
   return [
     http.get('*/api/v1/members', () =>
       HttpResponse.json({ success: true, message: 'Members', data: list }),
@@ -92,18 +90,14 @@ export function membersApi(members: Member[] = [owner]) {
     changeIn(list, 'post', 'reactivate', (found) => {
       found.status = 'active';
     }),
-    // Phase 1c: any code is accepted; a contact with "@" is an email.
-    http.post('*/api/v1/members/:id/contact/code', () =>
-      HttpResponse.json(codeSentBody),
-    ),
-    changeIn(list, 'put', 'contact', (found, body) => {
-      const { contact } = body as ContactChange;
-      if (contact.includes('@')) found.email = contact;
-      else found.phone = contact;
-    }),
-    changeIn(list, 'delete', 'contact/:channel', (found, _body, params) => {
-      if (params['channel'] === 'email') found.email = null;
-      else found.phone = null;
+    http.patch('*/api/v1/members/:id', async ({ params, request }) => {
+      const found = list.find((each) => each.id === params['id'])!;
+      Object.assign(found, await request.json());
+      return HttpResponse.json({
+        success: true,
+        message: 'Member changed',
+        data: found,
+      });
     }),
     // Members also loads the rooms (Phase 2); none unless a test adds some.
     http.get('*/api/v1/rooms', () =>
@@ -128,13 +122,9 @@ export function membersApi(members: Member[] = [owner]) {
 /** A change to one member of the in-memory list, answered with the member. */
 function changeIn(
   list: Member[],
-  method: 'put' | 'post' | 'delete',
+  method: 'put' | 'post',
   action: string,
-  apply: (
-    member: Member,
-    body: unknown,
-    params: Record<string, unknown>,
-  ) => void,
+  apply: (member: Member, body: unknown) => void,
 ) {
   return http[method](
     `*/api/v1/members/:id/${action}`,
@@ -146,8 +136,7 @@ function changeIn(
           { status: 404 },
         );
       }
-      const body = method === 'delete' ? null : await request.json();
-      apply(found, body, params);
+      apply(found, await request.json());
       return HttpResponse.json({
         success: true,
         message: 'Changed',

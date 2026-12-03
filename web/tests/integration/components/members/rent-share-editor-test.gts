@@ -11,7 +11,7 @@ import {
   roomsBody,
   THIS_MONTH,
 } from 'colivo-web/tests/helpers/rooms';
-import EditMemberForm from 'colivo-web/components/members/edit-member-form';
+import MemberPage from 'colivo-web/components/members/member-page';
 
 const TICK = '[data-test-shares-rent]';
 const equally = roomsBody([roomB], { rent_basis: 'equal' });
@@ -43,14 +43,14 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
         });
       }),
     );
-    const onSaved = () => {};
     const shown = member();
+    const members = [shown];
     await render(
       <template>
-        <EditMemberForm
-          @member={{shown}}
+        <MemberPage
+          @members={{members}}
           @rooms={{equally}}
-          @onSaved={{onSaved}}
+          @memberId={{shown.id}}
         />
       </template>,
     );
@@ -66,11 +66,10 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
 
   test('only the owner sees it, under Everyone equally, for someone with no room', async function (assert) {
     // GIVEN Maruf, with and without a room, and each way of sharing rent
-    // WHEN  his Edit form is shown to the owner, and to a manager
+    // WHEN  his page is shown to the owner, and to a manager
     // THEN  the tick is there only for the owner, with no room, while rent is
     //       shared equally, or will be from next month
     const session = this.owner.lookup('service:session');
-    const onSaved = () => {};
     const inRoomB = {
       id: roomB.id,
       name: 'Room B',
@@ -92,12 +91,13 @@ module('Integration | Component | members/rent-share-editor', function (hooks) {
 
     for (const { role, maruf, rooms, seen } of cases) {
       session.me = me(role);
+      const members = [maruf];
       await render(
         <template>
-          <EditMemberForm
-            @member={{maruf}}
+          <MemberPage
+            @members={{members}}
             @rooms={{rooms}}
-            @onSaved={{onSaved}}
+            @memberId={{maruf.id}}
           />
         </template>,
       );

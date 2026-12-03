@@ -1,13 +1,17 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import type RouterService from '@ember/routing/router-service';
+import type Owner from '@ember/owner';
+import { concat } from '@ember/helper';
 import { service } from '@ember/service';
+import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
 import type { Rooms } from '../../services/rooms';
+import type SessionService from '../../services/session';
+import { canEditDetails } from '../../utils/members';
 import { roomsWithMembers, type RoomsToChoose } from '../../utils/rooms';
 import { eq } from '../../utils/template';
-import Card from '../ui/card';
+import FormCard from '../ui/form-card';
 import DeactivateDialog from './deactivate-dialog';
 import EditMemberForm from './edit-member-form';
 import MemberCard from './member-card';
@@ -20,23 +24,40 @@ interface MemberPageSignature {
     members: Member[];
     rooms: Rooms;
     memberId: string;
-    /** Shows the edit form instead of the details (B131). */
-    editing?: boolean;
   };
 }
 
 /**
  * A member's own page for the owner and managers, opened from their row
- * (B130, B131; colivo-design/web/WebMemberDetail.html).
+ * (B130, B132; colivo-design/web/WebMemberDetail.html): their details, or the
+ * form over them.
  */
 export default class MemberPage extends Component<MemberPageSignature> {
-  @service declare router: RouterService;
+  @service declare members: MembersService;
+  @service declare session: SessionService;
+
+  /** Whether the form is open: at once when Edit in the table led here. */
+  @tracked editing = false;
 
   /** Which dialog is open, if any. */
   @tracked dialog: 'deactivate' | 'reactivate' | null = null;
 
+  constructor(owner: Owner, args: MemberPageSignature['Args']) {
+    super(owner, args);
+    this.editing = this.members.takeEditing(args.memberId);
+  }
+
   get member(): Member | undefined {
     return this.args.members.find(({ id }) => id === this.args.memberId);
+  }
+
+  get canEdit(): boolean {
+    const viewer = this.session.me?.membership ?? null;
+    return this.member !== undefined && canEditDetails(viewer, this.member);
+  }
+
+  get showsForm(): boolean {
+    return this.editing && this.canEdit;
   }
 
   /** The rooms to choose from, full or not by who lives in them now. */
@@ -44,13 +65,14 @@ export default class MemberPage extends Component<MemberPageSignature> {
     return roomsWithMembers(this.args.rooms, this.args.members);
   }
 
-  /** Done with the form, saved or not; Back doesn't open it again. */
-  @action showDetails(): void {
-    this.router.replaceWith('authenticated.members.member', this.args.memberId);
+  @action edit(): void {
+    this.editing = true;
   }
 
-  /** A phone or email was saved: the form stays open, with the new one. */
-  @action stay(): void {}
+  /** Done with the form, saved or not. */
+  @action showDetails(): void {
+    this.editing = false;
+  }
 
   @action askToDeactivate(): void {
     this.dialog = 'deactivate';
@@ -68,30 +90,22 @@ export default class MemberPage extends Component<MemberPageSignature> {
     {{#let this.member as |member|}}
       {{#if member}}
         <MemberHeader
-          @name={{member.name}}
-          @photoUrl={{member.photo_url}}
+          @member={{member}}
           @faded={{eq member.status "inactive"}}
+          @canChange={{this.canEdit}}
         />
-        {{#if @editing}}
-          <Card
-            class="flex w-full max-w-2xl min-w-0 flex-col gap-3 p-4"
-            aria-labelledby="edit-member-title"
+        {{#if this.showsForm}}
+          <FormCard
+            @title={{concat "Edit " member.name}}
+            @onCancel={{this.showDetails}}
           >
-            <h2
-              id="edit-member-title"
-              class="font-sans text-[17px] font-semibold"
-            >Edit {{member.name}}</h2>
-            <EditMemberForm
-              @member={{member}}
-              @rooms={{this.roomsToChoose}}
-              @onSaved={{this.showDetails}}
-              @onCancel={{this.showDetails}}
-              @onContactChanged={{this.stay}}
-            />
-          </Card>
+            <EditMemberForm @member={{member}} @onSaved={{this.showDetails}} />
+          </FormCard>
         {{else}}
           <MemberCard
             @member={{member}}
+            @rooms={{this.roomsToChoose}}
+            @onEdit={{if this.canEdit this.edit}}
             @onDeactivate={{this.askToDeactivate}}
             @onReactivate={{this.askToReactivate}}
           />
