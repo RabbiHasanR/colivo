@@ -554,7 +554,34 @@ old, and filling a form usually takes longer.
   `auth/code-step.gts` and `contact/contact-editor.gts`.
 - `services/store.ts`: cached reads are kept 4 minutes instead of 10.
 
-## 14. Verify and document
+## 14. Home & landlord as text, and only real changes saved (slice 13)
+
+Added on 3 Dec 2026 from the user's check after group 13: the page opened as
+a form, changing the home and the landlord together sent two requests, and
+adding only a space to a name sent one.
+
+- **Behaviours:** B102–B106.
+- **Acceptance:** web: `web/tests/acceptance/home-landlord-test.ts` › owner
+  changes the home, then adds the landlord, with one request each. Backend:
+  none of its own; one rule (T105.1).
+- **Tables:** none. **Contract:** unchanged.
+
+### Backend
+
+- `contacts`: `follow_lease_start`, called by `homes` when the lease start is
+  saved.
+
+### Web
+
+- `utils/changes.ts` compares values without extra spaces; `utils/money.ts`
+  `amountToType` replaces three copies. Every edit form uses them.
+- `settings/home-card.gts` and `settings/landlord-card.gts` (text),
+  `settings/home-form.gts` and `settings/landlord-form.gts`; `home-page.gts`
+  shows one or the other. Members' `home-facts.gts` uses `home-card.gts` too.
+- `services/home-details.ts`: a saved home updates the sidebar and the
+  landlord on Contacts; a saved landlord joins the cached contacts.
+
+## 15. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Findings the user accepts as fixes become behaviours under

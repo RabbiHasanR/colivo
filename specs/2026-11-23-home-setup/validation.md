@@ -380,6 +380,29 @@ Added on 2 Dec 2026, group 13, from the same manual check.
 - B100 — A photo never shows from a link that has ended: what the web keeps
   is read again before its 5-minute links end. [web]
 
+### Home & landlord as text, and only real changes saved
+
+Added on 3 Dec 2026, group 14, from the user's check after group 13.
+
+- B102 — Home & landlord opens as text in two cards, The home and Landlord.
+  The owner's Edit turns that card into a form with its values, one card at a
+  time; Cancel drops what was typed. A manager sees the same text with no
+  buttons. [web]
+- B103 — Each card saves only its own record, in one request with no read
+  after it, and shows the answer as text. The home and the landlord need a
+  name. A new or changed landlord shows on Contacts at once, and Bills is read
+  when next opened. [web]
+- B104 — A changed home name shows in the sidebar and on Home at once, with no
+  request; Rooms is read again only after the rent changed. [web]
+- B105 — When the owner sets or corrects the lease start, the landlord's start
+  date becomes it, kept in the history; clearing the lease start leaves it.
+  Contacts shows the new date at once. [backend] [web]
+- B106 — A field counts as changed only when its value is different: spaces at
+  the start or end, or doubled in the middle, don't count; nor do spaces and
+  dashes in a phone, nor `15645.00` for `15645`. With nothing really changed,
+  Save stays off, a log-in phone or email offers no code, and nothing is
+  sent. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -404,7 +427,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–13) is complete: each selected
+Every group's section in `tests.md` (groups 2–14) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`

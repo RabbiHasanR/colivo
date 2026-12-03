@@ -950,3 +950,49 @@ again.
 
 - [x] T100.1 web acceptance — rooms read 5 minutes ago wait for a new read _(an earlier test, was 11 minutes)_ ✅
 - [x] T100.2 web acceptance — on Rooms and Contacts left open for 5 minutes, Edit reads the list once and shows the photo from its new link; after 2 minutes it reads nothing ✅
+
+## Group 14 — Home & landlord as text, and only real changes saved
+
+Backend acceptance: none of its own; one rule (T105.1)
+Web acceptance: `web/tests/acceptance/home-landlord-test.ts` › owner changes the home, then adds the landlord, with one request each
+
+Earlier tests changed for this group (the change was agreed on 3 Dec 2026),
+each to match the new page, none loosened:
+
+- `home-page-test`: the owner presses Edit (or Add landlord) before typing or
+  adding a file, and saves with that card's own Save; a manager sees text
+  instead of read-only fields (T20.2).
+- `contact-documents-test`, `cache-test` (the landlord's photo) and the
+  home-setup journey: the same.
+- `rent-change-test` and `change-rent-test`: Monthly rent is read as text.
+
+### B102 — Home & landlord opens as text
+
+- [x] T102.1 web integration — the owner sees the home and the landlord as text with no form field; a manager sees the same without Edit _(an earlier test, T20.2)_
+- [x] T102.2 web integration — Edit opens only that card's form, with its values, and the other card's Edit goes; Cancel drops what was typed
+- [x] T102.3 web integration — with no landlord it says "Not added yet", and Add landlord opens an empty form
+
+### B103 — Each card saves only its own record
+
+- [x] T103.1 web acceptance, 2 min — the acceptance test: `PATCH /home` only, then `PUT /home/landlord` only, no read, and both show as text
+- [x] T103.2 web integration — a landlord's phone with no name says "Landlord name is required."; a home with no name says "Home name is required."; nothing is sent
+- [x] T103.3 web acceptance — a landlord added after Contacts was read shows there with no request, and Bills is read again _(a bug found while planning this)_
+
+### B104 — A changed home shows everywhere, with no needless read
+
+- [x] T104.1 web acceptance — a new home name shows in the sidebar with only that save
+- [x] T104.2 web acceptance — after a new address, Rooms makes no request; after a new rent, one
+
+### B105 — The landlord's start date follows the lease start
+
+- [x] T105.1 unit — `test_the_landlords_start_date_follows_the_lease_start`: set or corrected, it follows and is in the history; cleared, it stays (parametrised)
+- [x] T105.2 web acceptance — a new lease start shows on Contacts ("Since 1 Jan 2025") with no request
+
+### B106 — Only a different value is a change
+
+- [x] T106.1 web unit — `changedFields` ignores extra spaces, and spaces and dashes in a phone; "Rabbi Hasan" → "RabbiHasan" is a change
+- [x] T106.2 web unit — `amountToType` shows `15645.00`, `15645` and `15645` as `15645`, keeps `15645.50`, and leaves what isn't an amount as typed
+- [x] T106.3 web integration — a room's Save stays off for a space after its name and `7775.00` for `7775`
+- [x] T106.4 web integration — My profile's Save stays off when only a space is added to the name
+- [x] T106.5 web integration — a space or a dash added to a log-in phone offers no code
+- [ ] T106.6 the member, contact, bill and home forms each on their own _(not selected: the same shared check, T106.1)_

@@ -1065,7 +1065,7 @@ deleted. Group 3 migration; `photo_id` in group 5.
 | account_ref | text | yes  | —       | CHECK at most 80 characters                                                                       | "Account or customer ID"; not `account_id`, which would read as an FK |
 | note        | text | yes  | —       | CHECK at most 500 characters                                                                      |                                                                     |
 | photo_id    | uuid | yes  | —       | FK `attachment`                                                                                   | Group 5                                                             |
-| started_on  | date | no   | —       | —                                                                                                 | "Since 1 Oct 2026"                                                  |
+| started_on  | date | no   | —       | —                                                                                                 | "Since 1 Oct 2026"; the landlord's follows `home.lease_started_on`    |
 | ended_on    | date | yes  | —       | CHECK `ended_on >= started_on`                                                                    | Mark as left (FR-110)                                               |
 
 | Index                                                                   | Serves                      |
