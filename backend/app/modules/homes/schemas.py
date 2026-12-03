@@ -58,11 +58,14 @@ class RoomIn(BaseModel):
     """A new room: its name, total rent and beds (FR-02).
 
     Rent may be left out when the home shares rent equally: it is ৳0 (B53).
+    Its photos (finished uploads) and people are saved with it (B116, B121).
     """
 
     name: RoomName
     rent: Money = Decimal("0.00")
     beds: Beds
+    photo_ids: AttachmentIds = []
+    people: list[RoomPersonIn] = []
 
 
 class RoomPatch(BaseModel):
@@ -136,6 +139,8 @@ class RoomsOut(BaseModel):
     rent_basis_change: RentBasisChangeOut | None
     members: int
     share: Decimal | None
+    # The most photos a room can have (B114).
+    room_photos_max: int
 
 
 class HomeRules(BaseModel):

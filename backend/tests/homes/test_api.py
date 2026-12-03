@@ -106,7 +106,6 @@ def test_owner_adds_a_room_and_puts_a_member_in_it(
     }
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: rooms with photos and people")
 def test_a_room_is_added_with_its_photos_and_people(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:

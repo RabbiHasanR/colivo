@@ -1396,6 +1396,58 @@ def test_room_photos_are_saved_together_or_not_at_all(
     assert photo_ids_of(session, room, clock) == []
 
 
+@pytest.mark.parametrize(
+    ("wrong", "refusal"),
+    [
+        pytest.param(
+            "another kind of file",
+            "That file was uploaded for something else.",
+            id="another kind of file",
+        ),
+        pytest.param(
+            "six photos", "A room can have 5 photos. You can add 5 more.", id="6 photos"
+        ),
+        pytest.param(
+            "two people", "Room C is full: 1 bed.", id="more people than beds"
+        ),
+        pytest.param("tomorrow", "Choose 21 Nov 2026 or earlier.", id="a later day"),
+    ],
+)
+def test_a_room_is_added_with_everything_or_not_at_all(
+    session: Session, owner: Membership, clock: MovableClock, wrong: str, refusal: str
+) -> None:
+    """
+    GIVEN Room B with Hijam and Maruf in it
+    WHEN  the owner adds Room C (1 bed) with a photo and Hijam from today, but
+          with one thing wrong: a photo of the home, 6 photos, Maruf too, or
+          Hijam from tomorrow
+    THEN  it is refused with 400, there is no Room C, and both are in Room B
+    """
+    room = full_room_b(session, owner, clock)
+    hijam, maruf = service.people_in(session, room)
+    photos = room_files(session, owner, 6 if wrong == "six photos" else 1)
+    if wrong == "another kind of file":
+        photos.append(a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO))
+    moving = [hijam, maruf] if wrong == "two people" else [hijam]
+    on = date(2026, 11, 22) if wrong == "tomorrow" else date(2026, 11, 21)
+    fields = room_b(
+        name="Room C",
+        beds=1,
+        photo_ids=[photo.id for photo in photos],
+        people=[{"membership_id": each.membership_id, "on": on} for each in moving],
+    )
+    session.commit()
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_room(session, owner, fields, clock())
+    # As the end of the request does: what wasn't committed goes.
+    session.rollback()
+
+    assert (refused.value.status_code, refused.value.detail) == (400, refusal)
+    [only] = service.list_rooms(session, owner.home_id, clock()).rooms
+    assert [person.name for person in only.people] == ["Hijam Shusil", "Maruf"]
+
+
 def test_a_room_has_at_most_five_photos(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
@@ -1422,6 +1474,7 @@ def test_a_room_has_at_most_five_photos(
     )
     assert len(after_refusal) == 3
     assert len(photo_ids_of(session, room, clock)) == 5
+    assert service.list_rooms(session, owner.home_id, clock()).room_photos_max == 5
 
 
 def test_removing_a_home_photo_keeps_it_as_removed(

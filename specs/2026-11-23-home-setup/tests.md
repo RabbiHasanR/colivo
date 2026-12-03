@@ -1094,7 +1094,7 @@ has several photos; none loosened:
 
 ### B116 and B121 — Photos and people in "Add a room"
 
-- [x] T116.1 unit — `test_a_room_is_added_with_everything_or_not_at_all`: a wrong file, over 5 photos, more people than beds, a day not allowed (parametrised)
+- [x] T116.1 unit — `test_a_room_is_added_with_everything_or_not_at_all`: a wrong file, over 5 photos, more people than beds, a day not allowed (parametrised) ✅
 - [x] T116.2 web integration — picked photos show, one is taken off, and the rest go with the room in one request
 - [x] T121.1 web integration — two people with their dates go in the same request; someone chosen isn't offered again
 - [x] T121.2 web integration — a refusal is shown, and what was filled in stays

@@ -298,16 +298,21 @@ def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) 
     """Add a room to the editor's home, with its rent (FR-02).
 
     The rent applies from this month, or from the home's first month if that
-    is still to come.
+    is still to come. Its photos and people are saved with it, or nothing is
+    (B116, B121).
 
     Args:
         session: The database session.
         editor: The owner or manager adding it.
-        data: The room's name, rent and beds.
+        data: The room's name, rent, beds, photos and people.
         now: The current time.
 
     Returns:
         The new room.
+
+    Raises:
+        HTTPException: 409 for a name in use; as ``attach_room_photos`` and
+            ``move_in`` for a photo or a person.
     """
     home = session.get_one(Home, editor.home_id)
     check_room_name_free(session, home.id, data.name)
@@ -333,6 +338,9 @@ def add_room(session: Session, editor: Membership, data: RoomIn, now: datetime) 
             "beds": room.beds,
         },
     )
+    attach_room_photos(session, editor, room, data.photo_ids)
+    for person in data.people:
+        move_in(session, editor, room.id, person, now)
     session.commit()
     session.refresh(room)
     return room
@@ -1011,6 +1019,7 @@ def list_rooms(session: Session, home_id: uuid.UUID, now: datetime) -> RoomsOut:
         rent_gap=(
             rent_total - landlord_rent.amount if landlord_rent and by_room else None
         ),
+        room_photos_max=ROOM_PHOTOS_MAX,
     )
 
 
@@ -1591,20 +1600,38 @@ def add_room_photos(
         The room.
 
     Raises:
-        HTTPException: 404 for another home's room or file; 400 for an
-            unfinished upload, another kind of file, or more photos than a
-            room can have.
+        HTTPException: 404 for another home's room; as ``check_photos``.
     """
     # Locked: two saves at once can't both take the last place.
     room = get_room(session, editor.home_id, room_id, lock=True)
+    attach_room_photos(session, editor, room, data.attachment_ids)
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def attach_room_photos(
+    session: Session, editor: Membership, room: Room, photo_ids: list[uuid.UUID]
+) -> None:
+    """Put photos on a room, each kept in the history (not committed).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        room: The room.
+        photo_ids: Finished room photo uploads, in the order to show them.
+
+    Raises:
+        HTTPException: As ``check_photos``.
+    """
     check_photos(
         session,
         room.home_id,
-        data.attachment_ids,
+        photo_ids,
         AttachmentPurpose.ROOM_PHOTO,
         have=len(room_photos(session, room.id)),
     )
-    for attachment_id in data.attachment_ids:
+    for attachment_id in photo_ids:
         session.add(
             RoomPhoto(
                 home_id=room.home_id, room_id=room.id, attachment_id=attachment_id
@@ -1619,9 +1646,6 @@ def add_room_photos(
             None,
             {"photo_id": str(attachment_id)},
         )
-    session.commit()
-    session.refresh(room)
-    return room
 
 
 def remove_room_photo(
