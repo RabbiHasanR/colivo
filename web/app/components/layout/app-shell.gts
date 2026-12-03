@@ -154,6 +154,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   /></NavItem>
                 <NavItem
                   @route="authenticated.settings.rooms"
+                  @currentWhen="authenticated.settings.rooms authenticated.settings.room"
                   @label="Rooms"
                   data-test-nav-rooms
                   {{on "click" this.closeMenu}}

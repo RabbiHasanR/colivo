@@ -125,6 +125,8 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       setMemberPhoto(id, attachmentId),
     );
+    // A room's page shows it: the rooms are read when next shown.
+    this.store.markStale('room');
     this.session.showMember(content.data);
     return content.data;
   }

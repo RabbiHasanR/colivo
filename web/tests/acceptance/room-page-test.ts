@@ -1,12 +1,19 @@
 import { module, test } from 'qunit';
-import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import {
+  click,
+  currentURL,
+  fillIn,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { pngFile, uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
-import { roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
+import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
 
 const inRoomB = { id: roomB.id, name: roomB.name, since: '2026-11-01' };
 const maruf = member({ room: inRoomB, move_from: '2026-11-01' });
@@ -68,4 +75,94 @@ module('Acceptance | a room', function (hooks) {
       assert.dom('[data-test-person-row="Hijam"]').exists();
     },
   );
+
+  test('a row opens the room with no request, and "Rooms" goes back', async function (assert) {
+    // GIVEN Maruf, a member of "Our Flat", has just opened Rooms
+    // WHEN  he clicks Room B's row, then "Rooms" above its name
+    // THEN  Room B's page opens, with Rooms still marked in the sidebar, and
+    //       then Rooms; nothing is requested
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('member'), ...roomsApi([roomA, roomB]));
+    await visit('/settings/rooms');
+    log.clear();
+
+    await click('[data-test-room-row="Room B"]');
+    assert.strictEqual(currentURL(), `/settings/rooms/${roomB.id}`);
+    assert.dom('main h1').hasText('Room B');
+    assert.dom('[data-test-nav-rooms]').hasClass('active');
+    await click('[data-test-back-to-rooms]');
+
+    assert.strictEqual(currentURL(), '/settings/rooms');
+    assert.deepEqual(await log.sent(), []);
+  });
+
+  test('a room opens from its own address; one that is gone shows Rooms', async function (assert) {
+    // GIVEN Room B, and the address of a room that was removed
+    // WHEN  the owner opens each address
+    // THEN  the first shows Room B, from one read of Rooms; the second goes to
+    //       Rooms
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'), ...roomsApi([roomB]));
+
+    await visit(`/settings/rooms/${roomB.id}`);
+    assert.dom('main h1').hasText('Room B');
+    const reads = await log.sent();
+    assert.strictEqual(reads.filter((each) => each === 'GET rooms').length, 1);
+    await visit(`/settings/rooms/${roomA.id}`);
+
+    assert.strictEqual(currentURL(), '/settings/rooms');
+    assert.dom('main h1').hasText('Rooms');
+  });
+
+  test('Remove room on its page goes back to Rooms', async function (assert) {
+    // GIVEN Room A, with nobody in it, open on its own page
+    // WHEN  the owner presses Edit, Remove room, and confirms
+    // THEN  one request removes it, and Rooms shows only Room B
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'), ...roomsApi([roomA, roomB]));
+    await visit('/settings/rooms');
+    await click('[data-test-room-row="Room A"]');
+    log.clear();
+
+    await click('[data-test-edit-this-room]');
+    await click('[data-test-remove-room]');
+    await click('[data-test-remove-room-confirm]');
+
+    assert.strictEqual(currentURL(), '/settings/rooms');
+    assert.dom('[data-test-room-row]').exists({ count: 1 });
+    assert.dom('[data-test-room-row="Room B"]').exists();
+    assert.deepEqual(await log.sent(), [`DELETE rooms/${roomA.id}`]);
+  });
+
+  test('a new profile photo is on Rooms when it is next opened', async function (assert) {
+    // GIVEN the owner opened Rooms, then Members, a moment ago
+    // WHEN  they change Maruf's photo, then open Rooms again
+    // THEN  Rooms is read once more, with his new photo
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...roomsApi([roomB], everyone),
+      ...membersApi(everyone),
+      ...uploadsApi(),
+      http.put('*/api/v1/members/:id/photo', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Photo saved',
+          data: { ...maruf, photo_url: viewUrl('maruf') },
+        }),
+      ),
+    );
+    await visit('/settings/rooms');
+    await visit('/members');
+    await click('[data-test-edit-member="Maruf"]');
+    await triggerEvent('[data-test-member-photo] input', 'change', {
+      files: [pngFile('maruf.png')],
+    });
+    log.clear();
+
+    await visit('/settings/rooms');
+
+    assert.deepEqual(await log.sent(), ['GET rooms']);
+  });
 });

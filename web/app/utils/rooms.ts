@@ -77,6 +77,17 @@ export function peopleText(room: RoomPeople): string {
   return names.length ? `${names.length} · ${names.join(', ')}` : '0';
 }
 
+/** A room's beds and how many are free: "3 · 2 free", or "2 · full". */
+export function bedsText(room: RoomPeople & { beds: number }): string {
+  const free = room.beds - room.people.length;
+  return `${room.beds} · ${free > 0 ? `${free} free` : 'full'}`;
+}
+
+/** What each person in a room pays; "—" while nobody does. */
+export function eachPaysText(amount: string | null): string {
+  return amount ? formatTaka(amount) : '—';
+}
+
 /** How the home shares its rent under Everyone equally, as Rooms needs it. */
 interface EqualShare {
   landlord_rent: string | null;

@@ -1102,14 +1102,15 @@ has several photos; none loosened:
 ### B117 — The room's page
 
 - [x] T117.1 integration — `GET /rooms`: each person has their photo's link and since when ✅
-- [x] T117.2 web integration — shows beds, free beds, rent and each pays; no rent under Everyone equally
-- [x] T117.3 web acceptance — opened from the row with no request; from its own address; a room that is gone shows Rooms
-- [x] T117.4 web integration — a member sees no buttons
+- [x] T117.2 web integration — shows beds, free beds, rent and each pays; no rent under Everyone equally ✅
+- [x] T117.3 web acceptance — opened from the row with no request; from its own address; a room that is gone shows Rooms ✅
+- [x] T117.4 web integration — a member sees no buttons ✅
+- [x] T117.5 web acceptance — after a member's photo changes, Rooms is read once when next opened _(added while building: their photo is on the room's page now)_ ✅
 
 ### B118 — Edit on the room's page
 
-- [x] T118.1 web integration — Save is one request with only what changed; Cancel drops what was typed
-- [x] T118.2 web acceptance — Remove room, after the confirm, goes back to Rooms
+- [x] T118.1 web integration — Save is one request with only what changed; Cancel drops what was typed ✅
+- [x] T118.2 web acceptance — Remove room, after the confirm, goes back to Rooms ✅
 
 ### B119 — Someone living in the home is added to the room
 

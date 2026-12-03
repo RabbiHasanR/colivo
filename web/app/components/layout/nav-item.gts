@@ -9,14 +9,24 @@ const NAV_LINK =
 
 interface NavItemSignature {
   Element: HTMLAnchorElement;
-  Args: { route: string; label: string };
+  Args: {
+    route: string;
+    label: string;
+    /** Marked as current on these pages, when not only its own. */
+    currentWhen?: string;
+  };
   /** The icon's shapes, on a 24 by 24 grid. */
   Blocks: { default: [] };
 }
 
 /** One page in the sidebar: its icon and name (colivo-design/web). */
 const NavItem: TOC<NavItemSignature> = <template>
-  <li><LinkTo @route={{@route}} class={{NAV_LINK}} ...attributes><svg
+  <li><LinkTo
+      @route={{@route}}
+      @current-when={{@currentWhen}}
+      class={{NAV_LINK}}
+      ...attributes
+    ><svg
         class="size-5 shrink-0"
         viewBox="0 0 24 24"
         fill="none"

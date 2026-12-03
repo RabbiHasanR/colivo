@@ -4,6 +4,7 @@ import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
+import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
@@ -12,7 +13,12 @@ import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
 import RoomPhotos from './room-photos';
 import { formatTaka, gapText } from '../../utils/money';
-import { peopleText, rentBasisChangeText, shareText } from '../../utils/rooms';
+import {
+  eachPaysText,
+  peopleText,
+  rentBasisChangeText,
+  shareText,
+} from '../../utils/rooms';
 import Notice from '../ui/notice';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
@@ -30,13 +36,10 @@ interface RoomsPageSignature {
   };
 }
 
-function eachPays(amount: string | null | undefined): string {
-  return amount ? formatTaka(amount) : '—';
-}
-
 /** Settings · Rooms (colivo-design/web/WebSetRooms.html). */
 export default class RoomsPage extends Component<RoomsPageSignature> {
   @service declare rooms: RoomsService;
+  @service declare router: RouterService;
 
   /** The table a save here answered; until then, the route's. */
   @tracked answered: Rooms | null = null;
@@ -69,6 +72,12 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
       this.adding = false;
       this.editing = room;
     }
+  }
+
+  /** A click anywhere on a row opens the room, but for its own buttons. */
+  @action open(room: Room, event: Event): void {
+    if ((event.target as Element).closest('a, button')) return;
+    this.router.transitionTo('authenticated.settings.room', room.id);
   }
 
   get shown(): Rooms {
@@ -160,14 +169,19 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
             </thead>
             <tbody>
               {{#each this.shown.rooms as |room|}}
+                {{! The name is the link, for keyboards and screen readers. }}
+                {{! template-lint-disable no-invalid-interactive }}
                 <tr
-                  class="border-t border-divider"
+                  class="cursor-pointer border-t border-divider hover:bg-page"
                   data-test-room-row={{room.name}}
+                  {{on "click" (fn this.open room)}}
                 >
-                  <th
-                    scope="row"
-                    class="{{CELL}} font-medium"
-                  >{{room.name}}</th>
+                  <th scope="row" class="{{CELL}} font-medium"><LinkTo
+                      @route="authenticated.settings.room"
+                      @model={{room.id}}
+                      class="hover:text-primary hover:underline"
+                      data-test-open-room={{room.name}}
+                    >{{room.name}}</LinkTo></th>
                   <td class={{CELL}} data-test-room-people>{{peopleText
                       room
                     }}</td>
@@ -184,7 +198,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                   <td
                     class="{{CELL}} text-right"
                     data-test-room-each-pays
-                  >{{eachPays room.each_pays}}</td>
+                  >{{eachPaysText room.each_pays}}</td>
                   {{#unless @readOnly}}
                     <td class="{{CELL}} text-right">
                       <Button

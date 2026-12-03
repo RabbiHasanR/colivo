@@ -183,6 +183,8 @@ export default class SessionService extends Service {
   /** Set your own profile photo (Phase 2); the app shows it at once. */
   async setMyPhoto(attachmentId: string): Promise<Me> {
     const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
+    // A room's page shows it: the rooms are read when next shown.
+    this.store.markStale('room');
     this.show(content);
     this.showOnMembers();
     return content;

@@ -24,6 +24,8 @@ Router.map(function () {
       this.route('bills');
       this.route('home');
       this.route('rooms');
+      // One room, opened from its row (group 15).
+      this.route('room', { path: 'rooms/:room_id' });
       this.route('rules');
     });
   });
