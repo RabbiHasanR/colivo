@@ -512,6 +512,35 @@ const PAGES = [
   },
   { name: 'home-landlord', path: '/settings/home', loggedIn: true },
   {
+    name: 'home-edit',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-edit-home]',
+  },
+  {
+    name: 'landlord-edit',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-edit-landlord]',
+  },
+  {
+    name: 'home-landlord-new',
+    path: '/settings/home',
+    loggedIn: true,
+    api: {
+      home: {
+        ...API.home,
+        address: null,
+        lease_started_on: null,
+        rent: null,
+        rents: [],
+        rent_change_months: [],
+        landlord: null,
+        photos: [],
+      },
+    },
+  },
+  {
     name: 'rent-change',
     path: '/settings/home',
     loggedIn: true,

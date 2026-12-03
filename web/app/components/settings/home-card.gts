@@ -30,7 +30,7 @@ const HomeCard: TOC<HomeCardSignature> = <template>
     aria-labelledby="home-card-title"
     data-test-home-card
   >
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex min-h-touch items-center justify-between gap-3">
       <h2 id="home-card-title" class="font-sans text-[17px] font-semibold">The
         home</h2>
       {{#if @onEdit}}

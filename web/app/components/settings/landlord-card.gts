@@ -63,7 +63,7 @@ const LandlordCard: TOC<LandlordCardSignature> = <template>
     aria-labelledby="landlord-card-title"
     data-test-landlord-card
   >
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex min-h-touch items-center justify-between gap-3">
       <h2
         id="landlord-card-title"
         class="font-sans text-[17px] font-semibold"
