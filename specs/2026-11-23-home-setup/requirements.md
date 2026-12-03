@@ -303,8 +303,11 @@ Added on 2 Dec 2026, group 13.
     changed: they are separate records.
   - A document already on another contact is refused; the same one sent twice
     is saved once.
-  - When the API says a code is dead before 0:00 (replaced, or five wrong
-    tries), the countdown goes and the API's message shows.
+  - After five wrong tries the countdown goes: the code can't be used, and the
+    page shows its own wait. "Expired" leaves it, since it may be about an
+    older code (changed 3 Dec 2026, from the user's check; it went at first).
+    There is no "Send a new code" button beside Resend code (the design has
+    one).
   - Edit on Rooms or Contacts reads its list again first when the page was
     open long enough for its photo links to end.
 

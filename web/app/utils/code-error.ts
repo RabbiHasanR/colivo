@@ -32,13 +32,12 @@ export function codeErrorFrom(error: unknown): CodeError | null {
 }
 
 /**
- * Whether the API said the code that was sent is dead: expired (replaced by
- * a newer one, say) or locked. Over the hourly limit, only a new one was
- * refused.
+ * Whether the phone or email is locked after too many wrong codes: the code
+ * sent can't be used any more. "Expired" says nothing about the newest code,
+ * as an older one may have been typed.
  */
-export function codeIsDead(error: unknown): boolean {
-  const reason = codeErrorFrom(error)?.reason;
-  return reason === 'expired' || reason === 'locked';
+export function isLocked(error: unknown): boolean {
+  return codeErrorFrom(error)?.reason === 'locked';
 }
 
 /** "3 tries left." / "1 try left.", or nothing when the API sent no count. */

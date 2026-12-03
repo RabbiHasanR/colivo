@@ -6,7 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
-import { codeIsDead } from '../../utils/code-error';
+import { isLocked } from '../../utils/code-error';
 import { endsAt } from '../../utils/countdown';
 import { DEFAULT_TIME_ZONE, firstMonthChoices } from '../../utils/months';
 import Button from '../ui/button';
@@ -122,7 +122,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     try {
       await step();
     } catch (error) {
-      if (codeIsDead(error)) this.expiresAt = null;
+      if (isLocked(error)) this.expiresAt = null;
       if (!this.showRefusal(error)) throw error;
     }
   }

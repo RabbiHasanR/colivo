@@ -915,7 +915,9 @@ agreed behaviour, none loosened:
 - [x] T97.1 web integration — Log in counts down from 5:00; Resend code starts it again; Change removes it ✅
 - [x] T97.2 web integration — Create home does the same ✅
 - [x] T97.3 web integration — the phone and email editor does too, with its Resend code; typing a different phone goes back to Send code ✅
-- [x] T97.4 web integration — an "expired" or "locked" refusal removes the countdown; the hourly limit leaves it ✅
+- [x] T97.4 web integration — a "locked" refusal removes the countdown; the hourly limit leaves it _(changed 3 Dec 2026: "expired" leaves it too, T97.6)_ ✅
+- [x] T97.6 web integration — typing the old code after a resend: it says expired, the newer code's countdown stays, and the newer code logs in _(added 3 Dec 2026, from the user's check)_ ✅
+- [x] T97.7 web integration — an expired code offers only Resend code, no second button _(an earlier test; changed 3 Dec 2026)_ ✅
 - [ ] T97.5 My profile and Members each on their own _(not selected: both use the editor of T97.3)_
 
 ### B98 — At 0:00 the code can't be submitted

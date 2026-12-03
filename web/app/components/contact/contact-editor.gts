@@ -6,7 +6,7 @@ import { on } from '@ember/modifier';
 import type { ContactKind } from '../../services/members';
 import {
   codeErrorFrom,
-  codeIsDead,
+  isLocked,
   type CodeError,
 } from '../../utils/code-error';
 import { endsAt } from '../../utils/countdown';
@@ -168,7 +168,7 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     try {
       await step();
     } catch (error) {
-      if (codeIsDead(error)) this.expiresAt = null;
+      if (isLocked(error)) this.expiresAt = null;
       this.codeError = codeErrorFrom(error);
       if (this.codeError) return;
       const refusal = refusalFrom(error);
@@ -267,7 +267,6 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
             {{#if this.codeError}}
               <CodeErrors
                 @error={{this.codeError}}
-                @onSendNewCode={{this.sendNewCode}}
                 @onUseDifferentContact={{this.stopConfirming}}
               />
             {{/if}}

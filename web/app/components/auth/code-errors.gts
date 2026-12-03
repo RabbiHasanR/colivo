@@ -11,14 +11,14 @@ import Notice from '../ui/notice';
 interface CodeErrorsSignature {
   Args: {
     error: CodeError;
-    onSendNewCode: () => void;
     onUseDifferentContact: () => void;
   };
 }
 
 /**
  * Why a one-time code was refused, and the way forward
- * (colivo-design/web/WebAuthErrors.html). Shared by log-in and sign-up.
+ * (colivo-design/web/WebAuthErrors.html). A new code comes from the form's
+ * own Resend code. Shared by log-in and the phone and email editor.
  */
 const CodeErrors: TOC<CodeErrorsSignature> = <template>
   {{#if (eq @error.reason "locked")}}
@@ -45,13 +45,6 @@ const CodeErrors: TOC<CodeErrorsSignature> = <template>
       {{@error.message}}
       {{triesLeftText @error.triesLeft}}
     </FormError>
-    {{#if (eq @error.reason "expired")}}
-      <Button
-        @size="lg"
-        data-test-send-new-code
-        {{on "click" @onSendNewCode}}
-      >Send a new code</Button>
-    {{/if}}
   {{/if}}
 </template>;
 

@@ -7,7 +7,7 @@ import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
 import {
   codeErrorFrom,
-  codeIsDead,
+  isLocked,
   type CodeError,
 } from '../../utils/code-error';
 import { endsAt } from '../../utils/countdown';
@@ -68,11 +68,6 @@ export default class LogInForm extends Component<LogInFormSignature> {
   }
 
   @action
-  async sendNewCode(): Promise<void> {
-    await this.refusable(() => this.sendCode());
-  }
-
-  @action
   useDifferentContact(): void {
     this.notAdded = null;
     this.sentTo = null;
@@ -123,7 +118,7 @@ export default class LogInForm extends Component<LogInFormSignature> {
     try {
       await step();
     } catch (error) {
-      if (codeIsDead(error)) this.expiresAt = null;
+      if (isLocked(error)) this.expiresAt = null;
       if (error instanceof ApiError && error.kind === 'not-found') {
         this.notAdded = this.contact;
         return;
@@ -160,7 +155,6 @@ export default class LogInForm extends Component<LogInFormSignature> {
           {{#if this.codeError}}
             <CodeErrors
               @error={{this.codeError}}
-              @onSendNewCode={{this.sendNewCode}}
               @onUseDifferentContact={{this.useDifferentContact}}
             />
           {{/if}}

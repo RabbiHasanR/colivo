@@ -16,7 +16,7 @@ interface CodeStepSignature {
     errors?: string[];
     /** The code was refused: the box is marked invalid. */
     invalid?: boolean;
-    /** When the code stops working; null when it already has (refused). */
+    /** When the code stops working; null when it can't be used (locked). */
     expiresAt: number | null;
     /** After Resend code: where the new code went. */
     resentTo: string | null;

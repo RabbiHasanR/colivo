@@ -154,8 +154,9 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
 
   test('an expired code says so and offers a new one', async function (assert) {
     // GIVEN the API says the typed code expired
-    // WHEN  someone tries to log in with it, then presses "Send a new code"
-    // THEN  the form says the code expired, and a new code is asked for
+    // WHEN  someone tries to log in with it, then presses Resend code
+    // THEN  the form says the code expired, with no second button for a new
+    //       one, and a new code is asked for
     let codeRequests = 0;
     worker.use(
       http.post('*/api/v1/auth/codes', () => {
@@ -182,7 +183,8 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     assert
       .dom('[data-test-code-error]')
       .hasText('This code expired. Codes work for 5 minutes.');
-    await click('[data-test-send-new-code]');
+    assert.dom('[data-test-send-new-code]').doesNotExist();
+    await click('[data-test-resend]');
 
     assert.strictEqual(codeRequests, 2, 'a new code was asked for');
   });
@@ -322,17 +324,55 @@ module('Integration | Component | auth/log-in-form', function (hooks) {
     assert.dom('[data-test-log-in-submit]').isEnabled();
   });
 
+  test('the old code after a resend: the newer one still counts down, and logs in', async function (assert) {
+    // GIVEN a second code was sent, so the first (111111) is refused as
+    //       expired and the second (222222) works
+    // WHEN  someone types the first, then the second
+    // THEN  it says the code expired, the countdown of the newer one stays,
+    //       and the second logs in
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+      http.post('*/api/v1/auth/log-in', async ({ request }) => {
+        const { code } = (await request.json()) as { code: string };
+        return code === '222222'
+          ? HttpResponse.json(logInBody([ourFlat], me('owner')))
+          : HttpResponse.json(
+              {
+                success: false,
+                message: 'This code expired. Codes work for 5 minutes.',
+                errors: ['This code expired. Codes work for 5 minutes.'],
+                data: { reason: 'expired' },
+              },
+              { status: 400 },
+            );
+      }),
+    );
+    let loggedIn = false;
+    const onLoggedIn = () => (loggedIn = true);
+    await render(<template><LogInForm @onLoggedIn={{onLoggedIn}} /></template>);
+    await sendCodeAndType('');
+    await click('[data-test-resend]');
+
+    await fillIn('[data-test-code-field]', '111111');
+    await click('[data-test-log-in-submit]');
+    assert.dom('[data-test-code-error]').includesText('This code expired.');
+    assert.dom('[data-test-code-timer]').includesText('Code expires in');
+    await fillIn('[data-test-code-field]', '222222');
+    await click('[data-test-log-in-submit]');
+
+    assert.true(loggedIn);
+  });
+
   for (const [reason, status, shown] of [
-    ['expired', 400, false],
     ['locked', 429, false],
     ['hourly_limit', 429, true],
   ] as const) {
     test(`a refused code (${reason}) ${shown ? 'leaves' : 'removes'} the countdown`, async function (assert) {
-      // GIVEN a code was sent; the API then refuses the log-in or the next
-      //       code, as expired, locked, or over the hourly limit
+      // GIVEN a code was sent; the API then refuses the log-in as locked, or
+      //       the next code as over the hourly limit
       // WHEN  that answer comes
-      // THEN  the countdown goes when the code is dead, and stays when only
-      //       a new one was refused
+      // THEN  the countdown goes when the code can't be used any more, and
+      //       stays when only a new one was refused
       const refuse = () =>
         HttpResponse.json(
           {
