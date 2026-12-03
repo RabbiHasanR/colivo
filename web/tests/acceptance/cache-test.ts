@@ -334,6 +334,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await click('[data-test-edit-member="Maruf"]');
     await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
     await click('[data-test-edit-member-submit]');
+    assert.dom('main h1').hasText('Maruf Hossain');
+    await click('[data-test-back-to-members]');
 
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
     assert.deepEqual(await log.sent(), [`PATCH members/${member().id}`]);
@@ -444,6 +446,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await click('[data-test-edit-member="Maruf"]');
     await select('[data-test-member-room]', roomA.id);
     await click('[data-test-move-member]');
+    await click('[data-test-back-to-members]');
+    await click('[data-test-add-member]');
     assert
       .dom(`[data-test-add-member-room] option[value="${roomA.id}"]`)
       .hasText('Room A (full)');

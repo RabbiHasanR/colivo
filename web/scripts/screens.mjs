@@ -560,6 +560,14 @@ const PAGES = [
   },
   { name: 'members', path: '/members', loggedIn: true },
   {
+    name: 'members-add',
+    path: '/members',
+    loggedIn: true,
+    click: '[data-test-add-member]',
+  },
+  { name: 'member-page', path: '/members/m2', loggedIn: true },
+  { name: 'member-page-no-id', path: '/members/m3', loggedIn: true },
+  {
     name: 'member-edit',
     path: '/members',
     loggedIn: true,
@@ -819,6 +827,7 @@ const PAGES = [
   asMember('rooms', '/settings/rooms'),
   asMember('room-page', '/settings/rooms/r2'),
   asMember('members', '/members'),
+  asMember('member-page', '/members/m2'),
   asMember('rules', '/settings/rules'),
   asMember('bills', '/settings/bills'),
   asMember('contacts', '/contacts'),

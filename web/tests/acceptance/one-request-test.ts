@@ -96,6 +96,7 @@ module('Acceptance | one request per save', function (hooks) {
     log.clear();
     clock.forward(2);
 
+    await click('[data-test-add-member]');
     await fillIn('[data-test-add-member-name]', 'Abir');
     await fillIn('[data-test-add-member-contact]', '01812 345679');
     await fillIn('[data-test-add-member-joined-on]', '2026-11-21');
@@ -121,10 +122,10 @@ module('Acceptance | one request per save', function (hooks) {
     assert.deepEqual(await log.sent(), [`POST members/${maruf.id}/reactivate`]);
   });
 
-  test("saving a member's ID on the Edit tab shows its type in the list", async function (assert) {
+  test("saving a member's ID on their page shows its type there and in the list", async function (assert) {
     // GIVEN the owner opened Members two minutes ago; Maruf has no ID
-    // WHEN  they save his passport on his Edit tab
-    // THEN  his row says "Passport ✓" after one save and no read
+    // WHEN  they save his passport on his page, then go back to Members
+    // THEN  his page and his row say "Passport ✓" after one save and no read
     const log = requestLog();
     const maruf = member();
     worker.use(
@@ -151,6 +152,8 @@ module('Acceptance | one request per save', function (hooks) {
     clock.forward(2);
 
     await click('[data-test-id-document-save]');
+    assert.dom('[data-test-id-document-row]').includesText('Passport');
+    await click('[data-test-back-to-members]');
 
     assert
       .dom('[data-test-member-row="Maruf"] [data-test-member-id]')

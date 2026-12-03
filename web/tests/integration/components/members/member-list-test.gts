@@ -188,13 +188,8 @@ module('Integration | Component | members/member-list', function (hooks) {
     // THEN  Maruf's row has Edit; the owner's row doesn't
     this.owner.lookup('service:session').me = me('manager');
     const members = [owner, member()];
-    const onEdit = () => {};
 
-    await render(
-      <template>
-        <MemberList @members={{members}} @onEdit={{onEdit}} />
-      </template>,
-    );
+    await render(<template><MemberList @members={{members}} /></template>);
 
     assert.dom('[data-test-edit-member="Maruf"]').exists();
     assert.dom('[data-test-edit-member="Rabbi Hasan"]').doesNotExist();

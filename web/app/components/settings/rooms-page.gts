@@ -20,6 +20,7 @@ import {
   rentBasisChangeText,
   shareText,
 } from '../../utils/rooms';
+import { onOwnControl } from '../../utils/rows';
 import Notice from '../ui/notice';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
@@ -82,7 +83,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
 
   /** A click anywhere on a row opens the room, but for its own buttons. */
   @action open(room: Room, event: Event): void {
-    if ((event.target as Element).closest('a, button')) return;
+    if (onOwnControl(event)) return;
     this.router.transitionTo('authenticated.settings.room', room.id);
   }
 

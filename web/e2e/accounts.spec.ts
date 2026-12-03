@@ -28,6 +28,7 @@ test('the owner signs up, adds a member who logs in, then deactivates them', asy
   );
 
   await owner.locator('[data-test-nav-members]').click();
+  await owner.locator('[data-test-add-member]').click();
   await owner.locator('[data-test-add-member-name]').fill('Maruf');
   await owner.locator('[data-test-add-member-contact]').fill(marufPhone.local);
   await owner.locator('[data-test-add-member-joined-on]').fill(todayInDhaka());

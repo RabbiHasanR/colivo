@@ -55,6 +55,11 @@ export default class MembersService extends Service {
     return content.data;
   }
 
+  /** Before a member's photo shows: renew its link if it has ended (B130). */
+  renewPhotoLinks(): Promise<void> {
+    return this.store.renewIfOld(listMembers());
+  }
+
   /** Add a member; they show in the cached list at once (B72). */
   async add(fields: MemberFields): Promise<Member> {
     const { content } = await this.store.request<Doc<Member>>(

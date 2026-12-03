@@ -23,6 +23,7 @@ module('Acceptance | ID document', function (hooks) {
     worker.use(loggedInAs('manager'), ...membersApi(), ...uploadsApi());
 
     await visit('/members');
+    await click('[data-test-add-member]');
     await fillIn('[data-test-add-member-name]', 'Maruf');
     await fillIn('[data-test-add-member-contact]', '01812 345678');
     await fillIn('[data-test-add-member-joined-on]', '2026-11-21');

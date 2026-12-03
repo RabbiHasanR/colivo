@@ -112,6 +112,7 @@ export async function addMember(
   }: { name: string; phone: Phone; role?: string },
 ) {
   await page.locator('[data-test-nav-members]').click();
+  await page.locator('[data-test-add-member]').click();
   await page.locator('[data-test-add-member-name]').fill(name);
   await page.locator('[data-test-add-member-contact]').fill(phone.local);
   await page.locator('[data-test-add-member-joined-on]').fill(todayInDhaka());

@@ -57,6 +57,7 @@ test('the owner sets up the home, and a member sees their room, ID and the cook'
   await addRoom(rabbi, 'Room B', '7775', '2');
 
   await rabbi.goto('/members');
+  await rabbi.locator('[data-test-add-member]').click();
   await rabbi.locator('[data-test-add-member-name]').fill('Maruf');
   await rabbi.locator('[data-test-add-member-contact]').fill(marufPhone.local);
   await rabbi.locator('[data-test-add-member-joined-on]').fill(todayInDhaka());

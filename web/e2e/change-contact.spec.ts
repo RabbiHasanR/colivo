@@ -62,7 +62,6 @@ test("the owner adds a member's email, and the member changes their own phone", 
   // Playwright's page reload, not a WarpDrive record (the rule's false match).
   // eslint-disable-next-line warp-drive/no-legacy-request-patterns
   await rabbi.reload();
-  await rabbi.locator('[data-test-edit-member="Maruf"]').click();
   await expect(rabbi.locator('[data-test-contact-input="phone"]')).toHaveValue(
     newPhone.e164,
   );
