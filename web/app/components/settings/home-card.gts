@@ -70,24 +70,11 @@ const HomeCard: TOC<HomeCardSignature> = <template>
       </Fact>
       {{yield}}
     </dl>
-    {{#if @onPhotosChanged}}
-      <HomePhotos
-        @photos={{@home.photos}}
-        @most={{mostPhotos @home}}
-        @onChanged={{@onPhotosChanged}}
-      />
-    {{else if @home.photos.length}}
-      <ul class="flex flex-wrap gap-2" aria-label="Home photos">
-        {{#each @home.photos as |photo|}}
-          <li><img
-              src={{photo.url}}
-              alt="The home"
-              class="h-[72px] w-24 rounded-field object-cover"
-              data-test-home-photo
-            /></li>
-        {{/each}}
-      </ul>
-    {{/if}}
+    <HomePhotos
+      @photos={{@home.photos}}
+      @most={{mostPhotos @home}}
+      @onChanged={{@onPhotosChanged}}
+    />
   </Card>
 </template>;
 

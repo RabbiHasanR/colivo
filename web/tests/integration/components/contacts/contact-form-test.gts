@@ -144,6 +144,37 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
       .hasText('note.pdf · PDF · 2 KB');
   });
 
+  test('on Edit, two documents picked together are one save', async function (assert) {
+    // GIVEN Rahima's edit form
+    // WHEN  the owner picks nid.pdf and note.pdf together
+    // THEN  both are listed, saved in one request
+    const log = uploadLog();
+    const cook = structuredClone(rahima);
+    let saves = 0;
+    worker.use(
+      http.post('*/api/v1/contacts/:id/documents', () => {
+        saves += 1;
+        return undefined;
+      }),
+      ...uploadsApi(log),
+      ...contactFilesApi([cook], log),
+    );
+    const onSaved = () => {};
+    await render(
+      <template>
+        <ContactForm @contact={{cook}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('nid.pdf'), pdfFile('note.pdf')],
+    });
+
+    assert.dom('[data-test-document="nid.pdf"]').exists();
+    assert.dom('[data-test-document="note.pdf"]').exists();
+    assert.strictEqual(saves, 1, 'one save');
+  });
+
   test('on Add, the photo and documents go with the contact, in one request', async function (assert) {
     // GIVEN the API adds contacts and takes uploads
     // WHEN  the owner fills in SpeedNet, adds a photo and "contract.pdf",

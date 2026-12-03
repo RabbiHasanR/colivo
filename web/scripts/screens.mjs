@@ -548,6 +548,18 @@ const PAGES = [
     click: '[data-test-change-rent]',
   },
   {
+    name: 'home-photo-view',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-view-home-photo]',
+  },
+  {
+    name: 'landlord-photo-view',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-landlord-photo]',
+  },
+  {
     name: 'home-photo-remove',
     path: '/settings/home',
     loggedIn: true,

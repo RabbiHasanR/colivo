@@ -2,12 +2,12 @@ import type { TOC } from '@ember/component/template-only';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import type { Contact } from '../../services/contacts';
-import DocumentList from '../files/document-list';
-import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
 import Tag from '../ui/tag';
+import LandlordDocuments from './landlord-documents';
+import LandlordPhoto from './landlord-photo';
 
 type Method = Contact['methods'][number];
 
@@ -51,8 +51,11 @@ interface LandlordCardSignature {
     landlord: Contact | null;
     /** Shows Edit, or Add landlord: the owner only (FR-28). */
     onEdit?: () => void;
-    /** The photo can be clicked to change it: the owner only (B107). */
-    onPhotoPicked?: (uploaded: Uploaded) => void;
+    /**
+     * Their photo or documents changed, and are saved; without it they can
+     * only be seen: the owner changes them (B107, B112).
+     */
+    onFilesChanged?: (landlord: Contact) => void;
   };
 }
 
@@ -81,33 +84,15 @@ const LandlordCard: TOC<LandlordCardSignature> = <template>
       {{/if}}
     </div>
     {{#if @landlord}}
-      {{#if @onPhotoPicked}}
-        <FilePicker
-          @purpose="contact_photo"
-          @look="round"
-          @label={{if @landlord.photo_url "Change photo" "+ Photo"}}
-          @imageUrl={{@landlord.photo_url}}
-          @onUploaded={{@onPhotoPicked}}
-          data-test-landlord-photo
-        />
-      {{else if @landlord.photo_url}}
-        <span
-          class="size-16 overflow-hidden rounded-full"
-          data-test-landlord-photo
-        ><img
-            src={{@landlord.photo_url}}
-            alt="The landlord"
-            class="size-full object-cover"
-          /></span>
-      {{/if}}
+      <LandlordPhoto @landlord={{@landlord}} @onChanged={{@onFilesChanged}} />
       <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Fact @label="Landlord name" @value={{@landlord.name}} />
         <Methods @label="Phones" @methods={{methodsOf @landlord "phone"}} />
         <Methods @label="Emails" @methods={{methodsOf @landlord "email"}} />
       </dl>
-      <DocumentList
-        @documents={{@landlord.documents}}
-        data-test-landlord-documents
+      <LandlordDocuments
+        @landlord={{@landlord}}
+        @onChanged={{@onFilesChanged}}
       />
     {{else}}
       <p class="text-[15px] text-muted">Not added yet</p>

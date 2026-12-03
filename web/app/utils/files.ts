@@ -26,7 +26,7 @@ interface PurposeRule {
 }
 
 const MB = 1024 * 1024;
-export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const IMAGE: PurposeRule = {
   types: IMAGE_TYPES,
   maxBytes: 5 * MB,
@@ -67,6 +67,11 @@ export function checkFile(
     return `That file is too big; the most is ${rule.maxBytes / MB} MB.`;
   }
   return null;
+}
+
+/** The types a purpose takes, for the browser's file chooser. */
+export function acceptedTypes(purpose: FilePurpose): readonly string[] {
+  return RULES[purpose].types;
 }
 
 const TYPE_NAMES: Record<string, string> = {

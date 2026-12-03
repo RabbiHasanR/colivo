@@ -7,7 +7,8 @@ import type { ContactDocument } from '../../services/contacts';
 import type UploadsService from '../../services/uploads';
 import { fileSizeText, fileTypeText } from '../../utils/files';
 import Button from '../ui/button';
-import FilePicker, { type Uploaded } from './file-picker';
+import type { Uploaded } from './file-picker';
+import FilesPicker from './files-picker';
 
 interface DocumentListSignature {
   Element: HTMLDivElement;
@@ -15,8 +16,8 @@ interface DocumentListSignature {
   Blocks: { default: [] };
   Args: {
     documents: ContactDocument[];
-    /** Shows "+ Add document"; none for someone who may only look. */
-    onAdd?: (uploaded: Uploaded) => void;
+    /** Shows "+ Add document", for one or several; none to only look. */
+    onAdd?: (files: Uploaded[]) => void | Promise<void>;
     /** The add button's words; "+ Add document" unless given. */
     addLabel?: string;
     /** Shows Remove on each; none for someone who may only look. */
@@ -82,7 +83,7 @@ export default class DocumentList extends Component<DocumentListSignature> {
         {{/unless}}
       {{/unless}}
       {{#if @onAdd}}
-        <FilePicker
+        <FilesPicker
           @purpose="contact_document"
           @look="add"
           @label={{if @addLabel @addLabel "+ Add document"}}

@@ -466,7 +466,6 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await visit('/settings/home');
     log.clear();
     clock.forward(2);
-    await click('[data-test-edit-landlord]');
     await triggerEvent('[data-test-landlord-photo] input', 'change', {
       files: [pngFile('nurul.png')],
     });

@@ -4,8 +4,7 @@ import { action } from '@ember/object';
 import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type ContactsService from '../../services/contacts';
-import type { Contact, ContactDocument } from '../../services/contacts';
+import type { Contact } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
 import type { LandlordFields } from '../../services/home-details';
 import { hasChanges } from '../../utils/changes';
@@ -18,8 +17,6 @@ import {
 import { checkFields, required } from '../../utils/form-checks';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import ContactMethodsEditor from '../contacts/contact-methods-editor';
-import DocumentList from '../files/document-list';
-import FilePicker, { type Uploaded } from '../files/file-picker';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
@@ -30,10 +27,6 @@ interface LandlordFormSignature {
   Args: {
     /** None: the owner is adding them. */
     landlord: Contact | null;
-    /** A new photo was uploaded: the page saves it at once. */
-    onPhotoPicked: (uploaded: Uploaded) => void;
-    /** Their documents changed: saved at once, the form stays open. */
-    onDocumentsChanged: (landlord: Contact) => void;
     onSaved: (landlord: Contact) => void;
   };
 }
@@ -44,7 +37,6 @@ interface LandlordFormSignature {
  */
 export default class LandlordForm extends Component<LandlordFormSignature> {
   @service declare homeDetails: HomeDetailsService;
-  @service declare contacts: ContactsService;
 
   // The landlord's own values: the page makes a new form at each Edit.
   @tracked name = this.args.landlord?.name ?? '';
@@ -80,24 +72,6 @@ export default class LandlordForm extends Component<LandlordFormSignature> {
   }
 
   @action
-  async addDocument(uploaded: Uploaded): Promise<void> {
-    const { landlord } = this.args;
-    if (!landlord) return;
-    this.args.onDocumentsChanged(
-      await this.contacts.addDocument(landlord.id, uploaded.id),
-    );
-  }
-
-  @action
-  async removeDocument(document: ContactDocument): Promise<void> {
-    const { landlord } = this.args;
-    if (!landlord) return;
-    this.args.onDocumentsChanged(
-      await this.contacts.removeDocument(landlord.id, document.id),
-    );
-  }
-
-  @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.refusal = checksRefusal(
@@ -118,53 +92,32 @@ export default class LandlordForm extends Component<LandlordFormSignature> {
   <template>
     <form data-test-landlord-form {{on "submit" this.submit}}>
       <Stack>
-        <div class="flex flex-wrap items-end gap-3">
-          {{#if @landlord}}
-            <FilePicker
-              @purpose="contact_photo"
-              @look="round"
-              @label={{if @landlord.photo_url "Change photo" "+ Photo"}}
-              @imageUrl={{@landlord.photo_url}}
-              @onUploaded={{@onPhotoPicked}}
-              data-test-landlord-photo
-            />
-          {{/if}}
-          <Field
-            @label="Landlord name"
-            @errors={{get this.fieldErrors "name"}}
-            class="min-w-0 flex-[1_1_240px] sm:max-w-120"
-            data-test-field="landlord-name"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              @value={{this.name}}
-              @onInput={{this.setName}}
-              data-test-landlord-name
-            />
-          </Field>
-        </div>
+        <Field
+          @label="Landlord name"
+          @errors={{get this.fieldErrors "name"}}
+          class="sm:max-w-140"
+          data-test-field="landlord-name"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            @value={{this.name}}
+            @onInput={{this.setName}}
+            data-test-landlord-name
+          />
+        </Field>
         <ContactMethodsEditor
           class="sm:max-w-140"
           @methods={{this.methods}}
           @onChange={{this.setMethods}}
           @errors={{methodErrors this.fieldErrors}}
         />
-        {{#if @landlord}}
-          <DocumentList
-            @documents={{@landlord.documents}}
-            @onAdd={{this.addDocument}}
-            @onRemove={{this.removeDocument}}
-            data-test-landlord-documents
-          />
-          <p class="text-[13px] leading-normal text-muted">The photo and
-            documents are saved as you add or remove them.</p>
-        {{else}}
+        {{#unless @landlord}}
           <p
             class="text-[13px] text-muted"
             data-test-landlord-documents-wait
           >Save the landlord to add documents.</p>
-        {{/if}}
+        {{/unless}}
         {{#if this.refusal.message}}
           <FormError
             data-test-landlord-error

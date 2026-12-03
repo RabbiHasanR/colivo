@@ -38,7 +38,7 @@ interface FilePickerSignature {
 
 const NOT_UPLOADED = "The file didn't upload. Try again.";
 
-type Look = 'dashed' | 'add' | 'tile' | 'round';
+export type Look = 'dashed' | 'add' | 'tile' | 'round';
 
 const LOOKS: Record<Look, string> = {
   dashed:
@@ -48,7 +48,7 @@ const LOOKS: Record<Look, string> = {
   round: 'size-16 rounded-full border border-primary text-[11px] text-primary',
 };
 
-/** A picker's classes, also for the home photos' own "+" tile. */
+/** A picker's classes, also for `files-picker.gts`. */
 export function lookClasses(look: Look = 'dashed'): string {
   return `flex cursor-pointer items-center justify-center overflow-hidden border-dashed bg-surface font-semibold focus-within:outline-2 focus-within:outline-primary hover:bg-page ${LOOKS[look]}`;
 }

@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -14,7 +15,9 @@ import {
   rahima,
 } from 'colivo-web/tests/helpers/contacts';
 import {
+  contactFilesApi,
   homeApi,
+  pdfFile,
   pngFile,
   uploadLog,
   uploadsApi,
@@ -202,4 +205,79 @@ module('Acceptance | home & landlord', function (hooks) {
     );
     assert.deepEqual(shown, picked);
   });
+
+  test("two of the landlord's documents picked at once are one save, with no read", async function (assert) {
+    // GIVEN the owner opened Home & landlord two minutes ago; the landlord
+    //       Nurul has no documents
+    // WHEN  they pick lease.pdf and nid.pdf on his card
+    // THEN  each file is started, then one save adds both
+    const log = requestLog();
+    const files = uploadLog();
+    const landlord = structuredClone(nurul);
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(files),
+      ...homeApi(homeDetails({ landlord })),
+      ...contactFilesApi([landlord], files),
+    );
+    await visit('/settings/home');
+    log.clear();
+    clock.forward(2);
+
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('lease.pdf'), pdfFile('nid.pdf')],
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST attachments',
+      'POST attachments',
+      `POST contacts/${nurul.id}/documents`,
+    ]);
+    assert.dom('[data-test-document="lease.pdf"]').exists();
+    assert.dom('[data-test-document="nid.pdf"]').exists();
+  });
+
+  for (const [minutes, reads] of [
+    [5, ['GET home']],
+    [2, []],
+  ] as const) {
+    test(`on a page left open ${minutes} minutes, photos open from links that still work`, async function (assert) {
+      // GIVEN the owner left Home & landlord open for 5 minutes (the photo
+      //       links have ended) or 2 (they still work); each answer has new
+      //       links
+      // WHEN  they click the home's photo, then the landlord's
+      // THEN  after 5 minutes the home is read once, and both open from their
+      //       new links; after 2 nothing is read
+      const log = requestLog();
+      let answers = 0;
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        http.get('*/api/v1/home', () => {
+          answers += 1;
+          return HttpResponse.json({
+            success: true,
+            message: 'Home',
+            data: homeDetails({
+              photos: [{ id: 'front', url: viewUrl(`front-${answers}`) }],
+              landlord: { ...nurul, photo_url: viewUrl(`nurul-${answers}`) },
+            }),
+          });
+        }),
+      );
+      await visit('/settings/home');
+      log.clear();
+      clock.forward(minutes);
+
+      const fullSize = '[data-test-photo-dialog] > img';
+      const link = reads.length + 1;
+      await click('[data-test-view-home-photo]');
+      assert.dom(fullSize).hasAttribute('src', viewUrl(`front-${link}`));
+      await click('[data-test-photo-close]');
+      await click('[data-test-landlord-photo]');
+      assert.dom(fullSize).hasAttribute('src', viewUrl(`nurul-${link}`));
+      assert.deepEqual(await log.sent(), [...reads]);
+    });
+  }
 });

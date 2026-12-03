@@ -43,6 +43,18 @@ export default class HomeDetailsService extends Service {
     return content.data;
   }
 
+  /**
+   * Before a photo shows full size: if its link has ended, read the home
+   * again, and give the landlord's contact the new link too (B111).
+   */
+  async renewPhotoLinks(): Promise<void> {
+    await this.store.renewIfOld(getHome());
+    const { landlord } = this.store.plain<Partial<HomeDetails>>('home', 'home');
+    if (!landlord) return;
+    const { photo_url } = landlord;
+    this.store.updateIfRead('contact', landlord.id, { photo_url });
+  }
+
   /** Save the home; the sidebar and Contacts show it at once (B104, B105). */
   async change(changes: HomeChanges): Promise<HomeDetails> {
     const { content } = await this.store.request<Doc<HomeDetails>>(

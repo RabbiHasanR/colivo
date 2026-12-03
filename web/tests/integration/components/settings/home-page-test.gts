@@ -19,6 +19,13 @@ module('Integration | Component | settings/home-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
+  /** `count` photos of the home, as the API sends them. */
+  const photos = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `photo-${index}`,
+      url: viewUrl(`photo-${index}`),
+    }));
+
   test("the home's Save sends only what changed, and no landlord", async function (assert) {
     // GIVEN Our Flat (OF-4827), with no address, lease start or rent yet
     // WHEN  the owner edits the home: the address, the rent and the lease
@@ -177,7 +184,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       // GIVEN Our Flat with its address, rent, lease and landlord, Nurul
       // WHEN  the owner or a manager opens Home & landlord
       // THEN  everything is text, with nothing to type in; only the owner has
-      //       Edit and the photo pickers
+      //       Edit and the file pickers
       const details = homeDetails({
         address: 'House 12, Road 5, Mirpur',
         rent: '15645.00',
@@ -208,7 +215,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
         'bKash 01811-765432',
       ]);
       assert.dom('input:not([type="file"])').doesNotExist();
-      assert.dom('input[type="file"]').exists({ count: canChange ? 2 : 0 });
+      assert.dom('input[type="file"]').exists({ count: canChange ? 3 : 0 });
       assert.dom('[data-test-edit-home]').exists({ count: canChange ? 1 : 0 });
       assert
         .dom('[data-test-edit-landlord]')
@@ -337,10 +344,9 @@ module('Integration | Component | settings/home-page', function (hooks) {
 
   test("the owner adds the landlord's photo and a document", async function (assert) {
     // GIVEN Our Flat, whose landlord Nurul Hossain has no photo or documents
-    // WHEN  the owner edits him: adds his photo, then "Lease agreement.pdf"
+    // WHEN  the owner adds his photo on the card, then "Lease agreement.pdf"
     //       (1.2 MB)
-    // THEN  his photo shows, and the document is listed with its type and
-    //       size; both stay after Cancel, which only drops what was typed
+    // THEN  his photo shows, and the document is listed with its type and size
     const log = uploadLog();
     const landlord = structuredClone(nurul);
     const details = homeDetails({ landlord });
@@ -354,14 +360,12 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await click('[data-test-edit-landlord]');
     await triggerEvent('[data-test-landlord-photo] input', 'change', {
       files: [pngFile('nurul.png')],
     });
     await triggerEvent('[data-test-add-document] input', 'change', {
       files: [pdfFile('Lease agreement.pdf')],
     });
-    await click('[data-test-form-cancel]');
 
     assert
       .dom('[data-test-landlord-photo] img')
@@ -437,11 +441,12 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-add-home-photo]').doesNotExist();
   });
 
-  test("the owner changes the landlord's photo by clicking it, and sets one with + Photo", async function (assert) {
+  test("the owner sets the landlord's photo with + Photo, and changes it in its popup", async function (assert) {
     // GIVEN Nurul, the landlord, with no photo
     // WHEN  the owner picks one with "+ Photo" on the card, then clicks that
-    //       photo and picks another
-    // THEN  each shows on the card at once, without Edit
+    //       photo and picks another with Change photo
+    // THEN  the first shows on the card; the popup showed it full size, and
+    //       the second shows in both
     const log = uploadLog();
     const landlord = structuredClone(nurul);
     const details = homeDetails({ landlord });
@@ -450,17 +455,90 @@ module('Integration | Component | settings/home-page', function (hooks) {
     await render(
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
-    const picker = '[data-test-landlord-card] [data-test-landlord-photo]';
+    const onCard = '[data-test-landlord-photo] img';
+    const fullSize = '[data-test-photo-dialog] > img';
 
-    assert.dom(picker).hasText('+ Photo');
-    for (const index of [0, 1]) {
-      await triggerEvent(`${picker} input`, 'change', {
-        files: [pngFile('nurul.png')],
-      });
-      assert
-        .dom(`${picker} img`)
-        .hasAttribute('src', viewUrl(log.uploaded[index]!));
-    }
+    assert.dom('[data-test-landlord-photo]').hasText('+ Photo');
+    await triggerEvent('[data-test-landlord-photo] input', 'change', {
+      files: [pngFile('nurul.png')],
+    });
+    assert.dom(onCard).hasAttribute('src', viewUrl(log.uploaded[0]!));
+
+    await click('[data-test-landlord-photo]');
+    assert.dom(fullSize).hasAttribute('src', viewUrl(log.uploaded[0]!));
+    await triggerEvent('[data-test-change-landlord-photo] input', 'change', {
+      files: [pngFile('nurul-new.png')],
+    });
+    assert.dom(fullSize).hasAttribute('src', viewUrl(log.uploaded[1]!));
+    assert.dom(onCard).hasAttribute('src', viewUrl(log.uploaded[1]!));
+  });
+
+  test("a manager sees the landlord's photo full size, without Change photo", async function (assert) {
+    // GIVEN Nurul, the landlord, with a photo
+    // WHEN  a manager clicks it
+    // THEN  it opens full size with Close only
+    const details = homeDetails({
+      landlord: { ...nurul, photo_url: viewUrl('nurul') },
+    });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{false}} />
+      </template>,
+    );
+
+    await click('[data-test-landlord-photo]');
+
+    assert
+      .dom('[data-test-photo-dialog] > img')
+      .hasAttribute('src', viewUrl('nurul'));
+    assert.dom('[data-test-change-landlord-photo]').doesNotExist();
+  });
+
+  test('clicking a home photo opens that one full size, until Close', async function (assert) {
+    // GIVEN a home with three photos
+    // WHEN  the owner clicks the second, then Close
+    // THEN  the second shows full size, then the popup is gone
+    const details = homeDetails({ photos: photos(3) });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-view-home-photo="photo-1"]');
+    assert
+      .dom('[data-test-photo-dialog] > img')
+      .hasAttribute('src', viewUrl('photo-1'));
+    await click('[data-test-photo-close]');
+
+    assert.dom('[data-test-photo-dialog]').doesNotExist();
+    assert.dom('[data-test-home-photo]').exists({ count: 3 });
+  });
+
+  test("a landlord's document that can't be used is named, and the others are saved", async function (assert) {
+    // GIVEN Nurul, the landlord, with no documents
+    // WHEN  the owner picks lease.pdf and notes.txt together on the card
+    // THEN  the lease is listed, and the page says why notes.txt isn't
+    const log = uploadLog();
+    const landlord = structuredClone(nurul);
+    worker.use(...uploadsApi(log), ...contactFilesApi([landlord], log));
+    const shown = homeDetails({ landlord: structuredClone(nurul) });
+    await render(
+      <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
+    );
+
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [
+        pdfFile('lease.pdf'),
+        new File(['Hi'], 'notes.txt', { type: 'text/plain' }),
+      ],
+    });
+
+    assert.dom('[data-test-document]').exists({ count: 1 });
+    assert.dom('[data-test-document="lease.pdf"]').exists();
+    assert
+      .dom('[data-test-file-error]')
+      .hasText('notes.txt: Choose a PDF, or a JPEG, PNG or WebP image.');
   });
 
   test("changing the landlord's photo while the home is edited keeps what was typed", async function (assert) {
@@ -508,13 +586,6 @@ module('Integration | Component | settings/home-page', function (hooks) {
       .hasText('cv.pdf: Choose a JPEG, PNG or WebP image.');
   });
 
-  /** `count` photos of the home, as the API sends them. */
-  const photos = (count: number) =>
-    Array.from({ length: count }, (_, index) => ({
-      id: `photo-${index}`,
-      url: viewUrl(`photo-${index}`),
-    }));
-
   test('the owner sees how many photos there are, and no "+" tile at the most', async function (assert) {
     // GIVEN a home with 3 of its 5 photos, then with all 5
     // WHEN  the owner opens Home & landlord
@@ -561,10 +632,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
     assert.dom('[data-test-home-photo]').exists({ count: 3 });
   });
 
-  test('Remove takes a document off the page', async function (assert) {
+  test("Remove takes a landlord's document off the card, after a confirm", async function (assert) {
     // GIVEN the landlord's lease
-    // WHEN  the owner edits the landlord and removes the lease
-    // THEN  it doesn't show any more
+    // WHEN  the owner presses Remove on the card and cancels, then presses it
+    //       again and confirms
+    // THEN  the dialog named the lease; it stays after Cancel, then is gone
     const log = uploadLog();
     const landlord = {
       ...structuredClone(nurul),
@@ -584,10 +656,39 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await click('[data-test-edit-landlord]');
-    await click('[data-test-remove-document="Lease agreement.pdf"]');
+    const remove = '[data-test-remove-document="Lease agreement.pdf"]';
+    const dialog = '[data-test-remove-document-dialog]';
+
+    await click(remove);
+    assert.dom(dialog).includesText('Lease agreement.pdf');
+    await click(`${dialog} [data-test-confirm-cancel]`);
+    assert.dom('[data-test-document]').exists({ count: 1 });
+
+    await click(remove);
+    await click(`${dialog} [data-test-confirm]`);
 
     assert.dom('[data-test-document]').doesNotExist();
+  });
+
+  test("the landlord's Edit has no photo or documents", async function (assert) {
+    // GIVEN Nurul, the landlord, with a photo
+    // WHEN  the owner edits him
+    // THEN  the form has his name and phones, and no files
+    const details = homeDetails({
+      landlord: { ...nurul, photo_url: viewUrl('nurul') },
+    });
+    await render(
+      <template>
+        <HomePage @details={{details}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-edit-landlord]');
+
+    assert.dom('[data-test-landlord-name]').hasValue('Nurul Hossain');
+    assert.dom('[data-test-landlord-form] input[type="file"]').doesNotExist();
+    assert.dom('[data-test-landlord-photo]').doesNotExist();
+    assert.dom('[data-test-landlord-documents]').doesNotExist();
   });
 
   test('× removes a home photo after a confirm, and makes room for another', async function (assert) {
@@ -607,7 +708,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       .dom('[data-test-remove-home-photo-dialog] img')
       .hasAttribute('src', viewUrl('photo-1'));
     assert.dom('[data-test-home-photo]').exists({ count: 5 });
-    await click('[data-test-remove-home-photo-confirm]');
+    await click('[data-test-remove-home-photo-dialog] [data-test-confirm]');
 
     assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
     assert.dom('[data-test-home-photo]').exists({ count: 4 });
@@ -639,14 +740,16 @@ module('Integration | Component | settings/home-page', function (hooks) {
     );
 
     await click('[data-test-remove-home-photo]');
-    await click('[data-test-remove-home-photo-cancel]');
+    await click(
+      '[data-test-remove-home-photo-dialog] [data-test-confirm-cancel]',
+    );
     assert.strictEqual(requests, 0, 'nothing sent');
     assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
 
     await click('[data-test-remove-home-photo]');
-    await click('[data-test-remove-home-photo-confirm]');
+    await click('[data-test-remove-home-photo-dialog] [data-test-confirm]');
     assert
-      .dom('[data-test-remove-home-photo-error]')
+      .dom('[data-test-remove-home-photo-dialog] [data-test-confirm-error]')
       .hasText('Photo not found.');
     assert.dom('[data-test-home-photo]').exists({ count: 1 });
   });

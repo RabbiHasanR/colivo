@@ -2,11 +2,9 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
-import type ContactsService from '../../services/contacts';
 import type { Contact } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
 import type { HomeDetails, Rent } from '../../services/home-details';
-import type { Uploaded } from '../files/file-picker';
 import FormCard from '../ui/form-card';
 import ChangeRentDialog from './change-rent-dialog';
 import HomeCard from './home-card';
@@ -31,7 +29,6 @@ interface HomePageSignature {
  */
 export default class HomePage extends Component<HomePageSignature> {
   @service declare homeDetails: HomeDetailsService;
-  @service declare contacts: ContactsService;
 
   /** The home a save here answered; until then, the route's. */
   @tracked saved: HomeDetails | null = null;
@@ -100,14 +97,6 @@ export default class HomePage extends Component<HomePageSignature> {
     this.savedLandlord = landlord;
   }
 
-  /** Their photo was picked, on the card or in the form: save it at once. */
-  @action
-  async setLandlordPhoto(uploaded: Uploaded): Promise<void> {
-    const { landlord } = this;
-    if (!landlord) return;
-    this.showLandlord(await this.contacts.setPhoto(landlord.id, uploaded.id));
-  }
-
   @action landlordSaved(landlord: Contact): void {
     this.savedLandlord = landlord;
     this.closeForm();
@@ -158,8 +147,6 @@ export default class HomePage extends Component<HomePageSignature> {
       >
         <LandlordForm
           @landlord={{this.landlord}}
-          @onPhotoPicked={{this.setLandlordPhoto}}
-          @onDocumentsChanged={{this.showLandlord}}
           @onSaved={{this.landlordSaved}}
         />
       </FormCard>
@@ -167,7 +154,7 @@ export default class HomePage extends Component<HomePageSignature> {
       <LandlordCard
         @landlord={{this.landlord}}
         @onEdit={{if this.canEdit this.editLandlord}}
-        @onPhotoPicked={{if @canChange this.setLandlordPhoto}}
+        @onFilesChanged={{if @canChange this.showLandlord}}
       />
     {{/if}}
     <RentHistory

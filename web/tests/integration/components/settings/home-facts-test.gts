@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { render } from '@ember/test-helpers';
+import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { publicHome } from 'colivo-web/tests/helpers/contacts';
 import HomeFacts from 'colivo-web/components/settings/home-facts';
@@ -20,7 +20,8 @@ module('Integration | Component | settings/home-facts', function (hooks) {
   test("shows the home, the lease and the landlord's name as text", async function (assert) {
     // GIVEN "Our Flat" with everything set, as a member gets it
     // WHEN  Home & landlord is shown to the member
-    // THEN  each fact is there as text, and no field or button
+    // THEN  each fact is there as text, with no field, and no button but the
+    //       photo, which opens full size
     const home = publicHome({
       photos: [{ id: 'photo', url: 'data:image/png;base64,' }],
     });
@@ -36,7 +37,10 @@ module('Integration | Component | settings/home-facts', function (hooks) {
       'Lease started': '1 Jan 2025',
     });
     assert.dom('[data-test-home-photo]').exists({ count: 1 });
-    assert.dom('input, button').doesNotExist();
+    assert.dom('input').doesNotExist();
+    assert.dom('button').exists({ count: 1 });
+    await click('[data-test-view-home-photo]');
+    assert.dom('[data-test-photo-dialog] > img').exists();
   });
 
   test('says "Not added yet" for what the owner hasn\'t set', async function (assert) {

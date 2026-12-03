@@ -82,7 +82,6 @@ export function uploadsApi(log: UploadLog = uploadLog()) {
 
 type Contact = Schemas['ContactOut'];
 type HomeDetails = Schemas['HomeDetailsOut'];
-type FileRef = Schemas['DocumentIn'];
 
 /** A small PDF called `name`. */
 export function pdfFile(name = 'Lease agreement.pdf', size = 1258291): File {
@@ -127,8 +126,11 @@ export function contactFilesApi(contacts: Contact[], log: UploadLog) {
       '*/api/v1/contacts/:id/documents',
       async ({ params, request }) => {
         const changed = found(params['id']);
-        const { attachment_id } = (await request.json()) as FileRef;
-        changed.documents.push(documentFrom(log, attachment_id));
+        const { attachment_ids } =
+          (await request.json()) as Schemas['DocumentsIn'];
+        changed.documents.push(
+          ...attachment_ids.map((id) => documentFrom(log, id)),
+        );
         return answer(changed, 201);
       },
     ),

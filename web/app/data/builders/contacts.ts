@@ -56,12 +56,12 @@ export function setContactPhoto(id: string, attachmentId: string | null) {
   );
 }
 
-/** Add a document (a finished upload) to a contact. */
-export function addContactDocument(id: string, attachmentId: string) {
+/** Add documents (finished uploads) to a contact, saved together. */
+export function addContactDocuments(id: string, attachmentIds: string[]) {
   return saveRequest(
     'POST',
     `contacts/${id}/documents`,
-    { attachment_id: attachmentId },
+    { attachment_ids: attachmentIds },
     CONTACT,
   );
 }

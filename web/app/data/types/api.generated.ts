@@ -847,10 +847,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Add Contact Document
-         * @description Add a document to a contact (owner or manager; the landlord's: owner).
+         * Add Contact Documents
+         * @description Add documents to a contact (owner or manager; the landlord's: owner).
          */
-        post: operations["add_contact_document_api_v1_contacts__contact_id__documents_post"];
+        post: operations["add_contact_documents_api_v1_contacts__contact_id__documents_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1281,17 +1281,6 @@ export interface components {
             reason?: string | null;
         };
         /**
-         * DocumentIn
-         * @description Add a document: a finished upload.
-         */
-        DocumentIn: {
-            /**
-             * Attachment Id
-             * Format: uuid
-             */
-            attachment_id: string;
-        };
-        /**
          * DocumentOut
          * @description A record's document: open it through its link (owner and managers).
          */
@@ -1307,6 +1296,14 @@ export interface components {
             content_type: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /**
+         * DocumentsIn
+         * @description Add documents, saved together: finished uploads (B112).
+         */
+        DocumentsIn: {
+            /** Attachment Ids */
+            attachment_ids: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4044,7 +4041,7 @@ export interface operations {
             };
         };
     };
-    add_contact_document_api_v1_contacts__contact_id__documents_post: {
+    add_contact_documents_api_v1_contacts__contact_id__documents_post: {
         parameters: {
             query?: never;
             header?: {
@@ -4057,7 +4054,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DocumentIn"];
+                "application/json": components["schemas"]["DocumentsIn"];
             };
         };
         responses: {

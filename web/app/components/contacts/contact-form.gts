@@ -99,12 +99,13 @@ export default class ContactForm extends Component<ContactFormSignature> {
   }
 
   @action
-  async addDocument(uploaded: Uploaded): Promise<void> {
+  async addDocuments(files: Uploaded[]): Promise<void> {
     const { contact } = this.args;
     if (contact) {
-      this.current = await this.contacts.addDocument(contact.id, uploaded.id);
+      const ids = files.map(({ id }) => id);
+      this.current = await this.contacts.addDocuments(contact.id, ids);
     } else {
-      this.pendingDocuments = [...this.pendingDocuments, uploaded];
+      this.pendingDocuments = [...this.pendingDocuments, ...files];
     }
   }
 
@@ -314,14 +315,14 @@ export default class ContactForm extends Component<ContactFormSignature> {
         {{#if @contact}}
           <DocumentList
             @documents={{this.documents}}
-            @onAdd={{this.addDocument}}
+            @onAdd={{this.addDocuments}}
             @onRemove={{this.removeDocument}}
             @addLabel="+ Document (optional)"
           />
         {{else}}
           <DocumentList
             @documents={{this.documents}}
-            @onAdd={{this.addDocument}}
+            @onAdd={{this.addDocuments}}
             @addLabel="+ Document (optional)"
           >
             {{#each this.pendingDocuments as |document|}}

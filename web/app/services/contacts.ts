@@ -1,7 +1,7 @@
 import Service, { service } from '@ember/service';
 import {
   addContact,
-  addContactDocument,
+  addContactDocuments,
   endContact,
   listContacts,
   reactivateContact,
@@ -70,9 +70,10 @@ export default class ContactsService extends Service {
     return content.data;
   }
 
-  async addDocument(id: string, attachmentId: string): Promise<Contact> {
+  /** Add documents in one save (B112). */
+  async addDocuments(id: string, attachmentIds: string[]): Promise<Contact> {
     const { content } = await this.store.request<Doc<Contact>>(
-      addContactDocument(id, attachmentId),
+      addContactDocuments(id, attachmentIds),
     );
     return content.data;
   }
