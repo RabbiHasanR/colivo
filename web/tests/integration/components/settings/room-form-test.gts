@@ -156,7 +156,8 @@ module('Integration | Component | settings/room-form', function (hooks) {
   test('under Everyone equally, Add and Edit neither show nor send a rent', async function (assert) {
     // GIVEN "Our Flat" shares rent equally, and Room B exists
     // WHEN  the owner adds Room C with 2 beds, then edits Room B's beds
-    // THEN  neither form has a rent field, and neither sends a rent
+    // THEN  neither form has a rent field, and neither sends a rent; the
+    //       edit sends only the beds
     const sent: unknown[] = [];
     worker.use(
       http.post('*/api/v1/rooms', async ({ request }) => {
@@ -193,10 +194,7 @@ module('Integration | Component | settings/room-form', function (hooks) {
     await fillIn('[data-test-room-beds]', '3');
     await click('[data-test-room-submit]');
 
-    assert.deepEqual(sent, [
-      { name: 'Room C', beds: 2 },
-      { name: 'Room B', beds: 3 },
-    ]);
+    assert.deepEqual(sent, [{ name: 'Room C', beds: 2 }, { beds: 3 }]);
   });
 
   test('on Edit, Save room stays off until a field changes', async function (assert) {

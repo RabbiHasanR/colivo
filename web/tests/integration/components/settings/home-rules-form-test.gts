@@ -3,7 +3,11 @@ import { click, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { ourRules, type HomeRules } from 'colivo-web/tests/helpers/rooms';
+import {
+  homeRulesApi,
+  ourRules,
+  type HomeRules,
+} from 'colivo-web/tests/helpers/rooms';
 import HomeRulesForm from 'colivo-web/components/settings/home-rules-form';
 
 /** Our Flat shares by room now, and everyone equally from January 2027. */
@@ -269,5 +273,67 @@ module('Integration | Component | settings/home-rules-form', function (hooks) {
     const body = sent[0] as Record<string, unknown>;
     assert.strictEqual(body['rent_basis'], 'equal');
     assert.notOk('rent_basis_from' in body, 'no start');
+  });
+
+  test('saved rules: Save rules stays off until a choice changes, and after saving', async function (assert) {
+    // GIVEN Our Flat's rules: 2 months' deposit
+    // WHEN  the owner chooses 1 month and saves
+    // THEN  Save rules is off at first, on after the choice, off once saved
+    worker.use(...homeRulesApi(ourRules));
+    const rules = ourRules;
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{rules}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-save-rules]').isDisabled();
+    await click('[data-test-rule="deposit_months"] [data-test-choice="1"]');
+    assert.dom('[data-test-save-rules]').isEnabled();
+    await click('[data-test-save-rules]');
+
+    assert.dom('[data-test-save-rules]').isDisabled();
+  });
+
+  test('a home with no rules yet can save them as they are shown', async function (assert) {
+    // GIVEN a new home, with no rules saved
+    // WHEN  the owner opens Home rules and presses Save rules
+    // THEN  it was on, and the choices shown are sent
+    const sent: unknown[] = [];
+    worker.use(
+      http.put('*/api/v1/home/rules', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
+      ...homeRulesApi(),
+    );
+    const onSaved = () => {};
+    await render(
+      <template>
+        <HomeRulesForm
+          @rules={{null}}
+          @canChange={{true}}
+          @onSaved={{onSaved}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-save-rules]').isEnabled();
+    await click('[data-test-save-rules]');
+
+    assert.deepEqual(sent, [
+      {
+        deposit_months: 0,
+        notice_months: 0,
+        rent_basis: 'by_room',
+        rent_split: 'equal',
+        rent_gap_policy: 'split_equally',
+      },
+    ]);
   });
 });

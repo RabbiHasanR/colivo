@@ -150,4 +150,19 @@ module('Integration | Component | profile/profile-page', function (hooks) {
       .dom('[data-test-profile-name-field] [data-test-field-error]')
       .hasText(blank);
   });
+
+  test('Save stays off until your name changes, and when it is typed back', async function (assert) {
+    // GIVEN Rabbi Hasan on My profile
+    // WHEN  he types "Rabbi H.", then his name as it was
+    // THEN  Save is off at first, on after the change, and off again
+    this.owner.lookup('service:session').me = me('owner');
+    await render(<template><ProfilePage /></template>);
+
+    assert.dom('[data-test-profile-name-save]').isDisabled();
+    await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
+    assert.dom('[data-test-profile-name-save]').isEnabled();
+    await fillIn('[data-test-profile-name-input]', 'Rabbi Hasan');
+
+    assert.dom('[data-test-profile-name-save]').isDisabled();
+  });
 });

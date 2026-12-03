@@ -131,4 +131,34 @@ module('Integration | Component | bills/bill-form', function (hooks) {
       .includesText('Estimate must be an amount, like 2500 or 2500.50.');
     assert.strictEqual(sent, 0, 'nothing sent');
   });
+
+  test('on Edit, only the changed field is sent', async function (assert) {
+    // GIVEN Cook's edit form (৳2,500)
+    // WHEN  the estimate changes to 2800 and is saved
+    // THEN  only the estimate is sent
+    const sent: unknown[] = [];
+    worker.use(
+      http.patch('*/api/v1/bill-categories/:id', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          success: true,
+          message: 'Bill saved',
+          data: bill({ default_estimate: '2800.00' }),
+        });
+      }),
+    );
+    const cook = bill();
+    const contacts: never[] = [];
+    const onSaved = () => {};
+    await render(
+      <template>
+        <BillForm @bill={{cook}} @contacts={{contacts}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    await fillIn('[data-test-bill-estimate]', '2800');
+    await click('[data-test-bill-submit]');
+
+    assert.deepEqual(sent, [{ default_estimate: '2800' }]);
+  });
 });

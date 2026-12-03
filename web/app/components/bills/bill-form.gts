@@ -5,10 +5,10 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
-import type { Bill, BillClass } from '../../services/bills';
+import type { Bill, BillClass, BillFields } from '../../services/bills';
 import type { Contact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
-import { hasChanges } from '../../utils/changes';
+import { changedFields } from '../../utils/changes';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { amount, checkFields, required } from '../../utils/form-checks';
 import Button from '../ui/button';
@@ -78,24 +78,33 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.typed.paidTo ?? this.args.bill?.paid_to?.id ?? '';
   }
 
+  /** What the form shows, as the API takes it. */
+  get fields(): BillFields {
+    return {
+      name: this.name,
+      bill_class: this.billClass,
+      default_estimate: this.estimate.trim() || null,
+      paid_to_contact_id: this.paidTo || null,
+    };
+  }
+
+  /** What differs from the bill being edited: only this is sent (B95). */
+  changesTo(bill: Bill): Partial<BillFields> {
+    return changedFields<BillFields>(
+      {
+        name: bill.name,
+        bill_class: bill.bill_class,
+        default_estimate: estimateToType(bill.default_estimate) || null,
+        paid_to_contact_id: bill.paid_to?.id ?? null,
+      },
+      this.fields,
+    );
+  }
+
   /** Adding, or editing with a changed field: Save is on (B60). */
   get changed(): boolean {
-    const saved = this.args.bill;
-    if (!saved) return true;
-    return hasChanges(
-      {
-        name: saved.name,
-        billClass: saved.bill_class,
-        estimate: estimateToType(saved.default_estimate),
-        paidTo: saved.paid_to?.id ?? '',
-      },
-      {
-        name: this.name,
-        billClass: this.billClass,
-        estimate: this.estimate,
-        paidTo: this.paidTo,
-      },
-    );
+    const { bill } = this.args;
+    return !bill || Object.keys(this.changesTo(bill)).length > 0;
   }
 
   /** "No contact", then each current contact as "Rahima Begum (Cook)". */
@@ -143,17 +152,12 @@ export default class BillForm extends Component<BillFormSignature> {
       }),
     );
     if (this.refusal) return;
-    const fields = {
-      name: this.name,
-      bill_class: this.billClass,
-      default_estimate: this.estimate.trim() || null,
-      paid_to_contact_id: this.paidTo || null,
-    };
+    const { bill } = this.args;
     let saved: Bill;
     try {
-      saved = this.args.bill
-        ? await this.bills.update(this.args.bill.id, fields)
-        : await this.bills.add(fields);
+      saved = bill
+        ? await this.bills.update(bill.id, this.changesTo(bill))
+        : await this.bills.add(this.fields);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;

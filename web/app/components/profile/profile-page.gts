@@ -67,6 +67,11 @@ export default class ProfilePage extends Component {
     return this.typedName ?? this.name;
   }
 
+  /** Save is on once the name changed (B95). */
+  get nameChanged(): boolean {
+    return this.nameValue !== this.name;
+  }
+
   @action setName(value: string): void {
     this.typedName = value;
   }
@@ -179,7 +184,11 @@ export default class ProfilePage extends Component {
             data-test-profile-name-input
           />
         </Field>
-        <Button type="submit" data-test-profile-name-save>Save</Button>
+        <Button
+          type="submit"
+          disabled={{unless this.nameChanged true}}
+          data-test-profile-name-save
+        >Save</Button>
       </form>
       {{#if this.nameRefusal.message}}
         <FormError data-test-profile-name-error>

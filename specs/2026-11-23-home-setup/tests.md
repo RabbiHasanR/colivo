@@ -895,12 +895,12 @@ agreed behaviour, none loosened:
 
 ### B95 — Edit forms send only what changed
 
-- [x] T95.1 web integration — a room sends only its rent, or only its beds _(two earlier tests)_
-- [x] T95.2 web integration — a member sends only the name; Save stays off until something changes
-- [x] T95.3 web integration — a contact sends only the note _(an earlier test)_
-- [x] T95.4 web integration — a bill sends only the estimate
-- [x] T95.5 web integration — My profile's Save stays off until the name changes, and is off again when it is typed back
-- [x] T95.6 web integration — saved rules keep Save off until a change and again after saving; a home with no rules can save them as shown
+- [x] T95.1 web integration — a room sends only its rent, or only its beds _(two earlier tests)_ ✅
+- [x] T95.2 web integration — a member sends only the name; Save stays off until something changes ✅
+- [x] T95.3 web integration — a contact sends only the note _(an earlier test)_ ✅
+- [x] T95.4 web integration — a bill sends only the estimate ✅
+- [x] T95.5 web integration — My profile's Save stays off until the name changes, and is off again when it is typed back ✅
+- [x] T95.6 web integration — saved rules keep Save off until a change and again after saving; a home with no rules can save them as shown ✅
 
 ### B96 — Nothing is sent twice at log-in
 

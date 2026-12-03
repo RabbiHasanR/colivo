@@ -94,7 +94,7 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     await fillIn('[data-test-room-rent]', '8000');
     await click('[data-test-room-submit]');
 
-    assert.deepEqual(sent, [{ name: 'Room B', rent: '8000', beds: 2 }]);
+    assert.deepEqual(sent, [{ rent: '8000' }], 'only what changed');
     assert
       .dom('[data-test-room-row="Room B"] [data-test-room-row-rent]')
       .hasText('৳8,000');

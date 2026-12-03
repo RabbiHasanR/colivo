@@ -16,7 +16,7 @@ import {
   methodsToSend,
   type MethodDraft,
 } from '../../utils/contacts';
-import { hasChanges } from '../../utils/changes';
+import { changedFields } from '../../utils/changes';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { checkFields, required } from '../../utils/form-checks';
 import DocumentList from '../files/document-list';
@@ -154,26 +154,37 @@ export default class ContactForm extends Component<ContactFormSignature> {
     return this.typed.methods ?? draftsFrom(this.args.contact?.methods ?? []);
   }
 
-  /** Adding, or editing with a changed field: Save is on (B60). */
-  get changed(): boolean {
-    const saved = this.args.contact;
-    if (!saved) return true;
-    const before: Draft = {
-      kind: saved.kind,
-      name: saved.name,
-      startedOn: saved.started_on,
-      accountRef: saved.account_ref ?? '',
-      note: saved.note ?? '',
-      methods: draftsFrom(saved.methods),
-    };
-    return hasChanges(before, {
+  /** What the form shows, as the API takes it. */
+  get fields(): ContactFields {
+    return {
       kind: this.kind,
       name: this.name,
-      startedOn: this.startedOn,
-      accountRef: this.accountRef,
-      note: this.note,
-      methods: this.methods,
-    });
+      started_on: this.startedOn,
+      account_ref: this.accountRef.trim() || null,
+      note: this.note.trim() || null,
+      methods: methodsToSend(this.methods),
+    };
+  }
+
+  /** What differs from the contact being edited: only this is sent (B95). */
+  changesTo(contact: Contact): Partial<ContactFields> {
+    return changedFields<ContactFields>(
+      {
+        kind: contact.kind,
+        name: contact.name,
+        started_on: contact.started_on,
+        account_ref: contact.account_ref,
+        note: contact.note,
+        methods: methodsToSend(draftsFrom(contact.methods)),
+      },
+      this.fields,
+    );
+  }
+
+  /** Adding, or editing with a changed field: Save is on (B60). */
+  get changed(): boolean {
+    const { contact } = this.args;
+    return !contact || Object.keys(this.changesTo(contact)).length > 0;
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -225,22 +236,12 @@ export default class ContactForm extends Component<ContactFormSignature> {
       }),
     );
     if (this.refusal) return;
-    const fields = {
-      kind: this.kind,
-      name: this.name,
-      started_on: this.startedOn,
-      account_ref: this.accountRef.trim() || null,
-      note: this.note.trim() || null,
-      methods: methodsToSend(this.methods),
-    };
+    const { contact } = this.args;
     let saved: Contact;
     try {
-      saved = this.args.contact
-        ? await this.contacts.update(this.args.contact.id, fields)
-        : await this.contacts.add({
-            ...fields,
-            ...this.pendingFiles,
-          });
+      saved = contact
+        ? await this.contacts.update(contact.id, this.changesTo(contact))
+        : await this.contacts.add({ ...this.fields, ...this.pendingFiles });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;

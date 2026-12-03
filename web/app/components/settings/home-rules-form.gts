@@ -6,6 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type HomeRulesService from '../../services/home-rules';
 import type { HomeRules, HomeRulesFields } from '../../services/home-rules';
+import { hasChanges } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { rentBasisChangeText } from '../../utils/rooms';
 import { eq } from '../../utils/template';
@@ -101,6 +102,17 @@ const NEW_HOME: HomeRulesFields = {
   rent_gap_policy: 'split_equally',
 };
 
+/** Saved rules as the form's choices. */
+function choicesOf(rules: HomeRules): HomeRulesFields {
+  return {
+    deposit_months: rules.deposit_months,
+    notice_months: rules.notice_months,
+    rent_basis: rules.rent_basis,
+    rent_split: rules.rent_split,
+    rent_gap_policy: rules.rent_gap_policy,
+  };
+}
+
 interface HomeRulesFormSignature {
   Args: {
     rules: HomeRules | null;
@@ -125,13 +137,7 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
   }
 
   @tracked draft: HomeRulesFields = this.args.rules
-    ? {
-        deposit_months: this.args.rules.deposit_months,
-        notice_months: this.args.rules.notice_months,
-        rent_basis: this.args.rules.rent_basis,
-        rent_split: this.args.rules.rent_split,
-        rent_gap_policy: this.args.rules.rent_gap_policy,
-      }
+    ? choicesOf(this.args.rules)
     : { ...NEW_HOME };
   @tracked refusal: Refusal | null = null;
   /** The rules a save here was answered with, if any. */
@@ -176,6 +182,19 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
     return this.choosesRentStart && touched
       ? { rent_basis_from: this.rentStart }
       : {};
+  }
+
+  /**
+   * Save is on once a choice changed, or a waiting change is brought forward;
+   * a home with no rules yet can save them as shown (B95).
+   */
+  get changed(): boolean {
+    const { saved } = this;
+    if (!saved) return true;
+    return (
+      hasChanges(choicesOf(saved), this.draft) ||
+      (this.waiting !== null && this.rentStart === 'this_month')
+    );
   }
 
   @action
@@ -290,7 +309,11 @@ export default class HomeRulesForm extends Component<HomeRulesFormSignature> {
       {{/if}}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         {{#if @canChange}}
-          <Button type="submit" data-test-save-rules>Save rules</Button>
+          <Button
+            type="submit"
+            disabled={{unless this.changed true}}
+            data-test-save-rules
+          >Save rules</Button>
         {{/if}}
         <p class="text-[13px] text-muted">Current members keep the rules from
           when they joined.</p>

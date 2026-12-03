@@ -45,10 +45,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
     await fillIn('[data-test-contact-note]', 'Comes at 10 am');
     await click('[data-test-contact-submit]');
 
-    assert.strictEqual(
-      (sent[0] as { note: string } | undefined)?.note,
-      'Comes at 10 am',
-    );
+    assert.deepEqual(sent, [{ note: 'Comes at 10 am' }], 'only what changed');
     assert
       .dom('[data-test-contact-row="Rahima Begum"]')
       .includesText('Comes at 10 am');

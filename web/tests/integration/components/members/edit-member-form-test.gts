@@ -155,4 +155,35 @@ module('Integration | Component | members/edit-member-form', function (hooks) {
     assert.dom('[data-test-maruf] [data-test-room-editor]').exists();
     assert.dom('[data-test-rabbi] [data-test-room-editor]').doesNotExist();
   });
+
+  test('Save stays off until something changes, then sends only that', async function (assert) {
+    // GIVEN Maruf's edit form
+    // WHEN  it opens, and his name changes to Maruf Hossain and is saved
+    // THEN  Save was off at first, and only the name is sent
+    const sent: unknown[] = [];
+    worker.use(
+      http.patch('*/api/v1/members/:id', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          success: true,
+          message: 'Member changed',
+          data: member({ name: 'Maruf Hossain' }),
+        });
+      }),
+    );
+    const maruf = member();
+    const onSaved = () => {};
+    await render(
+      <template>
+        <EditMemberForm @member={{maruf}} @onSaved={{onSaved}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-edit-member-submit]').isDisabled();
+    await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
+    assert.dom('[data-test-edit-member-submit]').isEnabled();
+    await click('[data-test-edit-member-submit]');
+
+    assert.deepEqual(sent, [{ name: 'Maruf Hossain' }]);
+  });
 });

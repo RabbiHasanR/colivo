@@ -5,7 +5,12 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import type { ContactKind, Member } from '../../services/members';
+import type {
+  ContactKind,
+  Member,
+  MemberChanges,
+} from '../../services/members';
+import { changedFields } from '../../utils/changes';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import type { RoomsToChoose } from '../../utils/rooms';
 import ContactEditor from '../contact/contact-editor';
@@ -78,6 +83,20 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
     };
   }
 
+  /** What differs from their details now: only this is sent (B95). */
+  get changes(): MemberChanges {
+    const { member } = this.args;
+    return changedFields<MemberChanges>(
+      { name: member.name, joined_on: member.joined_on },
+      { name: this.name, joined_on: this.joinedOn || null },
+    );
+  }
+
+  /** Save is on once something changed (B95). */
+  get changed(): boolean {
+    return Object.keys(this.changes).length > 0;
+  }
+
   /** Why this home can't change the member's log-in, when it can't. */
   get contactNote(): string {
     return this.args.member.status === 'active'
@@ -136,10 +155,7 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
     this.refusal = null;
     let saved: Member;
     try {
-      saved = await this.members.update(this.args.member.id, {
-        name: this.name,
-        joined_on: this.joinedOn || null,
-      });
+      saved = await this.members.update(this.args.member.id, this.changes);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
@@ -190,7 +206,11 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
               {{on "click" @onCancel}}
             >Cancel</Button>
           {{/if}}
-          <Button type="submit" data-test-edit-member-submit>Save</Button>
+          <Button
+            type="submit"
+            disabled={{unless this.changed true}}
+            data-test-edit-member-submit
+          >Save</Button>
         </div>
       </Stack>
     </form>

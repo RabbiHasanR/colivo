@@ -5,9 +5,14 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
-import type { Room, Rooms } from '../../services/rooms';
+import type {
+  Room,
+  RoomChanges,
+  RoomFields,
+  Rooms,
+} from '../../services/rooms';
 import { formatTaka } from '../../utils/money';
-import { hasChanges } from '../../utils/changes';
+import { changedFields } from '../../utils/changes';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import {
   amount,
@@ -70,14 +75,28 @@ export default class RoomForm extends Component<RoomFormSignature> {
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
+  /** A room as the API takes it; under Everyone equally it has no rent. */
+  roomFields(name: string, rent: string, beds: string): RoomFields {
+    return { name, ...(this.byRoom ? { rent } : {}), beds: Number(beds) };
+  }
+
+  /** What is typed, as the API takes it. */
+  get fields(): RoomFields {
+    return this.roomFields(this.name, this.rent, this.beds);
+  }
+
+  /** What differs from the room being edited: only this is sent (B95). */
+  changesTo(room: Room): RoomChanges {
+    return changedFields(
+      this.roomFields(room.name, rentToType(room.rent), String(room.beds)),
+      this.fields,
+    );
+  }
+
   /** Adding, or editing with a changed field: Save is on (B60). */
   get changed(): boolean {
     const { room } = this.args;
-    if (!room) return true;
-    return hasChanges(
-      { name: room.name, rent: rentToType(room.rent), beds: String(room.beds) },
-      { name: this.name, rent: this.rent, beds: this.beds },
-    );
+    return !room || Object.keys(this.changesTo(room)).length > 0;
   }
 
   /** Rent by room: the form shows and sends the room's rent (B53). */
@@ -112,16 +131,12 @@ export default class RoomForm extends Component<RoomFormSignature> {
       }),
     );
     if (this.refusal) return;
-    const fields = {
-      name: this.name,
-      ...(this.byRoom ? { rent: this.rent } : {}),
-      beds: Number(this.beds),
-    };
+    const { room } = this.args;
     let saved: Rooms;
     try {
-      saved = this.args.room
-        ? await this.rooms.update(this.args.room.id, fields)
-        : await this.rooms.add(fields);
+      saved = room
+        ? await this.rooms.update(room.id, this.changesTo(room))
+        : await this.rooms.add(this.fields);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
