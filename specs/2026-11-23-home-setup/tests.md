@@ -1082,7 +1082,7 @@ has several photos; none loosened:
 - [x] T114.4 integration — `POST` and `DELETE /rooms/{id}/photos`: 201 for the owner, 403 for a member, 404 for another home's room, 422 with no photos, 404 when removed twice _(was T46.3's room half)_
 - [x] T114.5 unit — `test_database_takes_a_room_photo_once` (`test_models.py`)
 - [ ] T114.6 two saves at the same moment _(not selected: the same kind of row lock as T109.5)_
-- [ ] T114.7 the migration moves each room's photo _(not selected: checked by hand on a copy of the data, up and down)_
+- [x] T114.7 migration — `test_a_rooms_photo_becomes_its_first_photo`: an archived room's too; undoing puts the oldest current one back _(added while building: the repo tests migrations that move data)_
 
 ### B115 — Photos on Edit and the room's page
 
@@ -1125,4 +1125,4 @@ has several photos; none loosened:
 
 ### B122 — A file already in use
 
-- [x] T122.1 integration — a home photo, a room photo and a contact's document are each refused the second time (400, parametrised)
+- [x] T122.1 integration — a home photo and a room photo are each refused the second time (400, parametrised); a contact's document already is

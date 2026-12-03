@@ -106,6 +106,42 @@ def test_owner_adds_a_room_and_puts_a_member_in_it(
     }
 
 
+@pytest.mark.xfail(strict=True, reason="acceptance: rooms with photos and people")
+def test_a_room_is_added_with_its_photos_and_people(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat"; Maruf lives in Room A since 21 Nov 2026
+    WHEN  they add Room B with two photos and Maruf, moving in that day
+    THEN  one answer has Room B with both photos, showing them, and Maruf since
+          21 Nov; nobody is in Room A
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_a = add_room_a(client)
+    maruf = client.post("/api/v1/members", json=maruf_body(room_id=room_a))
+    photos = [upload(client, "room_photo") for _ in range(2)]
+    maruf_id = maruf.json()["data"]["id"]
+
+    added = client.post(
+        "/api/v1/rooms",
+        json={
+            "name": "Room B",
+            "rent": "7775",
+            "beds": 2,
+            "photo_ids": photos,
+            "people": [{"membership_id": maruf_id, "on": "2026-11-21"}],
+        },
+    )
+
+    assert added.status_code == 201
+    room_b = room_in(added, "Room B")
+    assert [photo["id"] for photo in room_b["photos"]] == photos
+    assert httpx2.get(room_b["photos"][0]["url"]).content == PNG
+    [person] = room_b["people"]
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert room_in(added, "Room A")["people"] == []
+
+
 def test_add_room_answers_201_with_the_room(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:

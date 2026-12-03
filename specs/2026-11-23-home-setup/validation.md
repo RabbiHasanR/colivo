@@ -464,10 +464,10 @@ Added on 3 Dec 2026, group 15, from the user's check of Rooms.
 - B121 — "Add a room" also takes people living in the home, each with their date,
   saved with the room in its one request. If one is refused (more people than
   beds, a day not allowed), no room is added and nobody moves. [backend] [web]
-- B122 — A file that a record already uses can't be added again as a home photo,
-  a room photo or a document: "This file is already in use. Upload it again."
-  (400). [backend] _(found while planning: it was a server error; the web never
-  sends one twice)_
+- B122 — A photo already added to the home or a room can't be added again: "That
+  photo is already in use; upload it again." (400), as a contact's document
+  already says. [backend] _(found while planning: for a home photo it was a
+  server error; the web never sends one twice)_
 
 ### Security review follow-ups
 

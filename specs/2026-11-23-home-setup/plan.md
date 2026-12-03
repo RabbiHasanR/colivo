@@ -616,7 +616,7 @@ room itself.
   `RoomOut` has `photos` instead of `photo_url`, and each person's `since` and
   `photo_url`. `set_room_photo` goes.
 - `files`: a room's photos are found through `room_photo`; one shared check for
-  a file already in use (B122).
+  a photo already in use (B122).
 
 ### Contract
 

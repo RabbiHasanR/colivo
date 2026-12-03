@@ -529,7 +529,7 @@ documents the owner and managers.
 | PUT    | `/api/v1/rooms/{id}/photo`                  | —              | —                                                                                    | Replaced by the two above. **Removed**                                                                                                                                   |
 | POST   | `/api/v1/rooms/{id}/people`                 | Owner, manager | `{ membership_id, on }`                                                              | 201 `RoomsOut` (the whole table: someone may leave another room). 400 room full, already there, past member, not living there, a day not allowed. 403, 404, 422. **New** |
 
-A file already in use is 400 wherever photos or documents are added (B122).
+A photo already in use is 400, for the home's photos too (B122).
 
 ## Data model changes
 
