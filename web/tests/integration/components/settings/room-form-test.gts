@@ -15,6 +15,7 @@ import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   roomA,
   roomB,
+  roomsApi,
   roomsBody,
   type Rooms,
 } from 'colivo-web/tests/helpers/rooms';
@@ -214,6 +215,35 @@ module('Integration | Component | settings/room-form', function (hooks) {
         ],
       },
     ]);
+    assert.deepEqual(await log.sent(), ['POST rooms']);
+  });
+
+  test('someone chosen but not added yet is not forgotten', async function (assert) {
+    // GIVEN "Add a room", filled in for Room A, with Rabbi chosen but "Add"
+    //       not pressed
+    // WHEN  the owner presses "Add room", then Cancel beside Rabbi and "Add
+    //       room" again
+    // THEN  the first says to add or cancel Rabbi, and sends nothing; the
+    //       second sends the room
+    const log = requestLog();
+    worker.use(log.handler, ...roomsApi(), ...membersApi([owner]));
+    const onSaved = () => {};
+    await render(
+      <template><RoomForm @photosMax={{5}} @onSaved={{onSaved}} /></template>,
+    );
+    await fillInRoomA();
+    await click('[data-test-add-person]');
+    await select('[data-test-person]', owner.id);
+    log.clear();
+
+    await click('[data-test-room-submit]');
+    assert
+      .dom('[data-test-room-error]')
+      .hasText('Press Add for Rabbi Hasan first, or Cancel.');
+    assert.deepEqual(await log.sent(), []);
+    await click('[data-test-person-cancel]');
+    await click('[data-test-room-submit]');
+
     assert.deepEqual(await log.sent(), ['POST rooms']);
   });
 

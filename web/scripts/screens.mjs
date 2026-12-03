@@ -352,7 +352,16 @@ function withFiles(contact) {
 API.contacts = API.contacts.map(withFiles);
 API['contacts?past'] = API['contacts?past'].map(withFiles);
 API.home.landlord = withFiles(API.home.landlord);
-API.rooms.rooms = API.rooms.rooms.map((room) => ({ photo_url: null, ...room }));
+API.rooms.room_photos_max = 5;
+API.rooms.rooms = API.rooms.rooms.map((room) => ({
+  photos: [],
+  ...room,
+  people: room.people.map((person) => ({
+    since: '2026-11-05',
+    photo_url: person.name === 'Hijam' ? samplePhoto() : null,
+    ...person,
+  })),
+}));
 // The landlord's and the cook's files, as Contacts shows them.
 API.contacts[0] = {
   ...API.contacts[0],
@@ -368,10 +377,21 @@ API.contacts[1] = {
 };
 API.rooms.rooms[1] = {
   ...API.rooms.rooms[1],
-  photo_url: sampleImage('#e7f1fb', 'Room B'),
+  photos: [
+    { id: 'p3', url: sampleImage('#e7f1fb', 'Beds') },
+    { id: 'p4', url: sampleImage('#dfe9e5', 'Window') },
+  ],
 };
 
 /** Rooms once December comes: the landlord's ৳15,645 shared by 4. */
+/** Room B with a third bed, so someone can be added. */
+const ROOMS_WITH_A_FREE_BED = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) =>
+    room.id === 'r2' ? { ...room, beds: 3 } : room,
+  ),
+};
+
 const ROOMS_EQUAL = {
   ...API.rooms,
   rooms: API.rooms.rooms.map((room) => ({ ...room, each_pays: '3911.25' })),
@@ -631,6 +651,41 @@ const PAGES = [
     click: '[data-test-edit-room="Room B"]',
   },
   {
+    name: 'room-add',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-add-room]',
+    then: '[data-test-add-person]',
+  },
+  { name: 'room-page', path: '/settings/rooms/r2', loggedIn: true },
+  {
+    name: 'room-page-equal',
+    path: '/settings/rooms/r1',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+  },
+  {
+    name: 'room-page-edit',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    click: '[data-test-edit-this-room]',
+  },
+  {
+    name: 'room-page-person',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_A_FREE_BED },
+    click: '[data-test-add-person]',
+  },
+  {
+    name: 'room-page-new-person',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_A_FREE_BED },
+    click: '[data-test-add-person]',
+    then: '[data-test-new-person]',
+  },
+  {
     name: 'profile-id-view',
     path: '/profile',
     loggedIn: true,
@@ -662,6 +717,7 @@ const PAGES = [
   },
   asMember('home-landlord', '/settings/home'),
   asMember('rooms', '/settings/rooms'),
+  asMember('room-page', '/settings/rooms/r2'),
   asMember('members', '/members'),
   asMember('rules', '/settings/rules'),
   asMember('bills', '/settings/bills'),
@@ -761,7 +817,10 @@ async function main() {
         // A clock that can jump, e.g. to when a code has expired.
         if (pass) await page.clock.install();
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
-        if (click) await page.click(click);
+        if (click) {
+          await page.click(click);
+          await page.waitForLoadState('networkidle');
+        }
         if (fill) await page.fill(...fill);
         // A click after the fill, e.g. Send code once the phone is typed.
         if (then) {

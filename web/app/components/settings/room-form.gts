@@ -68,6 +68,8 @@ export default class RoomForm extends Component<RoomFormSignature> {
   @tracked photos: Photo[] = [];
   /** People picked to live in it, each from their day (B121). */
   @tracked people: PickedPerson[] = [];
+  /** Someone chosen for it whose Add wasn't pressed yet, by name. */
+  @tracked choosing: string | null = null;
   /** Why the API refused the room: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
@@ -157,6 +159,10 @@ export default class RoomForm extends Component<RoomFormSignature> {
     return this.people.map(({ member }) => member.id);
   }
 
+  @action setChoosing(name: string | null): void {
+    this.choosing = name;
+  }
+
   @action addPerson(person: PickedPerson): void {
     this.people = [...this.people, person];
   }
@@ -176,6 +182,11 @@ export default class RoomForm extends Component<RoomFormSignature> {
       }),
     );
     if (this.refusal) return;
+    if (this.choosing) {
+      const message = `Press Add for ${this.choosing} first, or Cancel.`;
+      this.refusal = { fieldErrors: {}, message };
+      return;
+    }
     const { room } = this.args;
     let saved: Rooms;
     try {
@@ -291,6 +302,7 @@ export default class RoomForm extends Component<RoomFormSignature> {
           <RoomPersonPicker
             @without={{this.pickedIds}}
             @onPicked={{this.addPerson}}
+            @onChoosing={{this.setChoosing}}
           />
         </div>
       {{/if}}

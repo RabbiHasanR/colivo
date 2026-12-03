@@ -1098,6 +1098,7 @@ has several photos; none loosened:
 - [x] T116.2 web integration — picked photos show, one is taken off, and the rest go with the room in one request ✅
 - [x] T121.1 web integration — two people with their dates go in the same request; someone chosen isn't offered again ✅
 - [x] T121.2 web integration — a refusal is shown, and what was filled in stays ✅
+- [x] T121.3 web integration — someone chosen but not added yet: it says so and sends nothing _(added while building)_ ✅
 
 ### B117 — The room's page
 

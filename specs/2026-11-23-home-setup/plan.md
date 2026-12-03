@@ -628,8 +628,11 @@ room itself.
 - `settings/room-page.gts` (the room's page), with `settings/room-photos.gts` and
   `settings/room-people.gts`, which Rooms' Edit uses too. `settings/room-form.gts`
   keeps the photos and people picked for a new room until it is saved.
-- What home photos and room photos share (tiles, ×, "+", full size) becomes one
-  component.
+- What home photos and room photos share (tiles, ×, "+", full size) becomes
+  `files/photo-tiles.gts`; the home's tests use its selector names
+  (`data-test-photo` instead of `data-test-home-photo`, and so on).
+- `settings/room-person-picker.gts`: "+ Add a member" with the day they move in,
+  for a new room, Edit and the room's page.
 - `services/rooms.ts`: `addPhotos`, `removePhoto`, `addPerson`; someone who moved
   is updated in the cached members and in My profile.
 

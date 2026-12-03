@@ -28,6 +28,8 @@ interface RoomPersonPickerSignature {
     without: string[];
     /** Takes the person; a refusal it throws is said in the form. */
     onPicked: (person: PickedPerson) => void | Promise<void>;
+    /** Told who is chosen but not added yet, if anyone. */
+    onChoosing?: (name: string | null) => void;
     /** Shows "New person": someone who isn't in the home yet (B120). */
     onNew?: () => void;
   };
@@ -78,6 +80,7 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
   }
 
   @action close(): void {
+    this.args.onChoosing?.(null);
     this.everyone = null;
     this.memberId = '';
     this.typedOn = null;
@@ -86,6 +89,7 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
 
   @action setMember(value: string): void {
     this.memberId = value;
+    this.args.onChoosing?.(this.chosen?.name ?? null);
   }
 
   @action setOn(value: string): void {
@@ -163,7 +167,11 @@ export default class RoomPersonPicker extends Component<RoomPersonPickerSignatur
             >{{this.refusal.message}}</FormError>
           {{/if}}
           <div class="flex flex-wrap items-center gap-2">
-            <Button type="submit" data-test-person-submit>Add</Button>
+            <Button
+              type="submit"
+              @variant="outline"
+              data-test-person-submit
+            >Add</Button>
             <Button
               @variant="secondary"
               data-test-person-cancel

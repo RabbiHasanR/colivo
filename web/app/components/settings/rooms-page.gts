@@ -192,7 +192,10 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
                       @model={{room.id}}
                       class="hover:text-primary hover:underline"
                       data-test-open-room={{room.name}}
-                    >{{room.name}}</LinkTo></th>
+                    >{{room.name}}<span
+                        aria-hidden="true"
+                        class="ms-1.5 text-muted"
+                      >›</span></LinkTo></th>
                   <td class={{CELL}} data-test-room-people>{{peopleText
                       room
                     }}</td>
