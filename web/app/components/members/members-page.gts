@@ -2,13 +2,13 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
-import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Member } from '../../services/members';
-import type RoomsService from '../../services/rooms';
 import type { Rooms } from '../../services/rooms';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { byName } from '../../utils/names';
+import { roomsWithMembers, type RoomsToChoose } from '../../utils/rooms';
 import { eq } from '../../utils/template';
 import Card from '../ui/card';
 import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
@@ -28,19 +28,8 @@ interface MembersPageSignature {
 
 /** Members & roles (colivo-design/web/WebMembers.html). */
 export default class MembersPage extends Component<MembersPageSignature> {
-  @service declare members: MembersService;
-  @service declare rooms: RoomsService;
   @service declare session: SessionService;
 
-  /** The rooms read again after a change; until then, the route's. */
-  @tracked reloadedRooms: Rooms | null = null;
-
-  get shownRooms(): Rooms | undefined {
-    return this.reloadedRooms ?? this.args.rooms;
-  }
-
-  /** The list read again after a change; until then, the route's. */
-  @tracked reloaded: Member[] | null = null;
   /** The member whose details are being changed, if any. */
   @tracked editing: Member | null = null;
   /** While editing, which tab of the add-or-edit card is open. */
@@ -50,18 +39,22 @@ export default class MembersPage extends Component<MembersPageSignature> {
   /** The member being reactivated (the dialog is open), if any. */
   @tracked reactivating: Member | null = null;
 
+  /** The cached list, which every save's answer updates (B91). */
   get shown(): Member[] {
-    return this.reloaded ?? this.args.members;
+    return byName(this.args.members);
   }
 
+  /** The rooms to choose from, full or not by who lives in them now. */
+  get roomsToChoose(): RoomsToChoose | undefined {
+    const { rooms, members } = this.args;
+    return rooms && roomsWithMembers(rooms, members);
+  }
+
+  /** A save is done: back to the list and "Add a member". */
   @action
-  async reload(): Promise<void> {
-    this.editing = null;
-    this.deactivating = null;
-    this.reactivating = null;
-    this.formTab = 'add';
-    this.reloaded = await this.members.list();
-    if (this.args.rooms) this.reloadedRooms = await this.rooms.list();
+  saved(): void {
+    this.closeDialogs();
+    this.cancelEdit();
   }
 
   @action
@@ -98,10 +91,8 @@ export default class MembersPage extends Component<MembersPageSignature> {
 
   /** A contact change keeps the Edit tab open on the changed member. */
   @action
-  async contactChanged(member: Member): Promise<void> {
-    this.reloaded = await this.members.list();
-    this.editing =
-      this.reloaded.find((each) => each.id === member.id) ?? member;
+  contactChanged(member: Member): void {
+    this.editing = member;
   }
 
   @action
@@ -126,7 +117,7 @@ export default class MembersPage extends Component<MembersPageSignature> {
           @onEdit={{this.edit}}
           @onDeactivate={{this.askToDeactivate}}
           @onReactivate={{this.askToReactivate}}
-          @onRoleChanged={{this.reload}}
+          @onRoleChanged={{this.saved}}
         />
       </div>
       <div class="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
@@ -163,8 +154,8 @@ export default class MembersPage extends Component<MembersPageSignature> {
               {{this.shownForEdit.name}}</h2>
             <EditMemberForm
               @member={{this.shownForEdit}}
-              @rooms={{this.shownRooms}}
-              @onSaved={{this.reload}}
+              @rooms={{this.roomsToChoose}}
+              @onSaved={{this.saved}}
               @onCancel={{this.cancelEdit}}
               @onContactChanged={{this.contactChanged}}
             />
@@ -174,8 +165,8 @@ export default class MembersPage extends Component<MembersPageSignature> {
               class="font-sans text-base font-semibold"
             >Add a member</h2>
             <AddMemberForm
-              @rooms={{this.shownRooms}}
-              @onAdded={{this.reload}}
+              @rooms={{this.roomsToChoose}}
+              @onAdded={{this.saved}}
             />
           {{/if}}
         </Card>
@@ -184,14 +175,14 @@ export default class MembersPage extends Component<MembersPageSignature> {
     {{#if this.deactivating}}
       <DeactivateDialog
         @member={{this.deactivating}}
-        @onDone={{this.reload}}
+        @onDone={{this.saved}}
         @onCancel={{this.closeDialogs}}
       />
     {{/if}}
     {{#if this.reactivating}}
       <ReactivateDialog
         @member={{this.reactivating}}
-        @onDone={{this.reload}}
+        @onDone={{this.saved}}
         @onCancel={{this.closeDialogs}}
       />
     {{/if}}

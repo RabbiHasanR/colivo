@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { ContactKind, Member } from '../../services/members';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
-import type { Rooms } from '../../services/rooms';
+import type { RoomsToChoose } from '../../utils/rooms';
 import ContactEditor from '../contact/contact-editor';
 import FilePicker, { type Uploaded } from '../files/file-picker';
 import IdDocumentEditor from './id-document-editor';
@@ -23,7 +23,7 @@ interface EditMemberFormSignature {
   Args: {
     member: Member;
     /** The home's rooms: shows the Room editor (Phase 2). */
-    rooms?: Rooms;
+    rooms?: RoomsToChoose;
     onSaved: (member: Member) => void;
     /** Shows a Cancel button that closes the form without saving. */
     onCancel?: () => void;
@@ -100,7 +100,7 @@ export default class EditMemberForm extends Component<EditMemberFormSignature> {
   }
 
   /** The rooms, for someone living in the home now (B89). */
-  get roomsToMoveTo(): Rooms | undefined {
+  get roomsToMoveTo(): RoomsToChoose | undefined {
     return this.args.member.move_from ? this.args.rooms : undefined;
   }
 

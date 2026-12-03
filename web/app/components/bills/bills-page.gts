@@ -3,8 +3,6 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import { service } from '@ember/service';
-import type BillsService from '../../services/bills';
 import type { Bill } from '../../services/bills';
 import type { Contact } from '../../services/contacts';
 import {
@@ -14,6 +12,7 @@ import {
   paidToText,
   splitLabel,
 } from '../../utils/bills';
+import { byName } from '../../utils/names';
 import { LinkTo } from '@ember/routing';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -39,10 +38,6 @@ interface BillsPageSignature {
 
 /** Settings · Bills & categories (colivo-design/web/WebSetBills.html). */
 export default class BillsPage extends Component<BillsPageSignature> {
-  @service declare bills: BillsService;
-
-  /** The list read again after a change; until then, the route's. */
-  @tracked reloaded: Bill[] | null = null;
   /** Whether the "Add a bill" form is open. */
   @tracked adding = false;
   /** The bill whose edit form is open, if any. */
@@ -54,8 +49,9 @@ export default class BillsPage extends Component<BillsPageSignature> {
     return this.args.contacts ?? [];
   }
 
+  /** The cached list, which every save's answer updates (B91). */
   get shown(): Bill[] {
-    return this.reloaded ?? this.args.bills;
+    return byName(this.args.bills);
   }
 
   /** The bill being edited, as a list of one: a new form for each bill. */
@@ -92,11 +88,10 @@ export default class BillsPage extends Component<BillsPageSignature> {
     this.removing = null;
   }
 
-  @action
-  async reload(): Promise<void> {
+  /** A save is done: back to the list. */
+  @action saved(): void {
     this.closeForm();
-    this.removing = null;
-    this.reloaded = await this.bills.list();
+    this.closeDialog();
   }
 
   <template>
@@ -203,7 +198,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
             <BillForm
               @bill={{bill}}
               @contacts={{this.contacts}}
-              @onSaved={{this.reload}}
+              @onSaved={{this.saved}}
               @onRemove={{this.onRemove}}
             />
           </FormCard>
@@ -214,7 +209,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
               @onCancel={{this.closeForm}}
               data-test-bill-form-title
             >
-              <BillForm @contacts={{this.contacts}} @onSaved={{this.reload}} />
+              <BillForm @contacts={{this.contacts}} @onSaved={{this.saved}} />
             </FormCard>
           {{else}}
             <Button
@@ -230,7 +225,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
     {{#if this.removing}}
       <RemoveBillDialog
         @bill={{this.removing}}
-        @onDone={{this.reload}}
+        @onDone={{this.saved}}
         @onCancel={{this.closeDialog}}
       />
     {{/if}}

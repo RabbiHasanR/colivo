@@ -865,12 +865,12 @@ agreed behaviour, none loosened:
 ### B91 — A save makes one request and reads no list after it
 
 - [x] T91.1 integration — `DELETE /rooms/{id}` answers the table without the room _(an earlier test)_ ✅
-- [x] T91.2 web acceptance, 2 min — adding, deactivating and reactivating a member each make one request, and the list shows it
-- [x] T91.3 web acceptance, 2 min — moving a member into Room A shows "Room A (full)" with no rooms read; opening Rooms then reads it once _(an earlier test)_
-- [x] T91.4 web acceptance, 2 min — removing a room makes one request and updates the total
-- [x] T91.5 web acceptance, 2 min — the landlord's photo and a document show with no home read _(an earlier test, gains the document)_
-- [x] T91.6 web acceptance, 2 min — renaming a member, adding and removing a bill, and marking a contact as left read no list _(three earlier tests)_
-- [x] T91.7 web unit — names sort A to Z, whatever their capitals
+- [x] T91.2 web acceptance, 2 min — adding, deactivating and reactivating a member each make one request, and the list shows it ✅
+- [x] T91.3 web acceptance, 2 min — moving a member into Room A shows "Room A (full)" with no rooms read; opening Rooms then reads it once _(an earlier test)_ ✅
+- [x] T91.4 web acceptance, 2 min — removing a room makes one request and updates the total ✅
+- [x] T91.5 web acceptance, 2 min — the landlord's photo and a document show with no home read _(an earlier test, gains the document)_ ✅
+- [x] T91.6 web acceptance, 2 min — renaming a member, adding and removing a bill, and marking a contact as left read no list _(three earlier tests)_ ✅
+- [x] T91.7 web unit — names sort A to Z, whatever their capitals ✅
 
 ### B92 — A contact is added with its photo and documents in one save
 
@@ -884,7 +884,7 @@ agreed behaviour, none loosened:
 ### B93 — Saving an ID document shows its type at once
 
 - [x] T93.1 integration — `PUT /members/{id}/id-document` answers the member with `nid` ✅
-- [x] T93.2 web acceptance, 2 min — saving an ID on the Edit tab shows "NID ✓" in the list after one save and no read
+- [x] T93.2 web acceptance, 2 min — saving an ID on the Edit tab shows "NID ✓" in the list after one save and no read ✅
 
 ### B94 — View opens an ID with one request
 

@@ -34,9 +34,12 @@ export function updateRoom(id: string, changes: RoomChanges) {
   });
 }
 
-/** Remove an empty room (it is archived). */
+/** Remove an empty room (it is archived); the answer is the new table (B91). */
 export function removeRoom(id: string) {
-  return saveRequest('DELETE', `rooms/${id}`, undefined, ROOM);
+  return saveRequest('DELETE', `rooms/${id}`, undefined, {
+    ...TABLE,
+    replaces: 'rooms',
+  });
 }
 
 /** Put a member in a room from a date; `null` takes them out of theirs. */

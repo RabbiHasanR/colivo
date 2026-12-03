@@ -6,12 +6,15 @@ import {
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import { contactsApi, rahima } from 'colivo-web/tests/helpers/contacts';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { roomA, roomB, roomsApi } from 'colivo-web/tests/helpers/rooms';
 import {
   pdfFile,
   pngFile,
@@ -28,47 +31,151 @@ module('Acceptance | one request per save', function (hooks) {
   setupMsw(hooks, newHomeSetup);
   const clock = setupClock(hooks);
 
-  test.todo(
-    'acceptance: owner adds a contact with a photo and a document two minutes after opening Contacts, in one save and no read',
-    async function (assert) {
-      // GIVEN the owner opened Contacts (Rahima) two minutes ago
-      // WHEN  they add SpeedNet with a photo and "contract.pdf"
-      // THEN  each file is started, then one save adds SpeedNet; nothing is
-      //       read, and the list shows SpeedNet with its document
-      const uploads = uploadLog();
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...uploadsApi(uploads),
-        ...contactsApi([rahima], uploads),
-      );
-      await visit('/contacts');
-      log.clear();
-      clock.forward(2);
+  test('acceptance: owner adds a contact with a photo and a document two minutes after opening Contacts, in one save and no read', async function (assert) {
+    // GIVEN the owner opened Contacts (Rahima) two minutes ago
+    // WHEN  they add SpeedNet with a photo and "contract.pdf"
+    // THEN  each file is started, then one save adds SpeedNet; nothing is
+    //       read, and the list shows SpeedNet with its document
+    const uploads = uploadLog();
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(uploads),
+      ...contactsApi([rahima], uploads),
+    );
+    await visit('/contacts');
+    log.clear();
+    clock.forward(2);
 
-      await click('[data-test-add-contact]');
-      await fillIn('[data-test-contact-name]', 'SpeedNet');
-      await select('[data-test-contact-kind]', 'internet');
-      await fillIn('[data-test-contact-started-on]', '2025-01-01');
-      await triggerEvent('[data-test-contact-photo] input', 'change', {
-        files: [pngFile('speednet.png')],
-      });
-      await triggerEvent('[data-test-add-document] input', 'change', {
-        files: [pdfFile('contract.pdf')],
-      });
-      await click('[data-test-contact-submit]');
+    await click('[data-test-add-contact]');
+    await fillIn('[data-test-contact-name]', 'SpeedNet');
+    await select('[data-test-contact-kind]', 'internet');
+    await fillIn('[data-test-contact-started-on]', '2025-01-01');
+    await triggerEvent('[data-test-contact-photo] input', 'change', {
+      files: [pngFile('speednet.png')],
+    });
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('contract.pdf')],
+    });
+    await click('[data-test-contact-submit]');
 
-      assert
-        .dom(
-          '[data-test-contact-row="SpeedNet"] [data-test-view-document="contract.pdf"]',
-        )
-        .exists();
-      assert.deepEqual(await log.sent(), [
-        'POST attachments',
-        'POST attachments',
-        'POST contacts',
-      ]);
-    },
-  );
+    assert
+      .dom(
+        '[data-test-contact-row="SpeedNet"] [data-test-view-document="contract.pdf"]',
+      )
+      .exists();
+    assert.deepEqual(await log.sent(), [
+      'POST attachments',
+      'POST attachments',
+      'POST contacts',
+    ]);
+  });
+
+  /** The names in the list on screen, top to bottom. */
+  function rowNames(): string[] {
+    return [...document.querySelectorAll('[data-test-member-row]')].map((row) =>
+      row.getAttribute('data-test-member-row')!,
+    );
+  }
+
+  test('adding, deactivating and reactivating a member each make one request', async function (assert) {
+    // GIVEN the owner opened Members (Maruf and Rabbi Hasan) two minutes ago
+    // WHEN  they add Abir, deactivate Maruf, then reactivate him
+    // THEN  Abir shows in his A to Z place, Maruf goes to Past and comes
+    //       back, and each change is one request with no read
+    const log = requestLog();
+    const maruf = member();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...membersApi([maruf, owner]),
+      ...roomsApi([roomA]),
+    );
+    await visit('/members');
+    log.clear();
+    clock.forward(2);
+
+    await fillIn('[data-test-add-member-name]', 'Abir');
+    await fillIn('[data-test-add-member-contact]', '01812 345679');
+    await fillIn('[data-test-add-member-joined-on]', '2026-11-21');
+    await click('[data-test-add-member-submit]');
+    assert.deepEqual(rowNames(), ['Abir', 'Maruf', 'Rabbi Hasan']);
+    assert.deepEqual(await log.sent(), ['POST members']);
+
+    log.clear();
+    await click('[data-test-deactivate="Maruf"]');
+    await click('[data-test-deactivate-confirm]');
+    assert.deepEqual(rowNames(), ['Abir', 'Rabbi Hasan']);
+    await click('[data-test-tab="past"]');
+    assert.deepEqual(rowNames(), ['Maruf']);
+    assert.deepEqual(await log.sent(), [`POST members/${maruf.id}/deactivate`]);
+
+    log.clear();
+    await click('[data-test-reactivate="Maruf"]');
+    await fillIn('[data-test-reactivate-on]', '2026-11-25');
+    await click('[data-test-reactivate-confirm]');
+    assert.deepEqual(rowNames(), []);
+    await click('[data-test-tab="current"]');
+    assert.deepEqual(rowNames(), ['Abir', 'Maruf', 'Rabbi Hasan']);
+    assert.deepEqual(await log.sent(), [`POST members/${maruf.id}/reactivate`]);
+  });
+
+  test("saving a member's ID on the Edit tab shows its type in the list", async function (assert) {
+    // GIVEN the owner opened Members two minutes ago; Maruf has no ID
+    // WHEN  they save his passport on his Edit tab
+    // THEN  his row says "Passport ✓" after one save and no read
+    const log = requestLog();
+    const maruf = member();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(),
+      http.put('*/api/v1/members/:id/id-document', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'ID document saved',
+          data: { ...maruf, id_document_type: 'passport' },
+        }),
+      ),
+      ...membersApi([maruf, owner]),
+    );
+    await visit('/members');
+    await click('[data-test-edit-member="Maruf"]');
+    await select('[data-test-id-type]', 'passport');
+    await fillIn('[data-test-id-number]', 'A1234567');
+    await triggerEvent('[data-test-id-front] input', 'change', {
+      files: [pngFile('passport.png')],
+    });
+    log.clear();
+    clock.forward(2);
+
+    await click('[data-test-id-document-save]');
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-member-id]')
+      .hasText('Passport ✓');
+    assert.deepEqual(await log.sent(), [`PUT members/${maruf.id}/id-document`]);
+  });
+
+  test('removing a room makes one request and updates the total', async function (assert) {
+    // GIVEN the owner opened Rooms two minutes ago: Room A (৳6,670, nobody in
+    //       it) and Room B (৳7,775)
+    // WHEN  they remove Room A
+    // THEN  Room B is left, the total is ৳7,775, and only the removal is sent
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'), ...roomsApi([roomA, roomB]));
+    await visit('/settings/rooms');
+    log.clear();
+    clock.forward(2);
+
+    await click('[data-test-edit-room="Room A"]');
+    await click('[data-test-remove-room]');
+    await click('[data-test-remove-room-confirm]');
+
+    assert.dom('[data-test-room-row]').exists({ count: 1 });
+    assert.dom('[data-test-room-row="Room B"]').exists();
+    assert.dom('[data-test-rooms-total-rent]').hasText('৳7,775');
+    assert.deepEqual(await log.sent(), [`DELETE rooms/${roomA.id}`]);
+  });
 });

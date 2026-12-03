@@ -11,7 +11,9 @@ import {
 } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
+import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   GREEN_HOUSE_ID,
   homesApi,
@@ -36,6 +38,7 @@ import {
 import {
   contactFilesApi,
   homeApi,
+  pdfFile,
   pngFile,
   uploadLog,
   uploadsApi,
@@ -51,6 +54,7 @@ import {
 module('Acceptance | WarpDrive cache', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
+  const clock = setupClock(hooks);
 
   test('acceptance: owner moves between Rooms and Members and adds a room with only the requests needed', async function (assert) {
     // GIVEN Rabbi owns Our Flat (Room B) and Green House, in this tab Our Flat
@@ -241,10 +245,10 @@ module('Acceptance | WarpDrive cache', function (hooks) {
   }
 
   test("editing a member's name shows it in the list with no members request", async function (assert) {
-    // GIVEN the owner and Maruf on Members
-    // WHEN  the owner renames Maruf to Maruf Hossain
-    // THEN  the list shows Maruf Hossain, and members were read only once
-    const log = readLog();
+    // GIVEN the owner opened Members two minutes ago, with Maruf
+    // WHEN  they rename Maruf to Maruf Hossain
+    // THEN  the list shows Maruf Hossain, and only the change is sent
+    const log = requestLog();
     worker.use(
       loggedInAs('owner'),
       log.handler,
@@ -259,19 +263,22 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     );
 
     await visit('/members');
+    log.clear();
+    clock.forward(2);
     await click('[data-test-edit-member="Maruf"]');
     await fillIn('[data-test-edit-member-name]', 'Maruf Hossain');
     await click('[data-test-edit-member-submit]');
 
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
-    assert.strictEqual(log.reads('members'), 1);
+    assert.deepEqual(await log.sent(), [`PATCH members/${member().id}`]);
   });
 
   test('adding and removing a bill change the list with no bills request', async function (assert) {
-    // GIVEN the owner on Bills, with Household and Landlord rent
+    // GIVEN the owner opened Bills two minutes ago: Household, Landlord rent
     // WHEN  they add Cook, then remove it
-    // THEN  Cook shows, then goes, and bills were read only once
-    const log = readLog();
+    // THEN  Cook shows in its A to Z place, then goes, and only the two
+    //       changes are sent
+    const log = requestLog();
     worker.use(
       loggedInAs('owner'),
       log.handler,
@@ -280,26 +287,34 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     );
 
     await visit('/settings/bills');
+    log.clear();
+    clock.forward(2);
     await click('[data-test-add-bill]');
     await fillIn('[data-test-bill-name]', 'Cook');
     await select('[data-test-bill-class]', 'postpaid');
     await click('[data-test-bill-submit]');
-    assert.dom('[data-test-bill-row="Cook"]').exists();
+    assert
+      .dom('[data-test-bill-row]')
+      .hasAttribute('data-test-bill-row', 'Cook', 'first, A to Z');
     await click('[data-test-edit-bill="Cook"]');
     await click('[data-test-remove-bill]');
     await click('[data-test-remove-bill-confirm]');
 
     assert.dom('[data-test-bill-row="Cook"]').doesNotExist();
     assert.dom(`[data-test-bill-row="${household.name}"]`).exists();
-    assert.strictEqual(log.reads('bill-categories'), 1);
+    const sent = await log.sent();
+    assert.deepEqual(
+      sent.map((each) => each.split('/')[0]),
+      ['POST bill-categories', 'DELETE bill-categories'],
+    );
   });
 
   test('marking a contact as left moves them to the loaded Past tab with no list request', async function (assert) {
-    // GIVEN the owner on Contacts: Rahima and SpeedNet now, Salma left; Past
-    //       was opened once
+    // GIVEN the owner opened Contacts and its Past tab two minutes ago:
+    //       Rahima and SpeedNet now, Salma left
     // WHEN  they mark Rahima as left on 20 Nov 2026
-    // THEN  Rahima is under Past, not Current; each list was read once
-    const log = readLog();
+    // THEN  Rahima is under Past, not Current, and only that is sent
+    const log = requestLog();
     worker.use(
       loggedInAs('owner'),
       log.handler,
@@ -309,6 +324,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await visit('/contacts');
     await click('[data-test-contacts-tab="past"]');
     await click('[data-test-contacts-tab="current"]');
+    log.clear();
+    clock.forward(2);
     await click('[data-test-end-contact="Rahima Begum"]');
     await fillIn('[data-test-end-contact-on]', '2026-11-20');
     await click('[data-test-end-contact-confirm]');
@@ -323,16 +340,16 @@ module('Acceptance | WarpDrive cache', function (hooks) {
         '[data-test-contacts-current] [data-test-contact-row="Rahima Begum"]',
       )
       .doesNotExist();
-    assert.strictEqual(log.reads('contacts?status=current'), 1);
-    assert.strictEqual(log.reads('contacts?status=past'), 1);
+    assert.deepEqual(await log.sent(), [`POST contacts/${rahima.id}/end`]);
   });
 
-  test("after moving a member to another room, the rooms are read once for Members' picker, and Rooms opens from the cache", async function (assert) {
-    // GIVEN the owner read Rooms (Room A, Room B), and Maruf is in no room
-    // WHEN  they move Maruf into Room A on Members
-    // THEN  the rooms are read once more, for the Room picker's "(full)"
-    //       on Members; opening Rooms then makes no request
-    const log = readLog();
+  test('after moving a member to another room, Members shows it full with no rooms read; Rooms then reads it once', async function (assert) {
+    // GIVEN the owner opened Members two minutes ago: Room A (1 bed), Room B,
+    //       and Maruf in no room
+    // WHEN  they move Maruf into Room A
+    // THEN  only the move is sent, and the Room select says "Room A (full)"
+    //       at once; opening Rooms then reads it once
+    const log = requestLog();
     const maruf = member();
     worker.use(
       loggedInAs('owner'),
@@ -350,22 +367,28 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       ),
     );
 
-    await visit('/settings/rooms');
     await visit('/members');
+    log.clear();
+    clock.forward(2);
     await click('[data-test-edit-member="Maruf"]');
     await select('[data-test-member-room]', roomA.id);
     await click('[data-test-move-member]');
-    assert.strictEqual(log.reads('rooms'), 2, 'read again for the picker');
+    assert
+      .dom(`[data-test-add-member-room] option[value="${roomA.id}"]`)
+      .hasText('Room A (full)');
+    assert.deepEqual(await log.sent(), [`PUT members/${maruf.id}/room`]);
 
+    log.clear();
     await visit('/settings/rooms');
-    assert.strictEqual(log.reads('rooms'), 2, 'Rooms opens from the cache');
+    assert.deepEqual(await log.sent(), ['GET rooms']);
   });
 
-  test("changing the landlord's photo shows it on Home & landlord with no home request", async function (assert) {
-    // GIVEN the owner on Home & landlord; the landlord Nurul has no photo
-    // WHEN  they add his photo
-    // THEN  it shows, and the home was read only once
-    const log = readLog();
+  test("the landlord's photo and a document show on Home & landlord with no home request", async function (assert) {
+    // GIVEN the owner opened Home & landlord two minutes ago; the landlord
+    //       Nurul has no photo or documents
+    // WHEN  they add his photo, then "Lease agreement.pdf"
+    // THEN  both show, and only the uploads and the two saves are sent
+    const log = requestLog();
     const files = uploadLog();
     const landlord = structuredClone(nurul);
     worker.use(
@@ -377,12 +400,23 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     );
 
     await visit('/settings/home');
+    log.clear();
+    clock.forward(2);
     await triggerEvent('[data-test-landlord-photo] input', 'change', {
       files: [pngFile('nurul.png')],
     });
+    await triggerEvent('[data-test-add-document] input', 'change', {
+      files: [pdfFile('Lease agreement.pdf')],
+    });
 
     assert.dom('[data-test-landlord-photo] img').exists();
-    assert.strictEqual(log.reads('home'), 1);
+    assert.dom('[data-test-document="Lease agreement.pdf"]').exists();
+    assert.deepEqual(await log.sent(), [
+      'POST attachments',
+      `PUT contacts/${nurul.id}/photo`,
+      'POST attachments',
+      `POST contacts/${nurul.id}/documents`,
+    ]);
   });
 
   test("after switching home, Contacts shows the second home's contacts, never the first's", async function (assert) {

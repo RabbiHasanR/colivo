@@ -18,7 +18,8 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
   setupMsw(hooks);
 
   test('Edit shows "Edit Rahima Begum" with her values and saves the changes', async function (assert) {
-    // GIVEN Rahima Begum, the cook, and SpeedNet
+    // GIVEN Rahima Begum, the cook, and SpeedNet, read through the app: the
+    //       page shows the cached list
     // WHEN  the owner presses Edit on Rahima, changes her note and saves
     // THEN  the form showed her values, the change was sent, and the list
     //       shows her new note
@@ -30,7 +31,7 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
       }),
       ...contactsApi([rahima, speedNet]),
     );
-    const current = [rahima, speedNet];
+    const current = await this.owner.lookup('service:contacts').list();
     await render(
       <template>
         <ContactsPage @current={{current}} @canChange={{true}} />

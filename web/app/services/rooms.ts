@@ -56,15 +56,11 @@ export default class RoomsService extends Service {
     return rooms;
   }
 
-  /**
-   * Remove a room. Its answer is only the room, and the totals change, so
-   * the table is read again when next shown (T72.6).
-   */
-  async remove(id: string): Promise<Room> {
-    const { content } = await this.store.request<Doc<Room>>(removeRoom(id));
-    this.store.markStale('room');
+  /** Remove a room; the API answers with the whole table (B91), now cached. */
+  async remove(id: string): Promise<Rooms> {
+    const rooms = table(await this.store.request<Doc<Room[]>>(removeRoom(id)));
     this.roomsChanged();
-    return content.data;
+    return rooms;
   }
 
   /** The rooms' total and gap on Home & landlord are read when next shown. */

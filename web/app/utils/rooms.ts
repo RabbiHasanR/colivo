@@ -6,6 +6,11 @@ interface RoomPeople {
   people: Array<{ name: string }>;
 }
 
+/** The home's rooms, as much as a Room select needs. */
+export interface RoomsToChoose {
+  rooms: RoomChoiceSource[];
+}
+
 /** A room as a choice in a Room select. */
 interface RoomChoiceSource extends RoomPeople {
   id: string;
@@ -39,6 +44,31 @@ export function roomChoices(
       };
     }),
   ];
+}
+
+/** A member and the room they live in, as much as this file needs. */
+interface Roommate {
+  name: string;
+  room: { id: string } | null;
+}
+
+/**
+ * The rooms with who lives in them by the members list: after a save it
+ * already has the change, so "(full)" is right without reading the rooms
+ * again (B91).
+ */
+export function roomsWithMembers(
+  rooms: RoomsToChoose,
+  members: Roommate[],
+): RoomsToChoose {
+  return {
+    rooms: rooms.rooms.map(({ id, name, beds }) => ({
+      id,
+      name,
+      beds,
+      people: members.filter((member) => member.room?.id === id),
+    })),
+  };
 }
 
 /** Who is in a room, as the Rooms table says it: "2 · Hijam, Maruf", or "0". */

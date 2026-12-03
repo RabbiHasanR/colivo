@@ -64,12 +64,13 @@ module('Integration | Component | bills/bills-page', function (hooks) {
   });
 
   test('Edit shows the bill and saves; Remove bill asks to confirm, then it leaves the list', async function (assert) {
-    // GIVEN Cook (৳2,500) beside Household and Landlord rent
+    // GIVEN Cook (৳2,500) beside Household and Landlord rent, read through
+    //       the app: the page shows the cached list
     // WHEN  the owner edits Cook's estimate to 2800 and saves, then removes Cook
     // THEN  the form showed Cook's values; the list showed ৳2,800; after
     //       confirming, Cook is gone
     worker.use(...billsApi([bill(), household, landlordRent]));
-    const bills = [bill(), household, landlordRent];
+    const bills = await this.owner.lookup('service:bills').list();
     const contacts: never[] = [];
     await render(
       <template>

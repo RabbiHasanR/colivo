@@ -15,8 +15,11 @@ import {
 import { checkFields, required } from '../../utils/form-checks';
 import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import type { Member } from '../../services/members';
-import type { Rooms } from '../../services/rooms';
-import { roomChoices, type RoomChoice } from '../../utils/rooms';
+import {
+  roomChoices,
+  type RoomChoice,
+  type RoomsToChoose,
+} from '../../utils/rooms';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -29,7 +32,7 @@ import IdDocumentFields from './id-document-fields';
 interface AddMemberFormSignature {
   Args: {
     /** The home's rooms, for the Room select (Phase 2); none: no select. */
-    rooms?: Rooms;
+    rooms?: RoomsToChoose;
     onAdded: (member: Member) => void;
   };
 }

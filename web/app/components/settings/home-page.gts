@@ -5,7 +5,7 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
-import type { ContactDocument } from '../../services/contacts';
+import type { Contact, ContactDocument } from '../../services/contacts';
 import type HomeDetailsService from '../../services/home-details';
 import type {
   HomeChanges,
@@ -61,8 +61,10 @@ export default class HomePage extends Component<HomePageSignature> {
   @service declare homeDetails: HomeDetailsService;
   @service declare contacts: ContactsService;
 
-  /** The details read again after saving; until then, the route's. */
+  /** The home a save here answered; until then, the route's. */
   @tracked saved: HomeDetails | null = null;
+  /** The landlord a save here answered; until then, the home's. */
+  @tracked savedLandlord: Contact | null = null;
   /** What was typed; a field not typed in shows the home's value. */
   @tracked typed: Partial<Draft> = {};
   @tracked refusal: Refusal | null = null;
@@ -101,6 +103,10 @@ export default class HomePage extends Component<HomePageSignature> {
     return this.saved ?? this.args.details;
   }
 
+  get landlord(): Contact | null {
+    return this.savedLandlord ?? this.details.landlord;
+  }
+
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
   }
@@ -122,13 +128,12 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   get landlordName(): string {
-    return this.typed.landlordName ?? this.details.landlord?.name ?? '';
+    return this.typed.landlordName ?? this.landlord?.name ?? '';
   }
 
   get landlordMethods(): MethodDraft[] {
     return (
-      this.typed.landlordMethods ??
-      draftsFrom(this.details.landlord?.methods ?? [])
+      this.typed.landlordMethods ?? draftsFrom(this.landlord?.methods ?? [])
     );
   }
 
@@ -161,13 +166,12 @@ export default class HomePage extends Component<HomePageSignature> {
   }
 
   /**
-   * The landlord's photo or documents changed: the cached home takes the
-   * landlord as saved, and is read from the cache (B72).
+   * The landlord's photo or documents changed: show the landlord answered,
+   * and keep them in the cached home for the next visit (B72, B91).
    */
-  async reread(): Promise<void> {
-    const landlord = this.details.landlord;
-    if (landlord) this.homeDetails.showLandlord(landlord.id);
-    this.saved = await this.homeDetails.read();
+  showLandlord(landlord: Contact): void {
+    this.homeDetails.showLandlord(landlord.id);
+    this.savedLandlord = landlord;
   }
 
   @action
@@ -182,26 +186,27 @@ export default class HomePage extends Component<HomePageSignature> {
 
   @action
   async setLandlordPhoto(uploaded: Uploaded): Promise<void> {
-    const landlord = this.details.landlord;
+    const { landlord } = this;
     if (!landlord) return;
-    await this.contacts.setPhoto(landlord.id, uploaded.id);
-    await this.reread();
+    this.showLandlord(await this.contacts.setPhoto(landlord.id, uploaded.id));
   }
 
   @action
   async addLandlordDocument(uploaded: Uploaded): Promise<void> {
-    const landlord = this.details.landlord;
+    const { landlord } = this;
     if (!landlord) return;
-    await this.contacts.addDocument(landlord.id, uploaded.id);
-    await this.reread();
+    this.showLandlord(
+      await this.contacts.addDocument(landlord.id, uploaded.id),
+    );
   }
 
   @action
   async removeLandlordDocument(document: ContactDocument): Promise<void> {
-    const landlord = this.details.landlord;
+    const { landlord } = this;
     if (!landlord) return;
-    await this.contacts.removeDocument(landlord.id, document.id);
-    await this.reread();
+    this.showLandlord(
+      await this.contacts.removeDocument(landlord.id, document.id),
+    );
   }
 
   /** The home card's values as the API takes them; rent left out if empty. */
@@ -235,7 +240,7 @@ export default class HomePage extends Component<HomePageSignature> {
 
   /** Whether the landlord's name, phones or emails changed (B60). */
   get landlordChanged(): boolean {
-    const saved = this.details.landlord;
+    const saved = this.landlord;
     const changes = changedFields(
       {
         name: saved?.name ?? '',
@@ -261,7 +266,7 @@ export default class HomePage extends Component<HomePageSignature> {
         this.saved = await this.homeDetails.change(this.homeChanges);
       }
       if (this.landlordChanged && this.landlordName.trim()) {
-        await this.homeDetails.saveLandlord({
+        this.savedLandlord = await this.homeDetails.saveLandlord({
           name: this.landlordName,
           methods: methodsToSend(this.landlordMethods),
         });
@@ -361,22 +366,22 @@ export default class HomePage extends Component<HomePageSignature> {
         <h2 class="mt-2 font-sans text-[17px] font-semibold">Landlord &amp;
           lease</h2>
         <div class="flex flex-wrap items-end gap-3">
-          {{#if this.details.landlord}}
+          {{#if this.landlord}}
             {{#if @canChange}}
               <FilePicker
                 @purpose="contact_photo"
                 @look="round"
                 @label="+ Photo"
-                @imageUrl={{this.details.landlord.photo_url}}
+                @imageUrl={{this.landlord.photo_url}}
                 @onUploaded={{this.setLandlordPhoto}}
                 data-test-landlord-photo
               />
-            {{else if this.details.landlord.photo_url}}
+            {{else if this.landlord.photo_url}}
               <span
                 class="size-16 overflow-hidden rounded-full"
                 data-test-landlord-photo
               ><img
-                  src={{this.details.landlord.photo_url}}
+                  src={{this.landlord.photo_url}}
                   alt="The landlord"
                   class="size-full object-cover"
                 /></span>
@@ -451,17 +456,17 @@ export default class HomePage extends Component<HomePageSignature> {
             Monthly rent. When the landlord changes the rent, use Change rent:
             the old one stays in the history.</p>
         {{/if}}
-        {{#if this.details.landlord}}
+        {{#if this.landlord}}
           {{#if @canChange}}
             <DocumentList
-              @documents={{this.details.landlord.documents}}
+              @documents={{this.landlord.documents}}
               @onAdd={{this.addLandlordDocument}}
               @onRemove={{this.removeLandlordDocument}}
               data-test-landlord-documents
             />
           {{else}}
             <DocumentList
-              @documents={{this.details.landlord.documents}}
+              @documents={{this.landlord.documents}}
               data-test-landlord-documents
             />
           {{/if}}

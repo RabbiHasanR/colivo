@@ -10,6 +10,7 @@ import type UploadsService from '../../services/uploads';
 import type { Contact, PublicContact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { formatDate, formatDateRange } from '../../utils/dates';
+import { byName } from '../../utils/names';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
@@ -65,8 +66,6 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
   @service declare contacts: ContactsService;
   @service declare uploads: UploadsService;
 
-  /** Current contacts read again after a change; until then, the route's. */
-  @tracked reloadedCurrent: Contact[] | null = null;
   /** The tab shown: Current, or Past (owner and managers, B68). */
   @tracked tab: 'current' | 'past' = 'current';
   /** Past contacts, read the first time the Past tab opens. */
@@ -91,12 +90,13 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     this.ending = null;
   }
 
+  /** The cached lists, which every save's answer updates (B91). */
   get current(): Array<Contact | PublicContact> {
-    return this.reloadedCurrent ?? this.args.current;
+    return byName(this.args.current);
   }
 
   get past(): Contact[] {
-    return this.loadedPast ?? [];
+    return byName(this.loadedPast ?? []);
   }
 
   /** "Past", and "Past · 1" once the list is read. */
@@ -134,17 +134,10 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     this.editing = null;
   }
 
-  @action
-  async reload(): Promise<void> {
+  /** A save is done: back to the list. */
+  @action saved(): void {
     this.closeForm();
-    this.ending = null;
-    // Past is read again only if its tab was opened (B68).
-    const [current, past] = await Promise.all([
-      this.contacts.list('current'),
-      this.loadedPast === null ? null : this.contacts.list('past'),
-    ]);
-    this.reloadedCurrent = current as Contact[];
-    if (past) this.loadedPast = past as Contact[];
+    this.closeDialog();
   }
 
   <template>
@@ -377,7 +370,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
             @onCancel={{this.closeForm}}
             data-test-contact-form-title
           >
-            <ContactForm @contact={{contact}} @onSaved={{this.reload}} />
+            <ContactForm @contact={{contact}} @onSaved={{this.saved}} />
           </FormCard>
         {{else}}
           {{#if this.adding}}
@@ -386,7 +379,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
               @onCancel={{this.closeForm}}
               data-test-contact-form-title
             >
-              <ContactForm @onSaved={{this.reload}} />
+              <ContactForm @onSaved={{this.saved}} />
             </FormCard>
           {{else}}
             <Button
@@ -402,7 +395,7 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     {{#if this.ending}}
       <EndContactDialog
         @contact={{this.ending}}
-        @onDone={{this.reload}}
+        @onDone={{this.saved}}
         @onCancel={{this.closeDialog}}
       />
     {{/if}}

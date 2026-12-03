@@ -4,7 +4,7 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RoomsService from '../../services/rooms';
-import type { Room } from '../../services/rooms';
+import type { Room, Rooms } from '../../services/rooms';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Dialog from '../ui/dialog';
@@ -12,7 +12,12 @@ import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 
 interface RemoveRoomDialogSignature {
-  Args: { room: Room; onDone: (room: Room) => void; onCancel: () => void };
+  Args: {
+    room: Room;
+    /** Removed: the whole rooms table, as the API answers (B91). */
+    onDone: (rooms: Rooms) => void;
+    onCancel: () => void;
+  };
 }
 
 /** Remove a room (FR-96): it is archived and stays on record. */
@@ -25,15 +30,15 @@ export default class RemoveRoomDialog extends Component<RemoveRoomDialogSignatur
   async confirm(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.refusal = null;
-    let removed: Room;
+    let left: Rooms;
     try {
-      removed = await this.rooms.remove(this.args.room.id);
+      left = await this.rooms.remove(this.args.room.id);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
       return;
     }
-    this.args.onDone(removed);
+    this.args.onDone(left);
   }
 
   <template>

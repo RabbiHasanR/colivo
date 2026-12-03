@@ -6,11 +6,14 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type { Member } from '../../services/members';
 import type RoomsService from '../../services/rooms';
-import type { Rooms } from '../../services/rooms';
 import { formatDate, latestDate, todayIn } from '../../utils/dates';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
-import { roomChoices, type RoomChoice } from '../../utils/rooms';
+import {
+  roomChoices,
+  type RoomChoice,
+  type RoomsToChoose,
+} from '../../utils/rooms';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -22,7 +25,7 @@ interface RoomEditorSignature {
   Element: HTMLFormElement;
   Args: {
     member: Member;
-    rooms: Rooms;
+    rooms: RoomsToChoose;
     /** The current time; tests fix it. */
     now?: Date;
     onMoved: (member: Member) => void;

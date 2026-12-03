@@ -118,10 +118,11 @@ export function roomsApi(rooms: Room[] = []) {
       const removed = found(params['id']);
       if (!removed) return notFound();
       list.splice(list.indexOf(removed), 1);
+      // The whole table, as the API answers since group 13.
       return HttpResponse.json({
         success: true,
         message: 'Room removed',
-        data: removed,
+        data: roomsBody(list),
       });
     }),
   ];

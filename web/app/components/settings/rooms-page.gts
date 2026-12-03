@@ -4,8 +4,6 @@ import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
-import { service } from '@ember/service';
-import type RoomsService from '../../services/rooms';
 import type { Room, Rooms } from '../../services/rooms';
 import Button from '../ui/button';
 import RemoveRoomDialog from './remove-room-dialog';
@@ -35,10 +33,8 @@ function eachPays(amount: string | null | undefined): string {
 
 /** Settings · Rooms (colivo-design/web/WebSetRooms.html). */
 export default class RoomsPage extends Component<RoomsPageSignature> {
-  @service declare rooms: RoomsService;
-
-  /** The list read again after a change; until then, the route's. */
-  @tracked reloaded: Rooms | null = null;
+  /** The table a save here answered; until then, the route's. */
+  @tracked answered: Rooms | null = null;
   /** Whether the "Add a room" form is open. */
   @tracked adding = false;
   /** The room whose edit form is open, if any. */
@@ -65,7 +61,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
   }
 
   get shown(): Rooms {
-    return this.reloaded ?? this.args.rooms;
+    return this.answered ?? this.args.rooms;
   }
 
   /** Rent by room: the rent column and the gap make sense (BR-3). */
@@ -84,17 +80,11 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     this.editing = null;
   }
 
-  /** A room was added or changed: show the table the API answered. */
+  /** A room was added, changed or removed: show the table the API answered. */
   @action saved(rooms: Rooms): void {
     this.closeForm();
-    this.reloaded = rooms;
-  }
-
-  @action
-  async reload(): Promise<void> {
-    this.closeForm();
-    this.removing = null;
-    this.reloaded = await this.rooms.list();
+    this.closeDialog();
+    this.answered = rooms;
   }
 
   <template>
@@ -263,7 +253,7 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
     {{#if this.removing}}
       <RemoveRoomDialog
         @room={{this.removing}}
-        @onDone={{this.reload}}
+        @onDone={{this.saved}}
         @onCancel={{this.closeDialog}}
       />
     {{/if}}
