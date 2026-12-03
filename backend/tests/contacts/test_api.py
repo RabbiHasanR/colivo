@@ -67,6 +67,35 @@ def test_manager_adds_a_cook_and_a_member_sees_only_name_and_phone(
     assert not {"emails", "methods", "note", "account_ref"} & set(cook)
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a contact is added with its files in one save"
+)
+def test_contact_is_added_with_its_photo_and_documents_in_one_request(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded a photo, nid.png and note.png
+    WHEN  POST /api/v1/contacts adds Rahima Begum, the cook, with all three
+    THEN  it answers 201 with her photo and both documents, in order, and
+          Contacts lists her the same
+    """
+    sign_up_owner(client, redis_client, clock)
+    photo = upload(client, "contact_photo")
+    nid = upload(client, "contact_document", filename="nid.png")
+    note = upload(client, "contact_document", filename="note.png")
+
+    added = client.post(
+        "/api/v1/contacts", json=rahima(photo_id=photo, document_ids=[nid, note])
+    )
+    [listed] = client.get("/api/v1/contacts").json()["data"]
+
+    assert added.status_code == 201
+    cook = added.json()["data"]
+    assert [each["filename"] for each in cook["documents"]] == ["nid.png", "note.png"]
+    assert httpx2.get(cook["photo_url"]).content == PNG
+    assert listed["documents"] == cook["documents"]
+
+
 def test_set_landlord_answers_200_with_the_landlord(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
