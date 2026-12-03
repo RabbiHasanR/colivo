@@ -1146,42 +1146,42 @@ for it, because the rule they check changed; none loosened:
 
 ### B123 — From this month or the next
 
-- [x] T123.1 unit — `test_a_room_starts_this_month_or_the_next`: an earlier month, the month after next and a day that isn't a 1st are refused (parametrised)
-- [x] T123.2 unit — `test_who_joins_next_month_gets_a_room_from_then`; one who joins later is refused
-- [x] T123.3 unit — `test_a_new_members_room_starts_in_their_first_month_or_this_one`: their join date stays
+- [x] T123.1 unit — `test_a_room_starts_this_month_or_the_next`: an earlier month, the month after next and a day that isn't a 1st are refused (parametrised) ✅
+- [x] T123.2 unit — `test_who_joins_next_month_gets_a_room_from_then`; one who joins later is refused ✅
+- [x] T123.3 unit — `test_a_new_members_room_starts_in_their_first_month_or_this_one`: their join date stays ✅
 - [x] T123.4 web integration — From offers this month and the next, this one chosen; someone joining next month has only that one
 
 ### B124 — A room from next month is a plan
 
-- [x] T124.1 unit — `test_a_planned_move_changes_nothing_until_its_month`: people, shares and Members before and after the 1st
-- [x] T124.2 unit — `test_choosing_again_replaces_a_plan`: nobody is in two rooms in one month
+- [x] T124.1 unit — `test_a_planned_move_changes_nothing_until_its_month`: people, shares and Members before and after the 1st ✅
+- [x] T124.2 unit — `test_choosing_again_replaces_a_plan`: nobody is in two rooms in one month ✅
 - [x] T124.3 web integration — the new room says "from Jan 2027", the old one "until Jan 2027"
 
 ### B125 — Beds hold plans too
 
-- [x] T125.1 unit — `test_a_planned_move_keeps_its_bed`: the last bed is refused from this month and the next; a bed that frees next month is offered from then
-- [x] T125.2 unit — beds can't go below people and plans; a room with a plan can't be removed
+- [x] T125.1 unit — `test_a_planned_move_keeps_its_bed`: the last bed is refused from this month and the next; a bed that frees next month is offered from then ✅
+- [x] T125.2 unit — beds can't go below people and plans; a room with a plan can't be removed ✅
 - [x] T125.3 web integration — a room whose bed frees next month offers only that month
 
 ### B126 — Leaving a room
 
-- [x] T126.1 unit — `test_removing_someone_from_a_room`: from this month the others share its rent; from next month nothing changes until then; the history keeps it
-- [x] T126.2 unit — `test_removing_a_plan_keeps_them_where_they_were`; refused when their old bed is promised to someone else
-- [x] T126.3 unit — `test_keep_undoes_a_planned_leaving`
-- [x] T126.4 integration — `DELETE /rooms/{id}/people/{membership_id}`: 200 with the table; 403 for a member; 404 for another home's, or someone not in the room; 422 with no month
+- [x] T126.1 unit — `test_removing_someone_from_a_room`: from this month the others share its rent; from next month nothing changes until then; the history keeps it ✅
+- [x] T126.2 unit — `test_removing_a_plan_keeps_them_where_they_were`; refused when their old bed is promised to someone else ✅
+- [x] T126.3 unit — `test_keep_undoes_a_planned_leaving` ✅
+- [x] T126.4 integration — `DELETE /rooms/{id}/people/{membership_id}`: 200 with the table; 403 for a member; 404 for another home's, or someone not in the room; 422 with no month ✅
 - [x] T126.5 web integration — Remove asks first with the month; Cancel keeps them; a refusal is said in the dialog; a member has no buttons
 - [x] T126.6 web acceptance — one request; Members and My profile follow with none
 - [x] T126.7 web integration — Keep, and cancelling a plan
 
 ### B127 — No room, no share
 
-- [x] T127.1 unit — `test_equal_share_divides_landlord_rent_by_members_with_a_room` _(was T50)_
+- [x] T127.1 unit — `test_equal_share_divides_landlord_rent_by_members_with_a_room` _(was T50)_ ✅
 - [x] T127.2 web integration — with nobody in a room it says so
 
 ### B128 — The owner includes them in the rent
 
-- [x] T128.1 unit — `test_the_owner_includes_a_member_with_no_room_in_the_rent`; taking them out again
-- [x] T128.2 unit — `test_a_rent_share_ends_with_a_room_or_leaving`; it goes on when the plan for a room is cancelled
-- [x] T128.3 integration — `PUT /members/{id}/rent-share`: 200, 403 for a manager, 400 with a room, 404; a manager can't send it when removing someone (403)
-- [x] T128.4 unit — the database refuses two open rows for one bill, and a start that isn't a 1st
+- [x] T128.1 unit — `test_the_owner_includes_a_member_with_no_room_in_the_rent`; taking them out again ✅
+- [x] T128.2 unit — `test_a_rent_share_ends_with_a_room_or_leaving`; it goes on when the plan for a room is cancelled ✅
+- [x] T128.3 integration — `PUT /members/{id}/rent-share`: 200, 403 for a manager, 400 with a room, 404; a manager can't send it when removing someone (403) ✅
+- [x] T128.4 unit — the database refuses two open rows for one bill, and a start that isn't a 1st ✅
 - [x] T128.5 web integration — the tick on Members → Edit and in the Remove dialog: the owner only, under Everyone equally only

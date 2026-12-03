@@ -48,10 +48,10 @@ class SetupOut(BaseModel):
 
 
 class RoomPersonIn(BaseModel):
-    """Someone living in the home to put in a room, from a date (B119)."""
+    """Someone living in the home to put in a room, from a month (B119, B123)."""
 
     membership_id: uuid.UUID
-    on: date
+    starts_on: date
 
 
 class RoomIn(BaseModel):
@@ -77,26 +77,45 @@ class RoomPatch(BaseModel):
 
 
 class RoomAssignIn(BaseModel):
-    """Move a member to a room from a date; no room takes them out of theirs."""
+    """Put a member in a room from a month's 1st; no room takes them out (B123)."""
 
     room_id: uuid.UUID | None
-    on: date
+    starts_on: date
+
+
+class RoomLeaveIn(BaseModel):
+    """Remove someone from a room, from a month's 1st (B126).
+
+    Only the owner may let them go on sharing the rent with no room (B128).
+    """
+
+    starts_on: date
+    shares_rent: bool = False
+
+
+class RentShareIn(BaseModel):
+    """Whether a member with no room shares the rent, from this month (B128)."""
+
+    shares_rent: bool
 
 
 class RoomRefOut(BaseModel):
-    """The room a member lives in, and since when (a move can't start earlier)."""
+    """A member's room: since when, and when they leave it, if that is planned."""
 
     id: uuid.UUID
     name: str
     since: date
+    # The first day they no longer live there; None: no end planned.
+    leaves_on: date | None
 
 
 class RoomPersonOut(BaseModel):
-    """Someone living in a room now, and since when (B117)."""
+    """Someone in a room: since or from when, and when they leave, if planned."""
 
     membership_id: uuid.UUID
     name: str
     since: date
+    leaves_on: date | None
     # A 5-minute link to their profile photo; None: initials.
     photo_url: str | None
 
@@ -109,6 +128,8 @@ class RoomOut(BaseModel):
     rent: Decimal
     beds: int
     people: list[RoomPersonOut]
+    # Who has a plan to live in it, from the next month (B124).
+    coming: list[RoomPersonOut]
     # Rent ÷ people in it, to the paisa; None while nobody is in it.
     each_pays: Decimal | None
     # The room's photos, oldest first (B114), each with a 5-minute link.
@@ -133,12 +154,16 @@ class RoomsOut(BaseModel):
     landlord_rent: Decimal | None
     rent_gap: Decimal | None
     # How this month's rent is shared (BR-3) and a new way from the next
-    # 1st; the members living there; and under Equal what each pays: the
-    # landlord's rent ÷ them (None without that rent).
+    # 1st; the members who share it; and under Equal what each pays: the
+    # landlord's rent ÷ them (None without that rent, or with nobody).
     rent_basis: RentBasis
     rent_basis_change: RentBasisChangeOut | None
     members: int
     share: Decimal | None
+    # Of them, under Equal, those with no room, by name (B128).
+    sharers_without_room: list[str]
+    # The months (their 1st) a room may be joined or left from (B123).
+    room_months: list[date]
     # The most photos a room can have (B114).
     room_photos_max: int
 

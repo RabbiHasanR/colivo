@@ -1,7 +1,8 @@
 import uuid
 from datetime import date
+from typing import Annotated
 
-from fastapi import Request, Response
+from fastapi import Query, Request, Response
 
 from app.api.deps import CurrentMemberDep, OwnerDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
@@ -18,6 +19,7 @@ from app.modules.homes.schemas import (
     HomeRulesOut,
     RentChangeIn,
     RoomIn,
+    RoomLeaveIn,
     RoomOut,
     RoomPatch,
     RoomPersonIn,
@@ -238,13 +240,35 @@ def add_room_person(
     session: SessionDep,
     clock: ClockDep,
 ) -> RoomsOut:
-    """Put someone living in the home in a room, from a date (owner or manager).
+    """Put someone living in the home in a room, from a month (owner or manager).
 
     Answers with the whole rooms table: they may leave another room (B119).
     """
     service.add_room_person(session, membership, room_id, data, clock())
     set_response_message(request, "Member added to the room")
     response.status_code = 201
+    return service.list_rooms(session, membership.home_id, clock())
+
+
+@router.delete("/rooms/{room_id}/people/{member_id}")
+def remove_room_person(
+    request: Request,
+    response: Response,
+    room_id: uuid.UUID,
+    member_id: uuid.UUID,
+    data: Annotated[RoomLeaveIn, Query()],
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RoomsOut:
+    """Take someone out of a room, from a month; they stay a member (B126).
+
+    Someone who only has a plan to live in it loses the plan. Answers with
+    the whole rooms table, as adding someone does.
+    """
+    service.remove_room_person(session, membership, room_id, member_id, data, clock())
+    set_response_message(request, "Removed from the room")
+    response.status_code = 200
     return service.list_rooms(session, membership.home_id, clock())
 
 

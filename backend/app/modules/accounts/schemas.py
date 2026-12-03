@@ -118,7 +118,8 @@ class MemberIn(BaseModel):
     contact: ContactIn
     joined_on: date
     role: Literal[Role.MEMBER, Role.MANAGER] = Role.MEMBER
-    # The room they live in from their join date (Phase 2); none if unset.
+    # The room they live in from their first month, or this one when they
+    # joined before it (B123); none if unset.
     room_id: uuid.UUID | None = None
     # Their ID, if the owner or manager has it now (FR-60, optional).
     id_document: IdDocumentIn | None = None
@@ -168,8 +169,13 @@ class MemberOut(BaseModel):
     joined_on: date | None
     # The room they live in now (Phase 2); None for none.
     room: RoomRefOut | None
-    # The earliest day a move to a room may start (B88); None: not living here.
+    # The room they have a plan to live in from next month (B124); None: none.
+    coming_room: RoomRefOut | None
+    # The first month (its 1st) their room may change from (B123); None: they
+    # don't live here.
     move_from: date | None
+    # With no room: whether the owner included them in the rent (B128).
+    shares_rent: bool
     # Whether the owner or manager reading it may change their phone or email
     # (Phase 1c); never says why, so no other home is revealed.
     contact_editable: bool

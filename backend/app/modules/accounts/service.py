@@ -281,12 +281,13 @@ def sign_up(
     return membership
 
 
-def get_me(session: Session, membership: Membership) -> MeOut:
+def get_me(session: Session, membership: Membership, now: datetime) -> MeOut:
     """Describe who is logged in through ``membership``, and their home.
 
     Args:
         session: The database session.
         membership: The logged-in membership.
+        now: The current time, for the room they live in now.
 
     Returns:
         The person, the membership and the home.
@@ -305,7 +306,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             joined_on=joined_on(session, membership),
             added_by_name=adder.name if adder else None,
             details_checked=membership.details_checked_at is not None,
-            room=homes_service.room_of(session, membership),
+            room=homes_service.room_of(session, membership, now),
             id_document_type=document.doc_type if document else None,
             photo_url=files_service.file_url(membership.home_id, membership.photo_id),
         ),
@@ -424,7 +425,7 @@ def log_in(
     if len(homes) > 1:
         return person, LogInOut(homes=homes)
     membership = membership_for(session, person, homes[0].id)
-    return person, LogInOut(me=get_me(session, membership))
+    return person, LogInOut(me=get_me(session, membership, now))
 
 
 def add_member(
@@ -444,7 +445,7 @@ def add_member(
         notifier: Sends the SMS or email.
         adder: The owner or manager adding them.
         data: The new member's name, phone or email, join date, role, room
-            (from the join date) and ID document, if any.
+            and ID document, if any.
         now: The current time.
 
     Returns:
@@ -455,8 +456,8 @@ def add_member(
             this home, was one (they are reactivated instead), or an active
             member already has the name. Being active in another home is
             fine (Phase 1b). 404 for a room the home doesn't have, 400 for a
-            full one (Phase 2). 400 or 404 for an ID document that
-            ``save_id_document`` refuses.
+            full one, or when they join after next month (B123). 400 or 404
+            for an ID document that ``save_id_document`` refuses.
     """
     person = find_person(session, data.contact)
     existing = person and membership_in(session, person, adder.home_id)
@@ -484,7 +485,9 @@ def add_member(
         )
     )
     if data.room_id is not None:
-        homes_service.seat(session, adder, member, data.room_id, data.joined_on)
+        # From their first month, or this one when they joined before it (B123).
+        starts_on = homes_service.months_allowed(session, member, now)[0]
+        homes_service.move_to_room(session, adder, member, data.room_id, starts_on, now)
     if data.id_document is not None:
         save_id_document(session, member, data.id_document, now)
     record_member_change(
@@ -517,7 +520,7 @@ def move_member(
     data: RoomAssignIn,
     now: datetime,
 ) -> Membership:
-    """Move a member to a room, or out of theirs, from a date (Phase 2).
+    """Move a member to a room, or out of theirs, from a month (B123).
 
     The member's row is locked first; the room rules are the homes module's.
 
@@ -525,14 +528,16 @@ def move_member(
         session: The database session.
         editor: The owner or manager moving them.
         member_id: The member.
-        data: The room (or none) and the day of the move.
+        data: The room (or none) and the month.
         now: The current time.
 
     Returns:
         The member.
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
-    homes_service.move_to_room(session, editor, member, data.room_id, data.on, now)
+    homes_service.move_to_room(
+        session, editor, member, data.room_id, data.starts_on, now
+    )
     session.commit()
     session.refresh(member)
     return member
@@ -556,7 +561,7 @@ def joined_on(session: Session, membership: Membership) -> date | None:
 
 
 def member_out(
-    session: Session, membership: Membership, viewer: Membership
+    session: Session, membership: Membership, viewer: Membership, now: datetime
 ) -> MemberOut:
     """Describe a member for the members list.
 
@@ -564,6 +569,7 @@ def member_out(
         session: The database session.
         membership: The member.
         viewer: The owner or manager reading it, for ``contact_editable``.
+        now: The current time, for the room they live in now.
 
     Returns:
         Their name, phone and email, role, status, join date, and whether
@@ -579,20 +585,25 @@ def member_out(
         role=membership.role,
         status=membership.status,
         joined_on=joined_on(session, membership),
-        room=homes_service.room_of(session, membership),
-        move_from=homes_service.earliest_move(session, membership),
+        room=homes_service.room_of(session, membership, now),
+        coming_room=homes_service.coming_room_of(session, membership, now),
+        move_from=homes_service.first_room_month(session, membership, now),
+        shares_rent=homes_service.shares_rent(session, membership, now),
         contact_editable=contact_refusal(session, viewer, membership) is None,
         id_document_type=document.doc_type if document else None,
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),
     )
 
 
-def member_public_out(session: Session, membership: Membership) -> MemberPublicOut:
+def member_public_out(
+    session: Session, membership: Membership, now: datetime
+) -> MemberPublicOut:
     """Describe a member for the home's other members (B80).
 
     Args:
         session: The database session.
         membership: The member.
+        now: The current time, for the room they live in now.
 
     Returns:
         Their name, role, join date, room and photo.
@@ -602,19 +613,20 @@ def member_public_out(session: Session, membership: Membership) -> MemberPublicO
         name=membership.name,
         role=membership.role,
         joined_on=joined_on(session, membership),
-        room=homes_service.room_of(session, membership),
+        room=homes_service.room_of(session, membership, now),
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),
     )
 
 
 def list_members(
-    session: Session, viewer: Membership
+    session: Session, viewer: Membership, now: datetime
 ) -> list[MemberOut] | list[MemberPublicOut]:
     """The people in the viewer's home, A to Z, as they may see them (B80).
 
     Args:
         session: The database session.
         viewer: Who is reading it.
+        now: The current time, for the rooms they live in now.
 
     Returns:
         For the owner and managers, everyone, active and deactivated, with
@@ -626,9 +638,9 @@ def list_members(
         .order_by(func.lower(Membership.name))
     ).all()
     if viewer.role in STAFF:
-        return [member_out(session, member, viewer) for member in members]
+        return [member_out(session, member, viewer, now) for member in members]
     return [
-        member_public_out(session, member)
+        member_public_out(session, member, now)
         for member in members
         if member.status == MembershipStatus.ACTIVE
     ]
@@ -871,7 +883,7 @@ def deactivate(
         raise HTTPException(400, DEACTIVATE_BEFORE_STAY)
     if stay is not None:
         stay.ends_on = data.on
-    homes_service.end_room_stay(session, member, data.on)
+    homes_service.leave_home(session, member, data.on)
     record_member_change(
         session,
         member,

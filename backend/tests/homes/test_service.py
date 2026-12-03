@@ -46,10 +46,14 @@ from app.modules.homes.schemas import (
     RentBasisChangeOut,
     RentBasisFrom,
     RentChangeIn,
+    RentShareIn,
     RoomAssignIn,
     RoomIn,
+    RoomLeaveIn,
     RoomPatch,
+    RoomPersonIn,
     RoomPhotosIn,
+    RoomRefOut,
     SetupStep,
 )
 from tests.conftest import FakeNotifier, MovableClock, a_file, new_member
@@ -435,32 +439,54 @@ def room_stays(
     return [(name, starts_on, ends_on) for name, starts_on, ends_on in rows]
 
 
-def test_adding_a_member_with_a_room_puts_them_in_it_from_their_join_date(
-    session: Session, owner: Membership, notifier: FakeNotifier, clock: MovableClock
+def month(number: int, year: int = 2026) -> date:
+    """A month's 1st, as rooms are joined from."""
+    return date(year, number, 1)
+
+
+@pytest.mark.parametrize(
+    ("joined_on", "room_from"),
+    [
+        pytest.param(date(2026, 11, 21), month(11), id="this month"),
+        pytest.param(date(2026, 9, 5), month(11), id="an earlier month"),
+        pytest.param(date(2026, 12, 10), month(12), id="next month"),
+    ],
+)
+def test_a_new_members_room_starts_in_their_first_month_or_this_one(
+    session: Session,
+    owner: Membership,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    joined_on: date,
+    room_from: date,
 ) -> None:
     """
-    GIVEN Room B
-    WHEN  the owner adds Maruf, joining on 21 Nov 2026, in Room B
-    THEN  Maruf lives in Room B from 21 Nov
+    GIVEN Room B, in November 2026
+    WHEN  the owner adds Maruf in Room B, joining this month, in September, or
+          next month
+    THEN  his room starts in November, November, or December; his join date is
+          the one given
     """
     room = service.add_room(session, owner, room_b(), clock())
 
     maruf = accounts_service.add_member(
-        session,
-        notifier,
-        owner,
-        MemberIn.model_validate(
-            {
-                "name": "Maruf",
-                "contact": Contact(channel=Channel.SMS, value="+8801812345678"),
-                "joined_on": date(2026, 11, 21),
-                "room_id": room.id,
-            }
-        ),
-        clock(),
+        session, notifier, owner, maruf_in(room, joined_on), clock()
     )
 
-    assert room_stays(session, maruf) == [("Room B", date(2026, 11, 21), None)]
+    assert room_stays(session, maruf) == [("Room B", room_from, None)]
+    assert accounts_service.joined_on(session, maruf) == joined_on
+
+
+def maruf_in(room: Room, joined_on: date) -> MemberIn:
+    """Adding Maruf in a room, with his join date."""
+    return MemberIn.model_validate(
+        {
+            "name": "Maruf",
+            "contact": Contact(channel=Channel.SMS, value="+8801812345678"),
+            "joined_on": joined_on,
+            "room_id": room.id,
+        }
+    )
 
 
 def maruf_in_room_a(
@@ -473,111 +499,174 @@ def maruf_in_room_a(
     return maruf, service.add_room(session, owner, room_b(), clock())
 
 
-def test_a_move_ends_the_old_room_and_starts_the_new_on_the_move_date(
+def move(
+    session: Session,
+    owner: Membership,
+    member: Membership,
+    room: Room | None,
+    starts_on: date,
+    clock: MovableClock,
+) -> None:
+    """The owner puts ``member`` in ``room``, or in none, from a month."""
+    accounts_service.move_member(
+        session,
+        owner,
+        member.id,
+        RoomAssignIn(room_id=room.id if room else None, starts_on=starts_on),
+        clock(),
+    )
+
+
+def in_rooms(
+    session: Session, owner: Membership, clock: MovableClock
+) -> dict[str, list[str]]:
+    """Who lives in each room now, as Rooms lists them."""
+    rooms = service.list_rooms(session, owner.home_id, clock()).rooms
+    return {room.name: [person.name for person in room.people] for room in rooms}
+
+
+def test_a_planned_move_changes_nothing_until_its_month(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf lives in Room A from 1 Nov 2026
-    WHEN  the owner moves him to Room B on 20 Nov
-    THEN  his Room A stay ends on 20 Nov and his Room B stay starts then;
-          both are kept
+    GIVEN Maruf in Room A (৳7,775) and nobody in Room B, on 21 Nov 2026
+    WHEN  the owner moves him to Room B from December
+    THEN  in November he lives in, and pays for, Room A until December, and
+          Room B has him coming; on 1 Dec he is in Room B
     """
     maruf, room = maruf_in_room_a(session, owner, clock)
 
-    accounts_service.move_member(
-        session,
-        owner,
-        maruf.id,
-        RoomAssignIn(room_id=room.id, on=date(2026, 11, 20)),
-        clock(),
+    move(session, owner, maruf, room, month(12), clock)
+
+    room_a, planned = service.list_rooms(session, owner.home_id, clock()).rooms
+    [leaving] = room_a.people
+    [coming] = planned.coming
+    assert (leaving.name, leaving.leaves_on) == ("Maruf", month(12))
+    assert room_a.each_pays == Decimal("7775.00")
+    assert (coming.name, coming.since) == ("Maruf", month(12))
+    assert (planned.people, planned.each_pays) == ([], None)
+    clock.advance(timedelta(days=10))
+    assert in_rooms(session, owner, clock) == {"Room A": [], "Room B": ["Maruf"]}
+    assert service.room_of(session, maruf, clock()) == RoomRefOut(
+        id=room.id, name="Room B", since=month(12), leaves_on=None
     )
 
-    assert room_stays(session, maruf) == [
-        ("Room A", date(2026, 11, 1), date(2026, 11, 20)),
-        ("Room B", date(2026, 11, 20), None),
-    ]
 
-
-def test_no_room_takes_a_member_out_of_their_room(
+def test_choosing_again_replaces_a_plan(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf lives in Room A from 1 Nov 2026
-    WHEN  the owner sets his room to none on 20 Nov
-    THEN  his Room A stay ends on 20 Nov and he is in no room
+    GIVEN Maruf in Room A, with a plan for Room B from December
+    WHEN  the owner puts him in Room B from this month, November, instead
+    THEN  he is in Room B now, and in no other room in any month
     """
-    maruf, _ = maruf_in_room_a(session, owner, clock)
+    maruf, room = maruf_in_room_a(session, owner, clock)
+    move(session, owner, maruf, room, month(12), clock)
 
-    accounts_service.move_member(
-        session,
-        owner,
-        maruf.id,
-        RoomAssignIn(room_id=None, on=date(2026, 11, 20)),
-        clock(),
-    )
+    move(session, owner, maruf, room, month(11), clock)
 
-    assert room_stays(session, maruf) == [
-        ("Room A", date(2026, 11, 1), date(2026, 11, 20))
-    ]
+    assert in_rooms(session, owner, clock) == {"Room A": [], "Room B": ["Maruf"]}
+    clock.advance(timedelta(days=10))
+    assert in_rooms(session, owner, clock) == {"Room A": [], "Room B": ["Maruf"]}
+
+
+MONTHS_ALLOWED = "Choose November 2026 or December 2026."
 
 
 @pytest.mark.parametrize(
-    ("to_room_a", "on", "past_member", "detail"),
+    ("starts_on", "detail"),
     [
-        pytest.param(
-            True, date(2026, 11, 20), False, "They're already in Room A.", id="own room"
-        ),
-        pytest.param(
-            False,
-            date(2026, 11, 22),
-            False,
-            "Choose 21 Nov 2026 or earlier.",
-            id="future",
-        ),
-        pytest.param(
-            False,
-            date(2026, 10, 31),
-            False,
-            "Choose 1 Nov 2026 or later.",
-            id="before their stay",
-        ),
-        pytest.param(
-            False, date(2026, 11, 20), True, "Reactivate them first.", id="past member"
-        ),
+        pytest.param(date(2026, 10, 1), MONTHS_ALLOWED, id="an earlier month"),
+        pytest.param(date(2027, 1, 1), MONTHS_ALLOWED, id="the month after next"),
+        pytest.param(date(2026, 11, 20), MONTHS_ALLOWED, id="not a 1st"),
     ],
 )
-def test_a_move_is_refused_to_their_room_ahead_or_before_their_stay_or_when_past(
+def test_a_room_starts_this_month_or_the_next(
     session: Session,
     owner: Membership,
     clock: MovableClock,
-    to_room_a: bool,
-    on: date,
+    starts_on: date,
+    detail: str,
+) -> None:
+    """
+    GIVEN Maruf in Room A, on 21 Nov 2026
+    WHEN  the owner moves him to Room B from October, January or 20 Nov
+    THEN  it is refused with 400, naming the two months; his room stays
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        move(session, owner, maruf, room, starts_on, clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+    assert room_stays(session, maruf) == [("Room A", month(11), None)]
+
+
+@pytest.mark.parametrize(
+    ("joined_on", "detail"),
+    [
+        pytest.param(date(2026, 12, 10), "Choose December 2026.", id="next month"),
+        pytest.param(
+            date(2027, 2, 1),
+            "They join in February 2027. Choose their room from January 2027 on.",
+            id="later",
+        ),
+    ],
+)
+def test_who_joins_next_month_gets_a_room_from_then(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    joined_on: date,
+    detail: str,
+) -> None:
+    """
+    GIVEN Maruf, who joins next month, or in February 2027
+    WHEN  the owner puts him in Room B from this month, November
+    THEN  it is refused with 400, saying from when he can
+    """
+    maruf = new_member(
+        session, owner.home_id, "Maruf", "+8801812345678", joined_on=joined_on
+    )
+    room = service.add_room(session, owner, room_b(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        move(session, owner, maruf, room, month(11), clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (400, detail)
+
+
+@pytest.mark.parametrize(
+    ("past_member", "detail"),
+    [
+        pytest.param(False, "They're already in Room A.", id="own room"),
+        pytest.param(True, "Reactivate them first.", id="past member"),
+    ],
+)
+def test_a_move_is_refused_to_their_own_room_or_when_past(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
     past_member: bool,
     detail: str,
 ) -> None:
     """
-    GIVEN Maruf lives in Room A from 1 Nov 2026; today is 21 Nov in Dhaka
-    WHEN  he is moved to Room A, to Room B on 22 Nov or on 31 Oct, or moved
-          after being deactivated
+    GIVEN Maruf in Room A
+    WHEN  he is moved to Room A, or moved after being deactivated
     THEN  it is refused with 400 and why; his room doesn't change
     """
-    maruf, room = maruf_in_room_a(session, owner, clock)
+    maruf, _ = maruf_in_room_a(session, owner, clock)
+    ref = service.room_of(session, maruf, clock())
+    assert ref is not None
     if past_member:
         maruf.status = MembershipStatus.INACTIVE
         session.flush()
-    room_a_id = service.room_stay(session, maruf).room_id  # pyright: ignore[reportOptionalMemberAccess]
 
     with pytest.raises(HTTPException) as refused:
-        accounts_service.move_member(
-            session,
-            owner,
-            maruf.id,
-            RoomAssignIn(room_id=room_a_id if to_room_a else room.id, on=on),
-            clock(),
-        )
+        move(session, owner, maruf, session.get_one(Room, ref.id), month(11), clock)
 
     assert (refused.value.status_code, refused.value.detail) == (400, detail)
-    assert room_stays(session, maruf) == [("Room A", date(2026, 11, 1), None)]
+    assert room_stays(session, maruf) == [("Room A", month(11), None)]
 
 
 def full_room_b(session: Session, owner: Membership, clock: MovableClock) -> Room:
@@ -612,7 +701,7 @@ def test_a_full_room_refuses_another_member(
                 session,
                 owner,
                 owner.id,
-                RoomAssignIn(room_id=room.id, on=date(2026, 11, 21)),
+                RoomAssignIn(room_id=room.id, starts_on=month(11)),
                 clock(),
             )
         else:
@@ -634,6 +723,194 @@ def test_a_full_room_refuses_another_member(
     assert (refused.value.status_code, refused.value.detail) == (
         400,
         "Room B is full: 2 beds.",
+    )
+
+
+@pytest.mark.parametrize("starts_on", [month(11), month(12)])
+def test_a_planned_move_keeps_its_bed(
+    session: Session, owner: Membership, clock: MovableClock, starts_on: date
+) -> None:
+    """
+    GIVEN Room B (2 beds) with Hijam, and Maruf coming from December
+    WHEN  the owner puts Rabbi in it from November, or from December
+    THEN  it is refused with 400: in December there is no bed left
+    """
+    room = service.add_room(session, owner, room_b(), clock())
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801911223344")
+    put_in_room(session, room, hijam)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    move(session, owner, maruf, room, month(12), clock)
+
+    with pytest.raises(HTTPException) as refused:
+        move(session, owner, owner, room, starts_on, clock)
+
+    assert refused.value.detail == "Room B is full: 2 beds."
+
+
+def test_a_bed_that_frees_next_month_can_be_taken_from_then(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B (2 beds) with Hijam and Maruf, who leaves it from December
+    WHEN  the owner puts Rabbi in it from November, then from December
+    THEN  November is refused, and from December he is coming
+    """
+    room = full_room_b(session, owner, clock)
+    maruf = next(
+        each
+        for each in service.people_in(session, room, clock())
+        if each.name == "Maruf"
+    )
+    move(
+        session,
+        owner,
+        session.get_one(Membership, maruf.membership_id),
+        None,
+        month(12),
+        clock,
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        move(session, owner, owner, room, month(11), clock)
+    move(session, owner, owner, room, month(12), clock)
+
+    assert refused.value.detail == "Room B is full: 2 beds."
+    [shown] = service.list_rooms(session, owner.home_id, clock()).rooms
+    assert [person.name for person in shown.coming] == ["Rabbi Hasan"]
+
+
+def test_a_planned_move_counts_for_beds_and_for_removing_the_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B (2 beds) with nobody in it, and Maruf and Rabbi coming from
+          December
+    WHEN  its beds are set to 1, and it is removed
+    THEN  both are refused with 400
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+    for member in (maruf, owner):
+        move(session, owner, member, room, month(12), clock)
+
+    with pytest.raises(HTTPException) as fewer:
+        service.update_room(session, owner, room.id, RoomPatch(beds=1), clock())
+    with pytest.raises(HTTPException) as removed:
+        service.remove_room(session, owner, room.id, clock())
+
+    assert (fewer.value.status_code, removed.value.status_code) == (400, 400)
+
+
+def test_removing_someone_from_a_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room B (৳7,775) with Hijam and Maruf, each paying ৳3,887.50
+    WHEN  the owner removes Maruf from it, from this month
+    THEN  Hijam pays all of it at once; Maruf is in no room and still a member;
+          the history keeps who left
+    """
+    room = full_room_b(session, owner, clock)
+    maruf = member_called(session, owner, "Maruf")
+
+    service.remove_room_person(
+        session, owner, room.id, maruf.id, RoomLeaveIn(starts_on=month(11)), clock()
+    )
+
+    [shown] = service.list_rooms(session, owner.home_id, clock()).rooms
+    assert [person.name for person in shown.people] == ["Hijam Shusil"]
+    assert shown.each_pays == Decimal("7775.00")
+    assert service.room_of(session, maruf, clock()) is None
+    assert maruf.status == MembershipStatus.ACTIVE
+    [left] = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.ROOM_ASSIGNMENT,
+            ChangeLog.action == ChangeAction.DELETE,
+        )
+    ).all()
+    assert left.old_values == {"member": "Maruf", "room": "Room B"}
+    assert left.new_values == {"on": "2026-11-01"}
+
+
+def member_called(session: Session, owner: Membership, name: str) -> Membership:
+    """The home's member with this name."""
+    return session.exec(
+        select(Membership).where(
+            Membership.home_id == owner.home_id, Membership.name == name
+        )
+    ).one()
+
+
+def test_keep_undoes_a_planned_leaving(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf in Room B, removed from it from December
+    WHEN  the owner keeps him: puts him in Room B again, from this month
+    THEN  he lives there since the day he did, with no end
+    """
+    room = full_room_b(session, owner, clock)
+    maruf = member_called(session, owner, "Maruf")
+    service.remove_room_person(
+        session, owner, room.id, maruf.id, RoomLeaveIn(starts_on=month(12)), clock()
+    )
+    november = in_rooms(session, owner, clock)
+
+    service.add_room_person(
+        session,
+        owner,
+        room.id,
+        RoomPersonIn(membership_id=maruf.id, starts_on=month(11)),
+        clock(),
+    )
+
+    assert november == {"Room B": ["Hijam Shusil", "Maruf"]}
+    assert room_stays(session, maruf) == [("Room B", month(11), None)]
+
+
+def test_removing_a_plan_keeps_them_where_they_were(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf in Room A (2 beds), with a plan for Room B from December
+    WHEN  the owner removes him from Room B, where he is coming
+    THEN  the plan is gone and he lives in Room A with no end
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+    move(session, owner, maruf, room, month(12), clock)
+
+    service.remove_room_person(
+        session, owner, room.id, maruf.id, RoomLeaveIn(starts_on=month(12)), clock()
+    )
+
+    room_a, planned = service.list_rooms(session, owner.home_id, clock()).rooms
+    assert [(each.name, each.leaves_on) for each in room_a.people] == [("Maruf", None)]
+    assert planned.coming == []
+
+
+def test_a_plan_isnt_removed_when_their_old_bed_is_promised(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf in Room A (1 bed), going to Room B from December, when Rabbi
+          takes his bed
+    WHEN  the owner removes Maruf from Room B
+    THEN  it is refused with 400: Room A is full
+    """
+    maruf, room = maruf_in_room_a(session, owner, clock)
+    ref = service.room_of(session, maruf, clock())
+    assert ref is not None
+    service.update_room(session, owner, ref.id, RoomPatch(beds=1), clock())
+    move(session, owner, maruf, room, month(12), clock)
+    move(session, owner, owner, session.get_one(Room, ref.id), month(12), clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.remove_room_person(
+            session, owner, room.id, maruf.id, RoomLeaveIn(starts_on=month(12)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Room A is full: 1 bed.",
     )
 
 
@@ -691,7 +968,7 @@ def test_two_members_put_in_the_last_bed_at_once_only_one_gets_it(
                     own,
                     editor,
                     mover_id,
-                    RoomAssignIn(room_id=room_id, on=date(2026, 11, 21)),
+                    RoomAssignIn(room_id=room_id, starts_on=month(11)),
                     now,
                 )
                 outcomes.append("moved in")
@@ -762,7 +1039,7 @@ def test_a_reactivated_member_is_in_no_room(
         session, owner, maruf.id, ReactivateIn(on=date(2026, 11, 20)), clock()
     )
 
-    assert service.room_of(session, maruf) is None
+    assert service.room_of(session, maruf, clock()) is None
 
 
 def test_a_home_has_no_rules_until_they_are_first_saved(
@@ -968,56 +1245,171 @@ def share_rent_equally(
     service.save_rules(session, owner, our_rules(rent_basis=RentBasis.EQUAL), clock())
 
 
-def test_equal_share_divides_landlord_rent_by_members_living_there(
-    session: Session, owner: Membership, clock: MovableClock
-) -> None:
-    """
-    GIVEN "Our Flat" shares rent equally, the landlord's rent is ৳15,645, and
-          Rabbi (the owner), Maruf (in Room B), Hijam and Ayesha (no room)
-          live there; Karim was deactivated; Nadia, a manager, has no stay
-    WHEN  the home's rooms are listed
-    THEN  4 members share the rent: ৳3,911.25 each
-    """
-    home_id = owner.home_id
+def equal_home(session: Session, owner: Membership, clock: MovableClock) -> Room:
+    """The landlord's ৳15,645 shared equally, and Room B (4 beds), empty."""
+    home = session.get_one(Home, owner.home_id)
+    bills_service.add_starting_bills(session, home)
     share_rent_equally(session, owner, clock)
     service.update_home_details(
         session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
     )
-    room = service.add_room(session, owner, room_b(), clock())
-    put_in_room(session, room, new_member(session, home_id, "Maruf", "+8801812345678"))
-    new_member(session, home_id, "Hijam", "+8801911223344")
-    new_member(session, home_id, "Ayesha", "+8801511223344")
-    karim = new_member(session, home_id, "Karim", "+8801611223344")
-    accounts_service.deactivate(
-        session, owner, karim.id, DeactivateIn(on=date(2026, 11, 20)), clock()
-    )
-    nadia = Person(phone="+8801311223344")
-    session.add(nadia)
-    session.flush()
-    session.add(
-        Membership(home_id=home_id, person_id=nadia.id, name="Nadia", role=Role.MANAGER)
-    )
-    session.flush()
+    return service.add_room(session, owner, room_b(beds=4), clock())
 
-    rooms = service.list_rooms(session, home_id, clock())
 
-    assert (rooms.rent_basis, rooms.members, rooms.share) == (
-        RentBasis.EQUAL,
-        4,
-        Decimal("3911.25"),
+def shares(
+    session: Session, owner: Membership, clock: MovableClock
+) -> tuple[int, Decimal | None, list[str]]:
+    """How many share the rent, what each pays, and who of them has no room."""
+    rooms = service.list_rooms(session, owner.home_id, clock())
+    return rooms.members, rooms.share, rooms.sharers_without_room
+
+
+def test_equal_share_divides_landlord_rent_by_members_with_a_room(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN rent of ৳15,645 shared equally; Rabbi, Maruf and Hijam in Room B;
+          Ayesha lives there with no room; Nadia is coming to Room B next month
+    WHEN  the home's rooms are listed, with nobody in a room and then so
+    THEN  nobody shares at first; then the 3 in a room do: ৳5,215.00 each
+    """
+    room = equal_home(session, owner, clock)
+    before = shares(session, owner, clock)
+
+    put_in_room(session, room, owner)
+    for name, phone in (("Maruf", "+8801812345678"), ("Hijam", "+8801911223344")):
+        put_in_room(session, room, new_member(session, owner.home_id, name, phone))
+    new_member(session, owner.home_id, "Ayesha", "+8801511223344")
+    nadia = new_member(session, owner.home_id, "Nadia", "+8801311223344")
+    move(session, owner, nadia, room, month(12), clock)
+
+    assert before == (0, None, [])
+    assert shares(session, owner, clock) == (3, Decimal("5215.00"), [])
+
+
+def share_rent(
+    session: Session,
+    owner: Membership,
+    member: Membership,
+    shares_rent: bool,
+    clock: MovableClock,
+) -> None:
+    """The owner includes ``member`` in the rent, or takes them out of it."""
+    service.set_rent_share(
+        session, owner, member.id, RentShareIn(shares_rent=shares_rent), clock()
     )
+
+
+def test_the_owner_includes_a_member_with_no_room_in_the_rent(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN rent of ৳15,645 shared equally; Rabbi in Room B, Maruf in no room
+    WHEN  the owner includes Maruf in the rent, and then takes him out
+    THEN  both pay ৳7,822.50, with Maruf named as having no room; then Rabbi
+          pays all of it; the history keeps both
+    """
+    put_in_room(session, equal_home(session, owner, clock), owner)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+
+    share_rent(session, owner, maruf, True, clock)
+    included = shares(session, owner, clock)
+    share_rent(session, owner, maruf, False, clock)
+
+    assert included == (2, Decimal("7822.50"), ["Maruf"])
+    assert shares(session, owner, clock) == (1, Decimal("15645.00"), [])
+    assert [each.new_values for each in history_of(session, maruf.id)] == [
+        {"shares_rent": True},
+        {"shares_rent": False},
+    ]
+
+
+@pytest.mark.parametrize("how", ["a room", "leaving"])
+def test_a_rent_share_ends_with_a_room_or_leaving(
+    session: Session, owner: Membership, clock: MovableClock, how: str
+) -> None:
+    """
+    GIVEN Maruf, in no room and included in the rent
+    WHEN  he gets a room and is removed from it again, or he is deactivated
+    THEN  he no longer shares the rent
+    """
+    room = equal_home(session, owner, clock)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    share_rent(session, owner, maruf, True, clock)
+
+    if how == "a room":
+        move(session, owner, maruf, room, month(11), clock)
+        move(session, owner, maruf, None, month(11), clock)
+    else:
+        accounts_service.deactivate(
+            session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 20)), clock()
+        )
+
+    assert shares(session, owner, clock) == (0, None, [])
+
+
+def test_a_rent_share_goes_on_when_the_plan_for_a_room_is_cancelled(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf, in no room and included in the rent, coming to Room B from
+          December
+    WHEN  the owner removes him from Room B
+    THEN  in November and in December he shares the rent with no room
+    """
+    room = equal_home(session, owner, clock)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    share_rent(session, owner, maruf, True, clock)
+    move(session, owner, maruf, room, month(12), clock)
+
+    service.remove_room_person(
+        session, owner, room.id, maruf.id, RoomLeaveIn(starts_on=month(12)), clock()
+    )
+
+    assert shares(session, owner, clock)[2] == ["Maruf"]
+    clock.advance(timedelta(days=10))
+    assert shares(session, owner, clock)[2] == ["Maruf"]
+
+
+def test_someone_removed_from_a_room_can_go_on_sharing_the_rent(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi and Maruf in Room B, sharing ৳15,645 equally
+    WHEN  the owner removes Maruf from December, still sharing the rent
+    THEN  nothing changes in November; in December both still pay ৳7,822.50,
+          with Maruf in no room
+    """
+    room = equal_home(session, owner, clock)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    for member in (owner, maruf):
+        put_in_room(session, room, member)
+
+    service.remove_room_person(
+        session,
+        owner,
+        room.id,
+        maruf.id,
+        RoomLeaveIn(starts_on=month(12), shares_rent=True),
+        clock(),
+    )
+
+    assert shares(session, owner, clock) == (2, Decimal("7822.50"), [])
+    clock.advance(timedelta(days=10))
+    assert shares(session, owner, clock) == (2, Decimal("7822.50"), ["Maruf"])
 
 
 def test_equal_share_is_none_until_the_landlord_rent_is_set(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" shares rent equally, Rabbi lives there, and the
+    GIVEN "Our Flat" shares rent equally, Rabbi is in Room B, and the
           landlord's rent isn't set
     WHEN  the home's rooms are listed
     THEN  there is no share yet
     """
     share_rent_equally(session, owner, clock)
+    put_in_room(session, service.add_room(session, owner, room_b(), clock()), owner)
 
     rooms = service.list_rooms(session, owner.home_id, clock())
 
@@ -1122,26 +1514,27 @@ def test_a_home_without_rules_shares_rent_by_room(
     assert service.rent_basis_change(session, owner.home_id, date(2026, 11, 21)) is None
 
 
-def test_a_member_joining_later_isnt_counted_yet(
+def test_a_member_joining_next_month_isnt_counted_yet(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" shares the landlord's ৳15,645 equally; Rabbi lives
-          there and Maruf's stay starts on 1 Dec 2026
-    WHEN  the home's rooms are listed on 21 Nov
-    THEN  only Rabbi shares the rent this month: ৳15,645.00
+    GIVEN rent of ৳15,645 shared equally; Rabbi in Room B, and Maruf, who joins
+          on 5 Dec 2026, with Room B from then
+    WHEN  the home's rooms are listed on 21 Nov, and on 1 Dec
+    THEN  Rabbi pays all of November's rent, and half of December's
     """
-    share_rent_equally(session, owner, clock)
-    service.update_home_details(
-        session, owner, HomeDetailsPatch(rent=Decimal("15645")), clock()
+    room = equal_home(session, owner, clock)
+    put_in_room(session, room, owner)
+    maruf = new_member(
+        session, owner.home_id, "Maruf", "+8801812345678", joined_on=date(2026, 12, 5)
     )
-    new_member(
-        session, owner.home_id, "Maruf", "+8801812345678", joined_on=date(2026, 12, 1)
-    )
+    move(session, owner, maruf, room, month(12), clock)
 
-    rooms = service.list_rooms(session, owner.home_id, clock())
+    november = shares(session, owner, clock)
+    clock.advance(timedelta(days=10))
 
-    assert (rooms.members, rooms.share) == (1, Decimal("15645.00"))
+    assert november == (1, Decimal("15645.00"), [])
+    assert shares(session, owner, clock) == (2, Decimal("7822.50"), [])
 
 
 def history_of(session: Session, entity_id: object) -> list[ChangeLog]:
@@ -1410,7 +1803,7 @@ def test_room_photos_are_saved_together_or_not_at_all(
         pytest.param(
             "two people", "Room C is full: 1 bed.", id="more people than beds"
         ),
-        pytest.param("tomorrow", "Choose 21 Nov 2026 or earlier.", id="a later day"),
+        pytest.param("January", MONTHS_ALLOWED, id="a month too late"),
     ],
 )
 def test_a_room_is_added_with_everything_or_not_at_all(
@@ -1418,23 +1811,26 @@ def test_a_room_is_added_with_everything_or_not_at_all(
 ) -> None:
     """
     GIVEN Room B with Hijam and Maruf in it
-    WHEN  the owner adds Room C (1 bed) with a photo and Hijam from today, but
-          with one thing wrong: a photo of the home, 6 photos, Maruf too, or
-          Hijam from tomorrow
+    WHEN  the owner adds Room C (1 bed) with a photo and Hijam from this month,
+          but with one thing wrong: a photo of the home, 6 photos, Maruf too, or
+          Hijam from January
     THEN  it is refused with 400, there is no Room C, and both are in Room B
     """
     room = full_room_b(session, owner, clock)
-    hijam, maruf = service.people_in(session, room)
+    hijam, maruf = service.people_in(session, room, clock())
     photos = room_files(session, owner, 6 if wrong == "six photos" else 1)
     if wrong == "another kind of file":
         photos.append(a_file(session, owner, purpose=AttachmentPurpose.HOME_PHOTO))
     moving = [hijam, maruf] if wrong == "two people" else [hijam]
-    on = date(2026, 11, 22) if wrong == "tomorrow" else date(2026, 11, 21)
+    starts_on = month(1, 2027) if wrong == "January" else month(11)
     fields = room_b(
         name="Room C",
         beds=1,
         photo_ids=[photo.id for photo in photos],
-        people=[{"membership_id": each.membership_id, "on": on} for each in moving],
+        people=[
+            {"membership_id": each.membership_id, "starts_on": starts_on}
+            for each in moving
+        ],
     )
     session.commit()
 
@@ -1649,14 +2045,14 @@ def test_rooms_use_the_current_rent_until_the_new_one_starts(
     session: Session, owner: Membership, clock: MovableClock, basis: RentBasis
 ) -> None:
     """
-    GIVEN "Our Flat", where only Rabbi lives, shares rent by room (Room B,
-          ৳7,775) or equally; the landlord's ৳20,000 becomes ৳21,000 from
+    GIVEN "Our Flat", with only Rabbi in Room B (৳7,775), shares rent by room
+          or equally; the landlord's ৳20,000 becomes ৳21,000 from
           December
     WHEN  Rooms is listed on 21 Nov and on 1 Dec
     THEN  November's gap or share uses ৳20,000, and December's ৳21,000
     """
     service.save_rules(session, owner, our_rules(rent_basis=basis), clock())
-    service.add_room(session, owner, room_b(), clock())
+    put_in_room(session, service.add_room(session, owner, room_b(), clock()), owner)
     set_rent(session, owner, "20000", clock)
     service.change_home_rent(
         session, owner, rent_change("21000", date(2026, 12, 1)), clock()
@@ -1889,58 +2285,29 @@ def test_saving_other_rules_keeps_a_waiting_change(
     assert before == [(date(2026, 12, 1), RentBasis.EQUAL)]
 
 
-def move(
-    session: Session,
-    owner: Membership,
-    member: Membership,
-    room: Room,
-    on: date,
-    clock: MovableClock,
-) -> None:
-    """The owner moves ``member`` to ``room`` from ``on``."""
-    accounts_service.move_member(
-        session, owner, member.id, RoomAssignIn(room_id=room.id, on=on), clock()
-    )
-
-
-def test_a_member_reactivated_from_tomorrow_gets_a_room_from_tomorrow(
+def test_a_member_reactivated_gets_a_room_from_this_month(
     session: Session, owner: Membership, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf was deactivated today, 21 Nov 2026, and reactivated from
-          tomorrow, so he is in no room
-    WHEN  the owner puts him in Room B from tomorrow
-    THEN  he is in Room B from 22 Nov
+    GIVEN Maruf, in Room A, was deactivated today, 21 Nov 2026, and reactivated
+          from tomorrow
+    WHEN  the owner puts him in Room B from this month
+    THEN  he lives in Room B from 1 Nov, and in no other room in November
     """
-    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
-    room = service.add_room(session, owner, room_b(), clock())
-    tomorrow = date(2026, 11, 22)
+    maruf, room = maruf_in_room_a(session, owner, clock)
     accounts_service.deactivate(
         session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 21)), clock()
     )
     accounts_service.reactivate(
-        session, owner, maruf.id, ReactivateIn(on=tomorrow), clock()
+        session, owner, maruf.id, ReactivateIn(on=date(2026, 11, 22)), clock()
     )
 
-    move(session, owner, maruf, room, tomorrow, clock)
+    move(session, owner, maruf, room, month(11), clock)
 
-    assert room_stays(session, maruf) == [("Room B", tomorrow, None)]
-
-
-def test_a_member_in_no_room_gets_one_from_a_day_earlier_this_month(
-    session: Session, owner: Membership, clock: MovableClock
-) -> None:
-    """
-    GIVEN Maruf joined on 1 Nov 2026 and is in no room; it is 21 Nov
-    WHEN  the owner puts him in Room B from 5 Nov
-    THEN  he is in Room B from 5 Nov
-    """
-    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
-    room = service.add_room(session, owner, room_b(), clock())
-
-    move(session, owner, maruf, room, date(2026, 11, 5), clock)
-
-    assert room_stays(session, maruf) == [("Room B", date(2026, 11, 5), None)]
+    assert room_stays(session, maruf) == [
+        ("Room A", month(11), month(11)),
+        ("Room B", month(11), None),
+    ]
 
 
 def test_an_owner_not_living_there_cant_be_put_in_a_room(
@@ -1957,7 +2324,7 @@ def test_an_owner_not_living_there_cant_be_put_in_a_room(
     session.flush()
 
     with pytest.raises(HTTPException) as refused:
-        move(session, owner, owner, room, date(2026, 11, 21), clock)
+        move(session, owner, owner, room, month(11), clock)
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,

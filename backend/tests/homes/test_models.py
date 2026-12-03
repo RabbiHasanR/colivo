@@ -6,8 +6,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership, Person
+from app.modules.bills.models import BillCategory, BillClass
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import (
+    ExpenseShare,
     Home,
     HomePhoto,
     HomeRent,
@@ -115,6 +117,40 @@ def test_database_refuses_two_open_room_stays_for_one_member(session: Session) -
                 room_id=room.id,
                 membership_id=maruf.id,
                 starts_on=date(2026, 11, 1),
+            )
+        )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "starts",
+    [
+        pytest.param([date(2026, 11, 1), date(2026, 12, 1)], id="two open at once"),
+        pytest.param([date(2026, 11, 2)], id="not from a month's 1st"),
+    ],
+)
+def test_database_checks_who_shares_a_bill(
+    session: Session, owner: Membership, starts: list[date]
+) -> None:
+    """
+    GIVEN Rabbi, a member of "Our Flat", and its Landlord rent
+    WHEN  two open shares of it, or one from 2 Nov, are saved past the service
+    THEN  the database refuses them
+    """
+    rent = BillCategory(
+        home_id=owner.home_id, name="Landlord rent", bill_class=BillClass.RENT
+    )
+    session.add(rent)
+    session.flush()
+    for starts_on in starts:
+        session.add(
+            ExpenseShare(
+                home_id=owner.home_id,
+                membership_id=owner.id,
+                bill_category_id=rent.id,
+                starts_on=starts_on,
             )
         )
 

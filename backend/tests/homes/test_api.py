@@ -110,10 +110,10 @@ def test_a_room_is_added_with_its_photos_and_people(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:
     """
-    GIVEN the owner of "Our Flat"; Maruf lives in Room A since 21 Nov 2026
-    WHEN  they add Room B with two photos and Maruf, moving in that day
+    GIVEN the owner of "Our Flat"; Maruf lives in Room A since November 2026
+    WHEN  they add Room B with two photos and Maruf, from that month
     THEN  one answer has Room B with both photos, showing them, and Maruf since
-          21 Nov; nobody is in Room A
+          November; nobody is in Room A
     """
     sign_up_owner(client, redis_client, clock)
     room_a = add_room_a(client)
@@ -128,7 +128,7 @@ def test_a_room_is_added_with_its_photos_and_people(
             "rent": "7775",
             "beds": 2,
             "photo_ids": photos,
-            "people": [{"membership_id": maruf_id, "on": "2026-11-21"}],
+            "people": [{"membership_id": maruf_id, "starts_on": "2026-11-01"}],
         },
     )
 
@@ -137,7 +137,7 @@ def test_a_room_is_added_with_its_photos_and_people(
     assert [photo["id"] for photo in room_b["photos"]] == photos
     assert httpx2.get(room_b["photos"][0]["url"]).content == PNG
     [person] = room_b["people"]
-    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-01")
     assert room_in(added, "Room A")["people"] == []
 
 
@@ -310,8 +310,8 @@ def test_move_member_answers_200_with_their_new_room(
 ) -> None:
     """
     GIVEN the owner of "Our Flat" is logged in, with Room A and Maruf in no room
-    WHEN  PUT /api/v1/members/{id}/room puts Maruf in Room A on 21 Nov, and
-          then is sent without a date
+    WHEN  PUT /api/v1/members/{id}/room puts Maruf in Room A from November,
+          and then is sent without a month
     THEN  the first answers 200 with Maruf in Room A; the second 422
     """
     sign_up_owner(client, redis_client, clock)
@@ -320,7 +320,7 @@ def test_move_member_answers_200_with_their_new_room(
 
     moved = client.put(
         f"/api/v1/members/{maruf_id}/room",
-        json={"room_id": room_id, "on": "2026-11-21"},
+        json={"room_id": room_id, "starts_on": "2026-11-01"},
     )
     refused = client.put(f"/api/v1/members/{maruf_id}/room", json={"room_id": room_id})
 
@@ -328,7 +328,8 @@ def test_move_member_answers_200_with_their_new_room(
     assert moved.json()["data"]["room"] == {
         "id": room_id,
         "name": "Room A",
-        "since": "2026-11-21",
+        "since": "2026-11-01",
+        "leaves_on": None,
     }
     assert refused.status_code == 422
 
@@ -337,9 +338,9 @@ def test_adding_someone_to_a_room_answers_the_whole_table(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf in Room A since 21 Nov 2026, and Room B with nobody in it
-    WHEN  the owner adds Maruf to Room B from that day, and then sends it
-          without a date
+    GIVEN Maruf in Room A since November 2026, and Room B with nobody in it
+    WHEN  the owner adds Maruf to Room B from that month, and then sends it
+          without a month
     THEN  the first answers 201 with the table: Maruf in Room B, paying all of
           its rent, and nobody in Room A; the second 422
     """
@@ -350,26 +351,122 @@ def test_adding_someone_to_a_room_answers_the_whole_table(
     room_id = room_in(client.post("/api/v1/rooms", json=room_b), "Room B")["id"]
     path = f"/api/v1/rooms/{room_id}/people"
 
-    added = client.post(path, json=body | {"on": "2026-11-21"})
+    added = client.post(path, json=body | {"starts_on": "2026-11-01"})
     refused = client.post(path, json=body)
 
     assert added.status_code == 201
     shown = room_in(added, "Room B")
     [person] = shown["people"]
-    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-01")
     assert shown["each_pays"] == "7775.00"
     assert room_in(added, "Room A")["people"] == []
     assert refused.status_code == 422
+
+
+def test_leaving_a_room_changes_who_shares_the_rent(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" shares the landlord's ৳20,000 equally; the owner and Maruf
+          are in Room B
+    WHEN  the owner removes Maruf from it, and then includes him in the rent
+    THEN  the owner alone pays ৳20,000 and Maruf has no room; then both pay
+          ৳10,000, and the members list says Maruf shares the rent
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.post("/api/v1/members", json=maruf_body())
+    maruf, owner = client.get("/api/v1/members").json()["data"]
+    people = [
+        {"membership_id": each["id"], "starts_on": "2026-11-01"}
+        for each in (maruf, owner)
+    ]
+    room = {"name": "Room B", "beds": 2, "people": people}
+    room_id = room_in(client.post("/api/v1/rooms", json=room), "Room B")["id"]
+    client.patch("/api/v1/home", json={"rent": "20000"})
+    client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "equal"})
+
+    removed = client.delete(
+        f"/api/v1/rooms/{room_id}/people/{maruf['id']}",
+        params={"starts_on": "2026-11-01"},
+    )
+    included = client.put(
+        f"/api/v1/members/{maruf['id']}/rent-share", json={"shares_rent": True}
+    )
+    rooms = client.get("/api/v1/rooms").json()["data"]
+
+    assert removed.status_code == 200
+    table = removed.json()["data"]
+    assert (table["members"], table["share"]) == (1, "20000.00")
+    assert [each["name"] for each in table["rooms"][0]["people"]] == ["Rabbi Hasan"]
+    assert included.status_code == 200
+    shown = included.json()["data"]
+    assert (shown["room"], shown["shares_rent"]) == (None, True)
+    assert (rooms["members"], rooms["share"]) == (2, "10000.00")
+    assert rooms["sharers_without_room"] == ["Maruf"]
+
+
+def test_removing_someone_who_isnt_in_the_room_answers_404(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Room A, and Maruf in no room
+    WHEN  the owner removes Maruf from Room A, and then sends no month
+    THEN  the first answers 404; the second 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf = client.post("/api/v1/members", json=maruf_body()).json()["data"]
+    path = f"/api/v1/rooms/{add_room_a(client)}/people/{maruf['id']}"
+
+    missing = client.delete(path, params={"starts_on": "2026-11-01"})
+    no_month = client.delete(path)
+
+    assert (missing.status_code, missing.json()["message"]) == (
+        404,
+        "They aren't in this room.",
+    )
+    assert no_month.status_code == 422
+
+
+def test_only_the_owner_includes_someone_in_the_rent(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf in Room A, and Hijam, a manager
+    WHEN  the owner includes Maruf, who has a room; then Hijam tries, and
+          removes Maruf from the room still sharing the rent
+    THEN  400; then 403 for both of Hijam's, and Maruf stays in Room A
+    """
+    sign_up_owner(client, redis_client, clock)
+    room_id = add_room_a(client)
+    maruf = client.post("/api/v1/members", json=maruf_body(room_id=room_id))
+    maruf_id = maruf.json()["data"]["id"]
+    path = f"/api/v1/members/{maruf_id}/rent-share"
+
+    with_a_room = client.put(path, json={"shares_rent": True})
+    log_in_as_new(client, session, redis_client, clock, role=Role.MANAGER)
+    by_a_manager = client.put(path, json={"shares_rent": True})
+    while_removing = client.delete(
+        f"/api/v1/rooms/{room_id}/people/{maruf_id}",
+        params={"starts_on": "2026-11-01", "shares_rent": True},
+    )
+
+    assert (with_a_room.status_code, with_a_room.json()["message"]) == (
+        400,
+        "They have a room, so they share the rent already.",
+    )
+    assert (by_a_manager.status_code, while_removing.status_code) == (403, 403)
+    [room_a] = client.get("/api/v1/rooms").json()["data"]["rooms"]
+    assert [each["name"] for each in room_a["people"]] == ["Maruf"]
 
 
 def test_members_and_me_show_the_members_room(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN the owner of "Our Flat" is logged in, in no room, and Maruf in Room A
-          since he joined on 21 Nov 2026
+    GIVEN the owner of "Our Flat" is logged in, in no room, and Maruf, who joined
+          on 21 Nov 2026, in Room A
     WHEN  the members list and the owner's own details are read
-    THEN  Maruf's room is Room A since 21 Nov, and the owner's is none in both
+    THEN  Maruf's room is Room A since November, and the owner's is none in both
     """
     sign_up_owner(client, redis_client, clock)
     room_id = add_room_a(client)
@@ -380,7 +477,12 @@ def test_members_and_me_show_the_members_room(
 
     assert {member["name"]: member["room"] for member in members} == {
         "Rabbi Hasan": None,
-        "Maruf": {"id": room_id, "name": "Room A", "since": "2026-11-21"},
+        "Maruf": {
+            "id": room_id,
+            "name": "Room A",
+            "since": "2026-11-01",
+            "leaves_on": None,
+        },
     }
     assert me["membership"]["room"] is None
 
@@ -393,6 +495,14 @@ def test_members_and_me_show_the_members_room(
         pytest.param("DELETE", "/api/v1/rooms/{room}", id="remove a room"),
         pytest.param("PUT", "/api/v1/members/{member}/room", id="move someone"),
         pytest.param("POST", "/api/v1/rooms/{room}/people", id="add someone to it"),
+        pytest.param(
+            "DELETE",
+            "/api/v1/rooms/{room}/people/{member}?starts_on=2026-11-01",
+            id="remove someone from it",
+        ),
+        pytest.param(
+            "PUT", "/api/v1/members/{member}/rent-share", id="include them in the rent"
+        ),
     ],
 )
 def test_rooms_answer_403_for_a_member(
@@ -417,7 +527,8 @@ def test_rooms_answer_403_for_a_member(
         method,
         path.format(room=room_id, member=maruf_id),
         json={"name": "Room Z", "rent": "1", "beds": 1, "room_id": room_id}
-        | {"on": "2026-11-21", "membership_id": maruf_id},
+        | {"starts_on": "2026-11-01", "membership_id": maruf_id}
+        | {"shares_rent": True},
     )
 
     assert response.status_code == 403
@@ -433,26 +544,38 @@ def test_rooms_answer_403_for_a_member(
         pytest.param(
             "PUT",
             "/api/v1/members/{maruf}/room",
-            {"room_id": "{their_room}", "on": "2026-11-21"},
+            {"room_id": "{their_room}", "starts_on": "2026-11-01"},
             id="move ours into their room",
         ),
         pytest.param(
             "PUT",
             "/api/v1/members/{karim}/room",
-            {"room_id": "{our_room}", "on": "2026-11-21"},
+            {"room_id": "{our_room}", "starts_on": "2026-11-01"},
             id="move their member into ours",
         ),
         pytest.param(
             "POST",
             "/api/v1/rooms/{their_room}/people",
-            {"membership_id": "{maruf}", "on": "2026-11-21"},
+            {"membership_id": "{maruf}", "starts_on": "2026-11-01"},
             id="add ours to their room",
         ),
         pytest.param(
             "POST",
             "/api/v1/rooms/{our_room}/people",
-            {"membership_id": "{karim}", "on": "2026-11-21"},
+            {"membership_id": "{karim}", "starts_on": "2026-11-01"},
             id="add their member to ours",
+        ),
+        pytest.param(
+            "DELETE",
+            "/api/v1/rooms/{their_room}/people/{karim}?starts_on=2026-11-01",
+            None,
+            id="remove their member",
+        ),
+        pytest.param(
+            "PUT",
+            "/api/v1/members/{karim}/rent-share",
+            {"shares_rent": "true"},
+            id="include their member in the rent",
         ),
     ],
 )
@@ -503,7 +626,7 @@ def test_another_homes_room_or_member_answers_404(
     assert response.status_code == 404
     session.refresh(their_room)
     assert (their_room.beds, their_room.archived_at) == (2, None)
-    assert homes_service.room_of(session, karim) is None
+    assert homes_service.room_of(session, karim, clock()) is None
 
 
 OUR_RULES = {
@@ -543,8 +666,8 @@ def test_owner_shares_rent_equally_from_next_month(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN the owner of "Our Flat", who lives there, three members, the
-          landlord's rent ৳15,645, and rules By room from 21 Nov 2026
+    GIVEN the owner of "Our Flat" and three members in Room B, the landlord's
+          rent ৳15,645, and rules By room from 21 Nov 2026
     WHEN  on 22 Nov the owner saves Everyone equally from next month, and
           Rooms is read that day and on 1 Dec
     THEN  on 22 Nov rent is still By room, with Equal from 1 Dec 2026; on
@@ -557,6 +680,11 @@ def test_owner_shares_rent_equally_from_next_month(
         ("Karim", "+8801512345678"),
     ]:
         client.post("/api/v1/members", json=maruf_body(name=name, contact=phone))
+    members = client.get("/api/v1/members").json()["data"]
+    people = [
+        {"membership_id": each["id"], "starts_on": "2026-11-01"} for each in members
+    ]
+    client.post("/api/v1/rooms", json={"name": "Room B", "beds": 4, "people": people})
     client.patch("/api/v1/home", json={"rent": "15645"})
     client.put("/api/v1/home/rules", json=OUR_RULES | {"rent_basis": "by_room"})
     clock.advance(timedelta(days=1))
@@ -870,9 +998,9 @@ def test_rooms_show_each_persons_photo_and_since_when(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:
     """
-    GIVEN Maruf in Room A since 21 Nov 2026, with a profile photo
+    GIVEN Maruf in Room A since November 2026, with a profile photo
     WHEN  the owner opens Rooms
-    THEN  Room A lists him with the link to his photo and that day
+    THEN  Room A lists him with the link to his photo and that month
     """
     sign_up_owner(client, redis_client, clock)
     maruf = client.post("/api/v1/members", json=maruf_body(room_id=add_room_a(client)))
@@ -883,7 +1011,7 @@ def test_rooms_show_each_persons_photo_and_since_when(
     rooms = client.get("/api/v1/rooms")
 
     [person] = room_in(rooms, "Room A")["people"]
-    assert (person["name"], person["since"]) == ("Maruf", "2026-11-21")
+    assert (person["name"], person["since"]) == ("Maruf", "2026-11-01")
     assert httpx2.get(person["photo_url"]).content == PNG
 
 

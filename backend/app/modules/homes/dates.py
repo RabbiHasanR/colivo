@@ -33,16 +33,16 @@ def next_month_start(day: date) -> date:
     return date(day.year, day.month + 1, 1)
 
 
-def day_text(day: date) -> str:
-    """Write a date as people read it, as the web does: ``3 Dec 2026``.
+def month_text(day: date) -> str:
+    """Write a date's month as people read it: ``December 2026``.
 
     Args:
         day: Any date.
 
     Returns:
-        The day, the month's short name and the year.
+        The month's name and the year.
     """
-    return f"{day.day} {day:%b %Y}"
+    return f"{day:%B %Y}"
 
 
 def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:

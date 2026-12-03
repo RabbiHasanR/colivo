@@ -153,7 +153,11 @@ class RoomRent(TableBase, table=True):
 
 
 class RoomAssignment(TableBase, table=True):
-    """A member living in a room, from a date until a move or deactivation."""
+    """A member living in a room, from a month until they leave it.
+
+    Next month's is a plan (B124). One replaced before it started ends on the
+    day it starts, so it is never in force.
+    """
 
     __table_args__ = (
         CheckConstraint("ends_on IS NULL OR ends_on >= starts_on", name="ends_on"),
@@ -176,6 +180,33 @@ class RoomAssignment(TableBase, table=True):
     home_id: uuid.UUID = Field(foreign_key="home.id")
     room_id: uuid.UUID = Field(foreign_key="room.id")
     membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    starts_on: date
+    ends_on: date | None = None
+
+
+class ExpenseShare(TableBase, table=True):
+    """A bill a member with no room shares, from a month (B128); none: they don't.
+
+    Only the Landlord rent for now; the other bills when they are split
+    (Phase 6).
+    """
+
+    __table_args__ = (
+        CheckConstraint("ends_on IS NULL OR ends_on >= starts_on", name="ends_on"),
+        first_of_month_check("starts_on"),
+        # One open row per member and bill.
+        Index(
+            "uq_expense_share_open",
+            "membership_id",
+            "bill_category_id",
+            unique=True,
+            postgresql_where=text("ends_on IS NULL"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    bill_category_id: uuid.UUID = Field(foreign_key="bill_category.id")
     starts_on: date
     ends_on: date | None = None
 

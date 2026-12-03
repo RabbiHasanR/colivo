@@ -46,7 +46,8 @@ from app.modules.accounts.schemas import (
     RoleIn,
     SignUpIn,
 )
-from app.modules.homes.schemas import RoomAssignIn
+from app.modules.homes import service as homes_service
+from app.modules.homes.schemas import RentShareIn, RoomAssignIn
 
 router = CoreRouter()
 
@@ -116,7 +117,7 @@ def sign_up(
     set_session_cookie(response, token)
     set_response_message(request, "Home created")
     response.status_code = 201
-    return service.get_me(session, membership)
+    return service.get_me(session, membership, clock())
 
 
 @router.post("/auth/log-in", responses=CODE_ERRORS)
@@ -161,12 +162,13 @@ def get_me(
     response: Response,
     membership: CurrentMemberDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> MeOut:
     """Who is logged in, and in which home; renews the cookie for 30 days."""
     set_session_cookie(response, request.cookies[SESSION_COOKIE])
     set_response_message(request, "Logged in")
     response.status_code = 200
-    return service.get_me(session, membership)
+    return service.get_me(session, membership, clock())
 
 
 @router.get("/me/homes")
@@ -188,6 +190,7 @@ def list_members(
     response: Response,
     membership: CurrentMemberDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> list[MemberOut] | list[MemberPublicOut]:
     """The home's members, as the one asking may see them (B80).
 
@@ -196,7 +199,7 @@ def list_members(
     """
     set_response_message(request, "Members")
     response.status_code = 200
-    return service.list_members(session, membership)
+    return service.list_members(session, membership, clock())
 
 
 @router.post("/members", status_code=201)
@@ -216,7 +219,7 @@ def add_member(
     member = service.add_member(session, notifier, adder, data, clock())
     set_response_message(request, "Member added")
     response.status_code = 201
-    return service.member_out(session, member, adder)
+    return service.member_out(session, member, adder, clock())
 
 
 @router.patch("/members/{member_id}")
@@ -233,7 +236,7 @@ def update_member(
     member = service.update_member(session, editor, member_id, data, clock())
     set_response_message(request, "Member changed")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.put("/members/{member_id}/room")
@@ -250,7 +253,24 @@ def move_member(
     member = service.move_member(session, editor, member_id, data, clock())
     set_response_message(request, "Room changed")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
+
+
+@router.put("/members/{member_id}/rent-share")
+def set_rent_share(
+    request: Request,
+    response: Response,
+    member_id: uuid.UUID,
+    data: RentShareIn,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MemberOut:
+    """Include a member with no room in the rent, or stop it (owner only, B128)."""
+    member = homes_service.set_rent_share(session, owner, member_id, data, clock())
+    set_response_message(request, "Rent share saved")
+    response.status_code = 200
+    return service.member_out(session, member, owner, clock())
 
 
 @router.put("/members/{member_id}/id-document")
@@ -271,7 +291,7 @@ def set_id_document(
     member = get_member(session, editor.home_id, member_id)
     set_response_message(request, "ID document saved")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.get("/members/{member_id}/id-document")
@@ -316,7 +336,7 @@ def update_me(
     changed = service.update_me(session, membership, data, clock())
     set_response_message(request, "Details checked")
     response.status_code = 200
-    return service.get_me(session, changed)
+    return service.get_me(session, changed, clock())
 
 
 @router.put("/me/photo")
@@ -326,12 +346,13 @@ def set_my_photo(
     data: PhotoIn,
     membership: CurrentMemberDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> MeOut:
     """Set or remove your own profile photo (a finished upload)."""
     changed = service.set_my_photo(session, membership, data)
     set_response_message(request, "Photo saved")
     response.status_code = 200
-    return service.get_me(session, changed)
+    return service.get_me(session, changed, clock())
 
 
 @router.put("/members/{member_id}/photo")
@@ -342,12 +363,13 @@ def set_member_photo(
     data: PhotoIn,
     editor: OwnerOrManagerDep,
     session: SessionDep,
+    clock: ClockDep,
 ) -> MemberOut:
     """Set or remove a member's profile photo (owner or manager)."""
     member = service.set_member_photo(session, editor, member_id, data)
     set_response_message(request, "Photo saved")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.put("/members/{member_id}/role")
@@ -364,7 +386,7 @@ def change_role(
     member = service.change_role(session, owner, member_id, data, clock())
     set_response_message(request, "Role changed")
     response.status_code = 200
-    return service.member_out(session, member, owner)
+    return service.member_out(session, member, owner, clock())
 
 
 @router.post("/members/{member_id}/deactivate")
@@ -381,7 +403,7 @@ def deactivate(
     member = service.deactivate(session, editor, member_id, data, clock())
     set_response_message(request, "Member deactivated")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.post("/members/{member_id}/reactivate")
@@ -398,7 +420,7 @@ def reactivate(
     member = service.reactivate(session, editor, member_id, data, clock())
     set_response_message(request, "Member reactivated")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.post("/members/{member_id}/contact/code", responses=CODE_ERRORS)
@@ -447,7 +469,7 @@ def set_member_contact(
     )
     set_response_message(request, "Log-in changed")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.delete("/members/{member_id}/contact/{channel}")
@@ -475,7 +497,7 @@ def remove_member_contact(
     )
     set_response_message(request, "Log-in changed")
     response.status_code = 200
-    return service.member_out(session, member, editor)
+    return service.member_out(session, member, editor, clock())
 
 
 @router.post("/me/contact/code", responses=CODE_ERRORS)

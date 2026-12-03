@@ -682,8 +682,8 @@ def test_me_says_who_added_the_member_and_whether_they_checked(
     owner = sign_up_with_new_code(session, redis_client, clock)
     member = service.add_member(session, notifier, owner, maruf(), clock())
 
-    for_member = service.get_me(session, member).membership
-    for_owner = service.get_me(session, owner).membership
+    for_member = service.get_me(session, member, clock()).membership
+    for_owner = service.get_me(session, owner, clock()).membership
 
     assert (
         for_member.joined_on,
@@ -2082,8 +2082,8 @@ def test_a_member_sees_only_current_members(
     maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
     service.deactivate(session, owner, maruf.id, DeactivateIn(on=TODAY), clock())
 
-    seen_by_hijam = service.list_members(session, hijam)
-    seen_by_owner = service.list_members(session, owner)
+    seen_by_hijam = service.list_members(session, hijam, clock())
+    seen_by_owner = service.list_members(session, owner, clock())
 
     assert [each.name for each in seen_by_hijam] == ["Hijam", "Rabbi Hasan"]
     assert [each.name for each in seen_by_owner] == ["Hijam", "Maruf", "Rabbi Hasan"]

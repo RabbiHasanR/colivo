@@ -2,13 +2,14 @@ import re
 import secrets
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import zip_longest
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlmodel import Session, col, func, select
+from sqlalchemy import ColumnElement
+from sqlmodel import Session, and_, col, func, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
@@ -19,7 +20,7 @@ from app.modules.accounts.models import (
     MembershipStatus,
     Role,
 )
-from app.modules.bills.models import BillCategory
+from app.modules.bills.models import BillCategory, StartingBill
 from app.modules.contacts import service as contacts_service
 from app.modules.files import service as files_service
 from app.modules.files.models import AttachmentPurpose
@@ -29,11 +30,12 @@ from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.constants import (
     ALREADY_IN_ROOM,
     BEDS_BELOW_PEOPLE,
+    HAS_A_ROOM,
     HOME_PHOTOS_MAX,
     MOVE_NOT_LIVING_HERE,
     MOVE_PAST_MEMBER,
-    MOVE_TOO_EARLY,
-    MOVE_TOO_LATE,
+    NOT_IN_ROOM,
+    OWNER_SHARES_RENT,
     PHOTO_IN_USE,
     PHOTO_NOT_FOUND,
     PHOTOS_FULL,
@@ -45,18 +47,21 @@ from app.modules.homes.constants import (
     RENT_STARTED,
     ROOM_FULL,
     ROOM_HAS_PEOPLE,
+    ROOM_MONTHS,
     ROOM_NAME_TAKEN,
     ROOM_NOT_FOUND,
     ROOM_PHOTOS_MAX,
+    ROOM_TOO_EARLY,
     SETUP_STEPS,
 )
 from app.modules.homes.dates import (
-    day_text,
     home_today,
     month_start,
+    month_text,
     next_month_start,
 )
 from app.modules.homes.models import (
+    ExpenseShare,
     Home,
     HomePhoto,
     HomeRent,
@@ -79,7 +84,9 @@ from app.modules.homes.schemas import (
     RentBasisFrom,
     RentChangeIn,
     RentOut,
+    RentShareIn,
     RoomIn,
+    RoomLeaveIn,
     RoomOut,
     RoomPatch,
     RoomPersonIn,
@@ -442,7 +449,7 @@ def update_room(
         old_values["name"], new_values["name"] = room.name, data.name
         room.name = data.name
     if data.beds is not None and data.beds != room.beds:
-        people = len(people_in(session, room))
+        people = busiest(session, room, home_today(session, room.home_id, now))
         if data.beds < people:
             raise HTTPException(
                 400, BEDS_BELOW_PEOPLE.format(name=room.name, people=people)
@@ -487,7 +494,7 @@ def remove_room(
         HTTPException: 400 while anyone lives in it.
     """
     room = get_room(session, editor.home_id, room_id, lock=True)
-    if people_in(session, room):
+    if busiest(session, room, home_today(session, room.home_id, now)):
         raise HTTPException(400, ROOM_HAS_PEOPLE)
     room.archived_at = now
     history.record_change(
@@ -504,53 +511,175 @@ def remove_room(
     return room
 
 
-def room_stay(session: Session, member: Membership) -> RoomAssignment | None:
-    """The room stay the member is in now, the one with no end yet.
+def in_force(
+    table: type[RoomAssignment] | type[ExpenseShare], day: date
+) -> ColumnElement[bool]:
+    """The rows in force on a day: started, and not ended by it (B124)."""
+    return and_(
+        col(table.starts_on) <= day,
+        or_(col(table.ends_on).is_(None), col(table.ends_on) > day),
+    )
+
+
+def to_come(day: date) -> ColumnElement[bool]:
+    """The room stays planned after a day: a replaced plan has an end."""
+    return and_(
+        col(RoomAssignment.starts_on) > day, col(RoomAssignment.ends_on).is_(None)
+    )
+
+
+def room_stay(
+    session: Session, member: Membership, when: ColumnElement[bool]
+) -> RoomAssignment | None:
+    """A member's room stay, in force or planned.
 
     Args:
         session: The database session.
         member: The member.
+        when: ``in_force`` on a day, or ``to_come`` after it.
 
     Returns:
-        The stay, or None when they are in no room.
+        The stay, or None.
     """
     return session.exec(
-        select(RoomAssignment).where(
-            RoomAssignment.membership_id == member.id,
-            col(RoomAssignment.ends_on).is_(None),
-        )
+        select(RoomAssignment).where(RoomAssignment.membership_id == member.id, when)
     ).first()
 
 
-def room_of(session: Session, member: Membership) -> RoomRefOut | None:
+def room_ref(session: Session, stay: RoomAssignment | None) -> RoomRefOut | None:
+    """A room stay as the members list and My profile show it."""
+    if stay is None:
+        return None
+    room = session.get_one(Room, stay.room_id)
+    return RoomRefOut(
+        id=room.id, name=room.name, since=stay.starts_on, leaves_on=stay.ends_on
+    )
+
+
+def room_of(session: Session, member: Membership, now: datetime) -> RoomRefOut | None:
     """The room a member lives in now, for the members list and My profile.
 
     Args:
         session: The database session.
         member: The member.
+        now: The current time.
 
     Returns:
-        The room's id, name and the day this stay in it began, or None when
-        they are in no room.
+        The room, since when, and when they leave it if that is planned; None
+        when they are in no room.
     """
-    stay = room_stay(session, member)
-    if stay is None:
-        return None
-    room = session.get_one(Room, stay.room_id)
-    return RoomRefOut(id=room.id, name=room.name, since=stay.starts_on)
+    today = home_today(session, member.home_id, now)
+    return room_ref(
+        session, room_stay(session, member, in_force(RoomAssignment, today))
+    )
 
 
-def end_room_stay(session: Session, member: Membership, on: date) -> None:
-    """End the member's room stay on ``on``, as they leave (not committed).
+def coming_room_of(
+    session: Session, member: Membership, now: datetime
+) -> RoomRefOut | None:
+    """The room a member has a plan to live in from next month (B124), if any."""
+    today = home_today(session, member.home_id, now)
+    return room_ref(session, room_stay(session, member, to_come(today)))
+
+
+def end_from(
+    session: Session,
+    table: type[RoomAssignment] | type[ExpenseShare],
+    member: Membership,
+    day: date,
+) -> None:
+    """End a member's rows that go on past ``day``; later ones never start.
+
+    Args:
+        session: The database session.
+        table: Their room stays, or the bills they share without a room.
+        member: The member.
+        day: The first day they no longer count.
+    """
+    rows = session.exec(
+        select(table).where(
+            table.membership_id == member.id,
+            or_(col(table.ends_on).is_(None), col(table.ends_on) > day),
+        )
+    ).all()
+    for row in rows:
+        row.ends_on = max(row.starts_on, day)
+    session.flush()
+
+
+def leave_home(session: Session, member: Membership, on: date) -> None:
+    """End a leaving member's room stays and shares on ``on`` (not committed).
 
     Args:
         session: The database session.
         member: The member being deactivated.
         on: The day their stay in the home ends.
     """
-    stay = room_stay(session, member)
-    if stay is not None:
-        stay.ends_on = on
+    end_from(session, RoomAssignment, member, on)
+    end_from(session, ExpenseShare, member, on)
+
+
+def room_months(today: date) -> list[date]:
+    """The months, by their 1st, a room may be joined or left from (B123)."""
+    return [month_start(today), next_month_start(today)]
+
+
+def first_room_month(
+    session: Session, member: Membership, now: datetime
+) -> date | None:
+    """The first month a member's room may start in: their own, or this one.
+
+    Args:
+        session: The database session.
+        member: The member.
+        now: The current time.
+
+    Returns:
+        The month's 1st, later than next month for someone joining later; None
+        for someone who doesn't live in the home now (a past member, or an
+        owner who only runs it).
+    """
+    lives_from = session.exec(
+        select(col(MembershipPeriod.starts_on)).where(
+            MembershipPeriod.membership_id == member.id,
+            col(MembershipPeriod.ends_on).is_(None),
+        )
+    ).first()
+    if lives_from is None:
+        return None
+    today = home_today(session, member.home_id, now)
+    return max(month_start(today), month_start(lives_from))
+
+
+def months_allowed(session: Session, member: Membership, now: datetime) -> list[date]:
+    """The months a member's room may change from: one or both of two (B123).
+
+    Args:
+        session: The database session.
+        member: The member.
+        now: The current time.
+
+    Returns:
+        The months' 1sts.
+
+    Raises:
+        HTTPException: 400 for a past member, someone who doesn't live in the
+            home, or someone who joins after next month.
+    """
+    if member.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, MOVE_PAST_MEMBER)
+    first = first_room_month(session, member, now)
+    if first is None:
+        raise HTTPException(400, MOVE_NOT_LIVING_HERE)
+    today = home_today(session, member.home_id, now)
+    months = [month for month in room_months(today) if month >= first]
+    if not months:
+        before = month_start(first - timedelta(days=1))
+        raise HTTPException(
+            400,
+            ROOM_TOO_EARLY.format(joins=month_text(first), month=month_text(before)),
+        )
+    return months
 
 
 def move_to_room(
@@ -558,45 +687,145 @@ def move_to_room(
     editor: Membership,
     member: Membership,
     room_id: uuid.UUID | None,
-    on: date,
+    starts_on: date,
     now: datetime,
 ) -> None:
-    """Move a member to another room from ``on`` (not committed).
+    """Put a member in a room, or in none, from a month (not committed).
 
-    Their current stay ends on that date, and the new one starts on it. Any
-    day since their stay in the home and their current room began is fine, up
-    to today; when their stay starts later, that day (B88).
+    Whatever was planned is replaced, so nobody is in two rooms in one month
+    (B123, B124). The room they are in then, chosen again, simply goes on.
 
     Args:
         session: The database session.
-        editor: The owner or manager moving them.
-        member: Who moves.
-        room_id: The room they move to; None takes them out of their room.
-        on: The day of the move.
+        editor: The owner or manager doing it.
+        member: Who moves, their row locked.
+        room_id: The room; None takes them out of theirs.
+        starts_on: The month's 1st.
         now: The current time.
 
     Raises:
-        HTTPException: 400 for a past member, someone who doesn't live in the
-            home, the room they are already in, or a day not allowed.
+        HTTPException: 400 for a month not allowed, the room they are already
+            in, or a full one; 404 for a room the home doesn't have; as
+            ``months_allowed``.
     """
-    if member.status != MembershipStatus.ACTIVE:
-        raise HTTPException(400, MOVE_PAST_MEMBER)
-    stay = room_stay(session, member)
-    if stay is not None and stay.room_id == room_id:
-        room = session.get_one(Room, room_id)
+    months = months_allowed(session, member, now)
+    if starts_on not in months:
+        names = " or ".join(month_text(month) for month in months)
+        raise HTTPException(400, ROOM_MONTHS.format(months=names))
+    stay = room_stay(session, member, in_force(RoomAssignment, starts_on))
+    if room_id is None:
+        leave_room(session, editor, member, stay, starts_on, now)
+        return
+    room = get_room(session, member.home_id, room_id, lock=True)
+    if stay is None or stay.room_id != room.id:
+        stay = RoomAssignment(
+            home_id=member.home_id,
+            room_id=room.id,
+            membership_id=member.id,
+            starts_on=starts_on,
+        )
+    elif stay.ends_on is None:
         raise HTTPException(400, ALREADY_IN_ROOM.format(name=room.name))
-    earliest = earliest_move(session, member)
-    if earliest is None:
-        raise HTTPException(400, MOVE_NOT_LIVING_HERE)
-    if on < earliest:
-        raise HTTPException(400, MOVE_TOO_EARLY.format(date=day_text(earliest)))
-    latest = max(home_today(session, member.home_id, now), earliest)
-    if on > latest:
-        raise HTTPException(400, MOVE_TOO_LATE.format(date=day_text(latest)))
+    # A stay that goes on needs its bed only from the day it was to end.
+    needed_from = stay.ends_on or starts_on
+    end_from(session, RoomAssignment, member, starts_on)
+    if busiest(session, room, needed_from) >= room.beds:
+        raise HTTPException(
+            400, ROOM_FULL.format(name=room.name, beds=beds_text(room.beds))
+        )
+    stay.ends_on = None
+    session.add(stay)
+    session.flush()
+    # With a room they share as everyone does (B128).
+    end_from(session, ExpenseShare, member, starts_on)
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.ROOM_ASSIGNMENT,
+        entity_id=stay.id,
+        action=ChangeAction.CREATE,
+        new_values={
+            "member": member.name,
+            "room": room.name,
+            "on": starts_on.isoformat(),
+        },
+    )
+
+
+def leave_room(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    stay: RoomAssignment | None,
+    starts_on: date,
+    now: datetime,
+) -> None:
+    """Take a member out of their room, and any plan, from a month (not committed).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager doing it.
+        member: Who leaves.
+        stay: The room they would be in then, if any: kept in the history.
+        starts_on: The month's 1st.
+        now: The current time.
+    """
+    today = home_today(session, member.home_id, now)
+    plan = room_stay(session, member, to_come(today))
+    end_from(session, RoomAssignment, member, starts_on)
+    if plan is not None:
+        # They were to stop sharing the rent without a room when it began.
+        until_then = and_(
+            col(ExpenseShare.ends_on) == plan.starts_on,
+            col(ExpenseShare.starts_on) < plan.starts_on,
+        )
+        for share in shares_of(session, member, until_then):
+            share.ends_on = None
     if stay is not None:
-        stay.ends_on = on
-    if room_id is not None:
-        seat(session, editor, member, room_id, on)
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ROOM_ASSIGNMENT,
+            entity_id=stay.id,
+            action=ChangeAction.DELETE,
+            old_values={
+                "member": member.name,
+                "room": session.get_one(Room, stay.room_id).name,
+            },
+            new_values={"on": starts_on.isoformat()},
+        )
+
+
+def busiest(session: Session, room: Room, day: date) -> int:
+    """The most people in a room at once from ``day`` on, plans included (B125).
+
+    Args:
+        session: The database session.
+        room: The room, locked when a bed is about to be taken.
+        day: The first day that counts.
+
+    Returns:
+        The most people on any day from then on.
+    """
+    stays = session.exec(
+        select(RoomAssignment).where(
+            RoomAssignment.room_id == room.id,
+            or_(
+                col(RoomAssignment.ends_on).is_(None), col(RoomAssignment.ends_on) > day
+            ),
+        )
+    ).all()
+    # It only gets busier on the days someone moves in.
+    days = {day} | {stay.starts_on for stay in stays if stay.starts_on > day}
+    return max(
+        sum(
+            stay.starts_on <= each and (stay.ends_on is None or stay.ends_on > each)
+            for stay in stays
+        )
+        for each in days
+    )
 
 
 def add_room_person(
@@ -606,13 +835,13 @@ def add_room_person(
     person: RoomPersonIn,
     now: datetime,
 ) -> None:
-    """Put someone living in the home in a room, from a date (B119).
+    """Put someone living in the home in a room, or keep them in it (B119, B126).
 
     Args:
         session: The database session.
         editor: The owner or manager doing it.
         room_id: The room.
-        person: Who, and the day they move in.
+        person: Who, and from which month.
         now: The current time.
 
     Raises:
@@ -635,39 +864,163 @@ def move_in(
         session: The database session.
         editor: The owner or manager doing it.
         room_id: The room.
-        person: Who, and the day they move in.
+        person: Who, and from which month.
         now: The current time.
 
     Raises:
-        HTTPException: 404 for another home's member or room; 400 for a full
-            room, or as ``move_to_room``.
+        HTTPException: 404 for another home's member; as ``move_to_room``.
     """
     member = get_member(session, editor.home_id, person.membership_id, lock=True)
-    move_to_room(session, editor, member, room_id, person.on, now)
+    move_to_room(session, editor, member, room_id, person.starts_on, now)
 
 
-def earliest_move(session: Session, member: Membership) -> date | None:
-    """The first day a member's move can be dated: their stay's or room's start.
+def remove_room_person(
+    session: Session,
+    editor: Membership,
+    room_id: uuid.UUID,
+    member_id: uuid.UUID,
+    data: RoomLeaveIn,
+    now: datetime,
+) -> None:
+    """Take someone out of a room, from a month; they stay a member (B126).
+
+    Someone who only has a plan to live in it loses the plan, and stays where
+    they are now.
 
     Args:
         session: The database session.
-        member: The member.
+        editor: The owner or manager doing it.
+        room_id: The room.
+        member_id: Who leaves it.
+        data: From which month, and whether they go on sharing the rent with
+            no room (the owner only, B128).
+        now: The current time.
+
+    Raises:
+        HTTPException: 404 for another home's room or member, or someone who
+            isn't in the room; 403 for a manager sharing the rent; as
+            ``move_to_room``.
+    """
+    if data.shares_rent and editor.role != Role.OWNER:
+        raise HTTPException(403, OWNER_SHARES_RENT)
+    room = get_room(session, editor.home_id, room_id)
+    member = get_member(session, editor.home_id, member_id, lock=True)
+    today = home_today(session, member.home_id, now)
+    stay = room_stay(session, member, in_force(RoomAssignment, today))
+    plan = room_stay(session, member, to_come(today))
+    if plan is not None and plan.room_id == room.id:
+        # From the first month they may have a room: that is before the plan,
+        # or the plan's own month for someone who joins then.
+        first = months_allowed(session, member, now)[0]
+        back_to = stay.room_id if stay else None
+        move_to_room(session, editor, member, back_to, first, now)
+    elif stay is not None and stay.room_id == room.id:
+        move_to_room(session, editor, member, None, data.starts_on, now)
+        if data.shares_rent:
+            add_rent_share(session, member, data.starts_on)
+            record_rent_share(session, editor, member, True)
+    else:
+        raise HTTPException(404, NOT_IN_ROOM)
+    session.commit()
+
+
+def landlord_rent_id(session: Session, home_id: uuid.UUID) -> uuid.UUID:
+    """The home's Landlord rent bill, which every home has from the start."""
+    return session.exec(
+        select(BillCategory.id).where(
+            BillCategory.home_id == home_id,
+            BillCategory.starting == StartingBill.LANDLORD_RENT,
+        )
+    ).one()
+
+
+def shares_of(
+    session: Session, member: Membership, when: ColumnElement[bool]
+) -> list[ExpenseShare]:
+    """The bills a member with no room shares, at some time."""
+    return list(
+        session.exec(
+            select(ExpenseShare).where(ExpenseShare.membership_id == member.id, when)
+        ).all()
+    )
+
+
+def shares_rent(session: Session, member: Membership, now: datetime) -> bool:
+    """Whether a member with no room is included in the rent now (B128)."""
+    today = home_today(session, member.home_id, now)
+    return bool(shares_of(session, member, in_force(ExpenseShare, today)))
+
+
+def add_rent_share(session: Session, member: Membership, starts_on: date) -> None:
+    """Include a member with no room in the rent from a month (not committed)."""
+    session.add(
+        ExpenseShare(
+            home_id=member.home_id,
+            membership_id=member.id,
+            bill_category_id=landlord_rent_id(session, member.home_id),
+            starts_on=starts_on,
+        )
+    )
+    session.flush()
+
+
+def record_rent_share(
+    session: Session, owner: Membership, member: Membership, included: bool
+) -> None:
+    """Keep in the member's history whether they share the rent with no room."""
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=owner.id,
+        entity=ChangeEntity.MEMBERSHIP,
+        entity_id=member.id,
+        action=ChangeAction.UPDATE,
+        old_values={"shares_rent": not included},
+        new_values={"shares_rent": included},
+    )
+
+
+def set_rent_share(
+    session: Session,
+    owner: Membership,
+    member_id: uuid.UUID,
+    data: RentShareIn,
+    now: datetime,
+) -> Membership:
+    """Include a member with no room in the rent, or stop it (B128, owner only).
+
+    It counts from this month, and only while the rent is shared equally; it
+    ends when they get a room or leave the home.
+
+    Args:
+        session: The database session.
+        owner: The owner.
+        member_id: The member.
+        data: Whether they share it.
+        now: The current time.
 
     Returns:
-        The later of the start of their open stay in the home and of their
-        current room stay; None for someone who doesn't live in the home now
-        (a past member, or an owner who only runs it).
+        The member.
+
+    Raises:
+        HTTPException: 404 for another home's member; 400 for someone with a
+            room, or as ``months_allowed``.
     """
-    lived_from = session.exec(
-        select(col(MembershipPeriod.starts_on)).where(
-            MembershipPeriod.membership_id == member.id,
-            col(MembershipPeriod.ends_on).is_(None),
-        )
-    ).first()
-    stay = room_stay(session, member)
-    if lived_from is None or stay is None:
-        return lived_from
-    return max(lived_from, stay.starts_on)
+    member = get_member(session, owner.home_id, member_id, lock=True)
+    first = months_allowed(session, member, now)[0]
+    if room_stay(session, member, in_force(RoomAssignment, first)) is not None:
+        raise HTTPException(400, HAS_A_ROOM)
+    if shares_rent(session, member, now) != data.shares_rent:
+        end_from(session, ExpenseShare, member, first)
+        if data.shares_rent:
+            add_rent_share(session, member, first)
+            plan = room_stay(session, member, to_come(first))
+            if plan is not None:
+                end_from(session, ExpenseShare, member, plan.starts_on)
+        record_rent_share(session, owner, member, data.shares_rent)
+    session.commit()
+    session.refresh(member)
+    return member
 
 
 def beds_text(beds: int) -> str:
@@ -680,52 +1033,6 @@ def beds_text(beds: int) -> str:
         The count with the right word.
     """
     return f"{beds} bed" if beds == 1 else f"{beds} beds"
-
-
-def seat(
-    session: Session,
-    editor: Membership,
-    member: Membership,
-    room_id: uuid.UUID,
-    on: date,
-) -> RoomAssignment:
-    """Put a member in one of the home's rooms from ``on`` (not committed).
-
-    Args:
-        session: The database session.
-        editor: The owner or manager doing it.
-        member: Who moves in.
-        room_id: The room.
-        on: The first day they live there.
-
-    Returns:
-        The new room stay.
-
-    Raises:
-        HTTPException: 404 for a room the home doesn't have; 400 when every
-            bed is taken. The room's row is locked first, so two people can't
-            both take its last bed.
-    """
-    room = get_room(session, member.home_id, room_id, lock=True)
-    if len(people_in(session, room)) >= room.beds:
-        raise HTTPException(
-            400, ROOM_FULL.format(name=room.name, beds=beds_text(room.beds))
-        )
-    stay = RoomAssignment(
-        home_id=member.home_id, room_id=room.id, membership_id=member.id, starts_on=on
-    )
-    session.add(stay)
-    session.flush()
-    history.record_change(
-        session,
-        home_id=member.home_id,
-        changed_by=editor.id,
-        entity=ChangeEntity.ROOM_ASSIGNMENT,
-        entity_id=stay.id,
-        action=ChangeAction.CREATE,
-        new_values={"member": member.name, "room": room.name, "on": on.isoformat()},
-    )
-    return stay
 
 
 def current_rent(session: Session, room: Room) -> RoomRent:
@@ -745,34 +1052,42 @@ def current_rent(session: Session, room: Room) -> RoomRent:
     ).first()  # pyright: ignore[reportReturnType]  (every room has a rent row)
 
 
-def people_in(session: Session, room: Room) -> list[RoomPersonOut]:
-    """Who lives in the room now, A to Z.
+def people_of(
+    session: Session, room: Room, when: ColumnElement[bool]
+) -> list[RoomPersonOut]:
+    """Who is in a room, or is coming to it, A to Z.
 
     Args:
         session: The database session.
         room: The room.
+        when: ``in_force`` on a day, or ``to_come`` after it.
 
     Returns:
-        Their membership ids, names and photos, and since when.
+        Their membership ids, names and photos, from when, and until when if
+        that is planned.
     """
     rows = session.exec(
-        select(Membership, col(RoomAssignment.starts_on))
+        select(Membership, RoomAssignment)
         .join(RoomAssignment, col(RoomAssignment.membership_id) == Membership.id)
-        .where(
-            RoomAssignment.room_id == room.id,
-            col(RoomAssignment.ends_on).is_(None),
-        )
+        .where(RoomAssignment.room_id == room.id, when)
         .order_by(func.lower(Membership.name))
     ).all()
     return [
         RoomPersonOut(
             membership_id=member.id,
             name=member.name,
-            since=since,
+            since=stay.starts_on,
+            leaves_on=stay.ends_on,
             photo_url=files_service.file_url(member.home_id, member.photo_id),
         )
-        for member, since in rows
+        for member, stay in rows
     ]
+
+
+def people_in(session: Session, room: Room, now: datetime) -> list[RoomPersonOut]:
+    """Who lives in the room now, A to Z."""
+    today = home_today(session, room.home_id, now)
+    return people_of(session, room, in_force(RoomAssignment, today))
 
 
 def each_pays(rent: Decimal, people: int) -> Decimal | None:
@@ -799,35 +1114,35 @@ class RentSharing(NamedTuple):
     basis: RentBasis
     # A new way saved this month, from the next 1st.
     change: RentBasisChangeOut | None
-    # Members living in the home (an open stay).
+    # Who shares an equal rent: the members with a room, and those the owner
+    # included with none, by name.
     members: int
+    without_room: list[str]
     # The landlord's rent ÷ members under Equal; None By room or without rent.
     share: Decimal | None
 
 
-def members_living_there(session: Session, home_id: uuid.UUID, today: date) -> int:
-    """How many members live in the home today: an open stay begun (BR-3).
-
-    An owner who only runs the home has no stay, so isn't counted; nor is a
-    member whose stay starts later.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        today: Today in the home.
-
-    Returns:
-        The count.
-    """
+def members_with_a_room(session: Session, home_id: uuid.UUID, today: date) -> int:
+    """How many members have a room today: they share an equal rent (B127)."""
     return session.exec(
         select(func.count())
-        .select_from(MembershipPeriod)
-        .where(
-            MembershipPeriod.home_id == home_id,
-            col(MembershipPeriod.starts_on) <= today,
-            col(MembershipPeriod.ends_on).is_(None),
-        )
+        .select_from(RoomAssignment)
+        .where(RoomAssignment.home_id == home_id, in_force(RoomAssignment, today))
     ).one()
+
+
+def sharers_without_room(
+    session: Session, home_id: uuid.UUID, today: date
+) -> list[str]:
+    """The members with no room whom the owner included in the rent, A to Z (B128)."""
+    return list(
+        session.exec(
+            select(Membership.name)
+            .join(ExpenseShare, col(ExpenseShare.membership_id) == Membership.id)
+            .where(ExpenseShare.home_id == home_id, in_force(ExpenseShare, today))
+            .order_by(func.lower(Membership.name))
+        ).all()
+    )
 
 
 def rent_bases(session: Session, home_id: uuid.UUID) -> list[HomeRentBasis]:
@@ -934,7 +1249,8 @@ def rent_sharing(session: Session, home_id: uuid.UUID, now: datetime) -> RentSha
     """
     today = home_today(session, home_id, now)
     basis = rent_basis_for(session, home_id, month_start(today))
-    members = members_living_there(session, home_id, today)
+    without_room = sharers_without_room(session, home_id, today)
+    members = members_with_a_room(session, home_id, today) + len(without_room)
     landlord_rent = home_rent_for(session, home_id, month_start(today))
     share = (
         each_pays(landlord_rent.amount, members)
@@ -945,6 +1261,7 @@ def rent_sharing(session: Session, home_id: uuid.UUID, now: datetime) -> RentSha
         basis=basis,
         change=rent_basis_change(session, home_id, today),
         members=members,
+        without_room=without_room,
         share=share,
     )
 
@@ -966,13 +1283,15 @@ def room_out(
     """
     sharing = sharing or rent_sharing(session, room.home_id, now)
     rent = current_rent(session, room).amount
-    people = people_in(session, room)
+    today = home_today(session, room.home_id, now)
+    people = people_of(session, room, in_force(RoomAssignment, today))
     return RoomOut(
         id=room.id,
         name=room.name,
         rent=rent,
         beds=room.beds,
         people=people,
+        coming=people_of(session, room, to_come(today)),
         each_pays=(
             each_pays(rent, len(people))
             if sharing.basis == RentBasis.BY_ROOM
@@ -1019,6 +1338,9 @@ def list_rooms(session: Session, home_id: uuid.UUID, now: datetime) -> RoomsOut:
         rent_gap=(
             rent_total - landlord_rent.amount if landlord_rent and by_room else None
         ),
+        # By room, a room's rent is shared by the people in it alone.
+        sharers_without_room=[] if by_room else sharing.without_room,
+        room_months=room_months(this_month),
         room_photos_max=ROOM_PHOTOS_MAX,
     )
 
