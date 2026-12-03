@@ -95,7 +95,7 @@ export function viewUrl(id: string): string {
 }
 
 /** A finished upload as a record's document (`DocumentOut`). */
-function documentFrom(log: UploadLog, id: string) {
+export function documentFrom(log: UploadLog, id: string) {
   const file = log.started.find((each) => each.id === id)!;
   return {
     id,

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { documentFrom, uploadLog, viewUrl, type UploadLog } from './files';
 
 /** Typed API bodies for the home's contacts (Phase 2), shared by web tests. */
 type Schemas = components['schemas'];
@@ -122,10 +123,14 @@ function methodsOut(fields: { methods?: ContactFields['methods'] | null }) {
 }
 
 /**
- * `GET`, `POST`, `PATCH` and `/end` on `/contacts` over an in-memory list,
- * as the owner or a manager sees it: a change shows in the next list.
+ * `GET`, `POST`, `PATCH`, `/end` and `/reactivate` on `/contacts` over an
+ * in-memory list, as the owner or a manager sees it: a change shows in the
+ * next list. A contact added with files has those `log` saw uploaded.
  */
-export function contactsApi(contacts: Contact[] = []) {
+export function contactsApi(
+  contacts: Contact[] = [],
+  log: UploadLog = uploadLog(),
+) {
   // Copies, so a change in one test never reaches the shared factories.
   const list = contacts.map((each) => structuredClone(each));
   const found = (id: unknown) => list.find((each) => each.id === id);
@@ -146,6 +151,10 @@ export function contactsApi(contacts: Contact[] = []) {
         account_ref: fields.account_ref ?? null,
         note: fields.note ?? null,
         methods: methodsOut(fields),
+        photo_url: fields.photo_id ? viewUrl(fields.photo_id) : null,
+        documents: (fields.document_ids ?? []).map((id) =>
+          documentFrom(log, id),
+        ),
       });
       list.push(added);
       return HttpResponse.json(
@@ -175,6 +184,12 @@ export function contactsApi(contacts: Contact[] = []) {
         (await request.json()) as { ended_on: string }
       ).ended_on;
       return answer(ended);
+    }),
+    http.post('*/api/v1/contacts/:id/reactivate', ({ params }) => {
+      const back = found(params['id']);
+      if (!back) return HttpResponse.json({}, { status: 404 });
+      back.ended_on = null;
+      return answer(back);
     }),
   ];
 }
