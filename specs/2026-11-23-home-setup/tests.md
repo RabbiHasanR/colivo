@@ -1086,11 +1086,11 @@ has several photos; none loosened:
 
 ### B115 — Photos on Edit and the room's page
 
-- [x] T115.1 web integration — two picked at once are one save, the count follows, and there is no "+" at 5
-- [x] T115.2 web integration — × asks first and removes only that photo; Cancel keeps it
-- [x] T115.3 web integration — a member opens a photo full size, and has no × or "+"
-- [x] T115.4 web integration — in Edit, adding a photo keeps what was typed
-- [x] T115.5 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_
+- [x] T115.1 web integration — two picked at once are one save, the count follows, and there is no "+" at 5 ✅
+- [x] T115.2 web integration — × asks first and removes only that photo; Cancel keeps it ✅
+- [x] T115.3 web integration — a member opens a photo full size, and has no × or "+" ✅
+- [x] T115.4 web integration — in Edit, adding a photo keeps what was typed ✅
+- [x] T115.5 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_ ✅
 
 ### B116 and B121 — Photos and people in "Add a room"
 

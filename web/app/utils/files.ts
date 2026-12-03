@@ -13,6 +13,12 @@ export interface UploadedFile {
   name: string;
 }
 
+/** A photo of the home or a room, and a 5-minute link that shows it. */
+export interface Photo {
+  id: string;
+  url: string;
+}
+
 /** As much of a chosen file as the check needs. */
 interface ChosenFile {
   type: string;

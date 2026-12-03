@@ -1,9 +1,12 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render } from '@ember/test-helpers';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  person,
   room,
   roomA,
   roomB,
@@ -25,10 +28,10 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
       room({
         ...roomA,
         people: [
-          {
+          person({
             membership_id: '01a1fd00-0000-7000-8000-000000000002',
             name: 'Rabbi Hasan',
-          },
+          }),
         ],
         each_pays: '6670.00',
       }),
@@ -98,6 +101,41 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     assert
       .dom('[data-test-room-row="Room B"] [data-test-room-row-rent]')
       .hasText('৳8,000');
+  });
+
+  test('on Edit, a photo is saved as it is picked, and what was typed stays', async function (assert) {
+    // GIVEN Room B open for editing, with "3" typed in Beds
+    // WHEN  the owner adds a photo with the "+" tile, then saves the room
+    // THEN  the photo is saved at once and Beds still says 3; Save sends only
+    //       the beds
+    const log = requestLog();
+    const sent: unknown[] = [];
+    worker.use(
+      log.handler,
+      http.patch('*/api/v1/rooms/:id', async ({ request }) => {
+        sent.push(await request.clone().json());
+        return undefined;
+      }),
+      ...uploadsApi(),
+      ...roomsApi([roomB]),
+    );
+    const rooms = roomsBody([roomB]);
+    await render(<template><RoomsPage @rooms={{rooms}} /></template>);
+    await click('[data-test-edit-room="Room B"]');
+    await fillIn('[data-test-room-beds]', '3');
+
+    await triggerEvent('[data-test-add-photo] input', 'change', {
+      files: [pngFile('bed.png')],
+    });
+
+    assert.strictEqual(
+      (await log.sent()).at(-1),
+      `POST rooms/${roomB.id}/photos`,
+    );
+    assert.dom('[data-test-photo]').exists({ count: 1 });
+    assert.dom('[data-test-room-beds]').hasValue('3');
+    await click('[data-test-room-submit]');
+    assert.deepEqual(sent, [{ beds: 3 }]);
   });
 
   test('Remove room asks to confirm, then the room leaves the list', async function (assert) {

@@ -551,7 +551,7 @@ const PAGES = [
     name: 'home-photo-view',
     path: '/settings/home',
     loggedIn: true,
-    click: '[data-test-view-home-photo]',
+    click: '[data-test-view-photo]',
   },
   {
     name: 'landlord-photo-view',
@@ -563,7 +563,7 @@ const PAGES = [
     name: 'home-photo-remove',
     path: '/settings/home',
     loggedIn: true,
-    click: '[data-test-remove-home-photo]',
+    click: '[data-test-remove-photo]',
   },
   {
     name: 'rent-change-remove',

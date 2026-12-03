@@ -36,10 +36,10 @@ module('Integration | Component | settings/home-facts', function (hooks) {
       'Monthly rent': '৳15,645',
       'Lease started': '1 Jan 2025',
     });
-    assert.dom('[data-test-home-photo]').exists({ count: 1 });
+    assert.dom('[data-test-photo]').exists({ count: 1 });
     assert.dom('input').doesNotExist();
     assert.dom('button').exists({ count: 1 });
-    await click('[data-test-view-home-photo]');
+    await click('[data-test-view-photo]');
     assert.dom('[data-test-photo-dialog] > img').exists();
   });
 

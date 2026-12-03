@@ -248,7 +248,9 @@ module('Acceptance | WarpDrive cache', function (hooks) {
           HttpResponse.json({
             success: true,
             message: 'Rooms',
-            data: roomsBody([{ ...roomB, photo_url: photo_url() }]),
+            data: roomsBody([
+              { ...roomB, photos: [{ id: 'bed', url: photo_url() }] },
+            ]),
           }),
         ),
         http.get('*/api/v1/contacts', () =>
@@ -264,7 +266,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
         [
           '/settings/rooms',
           '[data-test-edit-room="Room B"]',
-          '[data-test-room-photo] img',
+          '[data-test-photo]',
         ],
         [
           '/contacts',

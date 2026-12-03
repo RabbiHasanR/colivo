@@ -670,7 +670,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/rooms/{room_id}/photo": {
+    "/api/v1/rooms/{room_id}/people": {
         parameters: {
             query?: never;
             header?: never;
@@ -678,13 +678,55 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
         /**
-         * Set Room Photo
-         * @description Set or remove a room's photo (owner or manager).
+         * Add Room Person
+         * @description Put someone living in the home in a room, from a date (owner or manager).
+         *
+         *     Answers with the whole rooms table: they may leave another room (B119).
          */
-        put: operations["set_room_photo_api_v1_rooms__room_id__photo_put"];
-        post?: never;
+        post: operations["add_room_person_api_v1_rooms__room_id__people_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{room_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Room Photos
+         * @description Add one or several photos of a room, all or none (owner or manager).
+         */
+        post: operations["add_room_photos_api_v1_rooms__room_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{room_id}/photos/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Room Photo
+         * @description Take a photo off a room; it is kept, marked removed (owner or manager).
+         */
+        delete: operations["remove_room_photo_api_v1_rooms__room_id__photos__attachment_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1871,6 +1913,7 @@ export interface components {
          * @description A new room: its name, total rent and beds (FR-02).
          *
          *     Rent may be left out when the home shares rent equally: it is ৳0 (B53).
+         *     Its photos (finished uploads) and people are saved with it (B116, B121).
          */
         RoomIn: {
             /** Name */
@@ -1882,6 +1925,16 @@ export interface components {
             rent: number | string;
             /** Beds */
             beds: number;
+            /**
+             * Photo Ids
+             * @default []
+             */
+            photo_ids: string[];
+            /**
+             * People
+             * @default []
+             */
+            people: components["schemas"]["RoomPersonIn"][];
         };
         /**
          * RoomOut
@@ -1903,8 +1956,8 @@ export interface components {
             people: components["schemas"]["RoomPersonOut"][];
             /** Each Pays */
             each_pays: string | null;
-            /** Photo Url */
-            photo_url: string | null;
+            /** Photos */
+            photos: components["schemas"]["PhotoOut"][];
         };
         /**
          * RoomPatch
@@ -1919,8 +1972,24 @@ export interface components {
             beds?: number | null;
         };
         /**
+         * RoomPersonIn
+         * @description Someone living in the home to put in a room, from a date (B119).
+         */
+        RoomPersonIn: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+        };
+        /**
          * RoomPersonOut
-         * @description Someone living in a room now.
+         * @description Someone living in a room now, and since when (B117).
          */
         RoomPersonOut: {
             /**
@@ -1930,6 +1999,21 @@ export interface components {
             membership_id: string;
             /** Name */
             name: string;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /** Photo Url */
+            photo_url: string | null;
+        };
+        /**
+         * RoomPhotosIn
+         * @description Photos to add to a room, saved together: finished uploads (B114).
+         */
+        RoomPhotosIn: {
+            /** Attachment Ids */
+            attachment_ids: string[];
         };
         /**
          * RoomRefOut
@@ -1970,6 +2054,8 @@ export interface components {
             members: number;
             /** Share */
             share: string | null;
+            /** Room Photos Max */
+            room_photos_max: number;
         };
         /**
          * ServiceStatus
@@ -3724,7 +3810,7 @@ export interface operations {
             };
         };
     };
-    set_room_photo_api_v1_rooms__room_id__photo_put: {
+    add_room_person_api_v1_rooms__room_id__people_post: {
         parameters: {
             query?: never;
             header?: {
@@ -3737,9 +3823,80 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PhotoIn"];
+                "application/json": components["schemas"]["RoomPersonIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_room_photos_api_v1_rooms__room_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPhotosIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RoomOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_room_photo_api_v1_rooms__room_id__photos__attachment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                room_id: string;
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

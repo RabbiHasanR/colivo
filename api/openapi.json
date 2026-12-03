@@ -2341,14 +2341,14 @@
         }
       }
     },
-    "/api/v1/rooms/{room_id}/photo": {
-      "put": {
+    "/api/v1/rooms/{room_id}/people": {
+      "post": {
         "tags": [
           "Homes"
         ],
-        "summary": "Set Room Photo",
-        "description": "Set or remove a room's photo (owner or manager).",
-        "operationId": "set_room_photo_api_v1_rooms__room_id__photo_put",
+        "summary": "Add Room Person",
+        "description": "Put someone living in the home in a room, from a date (owner or manager).\n\nAnswers with the whole rooms table: they may leave another room (B119).",
+        "operationId": "add_room_person_api_v1_rooms__room_id__people_post",
         "parameters": [
           {
             "name": "room_id",
@@ -2383,11 +2383,153 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PhotoIn"
+                "$ref": "#/components/schemas/RoomPersonIn"
               }
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rooms/{room_id}/photos": {
+      "post": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Add Room Photos",
+        "description": "Add one or several photos of a room, all or none (owner or manager).",
+        "operationId": "add_room_photos_api_v1_rooms__room_id__photos_post",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomPhotosIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RoomOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rooms/{room_id}/photos/{attachment_id}": {
+      "delete": {
+        "tags": [
+          "Homes"
+        ],
+        "summary": "Remove Room Photo",
+        "description": "Take a photo off a room; it is kept, marked removed (owner or manager).",
+        "operationId": "remove_room_photo_api_v1_rooms__room_id__photos__attachment_id__delete",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attachment Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5748,6 +5890,23 @@
             "maximum": 50.0,
             "minimum": 1.0,
             "title": "Beds"
+          },
+          "photo_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Photo Ids",
+            "default": []
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/RoomPersonIn"
+            },
+            "type": "array",
+            "title": "People",
+            "default": []
           }
         },
         "type": "object",
@@ -5756,7 +5915,7 @@
           "beds"
         ],
         "title": "RoomIn",
-        "description": "A new room: its name, total rent and beds (FR-02).\n\nRent may be left out when the home shares rent equally: it is ৳0 (B53)."
+        "description": "A new room: its name, total rent and beds (FR-02).\n\nRent may be left out when the home shares rent equally: it is ৳0 (B53).\nIts photos (finished uploads) and people are saved with it (B116, B121)."
       },
       "RoomOut": {
         "properties": {
@@ -5795,16 +5954,12 @@
             ],
             "title": "Each Pays"
           },
-          "photo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photo Url"
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoOut"
+            },
+            "type": "array",
+            "title": "Photos"
           }
         },
         "type": "object",
@@ -5815,7 +5970,7 @@
           "beds",
           "people",
           "each_pays",
-          "photo_url"
+          "photos"
         ],
         "title": "RoomOut",
         "description": "A room, who is in it, and what each of them pays (FR-03)."
@@ -5868,6 +6023,27 @@
         "title": "RoomPatch",
         "description": "Changes to a room; a rent change corrects its current rent."
       },
+      "RoomPersonIn": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "on"
+        ],
+        "title": "RoomPersonIn",
+        "description": "Someone living in the home to put in a room, from a date (B119)."
+      },
       "RoomPersonOut": {
         "properties": {
           "membership_id": {
@@ -5878,15 +6054,52 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "title": "Since"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           }
         },
         "type": "object",
         "required": [
           "membership_id",
-          "name"
+          "name",
+          "since",
+          "photo_url"
         ],
         "title": "RoomPersonOut",
-        "description": "Someone living in a room now."
+        "description": "Someone living in a room now, and since when (B117)."
+      },
+      "RoomPhotosIn": {
+        "properties": {
+          "attachment_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Attachment Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attachment_ids"
+        ],
+        "title": "RoomPhotosIn",
+        "description": "Photos to add to a room, saved together: finished uploads (B114)."
       },
       "RoomRefOut": {
         "properties": {
@@ -5980,6 +6193,10 @@
               }
             ],
             "title": "Share"
+          },
+          "room_photos_max": {
+            "type": "integer",
+            "title": "Room Photos Max"
           }
         },
         "type": "object",
@@ -5992,7 +6209,8 @@
           "rent_basis",
           "rent_basis_change",
           "members",
-          "share"
+          "share",
+          "room_photos_max"
         ],
         "title": "RoomsOut",
         "description": "The home's rooms, A to Z, and the All rooms row."

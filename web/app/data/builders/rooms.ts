@@ -5,10 +5,11 @@ type Schemas = components['schemas'];
 /** The home's rooms and the All rooms row (`RoomsOut`). */
 export type Rooms = Schemas['RoomsOut'];
 export type Room = Schemas['RoomOut'];
-// The API defaults a missing rent to ৳0 (B53); openapi-typescript writes
-// fields with a default as required, so rent is made optional here.
-export type RoomFields = Omit<Schemas['RoomIn'], 'rent'> &
-  Partial<Pick<Schemas['RoomIn'], 'rent'>>;
+// The API has defaults for these: ৳0 (B53), no photos and nobody. The types
+// tool writes fields with a default as required, so they are made optional.
+type WithDefaults = 'rent' | 'photo_ids' | 'people';
+export type RoomFields = Omit<Schemas['RoomIn'], WithDefaults> &
+  Partial<Pick<Schemas['RoomIn'], WithDefaults>>;
 export type RoomChanges = Schemas['RoomPatch'];
 
 /** The rooms table: room records, with the All rooms row as its meta. */
@@ -56,12 +57,22 @@ export function setMemberRoom(
   );
 }
 
-/** Set a room's photo (a finished upload), or remove it with null. */
-export function setRoomPhoto(id: string, attachmentId: string | null) {
+/** Add photos (finished uploads) to a room, in one save (B114). */
+export function addRoomPhotos(id: string, attachmentIds: string[]) {
   return saveRequest(
-    'PUT',
-    `rooms/${id}/photo`,
-    { attachment_id: attachmentId },
+    'POST',
+    `rooms/${id}/photos`,
+    { attachment_ids: attachmentIds },
+    ROOM,
+  );
+}
+
+/** Take a photo off a room. */
+export function removeRoomPhoto(id: string, attachmentId: string) {
+  return saveRequest(
+    'DELETE',
+    `rooms/${id}/photos/${attachmentId}`,
+    undefined,
     ROOM,
   );
 }

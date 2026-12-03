@@ -12,7 +12,7 @@ import {
 } from 'colivo-web/tests/helpers/accounts';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
-import { roomA, roomsBody } from 'colivo-web/tests/helpers/rooms';
+import { person, roomA, roomsBody } from 'colivo-web/tests/helpers/rooms';
 
 module('Acceptance | profile', function (hooks) {
   setupApplicationTest(hooks);
@@ -117,7 +117,9 @@ module('Acceptance | profile', function (hooks) {
     // THEN  Members shows the new name with no request, and Rooms, which
     //       lists people by name, is read once and shows it
     const log = requestLog();
-    const people = (name: string) => [{ membership_id: owner.id, name }];
+    const people = (name: string) => [
+      person({ membership_id: owner.id, name }),
+    ];
     let name = 'Rabbi Hasan';
     worker.use(
       log.handler,
@@ -171,7 +173,7 @@ module('Acceptance | profile', function (hooks) {
           success: true,
           message: 'Rooms',
           data: roomsBody([
-            { ...roomA, people: [{ membership_id: maruf.id, name }] },
+            { ...roomA, people: [person({ membership_id: maruf.id, name })] },
           ]),
         }),
       ),

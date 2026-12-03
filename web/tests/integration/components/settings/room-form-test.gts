@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -9,12 +9,6 @@ import {
   roomsBody,
   type Rooms,
 } from 'colivo-web/tests/helpers/rooms';
-import {
-  pngFile,
-  uploadLog,
-  uploadsApi,
-  viewUrl,
-} from 'colivo-web/tests/helpers/files';
 import RoomForm from 'colivo-web/components/settings/room-form';
 
 /** Fill in Room A: ৳6,670 and 1 bed. */
@@ -108,49 +102,6 @@ module('Integration | Component | settings/room-form', function (hooks) {
     assert
       .dom('[data-test-field="beds"] [data-test-field-error]')
       .hasText('Input should be less than or equal to 50');
-  });
-
-  test('adds a room photo, shows it, and removes it', async function (assert) {
-    // GIVEN Room A's edit form, with no photo; the API takes uploads and photos
-    // WHEN  the owner adds a photo, then presses Remove
-    // THEN  the photo was sent and showed; then null was sent and it is gone
-    const log = uploadLog();
-    const sent: unknown[] = [];
-    worker.use(
-      ...uploadsApi(log),
-      http.put('*/api/v1/rooms/:id/photo', async ({ request }) => {
-        const { attachment_id } = (await request.json()) as {
-          attachment_id: string | null;
-        };
-        sent.push(attachment_id);
-        return HttpResponse.json({
-          success: true,
-          message: 'Photo saved',
-          data: {
-            ...roomA,
-            photo_url: attachment_id && viewUrl(attachment_id),
-          },
-        });
-      }),
-    );
-    const onSaved = () => {};
-    await render(
-      <template><RoomForm @room={{roomA}} @onSaved={{onSaved}} /></template>,
-    );
-
-    assert
-      .dom('[data-test-room-photo]')
-      .includesText('+ Room photo (optional)');
-    await triggerEvent('[data-test-room-photo] input', 'change', {
-      files: [pngFile('room-a.png')],
-    });
-    assert
-      .dom('[data-test-room-photo] img')
-      .hasAttribute('src', viewUrl(log.uploaded[0]!));
-    await click('[data-test-remove-room-photo]');
-
-    assert.deepEqual(sent, [log.uploaded[0], null]);
-    assert.dom('[data-test-room-photo] img').doesNotExist();
   });
 
   test('under Everyone equally, Add and Edit neither show nor send a rent', async function (assert) {

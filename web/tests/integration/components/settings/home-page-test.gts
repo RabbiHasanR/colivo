@@ -422,13 +422,13 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+    await triggerEvent('[data-test-add-photo] input', 'change', {
       files: [pngFile('kitchen.png')],
     });
 
-    const sources = [
-      ...document.querySelectorAll('[data-test-home-photo]'),
-    ].map((each) => each.getAttribute('src'));
+    const sources = [...document.querySelectorAll('[data-test-photo]')].map(
+      (each) => each.getAttribute('src'),
+    );
     assert.deepEqual(sources, [
       viewUrl('front-door'),
       viewUrl(log.uploaded[0]!),
@@ -438,7 +438,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
         <HomePage @details={{details}} @canChange={{false}} />
       </template>,
     );
-    assert.dom('[data-test-add-home-photo]').doesNotExist();
+    assert.dom('[data-test-add-photo]').doesNotExist();
   });
 
   test("the owner sets the landlord's photo with + Photo, and changes it in its popup", async function (assert) {
@@ -505,14 +505,14 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
-    await click('[data-test-view-home-photo="photo-1"]');
+    await click('[data-test-view-photo="photo-1"]');
     assert
       .dom('[data-test-photo-dialog] > img')
       .hasAttribute('src', viewUrl('photo-1'));
     await click('[data-test-photo-close]');
 
     assert.dom('[data-test-photo-dialog]').doesNotExist();
-    assert.dom('[data-test-home-photo]').exists({ count: 3 });
+    assert.dom('[data-test-photo]').exists({ count: 3 });
   });
 
   test("a landlord's document that can't be used is named, and the others are saved", async function (assert) {
@@ -576,11 +576,11 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+    await triggerEvent('[data-test-add-photo] input', 'change', {
       files: [pngFile('kitchen.png'), pdfFile('cv.pdf')],
     });
 
-    assert.dom('[data-test-home-photo]').exists({ count: 1 });
+    assert.dom('[data-test-photo]').exists({ count: 1 });
     assert
       .dom('[data-test-file-error]')
       .hasText('cv.pdf: Choose a JPEG, PNG or WebP image.');
@@ -602,9 +602,9 @@ module('Integration | Component | settings/home-page', function (hooks) {
       );
 
       assert
-        .dom('[data-test-home-photos-count]')
+        .dom('[data-test-photos-count]')
         .hasText(`Home photos · ${count} of 5`);
-      assert.dom('[data-test-add-home-photo]').exists({ count: tiles });
+      assert.dom('[data-test-add-photo]').exists({ count: tiles });
     }
   });
 
@@ -621,7 +621,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
-    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+    await triggerEvent('[data-test-add-photo] input', 'change', {
       files: [pngFile('a.png'), pngFile('b.png'), pngFile('c.png')],
     });
 
@@ -629,7 +629,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
       .dom('[data-test-file-error]')
       .hasText('A home can have 5 photos. You can add 2 more.');
     assert.deepEqual(log.started, []);
-    assert.dom('[data-test-home-photo]').exists({ count: 3 });
+    assert.dom('[data-test-photo]').exists({ count: 3 });
   });
 
   test("Remove takes a landlord's document off the card, after a confirm", async function (assert) {
@@ -703,18 +703,18 @@ module('Integration | Component | settings/home-page', function (hooks) {
       <template><HomePage @details={{shown}} @canChange={{true}} /></template>,
     );
 
-    await click('[data-test-remove-home-photo="photo-1"]');
+    await click('[data-test-remove-photo="photo-1"]');
     assert
-      .dom('[data-test-remove-home-photo-dialog] img')
+      .dom('[data-test-remove-photo-dialog] img')
       .hasAttribute('src', viewUrl('photo-1'));
-    assert.dom('[data-test-home-photo]').exists({ count: 5 });
-    await click('[data-test-remove-home-photo-dialog] [data-test-confirm]');
+    assert.dom('[data-test-photo]').exists({ count: 5 });
+    await click('[data-test-remove-photo-dialog] [data-test-confirm]');
 
-    assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
-    assert.dom('[data-test-home-photo]').exists({ count: 4 });
-    assert.dom('[data-test-remove-home-photo="photo-1"]').doesNotExist();
-    assert.dom('[data-test-home-photos-count]').hasText('Home photos · 4 of 5');
-    assert.dom('[data-test-add-home-photo]').exists();
+    assert.dom('[data-test-remove-photo-dialog]').doesNotExist();
+    assert.dom('[data-test-photo]').exists({ count: 4 });
+    assert.dom('[data-test-remove-photo="photo-1"]').doesNotExist();
+    assert.dom('[data-test-photos-count]').hasText('Home photos · 4 of 5');
+    assert.dom('[data-test-add-photo]').exists();
   });
 
   test('a home photo stays after Cancel, and a refusal is said in the dialog', async function (assert) {
@@ -739,19 +739,17 @@ module('Integration | Component | settings/home-page', function (hooks) {
       </template>,
     );
 
-    await click('[data-test-remove-home-photo]');
-    await click(
-      '[data-test-remove-home-photo-dialog] [data-test-confirm-cancel]',
-    );
+    await click('[data-test-remove-photo]');
+    await click('[data-test-remove-photo-dialog] [data-test-confirm-cancel]');
     assert.strictEqual(requests, 0, 'nothing sent');
-    assert.dom('[data-test-remove-home-photo-dialog]').doesNotExist();
+    assert.dom('[data-test-remove-photo-dialog]').doesNotExist();
 
-    await click('[data-test-remove-home-photo]');
-    await click('[data-test-remove-home-photo-dialog] [data-test-confirm]');
+    await click('[data-test-remove-photo]');
+    await click('[data-test-remove-photo-dialog] [data-test-confirm]');
     assert
-      .dom('[data-test-remove-home-photo-dialog] [data-test-confirm-error]')
+      .dom('[data-test-remove-photo-dialog] [data-test-confirm-error]')
       .hasText('Photo not found.');
-    assert.dom('[data-test-home-photo]').exists({ count: 1 });
+    assert.dom('[data-test-photo]').exists({ count: 1 });
   });
 
   test("a manager has no × on the photos, and the home's Edit has no photos", async function (assert) {
@@ -764,8 +762,8 @@ module('Integration | Component | settings/home-page', function (hooks) {
         <HomePage @details={{details}} @canChange={{false}} />
       </template>,
     );
-    assert.dom('[data-test-home-photo]').exists({ count: 2 });
-    assert.dom('[data-test-remove-home-photo]').doesNotExist();
+    assert.dom('[data-test-photo]').exists({ count: 2 });
+    assert.dom('[data-test-remove-photo]').doesNotExist();
 
     await render(
       <template>
@@ -774,7 +772,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
     );
     await click('[data-test-edit-home]');
     assert.dom('[data-test-home-form]').exists();
-    assert.dom('[data-test-home-photo]').doesNotExist();
+    assert.dom('[data-test-photo]').doesNotExist();
   });
 
   test('before the landlord is saved, documents wait for them', async function (assert) {

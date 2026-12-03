@@ -1,9 +1,10 @@
 import Service, { service } from '@ember/service';
 import {
   addRoom,
+  addRoomPhotos,
   listRooms,
-  setRoomPhoto,
   removeRoom,
+  removeRoomPhoto,
   setMemberRoom,
   updateRoom,
   type Room,
@@ -46,10 +47,17 @@ export default class RoomsService extends Service {
     return rooms;
   }
 
-  /** Set a room's photo, or remove it with null (Phase 2). */
-  async setPhoto(id: string, attachmentId: string | null): Promise<Room> {
+  /** Add photos of a room in one save (B115). */
+  async addPhotos(id: string, attachmentIds: string[]): Promise<Room> {
     const { content } = await this.store.request<Doc<Room>>(
-      setRoomPhoto(id, attachmentId),
+      addRoomPhotos(id, attachmentIds),
+    );
+    return content.data;
+  }
+
+  async removePhoto(id: string, attachmentId: string): Promise<Room> {
+    const { content } = await this.store.request<Doc<Room>>(
+      removeRoomPhoto(id, attachmentId),
     );
     return content.data;
   }

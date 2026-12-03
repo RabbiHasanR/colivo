@@ -10,6 +10,7 @@ import type { Room, Rooms } from '../../services/rooms';
 import Button from '../ui/button';
 import RemoveRoomDialog from './remove-room-dialog';
 import RoomForm from './room-form';
+import RoomPhotos from './room-photos';
 import { formatTaka, gapText } from '../../utils/money';
 import { peopleText, rentBasisChangeText, shareText } from '../../utils/rooms';
 import Notice from '../ui/notice';
@@ -235,7 +236,13 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
               @onSaved={{this.saved}}
               @onAdd={{this.startAdding}}
               @onRemove={{this.askToRemove}}
-            />
+            >
+              <RoomPhotos
+                @room={{room}}
+                @most={{this.shown.room_photos_max}}
+                @canChange={{true}}
+              />
+            </RoomForm>
           </FormCard>
         {{else}}
           {{#if this.adding}}

@@ -185,7 +185,7 @@ module('Acceptance | home & landlord', function (hooks) {
     log.clear();
     clock.forward(2);
 
-    await triggerEvent('[data-test-add-home-photo] input', 'change', {
+    await triggerEvent('[data-test-add-photo] input', 'change', {
       files: ['front.png', 'kitchen.png', 'roof.png'].map((name) =>
         pngFile(name),
       ),
@@ -197,7 +197,7 @@ module('Acceptance | home & landlord', function (hooks) {
       'POST attachments',
       'POST home/photos',
     ]);
-    const shown = [...document.querySelectorAll('[data-test-home-photo]')].map(
+    const shown = [...document.querySelectorAll('[data-test-photo]')].map(
       (each) => each.getAttribute('src'),
     );
     const picked = ['front.png', 'kitchen.png', 'roof.png'].map((name) =>
@@ -272,7 +272,7 @@ module('Acceptance | home & landlord', function (hooks) {
 
       const fullSize = '[data-test-photo-dialog] > img';
       const link = reads.length + 1;
-      await click('[data-test-view-home-photo]');
+      await click('[data-test-view-photo]');
       assert.dom(fullSize).hasAttribute('src', viewUrl(`front-${link}`));
       await click('[data-test-photo-close]');
       await click('[data-test-landlord-photo]');

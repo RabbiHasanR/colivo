@@ -1,12 +1,16 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { viewUrl } from './files';
+import type { Member } from './members';
 
 /** Typed API bodies for rooms and home rules (Phase 2), shared by web tests. */
 type Schemas = components['schemas'];
 export type Room = Schemas['RoomOut'];
 export type Rooms = Schemas['RoomsOut'];
 export type HomeRules = Schemas['HomeRulesOut'];
+type Person = Schemas['RoomPersonOut'];
 type RoomFields = Schemas['RoomIn'];
+type PersonFields = Schemas['RoomPersonIn'];
 type HomeRulesFields = Schemas['HomeRulesIn'];
 
 /** A room of "Our Flat", with any field changed: Room B, empty, by default. */
@@ -18,6 +22,17 @@ export function room(fields: Partial<Room> = {}): Room {
     beds: 2,
     people: [],
     each_pays: null,
+    photos: [],
+    ...fields,
+  };
+}
+
+/** Someone in a room since 1 Nov 2026, with no photo, unless changed. */
+export function person(fields: Partial<Person> = {}): Person {
+  return {
+    membership_id: '01a1fd00-0000-7000-8000-000000000010',
+    name: 'Maruf',
+    since: '2026-11-01',
     photo_url: null,
     ...fields,
   };
@@ -26,8 +41,11 @@ export function room(fields: Partial<Room> = {}): Room {
 /** Room B of the October sheet: Hijam and Maruf, ৳3,887.50 each. */
 export const roomB: Room = room({
   people: [
-    { membership_id: '01a1fd00-0000-7000-8000-000000000011', name: 'Hijam' },
-    { membership_id: '01a1fd00-0000-7000-8000-000000000010', name: 'Maruf' },
+    person({
+      membership_id: '01a1fd00-0000-7000-8000-000000000011',
+      name: 'Hijam',
+    }),
+    person(),
   ],
   each_pays: '3887.50',
 });
@@ -57,15 +75,17 @@ export function roomsBody(list: Room[], fields: Partial<Rooms> = {}): Rooms {
     rent_basis_change: null,
     members: people,
     share: null,
+    room_photos_max: 5,
     ...fields,
   };
 }
 
 /**
- * `GET`, `POST`, `PATCH` and `DELETE /rooms` over an in-memory list starting
- * with `rooms`: a change shows in the next list, as on the real API.
+ * `GET`, `POST`, `PATCH` and `DELETE /rooms`, with their photos and people,
+ * over an in-memory list starting with `rooms`: a change shows in the next
+ * list, as on the real API. `members` are who can be put in a room.
  */
-export function roomsApi(rooms: Room[] = []) {
+export function roomsApi(rooms: Room[] = [], members: Member[] = []) {
   // Copies, so a change in one test never reaches the shared factories.
   const list = rooms.map((each) => structuredClone(each));
   const found = (id: unknown) => list.find((each) => each.id === id);
@@ -74,6 +94,18 @@ export function roomsApi(rooms: Room[] = []) {
       { success: false, message: 'Room not found.' },
       { status: 404 },
     );
+  const photosOf = (ids: string[]) =>
+    ids.map((id) => ({ id, url: viewUrl(id) }));
+  /** They leave the room they were in, and live in `target` from `on`. */
+  const moveIn = (target: Room, { membership_id, on }: PersonFields) => {
+    for (const each of list) {
+      each.people = each.people.filter(
+        (one) => one.membership_id !== membership_id,
+      );
+    }
+    const { name } = members.find((each) => each.id === membership_id)!;
+    target.people.push(person({ membership_id, name, since: on }));
+  };
   return [
     http.get('*/api/v1/rooms', () =>
       HttpResponse.json({
@@ -89,8 +121,10 @@ export function roomsApi(rooms: Room[] = []) {
         name: fields.name,
         rent: Number(fields.rent).toFixed(2),
         beds: fields.beds,
+        photos: photosOf(fields.photo_ids ?? []),
       });
       list.push(added);
+      for (const each of fields.people ?? []) moveIn(added, each);
       // The whole table, as the API answers a room change (group 9).
       return HttpResponse.json(
         { success: true, message: 'Room added', data: roomsBody(list) },
@@ -112,6 +146,38 @@ export function roomsApi(rooms: Room[] = []) {
         success: true,
         message: 'Room saved',
         data: roomsBody(list),
+      });
+    }),
+    http.post('*/api/v1/rooms/:id/people', async ({ params, request }) => {
+      const target = found(params['id']);
+      if (!target) return notFound();
+      moveIn(target, (await request.json()) as PersonFields);
+      return HttpResponse.json(
+        { success: true, message: 'Member added', data: roomsBody(list) },
+        { status: 201 },
+      );
+    }),
+    http.post('*/api/v1/rooms/:id/photos', async ({ params, request }) => {
+      const changed = found(params['id']);
+      if (!changed) return notFound();
+      const { attachment_ids } =
+        (await request.json()) as Schemas['RoomPhotosIn'];
+      changed.photos.push(...photosOf(attachment_ids));
+      return HttpResponse.json(
+        { success: true, message: 'Photos added', data: changed },
+        { status: 201 },
+      );
+    }),
+    http.delete('*/api/v1/rooms/:id/photos/:file', ({ params }) => {
+      const changed = found(params['id']);
+      if (!changed) return notFound();
+      changed.photos = changed.photos.filter(
+        (each) => each.id !== params['file'],
+      );
+      return HttpResponse.json({
+        success: true,
+        message: 'Photo removed',
+        data: changed,
       });
     }),
     http.delete('*/api/v1/rooms/:id', ({ params }) => {

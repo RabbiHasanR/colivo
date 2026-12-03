@@ -29,7 +29,7 @@ export const schemas = [
     beds: true,
     people: true,
     each_pays: true,
-    photo_url: true,
+    photos: true,
   }),
   resource<Schemas['MemberOut']>('member', {
     name: true,
