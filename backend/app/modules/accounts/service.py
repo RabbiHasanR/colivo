@@ -294,6 +294,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
     person = session.get_one(Person, membership.person_id)
     home = session.get_one(Home, membership.home_id)
     adder = membership.created_by and session.get(Membership, membership.created_by)
+    document = current_id_document(session, membership)
     return MeOut(
         person=MePersonOut.model_validate(person, from_attributes=True),
         membership=MeMembershipOut(
@@ -305,6 +306,7 @@ def get_me(session: Session, membership: Membership) -> MeOut:
             added_by_name=adder.name if adder else None,
             details_checked=membership.details_checked_at is not None,
             room=homes_service.room_of(session, membership),
+            id_document_type=document.doc_type if document else None,
             photo_url=files_service.file_url(membership.home_id, membership.photo_id),
         ),
         home=MeHomeOut(
@@ -1424,9 +1426,13 @@ def id_document_out(document: IdDocument) -> IdDocumentOut:
         document: The ID document.
 
     Returns:
-        Its type, number, images and when it was saved.
+        Its type, number, links to its images and when it was saved.
     """
-    return IdDocumentOut.model_validate(document, from_attributes=True)
+    links = {
+        "front_url": files_service.link_to(document.home_id, document.front_id),
+        "back_url": files_service.file_url(document.home_id, document.back_id),
+    }
+    return IdDocumentOut.model_validate(document.model_dump() | links)
 
 
 def read_id_document(

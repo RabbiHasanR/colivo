@@ -888,8 +888,8 @@ agreed behaviour, none loosened:
 
 ### B94 — View opens an ID with one request
 
-- [x] T94.1 integration — a member's ID and your own give links that open the front and back, no file ids, and no back for a passport
-- [x] T94.2 integration — `GET /me` has your ID's type
+- [x] T94.1 integration — a member's ID and your own give links that open the front and back, no file ids, and no back for a passport ✅
+- [x] T94.2 integration — `GET /me` has your ID's type ✅
 - [x] T94.3 web integration — the row shows the type, and View shows both images _(earlier tests, on My profile and the Edit tab)_
 - [x] T94.4 web acceptance — opening My profile and the Edit tab reads no ID; each View reads it once _(an earlier test)_
 

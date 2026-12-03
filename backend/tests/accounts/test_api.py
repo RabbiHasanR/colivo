@@ -2116,6 +2116,83 @@ def test_a_member_reads_their_own_id_document(
     assert doc_type_read(response) == (200, "nid")
 
 
+@pytest.mark.parametrize("whose", ["a member's", "your own"])
+def test_an_id_document_gives_links_that_open_its_front_and_back(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID
+    WHEN  the owner reads it, or Maruf reads his own
+    THEN  it has a link that opens the front and one that opens the back, and
+          no file ids
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, _, _ = owner_adds_maruf_with_his_nid(client)
+    path = f"/api/v1/members/{maruf_id}/id-document"
+    if whose == "your own":
+        log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+        path = "/api/v1/me/id-document"
+
+    nid = client.get(path).json()["data"]
+
+    assert set(nid) == {
+        "id",
+        "doc_type",
+        "number",
+        "front_url",
+        "back_url",
+        "created_at",
+    }
+    assert httpx2.get(nid["front_url"]).content == PNG
+    assert httpx2.get(nid["back_url"]).content == PNG
+
+
+def test_a_passport_has_no_link_to_a_back(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" saved Maruf's passport: its photo page only
+    WHEN  they read it
+    THEN  it has a front link, and null for the back
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    passport = nid_body(upload(client, "id_document"), None) | {"doc_type": "passport"}
+    client.put(f"/api/v1/members/{maruf_id}/id-document", json=passport)
+
+    read = client.get(f"/api/v1/members/{maruf_id}/id-document").json()["data"]
+
+    assert read["front_url"].startswith("http")
+    assert read["back_url"] is None
+
+
+def test_me_gives_your_id_documents_type(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; the owner has no ID
+    WHEN  each asks who they are
+    THEN  the owner's ID type is null, and Maruf's "nid"
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_adds_maruf_with_his_nid(client)
+
+    owner = client.get("/api/v1/me").json()["data"]["membership"]
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    maruf = client.get("/api/v1/me").json()["data"]["membership"]
+
+    assert (owner["id_document_type"], maruf["id_document_type"]) == (None, "nid")
+
+
 def test_members_list_and_me_give_a_link_to_the_photo(
     client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
 ) -> None:

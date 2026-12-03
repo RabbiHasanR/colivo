@@ -99,13 +99,14 @@ class IdDocumentIn(BaseModel):
 
 
 class IdDocumentOut(BaseModel):
-    """A member's current ID document; its images open through their links."""
+    """A member's current ID document, with 5-minute links to its images."""
 
     id: uuid.UUID
     doc_type: IdDocType
     number: str
-    front_id: uuid.UUID
-    back_id: uuid.UUID | None
+    front_url: str
+    # None for a passport, which needs no back.
+    back_url: str | None
     # When it was saved ("uploaded").
     created_at: datetime
 
@@ -210,6 +211,8 @@ class MeMembershipOut(BaseModel):
     details_checked: bool = False
     # The room they live in now (Phase 2), for My profile and the first check.
     room: RoomRefOut | None = None
+    # Their current ID's type (B94); None: "ID missing".
+    id_document_type: IdDocType | None = None
     # A 5-minute link to their profile photo (Phase 2); None: initials.
     photo_url: str | None = None
 
