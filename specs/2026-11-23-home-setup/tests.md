@@ -1270,3 +1270,15 @@ no rooms read" (B91) reads them once when the form is next opened.
 - [x] T136.1 web acceptance — no rooms with Members or a member's page; one read for Change room, none for Add a member after it, one again after a move, with "(full)" ✅
 - [x] T136.2 web acceptance — none when Rooms was just opened ✅
 - [x] T136.3 web integration — Shares the rent in the popup, for whom and when as before _(changes T128.5)_ ✅
+
+## Group 20 — Contacts read only for a bill's form
+
+Web acceptance: `web/tests/acceptance/bills-test.ts` › Bills reads the contacts only for a form
+
+Earlier tests changed (agreed with the plan on 4 Dec 2026): those of the Bills page
+give the contacts through the API instead of to the page.
+
+### B137 — Read when pressed
+
+- [x] T137.1 web acceptance — none with Bills; one read for Add a bill, and none for Edit after it
+- [x] T137.2 web acceptance — none when Contacts was just opened

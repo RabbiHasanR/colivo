@@ -559,6 +559,14 @@ Added on 3 Dec 2026, group 19, from the user's check of the requests.
   and open once they are there. Shares the rent is in the Change room popup, by
   B128's rules. [web]
 
+### Contacts read only for a bill's form
+
+Added on 4 Dec 2026, group 20, from the user's check of the requests.
+
+- B137 — Opening Bills reads no contacts. "+ Add a bill" and Edit read the current
+  ones when pressed, by the cache's rule (no request while fresh), and open once
+  they are there. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -583,7 +591,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–19) is complete: each selected
+Every group's section in `tests.md` (groups 2–20) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`

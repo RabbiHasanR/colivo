@@ -725,7 +725,14 @@ from buttons.
   `members-page.gts` read the rooms when their button is pressed.
   `roomsWithMembers` goes: a change to who lives where marks the rooms stale.
 
-## 20. Verify and document
+## 20. Contacts read only for a bill's form (slice 19)
+
+Added on 4 Dec 2026: Bills read the contacts each time, for the form's Paid to.
+
+- **Behaviours:** B137. **Acceptance:** web: `web/tests/acceptance/bills-test.ts` ›
+  Bills reads the contacts only for a form. No backend, no tables.
+
+## 21. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Look there at how often an owner can send an SMS to a number of
