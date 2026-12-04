@@ -1283,3 +1283,30 @@ give the contacts through the API instead of to the page.
 - [x] T137.1 web acceptance — none with Bills; one read for Add a bill, and none for Edit after it ✅
 - [x] T137.2 web acceptance — none when Contacts was just opened ✅
 - [x] T137.3 web acceptance — after a save, Contacts is read again only when the bill is paid to someone _(added while building; changes the cache test of adding and removing a bill)_ ✅
+
+## Group 21 — A contact's own page
+
+Web acceptance: `web/tests/acceptance/contact-page-test.ts` › owner opens a contact from the list and edits them in place
+
+Earlier tests changed (agreed with the plan on 4 Dec 2026), none loosened: those
+that edit a contact, or add files on Edit, do it on the contact's page. The photo's
+and the popups' parts are shared now, so their tests use the shared names
+(`data-test-person-photo`, `data-test-form-cancel`, `data-test-method`).
+
+### B138 — Adding in a popup
+
+- [x] T138.1 web integration — it opens, Cancel closes it _(changes the test of the form's button)_; the member's too _(changes T129.1)_
+
+### B139 — A contact's page
+
+- [x] T139.1 web acceptance — the acceptance test: from the row, with no request but the save
+- [x] T139.2 web acceptance — from its own address, for a current and a past one; one that isn't there shows Contacts
+- [x] T139.3 web integration — everything for the owner; a member sees no more than the list has, with no button; the landlord has only the link; a past contact only Working again
+- [x] T139.4 web acceptance — Mark as left and Working again on the page, one request each
+
+### B140 — Changed on the page
+
+- [x] T140.1 web acceptance — the photo added, changed and removed; one request each
+- [x] T140.2 web acceptance — two documents are one save; one removed after a confirm _(was Edit's)_
+- [x] T140.3 web acceptance — Edit in the table opens the form on the page, with no files; Cancel sends nothing
+- [x] T140.4 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_

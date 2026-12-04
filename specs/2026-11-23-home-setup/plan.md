@@ -732,7 +732,25 @@ Added on 4 Dec 2026: Bills read the contacts each time, for the form's Paid to.
 - **Behaviours:** B137. **Acceptance:** web: `web/tests/acceptance/bills-test.ts` ›
   Bills reads the contacts only for a form. No backend, no tables.
 
-## 21. Verify and document
+## 21. A contact's own page (slice 20)
+
+Added on 4 Dec 2026 from the user's check: like a member's page, for contacts.
+
+- **Behaviours:** B138–B140. No backend, no contract, no tables.
+- **Acceptance:** web: `web/tests/acceptance/contact-page-test.ts` › owner opens a
+  contact from the list and edits them in place.
+
+### Web
+
+- Routes under `contacts`: `index` and `contact` (`:contact_id`), sharing the list
+  that `contacts` read.
+- `contacts/contact-page.gts`; `contacts/contact-form.gts` has files only when
+  adding. `contacts/contact-documents.gts` and `contacts/contact-methods.gts` are
+  shared with the landlord's card, `files/person-photo.gts` with a member's page.
+- `ui/form-dialog.gts`: a form in a popup, for adding a contact or a member and for
+  a member's room and ID.
+
+## 22. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Look there at how often an owner can send an SMS to a number of

@@ -567,6 +567,27 @@ Added on 4 Dec 2026, group 20, from the user's check of the requests.
   ones when pressed, by the cache's rule (no request while fresh), and open once
   they are there. [web]
 
+### A contact's own page
+
+Added on 4 Dec 2026, group 21, from the user's check of Contacts.
+
+- B138 — "+ Add a contact", at the top right of the table, opens the form in a
+  popup, with its photo and documents; Cancel closes it, and it closes once the
+  contact is added. "+ Add a member" opens in a popup too. [web]
+- B139 — Clicking a contact's row opens their page (`/contacts/{id}`), past ones
+  too, from its own address as well; someone who isn't there shows Contacts. The
+  owner and managers see the photo, kind, since (or from and to), account ID,
+  phones and emails, note, bills paid to them and documents. Another member sees
+  only the photo, name, kind and phones, and nothing to change. The landlord's is
+  only to look at, with a link to Home & landlord; a past contact's has Working
+  again and nothing else. Opening it from the list makes no request while its
+  photo links work. [web]
+- B140 — On the page the owner or a manager changes the photo by clicking it (Change
+  photo, Remove), adds one or several documents and removes one after a confirm,
+  each in one request. Edit, in the table too, opens the form in place, with only
+  what is typed: name, kind, started, account ID, phones and emails, note. One
+  Save sends only what changed; Cancel shows the details. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -591,7 +612,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–20) is complete: each selected
+Every group's section in `tests.md` (groups 2–21) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`
