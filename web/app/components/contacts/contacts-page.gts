@@ -1,9 +1,10 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { concat, fn } from '@ember/helper';
+import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
+import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type ContactsService from '../../services/contacts';
 import type UploadsService from '../../services/uploads';
@@ -11,13 +12,15 @@ import type { Contact, PublicContact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { formatDate, formatDateRange } from '../../utils/dates';
 import { byName } from '../../utils/names';
+import { onOwnControl } from '../../utils/rows';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
-import FormCard from '../ui/form-card';
+import FormDialog from '../ui/form-dialog';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import { eq } from '../../utils/template';
+import { billsText, isFull, methodsOf } from './contact-facts';
 import ContactForm from './contact-form';
 import EndContactDialog from './end-contact-dialog';
 import ReactivateContactDialog from './reactivate-contact-dialog';
@@ -34,26 +37,6 @@ interface ContactsPageSignature {
   };
 }
 
-/**
- * Everything about a contact, or what members see (FR-112). By value, not
- * `in`: a cached record has every field of its type, sent or not (group 10).
- */
-function isFull(contact: Contact | PublicContact): contact is Contact {
-  return (contact as Partial<Contact>).methods !== undefined;
-}
-
-/** A contact's phones and emails: all for the staff, phones for members. */
-function methodsOf(contact: Contact | PublicContact) {
-  return isFull(contact) ? contact.methods : contact.phones;
-}
-
-/** The bills paid to a contact, "Cook, Gas", or "—" (FR-111). */
-function billsText(contact: Contact | PublicContact): string {
-  return isFull(contact) && contact.bills.length
-    ? contact.bills.join(', ')
-    : '—';
-}
-
 function isPhone(method: { kind: string }): boolean {
   return method.kind === 'phone';
 }
@@ -65,6 +48,7 @@ function isLandlord(contact: Contact | PublicContact): boolean {
 /** Contacts (colivo-design/web/WebSetContacts.html). */
 export default class ContactsPage extends Component<ContactsPageSignature> {
   @service declare contacts: ContactsService;
+  @service declare router: RouterService;
   @service declare uploads: UploadsService;
 
   /** The tab shown: Current, or Past (owner and managers, B68). */
@@ -73,8 +57,6 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
   @tracked loadedPast: Contact[] | null = null;
   /** Whether the "Add a contact" form is open. */
   @tracked adding = false;
-  /** The contact whose edit form is open, if any. */
-  @tracked editing: Contact | null = null;
   /** The contact being marked as left (the dialog is open), if any. */
   @tracked ending: Contact | null = null;
   /** The past contact being brought back (the dialog is open), if any. */
@@ -121,36 +103,29 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     }
   }
 
-  /** The contact being edited, as a list of one: a new form for each. */
-  get editingList(): Contact[] {
-    return this.editing ? [this.editing] : [];
+  /** A click anywhere on a row opens the contact, but for its own controls. */
+  @action open(contact: Contact | PublicContact, event: Event): void {
+    if (onOwnControl(event)) return;
+    this.router.transitionTo('authenticated.contacts.contact', contact.id);
   }
 
-  /** Open a contact's form; their photo needs a link that still works (B100). */
-  @action
-  async edit(contact: Contact): Promise<void> {
-    try {
-      await this.contacts.renewPhotoLinks();
-    } finally {
-      this.adding = false;
-      this.editing = contact;
-    }
+  /** Their page, with the edit form open (B140). */
+  @action edit(contact: Contact): void {
+    this.contacts.editNext(contact.id);
+    this.router.transitionTo('authenticated.contacts.contact', contact.id);
   }
 
   @action startAdding(): void {
-    this.editing = null;
     this.adding = true;
   }
 
-  /** Close the Add or Edit form without saving. */
-  @action closeForm(): void {
+  @action stopAdding(): void {
     this.adding = false;
-    this.editing = null;
   }
 
   /** A save is done: back to the list. */
   @action saved(): void {
-    this.closeForm();
+    this.stopAdding();
     this.closeDialog();
   }
 
@@ -162,27 +137,35 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
     </header>
     <div class="flex min-w-0 flex-col gap-4">
       {{#if @canChange}}
-        <div
-          role="tablist"
-          aria-label="Current or past contacts"
-          class="{{SEGMENT_TRACK}} grid grid-cols-2 sm:max-w-80"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={{if (eq this.tab "current") "true" "false"}}
-            class="{{segmentClasses (eq this.tab 'current')}} min-h-[42px]"
-            data-test-contacts-tab="current"
-            {{on "click" (fn this.showTab "current")}}
-          >Current · {{this.current.length}}</button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={{if (eq this.tab "past") "true" "false"}}
-            class="{{segmentClasses (eq this.tab 'past')}} min-h-[42px]"
-            data-test-contacts-tab="past"
-            {{on "click" (fn this.showTab "past")}}
-          >{{this.pastLabel}}</button>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Current or past contacts"
+            class="{{SEGMENT_TRACK}}
+              grid min-w-0 flex-[1_1_240px] grid-cols-2 sm:max-w-80"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={{if (eq this.tab "current") "true" "false"}}
+              class="{{segmentClasses (eq this.tab 'current')}} min-h-[42px]"
+              data-test-contacts-tab="current"
+              {{on "click" (fn this.showTab "current")}}
+            >Current · {{this.current.length}}</button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={{if (eq this.tab "past") "true" "false"}}
+              class="{{segmentClasses (eq this.tab 'past')}} min-h-[42px]"
+              data-test-contacts-tab="past"
+              {{on "click" (fn this.showTab "past")}}
+            >{{this.pastLabel}}</button>
+          </div>
+          <Button
+            @variant="outline"
+            data-test-add-contact
+            {{on "click" this.startAdding}}
+          >+ Add a contact</Button>
         </div>
       {{/if}}
       {{#if (eq this.tab "current")}}
@@ -220,12 +203,23 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
               </thead>
               <tbody>
                 {{#each this.current as |contact|}}
+                  {{! The name is the link, for keyboards and screen readers. }}
+                  {{! template-lint-disable no-invalid-interactive }}
                   <tr
-                    class="border-t border-divider"
+                    class="cursor-pointer border-t border-divider hover:bg-page"
                     data-test-contact-row={{contact.name}}
+                    {{on "click" (fn this.open contact)}}
                   >
                     <th scope="row" class="{{CELL}} font-semibold">
-                      {{contact.name}}
+                      <LinkTo
+                        @route="authenticated.contacts.contact"
+                        @model={{contact.id}}
+                        class="hover:text-primary hover:underline"
+                        data-test-open-contact={{contact.name}}
+                      >{{contact.name}}<span
+                          aria-hidden="true"
+                          class="ms-1.5 text-muted"
+                        >›</span></LinkTo>
                       {{#if (isFull contact)}}
                         <span class="block text-xs font-normal text-muted">Since
                           {{formatDate contact.started_on}}</span>
@@ -342,12 +336,23 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
               </thead>
               <tbody>
                 {{#each this.past as |contact|}}
+                  {{! The name is the link, for keyboards and screen readers. }}
+                  {{! template-lint-disable no-invalid-interactive }}
                   <tr
-                    class="border-t border-divider"
+                    class="cursor-pointer border-t border-divider hover:bg-page"
                     data-test-contact-row={{contact.name}}
+                    {{on "click" (fn this.open contact)}}
                   >
                     <th scope="row" class="{{CELL}} font-semibold">
-                      {{contact.name}}
+                      <LinkTo
+                        @route="authenticated.contacts.contact"
+                        @model={{contact.id}}
+                        class="hover:text-primary hover:underline"
+                        data-test-open-contact={{contact.name}}
+                      >{{contact.name}}<span
+                          aria-hidden="true"
+                          class="ms-1.5 text-muted"
+                        >›</span></LinkTo>
                       {{#if contact.ended_on}}
                         <span
                           class="block text-xs font-normal text-muted"
@@ -388,35 +393,16 @@ export default class ContactsPage extends Component<ContactsPageSignature> {
           </ScrollBox>
         </Card>
       {{/if}}
-      {{#if @canChange}}
-        {{#each this.editingList key="id" as |contact|}}
-          <FormCard
-            @title={{concat "Edit " contact.name}}
-            @onCancel={{this.closeForm}}
-            data-test-contact-form-title
-          >
-            <ContactForm @contact={{contact}} @onSaved={{this.saved}} />
-          </FormCard>
-        {{else}}
-          {{#if this.adding}}
-            <FormCard
-              @title="Add a contact"
-              @onCancel={{this.closeForm}}
-              data-test-contact-form-title
-            >
-              <ContactForm @onSaved={{this.saved}} />
-            </FormCard>
-          {{else}}
-            <Button
-              @variant="outline"
-              class="self-start"
-              data-test-add-contact
-              {{on "click" this.startAdding}}
-            >+ Add a contact</Button>
-          {{/if}}
-        {{/each}}
-      {{/if}}
     </div>
+    {{#if this.adding}}
+      <FormDialog
+        class="max-w-2xl!"
+        @title="Add a contact"
+        @onClose={{this.stopAdding}}
+      >
+        <ContactForm @onSaved={{this.saved}} />
+      </FormDialog>
+    {{/if}}
     {{#if this.ending}}
       <EndContactDialog
         @contact={{this.ending}}

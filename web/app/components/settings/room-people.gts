@@ -11,7 +11,7 @@ import { fullText, openMonths, stayText } from '../../utils/rooms';
 import AddMemberForm from '../members/add-member-form';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
-import Dialog from '../ui/dialog';
+import FormDialog from '../ui/form-dialog';
 import FormError from '../ui/form-error';
 import RemovePersonDialog from './remove-person-dialog';
 import RoomPersonPicker, { type PickedPerson } from './room-person-picker';
@@ -208,19 +208,13 @@ export default class RoomPeople extends Component<RoomPeopleSignature> {
       />
     {{/if}}
     {{#if this.addingNew}}
-      <Dialog @title="Add a member" @onClose={{this.closeNew}}>
+      <FormDialog @title="Add a member" @onClose={{this.closeNew}}>
         <AddMemberForm
           @rooms={{@rooms}}
           @roomId={{@room.id}}
           @onAdded={{this.newAdded}}
         />
-        <Button
-          @variant="secondary"
-          class="mt-2 w-full"
-          data-test-new-person-cancel
-          {{on "click" this.closeNew}}
-        >Cancel</Button>
-      </Dialog>
+      </FormDialog>
     {{/if}}
   </template>
 }

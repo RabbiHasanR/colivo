@@ -165,7 +165,7 @@ module('Acceptance | a member', function (hooks) {
       log.clear();
       clock.forward(minutes);
 
-      await click('[data-test-view-member-photo]');
+      await click('[data-test-view-person-photo]');
 
       assert
         .dom('[data-test-photo-dialog] img')

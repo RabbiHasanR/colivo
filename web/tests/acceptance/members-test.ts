@@ -26,7 +26,7 @@ module('Acceptance | members', function (hooks) {
     await visit('/members');
     assert.dom('[data-test-add-member-form]').doesNotExist();
     await click('[data-test-add-member]');
-    assert.dom('[data-test-add-member-form]').exists();
+    assert.dom('dialog [data-test-add-member-form]').exists();
     await click('[data-test-form-cancel]');
     assert.dom('[data-test-add-member-form]').doesNotExist();
     await click('[data-test-add-member]');

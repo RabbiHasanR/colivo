@@ -60,9 +60,7 @@ module('Acceptance | home & landlord', function (hooks) {
     assert.dom('[data-test-fact="Address"]').hasText('House 12, Mirpur');
     assert.dom('[data-test-fact="Monthly rent"]').hasText('৳15,645');
     assert.dom('[data-test-fact="Landlord name"]').hasText('Nurul Hossain');
-    assert
-      .dom('[data-test-landlord-method="phone"]')
-      .includesText('01711-234567');
+    assert.dom('[data-test-method="phone"]').includesText('01711-234567');
     assert.dom('input:not([type="file"])').doesNotExist();
   });
 

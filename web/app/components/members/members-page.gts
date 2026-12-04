@@ -9,7 +9,7 @@ import type RoomsService from '../../services/rooms';
 import type { Rooms } from '../../services/rooms';
 import { byName } from '../../utils/names';
 import Button from '../ui/button';
-import FormCard from '../ui/form-card';
+import FormDialog from '../ui/form-dialog';
 import AddMemberForm from './add-member-form';
 import DeactivateDialog from './deactivate-dialog';
 import MemberTabs from './member-tabs';
@@ -74,37 +74,23 @@ export default class MembersPage extends Component<MembersPageSignature> {
           }}</p>
         <h1 class="text-3xl font-semibold">Members &amp; roles</h1>
       </div>
-      {{#unless this.adding}}
-        <Button
-          @variant="outline"
-          data-test-add-member
-          {{on "click" this.startAdding}}
-        >+ Add a member</Button>
-      {{/unless}}
+      <Button
+        @variant="outline"
+        data-test-add-member
+        {{on "click" this.startAdding}}
+      >+ Add a member</Button>
     </header>
-    <div class="flex flex-wrap items-start gap-4">
-      <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
-        <MemberTabs
-          @members={{this.shown}}
-          @onDeactivate={{this.askToDeactivate}}
-          @onReactivate={{this.askToReactivate}}
-          @onRoleChanged={{this.closeDialogs}}
-        />
-      </div>
-      {{#if this.adding}}
-        {{! Above the list until there is room beside it. }}
-        <div
-          class="order-first flex min-w-0 flex-[1_1_340px] flex-col gap-4 min-[1360px]:order-none"
-        >
-          <FormCard @title="Add a member" @onCancel={{this.stopAdding}}>
-            <AddMemberForm
-              @rooms={{this.adding}}
-              @onAdded={{this.stopAdding}}
-            />
-          </FormCard>
-        </div>
-      {{/if}}
-    </div>
+    <MemberTabs
+      @members={{this.shown}}
+      @onDeactivate={{this.askToDeactivate}}
+      @onReactivate={{this.askToReactivate}}
+      @onRoleChanged={{this.closeDialogs}}
+    />
+    {{#if this.adding}}
+      <FormDialog @title="Add a member" @onClose={{this.stopAdding}}>
+        <AddMemberForm @rooms={{this.adding}} @onAdded={{this.stopAdding}} />
+      </FormDialog>
+    {{/if}}
     {{#if this.deactivating}}
       <DeactivateDialog
         @member={{this.deactivating}}

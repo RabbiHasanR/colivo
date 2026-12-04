@@ -208,7 +208,7 @@ module('Integration | Component | settings/home-page', function (hooks) {
         assert.dom(`[data-test-fact="${fact}"]`).hasText(text!);
       }
       const phones = [
-        ...document.querySelectorAll('[data-test-landlord-method="phone"]'),
+        ...document.querySelectorAll('[data-test-method="phone"]'),
       ].map((each) => each.textContent?.trim().replace(/\s+/g, ' '));
       assert.deepEqual(phones, [
         'Mobile 01711-234567 Primary',

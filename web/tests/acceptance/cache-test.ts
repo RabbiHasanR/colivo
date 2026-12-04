@@ -271,8 +271,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
         ],
         [
           '/contacts',
-          '[data-test-edit-contact="Rahima Begum"]',
-          '[data-test-contact-photo] img',
+          '[data-test-contact-row="Rahima Begum"]',
+          '[data-test-view-person-photo] img',
         ],
       ] as const) {
         answers = 0;
@@ -453,7 +453,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
 
     log.clear();
     await click('[data-test-change-room]');
-    await click('[data-test-change-close]');
+    await click('[data-test-form-cancel]');
     await click('[data-test-back-to-members]');
     await click('[data-test-add-member]');
     assert.dom('[data-test-add-member-room]').exists();

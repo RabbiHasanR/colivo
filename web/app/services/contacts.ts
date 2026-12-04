@@ -40,8 +40,23 @@ export default class ContactsService extends Service {
   }
 
   /** Before a contact's photo shows: renew its link if it has ended (B100). */
-  renewPhotoLinks(): Promise<void> {
-    return this.store.renewIfOld(listContacts('current'));
+  renewPhotoLinks(status: 'current' | 'past' = 'current'): Promise<void> {
+    return this.store.renewIfOld(listContacts(status));
+  }
+
+  /** Whose edit form opens with their page, if Edit in the table was pressed. */
+  private editingNext: string | null = null;
+
+  /** Open a contact's edit form when their page next opens (B140). */
+  editNext(id: string): void {
+    this.editingNext = id;
+  }
+
+  /** Whether their form opens now; only once. */
+  takeEditing(id: string): boolean {
+    const editing = this.editingNext === id;
+    this.editingNext = null;
+    return editing;
   }
 
   /** A new contact shows in the cached Current list at once (B72). */

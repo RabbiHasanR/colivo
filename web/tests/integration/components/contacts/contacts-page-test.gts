@@ -17,40 +17,6 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('Edit shows "Edit Rahima Begum" with her values and saves the changes', async function (assert) {
-    // GIVEN Rahima Begum, the cook, and SpeedNet, read through the app: the
-    //       page shows the cached list
-    // WHEN  the owner presses Edit on Rahima, changes her note and saves
-    // THEN  the form showed her values, the change was sent, and the list
-    //       shows her new note
-    const sent: unknown[] = [];
-    worker.use(
-      http.patch('*/api/v1/contacts/:id', async ({ request }) => {
-        sent.push(await request.clone().json());
-        return undefined;
-      }),
-      ...contactsApi([rahima, speedNet]),
-    );
-    const current = await this.owner.lookup('service:contacts').list();
-    await render(
-      <template>
-        <ContactsPage @current={{current}} @canChange={{true}} />
-      </template>,
-    );
-
-    await click('[data-test-edit-contact="Rahima Begum"]');
-    assert.dom('[data-test-contact-form-title]').hasText('Edit Rahima Begum');
-    assert.dom('[data-test-contact-name]').hasValue('Rahima Begum');
-    assert.dom('[data-test-method-value="phone-0"]').hasValue('01911-223344');
-    await fillIn('[data-test-contact-note]', 'Comes at 10 am');
-    await click('[data-test-contact-submit]');
-
-    assert.deepEqual(sent, [{ note: 'Comes at 10 am' }], 'only what changed');
-    assert
-      .dom('[data-test-contact-row="Rahima Begum"]')
-      .includesText('Comes at 10 am');
-  });
-
   test('Mark as left asks for the date, then the contact shows under Past', async function (assert) {
     // GIVEN Rahima Begum, the cook, and SpeedNet
     // WHEN  the owner marks Rahima as left on 20 Nov 2026
@@ -174,8 +140,8 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
   test('starts with "+ Add a contact"; it opens the form, and Cancel closes it', async function (assert) {
     // GIVEN Rahima Begum, the cook
     // WHEN  the owner opens Contacts, presses "+ Add a contact", then Cancel
-    // THEN  no form shows at first; the button opens "Add a contact"; Cancel
-    //       closes it and the button is back
+    // THEN  no form shows at first; the button opens "Add a contact" in a
+    //       popup; Cancel closes it
     const current = [rahima];
     await render(
       <template>
@@ -185,11 +151,11 @@ module('Integration | Component | contacts/contacts-page', function (hooks) {
 
     assert.dom('[data-test-contact-form]').doesNotExist();
     await click('[data-test-add-contact]');
-    assert.dom('[data-test-contact-form-title]').hasText('Add a contact');
+    assert.dom('dialog').hasAttribute('aria-label', 'Add a contact');
+    assert.dom('dialog [data-test-contact-form]').exists();
     await click('[data-test-form-cancel]');
 
-    assert.dom('[data-test-contact-form]').doesNotExist();
-    assert.dom('[data-test-add-contact]').exists();
+    assert.dom('dialog').doesNotExist();
   });
 
   test('Current shows first; Past loads only when its tab is opened', async function (assert) {

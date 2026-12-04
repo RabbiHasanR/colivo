@@ -19,7 +19,7 @@ import IdDocumentRow from '../profile/id-document-row';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
-import ChangeDialog from './change-dialog';
+import FormDialog from '../ui/form-dialog';
 import IdDocumentEditor from './id-document-editor';
 import RentShareEditor from './rent-share-editor';
 import RoleEditor from './role-editor';
@@ -208,8 +208,9 @@ export default class MemberCard extends Component<MemberCardSignature> {
       </div>
     </Card>
     {{#if this.changingRoom}}
-      <ChangeDialog
+      <FormDialog
         @title="{{@member.name}}'s room"
+        @closeLabel="Close"
         @onClose={{this.closeChange}}
       >
         <RoomEditor
@@ -220,14 +221,15 @@ export default class MemberCard extends Component<MemberCardSignature> {
         {{#if this.canShareRent}}
           <RentShareEditor class="mt-2" @member={{@member}} />
         {{/if}}
-      </ChangeDialog>
+      </FormDialog>
     {{else if this.changingId}}
-      <ChangeDialog
+      <FormDialog
         @title="{{@member.name}}'s ID document"
+        @closeLabel="Close"
         @onClose={{this.closeChange}}
       >
         <IdDocumentEditor @member={{@member}} @onSaved={{this.closeChange}} />
-      </ChangeDialog>
+      </FormDialog>
     {{/if}}
   </template>
 }

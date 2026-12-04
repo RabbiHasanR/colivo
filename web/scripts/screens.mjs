@@ -571,7 +571,7 @@ const PAGES = [
     name: 'member-page-photo',
     path: '/members/m2',
     loggedIn: true,
-    click: '[data-test-view-member-photo]',
+    click: '[data-test-view-person-photo]',
   },
   {
     name: 'member-page-room',
@@ -708,6 +708,8 @@ const PAGES = [
     click: '[data-test-add-contact]',
     upload: ['[data-test-add-document] input', 'contract.pdf'],
   },
+  { name: 'contact-page', path: '/contacts/c1', loggedIn: true },
+  { name: 'contact-page-landlord', path: '/contacts/c0', loggedIn: true },
   {
     name: 'contact-edit',
     path: '/contacts',

@@ -2,38 +2,41 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
-import { service } from '@ember/service';
-import type MembersService from '../../services/members';
-import type { PublicMember } from '../../services/members';
-import FilePicker, { type Uploaded } from '../files/file-picker';
-import PhotoDialog from '../files/photo-dialog';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import ConfirmDialog from '../ui/confirm-dialog';
+import FilePicker, { type Uploaded } from './file-picker';
+import PhotoDialog from './photo-dialog';
 
-interface MemberPhotoSignature {
+interface PersonPhotoSignature {
   Args: {
-    member: Pick<PublicMember, 'id' | 'name' | 'photo_url'>;
-    /** Someone who no longer lives in the home (grey). */
+    name: string;
+    photoUrl: string | null;
+    purpose: 'profile_photo' | 'contact_photo';
+    /** Someone who no longer lives or works here (grey). */
     faded?: boolean;
-    /** Whoever may edit them changes it too; everyone else just looks. */
-    canChange?: boolean;
+    /** Renews the photo's link if it has ended, before it is shown. */
+    onShow: () => Promise<void>;
+    /** Sets the photo, or removes it with null; without it, people look. */
+    onChange?: (attachmentId: string | null) => Promise<unknown>;
   };
 }
 
 /**
- * A member's photo on their page (B130, B135): it opens full size, with
- * Change photo and Remove; with none, the circle adds one.
+ * A member's or a contact's photo on their page (B135, B140): it opens full
+ * size, with Change photo and Remove; with none, the circle adds one.
  */
-export default class MemberPhoto extends Component<MemberPhotoSignature> {
-  @service declare members: MembersService;
-
+export default class PersonPhoto extends Component<PersonPhotoSignature> {
   /** Open full size, or asking before it is removed. */
   @tracked dialog: 'view' | 'remove' | null = null;
 
+  get viewing(): boolean {
+    return this.dialog === 'view';
+  }
+
   @action
   async view(): Promise<void> {
-    await this.members.renewPhotoLinks();
+    await this.args.onShow();
     this.dialog = 'view';
   }
 
@@ -47,51 +50,47 @@ export default class MemberPhoto extends Component<MemberPhotoSignature> {
 
   @action
   async change(uploaded: Uploaded): Promise<void> {
-    await this.members.setPhoto(this.args.member.id, uploaded.id);
+    await this.args.onChange?.(uploaded.id);
   }
 
   @action
   async remove(): Promise<void> {
-    await this.members.setPhoto(this.args.member.id, null);
+    await this.args.onChange?.(null);
     this.close();
   }
 
-  get viewing(): boolean {
-    return this.dialog === 'view';
-  }
-
   <template>
-    {{#if @member.photo_url}}
+    {{#if @photoUrl}}
       <button
         type="button"
-        aria-label="See {{@member.name}}'s photo full size"
+        aria-label="See {{@name}}'s photo full size"
         class="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        data-test-view-member-photo
+        data-test-view-person-photo
         {{on "click" this.view}}
       ><Avatar
-          @name={{@member.name}}
-          @photoUrl={{@member.photo_url}}
+          @name={{@name}}
+          @photoUrl={{@photoUrl}}
           @size="lg"
           @faded={{@faded}}
         /></button>
       {{#if this.viewing}}
         <PhotoDialog
-          @title={{@member.name}}
-          @url={{@member.photo_url}}
+          @title={{@name}}
+          @url={{@photoUrl}}
           @onClose={{this.close}}
         >
-          {{#if @canChange}}
+          {{#if @onChange}}
             <Button
               @variant="danger-outline"
               class="min-h-12!"
-              data-test-remove-member-photo
+              data-test-remove-person-photo
               {{on "click" this.askToRemove}}
             >Remove</Button>
             <FilePicker
-              @purpose="profile_photo"
+              @purpose={{@purpose}}
               @label="Change photo"
               @onUploaded={{this.change}}
-              data-test-member-photo
+              data-test-person-photo
             />
           {{/if}}
         </PhotoDialog>
@@ -103,22 +102,22 @@ export default class MemberPhoto extends Component<MemberPhotoSignature> {
           @onCancel={{this.close}}
         >
           <img
-            src={{@member.photo_url}}
-            alt={{@member.name}}
+            src={{@photoUrl}}
+            alt={{@name}}
             class="max-h-60 w-full rounded-field object-contain"
           />
         </ConfirmDialog>
       {{/if}}
-    {{else if @canChange}}
+    {{else if @onChange}}
       <FilePicker
-        @purpose="profile_photo"
+        @purpose={{@purpose}}
         @look="round"
         @label="+ Photo"
         @onUploaded={{this.change}}
-        data-test-member-photo
+        data-test-person-photo
       />
     {{else}}
-      <Avatar @name={{@member.name}} @size="lg" @faded={{@faded}} />
+      <Avatar @name={{@name}} @size="lg" @faded={{@faded}} />
     {{/if}}
   </template>
 }

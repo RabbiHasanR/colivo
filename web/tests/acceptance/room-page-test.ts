@@ -164,7 +164,7 @@ module('Acceptance | a room', function (hooks) {
     await visit('/settings/rooms');
     await visit('/members');
     await click('[data-test-member-row="Maruf"]');
-    await triggerEvent('[data-test-member-photo] input', 'change', {
+    await triggerEvent('[data-test-person-photo] input', 'change', {
       files: [pngFile('maruf.png')],
     });
     log.clear();

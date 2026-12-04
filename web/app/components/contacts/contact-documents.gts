@@ -8,16 +8,19 @@ import DocumentList from '../files/document-list';
 import type { Uploaded } from '../files/file-picker';
 import ConfirmDialog from '../ui/confirm-dialog';
 
-interface LandlordDocumentsSignature {
+interface ContactDocumentsSignature {
+  Element: HTMLDivElement;
   Args: {
-    landlord: Contact;
-    /** Documents were added or removed, and saved: the owner only. */
-    onChanged?: (landlord: Contact) => void;
+    contact: Contact;
+    /** Lets documents be added and removed; otherwise they are only seen. */
+    canChange: boolean;
+    /** They were, and saved: for a page that keeps its own copy. */
+    onChanged?: (contact: Contact) => void;
   };
 }
 
-/** The landlord's documents on their card (B112, B113). */
-export default class LandlordDocuments extends Component<LandlordDocumentsSignature> {
+/** A contact's documents on their page (B140), or the landlord's on theirs. */
+export default class ContactDocuments extends Component<ContactDocumentsSignature> {
   @service declare contacts: ContactsService;
 
   /** The document being removed (the dialog is open), if any. */
@@ -26,8 +29,9 @@ export default class LandlordDocuments extends Component<LandlordDocumentsSignat
   @action
   async add(files: Uploaded[]): Promise<void> {
     const ids = files.map(({ id }) => id);
-    const { landlord, onChanged } = this.args;
-    onChanged?.(await this.contacts.addDocuments(landlord.id, ids));
+    const { contact, onChanged } = this.args;
+    const changed = await this.contacts.addDocuments(contact.id, ids);
+    onChanged?.(changed);
   }
 
   @action askToRemove(document: ContactDocument): void {
@@ -41,9 +45,9 @@ export default class LandlordDocuments extends Component<LandlordDocumentsSignat
   @action
   async remove(): Promise<void> {
     if (!this.removing) return;
-    const { landlord, onChanged } = this.args;
+    const { contact, onChanged } = this.args;
     const changed = await this.contacts.removeDocument(
-      landlord.id,
+      contact.id,
       this.removing.id,
     );
     this.removing = null;
@@ -52,10 +56,10 @@ export default class LandlordDocuments extends Component<LandlordDocumentsSignat
 
   <template>
     <DocumentList
-      @documents={{@landlord.documents}}
-      @onAdd={{if @onChanged this.add}}
-      @onRemove={{if @onChanged this.askToRemove}}
-      data-test-landlord-documents
+      @documents={{@contact.documents}}
+      @onAdd={{if @canChange this.add}}
+      @onRemove={{if @canChange this.askToRemove}}
+      ...attributes
     />
     {{#if this.removing}}
       <ConfirmDialog

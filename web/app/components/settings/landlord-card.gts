@@ -2,48 +2,13 @@ import type { TOC } from '@ember/component/template-only';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import type { Contact } from '../../services/contacts';
+import ContactDocuments from '../contacts/contact-documents';
+import ContactMethods from '../contacts/contact-methods';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
-import Tag from '../ui/tag';
-import LandlordDocuments from './landlord-documents';
+
 import LandlordPhoto from './landlord-photo';
-
-type Method = Contact['methods'][number];
-
-function methodsOf(landlord: Contact, kind: Method['kind']): Method[] {
-  return landlord.methods.filter((each) => each.kind === kind);
-}
-
-/** Which one is used matters only when there are several. */
-function isChosen(method: Method, methods: Method[]): boolean {
-  return method.is_primary && methods.length > 1;
-}
-
-/** The landlord's phones, or their emails, each with its label. */
-const Methods: TOC<{ Args: { label: string; methods: Method[] } }> = <template>
-  {{#if @methods.length}}
-    <div class="flex min-w-0 flex-col gap-0.5">
-      <dt class="text-xs text-muted">{{@label}}</dt>
-      {{#each @methods as |method|}}
-        <dd
-          class="flex flex-wrap items-center gap-x-2 text-[15px]"
-          data-test-landlord-method={{method.kind}}
-        >
-          {{#if method.label}}
-            <span class="text-xs text-muted">{{method.label}}</span>
-          {{/if}}
-          <span class="min-w-0 break-words tabular-nums">{{method.shown}}</span>
-          {{#if (isChosen method @methods)}}
-            <Tag @tone="teal">Primary</Tag>
-          {{/if}}
-        </dd>
-      {{/each}}
-    </div>
-  {{else}}
-    <Fact @label={{@label}} @value={{null}} />
-  {{/if}}
-</template>;
 
 interface LandlordCardSignature {
   Args: {
@@ -87,12 +52,13 @@ const LandlordCard: TOC<LandlordCardSignature> = <template>
       <LandlordPhoto @landlord={{@landlord}} @onChanged={{@onFilesChanged}} />
       <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Fact @label="Landlord name" @value={{@landlord.name}} />
-        <Methods @label="Phones" @methods={{methodsOf @landlord "phone"}} />
-        <Methods @label="Emails" @methods={{methodsOf @landlord "email"}} />
+        <ContactMethods @methods={{@landlord.methods}} />
       </dl>
-      <LandlordDocuments
-        @landlord={{@landlord}}
+      <ContactDocuments
+        @contact={{@landlord}}
+        @canChange={{if @onFilesChanged true false}}
         @onChanged={{@onFilesChanged}}
+        data-test-landlord-documents
       />
     {{else}}
       <p class="text-[15px] text-muted">Not added yet</p>

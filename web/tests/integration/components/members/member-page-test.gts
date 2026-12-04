@@ -141,16 +141,16 @@ module('Integration | Component | members/member-page', function (hooks) {
         <MemberPage @members={{members}} @memberId={{sumi.id}} />
       </template>,
     );
-    await triggerEvent('[data-test-member-photo] input', 'change', pick);
+    await triggerEvent('[data-test-person-photo] input', 'change', pick);
 
     await render(
       <template>
         <MemberPage @members={{members}} @memberId={{maruf.id}} />
       </template>,
     );
-    await click('[data-test-view-member-photo]');
-    await triggerEvent('[data-test-member-photo] input', 'change', pick);
-    await click('[data-test-remove-member-photo]');
+    await click('[data-test-view-person-photo]');
+    await triggerEvent('[data-test-person-photo] input', 'change', pick);
+    await click('[data-test-remove-person-photo]');
     await click('[data-test-confirm]');
 
     assert.deepEqual(sent, [
@@ -186,7 +186,7 @@ module('Integration | Component | members/member-page', function (hooks) {
     );
 
     await click('[data-test-change-room]');
-    await click('[data-test-change-close]');
+    await click('[data-test-form-cancel]');
     assert.dom('dialog').doesNotExist();
     assert.deepEqual(await log.sent(), ['GET rooms']);
     log.clear();
@@ -263,14 +263,14 @@ module('Integration | Component | members/member-page', function (hooks) {
     const members = [rabbi];
     const away = [{ ...owner, joined_on: null, move_from: null }];
     const changes =
-      '[data-test-member-photo], [data-test-remove-member-photo], [data-test-change-room], [data-test-change-id]';
+      '[data-test-person-photo], [data-test-remove-person-photo], [data-test-change-room], [data-test-change-id]';
     session.me = me('manager');
     await render(
       <template>
         <MemberPage @members={{members}} @memberId={{rabbi.id}} />
       </template>,
     );
-    await click('[data-test-view-member-photo]');
+    await click('[data-test-view-person-photo]');
     assert.dom('[data-test-photo-dialog] img').exists();
     assert.dom(changes).doesNotExist();
 

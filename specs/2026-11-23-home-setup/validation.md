@@ -580,8 +580,8 @@ Added on 4 Dec 2026, group 21, from the user's check of Contacts.
   phones and emails, note, bills paid to them and documents. Another member sees
   only the photo, name, kind and phones, and nothing to change. The landlord's is
   only to look at, with a link to Home & landlord; a past contact's has Working
-  again and nothing else. Opening it from the list makes no request while its
-  photo links work. [web]
+  again and nothing else. Opening a current one makes no request while its photo
+  links work; a past one follows the cache's rule. [web]
 - B140 — On the page the owner or a manager changes the photo by clicking it (Change
   photo, Remove), adds one or several documents and removes one after a confirm,
   each in one request. Edit, in the table too, opens the form in place, with only

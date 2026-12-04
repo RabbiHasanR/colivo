@@ -1,7 +1,10 @@
-import type { TOC } from '@ember/component/template-only';
-import { LinkTo } from '@ember/routing';
-import type { PublicMember } from '../../services/members';
-import MemberPhoto from './member-photo';
+import Component from '@glimmer/component';
+import { action } from '@ember/object';
+import { service } from '@ember/service';
+import type MembersService from '../../services/members';
+import type { Member, PublicMember } from '../../services/members';
+import PersonPhoto from '../files/person-photo';
+import PageHeader from '../ui/page-header';
 
 interface MemberHeaderSignature {
   Args: {
@@ -14,26 +17,32 @@ interface MemberHeaderSignature {
 }
 
 /** The top of a member's page: back to Members, their photo and name (B130). */
-const MemberHeader: TOC<MemberHeaderSignature> = <template>
-  <header class="flex flex-col gap-2">
-    <p class="text-[13px]">
-      <LinkTo
-        @route="authenticated.members"
-        class="-my-3 inline-flex min-h-touch items-center text-primary hover:text-primary-hover"
-        data-test-back-to-members
-      >‹ Members</LinkTo>
-    </p>
-    <div class="flex min-w-0 items-center gap-3.5">
-      <MemberPhoto
-        @member={{@member}}
-        @faded={{@faded}}
-        @canChange={{@canChange}}
-      />
-      <h1
-        class="min-w-0 text-3xl font-semibold break-words"
-      >{{@member.name}}</h1>
-    </div>
-  </header>
-</template>;
+export default class MemberHeader extends Component<MemberHeaderSignature> {
+  @service declare members: MembersService;
 
-export default MemberHeader;
+  @action renewLink(): Promise<void> {
+    return this.members.renewPhotoLinks();
+  }
+
+  @action setPhoto(attachmentId: string | null): Promise<Member> {
+    return this.members.setPhoto(this.args.member.id, attachmentId);
+  }
+
+  <template>
+    <PageHeader
+      @title={{@member.name}}
+      @back="Members"
+      @route="authenticated.members"
+      data-test-back-to-members
+    >
+      <PersonPhoto
+        @name={{@member.name}}
+        @photoUrl={{@member.photo_url}}
+        @purpose="profile_photo"
+        @faded={{@faded}}
+        @onShow={{this.renewLink}}
+        @onChange={{if @canChange this.setPhoto}}
+      />
+    </PageHeader>
+  </template>
+}

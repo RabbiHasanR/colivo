@@ -15,12 +15,10 @@ import {
   type Contact,
 } from 'colivo-web/tests/helpers/contacts';
 import {
-  contactFilesApi,
   pdfFile,
   pngFile,
   uploadLog,
   uploadsApi,
-  viewUrl,
 } from 'colivo-web/tests/helpers/files';
 import ContactForm from 'colivo-web/components/contacts/contact-form';
 
@@ -113,66 +111,6 @@ module('Integration | Component | contacts/contact-form', function (hooks) {
     await click('[data-test-contact-submit]');
 
     assert.dom('[data-test-methods-error]').hasText(notValid);
-  });
-
-  test('on Edit, a photo and a document are added at once', async function (assert) {
-    // GIVEN Rahima's edit form; the API takes uploads and contact files
-    // WHEN  the owner adds her photo, then "note.pdf"
-    // THEN  both are on her at once: the photo shows, the document is listed
-    const log = uploadLog();
-    const cook = structuredClone(rahima);
-    worker.use(...uploadsApi(log), ...contactFilesApi([cook], log));
-    const onSaved = () => {};
-    await render(
-      <template>
-        <ContactForm @contact={{cook}} @onSaved={{onSaved}} />
-      </template>,
-    );
-
-    await triggerEvent('[data-test-contact-photo] input', 'change', {
-      files: [pngFile('rahima.png')],
-    });
-    await triggerEvent('[data-test-add-document] input', 'change', {
-      files: [pdfFile('note.pdf', 2048)],
-    });
-
-    assert
-      .dom('[data-test-contact-photo] img')
-      .hasAttribute('src', viewUrl(log.uploaded[0]!));
-    assert
-      .dom('[data-test-document="note.pdf"]')
-      .hasText('note.pdf · PDF · 2 KB');
-  });
-
-  test('on Edit, two documents picked together are one save', async function (assert) {
-    // GIVEN Rahima's edit form
-    // WHEN  the owner picks nid.pdf and note.pdf together
-    // THEN  both are listed, saved in one request
-    const log = uploadLog();
-    const cook = structuredClone(rahima);
-    let saves = 0;
-    worker.use(
-      http.post('*/api/v1/contacts/:id/documents', () => {
-        saves += 1;
-        return undefined;
-      }),
-      ...uploadsApi(log),
-      ...contactFilesApi([cook], log),
-    );
-    const onSaved = () => {};
-    await render(
-      <template>
-        <ContactForm @contact={{cook}} @onSaved={{onSaved}} />
-      </template>,
-    );
-
-    await triggerEvent('[data-test-add-document] input', 'change', {
-      files: [pdfFile('nid.pdf'), pdfFile('note.pdf')],
-    });
-
-    assert.dom('[data-test-document="nid.pdf"]').exists();
-    assert.dom('[data-test-document="note.pdf"]').exists();
-    assert.strictEqual(saves, 1, 'one save');
   });
 
   test('on Add, the photo and documents go with the contact, in one request', async function (assert) {

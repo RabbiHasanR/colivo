@@ -17,7 +17,10 @@ Router.map(function () {
       this.route('member', { path: '/:member_id' });
     });
     // The home's contacts (Phase 2): every member; changes for the staff.
-    this.route('contacts');
+    // The lists, and a contact's own page (group 21).
+    this.route('contacts', function () {
+      this.route('contact', { path: '/:contact_id' });
+    });
     // My profile (Phase 1c): your name, phone and email.
     this.route('profile');
     this.route('welcome');

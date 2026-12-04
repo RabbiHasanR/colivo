@@ -1295,18 +1295,18 @@ and the popups' parts are shared now, so their tests use the shared names
 
 ### B138 — Adding in a popup
 
-- [x] T138.1 web integration — it opens, Cancel closes it _(changes the test of the form's button)_; the member's too _(changes T129.1)_
+- [x] T138.1 web integration — it opens, Cancel closes it _(changes the test of the form's button)_; the member's too _(changes T129.1)_ ✅
 
 ### B139 — A contact's page
 
-- [x] T139.1 web acceptance — the acceptance test: from the row, with no request but the save
-- [x] T139.2 web acceptance — from its own address, for a current and a past one; one that isn't there shows Contacts
-- [x] T139.3 web integration — everything for the owner; a member sees no more than the list has, with no button; the landlord has only the link; a past contact only Working again
-- [x] T139.4 web acceptance — Mark as left and Working again on the page, one request each
+- [x] T139.1 web acceptance — the acceptance test: from the row, with no request but the save ✅
+- [x] T139.2 web acceptance — from its own address, for a current and a past one; one that isn't there shows Contacts ✅
+- [x] T139.3 web integration — everything for the owner; a member sees no more than the list has, with no button; the landlord has only the link; a past contact only Working again ✅
+- [x] T139.4 web acceptance — Mark as left and Working again on the page, one request each ✅
 
 ### B140 — Changed on the page
 
-- [x] T140.1 web acceptance — the photo added, changed and removed; one request each
-- [x] T140.2 web acceptance — two documents are one save; one removed after a confirm _(was Edit's)_
-- [x] T140.3 web acceptance — Edit in the table opens the form on the page, with no files; Cancel sends nothing
-- [x] T140.4 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_
+- [x] T140.1 web acceptance — the photo added, changed and removed; one request each ✅
+- [x] T140.2 web acceptance — two documents are one save; one removed after a confirm _(was Edit's)_ ✅
+- [x] T140.3 web acceptance — Edit in the table opens the form on the page, with no files; Cancel sends nothing ✅
+- [x] T140.4 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_ ✅
