@@ -29,29 +29,38 @@ export default class BillsService extends Service {
   }
 
   /**
-   * Every bill save shows in the cached list at once (B72); the contacts'
-   * "bills they're paid for" are read again when next shown.
+   * Every bill save shows in the cached list at once (B72). Contacts lists
+   * the bills each one is paid: read again when next shown, but only when the
+   * bill is, or was, paid to someone (B137).
    */
   async add(fields: BillFields): Promise<Bill> {
     const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
     this.store.addToList(listBills(), 'bill', content.data.id);
-    this.store.markStale('contact');
+    if (fields.paid_to_contact_id) this.store.markStale('contact');
     return content.data;
   }
 
   async update(id: string, changes: BillChanges): Promise<Bill> {
+    const listed = 'name' in changes && this.isPaidToSomeone(id);
     const { content } = await this.store.request<Doc<Bill>>(
       updateBill(id, changes),
     );
-    this.store.markStale('contact');
+    if (listed || 'paid_to_contact_id' in changes) {
+      this.store.markStale('contact');
+    }
     return content.data;
   }
 
   async remove(id: string): Promise<Bill> {
+    const listed = this.isPaidToSomeone(id);
     const { content } = await this.store.request<Doc<Bill>>(removeBill(id));
     this.store.removeFromList(listBills(), 'bill', id);
-    this.store.markStale('contact');
+    if (listed) this.store.markStale('contact');
     return content.data;
+  }
+
+  private isPaidToSomeone(id: string): boolean {
+    return Boolean(this.store.plain<Partial<Bill>>('bill', id).paid_to);
   }
 }
 

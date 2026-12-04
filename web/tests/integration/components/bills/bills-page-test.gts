@@ -9,11 +9,12 @@ import {
   landlordRent,
   paidToRahima,
 } from 'colivo-web/tests/helpers/bills';
+import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import BillsPage from 'colivo-web/components/bills/bills-page';
 
 module('Integration | Component | bills/bills-page', function (hooks) {
   setupRenderingTest(hooks);
-  setupMsw(hooks);
+  setupMsw(hooks, ...contactsApi([]));
 
   test("lists each bill's group, split, estimate and Paid to", async function (assert) {
     // GIVEN Cook (postpaid, ৳2,500, paid to Rahima), Household and Landlord rent
@@ -21,13 +22,8 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // THEN  each row shows its group, split and estimate ("Actual only" for
     //       none), and Cook's Paid to with her phone
     const bills = [bill({ paid_to: paidToRahima }), household, landlordRent];
-    const contacts: never[] = [];
 
-    await render(
-      <template>
-        <BillsPage @bills={{bills}} @contacts={{contacts}} />
-      </template>,
-    );
+    await render(<template><BillsPage @bills={{bills}} /></template>);
 
     assert
       .dom('[data-test-bill-row="Cook"]')
@@ -71,12 +67,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     //       confirming, Cook is gone
     worker.use(...billsApi([bill(), household, landlordRent]));
     const bills = await this.owner.lookup('service:bills').list();
-    const contacts: never[] = [];
-    await render(
-      <template>
-        <BillsPage @bills={{bills}} @contacts={{contacts}} />
-      </template>,
-    );
+    await render(<template><BillsPage @bills={{bills}} /></template>);
 
     await click('[data-test-edit-bill="Cook"]');
     assert.dom('[data-test-bill-form-title]').hasText('Edit Cook');
@@ -100,12 +91,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // WHEN  the owner opens Edit on each
     // THEN  neither form offers Remove bill
     const bills = [household, landlordRent];
-    const contacts: never[] = [];
-    await render(
-      <template>
-        <BillsPage @bills={{bills}} @contacts={{contacts}} />
-      </template>,
-    );
+    await render(<template><BillsPage @bills={{bills}} /></template>);
 
     await click('[data-test-edit-bill="Household"]');
     assert.dom('[data-test-remove-bill]').doesNotExist();
@@ -118,13 +104,8 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // WHEN  Bills & categories is rendered
     // THEN  Cook's Paid to says "Rahima Begum (left)"
     const bills = [bill({ paid_to: { ...paidToRahima, left: true } })];
-    const contacts: never[] = [];
 
-    await render(
-      <template>
-        <BillsPage @bills={{bills}} @contacts={{contacts}} />
-      </template>,
-    );
+    await render(<template><BillsPage @bills={{bills}} /></template>);
 
     assert
       .dom('[data-test-bill-row="Cook"] [data-test-bill-row-paid-to]')
@@ -137,12 +118,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // THEN  no form shows at first; the button opens "Add a bill"; Cancel
     //       closes it and the button is back
     const bills = [household, landlordRent];
-    const contacts: never[] = [];
-    await render(
-      <template>
-        <BillsPage @bills={{bills}} @contacts={{contacts}} />
-      </template>,
-    );
+    await render(<template><BillsPage @bills={{bills}} /></template>);
 
     assert.dom('[data-test-bill-form]').doesNotExist();
     await click('[data-test-add-bill]');

@@ -345,8 +345,9 @@ module('Acceptance | WarpDrive cache', function (hooks) {
   test('adding and removing a bill change the list with no bills request', async function (assert) {
     // GIVEN the owner opened Bills two minutes ago: Household, Landlord rent
     // WHEN  they add Cook, then remove it
-    // THEN  Cook shows in its A to Z place, then goes, and only the two
-    //       changes are sent
+    // THEN  Cook shows in its A to Z place, then goes; the form reads the
+    //       contacts once (B137), and then only the two changes are sent: Cook
+    //       is paid to nobody, so the contacts are still right
     const log = requestLog();
     worker.use(
       loggedInAs('owner'),
@@ -374,7 +375,11 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     const sent = await log.sent();
     assert.deepEqual(
       sent.map((each) => each.split('/')[0]),
-      ['POST bill-categories', 'DELETE bill-categories'],
+      [
+        'GET contacts?status=current',
+        'POST bill-categories',
+        'DELETE bill-categories',
+      ],
     );
   });
 

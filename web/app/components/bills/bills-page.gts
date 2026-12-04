@@ -3,7 +3,9 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { service } from '@ember/service';
 import type { Bill } from '../../services/bills';
+import type ContactsService from '../../services/contacts';
 import type { Contact } from '../../services/contacts';
 import {
   classLabel,
@@ -29,8 +31,6 @@ const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 interface BillsPageSignature {
   Args: {
     bills: Bill[];
-    /** The home's current contacts, for the form's Paid to; none read-only. */
-    contacts?: Contact[];
     /** For members: the table, with nothing to change (B79). */
     readOnly?: boolean;
   };
@@ -38,16 +38,16 @@ interface BillsPageSignature {
 
 /** Settings · Bills & categories (colivo-design/web/WebSetBills.html). */
 export default class BillsPage extends Component<BillsPageSignature> {
+  @service declare contacts: ContactsService;
+
+  /** The home's current contacts, for the open form's Paid to. */
+  @tracked paidTo: Contact[] = [];
   /** Whether the "Add a bill" form is open. */
   @tracked adding = false;
   /** The bill whose edit form is open, if any. */
   @tracked editing: Bill | null = null;
   /** The bill being removed (the dialog is open), if any. */
   @tracked removing: Bill | null = null;
-
-  get contacts(): Contact[] {
-    return this.args.contacts ?? [];
-  }
 
   /** The cached list, which every save's answer updates (B91). */
   get shown(): Bill[] {
@@ -64,12 +64,21 @@ export default class BillsPage extends Component<BillsPageSignature> {
     return this.editing?.removable ? () => this.askToRemove() : undefined;
   }
 
-  @action edit(bill: Bill): void {
+  /** A form needs the contacts: read them unless they are fresh (B137). */
+  private async readContacts(): Promise<void> {
+    this.paidTo = (await this.contacts.list('current')) as Contact[];
+  }
+
+  @action
+  async edit(bill: Bill): Promise<void> {
+    await this.readContacts();
     this.adding = false;
     this.editing = bill;
   }
 
-  @action startAdding(): void {
+  @action
+  async startAdding(): Promise<void> {
+    await this.readContacts();
     this.editing = null;
     this.adding = true;
   }
@@ -197,7 +206,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
           >
             <BillForm
               @bill={{bill}}
-              @contacts={{this.contacts}}
+              @contacts={{this.paidTo}}
               @onSaved={{this.saved}}
               @onRemove={{this.onRemove}}
             />
@@ -209,7 +218,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
               @onCancel={{this.closeForm}}
               data-test-bill-form-title
             >
-              <BillForm @contacts={{this.contacts}} @onSaved={{this.saved}} />
+              <BillForm @contacts={{this.paidTo}} @onSaved={{this.saved}} />
             </FormCard>
           {{else}}
             <Button

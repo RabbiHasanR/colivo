@@ -1280,5 +1280,6 @@ give the contacts through the API instead of to the page.
 
 ### B137 — Read when pressed
 
-- [x] T137.1 web acceptance — none with Bills; one read for Add a bill, and none for Edit after it
-- [x] T137.2 web acceptance — none when Contacts was just opened
+- [x] T137.1 web acceptance — none with Bills; one read for Add a bill, and none for Edit after it ✅
+- [x] T137.2 web acceptance — none when Contacts was just opened ✅
+- [x] T137.3 web acceptance — after a save, Contacts is read again only when the bill is paid to someone _(added while building; changes the cache test of adding and removing a bill)_ ✅
