@@ -687,6 +687,12 @@ const PAGES = [
     },
   },
   { name: 'bills', path: '/settings/bills', loggedIn: true },
+  {
+    name: 'bill-add',
+    path: '/settings/bills',
+    loggedIn: true,
+    click: '[data-test-add-bill]',
+  },
   { name: 'contacts', path: '/contacts', loggedIn: true },
   {
     name: 'contacts-past',
