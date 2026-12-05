@@ -24,6 +24,7 @@ import { onOwnControl } from '../../utils/rows';
 import Notice from '../ui/notice';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
+import FormDialog from '../ui/form-dialog';
 import ScrollBox from '../ui/scroll-box';
 
 const HEAD =
@@ -138,10 +139,21 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
         aria-labelledby="rooms-title"
         data-test-rooms-page
       >
-        <h2
-          id="rooms-title"
-          class="px-4 pt-4 pb-1 font-sans text-[17px] font-semibold"
-        >Rooms</h2>
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-1"
+        >
+          <h2
+            id="rooms-title"
+            class="font-sans text-[17px] font-semibold"
+          >Rooms</h2>
+          {{#unless @readOnly}}
+            <Button
+              @variant="outline"
+              data-test-add-room
+              {{on "click" this.startAdding}}
+            >+ Add a room</Button>
+          {{/unless}}
+        </div>
         {{#unless this.byRoom}}
           <p class="px-4 pb-1 text-[13px] text-muted" data-test-rooms-share>
             {{#if this.shown.share}}
@@ -283,31 +295,23 @@ export default class RoomsPage extends Component<RoomsPageSignature> {
               </div>
             </RoomForm>
           </FormCard>
-        {{else}}
-          {{#if this.adding}}
-            <FormCard
-              @title="Add a room"
-              @onCancel={{this.closeForm}}
-              data-test-room-form-title
-            >
-              <RoomForm
-                @rentBasis={{this.shown.rent_basis}}
-                @photosMax={{this.shown.room_photos_max}}
-                @months={{this.shown.room_months}}
-                @onSaved={{this.saved}}
-              />
-            </FormCard>
-          {{else}}
-            <Button
-              @variant="outline"
-              class="self-start"
-              data-test-add-room
-              {{on "click" this.startAdding}}
-            >+ Add a room</Button>
-          {{/if}}
         {{/each}}
       {{/unless}}
     </div>
+    {{#if this.adding}}
+      <FormDialog
+        class="max-w-2xl!"
+        @title="Add a room"
+        @onClose={{this.closeForm}}
+      >
+        <RoomForm
+          @rentBasis={{this.shown.rent_basis}}
+          @photosMax={{this.shown.room_photos_max}}
+          @months={{this.shown.room_months}}
+          @onSaved={{this.saved}}
+        />
+      </FormDialog>
+    {{/if}}
     {{#if this.removing}}
       <RemoveRoomDialog
         @room={{this.removing}}

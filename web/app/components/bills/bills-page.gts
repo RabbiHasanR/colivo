@@ -19,6 +19,7 @@ import { LinkTo } from '@ember/routing';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import FormCard from '../ui/form-card';
+import FormDialog from '../ui/form-dialog';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import BillForm from './bill-form';
@@ -116,10 +117,19 @@ export default class BillsPage extends Component<BillsPageSignature> {
         data-test-bills-page
       >
         <div class="flex flex-col gap-1 px-4 pt-4 pb-1">
-          <h2
-            id="bills-title"
-            class="font-sans text-[17px] font-semibold"
-          >Bills</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2
+              id="bills-title"
+              class="font-sans text-[17px] font-semibold"
+            >Bills</h2>
+            {{#unless @readOnly}}
+              <Button
+                @variant="outline"
+                data-test-add-bill
+                {{on "click" this.startAdding}}
+              >+ Add a bill</Button>
+            {{/unless}}
+          </div>
           {{#unless @readOnly}}
             <p class="text-[13px] leading-normal text-muted">An estimate is
               optional. Members see their share from the 1st of the month; the
@@ -211,26 +221,18 @@ export default class BillsPage extends Component<BillsPageSignature> {
               @onRemove={{this.onRemove}}
             />
           </FormCard>
-        {{else}}
-          {{#if this.adding}}
-            <FormCard
-              @title="Add a bill"
-              @onCancel={{this.closeForm}}
-              data-test-bill-form-title
-            >
-              <BillForm @contacts={{this.paidTo}} @onSaved={{this.saved}} />
-            </FormCard>
-          {{else}}
-            <Button
-              @variant="outline"
-              class="self-start"
-              data-test-add-bill
-              {{on "click" this.startAdding}}
-            >+ Add a bill</Button>
-          {{/if}}
         {{/each}}
       {{/unless}}
     </div>
+    {{#if this.adding}}
+      <FormDialog
+        class="max-w-2xl!"
+        @title="Add a bill"
+        @onClose={{this.closeForm}}
+      >
+        <BillForm @contacts={{this.paidTo}} @onSaved={{this.saved}} />
+      </FormDialog>
+    {{/if}}
     {{#if this.removing}}
       <RemoveBillDialog
         @bill={{this.removing}}

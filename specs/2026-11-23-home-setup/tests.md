@@ -1318,10 +1318,10 @@ finds the form in the popup.
 
 ### B141 — A × on every popup
 
-- [x] T141.1 web integration — `ui/dialog.gts`: the × calls its close, with the name "Close"; every popup is one
-- [x] T141.2 web acceptance — the × closes an add form and a Remove dialog without saving
+- [x] T141.1 web integration — `ui/dialog.gts`: the × calls its close, with the name "Close"; every popup is one ✅
+- [x] T141.2 web acceptance — the × closes an add form and a Remove dialog without saving ✅
 
 ### B142 — Adding a bill or a room in a popup
 
-- [x] T142.1 web integration — "+ Add a bill" opens the popup; it closes when saved _(changes the test of the form's button)_
-- [x] T142.2 web integration — "+ Add a room" the same _(changes the Cancel test)_
+- [x] T142.1 web integration — "+ Add a bill" opens the popup; it closes when saved _(changes the test of the form's button)_ ✅
+- [x] T142.2 web integration — "+ Add a room" the same _(changes the Cancel test)_ ✅

@@ -119,4 +119,32 @@ module('Acceptance | bills', function (hooks) {
       assert.strictEqual(await contactReads(), reads, name);
     }
   });
+
+  test('the × closes the add form and a Remove dialog, saving nothing', async function (assert) {
+    // GIVEN the owner on Bills, with Cook
+    // WHEN  they open "+ Add a bill", type a name and press ×; then open
+    //       Cook's Remove bill and press ×
+    // THEN  each popup closes, Cook is still there, and nothing is saved
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...billsApi([bill()]),
+      ...contactsApi([rahima]),
+    );
+    await visit('/settings/bills');
+
+    await click('[data-test-add-bill]');
+    await fillIn('[data-test-bill-name]', 'Gas');
+    await click('[data-test-dialog-close]');
+    assert.dom('dialog').doesNotExist();
+    await click('[data-test-edit-bill="Cook"]');
+    await click('[data-test-remove-bill]');
+    await click('[data-test-dialog-close]');
+
+    assert.dom('dialog').doesNotExist();
+    assert.dom('[data-test-bill-row="Cook"]').exists();
+    const saves = (await log.sent()).filter((each) => !each.startsWith('GET'));
+    assert.deepEqual(saves, []);
+  });
 });

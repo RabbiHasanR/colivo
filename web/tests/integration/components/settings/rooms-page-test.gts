@@ -256,9 +256,10 @@ module('Integration | Component | settings/rooms-page', function (hooks) {
     await render(<template><RoomsPage @rooms={{rooms}} /></template>);
 
     await click('[data-test-add-room]');
+    assert.dom('dialog').hasAttribute('aria-label', 'Add a room');
     await fillIn('[data-test-room-name]', 'Room C');
-    await click('[data-test-form-cancel]');
-    assert.dom('[data-test-room-form]').doesNotExist();
+    await click('[data-test-dialog-close]');
+    assert.dom('dialog').doesNotExist();
     await click('[data-test-edit-room="Room B"]');
     await fillIn('[data-test-room-name]', 'Room Z');
     await click('[data-test-form-cancel]');
