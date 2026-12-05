@@ -588,6 +588,15 @@ Added on 4 Dec 2026, group 21, from the user's check of Contacts.
   what is typed: name, kind, started, account ID, phones and emails, note. One
   Save sends only what changed; Cancel shows the details. [web]
 
+### Popups
+
+Added on 5 Dec 2026, group 22, from the user's check.
+
+- B141 — Every popup has a × at its top right that closes it without saving, as
+  Esc and its Cancel or Close do. [web]
+- B142 — "+ Add a bill" and "+ Add a room", at the top right of their table, open
+  the form in a popup; it closes once saved. Edit stays under the table. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the
@@ -612,7 +621,7 @@ user accepts as a fix becomes a behaviour here, built test-first.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–21) is complete: each selected
+Every group's section in `tests.md` (groups 2–22) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example the setup
 checklist's steps, or `MemberOut` gaining `room`) is named in `tests.md`

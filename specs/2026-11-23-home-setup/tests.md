@@ -1310,3 +1310,18 @@ and the popups' parts are shared now, so their tests use the shared names
 - [x] T140.2 web acceptance — two documents are one save; one removed after a confirm _(was Edit's)_ ✅
 - [x] T140.3 web acceptance — Edit in the table opens the form on the page, with no files; Cancel sends nothing ✅
 - [x] T140.4 web acceptance — after five minutes the photo shows from a new link _(changes T100.2)_ ✅
+
+## Group 22 — Popups
+
+Earlier tests changed (agreed with the plan on 5 Dec 2026): adding a bill or a room
+finds the form in the popup.
+
+### B141 — A × on every popup
+
+- [x] T141.1 web integration — `ui/dialog.gts`: the × calls its close, with the name "Close"; every popup is one
+- [x] T141.2 web acceptance — the × closes an add form and a Remove dialog without saving
+
+### B142 — Adding a bill or a room in a popup
+
+- [x] T142.1 web integration — "+ Add a bill" opens the popup; it closes when saved _(changes the test of the form's button)_
+- [x] T142.2 web integration — "+ Add a room" the same _(changes the Cancel test)_

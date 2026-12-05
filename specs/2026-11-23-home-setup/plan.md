@@ -750,7 +750,14 @@ Added on 4 Dec 2026 from the user's check: like a member's page, for contacts.
 - `ui/form-dialog.gts`: a form in a popup, for adding a contact or a member and for
   a member's room and ID.
 
-## 22. Verify and document
+## 22. Popups (slice 21)
+
+Added on 5 Dec 2026: a × on every popup, and adding a bill or a room in one.
+
+- **Behaviours:** B141–B142. Web only: `ui/dialog.gts` has the ×; `bills-page.gts`
+  and `rooms-page.gts` use `ui/form-dialog.gts`.
+
+## 23. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`
   of the branch. Look there at how often an owner can send an SMS to a number of
