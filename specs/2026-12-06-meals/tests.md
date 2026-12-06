@@ -219,8 +219,8 @@ change it" is T21.4 and T21.5)
 
 ### B24 — Cost per meal = groceries ÷ billable meals, 0 with none; October 2026 to the paisa
 
-- [x] T24.1 unit — `test_cost_per_meal_matches_october_2026_to_the_paisa` (Rabbi 28, Hijam 33, Maruf 46 confirmed at weight 1; ৳10,430 → 97.4766…; ৳2,729.35, ৳3,216.73, ৳4,483.93)
-- [x] T24.2 unit — `test_cost_per_meal_is_0_with_no_billable_meals` (home guests only)
+- [x] T24.1 unit — `test_cost_per_meal_matches_october_2026_to_the_paisa` (Rabbi 28, Hijam 33, Maruf 46 confirmed at weight 1; ৳10,430 → 97.4766…; ৳2,729.35, ৳3,216.73, ৳4,483.93) ✅
+- [x] T24.2 unit — `test_cost_per_meal_is_0_with_no_billable_meals` (home guests only) ✅
 
 ### B25 — Until groceries (Phase 4): "—" and "Shows after the first groceries", with the billable meals
 

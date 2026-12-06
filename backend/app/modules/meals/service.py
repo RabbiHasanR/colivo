@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement
@@ -20,6 +20,7 @@ from app.modules.homes.dates import (
     next_month_start,
 )
 from app.modules.homes.models import Home
+from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
     MEAL_LOCKED,
@@ -608,6 +609,32 @@ def billable_meals(
             meals = (entry.own + entry.guests) * weight
             billable[entry.membership_id] = billable.get(entry.membership_id, 0) + meals
     return billable
+
+
+def cost_per_meal(groceries: Decimal, meals: Decimal) -> Decimal:
+    """The cost of one billable meal (BR-2), in full precision (BR-10).
+
+    Args:
+        groceries: The month's grocery spending.
+        meals: The home's billable meals that month.
+
+    Returns:
+        Groceries divided by billable meals; 0 with none (B24).
+    """
+    return groceries / meals if meals else Decimal(0)
+
+
+def meal_cost(meals: Decimal, cost: Decimal) -> Decimal:
+    """What a member's billable meals cost, to the paisa (BR-10).
+
+    Args:
+        meals: The member's billable meals.
+        cost: The cost per meal, in full precision.
+
+    Returns:
+        Meals times the cost, rounded half up to the paisa.
+    """
+    return (meals * cost).quantize(PAISA, rounding=ROUND_HALF_UP)
 
 
 def counts(entry: MealEntry) -> dict[str, str]:

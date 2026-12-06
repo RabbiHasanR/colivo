@@ -1256,3 +1256,31 @@ def test_confirming_answers_the_months_billable_meals(
         flat.rabbi.id: 2,
     }
     assert confirmed.billable_meals == 3
+
+
+def test_cost_per_meal_matches_october_2026_to_the_paisa() -> None:
+    """
+    GIVEN October 2026: ৳10,430 of groceries; every session confirmed at
+          weight 1, so Rabbi has 28 billable meals, Hijam 33 and Maruf 46
+    WHEN  the cost per meal and each member's meal cost are worked out
+    THEN  the cost per meal is ৳97.4766… (shown ৳97.48), and the members'
+          meals cost ৳2,729.35, ৳3,216.73 and ৳4,483.93
+    """
+    cost = service.cost_per_meal(Decimal("10430.00"), Decimal(28 + 33 + 46))
+
+    assert cost.quantize(Decimal("0.0001")) == Decimal("97.4766")
+    assert cost.quantize(Decimal("0.01")) == Decimal("97.48")
+    assert [service.meal_cost(Decimal(each), cost) for each in (28, 33, 46)] == [
+        Decimal("2729.35"),
+        Decimal("3216.73"),
+        Decimal("4483.93"),
+    ]
+
+
+def test_cost_per_meal_is_0_with_no_billable_meals() -> None:
+    """
+    GIVEN ৳500 of groceries and no billable meals (home guests only)
+    WHEN  the cost per meal is worked out
+    THEN  it is 0
+    """
+    assert service.cost_per_meal(Decimal("500.00"), Decimal(0)) == 0
