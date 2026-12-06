@@ -264,3 +264,53 @@ def test_saving_meals_answers_404_for_another_homes_session(
         "Meal session not found.",
     )
     assert "Old Fort" not in response.text
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: manager changes a member's past meals on the grid",
+)
+def test_manager_changes_a_members_meals_on_the_grid(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in; yesterday (20 Nov) has ended
+    WHEN  he sets Maruf's lunch on 20 Nov to 1 own meal and 1 guest
+    THEN  the save answers 200, and November's grid shows Maruf's "1+1"
+          that day, a day total of 2, a Month of 2 in his lunch column, and
+          2 in all
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+
+    saved = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(
+            flat, flat.maruf, MealSessionKind.LUNCH, served_on="2026-11-20", guests="1"
+        ),
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"})
+
+    assert saved.status_code == 200
+    assert grid.status_code == 200
+    data = grid.json()["data"]
+    [entry] = [
+        each
+        for each in data["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["served_on"] == "2026-11-20"
+    ]
+    assert (Decimal(entry["own"]), Decimal(entry["guests"])) == (1, 1)
+    day_totals = {
+        each["served_on"]: Decimal(each["total"]) for each in data["day_totals"]
+    }
+    assert day_totals["2026-11-20"] == 2
+    columns = {
+        (each["membership_id"], each["meal_session_id"]): Decimal(each["total"])
+        for each in data["column_totals"]
+    }
+    assert columns[(str(flat.maruf.id), lunch)] == 2
+    assert Decimal(data["total"]) == 2
