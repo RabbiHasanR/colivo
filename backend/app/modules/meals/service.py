@@ -25,6 +25,7 @@ from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
     MEAL_LOCKED,
     MONTH_NOT_OFFERED,
+    NO_SESSION_ON,
     OUT_OF_RANGE,
     OUTSIDE_STAY,
     SESSION_CONFIRMED,
@@ -128,7 +129,12 @@ def save_meal_sessions(
         owner: The home's owner.
         data: Breakfast, Lunch and Dinner, each once.
         now: The current time.
+
+    Raises:
+        HTTPException: 400 when every session would be off (B27).
     """
+    if not any(each.is_on for each in data):
+        raise HTTPException(400, NO_SESSION_ON)
     rows = session.exec(
         select(MealSession).where(MealSession.home_id == owner.home_id)
     ).all()

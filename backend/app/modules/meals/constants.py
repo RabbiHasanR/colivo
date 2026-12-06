@@ -23,3 +23,4 @@ SESSION_CONFIRMED = (
     "{session} was confirmed by {name}, so only the owner or a manager can "
     "change it now."
 )
+NO_SESSION_ON = "Keep at least one meal session on."

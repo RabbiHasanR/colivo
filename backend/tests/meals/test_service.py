@@ -1393,3 +1393,32 @@ def test_a_session_that_is_off_cant_be_confirmed(
         "Dinner is off in this home.",
     )
     assert session.exec(select(MealSessionDay)).all() == []
+
+
+def test_at_least_one_meal_session_stays_on(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast is off, Lunch and Dinner on
+    WHEN  Rabbi (owner) turns Lunch and Dinner off
+    THEN  it is refused (400): "Keep at least one meal session on.", and
+          Lunch and Dinner stay on
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_sessions(
+            session,
+            flat.rabbi,
+            sessions_in(lunch={"is_on": False}, dinner={"is_on": False}),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Keep at least one meal session on.",
+    )
+    session.expire_all()
+    assert sessions_of(session, flat.home_id) == [
+        ("breakfast", False),
+        ("lunch", True),
+        ("dinner", True),
+    ]
