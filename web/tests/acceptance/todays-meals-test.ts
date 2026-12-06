@@ -107,4 +107,27 @@ module('Acceptance | today’s meals', function (hooks) {
     assert.dom(`[data-test-member-name="${HIJAM_ID}"]`).hasText('Hijam');
     assert.dom(`[data-test-member-name="${MARUF_ID}"]`).doesNotExist();
   });
+
+  test("an owner who doesn't live in the home has no My meals today", async function (assert) {
+    // GIVEN Rabbi owns Our Flat but doesn't live there; Maruf and Hijam do
+    // WHEN  he opens Home
+    // THEN  Today's meals shows them, and there is no My meals today
+    worker.use(
+      loggedInAs('owner'),
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(HIJAM_ID, 'Hijam', ['1', '0'], ['1', '0'], '2'),
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1'),
+          ],
+          my_membership_id: null,
+        }),
+      ),
+    );
+
+    await visit('/');
+
+    assert.dom('[data-test-todays-meals]').exists();
+    assert.dom('[data-test-my-meals]').doesNotExist();
+  });
 });

@@ -57,7 +57,7 @@ Earlier test code changed, because Home now reads today's meals:
 
 - [x] T7.1 unit — `test_meals_only_on_a_day_the_member_lives_in_the_home` ✅ (before they joined, from their stay's end, an owner with no stay)
 - [x] T7.2 unit — `test_todays_meals_has_no_row_of_mine_when_i_dont_live_here` ✅ (passed at once: B9 wrote the rule; checked it fails without it)
-- [x] T7.3 web acceptance — Home has no My meals today for an owner who doesn't live there
+- [x] T7.3 web acceptance — Home has no My meals today for an owner who doesn't live there ✅ (passed at once: B2's card shows only my own row; checked it fails when the card shows the first member's)
 
 ### B8 — A session that is off takes no meals
 
