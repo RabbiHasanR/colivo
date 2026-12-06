@@ -13,8 +13,7 @@ import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { roleLabel } from '../../utils/roles';
 import ContactEditor from '../contact/contact-editor';
 import IdDocumentRow from './id-document-row';
-import FilePicker, { type Uploaded } from '../files/file-picker';
-import Avatar from '../ui/avatar';
+import PersonPhoto from '../files/person-photo';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Fact from '../ui/fact';
@@ -65,16 +64,14 @@ export default class ProfilePage extends Component {
     return this.nameRefusal?.fieldErrors['name'] ?? [];
   }
 
-  /** "+ Add a photo", or "Change photo" once there is one (FR-59). */
-  get photoLabel(): string {
-    return this.session.me?.membership.photo_url
-      ? 'Change photo'
-      : '+ Add a photo';
+  /** Set your photo, or remove it with null (FR-59, B144). */
+  @action setPhoto(attachmentId: string | null): Promise<unknown> {
+    return this.session.setMyPhoto(attachmentId);
   }
 
-  @action
-  async setPhoto(uploaded: Uploaded): Promise<void> {
-    await this.session.setMyPhoto(uploaded.id);
+  /** The photo's link may have ended: `me` is read again if it is old. */
+  @action renewPhotoLink(): Promise<void> {
+    return this.session.keepMeFresh();
   }
 
   /** Your ID's type; none: "ID missing" (Phase 2). */
@@ -85,6 +82,10 @@ export default class ProfilePage extends Component {
   /** Your ID, read only when View is pressed (B94). */
   @action viewIdDocument(): Promise<IdDocument | null> {
     return this.profile.myIdDocument();
+  }
+
+  get photoUrl(): string | null {
+    return this.session.me?.membership.photo_url ?? null;
   }
 
   get name(): string {
@@ -182,11 +183,12 @@ export default class ProfilePage extends Component {
         {{/unless}}
       </div>
       <div class="flex items-center gap-3.5">
-        <Avatar
+        <PersonPhoto
           @name={{this.name}}
-          @photoUrl={{this.session.me.membership.photo_url}}
-          @size="lg"
-          data-test-profile-avatar
+          @photoUrl={{this.photoUrl}}
+          @purpose="profile_photo"
+          @onShow={{this.renewPhotoLink}}
+          @onChange={{this.setPhoto}}
         />
         <div class="flex min-w-0 flex-col gap-0.5">
           <span
@@ -199,13 +201,6 @@ export default class ProfilePage extends Component {
           >{{this.subtitle}}</span>
         </div>
       </div>
-      <FilePicker
-        @purpose="profile_photo"
-        @label={{this.photoLabel}}
-        @onUploaded={{this.setPhoto}}
-        class="self-start"
-        data-test-profile-photo
-      />
       {{#if this.editing}}
         <form
           class="flex flex-wrap items-end gap-2"

@@ -37,10 +37,10 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     assert.dom('[data-test-contact-input]').doesNotExist();
   });
 
-  test('adds your photo, which then shows instead of your initials', async function (assert) {
+  test('the circle adds your photo, which then shows instead of your initials', async function (assert) {
     // GIVEN Maruf has no photo; the API takes uploads and saves photos
-    // WHEN  he adds a photo on My profile
-    // THEN  it is sent as his photo, and his avatar shows it
+    // WHEN  he adds a photo from the circle on My profile
+    // THEN  it is sent as his photo, and the circle shows it
     const log = uploadLog();
     const photo = 'http://storage.test/colivo/view/maruf';
     const sent: unknown[] = [];
@@ -55,12 +55,40 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     session.me = me('member');
     await render(<template><ProfilePage /></template>);
 
-    await triggerEvent('[data-test-profile-photo] input', 'change', {
+    await triggerEvent('[data-test-person-photo] input', 'change', {
       files: [pngFile('maruf.png')],
     });
 
     assert.deepEqual(sent, [{ attachment_id: log.uploaded[0] }]);
-    assert.dom('[data-test-profile-avatar] img').hasAttribute('src', photo);
+    assert.dom('[data-test-view-person-photo] img').hasAttribute('src', photo);
+  });
+
+  test('Remove, once confirmed, takes your photo off and shows your initials', async function (assert) {
+    // GIVEN Maruf has a photo; the API answers /me with it and removes photos
+    // WHEN  he opens his photo, presses Remove and confirms
+    // THEN  no photo is sent, and his initials show again
+    const sent: unknown[] = [];
+    const photo = 'http://storage.test/colivo/view/maruf';
+    worker.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json(meBody('member', { photo_url: photo })),
+      ),
+      http.put('*/api/v1/me/photo', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(meBody('member', { photo_url: null }));
+      }),
+    );
+    const session = this.owner.lookup('service:session');
+    session.me = me('member', { photo_url: photo });
+    await render(<template><ProfilePage /></template>);
+
+    await click('[data-test-view-person-photo]');
+    await click('[data-test-remove-person-photo]');
+    await click('[data-test-confirm]');
+
+    assert.deepEqual(sent, [{ attachment_id: null }]);
+    assert.dom('[data-test-view-person-photo]').doesNotExist();
+    assert.dom('[data-test-person-photo]').exists();
   });
 
   test('the line under the name shows their room', async function (assert) {

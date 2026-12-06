@@ -1344,8 +1344,8 @@ from the circle; what they check stays the same. Changed:
 
 ### B144 — The photo opens full size
 
-- [x] T144.1 web integration — with no photo, the circle adds one, then it shows instead of the initials _(changes "adds your photo")_
-- [x] T144.2 web integration — Remove, once confirmed, sends no photo and the initials show again
+- [x] T144.1 web integration — with no photo, the circle adds one, then it shows instead of the initials _(changes "adds your photo")_ ✅
+- [x] T144.2 web integration — Remove, once confirmed, sends no photo and the initials show again ✅
 
 ### B145 — Phone and email in a popup
 

@@ -187,8 +187,8 @@ export default class SessionService extends Service {
     return content;
   }
 
-  /** Set your own profile photo (Phase 2); the app shows it at once. */
-  async setMyPhoto(attachmentId: string): Promise<Me> {
+  /** Set or remove your own profile photo (Phase 2); the app shows it at once. */
+  async setMyPhoto(attachmentId: string | null): Promise<Me> {
     const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
     // A room's page shows it: the rooms are read when next shown.
     this.store.markStale('room');
