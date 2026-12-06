@@ -122,7 +122,10 @@ def list_meal_sessions(
 def save_meal_sessions(
     session: Session, owner: Membership, data: list[MealSessionIn], now: datetime
 ) -> None:
-    """Turn the home's meal sessions on or off (FR-106, B26).
+    """Turn the home's meal sessions on or off, and set their weights (FR-106).
+
+    A session that is off leaves Today's meals from today (B26); a weight
+    change covers the whole month it is made in (B28).
 
     Args:
         session: The database session.
@@ -139,9 +142,54 @@ def save_meal_sessions(
         select(MealSession).where(MealSession.home_id == owner.home_id)
     ).all()
     by_kind = {row.kind: row for row in rows}
+    month = month_start(home_today(session, owner.home_id, now))
+    weights = session.exec(
+        select(MealSessionWeight).where(MealSessionWeight.home_id == owner.home_id)
+    ).all()
     for each in data:
-        by_kind[each.kind].is_on = each.is_on
+        meal_session = by_kind[each.kind]
+        meal_session.is_on = each.is_on
+        if weight_for(weights, meal_session.id, month) != each.weight:
+            set_weight(session, weights, meal_session, month, each.weight)
     session.commit()
+
+
+def set_weight(
+    session: Session,
+    weights: Sequence[MealSessionWeight],
+    meal_session: MealSession,
+    month: date,
+    weight: Decimal,
+) -> None:
+    """Make a session count as ``weight`` from ``month`` (B28).
+
+    The month's row is changed when it has one, else a row is added, so a
+    change covers the whole month and earlier months keep theirs.
+
+    Args:
+        session: The database session.
+        weights: The home's weight rows.
+        meal_session: The session.
+        month: The month's 1st.
+        weight: Half a meal or 1.
+    """
+    row = next(
+        (
+            each
+            for each in weights
+            if each.meal_session_id == meal_session.id and each.starts_on == month
+        ),
+        None,
+    )
+    if row is None:
+        row = MealSessionWeight(
+            home_id=meal_session.home_id,
+            meal_session_id=meal_session.id,
+            starts_on=month,
+            weight=weight,
+        )
+    row.weight = weight
+    session.add(row)
 
 
 def last_meal_day(today: date) -> date:

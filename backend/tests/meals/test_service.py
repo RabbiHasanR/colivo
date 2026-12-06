@@ -1422,3 +1422,76 @@ def test_at_least_one_meal_session_stays_on(
         ("lunch", True),
         ("dinner", True),
     ]
+
+
+def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast is on at half a meal; on 21 Nov Maruf had 1 breakfast,
+          confirmed; on 1 Dec Rabbi (owner) makes breakfast count as 1 meal
+    WHEN  Maruf has 1 breakfast on 1 Dec, confirmed
+    THEN  he has 1 billable meal in December and still 0.5 in November
+    """
+    breakfast = MealSessionKind.BREAKFAST
+    service.save_meal_sessions(
+        session, flat.rabbi, sessions_in(breakfast={"is_on": True}), clock()
+    )
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, breakfast), clock()
+    )
+    service.confirm_days(session, flat.hijam, confirm(flat, breakfast), clock())
+    clock.advance(timedelta(days=10))
+    first_of_december = date(2026, 12, 1)
+    service.save_meal_sessions(
+        session,
+        flat.rabbi,
+        sessions_in(breakfast={"is_on": True, "weight": Decimal(1)}),
+        clock(),
+    )
+
+    service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf, breakfast, served_on=first_of_december),
+        clock(),
+    )
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, breakfast, served_on=first_of_december),
+        clock(),
+    )
+
+    assert service.billable_meals(session, flat.home_id, first_of_december) == {
+        flat.maruf.id: 1
+    }
+    assert service.billable_meals(session, flat.home_id, date(2026, 11, 1)) == {
+        flat.maruf.id: Decimal("0.5")
+    }
+
+
+def test_changing_a_weight_again_in_the_month_updates_its_row(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast counts as half a meal from 1 Nov (the home's first month)
+    WHEN  Rabbi (owner) makes it count as 1 meal in November
+    THEN  breakfast has one row from 1 Nov, counting 1
+    """
+    service.save_meal_sessions(
+        session,
+        flat.rabbi,
+        sessions_in(breakfast={"weight": Decimal(1)}),
+        clock(),
+    )
+
+    rows = session.exec(
+        select(MealSessionWeight).where(
+            MealSessionWeight.meal_session_id
+            == flat.sessions[MealSessionKind.BREAKFAST].id
+        )
+    ).all()
+    assert [(row.starts_on, row.weight) for row in rows] == [
+        (date(2026, 11, 1), Decimal(1))
+    ]
