@@ -147,3 +147,35 @@ def test_saving_meals_answers_with_the_entry_and_the_days_totals(
         Decimal(data[field])
         for field in ("own", "guests", "member_total", "cook_for", "cook_for_total")
     ] == [Decimal(1), Decimal(1), Decimal(2), Decimal(3), Decimal(4)]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"own": "0.3"}, id="own off half steps"),
+        pytest.param({"own": "1.5"}, id="own over 1"),
+        pytest.param({"guests": "-1"}, id="guests below 0"),
+        pytest.param({"guests": "0.3"}, id="guests off half steps"),
+    ],
+)
+def test_saving_meals_answers_422_for_counts_off_their_steps(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he sends own meals other than 0, 0.5 or 1, or guest meals below 0
+          or off half steps
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, **changes),
+    )
+
+    assert response.status_code == 422

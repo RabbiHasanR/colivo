@@ -33,8 +33,8 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B4 — Own outside 0, 0.5, 1 or guests below 0 or off half steps → 422
 
-- [x] T4.1 integration — `PUT /api/v1/meal-entries` answers 422 for own 0.3 or 1.5, guests −1 or 0.3
-- [x] T4.2 unit — `test_database_refuses_own_and_guests_off_their_steps` (`meals/test_models.py`)
+- [x] T4.1 integration — `PUT /api/v1/meal-entries` answers 422 for own 0.3 or 1.5, guests −1 or 0.3 ✅ (`test_saving_meals_answers_422_for_counts_off_their_steps`)
+- [x] T4.2 unit — `test_database_refuses_own_and_guests_off_their_steps` ✅ (`meals/test_models.py`)
 - [ ] T4.3 web — a 422 message _(the steppers can't make a bad value)_
 
 ### B5 — A member can't change a day that has ended in the home's time zone; up to the end of next month is open
