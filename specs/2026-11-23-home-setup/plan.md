@@ -757,6 +757,19 @@ Added on 5 Dec 2026: a × on every popup, and adding a bill or a room in one.
 - **Behaviours:** B141–B142. Web only: `ui/dialog.gts` has the ×; `bills-page.gts`
   and `rooms-page.gts` use `ui/form-dialog.gts`.
 
+## 24. My profile as a page (slice 22)
+
+Added on 6 Dec 2026, after group 23, from the user's check: My profile shows
+your details as text, like a member's page.
+
+- **Behaviours:** B143–B145. Web only: `profile/profile-page.gts` shows facts
+  (`ui/fact.gts`) with **Edit** for the name in place, the photo through
+  `files/person-photo.gts`, and **Change phone or email** opening
+  `contact/contact-editor.gts` in `ui/form-dialog.gts`. `setMyPhoto` takes
+  null to remove. No API change.
+- Then the group 23 checks again (fast tests, lint, format, the end-to-end
+  journeys) and the screenshots.
+
 ## 23. Verify and document
 
 - Run [validation.md](validation.md) in full, including `/security-review`

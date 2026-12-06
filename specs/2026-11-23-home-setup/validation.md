@@ -597,6 +597,21 @@ Added on 5 Dec 2026, group 22, from the user's check.
 - B142 — "+ Add a bill" and "+ Add a room", at the top right of their table, open
   the form in a popup; it closes once saved. Edit stays under the table. [web]
 
+### My profile as a page
+
+Added on 6 Dec 2026, group 24, from the user's check.
+
+- B143 — My profile shows your details as text: your photo, name and the line
+  under it, Phone and Email ("Not added yet" when there is none), and your
+  ID. **Edit** changes only your name, in place: Save stays off until it
+  changes, saving or **Cancel** goes back to the details. [web]
+- B144 — Your photo opens full size with **Change photo** and **Remove**
+  (asked first); with none, the circle adds one. Removed, your initials show
+  again. The "+ Add a photo" button is gone. [web]
+- B145 — **Change phone or email** opens a popup with the code form as before
+  (Send code, the code, Resend code, Remove); your own change still needs a
+  code. The popup closes once saved or removed, and the details show it. [web]
+
 ### Security review follow-ups
 
 Filled in after the `/security-review` in the last group: each finding the

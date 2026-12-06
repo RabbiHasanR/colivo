@@ -1325,3 +1325,30 @@ finds the form in the popup.
 
 - [x] T142.1 web integration — "+ Add a bill" opens the popup; it closes when saved _(changes the test of the form's button)_ ✅
 - [x] T142.2 web integration — "+ Add a room" the same _(changes the Cancel test)_ ✅
+
+## Group 24 — My profile as a page
+
+Earlier tests changed (agreed 6 Dec 2026): the name is typed after **Edit**,
+the phone or email after **Change phone or email**, and the photo is added
+from the circle; what they check stays the same. Changed:
+`profile-page-test.gts` (shows who you are, the photo, the name tests),
+`profile-test.ts` (changes their own phone, changes on My profile),
+`cache-test.ts` (My profile reads `/me` by its age) and
+`e2e/change-contact.spec.ts`.
+
+### B143 — Details as text, Edit for the name
+
+- [x] T143.1 web integration — My profile shows name, phone and email as text, "Not added yet" for none, and no field until Edit _(changes "shows who you are")_
+- [x] T143.2 web integration — Edit, a new name and Save send it and go back to the details with the new name _(changes "saves your new name")_
+- [x] T143.3 web integration — Cancel goes back to the details and sends nothing
+
+### B144 — The photo opens full size
+
+- [x] T144.1 web integration — with no photo, the circle adds one, then it shows instead of the initials _(changes "adds your photo")_
+- [x] T144.2 web integration — Remove, once confirmed, sends no photo and the initials show again
+
+### B145 — Phone and email in a popup
+
+- [x] T145.1 web acceptance — Change phone or email opens the popup; a new phone with its code saves, the popup closes and the details show it _(changes "person changes their own phone")_
+- [ ] T145.2 web integration — the code form inside the popup _(skipped: `contact-editor-test.gts` already covers it, unchanged)_
+
