@@ -1495,3 +1495,48 @@ def test_changing_a_weight_again_in_the_month_updates_its_row(
     assert [(row.starts_on, row.weight) for row in rows] == [
         (date(2026, 11, 1), Decimal(1))
     ]
+
+
+def test_meal_session_changes_are_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast is off at half a meal, Lunch and Dinner on at 1
+    WHEN  Rabbi (owner) turns Breakfast on at 1 meal, and Dinner off
+    THEN  the history has a change for Breakfast and one for Dinner, by him,
+          with the old and new on/off and weight; Lunch has none
+    """
+    service.save_meal_sessions(
+        session,
+        flat.rabbi,
+        sessions_in(
+            breakfast={"is_on": True, "weight": Decimal(1)},
+            dinner={"is_on": False},
+        ),
+        clock(),
+    )
+
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_SESSION)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    assert [
+        (row.entity_id, row.changed_by, row.action, row.old_values, row.new_values)
+        for row in rows
+    ] == [
+        (
+            flat.sessions[MealSessionKind.BREAKFAST].id,
+            flat.rabbi.id,
+            ChangeAction.UPDATE,
+            {"is_on": False, "weight": "0.5"},
+            {"is_on": True, "weight": "1.0"},
+        ),
+        (
+            flat.sessions[MealSessionKind.DINNER].id,
+            flat.rabbi.id,
+            ChangeAction.UPDATE,
+            {"is_on": True, "weight": "1.0"},
+            {"is_on": False, "weight": "1.0"},
+        ),
+    ]

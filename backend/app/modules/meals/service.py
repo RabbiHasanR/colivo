@@ -151,11 +151,38 @@ def save_meal_sessions(
     ).all()
     for each in data:
         meal_session = by_kind[each.kind]
+        old = rule_of(meal_session.is_on, weight_for(weights, meal_session.id, month))
+        new = rule_of(each.is_on, each.weight)
+        if new == old:
+            continue
         meal_session.is_on = each.is_on
-        if weight_for(weights, meal_session.id, month) != each.weight:
+        if old["weight"] != new["weight"]:
             set_weight(session, weights, meal_session, month, each.weight)
+        history.record_change(
+            session,
+            home_id=owner.home_id,
+            changed_by=owner.id,
+            entity=ChangeEntity.MEAL_SESSION,
+            entity_id=meal_session.id,
+            action=ChangeAction.UPDATE,
+            old_values=old,
+            new_values=new,
+        )
     session.commit()
     return list_meal_sessions(session, owner, now)
+
+
+def rule_of(is_on: bool, weight: Decimal) -> dict[str, bool | str]:
+    """A session's rule for the history, its weight as the database keeps it.
+
+    Args:
+        is_on: Whether the session is on.
+        weight: How many meals one serving counts as.
+
+    Returns:
+        On or off, and the weight as text: ``0.5`` or ``1.0``.
+    """
+    return {"is_on": is_on, "weight": str(weight.quantize(Decimal("0.1")))}
 
 
 def set_weight(

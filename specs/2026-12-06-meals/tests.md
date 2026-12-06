@@ -277,4 +277,4 @@ grid's billable meals match)
 
 ### B31 — Every change to the meal sessions is kept in history
 
-- [x] T31.1 unit — `test_meal_session_changes_are_kept_in_history` (a row per changed session with old and new `is_on` and `weight`; an unchanged session logs nothing)
+- [x] T31.1 unit — `test_meal_session_changes_are_kept_in_history` ✅ (a row per changed session with old and new `is_on` and `weight`; an unchanged session logs nothing)
