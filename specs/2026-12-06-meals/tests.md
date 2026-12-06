@@ -50,8 +50,8 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B7 — Meals only on a day the member lives in the home
 
-- [x] T7.1 unit — `test_meals_only_on_a_day_the_member_lives_in_the_home` (before they joined, from their stay's end, an owner with no stay)
-- [x] T7.2 unit — `test_todays_meals_has_no_row_of_mine_when_i_dont_live_here`
+- [x] T7.1 unit — `test_meals_only_on_a_day_the_member_lives_in_the_home` ✅ (before they joined, from their stay's end, an owner with no stay)
+- [x] T7.2 unit — `test_todays_meals_has_no_row_of_mine_when_i_dont_live_here` ✅ (passed at once: B9 wrote the rule; checked it fails without it)
 - [x] T7.3 web acceptance — Home has no My meals today for an owner who doesn't live there
 
 ### B8 — A session that is off takes no meals

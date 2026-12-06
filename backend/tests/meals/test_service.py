@@ -237,9 +237,7 @@ def test_todays_meals_lists_who_lives_here_today_with_their_totals_and_cook_for(
           dinner's 0.5 and the day's 3.5; no Breakfast, no Karim
     """
     karim = new_member(session, flat.home_id, "Karim", "+8801612345678")
-    session.exec(
-        select(MembershipPeriod).where(MembershipPeriod.membership_id == karim.id)
-    ).one().ends_on = date(2026, 11, 10)
+    stay_of(session, karim).ends_on = date(2026, 11, 10)
     for data in (
         meals(flat, flat.rabbi),
         meals(flat, flat.maruf, guests="1"),
@@ -285,3 +283,69 @@ def member_of(flat: Flat, data: MealEntryIn) -> Membership:
         for member in (flat.rabbi, flat.hijam, flat.maruf)
         if member.id == data.membership_id
     )
+
+
+def stay_of(session: Session, member: Membership) -> MembershipPeriod:
+    """A member's only stay."""
+    return session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == member.id)
+    ).one()
+
+
+@pytest.mark.parametrize(
+    ("starts_on", "ends_on", "served_on"),
+    [
+        pytest.param(date(2026, 11, 25), None, date(2026, 11, 24), id="before joining"),
+        pytest.param(
+            date(2026, 11, 1), date(2026, 11, 24), date(2026, 11, 24), id="from leaving"
+        ),
+        pytest.param(None, None, TODAY, id="no stay"),
+    ],
+)
+def test_meals_only_on_a_day_the_member_lives_in_the_home(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    starts_on: date | None,
+    ends_on: date | None,
+    served_on: date,
+) -> None:
+    """
+    GIVEN Maruf's stay in "Our Flat" starts on 25 Nov, or ends on 24 Nov (the
+          first day he no longer lives there), or he has no stay at all
+    WHEN  he sets his lunch for a day outside it
+    THEN  it is refused (400): "Maruf doesn't live in the home on <day>."
+    """
+    stay = stay_of(session, flat.maruf)
+    if starts_on is None:
+        session.delete(stay)
+    else:
+        stay.starts_on, stay.ends_on = starts_on, ends_on
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session, flat.maruf, meals(flat, flat.maruf, served_on=served_on), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        f"Maruf doesn't live in the home on {served_on.day} {served_on:%b %Y}.",
+    )
+
+
+def test_todays_meals_has_no_row_of_mine_when_i_dont_live_here(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi owns "Our Flat" but doesn't live there (he has no stay)
+    WHEN  he asks for today's meals
+    THEN  he isn't among the members, and there is no row of his own
+    """
+    session.delete(stay_of(session, flat.rabbi))
+    session.flush()
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert [member.name for member in today.members] == ["Hijam Shusil", "Maruf"]
+    assert today.my_membership_id is None

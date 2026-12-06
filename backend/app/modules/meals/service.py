@@ -3,7 +3,8 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlmodel import Session, col, func, or_, select
+from sqlalchemy import ColumnElement
+from sqlmodel import Session, and_, col, func, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
@@ -13,6 +14,7 @@ from app.modules.homes.models import Home
 from app.modules.meals.constants import (
     MEAL_LOCKED,
     OUT_OF_RANGE,
+    OUTSIDE_STAY,
     SESSION_NOT_FOUND,
     SESSION_OFF,
     STARTING_SESSIONS,
@@ -93,7 +95,8 @@ def save_meal_entry(
 
     Raises:
         HTTPException: 400 for a day that has ended in the home's time zone,
-            or one after the end of next month, or a session that is off;
+            or one after the end of next month, a day the member doesn't
+            live in the home, or a session that is off;
             404 for another home's member or session.
     """
     # Two saves for one member wait for each other on the member's row.
@@ -109,6 +112,10 @@ def save_meal_entry(
     last = last_meal_day(today)
     if data.served_on > last:
         raise HTTPException(400, OUT_OF_RANGE.format(last=day_text(last)))
+    if not lives_on(session, member, data.served_on):
+        raise HTTPException(
+            400, OUTSIDE_STAY.format(name=member.name, day=day_text(data.served_on))
+        )
     entry = session.exec(
         select(MealEntry).where(
             MealEntry.membership_id == member.id,
@@ -230,11 +237,49 @@ def sessions_on(session: Session, home_id: uuid.UUID) -> list[MealSession]:
     return sorted(rows, key=lambda each: order.index(each.kind))
 
 
+def stay_covers(day: date) -> ColumnElement[bool]:
+    """The stays a member lives in the home under on ``day``.
+
+    A stay covers its start and every day until it ends; it ends on the
+    first day they no longer live there.
+
+    Args:
+        day: The date.
+
+    Returns:
+        The condition on ``membership_period``.
+    """
+    return and_(
+        col(MembershipPeriod.starts_on) <= day,
+        or_(
+            col(MembershipPeriod.ends_on).is_(None), col(MembershipPeriod.ends_on) > day
+        ),
+    )
+
+
+def lives_on(session: Session, member: Membership, day: date) -> bool:
+    """Whether a member lives in the home on a day.
+
+    Args:
+        session: The database session.
+        member: The member.
+        day: The date.
+
+    Returns:
+        True when one of their stays covers the day.
+    """
+    return (
+        session.exec(
+            select(MembershipPeriod.id).where(
+                MembershipPeriod.membership_id == member.id, stay_covers(day)
+            )
+        ).first()
+        is not None
+    )
+
+
 def living_on(session: Session, home_id: uuid.UUID, day: date) -> list[Membership]:
     """Everyone who lives in the home on a day, A to Z.
-
-    A stay covers a day from its start until the day it ends, which is the
-    first day they no longer live there.
 
     Args:
         session: The database session.
@@ -251,14 +296,7 @@ def living_on(session: Session, home_id: uuid.UUID, day: date) -> list[Membershi
                 MembershipPeriod,
                 col(MembershipPeriod.membership_id) == Membership.id,
             )
-            .where(
-                Membership.home_id == home_id,
-                col(MembershipPeriod.starts_on) <= day,
-                or_(
-                    col(MembershipPeriod.ends_on).is_(None),
-                    col(MembershipPeriod.ends_on) > day,
-                ),
-            )
+            .where(Membership.home_id == home_id, stay_covers(day))
             .order_by(func.lower(Membership.name))
         )
     )
