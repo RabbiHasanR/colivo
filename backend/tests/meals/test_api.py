@@ -736,9 +736,9 @@ def test_meal_sessions_answer_200_to_a_member(
             "weight": weight,
         }
         for kind, is_on, weight in [
-            (MealSessionKind.BREAKFAST, False, "0.5"),
-            (MealSessionKind.LUNCH, True, "1.0"),
-            (MealSessionKind.DINNER, True, "1.0"),
+            (MealSessionKind.BREAKFAST, False, "0.50"),
+            (MealSessionKind.LUNCH, True, "1.00"),
+            (MealSessionKind.DINNER, True, "1.00"),
         ]
     ]
 
@@ -746,12 +746,13 @@ def test_meal_sessions_answer_200_to_a_member(
 @pytest.mark.parametrize(
     "body",
     [
-        sessions_body(breakfast={"weight": "0.3"}),
-        sessions_body(lunch={"weight": "2"}),
+        sessions_body(breakfast={"weight": "0"}),
+        sessions_body(lunch={"weight": "-1"}),
+        sessions_body(dinner={"weight": "10.5"}),
         sessions_body()[1:],
         [*sessions_body(), sessions_body()[2]],
     ],
-    ids=["weight 0.3", "weight 2", "breakfast missing", "dinner twice"],
+    ids=["weight 0", "weight -1", "weight 10.5", "breakfast missing", "dinner twice"],
 )
 def test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set(
     client: TestClient,
@@ -762,8 +763,8 @@ def test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set(
 ) -> None:
     """
     GIVEN Rabbi (owner) is logged in
-    WHEN  he saves the meal sessions with a weight other than half a meal or
-          1, a session missing, or one sent twice
+    WHEN  he saves the meal sessions with a weight of 0 or less or above 10,
+          a session missing, or one sent twice
     THEN  it answers 422
     """
     log_in_member(client, redis_client, clock, flat.rabbi)

@@ -225,8 +225,8 @@ class MealSessionIn(BaseModel):
 
     kind: MealSessionKind
     is_on: bool
-    # How many meals one serving counts as: half a meal or 1.
-    weight: Decimal = Field(ge=HALF_STEP, le=1, multiple_of=HALF_STEP)
+    # How many meals one serving counts as: above 0, up to 10 (B33).
+    weight: Decimal = Field(gt=0, le=10, decimal_places=2)
 
 
 def each_kind_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:

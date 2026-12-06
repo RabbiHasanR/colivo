@@ -75,7 +75,7 @@ class MealSessionWeight(TableBase, table=True):
     """
 
     __table_args__ = (
-        CheckConstraint("weight IN (0.5, 1)", name="weight"),
+        CheckConstraint("weight > 0 AND weight <= 10", name="weight"),
         CheckConstraint("EXTRACT(DAY FROM starts_on) = 1", name="starts_on"),
         UniqueConstraint("meal_session_id", "starts_on"),
         Index("ix_meal_session_weight_home_id", "home_id"),
@@ -85,8 +85,9 @@ class MealSessionWeight(TableBase, table=True):
     meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
     # A month's 1st: a change covers the whole month.
     starts_on: date
+    # Above 0, up to 10: 0.5 for half a meal, 0.75, 1, 2 …
     weight: Decimal = Field(
-        sa_type=Numeric(2, 1),  # pyright: ignore[reportArgumentType]
+        sa_type=Numeric(4, 2),  # pyright: ignore[reportArgumentType]
     )
 
 

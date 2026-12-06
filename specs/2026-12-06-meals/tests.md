@@ -146,7 +146,7 @@ change it" is T21.4 and T21.5)
 
 - [x] T1.4 unit — `test_a_new_home_gets_weights_from_its_first_month` (sign-up) ✅
 - [x] T1.5 unit — `test_migration_gives_existing_homes_their_weights_from_their_first_month` (`meals/test_migration.py`) ✅
-- [x] T1.6 unit — `test_database_refuses_a_weight_other_than_half_or_one_meal` (`meals/test_models.py`) ✅
+- [x] T1.6 unit — `test_database_refuses_a_weight_other_than_half_or_one_meal` (`meals/test_models.py`) ✅ _(group 6: replaced by T33.3)_
 - [x] T1.7 unit — `test_database_refuses_a_weight_that_starts_after_the_1st` ✅
 - [x] T1.8 unit — `test_database_allows_one_weight_per_session_and_month` ✅ (passed at once: the agreed schema has the rule; checked all three fail with the rules taken out of the migration)
 
@@ -267,7 +267,7 @@ grid's billable meals match)
 
 ### B29 — A weight other than half a meal or 1 is refused (422)
 
-- [x] T29.1 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0.3 or 2, a session missing, or one sent twice (parametrised) ✅ (`test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set`)
+- [x] T29.1 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0.3 or 2, a session missing, or one sent twice (parametrised) ✅ (`test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set`) _(group 6: its weight cases replaced by T33.2)_
 
 ### B30 — Only the owner changes meal sessions (403); managers and members see text
 
@@ -302,9 +302,9 @@ T28.3 → T33.4, T30.2 → T32.4.
 
 ### B33 — A weight is any number above 0 up to 10; a change covers the month
 
-- [x] T33.1 unit — `test_breakfast_can_count_as_three_quarters_of_a_meal` (saved 0.75 is listed as 0.75, not rounded)
-- [x] T33.2 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0, −1 or 10.5, a session missing, or one sent twice (replaces T29.1's cases)
-- [x] T33.3 unit — `test_the_database_refuses_a_weight_of_0_or_above_10` (the CHECK, inserted directly)
+- [x] T33.1 unit — `test_breakfast_can_count_as_three_quarters_of_a_meal` ✅ (saved 0.75 is listed as 0.75, not rounded)
+- [x] T33.2 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0, −1 or 10.5, a session missing, or one sent twice ✅ (`test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set`, replacing T29.1's cases)
+- [x] T33.3 unit — `test_the_database_refuses_a_weight_of_0_or_above_10` ✅ (`meals/test_models.py`, replacing T1.6; 0, −1 and 10.01 inserted directly; passed at once, as the old CHECK also refused these)
 - [x] T33.4 web integration — typing 0.75 in Breakfast's "counts as", then Save sessions, sends breakfast's weight 0.75 (replaces T28.3)
 - [ ] T33.5 web integration — the card shows the 422 messages _(the input's min and max keep it in range; the one 422 test per endpoint is T33.2)_
 

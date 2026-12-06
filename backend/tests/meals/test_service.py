@@ -1529,14 +1529,32 @@ def test_meal_session_changes_are_kept_in_history(
             flat.sessions[MealSessionKind.BREAKFAST].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": False, "weight": "0.5"},
-            {"is_on": True, "weight": "1.0"},
+            {"is_on": False, "weight": "0.50"},
+            {"is_on": True, "weight": "1.00"},
         ),
         (
             flat.sessions[MealSessionKind.DINNER].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": True, "weight": "1.0"},
-            {"is_on": False, "weight": "1.0"},
+            {"is_on": True, "weight": "1.00"},
+            {"is_on": False, "weight": "1.00"},
         ),
     ]
+
+
+def test_breakfast_can_count_as_three_quarters_of_a_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast counts as half a meal
+    WHEN  Hijam (manager) makes it count as 0.75 of a meal
+    THEN  the meal sessions list Breakfast at 0.75, not rounded
+    """
+    service.save_meal_sessions(
+        session, flat.hijam, sessions_in(breakfast={"weight": "0.75"}), clock()
+    )
+
+    listed = service.list_meal_sessions(session, flat.maruf, clock())
+
+    breakfast = listed[0]
+    assert (breakfast.kind, breakfast.weight) == ("breakfast", Decimal("0.75"))

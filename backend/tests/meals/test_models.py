@@ -126,13 +126,13 @@ def lunch_weight(session: Session, **changes: Any) -> MealSessionWeight:
     return MealSessionWeight(**(fields | changes))
 
 
-@pytest.mark.parametrize("weight", ["0", "0.3", "1.5", "2"])
-def test_database_refuses_a_weight_other_than_half_or_one_meal(
+@pytest.mark.parametrize("weight", ["0", "-1", "10.01"])
+def test_the_database_refuses_a_weight_of_0_or_above_10(
     session: Session, weight: str
 ) -> None:
     """
     GIVEN lunch in "Our Flat"
-    WHEN  its weight is saved as other than half a meal or 1, past the service
+    WHEN  its weight is saved as 0, below 0 or above 10, past the service
     THEN  the database refuses it
     """
     session.add(lunch_weight(session, weight=Decimal(weight)))

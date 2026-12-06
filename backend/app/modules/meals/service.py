@@ -180,9 +180,9 @@ def rule_of(is_on: bool, weight: Decimal) -> dict[str, bool | str]:
         weight: How many meals one serving counts as.
 
     Returns:
-        On or off, and the weight as text: ``0.5`` or ``1.0``.
+        On or off, and the weight as text with two places: ``0.50``.
     """
-    return {"is_on": is_on, "weight": str(weight.quantize(Decimal("0.1")))}
+    return {"is_on": is_on, "weight": str(weight.quantize(Decimal("0.01")))}
 
 
 def set_weight(
@@ -202,7 +202,7 @@ def set_weight(
         weights: The home's weight rows.
         meal_session: The session.
         month: The month's 1st.
-        weight: Half a meal or 1.
+        weight: Above 0, up to 10.
     """
     row = next(
         (
