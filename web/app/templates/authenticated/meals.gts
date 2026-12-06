@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
+import ByMember from '../../components/meals/by-member';
 import ConfirmToday from '../../components/meals/confirm-today';
 import MealGrid from '../../components/meals/meal-grid';
 import TodayCard from '../../components/meals/today-card';
@@ -71,6 +72,9 @@ export default class MealsTemplate extends Component {
             @today={{this.meals.today}}
             @canManage={{this.session.isOwnerOrManager}}
           />
+        {{/if}}
+        {{#if this.meals.month}}
+          <ByMember @grid={{this.meals.month}} />
         {{/if}}
       </aside>
     </div>
