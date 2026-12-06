@@ -719,7 +719,8 @@ def test_meal_sessions_answer_200_to_a_member(
           Lunch and Dinner on at 1
     WHEN  he asks for the meal sessions
     THEN  it answers 200 "Meal sessions" with Breakfast, Lunch and Dinner in
-          that order, each on or off, with its weight this month
+          that order, each on or off, with its weight this month and its
+          closing time
     """
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -734,11 +735,12 @@ def test_meal_sessions_answer_200_to_a_member(
             "kind": kind.value,
             "is_on": is_on,
             "weight": weight,
+            "closes_at": closes_at,
         }
-        for kind, is_on, weight in [
-            (MealSessionKind.BREAKFAST, False, "0.50"),
-            (MealSessionKind.LUNCH, True, "1.00"),
-            (MealSessionKind.DINNER, True, "1.00"),
+        for kind, is_on, weight, closes_at in [
+            (MealSessionKind.BREAKFAST, False, "0.50", "07:00:00"),
+            (MealSessionKind.LUNCH, True, "1.00", "12:00:00"),
+            (MealSessionKind.DINNER, True, "1.00", "18:00:00"),
         ]
     ]
 
@@ -800,9 +802,6 @@ def test_a_member_cant_save_meal_sessions(
     assert flat.sessions[MealSessionKind.BREAKFAST].is_on is False
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: B32, B34 a manager sets a closing time"
-)
 def test_manager_sets_lunch_to_close_at_noon_thirty(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

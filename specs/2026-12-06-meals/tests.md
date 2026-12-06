@@ -310,9 +310,9 @@ T28.3 → T33.4, T30.2 → T32.4.
 
 ### B34 — Every session has a closing time; homes start at 7:00 am, 12:00 pm, 6:00 pm; shown on Home
 
-- [x] T34.1 unit — `test_a_new_home_gets_closing_times` (Breakfast 07:00, Lunch 12:00, Dinner 18:00)
-- [x] T34.2 unit — `test_migration_gives_existing_homes_closing_times` (a home made before the migration gets the three times)
-- [x] T34.3 unit — `test_a_closing_time_change_shows_in_todays_meals` (lunch saved at 12:30; today's meals send lunch `closes_at` 12:30)
+- [x] T34.1 unit — `test_a_new_home_gets_closing_times` ✅ (Breakfast 07:00, Lunch 12:00, Dinner 18:00)
+- [x] T34.2 unit — `test_migration_gives_existing_homes_closing_times` ✅ (`meals/test_migration.py`; a home made before the migration gets the three times; passed at once, as the migration that T34.1 needed already filled them; with the fill removed it fails, NotNullViolation)
+- [x] T34.3 unit — `test_a_closing_time_change_shows_in_todays_meals` ✅ (lunch saved at 12:30; today's meals send lunch `closes_at` 12:30)
 - [ ] T34.4 unit — a closing time change is kept in history _(T31.1 now includes `closes_at`)_
 - [x] T34.5 web unit — `timeOfDay` reads a plain time: "12:30:00" is "12:30 pm", "07:00:00" is "7:00 am"
 - [x] T34.6 web integration — My meals today labels each session with its closing time ("Lunch · closes 12:00 pm")

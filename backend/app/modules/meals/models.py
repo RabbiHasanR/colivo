@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 
@@ -37,6 +37,9 @@ class MealSession(TableBase, table=True):
     kind: MealSessionKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     # Off: no new meals; its past meals are kept.
     is_on: bool
+    # A member's meals for it lock at this time on its date, in the home's
+    # time zone (B34).
+    closes_at: time
 
 
 class MealEntry(TableBase, table=True):

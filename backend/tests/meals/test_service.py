@@ -1332,13 +1332,25 @@ def test_meal_month_has_no_cost_per_meal_until_groceries(
 
 
 def sessions_in(**changes: dict[str, object]) -> list[MealSessionIn]:
-    """The owner's meal sessions: Lunch and Dinner on at 1, Breakfast off at
-    0.5, with changes per kind.
+    """The meal sessions on Home rules: Lunch and Dinner on at 1, Breakfast
+    off at 0.5, closing at 7:00, 12:00 and 18:00, with changes per kind.
     """
     starting = {
-        MealSessionKind.BREAKFAST: {"is_on": False, "weight": Decimal("0.5")},
-        MealSessionKind.LUNCH: {"is_on": True, "weight": Decimal(1)},
-        MealSessionKind.DINNER: {"is_on": True, "weight": Decimal(1)},
+        MealSessionKind.BREAKFAST: {
+            "is_on": False,
+            "weight": Decimal("0.5"),
+            "closes_at": time(7),
+        },
+        MealSessionKind.LUNCH: {
+            "is_on": True,
+            "weight": Decimal(1),
+            "closes_at": time(12),
+        },
+        MealSessionKind.DINNER: {
+            "is_on": True,
+            "weight": Decimal(1),
+            "closes_at": time(18),
+        },
     }
     return [
         MealSessionIn.model_validate(
@@ -1504,7 +1516,8 @@ def test_meal_session_changes_are_kept_in_history(
     GIVEN Breakfast is off at half a meal, Lunch and Dinner on at 1
     WHEN  Rabbi (owner) turns Breakfast on at 1 meal, and Dinner off
     THEN  the history has a change for Breakfast and one for Dinner, by him,
-          with the old and new on/off and weight; Lunch has none
+          with the old and new on/off, weight and closing time; Lunch has
+          none
     """
     service.save_meal_sessions(
         session,
@@ -1529,15 +1542,15 @@ def test_meal_session_changes_are_kept_in_history(
             flat.sessions[MealSessionKind.BREAKFAST].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": False, "weight": "0.50"},
-            {"is_on": True, "weight": "1.00"},
+            {"is_on": False, "weight": "0.50", "closes_at": "07:00"},
+            {"is_on": True, "weight": "1.00", "closes_at": "07:00"},
         ),
         (
             flat.sessions[MealSessionKind.DINNER].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": True, "weight": "1.00"},
-            {"is_on": False, "weight": "1.00"},
+            {"is_on": True, "weight": "1.00", "closes_at": "18:00"},
+            {"is_on": False, "weight": "1.00", "closes_at": "18:00"},
         ),
     ]
 
@@ -1558,3 +1571,43 @@ def test_breakfast_can_count_as_three_quarters_of_a_meal(
 
     breakfast = listed[0]
     assert (breakfast.kind, breakfast.weight) == ("breakfast", Decimal("0.75"))
+
+
+def test_a_new_home_gets_closing_times(
+    session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN nobody has signed up
+    WHEN  Rabbi Hasan signs up and creates "Our Flat"
+    THEN  Breakfast closes at 7:00, Lunch at 12:00 and Dinner at 18:00
+    """
+    owner = sign_up_with_new_code(session, redis_client, clock)
+
+    rows = session.exec(
+        select(MealSession).where(MealSession.home_id == owner.home_id)
+    ).all()
+    assert sorted((row.closes_at, row.kind) for row in rows) == [
+        (time(7), "breakfast"),
+        (time(12), "lunch"),
+        (time(18), "dinner"),
+    ]
+
+
+def test_a_closing_time_change_shows_in_todays_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Lunch closes at 12:00
+    WHEN  Hijam (manager) makes it close at 12:30
+    THEN  today's meals give Lunch's closing time as 12:30
+    """
+    service.save_meal_sessions(
+        session, flat.hijam, sessions_in(lunch={"closes_at": time(12, 30)}), clock()
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert [(each.kind, each.closes_at) for each in today.sessions] == [
+        ("lunch", time(12, 30)),
+        ("dinner", time(18)),
+    ]

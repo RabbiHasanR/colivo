@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -68,14 +68,17 @@ from app.modules.meals.schemas import (
 def add_meal_sessions(session: Session, home: Home) -> None:
     """Give a new home its sessions and their weights (not committed).
 
-    Breakfast, Lunch and Dinner, counting from the home's first month.
+    Breakfast, Lunch and Dinner with their closing times, counting from the
+    home's first month.
 
     Args:
         session: The database session.
         home: The new home.
     """
-    for kind, is_on, weight in STARTING_SESSIONS:
-        meal_session = MealSession(home_id=home.id, kind=kind, is_on=is_on)
+    for kind, is_on, weight, closes_at in STARTING_SESSIONS:
+        meal_session = MealSession(
+            home_id=home.id, kind=kind, is_on=is_on, closes_at=closes_at
+        )
         session.add(meal_session)
         session.add(
             MealSessionWeight(
@@ -114,6 +117,7 @@ def list_meal_sessions(
             kind=each.kind,
             is_on=each.is_on,
             weight=weight_for(weights, each.id, month),
+            closes_at=each.closes_at,
         )
         for each in sorted(rows, key=lambda each: order.index(each.kind))
     ]
@@ -122,7 +126,7 @@ def list_meal_sessions(
 def save_meal_sessions(
     session: Session, editor: Membership, data: list[MealSessionIn], now: datetime
 ) -> list[MealSessionOut]:
-    """Turn the home's meal sessions on or off, and set their weights (FR-106).
+    """Set the home's meal sessions: on or off, weights, closing times (FR-106).
 
     A session that is off leaves Today's meals from today (B26); a weight
     change covers the whole month it is made in (B28).
@@ -151,11 +155,16 @@ def save_meal_sessions(
     ).all()
     for each in data:
         meal_session = by_kind[each.kind]
-        old = rule_of(meal_session.is_on, weight_for(weights, meal_session.id, month))
-        new = rule_of(each.is_on, each.weight)
+        old = rule_of(
+            meal_session.is_on,
+            weight_for(weights, meal_session.id, month),
+            meal_session.closes_at,
+        )
+        new = rule_of(each.is_on, each.weight, each.closes_at)
         if new == old:
             continue
         meal_session.is_on = each.is_on
+        meal_session.closes_at = each.closes_at
         if old["weight"] != new["weight"]:
             set_weight(session, weights, meal_session, month, each.weight)
         history.record_change(
@@ -172,17 +181,23 @@ def save_meal_sessions(
     return list_meal_sessions(session, editor, now)
 
 
-def rule_of(is_on: bool, weight: Decimal) -> dict[str, bool | str]:
+def rule_of(is_on: bool, weight: Decimal, closes_at: time) -> dict[str, bool | str]:
     """A session's rule for the history, its weight as the database keeps it.
 
     Args:
         is_on: Whether the session is on.
         weight: How many meals one serving counts as.
+        closes_at: When a member's meals for it lock.
 
     Returns:
-        On or off, and the weight as text with two places: ``0.50``.
+        On or off, the weight as text with two places (``0.50``), and the
+        closing time as ``12:00``.
     """
-    return {"is_on": is_on, "weight": str(weight.quantize(Decimal("0.01")))}
+    return {
+        "is_on": is_on,
+        "weight": str(weight.quantize(Decimal("0.01"))),
+        "closes_at": closes_at.isoformat("minutes"),
+    }
 
 
 def set_weight(
@@ -901,6 +916,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
             TodaySessionOut(
                 id=each.id,
                 kind=each.kind,
+                closes_at=each.closes_at,
                 home_guests=guests.get(each.id, 0),
                 confirmed_by=shown[each.id].confirmed_by if each.id in shown else None,
                 confirmed_at=shown[each.id].confirmed_at if each.id in shown else None,

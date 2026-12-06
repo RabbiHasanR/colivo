@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated
 
@@ -60,6 +60,8 @@ class TodaySessionOut(BaseModel):
 
     id: uuid.UUID
     kind: MealSessionKind
+    # A member's meals for it lock at this time today (B34).
+    closes_at: time
     # Guests of the whole home (FR-107), counted in Cook for.
     home_guests: int
     cook_for: Decimal
@@ -221,12 +223,14 @@ class ConfirmedOut(BaseModel):
 
 
 class MealSessionIn(BaseModel):
-    """One meal session as the owner sets it on Home rules (FR-106)."""
+    """One meal session as the owner or a manager sets it on Home rules (FR-106)."""
 
     kind: MealSessionKind
     is_on: bool
     # How many meals one serving counts as: above 0, up to 10 (B33).
     weight: Decimal = Field(gt=0, le=10, decimal_places=2)
+    # When a member's meals for it lock on its date (B34).
+    closes_at: time
 
 
 def each_kind_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:
@@ -251,9 +255,10 @@ MealSessionsIn = Annotated[list[MealSessionIn], AfterValidator(each_kind_once)]
 
 
 class MealSessionOut(BaseModel):
-    """A meal session, with its weight this month."""
+    """A meal session, with its weight this month and its closing time."""
 
     id: uuid.UUID
     kind: MealSessionKind
     is_on: bool
     weight: Decimal
+    closes_at: time
