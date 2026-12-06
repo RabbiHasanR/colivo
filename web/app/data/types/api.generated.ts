@@ -1055,6 +1055,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Home Guests
+         * @description Set the home guests of one date and session; staff only (B17, B22).
+         */
+        put: operations["save_home_guests_api_v1_meal_days_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-days/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Days
+         * @description Confirm sessions of one date; staff only (B19, B22).
+         */
+        post: operations["confirm_days_api_v1_meal_days_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1144,6 +1184,19 @@ export interface components {
             left: boolean;
         };
         /**
+         * BillableOut
+         * @description A member's billable meals in a month (BR-2).
+         */
+        BillableOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Billable */
+            billable: string;
+        };
+        /**
          * Channel
          * @description How a message reaches a person.
          * @enum {string}
@@ -1200,6 +1253,31 @@ export interface components {
             meal_session_id: string;
             /** Total */
             total: string;
+        };
+        /**
+         * ConfirmIn
+         * @description Sessions of one date to confirm (FR-108): one, or every waiting one.
+         */
+        ConfirmIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Meal Session Ids */
+            meal_session_ids: string[];
+        };
+        /**
+         * ConfirmedOut
+         * @description The confirmed session days, and the month's billable meals after.
+         */
+        ConfirmedOut: {
+            /** Days */
+            days: components["schemas"]["MealDayOut"][];
+            /** Billable */
+            billable: components["schemas"]["BillableOut"][];
+            /** Billable Meals */
+            billable_meals: string;
         };
         /**
          * Contact
@@ -1467,6 +1545,8 @@ export interface components {
             lived_days: string[];
             /** Open Days */
             open_days: string[];
+            /** Billable */
+            billable: string;
         };
         /**
          * GridSessionOut
@@ -1833,6 +1913,54 @@ export interface components {
             guests: string;
         };
         /**
+         * MealDayIn
+         * @description Home guests for one date and session (FR-107).
+         */
+        MealDayIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Home Guests */
+            home_guests: number;
+        };
+        /**
+         * MealDayOut
+         * @description A saved session day, with the totals the screens show.
+         */
+        MealDayOut: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Home Guests */
+            home_guests: number;
+            /** Confirmed By */
+            confirmed_by: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Locked */
+            locked: boolean;
+            /** Cook For */
+            cook_for: string;
+            /** Cook For Total */
+            cook_for_total: string;
+            /** Home Guests Total */
+            home_guests_total: number;
+        };
+        /**
          * MealEntryIn
          * @description A member's own and guest meals for one date and session (FR-08).
          */
@@ -1896,6 +2024,10 @@ export interface components {
             column_total: string;
             /** Month Total */
             month_total: string;
+            /** Billable */
+            billable: string;
+            /** Billable Meals */
+            billable_meals: string;
         };
         /**
          * MealMonthOut
@@ -1926,6 +2058,14 @@ export interface components {
             column_totals: components["schemas"]["ColumnTotalOut"][];
             /** Total */
             total: string;
+            /** Days */
+            days: components["schemas"]["SessionDayOut"][];
+            /** Home Guests Total */
+            home_guests_total: number;
+            /** Billable Meals */
+            billable_meals: string;
+            /** Cost Per Meal */
+            cost_per_meal: string | null;
         };
         /**
          * MealSessionKind
@@ -2342,6 +2482,30 @@ export interface components {
          */
         ServiceStatus: "ok" | "down";
         /**
+         * SessionDayOut
+         * @description One session on one date: its home guests and confirmation (FR-107, FR-108).
+         */
+        SessionDayOut: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Home Guests */
+            home_guests: number;
+            /** Confirmed By */
+            confirmed_by: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Locked */
+            locked: boolean;
+        };
+        /**
          * SetupOut
          * @description The new-home checklist, in order.
          */
@@ -2409,6 +2573,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["CodeSentOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[ConfirmedOut] */
+        StandardResponse_ConfirmedOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["ConfirmedOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2499,6 +2673,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["MePersonOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[MealDayOut] */
+        StandardResponse_MealDayOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["MealDayOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -2685,8 +2869,16 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["MealSessionKind"];
+            /** Home Guests */
+            home_guests: number;
             /** Cook For */
             cook_for: string;
+            /** Confirmed By */
+            confirmed_by: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Locked */
+            locked: boolean;
         };
         /**
          * TodaysMealsOut
@@ -2702,6 +2894,8 @@ export interface components {
             sessions: components["schemas"]["TodaySessionOut"][];
             /** Cook For Total */
             cook_for_total: string;
+            /** Home Guests Total */
+            home_guests_total: number;
             /** Members */
             members: components["schemas"]["TodayMemberOut"][];
             /** My Membership Id */
@@ -4847,6 +5041,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_MealEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_home_guests_api_v1_meal_days_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealDayOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_days_api_v1_meal_days_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ConfirmedOut_"];
                 };
             };
             /** @description Validation Error */

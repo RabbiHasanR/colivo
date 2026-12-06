@@ -20,6 +20,7 @@ import {
   MARUF_ID,
   RABBI_ID,
   saveMealsApi,
+  todaySession,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -41,8 +42,8 @@ module('Acceptance | today’s meals', function (hooks) {
       todaysMealsApi(
         todaysMeals({
           sessions: [
-            { id: LUNCH_ID, kind: 'lunch', cook_for: '1' },
-            { id: DINNER_ID, kind: 'dinner', cook_for: '2' },
+            todaySession(LUNCH_ID, 'lunch', '1'),
+            todaySession(DINNER_ID, 'dinner', '2'),
           ],
           cook_for_total: '3',
           members: [

@@ -6,6 +6,7 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  todaySession,
   todayMember,
   todaysMeals,
 } from 'colivo-web/tests/helpers/meals';
@@ -22,8 +23,8 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     //       total, and a Cook for row, as the API counted them
     const today = todaysMeals({
       sessions: [
-        { id: LUNCH_ID, kind: 'lunch', cook_for: '1.0' },
-        { id: DINNER_ID, kind: 'dinner', cook_for: '2.5' },
+        todaySession(LUNCH_ID, 'lunch', '1.0'),
+        todaySession(DINNER_ID, 'dinner', '2.5'),
       ],
       cook_for_total: '3.5',
       members: [

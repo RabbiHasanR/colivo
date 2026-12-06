@@ -3683,6 +3683,128 @@
           }
         }
       }
+    },
+    "/api/v1/meal-days": {
+      "put": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Save Home Guests",
+        "description": "Set the home guests of one date and session; staff only (B17, B22).",
+        "operationId": "save_home_guests_api_v1_meal_days_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealDayIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealDayOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-days/confirm": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Confirm Days",
+        "description": "Confirm sessions of one date; staff only (B19, B22).",
+        "operationId": "confirm_days_api_v1_meal_days_confirm_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ConfirmedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3918,6 +4040,26 @@
         "title": "BillPaidToOut",
         "description": "Whom a bill is paid to, as Bills to pay shows them (FR-111)."
       },
+      "BillableOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "billable": {
+            "type": "string",
+            "title": "Billable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "billable"
+        ],
+        "title": "BillableOut",
+        "description": "A member's billable meals in a month (BR-2)."
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -4030,6 +4172,61 @@
         ],
         "title": "ColumnTotalOut",
         "description": "The Month row: a member's meals in one session over the month."
+      },
+      "ConfirmIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "meal_session_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Meal Session Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "meal_session_ids"
+        ],
+        "title": "ConfirmIn",
+        "description": "Sessions of one date to confirm (FR-108): one, or every waiting one."
+      },
+      "ConfirmedOut": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/MealDayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "billable": {
+            "items": {
+              "$ref": "#/components/schemas/BillableOut"
+            },
+            "type": "array",
+            "title": "Billable"
+          },
+          "billable_meals": {
+            "type": "string",
+            "title": "Billable Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "billable",
+          "billable_meals"
+        ],
+        "title": "ConfirmedOut",
+        "description": "The confirmed session days, and the month's billable meals after."
       },
       "Contact": {
         "properties": {
@@ -4645,6 +4842,10 @@
             },
             "type": "array",
             "title": "Open Days"
+          },
+          "billable": {
+            "type": "string",
+            "title": "Billable"
           }
         },
         "type": "object",
@@ -4652,7 +4853,8 @@
           "membership_id",
           "name",
           "lived_days",
-          "open_days"
+          "open_days",
+          "billable"
         ],
         "title": "GridMemberOut",
         "description": "Someone who lived in the home in the grid's month."
@@ -5586,6 +5788,104 @@
         "title": "MealCountOut",
         "description": "A member's own and guest meals in one session."
       },
+      "MealDayIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "home_guests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Home Guests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on",
+          "home_guests"
+        ],
+        "title": "MealDayIn",
+        "description": "Home guests for one date and session (FR-107)."
+      },
+      "MealDayOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "home_guests": {
+            "type": "integer",
+            "title": "Home Guests"
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "cook_for": {
+            "type": "string",
+            "title": "Cook For"
+          },
+          "cook_for_total": {
+            "type": "string",
+            "title": "Cook For Total"
+          },
+          "home_guests_total": {
+            "type": "integer",
+            "title": "Home Guests Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on",
+          "home_guests",
+          "confirmed_by",
+          "confirmed_at",
+          "locked",
+          "cook_for",
+          "cook_for_total",
+          "home_guests_total"
+        ],
+        "title": "MealDayOut",
+        "description": "A saved session day, with the totals the screens show."
+      },
       "MealEntryIn": {
         "properties": {
           "membership_id": {
@@ -5690,6 +5990,14 @@
           "month_total": {
             "type": "string",
             "title": "Month Total"
+          },
+          "billable": {
+            "type": "string",
+            "title": "Billable"
+          },
+          "billable_meals": {
+            "type": "string",
+            "title": "Billable Meals"
           }
         },
         "type": "object",
@@ -5704,7 +6012,9 @@
           "cook_for_total",
           "day_total",
           "column_total",
-          "month_total"
+          "month_total",
+          "billable",
+          "billable_meals"
         ],
         "title": "MealEntryOut",
         "description": "A saved meal entry, with the totals of its day the screens show."
@@ -5767,6 +6077,32 @@
           "total": {
             "type": "string",
             "title": "Total"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/SessionDayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "home_guests_total": {
+            "type": "integer",
+            "title": "Home Guests Total"
+          },
+          "billable_meals": {
+            "type": "string",
+            "title": "Billable Meals"
+          },
+          "cost_per_meal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Meal"
           }
         },
         "type": "object",
@@ -5779,7 +6115,11 @@
           "entries",
           "day_totals",
           "column_totals",
-          "total"
+          "total",
+          "days",
+          "home_guests_total",
+          "billable_meals",
+          "cost_per_meal"
         ],
         "title": "MealMonthOut",
         "description": "The meal grid for a month (B12): logged meals, without weights."
@@ -6796,6 +7136,62 @@
         "title": "ServiceStatus",
         "description": "Whether a dependency of the backend answered."
       },
+      "SessionDayOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "home_guests": {
+            "type": "integer",
+            "title": "Home Guests"
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on",
+          "home_guests",
+          "confirmed_by",
+          "confirmed_at",
+          "locked"
+        ],
+        "title": "SessionDayOut",
+        "description": "One session on one date: its home guests and confirmation (FR-107, FR-108)."
+      },
       "SetupOut": {
         "properties": {
           "steps": {
@@ -7014,6 +7410,48 @@
           "message"
         ],
         "title": "StandardResponse[CodeSentOut]"
+      },
+      "StandardResponse_ConfirmedOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ConfirmedOut]"
       },
       "StandardResponse_ContactOut_": {
         "properties": {
@@ -7392,6 +7830,48 @@
           "message"
         ],
         "title": "StandardResponse[MePersonOut]"
+      },
+      "StandardResponse_MealDayOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealDayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MealDayOut]"
       },
       "StandardResponse_MealEntryOut_": {
         "properties": {
@@ -8098,16 +8578,51 @@
           "kind": {
             "$ref": "#/components/schemas/MealSessionKind"
           },
+          "home_guests": {
+            "type": "integer",
+            "title": "Home Guests"
+          },
           "cook_for": {
             "type": "string",
             "title": "Cook For"
+          },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
           }
         },
         "type": "object",
         "required": [
           "id",
           "kind",
-          "cook_for"
+          "home_guests",
+          "cook_for",
+          "confirmed_by",
+          "confirmed_at",
+          "locked"
         ],
         "title": "TodaySessionOut",
         "description": "A session served today, and how many plates to cook for it (BR-24)."
@@ -8129,6 +8644,10 @@
           "cook_for_total": {
             "type": "string",
             "title": "Cook For Total"
+          },
+          "home_guests_total": {
+            "type": "integer",
+            "title": "Home Guests Total"
           },
           "members": {
             "items": {
@@ -8155,6 +8674,7 @@
           "date",
           "sessions",
           "cook_for_total",
+          "home_guests_total",
           "members",
           "my_membership_id"
         ],

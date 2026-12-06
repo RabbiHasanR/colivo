@@ -102,6 +102,7 @@ export const schemas = [
     date: true,
     sessions: true,
     cook_for_total: true,
+    home_guests_total: true,
     members: true,
     my_membership_id: true,
   }),
@@ -116,5 +117,9 @@ export const schemas = [
     day_totals: true,
     column_totals: true,
     total: true,
+    days: true,
+    home_guests_total: true,
+    billable_meals: true,
+    cost_per_meal: true,
   }),
 ];

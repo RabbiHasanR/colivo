@@ -8,6 +8,7 @@ import type { components } from 'colivo-web/data/types/api.generated';
 type Schemas = components['schemas'];
 export type TodaysMeals = Schemas['TodaysMealsOut'];
 export type TodayMember = Schemas['TodayMemberOut'];
+export type TodaySession = Schemas['TodaySessionOut'];
 export type MealEntry = Schemas['MealEntryOut'];
 export type MealEntryFields = Schemas['MealEntryIn'];
 
@@ -37,15 +38,35 @@ export function todayMember(
   };
 }
 
+/** A session today: no home guests and waiting, unless given. */
+export function todaySession(
+  id: string,
+  kind: TodaySession['kind'],
+  cook_for: string,
+  fields: Partial<TodaySession> = {},
+): TodaySession {
+  return {
+    id,
+    kind,
+    cook_for,
+    home_guests: 0,
+    confirmed_by: null,
+    confirmed_at: null,
+    locked: false,
+    ...fields,
+  };
+}
+
 /** Today's meals on 21 Nov 2026: Lunch and Dinner on. */
 export function todaysMeals(fields: Partial<TodaysMeals> = {}): TodaysMeals {
   return {
     date: '2026-11-21',
     sessions: [
-      { id: LUNCH_ID, kind: 'lunch', cook_for: '0' },
-      { id: DINNER_ID, kind: 'dinner', cook_for: '0' },
+      todaySession(LUNCH_ID, 'lunch', '0'),
+      todaySession(DINNER_ID, 'dinner', '0'),
     ],
     cook_for_total: '0',
+    home_guests_total: 0,
     members: [],
     my_membership_id: null,
     ...fields,
@@ -65,12 +86,24 @@ export function todaysMealsApi(today: TodaysMeals = onlyRabbiToday) {
   );
 }
 
-/** The totals a save answers with; the grid's three are 0 unless given. */
+/**
+ * The totals a save answers with; the grid's three and billable meals are
+ * 0 unless given.
+ */
 type SavedTotals = Pick<
   MealEntry,
   'member_total' | 'cook_for' | 'cook_for_total'
 > &
-  Partial<Pick<MealEntry, 'day_total' | 'column_total' | 'month_total'>>;
+  Partial<
+    Pick<
+      MealEntry,
+      | 'day_total'
+      | 'column_total'
+      | 'month_total'
+      | 'billable'
+      | 'billable_meals'
+    >
+  >;
 
 /**
  * `PUT /meal-entries` answers with the counts sent and the totals given
@@ -91,6 +124,8 @@ export function saveMealsApi(
       day_total: '0',
       column_total: '0',
       month_total: '0',
+      billable: '0',
+      billable_meals: '0',
       ...totals,
     };
     return HttpResponse.json({
@@ -124,7 +159,8 @@ export function novemberDays(from = 1, to = 30): string[] {
 
 /**
  * Someone in the grid: the days they lived in the home (all November
- * unless given), and those the one asking may change (all they lived).
+ * unless given), those the one asking may change (all they lived), and no
+ * billable meals.
  */
 export function gridMember(
   membership_id: string,
@@ -137,12 +173,14 @@ export function gridMember(
     name,
     lived_days,
     open_days: open_days ?? lived_days,
+    billable: '0',
   };
 }
 
 /**
  * November 2026's grid on 21 Nov, as a manager sees it: Hijam, Maruf and
- * Rabbi with Lunch and Dinner, every day open, and no meals yet.
+ * Rabbi with Lunch and Dinner, every day open, no meals, home guests or
+ * confirmations yet, and no groceries.
  */
 export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
   const members = fields.members ?? [
@@ -170,6 +208,10 @@ export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
       })),
     ),
     total: '0',
+    days: [],
+    home_guests_total: 0,
+    billable_meals: '0',
+    cost_per_meal: null,
     ...fields,
   };
 }
