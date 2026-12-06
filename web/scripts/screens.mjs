@@ -267,6 +267,7 @@ const API = {
       {
         id: 's2',
         kind: 'lunch',
+        closes_at: '12:00:00',
         cook_for: '2.0',
         home_guests: 0,
         ...CONFIRMED,
@@ -275,6 +276,7 @@ const API = {
       {
         id: 's3',
         kind: 'dinner',
+        closes_at: '18:00:00',
         cook_for: '4.0',
         home_guests: 1,
         confirmed_by: null,
@@ -527,9 +529,27 @@ const API = {
   'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
   'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
   'meal-sessions': [
-    { id: 's0', kind: 'breakfast', is_on: false, weight: '0.5' },
-    { id: 's1', kind: 'lunch', is_on: true, weight: '1.0' },
-    { id: 's2', kind: 'dinner', is_on: true, weight: '1.0' },
+    {
+      id: 's0',
+      kind: 'breakfast',
+      is_on: false,
+      weight: '0.50',
+      closes_at: '07:00:00',
+    },
+    {
+      id: 's1',
+      kind: 'lunch',
+      is_on: true,
+      weight: '1.00',
+      closes_at: '12:00:00',
+    },
+    {
+      id: 's2',
+      kind: 'dinner',
+      is_on: true,
+      weight: '1.00',
+      closes_at: '18:00:00',
+    },
   ],
   'home/rules': {
     deposit_months: 2,

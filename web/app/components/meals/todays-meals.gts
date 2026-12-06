@@ -73,9 +73,12 @@ const TodaysMeals: TOC<{
                     session.kind
                   }}</span>
                 <span
-                  class="block text-[11px] font-normal"
+                  class="block text-[11px] font-normal whitespace-normal"
                   data-test-session-closes={{session.kind}}
-                >closes {{timeOfDay session.closes_at}}</span>
+                >closes
+                  <span class="whitespace-nowrap">{{timeOfDay
+                      session.closes_at
+                    }}</span></span>
               </th>
             {{/each}}
             <th scope="col" class="{{HEAD}} text-right">Total</th>

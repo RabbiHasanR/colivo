@@ -127,13 +127,15 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
               <p class="text-[13px] text-muted">Meals the home serves each day.
                 Turning one off keeps its past entries. "Counts as": a change
                 applies to this whole month; closed months keep theirs.</p>
-              <ul class="flex flex-col gap-2">
+              <ul
+                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(3,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
+              >
                 {{#each this.draft as |session|}}
-                  <li class="flex flex-wrap items-center gap-3">
+                  <li class="flex flex-wrap items-center gap-3 md:contents">
                     <button
                       type="button"
                       class="{{choiceClasses session.is_on}}
-                        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        min-w-28 justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       aria-pressed={{if session.is_on "true" "false"}}
                       data-test-session={{session.kind}}
                       {{on "click" (fn this.toggle session.kind)}}
@@ -149,7 +151,7 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                         min="0.01"
                         max="10"
                         step="0.01"
-                        class="w-24!"
+                        class="w-20!"
                         @value={{plainNumber session.weight}}
                         @onInput={{fn this.setWeight session.kind}}
                         data-test-weight={{session.kind}}
