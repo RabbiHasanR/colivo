@@ -4,6 +4,7 @@ import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
 import ByMember from '../../components/meals/by-member';
 import ConfirmToday from '../../components/meals/confirm-today';
+import CostCard from '../../components/meals/cost-card';
 import MealGrid from '../../components/meals/meal-grid';
 import TodayCard from '../../components/meals/today-card';
 import Select, { type SelectOption } from '../../components/ui/select';
@@ -67,6 +68,9 @@ export default class MealsTemplate extends Component {
         </div>
       {{/if}}
       <aside class="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+        {{#if this.meals.month}}
+          <CostCard @grid={{this.meals.month}} />
+        {{/if}}
         {{#if this.meals.today}}
           <TodayCard
             @today={{this.meals.today}}
