@@ -1,9 +1,14 @@
-import type { TOC } from '@ember/component/template-only';
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { fn } from '@ember/helper';
+import { action } from '@ember/object';
+import { on } from '@ember/modifier';
 import type { GridMember, GridSession, MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { columnName, mealCount, mealText } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
+import MealCellDialog from './meal-cell-dialog';
 
 const HEAD = 'px-3 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3 py-2 whitespace-nowrap';
@@ -26,19 +31,38 @@ function dayLabel(grid: MealMonth, day: string): string {
   return day === grid.today ? `${dayMonth(day)} · today` : dayMonth(day);
 }
 
+/** One cell of the grid: a column on a date. */
+interface Cell extends Column {
+  day: string;
+}
+
 /**
- * A cell's meals: "1+1", "0.5", "0" with nothing logged, or "—" on a day
- * the member didn't live in the home (B13).
+ * Whether a cell opens: a day the one looking may change, in a session
+ * that is on (B15).
  */
-function cellText(grid: MealMonth, column: Column, day: string): string {
-  if (!column.member.lived_days.includes(day)) return '—';
+function opens(column: Column, day: string): boolean {
+  return column.session.is_on && column.member.open_days.includes(day);
+}
+
+/** A cell's meals as the API sent them; none logged is 0 and 0. */
+function mealsIn(grid: MealMonth, column: Column, day: string) {
   const entry = grid.entries.find(
     (each) =>
       each.membership_id === column.member.membership_id &&
       each.meal_session_id === column.session.id &&
       each.served_on === day,
   );
-  return entry ? mealText(entry.own, entry.guests) : '0';
+  return { own: entry?.own ?? '0', guests: entry?.guests ?? '0' };
+}
+
+/**
+ * A cell's meals: "1+1", "0.5", "0" with nothing logged, or "—" on a day
+ * the member didn't live in the home (B13).
+ */
+function cellText(grid: MealMonth, column: Column, day: string): string {
+  if (!column.member.lived_days.includes(day)) return '—';
+  const { own, guests } = mealsIn(grid, column, day);
+  return mealText(own, guests);
 }
 
 /** A column's Month total, as the API counted it. */
@@ -56,60 +80,95 @@ function columnTotal(grid: MealMonth, column: Column): string {
  * column per member and session, the day's total, and the Month row, all
  * as the API counted them (B12).
  */
-const MealGrid: TOC<{ Args: { grid: MealMonth } }> = <template>
-  <Card class="flex min-w-0 flex-col" data-test-meal-grid>
-    <ScrollBox>
-      <table class="w-full border-collapse text-sm tabular-nums">
-        <thead>
-          <tr>
-            <th scope="col" class="{{HEAD}} text-left">Date</th>
-            {{#each (columnsOf @grid) as |column|}}
-              <th
-                scope="col"
-                class="{{HEAD}} text-right"
-                data-test-column="{{column.member.membership_id}}:{{column.session.kind}}"
-              >{{columnName column.member.name column.session.kind}}</th>
-            {{/each}}
-            <th scope="col" class="{{HEAD}} text-right">Day total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{#each @grid.day_totals as |day|}}
-            <tr class="border-t border-divider">
-              <th
-                scope="row"
-                class="{{CELL}} text-left font-medium"
-                data-test-day={{day.served_on}}
-              >{{dayLabel @grid day.served_on}}</th>
-              {{#each (columnsOf @grid) as |column|}}
-                <td class="{{CELL}} text-right"><span
-                    data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
-                  >{{cellText @grid column day.served_on}}</span></td>
-              {{/each}}
-              <td
-                class="{{CELL}} text-right font-semibold"
-                data-test-day-total={{day.served_on}}
-              >{{mealCount day.total}}</td>
-            </tr>
-          {{/each}}
-        </tbody>
-        <tfoot>
-          <tr class="border-t-2 border-line font-semibold">
-            <th scope="row" class="{{CELL}} text-left">Month</th>
-            {{#each (columnsOf @grid) as |column|}}
-              <td
-                class="{{CELL}} text-right"
-                data-test-column-total="{{column.member.membership_id}}:{{column.session.kind}}"
-              >{{columnTotal @grid column}}</td>
-            {{/each}}
-            <td class="{{CELL}} text-right" data-test-month-total>{{mealCount
-                @grid.total
-              }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </ScrollBox>
-  </Card>
-</template>;
+export default class MealGrid extends Component<{
+  Args: { grid: MealMonth };
+}> {
+  /** The cell open in the popup. */
+  @tracked opened: Cell | null = null;
 
-export default MealGrid;
+  @action open(column: Column, day: string): void {
+    this.opened = { ...column, day };
+  }
+
+  @action close(): void {
+    this.opened = null;
+  }
+
+  <template>
+    <Card class="flex min-w-0 flex-col" data-test-meal-grid>
+      <ScrollBox>
+        <table class="w-full border-collapse text-sm tabular-nums">
+          <thead>
+            <tr>
+              <th scope="col" class="{{HEAD}} text-left">Date</th>
+              {{#each (columnsOf @grid) as |column|}}
+                <th
+                  scope="col"
+                  class="{{HEAD}} text-right"
+                  data-test-column="{{column.member.membership_id}}:{{column.session.kind}}"
+                >{{columnName column.member.name column.session.kind}}</th>
+              {{/each}}
+              <th scope="col" class="{{HEAD}} text-right">Day total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each @grid.day_totals as |day|}}
+              <tr class="border-t border-divider">
+                <th
+                  scope="row"
+                  class="{{CELL}} text-left font-medium"
+                  data-test-day={{day.served_on}}
+                >{{dayLabel @grid day.served_on}}</th>
+                {{#each (columnsOf @grid) as |column|}}
+                  <td class="{{CELL}} text-right">
+                    {{#if (opens column day.served_on)}}
+                      <button
+                        type="button"
+                        data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
+                        {{on "click" (fn this.open column day.served_on)}}
+                      >{{cellText @grid column day.served_on}}</button>
+                    {{else}}
+                      <span
+                        data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
+                      >{{cellText @grid column day.served_on}}</span>
+                    {{/if}}
+                  </td>
+                {{/each}}
+                <td
+                  class="{{CELL}} text-right font-semibold"
+                  data-test-day-total={{day.served_on}}
+                >{{mealCount day.total}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+          <tfoot>
+            <tr class="border-t-2 border-line font-semibold">
+              <th scope="row" class="{{CELL}} text-left">Month</th>
+              {{#each (columnsOf @grid) as |column|}}
+                <td
+                  class="{{CELL}} text-right"
+                  data-test-column-total="{{column.member.membership_id}}:{{column.session.kind}}"
+                >{{columnTotal @grid column}}</td>
+              {{/each}}
+              <td class="{{CELL}} text-right" data-test-month-total>{{mealCount
+                  @grid.total
+                }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </ScrollBox>
+    </Card>
+    {{#if this.opened}}
+      {{#let (mealsIn @grid this.opened this.opened.day) as |meals|}}
+        <MealCellDialog
+          @member={{this.opened.member}}
+          @session={{this.opened.session}}
+          @day={{this.opened.day}}
+          @own={{meals.own}}
+          @guests={{meals.guests}}
+          @onClose={{this.close}}
+        />
+      {{/let}}
+    {{/if}}
+  </template>
+}

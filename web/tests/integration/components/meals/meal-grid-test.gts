@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
-import { render } from '@ember/test-helpers';
+import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   DINNER_ID,
   LUNCH_ID,
@@ -9,6 +10,9 @@ import {
   gridMember,
   mealMonth,
   novemberDays,
+  refuseMealsApi,
+  saveMealsApi,
+  type MealEntryFields,
 } from 'colivo-web/tests/helpers/meals';
 import MealGrid from 'colivo-web/components/meals/meal-grid';
 
@@ -86,5 +90,121 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
       .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`)
       .doesNotMatchSelector('button');
     assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-10"]`).hasText('0');
+  });
+});
+
+/** November as Maruf (member) sees it on 21 Nov: his own days from today open; dinner off. */
+const marufsNovember = mealMonth({
+  members: [
+    gridMember(MARUF_ID, 'Maruf', novemberDays(21)),
+    gridMember(RABBI_ID, 'Rabbi Hasan', []),
+  ],
+  sessions: [
+    { id: LUNCH_ID, kind: 'lunch', is_on: true },
+    { id: DINNER_ID, kind: 'dinner', is_on: false },
+  ],
+});
+
+module('Integration | Component | meals/meal-grid | popup', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test('only cells on an open day of a session that is on open the popup', async function (assert) {
+    // GIVEN Maruf's November: his days from 21 Nov open, none of Rabbi's;
+    //       lunch on, dinner off
+    // WHEN  the grid is rendered and his lunch today is clicked
+    // THEN  only his 10 lunches from 21 Nov can be opened, and it opens the popup
+    await render(<template><MealGrid @grid={{marufsNovember}} /></template>);
+
+    assert.dom('button[data-test-cell]').exists({ count: 10 });
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .doesNotMatchSelector('button');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:dinner:2026-11-21"]`)
+      .doesNotMatchSelector('button');
+    assert
+      .dom(`[data-test-cell="${RABBI_ID}:lunch:2026-11-21"]`)
+      .doesNotMatchSelector('button');
+
+    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`);
+
+    assert.dom('[data-test-meal-dialog]').exists();
+  });
+
+  test("the popup's + Own and + Guests, then Save, send one save with both and close it", async function (assert) {
+    // GIVEN a manager's November grid; Maruf had no lunch on 20 Nov
+    // WHEN  they open it, press + Own and + Guests, and save
+    // THEN  one save is sent with own 0.5 and guests 0.5, and the popup closes
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '1', cook_for: '1', cook_for_total: '1' },
+        sent,
+      ),
+    );
+    const november = mealMonth();
+    await render(<template><MealGrid @grid={{november}} /></template>);
+
+    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click('[data-test-meal-dialog] [data-test-more="own"]');
+    await click('[data-test-meal-dialog] [data-test-more="guests"]');
+    await click('[data-test-meal-save]');
+
+    assert.deepEqual(sent, [
+      {
+        membership_id: MARUF_ID,
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-20',
+        own: '0.5',
+        guests: '0.5',
+      },
+    ]);
+    assert.dom('[data-test-meal-dialog]').doesNotExist();
+  });
+
+  test('Save is disabled until a count changes', async function (assert) {
+    // GIVEN a manager's November grid; Maruf had lunch 1 on 20 Nov
+    // WHEN  they open it, press + Own (already 1), then − Own
+    // THEN  Save stays disabled at 1, and is enabled at 0.5
+    const november = mealMonth({
+      entries: [
+        {
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: '2026-11-20',
+          own: '1.0',
+          guests: '0.0',
+        },
+      ],
+    });
+    await render(<template><MealGrid @grid={{november}} /></template>);
+    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+
+    await click('[data-test-meal-dialog] [data-test-more="own"]');
+    assert.dom('[data-test-meal-save]').isDisabled();
+
+    await click('[data-test-meal-dialog] [data-test-less="own"]');
+    assert.dom('[data-test-meal-save]').isNotDisabled();
+  });
+
+  test("a refused save shows the API's message in the popup, which stays open", async function (assert) {
+    // GIVEN a manager's November grid; the API refuses Maruf's lunch on 20 Nov
+    // WHEN  they press + Own and save
+    // THEN  the popup stays open and shows the API's message
+    worker.use(
+      refuseMealsApi(400, "Maruf doesn't live in the home on 20 Nov."),
+    );
+    const november = mealMonth();
+    await render(<template><MealGrid @grid={{november}} /></template>);
+    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click('[data-test-meal-dialog] [data-test-more="own"]');
+
+    await click('[data-test-meal-save]');
+
+    assert.dom('[data-test-meal-dialog]').exists();
+    assert
+      .dom('[data-test-meal-refusal]')
+      .hasText("Maruf doesn't live in the home on 20 Nov.");
   });
 });

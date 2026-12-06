@@ -83,7 +83,7 @@ Earlier test code changed, because Home now reads today's meals:
 ## Group 3 — Meal grid
 
 Backend acceptance: `backend/tests/meals/test_api.py::test_manager_changes_a_members_meals_on_the_grid` ✅ (passed with B16)
-Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a member's past meals from the grid
+Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a member's past meals from the grid ✅ (passed with B15)
 
 ### B12 — The meal grid: a row per date, a column per member and session, "own+guests", day totals and a Month row, without weights
 
@@ -114,10 +114,10 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 ### B15 — A cell opens a popup with Own and Guests steppers and Save; a member's own cells open from today on, other cells don't open for a member
 
 - [x] T15.1 unit — `test_a_members_open_days_are_their_own_from_today` ✅
-- [x] T15.2 web integration — only cells on an open day of a session that is on open the popup
-- [x] T15.3 web integration — the popup's + Own and + Guests, then Save, send one save with both, and the popup closes
-- [x] T15.4 web integration — Save is disabled until a count changes
-- [x] T15.5 web integration — a refused save shows the API's message in the popup, which stays open
+- [x] T15.2 web integration — only cells on an open day of a session that is on open the popup ✅
+- [x] T15.3 web integration — the popup's + Own and + Guests, then Save, send one save with both, and the popup closes ✅
+- [x] T15.4 web integration — Save is disabled until a count changes ✅
+- [x] T15.5 web integration — a refused save shows the API's message in the popup, which stays open ✅
 - [ ] T15.6 web unit — guests step with no most _(T2.5 covers `stepped` with no most)_
 
 ### B16 — The owner or a manager changes any member's meals from the home's first month to the end of next month, days that have ended included
