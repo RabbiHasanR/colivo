@@ -278,3 +278,43 @@ grid's billable meals match)
 ### B31 — Every change to the meal sessions is kept in history
 
 - [x] T31.1 unit — `test_meal_session_changes_are_kept_in_history` ✅ (a row per changed session with old and new `is_on` and `weight`; an unchanged session logs nothing)
+
+## Group 6 — Sessions by the owner or a manager, with closing times
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_sets_lunch_to_close_at_noon_thirty`
+(Hijam, a manager, saves lunch closing at 12:30; `GET /meal-sessions` and
+today's meals then answer lunch `closes_at` 12:30)
+Web acceptance: `web/tests/acceptance/meal-sessions-test.ts` › manager changes a closing time and a weight
+(on Home rules one save is sent; Home's My meals today then shows
+"Lunch · closes 12:30 pm")
+
+Changed existing tests (agreed with the sketch): T26.5 (answer gains
+`closes_at`, weights "0.50"), T29.1 → T33.2, T30.1 → T32.2, T31.1 (history
+gains `closes_at`, weights "0.50"), T26.6 (body gains `closes_at`),
+T28.3 → T33.4, T30.2 → T32.4.
+
+### B32 — The owner or a manager manages meal sessions; a member sees text and is refused (403)
+
+- [ ] T32.1 integration — `PUT /api/v1/meal-sessions` answers 200 for a manager _(the backend acceptance test is a manager's save)_
+- [x] T32.2 integration — `PUT /api/v1/meal-sessions` answers 403 for a member, and nothing changes (T30.1 without its manager case)
+- [ ] T32.3 web integration — Home rules shows the controls to a manager _(the web acceptance test is a manager's change)_
+- [x] T32.4 web integration — a member sees a line per session ("Lunch · on · counts as 1 meal · closes 12:00 pm"), no toggles and no Save (replaces T30.2)
+
+### B33 — A weight is any number above 0 up to 10; a change covers the month
+
+- [x] T33.1 unit — `test_breakfast_can_count_as_three_quarters_of_a_meal` (saved 0.75 is listed as 0.75, not rounded)
+- [x] T33.2 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0, −1 or 10.5, a session missing, or one sent twice (replaces T29.1's cases)
+- [x] T33.3 unit — `test_the_database_refuses_a_weight_of_0_or_above_10` (the CHECK, inserted directly)
+- [x] T33.4 web integration — typing 0.75 in Breakfast's "counts as", then Save sessions, sends breakfast's weight 0.75 (replaces T28.3)
+- [ ] T33.5 web integration — the card shows the 422 messages _(the input's min and max keep it in range; the one 422 test per endpoint is T33.2)_
+
+### B34 — Every session has a closing time; homes start at 7:00 am, 12:00 pm, 6:00 pm; shown on Home
+
+- [x] T34.1 unit — `test_a_new_home_gets_closing_times` (Breakfast 07:00, Lunch 12:00, Dinner 18:00)
+- [x] T34.2 unit — `test_migration_gives_existing_homes_closing_times` (a home made before the migration gets the three times)
+- [x] T34.3 unit — `test_a_closing_time_change_shows_in_todays_meals` (lunch saved at 12:30; today's meals send lunch `closes_at` 12:30)
+- [ ] T34.4 unit — a closing time change is kept in history _(T31.1 now includes `closes_at`)_
+- [x] T34.5 web unit — `timeOfDay` reads a plain time: "12:30:00" is "12:30 pm", "07:00:00" is "7:00 am"
+- [x] T34.6 web integration — My meals today labels each session with its closing time ("Lunch · closes 12:00 pm")
+- [x] T34.7 web integration — Today's meals shows "closes 12:00 pm" under each session's heading
+- [x] T34.8 web integration — changing Lunch's "closes at" to 12:30 and saving sends lunch `closes_at` "12:30"
