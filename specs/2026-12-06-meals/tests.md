@@ -195,9 +195,9 @@ change it" is T21.4 and T21.5)
 
 ### B21 — A member can't change meals in a confirmed session (400); the owner or a manager still can, and it counts at once
 
-- [x] T21.1 unit — `test_member_cant_change_meals_in_a_confirmed_session` (the message names the session and who confirmed it)
-- [x] T21.2 unit — `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` (the answer's `billable` and `billable_meals`; logged)
-- [x] T21.3 unit — `test_confirmed_sessions_are_locked_for_members_only` (today's and the grid's `locked`: member true, manager false)
+- [x] T21.1 unit — `test_member_cant_change_meals_in_a_confirmed_session` (the message names the session and who confirmed it) ✅ (the message uses the first name, as the design: "confirmed by Rabbi")
+- [x] T21.2 unit — `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` (the answer's `billable` and `billable_meals`; logged) ✅
+- [x] T21.3 unit — `test_confirmed_sessions_are_locked_for_members_only` (today's and the grid's `locked`: member true, manager false) ✅
 - [x] T21.4 web integration — My meals today shows "Lunch · confirmed, locked", its stepper disabled, and the sentence
 - [x] T21.5 web integration — a locked cell in the grid doesn't open
 

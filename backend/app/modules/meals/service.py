@@ -26,6 +26,7 @@ from app.modules.meals.constants import (
     MONTH_NOT_OFFERED,
     OUT_OF_RANGE,
     OUTSIDE_STAY,
+    SESSION_CONFIRMED,
     SESSION_NOT_FOUND,
     SESSION_OFF,
     STARTING_SESSIONS,
@@ -173,6 +174,16 @@ def save_meal_entry(
     member = get_member(session, editor.home_id, data.membership_id, lock=True)
     meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
     check_open(session, editor, meal_session, data.served_on, now)
+    day = session_day(session, meal_session, data.served_on)
+    if is_locked(editor, day):
+        confirmer = session.get_one(Membership, day.confirmed_by)
+        raise HTTPException(
+            400,
+            SESSION_CONFIRMED.format(
+                session=meal_session.kind.capitalize(),
+                name=confirmer.name.split()[0],
+            ),
+        )
     if not lives_on(session, member, data.served_on):
         raise HTTPException(
             400, OUTSIDE_STAY.format(name=member.name, day=day_text(data.served_on))
@@ -204,6 +215,7 @@ def save_meal_entry(
     day_guests = days_on(session, member.home_id, entry.served_on)
     start = month_start(entry.served_on)
     month = entries_between(session, member.home_id, start, next_month_start(start))
+    billable = billable_meals(session, member.home_id, start)
     return MealEntryOut(
         **data.model_dump(),
         member_total=plates(each for each in day if each.membership_id == member.id),
@@ -224,7 +236,25 @@ def save_meal_entry(
             and each.meal_session_id == entry.meal_session_id
         ),
         month_total=plates(month),
+        billable=billable.get(member.id, Decimal(0)),
+        billable_meals=sum(billable.values(), Decimal(0)),
     )
+
+
+def is_locked(viewer: Membership, day: MealSessionDay) -> bool:
+    """Whether ``viewer`` can no longer change their meals in a session day.
+
+    Once a session is confirmed, only the owner or a manager changes its
+    meals (B21).
+
+    Args:
+        viewer: Who would change them.
+        day: The session day.
+
+    Returns:
+        True for a member, once the session is confirmed.
+    """
+    return viewer.role not in STAFF and day.confirmed_at is not None
 
 
 def check_open(
@@ -297,7 +327,7 @@ def save_home_guests(
         new_values={"home_guests": day.home_guests},
     )
     session.commit()
-    return meal_day_out(session, day)
+    return meal_day_out(session, editor, day)
 
 
 def confirm_days(
@@ -350,7 +380,7 @@ def confirm_days(
             new_values={"confirmed_at": now.isoformat()},
         )
     session.commit()
-    return ConfirmedOut(days=[meal_day_out(session, day) for day in days])
+    return ConfirmedOut(days=[meal_day_out(session, editor, day) for day in days])
 
 
 def session_day(
@@ -379,11 +409,14 @@ def session_day(
     )
 
 
-def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
+def meal_day_out(
+    session: Session, viewer: Membership, day: MealSessionDay
+) -> MealDayOut:
     """A saved session day, with its Cook for and the month's home guests.
 
     Args:
         session: The database session.
+        viewer: Who saved it.
         day: The saved session day.
 
     Returns:
@@ -396,7 +429,7 @@ def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
     in_session = day.meal_session_id
     zone = ZoneInfo(session.get_one(Home, day.home_id).time_zone)
     return MealDayOut(
-        **session_day_out(day, confirmers(session, [day]), zone).model_dump(),
+        **session_day_out(viewer, day, confirmers(session, [day]), zone).model_dump(),
         cook_for=cook_for(
             (e for e in entries if e.meal_session_id == in_session),
             (d for d in days if d.meal_session_id == in_session),
@@ -407,18 +440,22 @@ def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
 
 
 def session_day_out(
-    day: MealSessionDay, names: dict[uuid.UUID, str], zone: ZoneInfo
+    viewer: Membership,
+    day: MealSessionDay,
+    names: dict[uuid.UUID, str],
+    zone: ZoneInfo,
 ) -> SessionDayOut:
-    """A session day as the screens show it.
+    """A session day as the screens show it to the viewer.
 
     Args:
+        viewer: Who is asking.
         day: The session day.
         names: The names of who confirmed it, by membership.
         zone: The home's time zone.
 
     Returns:
-        Its session, date, home guests, and who confirmed it and when, in
-        the home's time zone.
+        Its session, date, home guests, who confirmed it and when, in the
+        home's time zone, and whether the viewer may no longer change it.
     """
     return SessionDayOut(
         meal_session_id=day.meal_session_id,
@@ -426,7 +463,7 @@ def session_day_out(
         home_guests=day.home_guests,
         confirmed_by=names.get(day.confirmed_by) if day.confirmed_by else None,
         confirmed_at=day.confirmed_at and day.confirmed_at.astimezone(zone),
-        locked=False,
+        locked=is_locked(viewer, day),
     )
 
 
@@ -507,6 +544,61 @@ def days_between(
             )
         )
     )
+
+
+def weight_for(
+    weights: Iterable[MealSessionWeight], meal_session_id: uuid.UUID, month: date
+) -> Decimal:
+    """How many meals one serving of a session counts as in a month (FR-106).
+
+    Args:
+        weights: The home's weight rows.
+        meal_session_id: The session.
+        month: The month's 1st.
+
+    Returns:
+        The weight of the latest row that has started by that month.
+    """
+    started = [
+        each
+        for each in weights
+        if each.meal_session_id == meal_session_id and each.starts_on <= month
+    ]
+    return max(started, key=lambda each: each.starts_on).weight
+
+
+def billable_meals(
+    session: Session, home_id: uuid.UUID, month: date
+) -> dict[uuid.UUID, Decimal]:
+    """Each member's billable meals in a month (BR-2).
+
+    Only confirmed sessions count: own + guest meals, times the session's weight
+    that month. Home guests are never billable.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The month's 1st.
+
+    Returns:
+        Billable meals by membership; a member with none is left out.
+    """
+    end = next_month_start(month)
+    confirmed = {
+        (day.meal_session_id, day.served_on)
+        for day in days_between(session, home_id, month, end)
+        if day.confirmed_at
+    }
+    weights = session.exec(
+        select(MealSessionWeight).where(MealSessionWeight.home_id == home_id)
+    ).all()
+    billable: dict[uuid.UUID, Decimal] = {}
+    for entry in entries_between(session, home_id, month, end):
+        if (entry.meal_session_id, entry.served_on) in confirmed:
+            weight = weight_for(weights, entry.meal_session_id, month)
+            meals = (entry.own + entry.guests) * weight
+            billable[entry.membership_id] = billable.get(entry.membership_id, 0) + meals
+    return billable
 
 
 def counts(entry: MealEntry) -> dict[str, str]:
@@ -608,7 +700,9 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
     guests = {day.meal_session_id: day.home_guests for day in days}
     names = confirmers(session, days)
-    shown = {day.meal_session_id: session_day_out(day, names, zone) for day in days}
+    shown = {
+        day.meal_session_id: session_day_out(viewer, day, names, zone) for day in days
+    }
     return TodaysMealsOut(
         date=today,
         sessions=[
@@ -618,6 +712,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                 home_guests=guests.get(each.id, 0),
                 confirmed_by=shown[each.id].confirmed_by if each.id in shown else None,
                 confirmed_at=shown[each.id].confirmed_at if each.id in shown else None,
+                locked=shown[each.id].locked if each.id in shown else False,
                 cook_for=cook_for(
                     (e for e in entries if e.meal_session_id == each.id),
                     (d for d in days if d.meal_session_id == each.id),
@@ -844,7 +939,8 @@ def meal_month(
         ],
         total=plates(entries),
         days=[
-            session_day_out(day, names, ZoneInfo(home.time_zone)) for day in month_days
+            session_day_out(viewer, day, names, ZoneInfo(home.time_zone))
+            for day in month_days
         ],
         home_guests_total=sum(day.home_guests for day in month_days),
     )

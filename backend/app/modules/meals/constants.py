@@ -19,3 +19,7 @@ OUTSIDE_STAY = "{name} doesn't live in the home on {day}."
 MONTH_NOT_OFFERED = "Choose a month from {first} to {last}."
 BEFORE_FIRST_MONTH = "Meals can be set from {first}."
 TOO_EARLY = "{session} on {day} can't be confirmed yet."
+SESSION_CONFIRMED = (
+    "{session} was confirmed by {name}, so only the owner or a manager can "
+    "change it now."
+)

@@ -1047,3 +1047,87 @@ def test_confirming_again_keeps_the_first_confirmation(
         select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
     ).all()
     assert [row.changed_by for row in rows] == [flat.hijam.id]
+
+
+def test_member_cant_change_meals_in_a_confirmed_session(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam confirmed lunch today
+    WHEN  Maruf sets his lunch today
+    THEN  it is refused (400): "Lunch was confirmed by Hijam, so only the
+          owner or a manager can change it now."
+    """
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Lunch was confirmed by Hijam, so only the owner or a manager can "
+        "change it now.",
+    )
+
+
+def test_manager_changes_meals_in_a_confirmed_session_and_billable_follows(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today and Rabbi 1 dinner; lunch is confirmed,
+          dinner waiting
+    WHEN  Hijam (manager) sets Maruf's lunch today to 1 own meal and 1 guest
+    THEN  it is saved and logged; the answer has Maruf's 2 billable meals in
+          November, and the home's 2 (Rabbi's dinner isn't confirmed)
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+    )
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    saved = service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.maruf, guests="1"), clock()
+    )
+
+    assert (saved.billable, saved.billable_meals) == (2, 2)
+    last = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        .order_by(col(ChangeLog.id).desc())
+    ).first()
+    assert last is not None
+    assert (last.changed_by, last.new_values) == (
+        flat.hijam.id,
+        {"own": "1.0", "guests": "1.0"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("who", "locked"), [("maruf", True), ("hijam", False)], ids=["member", "manager"]
+)
+def test_confirmed_sessions_are_locked_for_members_only(
+    session: Session, flat: Flat, clock: MovableClock, who: str, locked: bool
+) -> None:
+    """
+    GIVEN Hijam confirmed lunch today; dinner is waiting
+    WHEN  Maruf (member) or Hijam (manager) reads today's meals and the grid
+    THEN  lunch is locked for Maruf and not for Hijam; dinner for neither
+    """
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+    viewer = getattr(flat, who)
+
+    today = service.todays_meals(session, viewer, clock())
+    grid = service.meal_month(session, viewer, date(2026, 11, 1), clock())
+
+    assert [(each.kind, each.locked) for each in today.sessions] == [
+        ("lunch", locked),
+        ("dinner", False),
+    ]
+    assert [day.locked for day in grid.days] == [locked]

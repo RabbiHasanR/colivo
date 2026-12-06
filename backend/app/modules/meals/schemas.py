@@ -41,6 +41,9 @@ class MealEntryOut(BaseModel):
     day_total: Decimal
     column_total: Decimal
     month_total: Decimal
+    # The member's billable meals that month, and the home's (BR-2).
+    billable: Decimal
+    billable_meals: Decimal
 
 
 class MealCountOut(BaseModel):
@@ -62,6 +65,8 @@ class TodaySessionOut(BaseModel):
     # Who confirmed it and when, in the home's time zone; none while waiting.
     confirmed_by: str | None
     confirmed_at: datetime | None
+    # True once confirmed, for a member: only staff change it then (B21).
+    locked: bool
 
 
 class TodayMemberOut(BaseModel):
