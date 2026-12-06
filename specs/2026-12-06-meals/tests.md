@@ -39,9 +39,9 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B5 — A member can't change a day that has ended in the home's time zone; up to the end of next month is open
 
-- [x] T5.1 unit — `test_member_cant_change_a_day_that_has_ended`
-- [x] T5.2 unit — `test_the_day_ends_at_midnight_in_the_homes_time_zone`
-- [x] T5.3 unit — `test_member_sets_meals_up_to_the_end_of_next_month_and_no_later`
+- [x] T5.1 unit — `test_member_cant_change_a_day_that_has_ended` ✅
+- [x] T5.2 unit — `test_the_day_ends_at_midnight_in_the_homes_time_zone` ✅ (passed at once after T5.1; checked it fails on the UTC date)
+- [x] T5.3 unit — `test_member_sets_meals_up_to_the_end_of_next_month_and_no_later` ✅
 - [ ] T5.4 web — the message _(T2.7 shows any refusal's message)_
 
 ### B6 — A member changing another member's meals → 403

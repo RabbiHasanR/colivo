@@ -45,6 +45,18 @@ def month_text(day: date) -> str:
     return f"{day:%B %Y}"
 
 
+def day_text(day: date) -> str:
+    """Write a date as people read it: ``31 Dec 2026``.
+
+    Args:
+        day: Any date.
+
+    Returns:
+        The day, the month's short name and the year.
+    """
+    return f"{day.day} {day:%b %Y}"
+
+
 def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
     """Today's date where the home is (NFR-10), not on the server.
 

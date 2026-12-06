@@ -6,3 +6,6 @@ STARTING_SESSIONS = (
     (MealSessionKind.LUNCH, True),
     (MealSessionKind.DINNER, True),
 )
+
+MEAL_LOCKED = "This day has ended. Ask the owner or a manager to change it."
+OUT_OF_RANGE = "Meals can be set up to {last}."
