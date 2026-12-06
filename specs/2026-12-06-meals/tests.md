@@ -208,8 +208,8 @@ change it" is T21.4 and T21.5)
 - [x] T22.1 integration — `PUT /api/v1/meal-days` answers 403 for a member ✅ (`test_member_cant_set_home_guests_or_confirm[home guests]`)
 - [x] T22.2 integration — `POST /api/v1/meal-days/confirm` answers 403 for a member ✅ (`test_member_cant_set_home_guests_or_confirm[confirm]`)
 - [x] T22.3 integration — `POST /api/v1/meal-days/confirm` answers 404 for another home's session ✅ `test_confirming_answers_404_for_another_homes_session` (passed at once, `get_meal_session` scopes it; mutation: without the home filter it answers 200)
-- [x] T22.4 web integration — on Meals a member sees no Confirm buttons, no Confirm today's meals, no + Add a home guest, and Home guests cells don't open
-- [x] T22.5 web integration — on Home a member sees no "Confirm dinner ›"
+- [x] T22.4 web integration — on Meals a member sees no Confirm buttons, no Confirm today's meals, no + Add a home guest, and Home guests cells don't open ✅ (renders the Meals page as a member; passed at once, the controls were built for staff only; mutation: showing them to everyone fails it)
+- [x] T22.5 web integration — on Home a member sees no "Confirm dinner ›" ✅ (renders Home as a member; passed at once; mutation: the link for everyone fails it)
 
 ### B23 — Billable meals: confirmed sessions only, own + guests × weight, home guests left out; By member shows them
 
