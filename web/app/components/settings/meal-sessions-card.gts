@@ -8,7 +8,6 @@ import type MealsService from '../../services/meals';
 import type { MealSession, MealSessionFields } from '../../services/meals';
 import { onOffText, sessionName } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
-import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
@@ -25,6 +24,11 @@ const WEIGHTS = [
 const FIELDSET =
   'flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4';
 const LEGEND = 'px-1 text-[15px] font-semibold';
+
+/** A weight as a number box shows it: `1.00` is `1`, `0.50` is `0.5`. */
+function plainNumber(weight: string | number): string {
+  return String(Number(weight));
+}
 
 /** A closing time as a time box shows it: `12:00:00` is `12:00`. */
 function hoursMinutes(time: string): string {
@@ -64,8 +68,6 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
     return JSON.stringify(this.draft) !== JSON.stringify(this.saved);
   }
 
-  readonly weights = WEIGHTS;
-
   /** What a breakfast counts as in the draft. */
   get breakfastWeight(): string {
     return String(this.draft.find((each) => each.kind === 'breakfast')?.weight);
@@ -78,9 +80,9 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   }
 
   @action
-  chooseBreakfastWeight(weight: string): void {
+  setWeight(kind: MealSessionFields['kind'], weight: string): void {
     this.draft = this.draft.map((each) =>
-      each.kind === 'breakfast' ? { ...each, weight } : each,
+      each.kind === kind ? { ...each, weight } : each,
     );
   }
 
@@ -122,11 +124,12 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
     >
       {{#if @canChange}}
         <form class="flex flex-col gap-4" {{on "submit" this.save}}>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div>
             <fieldset class={{FIELDSET}}>
               <legend class={{LEGEND}}>Meal sessions</legend>
               <p class="text-[13px] text-muted">Meals the home serves each day.
-                Turning one off keeps its past entries.</p>
+                Turning one off keeps its past entries. "Counts as": a change
+                applies to this whole month; closed months keep theirs.</p>
               <ul class="flex flex-col gap-2">
                 {{#each this.draft as |session|}}
                   <li class="flex flex-wrap items-center gap-3">
@@ -143,6 +146,21 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                     <label
                       class="flex items-center gap-2 text-[13px] text-muted"
                     >
+                      counts as
+                      <TextInput
+                        type="number"
+                        min="0.01"
+                        max="10"
+                        step="0.01"
+                        class="w-24!"
+                        @value={{plainNumber session.weight}}
+                        @onInput={{fn this.setWeight session.kind}}
+                        data-test-weight={{session.kind}}
+                      />
+                    </label>
+                    <label
+                      class="flex items-center gap-2 text-[13px] text-muted"
+                    >
                       closes at
                       <TextInput
                         type="time"
@@ -155,35 +173,6 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                   </li>
                 {{/each}}
               </ul>
-            </fieldset>
-            <fieldset class={{FIELDSET}}>
-              <legend class={{LEGEND}}>Breakfast counts as</legend>
-              <p class="text-[13px] text-muted">Lunch and dinner count as 1 meal
-                each. A change applies to this whole month; closed months keep
-                theirs.</p>
-              <div class="flex flex-wrap gap-2">
-                {{#each this.weights as |weight|}}
-                  <label
-                    class={{choiceClasses
-                      (eq weight.value this.breakfastWeight)
-                    }}
-                  >
-                    <input
-                      type="radio"
-                      class="sr-only"
-                      name="breakfast_weight"
-                      value={{weight.value}}
-                      checked={{eq weight.value this.breakfastWeight}}
-                      data-test-breakfast-weight={{weight.value}}
-                      {{on
-                        "change"
-                        (fn this.chooseBreakfastWeight weight.value)
-                      }}
-                    />
-                    {{weight.label}}
-                  </label>
-                {{/each}}
-              </div>
             </fieldset>
           </div>
           {{#if this.refusal.message}}

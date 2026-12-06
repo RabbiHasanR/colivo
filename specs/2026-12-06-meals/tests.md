@@ -263,7 +263,7 @@ grid's billable meals match)
 
 - [x] T28.1 unit — `test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs` ✅ (in December breakfast → 1: December's billable breakfast counts 1, November's still 0.5)
 - [x] T28.2 unit — `test_changing_a_weight_again_in_the_month_updates_its_row` ✅ (one December row, not two)
-- [x] T28.3 web integration — choosing "1 meal" under Breakfast counts as sends breakfast's weight 1 ✅
+- [x] T28.3 web integration — choosing "1 meal" under Breakfast counts as sends breakfast's weight 1 ✅ _(group 6: replaced by T33.4)_
 
 ### B29 — A weight other than half a meal or 1 is refused (422)
 
@@ -305,7 +305,7 @@ T28.3 → T33.4, T30.2 → T32.4.
 - [x] T33.1 unit — `test_breakfast_can_count_as_three_quarters_of_a_meal` ✅ (saved 0.75 is listed as 0.75, not rounded)
 - [x] T33.2 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0, −1 or 10.5, a session missing, or one sent twice ✅ (`test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set`, replacing T29.1's cases)
 - [x] T33.3 unit — `test_the_database_refuses_a_weight_of_0_or_above_10` ✅ (`meals/test_models.py`, replacing T1.6; 0, −1 and 10.01 inserted directly; passed at once, as the old CHECK also refused these)
-- [x] T33.4 web integration — typing 0.75 in Breakfast's "counts as", then Save sessions, sends breakfast's weight 0.75 (replaces T28.3)
+- [x] T33.4 web integration — typing 0.75 in Breakfast's "counts as", then Save sessions, sends breakfast's weight 0.75 ✅ (`typing 0.75 in Breakfast counts as sends its weight 0.75`, replacing T28.3)
 - [ ] T33.5 web integration — the card shows the 422 messages _(the input's min and max keep it in range; the one 422 test per endpoint is T33.2)_
 
 ### B34 — Every session has a closing time; homes start at 7:00 am, 12:00 pm, 6:00 pm; shown on Home

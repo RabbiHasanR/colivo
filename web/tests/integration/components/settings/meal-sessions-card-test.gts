@@ -79,11 +79,11 @@ module(
       assert.dom('[data-test-sessions-error]').hasText(message);
     });
 
-    test('choosing 1 meal under Breakfast counts as sends its weight 1', async function (assert) {
-      // GIVEN the owner's card: Breakfast counts as half a meal
-      // WHEN  they choose "1 meal" under Breakfast counts as, then Save
-      //       sessions
-      // THEN  the save sends Breakfast's weight as 1, the others as they were
+    test('typing 0.75 in Breakfast counts as sends its weight 0.75', async function (assert) {
+      // GIVEN the card: Breakfast counts as half a meal
+      // WHEN  0.75 is typed in Breakfast's "counts as", then Save sessions
+      // THEN  the save sends Breakfast's weight as 0.75, the others as they
+      //       were
       const sent: MealSessionFields[][] = [];
       worker.use(...mealSessionsApi(undefined, sent));
       const sessions = startingSessions;
@@ -93,21 +93,18 @@ module(
         </template>,
       );
 
-      await click('[data-test-breakfast-weight="1.0"]');
+      assert.dom('[data-test-weight="breakfast"]').hasValue('0.5');
+      await fillIn('[data-test-weight="breakfast"]', '0.75');
       await click('[data-test-save-sessions]');
 
-      assert.deepEqual(sent, [
+      assert.deepEqual(
+        sent[0]?.map(({ kind, weight }) => [kind, weight]),
         [
-          {
-            kind: 'breakfast',
-            is_on: false,
-            weight: '1.0',
-            closes_at: '07:00:00',
-          },
-          { kind: 'lunch', is_on: true, weight: '1.0', closes_at: '12:00:00' },
-          { kind: 'dinner', is_on: true, weight: '1.0', closes_at: '18:00:00' },
+          ['breakfast', '0.75'],
+          ['lunch', '1.0'],
+          ['dinner', '1.0'],
         ],
-      ]);
+      );
     });
 
     test('changing when Lunch closes sends its closing time', async function (assert) {
