@@ -650,3 +650,21 @@ def test_saving_meals_answers_the_grids_day_total_with_a_session_now_off(
     )
 
     assert saved.day_total == Decimal(2)
+
+
+def test_grid_members_have_the_days_they_lived_in_the_home(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's stay in "Our Flat" ends on 25 Nov
+    WHEN  he reads November's grid
+    THEN  he lived there 1 to 24 Nov, and Rabbi all of November, whoever asks
+    """
+    stay_of(session, flat.maruf).ends_on = date(2026, 11, 25)
+    session.flush()
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+
+    lived = {each.name: each.lived_days for each in grid.members}
+    assert lived["Maruf"] == [date(2026, 11, n) for n in range(1, 25)]
+    assert lived["Rabbi Hasan"] == [date(2026, 11, n) for n in range(1, 31)]

@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -504,20 +504,7 @@ def meal_month(
             for each in sessions
         ],
         members=[
-            GridMemberOut(
-                membership_id=member.id,
-                name=member.name,
-                open_days=[
-                    day
-                    for day in days
-                    if may_change_meals_of(viewer, member.id)
-                    and first <= day <= last
-                    and any(
-                        stay.membership_id == member.id and stay_has(stay, day)
-                        for stay in stays
-                    )
-                ],
-            )
+            grid_member(viewer, member, stays, days, (first, last))
             for member in members
         ],
         entries=[
@@ -544,6 +531,41 @@ def meal_month(
             for each in sessions
         ],
         total=plates(entries),
+    )
+
+
+def grid_member(
+    viewer: Membership,
+    member: Membership,
+    stays: Sequence[MembershipPeriod],
+    days: list[date],
+    open_between: tuple[date, date],
+) -> GridMemberOut:
+    """A member's column heading in the grid, with their days (B13, B15).
+
+    Args:
+        viewer: Who is asking.
+        member: The member.
+        stays: Every stay of the grid's members.
+        days: The month's days.
+        open_between: The first and last day ``viewer`` may set meals for.
+
+    Returns:
+        Their name, the days they lived in the home, and the days of those
+        whose meals ``viewer`` may change.
+    """
+    first, last = open_between
+    lived = [
+        day
+        for day in days
+        if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
+    ]
+    may_change = may_change_meals_of(viewer, member.id)
+    return GridMemberOut(
+        membership_id=member.id,
+        name=member.name,
+        lived_days=lived,
+        open_days=[day for day in lived if may_change and first <= day <= last],
     )
 
 
