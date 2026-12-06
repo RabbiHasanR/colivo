@@ -414,9 +414,6 @@ def test_saving_meals_answers_404_for_another_homes_member(
     assert "Old Fort" not in response.text
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a manager confirms a session and its meals count"
-)
 def test_manager_confirms_a_session_and_its_meals_count(
     client: TestClient,
     redis_client: Redis,
