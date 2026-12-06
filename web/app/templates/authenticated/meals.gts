@@ -37,6 +37,7 @@ export default class MealsTemplate extends Component {
       {{#if this.meals.month}}
         <Select
           aria-label="Month"
+          class="h-10! w-auto! text-sm! font-medium"
           @options={{this.monthOptions}}
           @value={{this.meals.month.month}}
           @onChange={{this.chooseMonth}}

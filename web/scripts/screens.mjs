@@ -133,7 +133,91 @@ function todayMember(id, name, lunch, dinner) {
   };
 }
 
+/** December 2026's days, as the API writes them. */
+const DECEMBER = Array.from(
+  { length: 31 },
+  (_, n) => `2026-12-${String(n + 1).padStart(2, '0')}`,
+);
+
+/**
+ * December's meal grid on 6 Dec: Hijam and Rabbi all month, Maruf from
+ * 3 Dec; meals logged up to today. `openFrom` is the first day each
+ * member's cells open for the one looking (`null`: none).
+ */
+function mealMonth(openFrom) {
+  const people = [
+    ['m2', 'Hijam Shusil', '2026-12-01'],
+    ['m3', 'Maruf', '2026-12-03'],
+    ['m1', 'Rabbi Hasan', '2026-12-01'],
+  ];
+  const sessions = [
+    { id: 's2', kind: 'lunch', is_on: true },
+    { id: 's3', kind: 'dinner', is_on: true },
+  ];
+  const counts = [
+    ['1.0', '0.0'],
+    ['1.0', '1.0'],
+    ['0.5', '0.0'],
+    ['0.0', '0.0'],
+  ];
+  const entries = [];
+  people.forEach(([id, , from], p) => {
+    DECEMBER.filter((day) => day >= from && day <= '2026-12-06').forEach(
+      (day, d) => {
+        sessions.forEach((session, s) => {
+          const [own, guests] = counts[(p + d + s) % counts.length];
+          entries.push({
+            membership_id: id,
+            meal_session_id: session.id,
+            served_on: day,
+            own,
+            guests,
+          });
+        });
+      },
+    );
+  });
+  const sum = (list) =>
+    list.reduce((all, each) => all + Number(each.own) + Number(each.guests), 0);
+  return {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01', '2027-01-01'],
+    today: '2026-12-06',
+    sessions,
+    members: people.map(([id, name, from]) => {
+      const lived = DECEMBER.filter((day) => day >= from);
+      const first = openFrom?.[id];
+      return {
+        membership_id: id,
+        name,
+        lived_days: lived,
+        open_days: first ? lived.filter((day) => day >= first) : [],
+      };
+    }),
+    entries,
+    day_totals: DECEMBER.map((day) => ({
+      served_on: day,
+      total: sum(entries.filter((each) => each.served_on === day)).toFixed(1),
+    })),
+    column_totals: people.flatMap(([id]) =>
+      sessions.map((session) => ({
+        membership_id: id,
+        meal_session_id: session.id,
+        total: sum(
+          entries.filter(
+            (each) =>
+              each.membership_id === id && each.meal_session_id === session.id,
+          ),
+        ).toFixed(1),
+      })),
+    ),
+    total: sum(entries).toFixed(1),
+  };
+}
+
 const API = {
+  // The owner: every day of everyone's, from the home's first month.
+  meals: mealMonth({ m1: '2026-12-01', m2: '2026-12-01', m3: '2026-12-01' }),
   'meals/today': {
     date: '2026-12-06',
     sessions: [
@@ -483,6 +567,8 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  // Maruf: his own days, from today.
+  meals: mealMonth({ m3: '2026-12-06' }),
   'meals/today': { ...API['meals/today'], my_membership_id: 'm3' },
   me: {
     ...owner,
@@ -595,6 +681,14 @@ const PAGES = [
       },
     },
   },
+  { name: 'meals', path: '/meals', loggedIn: true, height: 1400 },
+  {
+    name: 'meals-cell',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-cell="m3:lunch:2026-12-04"]',
+  },
+  { ...asMember('meals', '/meals'), height: 1400 },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
   {
     name: 'home-switcher',

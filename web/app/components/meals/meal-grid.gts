@@ -5,13 +5,18 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import type { GridMember, GridSession, MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
+import { formatMonth } from '../../utils/months';
 import { columnName, mealCount, mealText } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import MealCellDialog from './meal-cell-dialog';
 
-const HEAD = 'px-3 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
-const CELL = 'px-3 py-2 whitespace-nowrap';
+const HEAD = 'px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
+const CELL = 'px-3.5 py-[11px] whitespace-nowrap';
+/** A cell that opens: a small bordered button (WebMeals.html). */
+const CELL_BUTTON =
+  'h-8 min-w-9 rounded-lg border border-line bg-surface px-1.5 text-sm ' +
+  'hover:bg-page focus-visible:outline-2 focus-visible:outline-primary';
 
 /** One column of the grid: a member's meals in one session. */
 interface Column {
@@ -29,6 +34,11 @@ function columnsOf(grid: MealMonth): Column[] {
 /** "20 Nov", or "21 Nov · today". */
 function dayLabel(grid: MealMonth, day: string): string {
   return day === grid.today ? `${dayMonth(day)} · today` : dayMonth(day);
+}
+
+/** The grid's heading: the month's name, "December". */
+function monthName(month: string): string {
+  return formatMonth(month).split(' ')[0] ?? '';
 }
 
 /** One cell of the grid: a column on a date. */
@@ -96,15 +106,21 @@ export default class MealGrid extends Component<{
 
   <template>
     <Card class="flex min-w-0 flex-col" data-test-meal-grid>
+      <h2
+        class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold"
+      >{{monthName @grid.month}}</h2>
       <ScrollBox>
-        <table class="w-full border-collapse text-sm tabular-nums">
+        <table
+          aria-label="Meal grid"
+          class="w-full border-collapse text-sm tabular-nums"
+        >
           <thead>
             <tr>
               <th scope="col" class="{{HEAD}} text-left">Date</th>
               {{#each (columnsOf @grid) as |column|}}
                 <th
                   scope="col"
-                  class="{{HEAD}} text-right"
+                  class="{{HEAD}} text-center"
                   data-test-column="{{column.member.membership_id}}:{{column.session.kind}}"
                 >{{columnName column.member.name column.session.kind}}</th>
               {{/each}}
@@ -120,22 +136,28 @@ export default class MealGrid extends Component<{
                   data-test-day={{day.served_on}}
                 >{{dayLabel @grid day.served_on}}</th>
                 {{#each (columnsOf @grid) as |column|}}
-                  <td class="{{CELL}} text-right">
+                  <td class="{{CELL}} text-center">
                     {{#if (opens column day.served_on)}}
                       <button
                         type="button"
+                        aria-label="Change {{column.member.name}}'s {{column.session.kind}} on {{dayLabel
+                          @grid
+                          day.served_on
+                        }}"
+                        class={{CELL_BUTTON}}
                         data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
                         {{on "click" (fn this.open column day.served_on)}}
                       >{{cellText @grid column day.served_on}}</button>
                     {{else}}
                       <span
+                        class="inline-flex h-8 min-w-9 items-center justify-center"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
                       >{{cellText @grid column day.served_on}}</span>
                     {{/if}}
                   </td>
                 {{/each}}
                 <td
-                  class="{{CELL}} text-right font-semibold"
+                  class="{{CELL}} text-right"
                   data-test-day-total={{day.served_on}}
                 >{{mealCount day.total}}</td>
               </tr>
@@ -143,10 +165,10 @@ export default class MealGrid extends Component<{
           </tbody>
           <tfoot>
             <tr class="border-t-2 border-line font-semibold">
-              <th scope="row" class="{{CELL}} text-left">Month</th>
+              <th scope="row" class="{{CELL}} text-left">Month (1–{{@grid.day_totals.length}})</th>
               {{#each (columnsOf @grid) as |column|}}
                 <td
-                  class="{{CELL}} text-right"
+                  class="{{CELL}} text-center"
                   data-test-column-total="{{column.member.membership_id}}:{{column.session.kind}}"
                 >{{columnTotal @grid column}}</td>
               {{/each}}
