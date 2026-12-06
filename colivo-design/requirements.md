@@ -475,10 +475,10 @@ A fund is money kept for a purpose (the grocery fund and the home fund in v1). I
 
 ### Photos, location and ID documents
 
-- **FR-57** The manager shall set the home's location by picking a point on Google Maps; the address field is filled from the map and can be edited.
+- **FR-57** The manager shall set the home's location by picking a point on Google Maps; the address field is filled from the map and can be edited. _(Changed 6 Dec 2026, build Phase 2: the address is text only, at most 200 characters; the map picker comes in a later phase.)_
 - **FR-58** The manager may upload home photos (optional, several) and one photo per room (optional). _Changed on 3 Dec 2026 (build Phase 2): a room may have several photos too; at most 5 for the home and 5 per room._
 - **FR-59** Each member may have a profile photo (optional).
-- **FR-60** Each member shall have at least one ID document before joining: type (NID, passport, driving licence, birth certificate or student ID), number, and front and back images. The members list shows who is missing one. _Clarified on 22 Nov 2026: the ID can be added when the member is added or later; adding a member doesn't wait for it, and "ID missing" stays on the list until it is there._
+- **FR-60** Each member shall have at least one ID document before joining: type (NID, passport, driving licence, birth certificate or student ID), number, and front and back images. The members list shows who is missing one. _Clarified on 22 Nov 2026: the ID can be added when the member is added or later; adding a member doesn't wait for it, and "ID missing" stays on the list until it is there. Changed 6 Dec 2026, build Phase 2: the back image is optional for a passport, which has one photo page._
 - **FR-61** ID documents shall be visible only to the manager, stored encrypted, and kept after a member leaves; members can see only their own.
 
 ### Home contacts

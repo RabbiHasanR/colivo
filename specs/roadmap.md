@@ -101,7 +101,7 @@ changes how they log in to every home they are in.
 - The change is kept in `change_log` (FR-27), and the member is told on
   both the old and the new phone or email.
 
-## Phase 2 — Home setup ⏳ Not started
+## Phase 2 — Home setup ✅ Complete
 
 `[backend] [web]`
 
@@ -128,16 +128,14 @@ After this phase, the owner can describe the home the app will calculate for.
   documents for the owner and managers only. Members read every Home
   settings page without private details (decided 2 Dec 2026).
 
-### Bills and starting balances
+### Bills
 
 - **Bill** categories: rent, prepaid, postpaid, other; a default
   **Household** category for non-food items (shared like a bill, not by
-  meals); custom deals.
+  meals). Custom deals moved to Phase 6.
 - Optional **Paid to** contact per bill category (one per category).
 - Optional default **estimate** per bill category, used every month.
-- **Starting balances** imported once from the old spreadsheet: member
-  balances, home fund and grocery fund cash **per holder**, money with
-  shoppers and unpaid bills.
+- Starting balances moved to Phase 6 (they need the ledger and funds).
 
 ### ID documents and profile photos (last group)
 
@@ -282,6 +280,15 @@ After this phase, a month can be closed and balances carry forward.
 - Month closed on an estimate: the difference is added to the open month as
   an adjustment line (reuses the correction logic above).
 
+### Starting balances
+
+Moved from Phase 2 (6 Dec 2026): they are ledger entries, so they come with
+the month close.
+
+- **Starting balances** imported once from the old spreadsheet: member
+  balances, home fund and grocery fund cash **per holder**, money with
+  shoppers and unpaid bills.
+
 ### Custom charges
 
 - **Custom deals**: a fixed amount for one member and bill, the rest shared.
@@ -335,6 +342,11 @@ Closes the mission's unmet promises and makes the web version shippable.
 ### Ship-readiness
 
 - Production deploy, HTTPS, backups, health checks, error tracking.
+- A real SMS and email provider, with a per-home limit on texts for adding
+  a member and changing a phone or email (Phase 2 security review,
+  6 Dec 2026).
+- Schedule the unfinished-upload clean-up
+  (`python -m app.modules.files.cli clean-up`).
 - Receipt and ID document storage is private.
 - README and runbook.
 

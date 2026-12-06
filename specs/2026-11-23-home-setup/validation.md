@@ -602,6 +602,23 @@ Added on 5 Dec 2026, group 22, from the user's check.
 Filled in after the `/security-review` in the last group: each finding the
 user accepts as a fix becomes a behaviour here, built test-first.
 
+Review of 6 Dec 2026: no high or medium finding. Every id from a path or
+body is checked against the caller's home and role; upload keys, types and
+sizes are fixed by the presigned policy; members get no private details.
+The one open question, texts with no limit when adding a member or when
+the owner or a manager changes a phone or email, is recorded with the
+user's OK (option 1) in
+[tech-stack.md → Known limitations](../tech-stack.md#known-limitations)
+and built with the SMS provider (roadmap Phase 9). No behaviour added.
+
+Automated checks run on 6 Dec 2026: fast and full tests (611 backend, 366
+web, 4 end-to-end journeys), lint, format, no missing migration, down to
+base and up on the test database, Phase 1c data migrates (two homes, a
+past member, a person in two homes: Household and Landlord rent on both,
+every active member logs in, the past member is refused), the
+CHECK-vs-enum test, contract and web types with no diff, and the web build
+all pass. CI waits for the push.
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                    | Pass criteria                                                                                  |
