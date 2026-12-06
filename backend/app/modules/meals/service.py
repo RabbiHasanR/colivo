@@ -445,6 +445,7 @@ def meal_day_out(
             (d for d in days if d.meal_session_id == in_session),
         ),
         cook_for_total=cook_for(entries, days),
+        day_home_guests=sum(each.home_guests for each in days),
         home_guests_total=sum(each.home_guests for each in month),
     )
 

@@ -743,6 +743,27 @@ def test_manager_sets_home_guests_and_they_count_in_cook_for(
     )
 
 
+def test_saving_home_guests_answers_the_days_home_guests(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN 2 home guests at lunch today, and 3 at dinner on 20 Nov
+    WHEN  Hijam (manager) sets 1 home guest at dinner today
+    THEN  the answer has today's 3 home guests in all sessions, and the
+          month's 6
+    """
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 2, MealSessionKind.LUNCH), clock()
+    )
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 3, served_on=date(2026, 11, 20)), clock()
+    )
+
+    saved = service.save_home_guests(session, flat.hijam, home_guests(flat, 1), clock())
+
+    assert (saved.day_home_guests, saved.home_guests_total) == (3, 6)
+
+
 def test_home_guest_changes_are_kept_in_history(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:

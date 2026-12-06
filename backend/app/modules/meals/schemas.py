@@ -190,6 +190,8 @@ class MealDayOut(SessionDayOut):
     # Plates to cook for the session that day and for the whole day (BR-24).
     cook_for: Decimal
     cook_for_total: Decimal
+    # The day's home guests in all sessions, for Today's meals on Home.
+    day_home_guests: int
     # The month's home guests, for the grid's Month row.
     home_guests_total: int
 
