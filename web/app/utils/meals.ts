@@ -49,3 +49,8 @@ export function mealIn(
     }
   );
 }
+
+/** A grid column's heading, as the design writes it: "Rabbi L". */
+export function columnName(name: string, kind: string): string {
+  return `${name.split(' ')[0]} ${kind.charAt(0).toUpperCase()}`;
+}

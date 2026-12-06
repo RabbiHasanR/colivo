@@ -1,18 +1,24 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  getMealMonth,
   getTodaysMeals,
   saveMealEntry,
   type MealEntryFields,
+  type MealMonth,
   type SavedMeals,
   type TodaysMeals,
 } from '../data/builders/meals';
+import type { Doc } from '../data/builders/request';
 import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  GridMember,
+  GridSession,
   MealCount,
   MealEntryFields,
+  MealMonth,
   TodayMember,
   TodaySession,
   TodaysMeals,
@@ -45,7 +51,30 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
   };
 }
 
-/** Meals (Phase 3): today's meals on Home. */
+/** The grid's fields with a saved entry in place: its cell and the totals. */
+function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
+  const { membership_id, meal_session_id, served_on, own, guests } = saved;
+  const inColumn = (each: { membership_id: string; meal_session_id: string }) =>
+    each.membership_id === membership_id &&
+    each.meal_session_id === meal_session_id;
+  return {
+    entries: [
+      ...grid.entries.filter(
+        (each) => !(inColumn(each) && each.served_on === served_on),
+      ),
+      { membership_id, meal_session_id, served_on, own, guests },
+    ],
+    day_totals: grid.day_totals.map((day) =>
+      day.served_on === served_on ? { ...day, total: saved.day_total } : day,
+    ),
+    column_totals: grid.column_totals.map((column) =>
+      inColumn(column) ? { ...column, total: saved.column_total } : column,
+    ),
+    total: saved.month_total,
+  };
+}
+
+/** Meals (Phase 3): today's meals on Home, and the meal grid. */
 export default class MealsService extends Service {
   @service declare store: Store;
 
@@ -55,21 +84,34 @@ export default class MealsService extends Service {
    */
   @tracked today: TodaysMeals | null = null;
 
+  /** The month the meal grid shows: a plain copy, as with `today`. */
+  @tracked month: MealMonth | null = null;
+
   /** Read today's meals (from the cache while fresh) for Home to show. */
   async readToday(): Promise<void> {
     await this.store.request(getTodaysMeals());
     this.today = this.store.plain<TodaysMeals>('todays-meals', 'todays-meals');
   }
 
+  /** Read a month's meal grid (from the cache while fresh), this month's with none given. */
+  async readMonth(month?: string): Promise<void> {
+    const { content } = await this.store.request<Doc<{ id: string }>>(
+      getMealMonth(month),
+    );
+    this.month = this.store.plain<MealMonth>('meal-month', content.data.id);
+  }
+
   /**
    * Save one session's meals. Home and the cached record show the answer
-   * at once, with nothing read again (B72).
+   * at once, with nothing read again (B72), when the date is today: the
+   * grid saves other days too (B12).
    */
   async saveMeals(fields: MealEntryFields): Promise<void> {
     const { content } = await this.store.request<SavedMeals>(
       saveMealEntry(fields),
     );
-    if (!this.today) return;
+    this.showInGrid(content);
+    if (this.today?.date !== content.served_on) return;
     this.today = withSaved(this.today, content);
     const { sessions, cook_for_total, members } = this.today;
     this.store.updateIfRead('todays-meals', 'todays-meals', {
@@ -77,6 +119,16 @@ export default class MealsService extends Service {
       cook_for_total,
       members,
     });
+  }
+
+  /** The saved entry in its month's grid, if that month was read (B12). */
+  private showInGrid(saved: SavedMeals): void {
+    const month = `${saved.served_on.slice(0, 8)}01`;
+    const grid = this.store.plain<Partial<MealMonth>>('meal-month', month);
+    if (!grid.entries) return;
+    const fields = gridWithSaved(grid as MealMonth, saved);
+    this.store.updateIfRead('meal-month', month, fields);
+    if (this.month?.month === month) this.month = { ...this.month, ...fields };
   }
 }
 

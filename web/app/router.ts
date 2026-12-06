@@ -12,6 +12,8 @@ Router.map(function () {
   this.route('choose-home');
   // Everything behind log-in; its index is the home page at "/".
   this.route('authenticated', { path: '' }, function () {
+    // The meal grid (Phase 3), a month at a time: `?month=2026-11-01`.
+    this.route('meals');
     // The list, and a member's own page (group 17).
     this.route('members', function () {
       this.route('member', { path: '/:member_id' });

@@ -11,12 +11,25 @@ export type MealCount = Schemas['MealCountOut'];
 /** One member's meals for a date and session, and the saved answer. */
 export type MealEntryFields = Schemas['MealEntryIn'];
 export type SavedMeals = Schemas['MealEntryOut'];
+/** The meal grid for a month (`GET /meals?month=`). */
+export type MealMonth = Schemas['MealMonthOut'];
+export type GridMember = Schemas['GridMemberOut'];
+export type GridSession = Schemas['GridSessionOut'];
 
 const TODAY: Records = { resource: 'todays-meals' };
+const MONTH: Records = { resource: 'meal-month', id: 'month' };
 
 /** Today's meals in the home: one record, kept in the cache (B70). */
 export function getTodaysMeals() {
   return readRequest('meals/today', TODAY);
+}
+
+/**
+ * A month's meal grid (its 1st), or this month's with none given: a
+ * record per month, kept in the cache (B12).
+ */
+export function getMealMonth(month?: string) {
+  return readRequest(month ? `meals?month=${month}` : 'meals', MONTH);
 }
 
 /**

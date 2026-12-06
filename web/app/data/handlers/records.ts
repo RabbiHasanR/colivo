@@ -2,10 +2,15 @@ import type { Handler, NextFn, RequestContext } from './types';
 
 type Fields = Record<string, unknown>;
 
-/** One API object as a cache resource; an object with no id is the only one of its type. */
-function toResource(type: string, fields: Fields) {
+/**
+ * One API object as a cache resource. Its id is its `id`, or the field
+ * `named` (a month's meal grid is named by its month); an object with
+ * neither is the only one of its type.
+ */
+function toResource(type: string, fields: Fields, named?: unknown) {
   const { id, ...attributes } = fields;
-  return { type, id: typeof id === 'string' ? id : type, attributes };
+  const key = typeof named === 'string' ? fields[named] : id;
+  return { type, id: typeof key === 'string' ? key : type, attributes };
 }
 
 /**
@@ -36,7 +41,8 @@ export function createRecordsHandler(): Handler {
           meta,
         } as T;
       }
-      return { data: toResource(type, content as Fields) } as T;
+      const named = context.request.options?.['id'];
+      return { data: toResource(type, content as Fields, named) } as T;
     },
   };
 }

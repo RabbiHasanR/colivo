@@ -9,6 +9,9 @@ import {
   mealMonth,
   mealMonthApi,
   saveMealsApi,
+  todayMember,
+  todaysMeals,
+  todaysMealsApi,
 } from 'colivo-web/tests/helpers/meals';
 
 module('Acceptance | meal grid', function (hooks) {
@@ -57,4 +60,48 @@ module('Acceptance | meal grid', function (hooks) {
       assert.dom('[data-test-month-total]').hasText('2');
     },
   );
+
+  test('after changing my lunch on Home, the grid shows it', async function (assert) {
+    // GIVEN Maruf (member) saw November's grid on 21 Nov, his lunch today 0
+    // WHEN  he sets his lunch to 1 on Home, then opens Meals again
+    // THEN  only the save was sent; the grid shows his lunch 1 and the
+    //       totals from its answer
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member', { id: MARUF_ID }),
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          ],
+          my_membership_id: MARUF_ID,
+        }),
+      ),
+      mealMonthApi(mealMonth()),
+      saveMealsApi({
+        member_total: '1',
+        cook_for: '1',
+        cook_for_total: '1',
+        day_total: '1',
+        column_total: '1',
+        month_total: '1',
+      }),
+    );
+    await visit('/meals');
+    await visit('/');
+    log.clear();
+
+    await Promise.all([
+      click('[data-test-my-meals] [data-test-more="lunch"]'),
+      click('[data-test-my-meals] [data-test-more="lunch"]'),
+    ]);
+    await click('[data-test-nav-meals]');
+
+    assert.deepEqual(await log.sent(), ['PUT meal-entries']);
+    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`).hasText('1');
+    assert.dom('[data-test-day-total="2026-11-21"]').hasText('1');
+    assert.dom(`[data-test-column-total="${MARUF_ID}:lunch"]`).hasText('1');
+    assert.dom('[data-test-month-total]').hasText('1');
+  });
 });
