@@ -15,6 +15,11 @@ export type SavedMeals = Schemas['MealEntryOut'];
 export type MealMonth = Schemas['MealMonthOut'];
 export type GridMember = Schemas['GridMemberOut'];
 export type GridSession = Schemas['GridSessionOut'];
+/** A session on a date: its home guests and confirmation. */
+export type SessionDay = Schemas['SessionDayOut'];
+/** Home guests for a date and session, and the saved answer. */
+export type MealDayFields = Schemas['MealDayIn'];
+export type SavedMealDay = Schemas['MealDayOut'];
 
 const TODAY: Records = { resource: 'todays-meals' };
 const MONTH: Records = { resource: 'meal-month', id: 'month' };
@@ -38,4 +43,12 @@ export function getMealMonth(month?: string) {
  */
 export function saveMealEntry(fields: MealEntryFields) {
   return jsonRequest('PUT', 'meal-entries', fields);
+}
+
+/**
+ * Set the home guests of a date and session (owner and managers). Its
+ * answer updates the page by hand, so it names no records.
+ */
+export function saveHomeGuests(fields: MealDayFields) {
+  return jsonRequest('PUT', 'meal-days', fields);
 }

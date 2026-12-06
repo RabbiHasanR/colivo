@@ -3,9 +3,12 @@ import { tracked } from '@glimmer/tracking';
 import {
   getMealMonth,
   getTodaysMeals,
+  saveHomeGuests,
   saveMealEntry,
+  type MealDayFields,
   type MealEntryFields,
   type MealMonth,
+  type SavedMealDay,
   type SavedMeals,
   type TodaysMeals,
 } from '../data/builders/meals';
@@ -17,6 +20,7 @@ export type {
   GridMember,
   GridSession,
   MealCount,
+  MealDayFields,
   MealEntryFields,
   MealMonth,
   TodayMember,
@@ -112,13 +116,42 @@ export default class MealsService extends Service {
     );
     this.showInGrid(content);
     if (this.today?.date !== content.served_on) return;
-    this.today = withSaved(this.today, content);
-    const { sessions, cook_for_total, members } = this.today;
-    this.store.updateIfRead('todays-meals', 'todays-meals', {
-      sessions,
-      cook_for_total,
-      members,
+    const { sessions, cook_for_total, members } = withSaved(
+      this.today,
+      content,
+    );
+    this.showToday({ sessions, cook_for_total, members });
+  }
+
+  /**
+   * Set the home guests of a date and session (B17). Home shows the
+   * answer's Cook for and home guests at once when the date is today.
+   */
+  async saveHomeGuests(fields: MealDayFields): Promise<void> {
+    const { content } = await this.store.request<SavedMealDay>(
+      saveHomeGuests(fields),
+    );
+    if (this.today?.date !== content.served_on) return;
+    this.showToday({
+      sessions: this.today.sessions.map((session) =>
+        session.id === content.meal_session_id
+          ? {
+              ...session,
+              cook_for: content.cook_for,
+              home_guests: content.home_guests,
+            }
+          : session,
+      ),
+      cook_for_total: content.cook_for_total,
+      home_guests_total: content.day_home_guests,
     });
+  }
+
+  /** Today's meals with `fields` changed, on Home and in the cache (B72). */
+  private showToday(fields: Partial<TodaysMeals>): void {
+    if (!this.today) return;
+    this.today = { ...this.today, ...fields };
+    this.store.updateIfRead('todays-meals', 'todays-meals', fields);
   }
 
   /** The saved entry in its month's grid, if that month was read (B12). */

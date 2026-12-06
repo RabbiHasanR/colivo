@@ -58,4 +58,23 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-cook-for="dinner"]').hasText('2.5');
     assert.dom('[data-test-cook-for-total]').hasText('3.5');
   });
+
+  test('shows the home guests of each session and in all', async function (assert) {
+    // GIVEN 1 home guest at dinner today, none at lunch
+    // WHEN  Today's meals is rendered
+    // THEN  a Home guests row reads 0, 1 and 1 in all
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '0'),
+        todaySession(DINNER_ID, 'dinner', '1', { home_guests: 1 }),
+      ],
+      home_guests_total: 1,
+    });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom('[data-test-home-guests="lunch"]').hasText('0');
+    assert.dom('[data-test-home-guests="dinner"]').hasText('1');
+    assert.dom('[data-test-home-guests-total]').hasText('1');
+  });
 });

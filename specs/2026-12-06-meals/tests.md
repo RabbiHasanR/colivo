@@ -161,10 +161,11 @@ change it" is T21.4 and T21.5)
 - [x] T17.7 unit — `test_database_allows_one_session_day_per_date` ✅ (passed at once: the agreed schema has the rule; checked it fails without the unique constraint)
 - [x] T17.8 integration — `PUT /api/v1/meal-days` answers 200 for a manager ✅ (`test_setting_home_guests_answers_200_for_a_manager`)
 - [x] T17.9 integration — `PUT /api/v1/meal-days` answers 404 for another home's session ✅ (`test_setting_home_guests_answers_404_for_another_homes_session`; passed at once: sessions are looked up in the editor's home; checked it fails with a lookup by id only)
-- [x] T17.10 web integration — the grid's Home guests column shows "0 · 1" per session and the month's total
-- [x] T17.11 web integration — the home guests popup has a stepper per session; Save sends one save per session changed and closes
-- [x] T17.12 web integration — Today's meals on Home shows the Home guests row
-- [x] T17.13 web unit — `MealsService.saveHomeGuests` updates Home's Cook for from its answer when the date is today
+- [x] T17.10 web integration — the grid's Home guests column shows "0 · 1" per session and the month's total ✅
+- [x] T17.11 web integration — the home guests popup has a stepper per session; Save sends one save per session changed and closes ✅
+- [x] T17.12 web integration — Today's meals on Home shows the Home guests row ✅
+- [x] T17.13 web unit — `MealsService.saveHomeGuests` updates Home's Cook for from its answer when the date is today ✅
+- [x] T17.14 unit — `test_saving_home_guests_answers_the_days_home_guests` ✅ (added while building T17.13: Home's Home guests total is the day's, and the answer had only the month's)
 
 ### B18 — Home guests are whole numbers, 0 or more (422)
 

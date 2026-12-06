@@ -4,9 +4,12 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import type MealsService from 'colivo-web/services/meals';
 import { mealIn } from 'colivo-web/utils/meals';
 import {
+  DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
+  saveHomeGuestsApi,
   saveMealsApi,
+  todaySession,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -57,6 +60,55 @@ module('Unit | Service | meals', function (hooks) {
 
       const maruf = meals.today?.members[0] ?? { meals: [] };
       assert.strictEqual(mealIn(maruf, { id: LUNCH_ID }).own, lunch);
+    });
+  }
+
+  const guestDays: [string, string, string[]][] = [
+    // [case, the date saved, dinner's Cook for and home guests, the day's after]
+    ['today', '2026-11-21', ['2', '1', '2', '1']],
+    ['another day', '2026-11-20', ['1', '0', '1', '0']],
+  ];
+  for (const [name, servedOn, after] of guestDays) {
+    test(`saving home guests changes Home's Cook for only for today (${name})`, async function (assert) {
+      // GIVEN Home read today's meals (21 Nov): dinner's Cook for 1, no
+      //       home guests
+      // WHEN  1 home guest at dinner is saved for a date
+      // THEN  Home shows the answer's Cook for 2 and 1 home guest, in
+      //       dinner and the day, when the date is today; else as before
+      worker.use(
+        todaysMealsApi(
+          todaysMeals({
+            sessions: [todaySession(DINNER_ID, 'dinner', '1')],
+            cook_for_total: '1',
+          }),
+        ),
+        saveHomeGuestsApi({
+          cook_for: '2',
+          cook_for_total: '2',
+          day_home_guests: 1,
+          home_guests_total: 1,
+        }),
+      );
+      const meals = mealsService(this.owner);
+      await meals.readToday();
+
+      await meals.saveHomeGuests({
+        meal_session_id: DINNER_ID,
+        served_on: servedOn,
+        home_guests: 1,
+      });
+
+      const today = meals.today;
+      const dinner = today?.sessions[0];
+      assert.deepEqual(
+        [
+          dinner?.cook_for,
+          String(dinner?.home_guests),
+          today?.cook_for_total,
+          String(today?.home_guests_total),
+        ],
+        after,
+      );
     });
   }
 });

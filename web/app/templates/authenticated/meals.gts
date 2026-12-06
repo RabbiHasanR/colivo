@@ -5,12 +5,14 @@ import type RouterService from '@ember/routing/router-service';
 import MealGrid from '../../components/meals/meal-grid';
 import Select, { type SelectOption } from '../../components/ui/select';
 import type MealsService from '../../services/meals';
+import type SessionService from '../../services/session';
 import { formatMonth } from '../../utils/months';
 
 /** The meal grid page (colivo-design/web/WebMeals.html). */
 export default class MealsTemplate extends Component {
   @service declare meals: MealsService;
   @service declare router: RouterService;
+  @service declare session: SessionService;
 
   /** The home's first month to next month (B14), as people read them. */
   get monthOptions(): SelectOption[] {
@@ -46,7 +48,10 @@ export default class MealsTemplate extends Component {
       {{/if}}
     </header>
     {{#if this.meals.month}}
-      <MealGrid @grid={{this.meals.month}} />
+      <MealGrid
+        @grid={{this.meals.month}}
+        @canManage={{this.session.isOwnerOrManager}}
+      />
     {{/if}}
   </template>
 }

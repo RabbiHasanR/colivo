@@ -54,3 +54,16 @@ export function mealIn(
 export function columnName(name: string, kind: string): string {
   return `${name.split(' ')[0]} ${kind.charAt(0).toUpperCase()}`;
 }
+
+/** The home guests in a session on a date; none saved is 0. */
+export function homeGuestsIn(
+  days: { meal_session_id: string; served_on: string; home_guests: number }[],
+  sessionId: string,
+  day: string,
+): number {
+  return (
+    days.find(
+      (each) => each.meal_session_id === sessionId && each.served_on === day,
+    )?.home_guests ?? 0
+  );
+}

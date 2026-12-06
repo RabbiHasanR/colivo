@@ -11,7 +11,8 @@ const CELL = 'px-3.5 py-[11px] whitespace-nowrap';
 /**
  * Today's meals on Home (colivo-design/web/WebDashboard.html): everyone
  * living in the home today, their meals per session and in total, and how
- * many plates to cook for, all as the API counted them (B9).
+ * many plates to cook for, home guests included, all as the API counted
+ * them (B9, B17).
  */
 const TodaysMeals: TOC<{ Args: { today: Today } }> = <template>
   <Card class="flex min-w-0 flex-col" data-test-todays-meals>
@@ -59,6 +60,19 @@ const TodaysMeals: TOC<{ Args: { today: Today } }> = <template>
               >{{mealCount member.total}}</td>
             </tr>
           {{/each}}
+          <tr class="border-t border-divider">
+            <th scope="row" class="{{CELL}} text-left font-medium">Home guests</th>
+            {{#each @today.sessions as |session|}}
+              <td
+                class="{{CELL}} text-right"
+                data-test-home-guests={{session.kind}}
+              >{{session.home_guests}}</td>
+            {{/each}}
+            <td
+              class="{{CELL}} text-right"
+              data-test-home-guests-total
+            >{{@today.home_guests_total}}</td>
+          </tr>
         </tbody>
         <tfoot>
           <tr class="border-t-2 border-line font-semibold">

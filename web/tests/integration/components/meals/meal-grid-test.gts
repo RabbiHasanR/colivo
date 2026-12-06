@@ -11,7 +11,10 @@ import {
   mealMonth,
   novemberDays,
   refuseMealsApi,
+  saveHomeGuestsApi,
   saveMealsApi,
+  sessionDay,
+  type MealDayFields,
   type MealEntryFields,
 } from 'colivo-web/tests/helpers/meals';
 import MealGrid from 'colivo-web/components/meals/meal-grid';
@@ -90,6 +93,24 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
       .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`)
       .doesNotMatchSelector('button');
     assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-10"]`).hasText('0');
+  });
+
+  test("shows the home guests of each session per day, and the month's", async function (assert) {
+    // GIVEN 1 home guest at dinner today (21 Nov), none at lunch, and none
+    //       on other days
+    // WHEN  the meal grid is rendered
+    // THEN  today's Home guests reads "0 · 1" (lunch · dinner), other days
+    //       "0", and the Month row 1
+    const grid = mealMonth({
+      days: [sessionDay(DINNER_ID, '2026-11-21', { home_guests: 1 })],
+      home_guests_total: 1,
+    });
+
+    await render(<template><MealGrid @grid={{grid}} /></template>);
+
+    assert.dom('[data-test-home-guests="2026-11-21"]').hasText('0 · 1');
+    assert.dom('[data-test-home-guests="2026-11-20"]').hasText('0');
+    assert.dom('[data-test-home-guests-total]').hasText('1');
   });
 });
 
@@ -208,3 +229,45 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
       .hasText("Maruf doesn't live in the home on 20 Nov.");
   });
 });
+
+module(
+  'Integration | Component | meals/meal-grid | home guests',
+  function (hooks) {
+    setupRenderingTest(hooks);
+    setupMsw(hooks);
+
+    test("a manager's + on dinner, then Save, sends one save for dinner and closes the popup", async function (assert) {
+      // GIVEN a manager's November grid; 1 home guest at dinner today
+      // WHEN  they open today's Home guests, press + on dinner, and save
+      // THEN  one save is sent, dinner today with 2 home guests (lunch didn't
+      //       change, so none for it), and the popup closes
+      const sent: MealDayFields[] = [];
+      worker.use(
+        saveHomeGuestsApi(
+          {
+            cook_for: '2',
+            cook_for_total: '2',
+            day_home_guests: 2,
+            home_guests_total: 2,
+          },
+          sent,
+        ),
+      );
+      const grid = mealMonth({
+        days: [sessionDay(DINNER_ID, '2026-11-21', { home_guests: 1 })],
+      });
+      await render(
+        <template><MealGrid @grid={{grid}} @canManage={{true}} /></template>,
+      );
+
+      await click('[data-test-home-guests="2026-11-21"]');
+      await click('[data-test-home-guests-dialog] [data-test-more="dinner"]');
+      await click('[data-test-home-guests-save]');
+
+      assert.deepEqual(sent, [
+        { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
+      ]);
+      assert.dom('[data-test-home-guests-dialog]').doesNotExist();
+    });
+  },
+);

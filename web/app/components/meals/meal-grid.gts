@@ -6,9 +6,15 @@ import { on } from '@ember/modifier';
 import type { GridMember, GridSession, MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { formatMonth } from '../../utils/months';
-import { columnName, mealCount, mealText } from '../../utils/meals';
+import {
+  columnName,
+  homeGuestsIn,
+  mealCount,
+  mealText,
+} from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
+import HomeGuestsDialog from './home-guests-dialog';
 import MealCellDialog from './meal-cell-dialog';
 
 const HEAD = 'px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
@@ -75,6 +81,17 @@ function cellText(grid: MealMonth, column: Column, day: string): string {
   return mealText(own, guests);
 }
 
+/**
+ * A day's home guests, one count per session ("0 · 1" is none at lunch
+ * and 1 at dinner), or "0" with none at all, as the design writes it.
+ */
+function homeGuestsText(grid: MealMonth, day: string): string {
+  const counts = grid.sessions.map((session) =>
+    homeGuestsIn(grid.days, session.id, day),
+  );
+  return counts.some(Boolean) ? counts.join(' · ') : '0';
+}
+
 /** A column's Month total, as the API counted it. */
 function columnTotal(grid: MealMonth, column: Column): string {
   const total = grid.column_totals.find(
@@ -91,10 +108,25 @@ function columnTotal(grid: MealMonth, column: Column): string {
  * as the API counted them (B12).
  */
 export default class MealGrid extends Component<{
-  Args: { grid: MealMonth };
+  Args: {
+    grid: MealMonth;
+    /** The owner or a manager: sets home guests (B17). */
+    canManage?: boolean;
+  };
 }> {
   /** The cell open in the popup. */
   @tracked opened: Cell | null = null;
+
+  /** The date whose home guests are open in their popup. */
+  @tracked guestsOn: string | null = null;
+
+  @action openGuests(day: string): void {
+    this.guestsOn = day;
+  }
+
+  @action closeGuests(): void {
+    this.guestsOn = null;
+  }
 
   @action open(column: Column, day: string): void {
     this.opened = { ...column, day };
@@ -125,6 +157,7 @@ export default class MealGrid extends Component<{
                 >{{columnName column.member.name column.session.kind}}</th>
               {{/each}}
               <th scope="col" class="{{HEAD}} text-right">Day total</th>
+              <th scope="col" class="{{HEAD}} text-right">Home guests</th>
             </tr>
           </thead>
           <tbody>
@@ -160,6 +193,24 @@ export default class MealGrid extends Component<{
                   class="{{CELL}} text-right"
                   data-test-day-total={{day.served_on}}
                 >{{mealCount day.total}}</td>
+                <td class="{{CELL}} text-right">
+                  {{#if @canManage}}
+                    <button
+                      type="button"
+                      aria-label="Change home guests on {{dayLabel
+                        @grid
+                        day.served_on
+                      }}"
+                      class={{CELL_BUTTON}}
+                      data-test-home-guests={{day.served_on}}
+                      {{on "click" (fn this.openGuests day.served_on)}}
+                    >{{homeGuestsText @grid day.served_on}}</button>
+                  {{else}}
+                    <span
+                      data-test-home-guests={{day.served_on}}
+                    >{{homeGuestsText @grid day.served_on}}</span>
+                  {{/if}}
+                </td>
               </tr>
             {{/each}}
           </tbody>
@@ -175,6 +226,10 @@ export default class MealGrid extends Component<{
               <td class="{{CELL}} text-right" data-test-month-total>{{mealCount
                   @grid.total
                 }}</td>
+              <td
+                class="{{CELL}} text-right"
+                data-test-home-guests-total
+              >{{@grid.home_guests_total}}</td>
             </tr>
           </tfoot>
         </table>
@@ -191,6 +246,13 @@ export default class MealGrid extends Component<{
           @onClose={{this.close}}
         />
       {{/let}}
+    {{/if}}
+    {{#if this.guestsOn}}
+      <HomeGuestsDialog
+        @grid={{@grid}}
+        @day={{this.guestsOn}}
+        @onClose={{this.closeGuests}}
+      />
     {{/if}}
   </template>
 }
