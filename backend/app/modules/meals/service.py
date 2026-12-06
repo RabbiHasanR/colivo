@@ -10,7 +10,13 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership
 from app.modules.homes.dates import day_text, home_today, next_month_start
 from app.modules.homes.models import Home
-from app.modules.meals.constants import MEAL_LOCKED, OUT_OF_RANGE, STARTING_SESSIONS
+from app.modules.meals.constants import (
+    MEAL_LOCKED,
+    OUT_OF_RANGE,
+    SESSION_NOT_FOUND,
+    SESSION_OFF,
+    STARTING_SESSIONS,
+)
 from app.modules.meals.models import MealEntry, MealSession
 from app.modules.meals.schemas import MealEntryIn, MealEntryOut
 
@@ -38,6 +44,32 @@ def last_meal_day(today: date) -> date:
     return next_month_start(next_month_start(today)) - timedelta(days=1)
 
 
+def get_meal_session(
+    session: Session, home_id: uuid.UUID, session_id: uuid.UUID
+) -> MealSession:
+    """One of the home's meal sessions; another home's are never found.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        session_id: The session asked for.
+
+    Returns:
+        The meal session.
+
+    Raises:
+        HTTPException: 404 for another home's session or an unknown id.
+    """
+    meal_session = session.exec(
+        select(MealSession).where(
+            MealSession.id == session_id, MealSession.home_id == home_id
+        )
+    ).first()
+    if meal_session is None:
+        raise HTTPException(404, SESSION_NOT_FOUND)
+    return meal_session
+
+
 def save_meal_entry(
     session: Session, editor: Membership, data: MealEntryIn, now: datetime
 ) -> MealEntryOut:
@@ -54,10 +86,16 @@ def save_meal_entry(
 
     Raises:
         HTTPException: 400 for a day that has ended in the home's time zone,
-            or one after the end of next month.
+            or one after the end of next month, or a session that is off;
+            404 for another home's member or session.
     """
     # Two saves for one member wait for each other on the member's row.
     member = get_member(session, editor.home_id, data.membership_id, lock=True)
+    meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
+    if not meal_session.is_on:
+        raise HTTPException(
+            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
+        )
     today = home_today(session, member.home_id, now)
     if data.served_on < today:
         raise HTTPException(400, MEAL_LOCKED)

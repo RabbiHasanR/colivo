@@ -56,7 +56,7 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B8 — A session that is off takes no meals
 
-- [x] T8.1 unit — `test_a_session_that_is_off_takes_no_meals`
+- [x] T8.1 unit — `test_a_session_that_is_off_takes_no_meals` ✅
 
 ### B9 — Home shows Today's meals with Cook for; one person keeps "Only you so far…"
 

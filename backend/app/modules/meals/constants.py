@@ -10,3 +10,5 @@ STARTING_SESSIONS = (
 MEAL_LOCKED = "This day has ended. Ask the owner or a manager to change it."
 OUT_OF_RANGE = "Meals can be set up to {last}."
 NOT_YOUR_MEALS = "You can change only your own meals."
+SESSION_OFF = "{session} is off in this home."
+SESSION_NOT_FOUND = "Meal session not found."

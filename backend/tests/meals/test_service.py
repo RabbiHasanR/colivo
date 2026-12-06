@@ -201,3 +201,25 @@ def test_member_sets_meals_up_to_the_end_of_next_month_and_no_later(
         refused = error.detail
 
     assert refused == refusal
+
+
+def test_a_session_that_is_off_takes_no_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast is off in "Our Flat"
+    WHEN  Maruf sets his breakfast for today
+    THEN  it is refused (400): "Breakfast is off in this home."
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session,
+            flat.maruf,
+            meals(flat, flat.maruf, MealSessionKind.BREAKFAST),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Breakfast is off in this home.",
+    )
