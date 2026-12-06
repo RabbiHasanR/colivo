@@ -8,12 +8,12 @@ from redis import Redis
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.meals import service
 from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
 from app.modules.meals.schemas import MealEntryIn
 from tests.accounts.test_service import sign_up_with_new_code
-from tests.conftest import MovableClock
+from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -222,4 +222,66 @@ def test_a_session_that_is_off_takes_no_meals(
     assert (refused.value.status_code, refused.value.detail) == (
         400,
         "Breakfast is off in this home.",
+    )
+
+
+def test_todays_meals_lists_who_lives_here_today_with_their_totals_and_cook_for(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Rabbi has 1 lunch, Maruf 1 lunch and 1 guest, Hijam half a
+          dinner; Karim left "Our Flat" on 10 Nov; Breakfast is off
+    WHEN  Maruf asks for today's meals
+    THEN  they list Hijam, Maruf and Rabbi (A to Z) with their lunch and
+          dinner and their totals (0.5, 2, 1), lunch's Cook for of 3,
+          dinner's 0.5 and the day's 3.5; no Breakfast, no Karim
+    """
+    karim = new_member(session, flat.home_id, "Karim", "+8801612345678")
+    session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == karim.id)
+    ).one().ends_on = date(2026, 11, 10)
+    for data in (
+        meals(flat, flat.rabbi),
+        meals(flat, flat.maruf, guests="1"),
+        meals(flat, flat.hijam, MealSessionKind.DINNER, own="0.5"),
+    ):
+        service.save_meal_entry(session, member_of(flat, data), data, clock())
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    lunch, dinner = (
+        flat.sessions[MealSessionKind.LUNCH],
+        flat.sessions[MealSessionKind.DINNER],
+    )
+    assert today.date == TODAY
+    assert [(each.kind, each.cook_for) for each in today.sessions] == [
+        ("lunch", Decimal(3)),
+        ("dinner", Decimal("0.5")),
+    ]
+    assert today.cook_for_total == Decimal("3.5")
+    assert [
+        (
+            member.name,
+            [(meal.meal_session_id, meal.own, meal.guests) for meal in member.meals],
+            member.total,
+        )
+        for member in today.members
+    ] == [
+        (
+            "Hijam Shusil",
+            [(lunch.id, 0, 0), (dinner.id, Decimal("0.5"), 0)],
+            Decimal("0.5"),
+        ),
+        ("Maruf", [(lunch.id, 1, 1), (dinner.id, 0, 0)], Decimal(2)),
+        ("Rabbi Hasan", [(lunch.id, 1, 0), (dinner.id, 0, 0)], Decimal(1)),
+    ]
+    assert today.my_membership_id == flat.maruf.id
+
+
+def member_of(flat: Flat, data: MealEntryIn) -> Membership:
+    """The member whose meals ``data`` sets, to save them as themselves."""
+    return next(
+        member
+        for member in (flat.rabbi, flat.hijam, flat.maruf)
+        if member.id == data.membership_id
     )

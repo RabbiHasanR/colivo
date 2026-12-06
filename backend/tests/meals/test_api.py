@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -45,7 +46,6 @@ def session_id(today: dict[str, Any], kind: str) -> str:
     return next(each["id"] for each in today["sessions"] if each["kind"] == kind)
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: a member logs today's meals")
 def test_member_logs_todays_meals_and_sees_cook_for(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -200,3 +200,24 @@ def test_saving_another_members_meals_answers_403_for_a_member(
         403,
         "You can change only your own meals.",
     )
+
+
+def test_todays_meals_answer_200_with_today_in_the_homes_time_zone(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN it's 1 am on 22 Nov 2026 in Dhaka (still 21 Nov in UTC); Maruf
+          is logged in
+    WHEN  he asks for today's meals
+    THEN  it answers 200 with 22 Nov, Lunch and Dinner, and his own row
+    """
+    clock.now = datetime(2026, 11, 21, 19, 0, tzinfo=UTC)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meals/today")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["date"] == "2026-11-22"
+    assert [each["kind"] for each in data["sessions"]] == ["lunch", "dinner"]
+    assert data["my_membership_id"] == str(flat.maruf.id)

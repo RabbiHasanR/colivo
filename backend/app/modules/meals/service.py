@@ -1,13 +1,13 @@
 import uuid
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement
-from sqlmodel import Session, col, func, select
+from sqlmodel import Session, col, func, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.homes.dates import day_text, home_today, next_month_start
 from app.modules.homes.models import Home
 from app.modules.meals.constants import (
@@ -17,8 +17,15 @@ from app.modules.meals.constants import (
     SESSION_OFF,
     STARTING_SESSIONS,
 )
-from app.modules.meals.models import MealEntry, MealSession
-from app.modules.meals.schemas import MealEntryIn, MealEntryOut
+from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
+from app.modules.meals.schemas import (
+    MealCountOut,
+    MealEntryIn,
+    MealEntryOut,
+    TodayMemberOut,
+    TodaySessionOut,
+    TodaysMealsOut,
+)
 
 
 def add_meal_sessions(session: Session, home: Home) -> None:
@@ -112,44 +119,155 @@ def save_meal_entry(
     entry.own, entry.guests = data.own, data.guests
     session.add(entry)
     session.commit()
-    home_id, day = member.home_id, entry.served_on
+    day = entries_on(session, member.home_id, entry.served_on)
     return MealEntryOut(
         **data.model_dump(),
-        member_total=plates(
-            session, home_id, day, col(MealEntry.membership_id) == member.id
-        ),
+        member_total=plates(each for each in day if each.membership_id == member.id),
         cook_for=plates(
-            session,
-            home_id,
-            day,
-            col(MealEntry.meal_session_id) == entry.meal_session_id,
+            each for each in day if each.meal_session_id == entry.meal_session_id
         ),
-        cook_for_total=plates(session, home_id, day),
+        cook_for_total=plates(day),
     )
 
 
-def plates(
-    session: Session, home_id: uuid.UUID, day: date, *conditions: ColumnElement[bool]
-) -> Decimal:
-    """Own + guest meals of a home's day, in sessions that are on (BR-24).
+def entries_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealEntry]:
+    """A home's meal entries for one day, in the sessions that are on.
 
     Args:
         session: The database session.
         home_id: The home.
         day: The date.
-        *conditions: Only the entries that also meet these: one member, one
-            session.
 
     Returns:
-        The number of plates, without weights.
+        The entries.
     """
-    return session.exec(
-        select(func.coalesce(func.sum(MealEntry.own + MealEntry.guests), 0))
-        .join(MealSession, col(MealSession.id) == MealEntry.meal_session_id)
-        .where(
-            MealEntry.home_id == home_id,
-            MealEntry.served_on == day,
-            col(MealSession.is_on),
-            *conditions,
+    return list(
+        session.exec(
+            select(MealEntry)
+            .join(MealSession, col(MealSession.id) == MealEntry.meal_session_id)
+            .where(
+                MealEntry.home_id == home_id,
+                MealEntry.served_on == day,
+                col(MealSession.is_on),
+            )
         )
-    ).one()
+    )
+
+
+def plates(entries: Iterable[MealEntry]) -> Decimal:
+    """Own + guest meals, without weights: the plates to cook (BR-24).
+
+    Args:
+        entries: The meal entries to count.
+
+    Returns:
+        The number of plates.
+    """
+    return sum((entry.own + entry.guests for entry in entries), Decimal(0))
+
+
+def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysMealsOut:
+    """Today's meals in the viewer's home, with Cook for (B9, BR-24).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        now: The current time.
+
+    Returns:
+        Everyone living in the home today with their meals in each session
+        that is on, their totals, and the plates to cook.
+    """
+    home_id = viewer.home_id
+    today = home_today(session, home_id, now)
+    sessions = sessions_on(session, home_id)
+    members = living_on(session, home_id, today)
+    entries = entries_on(session, home_id, today)
+    found = {(each.membership_id, each.meal_session_id): each for each in entries}
+    return TodaysMealsOut(
+        date=today,
+        sessions=[
+            TodaySessionOut(
+                id=each.id,
+                kind=each.kind,
+                cook_for=plates(e for e in entries if e.meal_session_id == each.id),
+            )
+            for each in sessions
+        ],
+        cook_for_total=plates(entries),
+        members=[
+            TodayMemberOut(
+                membership_id=member.id,
+                name=member.name,
+                meals=[
+                    meal_count(found.get((member.id, each.id)), each.id)
+                    for each in sessions
+                ],
+                total=plates(e for e in entries if e.membership_id == member.id),
+            )
+            for member in members
+        ],
+        my_membership_id=viewer.id if viewer in members else None,
+    )
+
+
+def sessions_on(session: Session, home_id: uuid.UUID) -> list[MealSession]:
+    """The home's sessions that are on, in the order of the day.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The sessions.
+    """
+    rows = session.exec(
+        select(MealSession).where(
+            MealSession.home_id == home_id, col(MealSession.is_on)
+        )
+    )
+    order = list(MealSessionKind)
+    return sorted(rows, key=lambda each: order.index(each.kind))
+
+
+def living_on(session: Session, home_id: uuid.UUID, day: date) -> list[Membership]:
+    """Everyone who lives in the home on a day, A to Z.
+
+    A stay covers a day from its start until the day it ends, which is the
+    first day they no longer live there.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        day: The date.
+
+    Returns:
+        Their memberships.
+    """
+    return list(
+        session.exec(
+            select(Membership)
+            .join(
+                MembershipPeriod,
+                col(MembershipPeriod.membership_id) == Membership.id,
+            )
+            .where(
+                Membership.home_id == home_id,
+                col(MembershipPeriod.starts_on) <= day,
+                or_(
+                    col(MembershipPeriod.ends_on).is_(None),
+                    col(MembershipPeriod.ends_on) > day,
+                ),
+            )
+            .order_by(func.lower(Membership.name))
+        )
+    )
+
+
+def meal_count(entry: MealEntry | None, session_id: uuid.UUID) -> MealCountOut:
+    """A member's meals in one session; none logged means 0."""
+    if entry is None:
+        return MealCountOut(
+            meal_session_id=session_id, own=Decimal(0), guests=Decimal(0)
+        )
+    return MealCountOut(meal_session_id=session_id, own=entry.own, guests=entry.guests)

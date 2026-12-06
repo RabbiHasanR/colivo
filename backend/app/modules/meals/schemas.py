@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from app.modules.meals.models import MealSessionKind
+
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
 HALF_STEP = 0.5
@@ -34,3 +36,41 @@ class MealEntryOut(BaseModel):
     # Plates to cook for the session that day (BR-24), and for the whole day.
     cook_for: Decimal
     cook_for_total: Decimal
+
+
+class MealCountOut(BaseModel):
+    """A member's own and guest meals in one session."""
+
+    meal_session_id: uuid.UUID
+    own: Decimal
+    guests: Decimal
+
+
+class TodaySessionOut(BaseModel):
+    """A session served today, and how many plates to cook for it (BR-24)."""
+
+    id: uuid.UUID
+    kind: MealSessionKind
+    cook_for: Decimal
+
+
+class TodayMemberOut(BaseModel):
+    """Someone who lives in the home today, with their meals per session."""
+
+    membership_id: uuid.UUID
+    name: str
+    meals: list[MealCountOut]
+    total: Decimal
+
+
+class TodaysMealsOut(BaseModel):
+    """Today's meals on Home: who eats what, and Cook for (B9)."""
+
+    date: date
+    # The sessions that are on, in the order of the day.
+    sessions: list[TodaySessionOut]
+    cook_for_total: Decimal
+    # Everyone who lives in the home today, A to Z.
+    members: list[TodayMemberOut]
+    # The one asking, when they live there today: their own row.
+    my_membership_id: uuid.UUID | None
