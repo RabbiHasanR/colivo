@@ -626,7 +626,7 @@ user's OK (option 1) in
 [tech-stack.md → Known limitations](../tech-stack.md#known-limitations)
 and built with the SMS provider (roadmap Phase 9). No behaviour added.
 
-Automated checks run on 6 Dec 2026: fast and full tests (611 backend, 366
+Automated checks run on 6 Dec 2026: fast and full tests (611 backend, 368
 web, 4 end-to-end journeys), lint, format, no missing migration, down to
 base and up on the test database, Phase 1c data migrates (two homes, a
 past member, a person in two homes: Household and Landlord rent on both,

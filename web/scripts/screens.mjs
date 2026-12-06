@@ -593,15 +593,23 @@ const PAGES = [
   },
   { name: 'profile', path: '/profile', loggedIn: true },
   {
+    name: 'profile-edit',
+    path: '/profile',
+    loggedIn: true,
+    click: '[data-test-edit-profile]',
+  },
+  {
     name: 'profile-new-phone',
     path: '/profile',
     loggedIn: true,
+    click: '[data-test-change-my-contact]',
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
   },
   {
     name: 'profile-code',
     path: '/profile',
     loggedIn: true,
+    click: '[data-test-change-my-contact]',
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
     then: '[data-test-contact-send-code="phone"]',
   },
