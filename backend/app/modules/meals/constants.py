@@ -1,10 +1,13 @@
+from decimal import Decimal
+
 from app.modules.meals.models import MealSessionKind
 
-# The sessions a home starts with (FR-106): Lunch and Dinner on, Breakfast off.
+# The sessions a home starts with (FR-106): Lunch and Dinner on, Breakfast
+# off; breakfast counts as half a meal, lunch and dinner as 1.
 STARTING_SESSIONS = (
-    (MealSessionKind.BREAKFAST, False),
-    (MealSessionKind.LUNCH, True),
-    (MealSessionKind.DINNER, True),
+    (MealSessionKind.BREAKFAST, False, Decimal("0.5")),
+    (MealSessionKind.LUNCH, True, Decimal(1)),
+    (MealSessionKind.DINNER, True, Decimal(1)),
 )
 
 MEAL_LOCKED = "This day has ended. Ask the owner or a manager to change it."

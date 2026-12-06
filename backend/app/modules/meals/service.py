@@ -29,7 +29,12 @@ from app.modules.meals.constants import (
     SESSION_OFF,
     STARTING_SESSIONS,
 )
-from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
+from app.modules.meals.models import (
+    MealEntry,
+    MealSession,
+    MealSessionKind,
+    MealSessionWeight,
+)
 from app.modules.meals.schemas import (
     ColumnTotalOut,
     DayTotalOut,
@@ -47,14 +52,25 @@ from app.modules.meals.schemas import (
 
 
 def add_meal_sessions(session: Session, home: Home) -> None:
-    """Give a new home its Breakfast, Lunch and Dinner (not committed).
+    """Give a new home its sessions and their weights (not committed).
+
+    Breakfast, Lunch and Dinner, counting from the home's first month.
 
     Args:
         session: The database session.
         home: The new home.
     """
-    for kind, is_on in STARTING_SESSIONS:
-        session.add(MealSession(home_id=home.id, kind=kind, is_on=is_on))
+    for kind, is_on, weight in STARTING_SESSIONS:
+        meal_session = MealSession(home_id=home.id, kind=kind, is_on=is_on)
+        session.add(meal_session)
+        session.add(
+            MealSessionWeight(
+                home_id=home.id,
+                meal_session_id=meal_session.id,
+                starts_on=home.first_month,
+                weight=weight,
+            )
+        )
 
 
 def last_meal_day(today: date) -> date:

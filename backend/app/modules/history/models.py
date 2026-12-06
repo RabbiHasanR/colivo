@@ -22,6 +22,7 @@ class ChangeEntity(StrEnum):
     BILL_CATEGORY = "bill_category"
     MEAL_SESSION = "meal_session"
     MEAL_ENTRY = "meal_entry"
+    MEAL_SESSION_DAY = "meal_session_day"
 
 
 class ChangeAction(StrEnum):

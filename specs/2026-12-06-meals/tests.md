@@ -144,11 +144,11 @@ change it" is T21.4 and T21.5)
 
 ### B1 — Weights: breakfast half a meal, lunch and dinner 1, from the home's first month
 
-- [x] T1.4 unit — `test_a_new_home_gets_weights_from_its_first_month` (sign-up)
-- [x] T1.5 unit — `test_migration_gives_existing_homes_their_weights_from_their_first_month` (`meals/test_migration.py`)
-- [x] T1.6 unit — `test_database_refuses_a_weight_other_than_half_or_one_meal` (`meals/test_models.py`)
-- [x] T1.7 unit — `test_database_refuses_a_weight_that_starts_after_the_1st`
-- [x] T1.8 unit — `test_database_allows_one_weight_per_session_and_month`
+- [x] T1.4 unit — `test_a_new_home_gets_weights_from_its_first_month` (sign-up) ✅
+- [x] T1.5 unit — `test_migration_gives_existing_homes_their_weights_from_their_first_month` (`meals/test_migration.py`) ✅
+- [x] T1.6 unit — `test_database_refuses_a_weight_other_than_half_or_one_meal` (`meals/test_models.py`) ✅
+- [x] T1.7 unit — `test_database_refuses_a_weight_that_starts_after_the_1st` ✅
+- [x] T1.8 unit — `test_database_allows_one_weight_per_session_and_month` ✅ (passed at once: the agreed schema has the rule; checked all three fail with the rules taken out of the migration)
 
 ### B17 — The owner or a manager sets home guests; they show in the grid and Today's meals and count in Cook for
 

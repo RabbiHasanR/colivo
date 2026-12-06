@@ -8,7 +8,12 @@ from sqlmodel import Session
 
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
-from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
+from app.modules.meals.models import (
+    MealEntry,
+    MealSession,
+    MealSessionKind,
+    MealSessionWeight,
+)
 
 
 def our_flat(session: Session) -> Home:
@@ -100,6 +105,73 @@ def test_database_refuses_own_and_guests_off_their_steps(
     THEN  the database refuses it
     """
     session.add(lunch_entry(session, **changes))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def lunch_weight(session: Session, **changes: Any) -> MealSessionWeight:
+    """Lunch in "Our Flat" counting as 1 meal from 1 Nov 2026, with changes."""
+    home = our_flat(session)
+    lunch = MealSession(home_id=home.id, kind=MealSessionKind.LUNCH, is_on=True)
+    session.add(lunch)
+    session.flush()
+    fields: dict[str, Any] = {
+        "home_id": home.id,
+        "meal_session_id": lunch.id,
+        "starts_on": date(2026, 11, 1),
+        "weight": Decimal(1),
+    }
+    return MealSessionWeight(**(fields | changes))
+
+
+@pytest.mark.parametrize("weight", ["0", "0.3", "1.5", "2"])
+def test_database_refuses_a_weight_other_than_half_or_one_meal(
+    session: Session, weight: str
+) -> None:
+    """
+    GIVEN lunch in "Our Flat"
+    WHEN  its weight is saved as other than half a meal or 1, past the service
+    THEN  the database refuses it
+    """
+    session.add(lunch_weight(session, weight=Decimal(weight)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_database_refuses_a_weight_that_starts_after_the_1st(
+    session: Session,
+) -> None:
+    """
+    GIVEN lunch in "Our Flat"
+    WHEN  a weight starting on 15 Nov 2026 is saved, past the service
+    THEN  the database refuses it: a weight covers whole months
+    """
+    session.add(lunch_weight(session, starts_on=date(2026, 11, 15)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_database_allows_one_weight_per_session_and_month(session: Session) -> None:
+    """
+    GIVEN lunch counts as 1 meal from 1 Nov 2026
+    WHEN  a second weight for lunch from 1 Nov is saved, past the service
+    THEN  the database refuses it
+    """
+    weight = lunch_weight(session)
+    session.add(weight)
+    session.flush()
+
+    session.add(
+        MealSessionWeight(
+            home_id=weight.home_id,
+            meal_session_id=weight.meal_session_id,
+            starts_on=weight.starts_on,
+            weight=Decimal("0.5"),
+        )
+    )
 
     with pytest.raises(IntegrityError):
         session.flush()

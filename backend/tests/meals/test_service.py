@@ -11,7 +11,12 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import service
-from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
+from app.modules.meals.models import (
+    MealEntry,
+    MealSession,
+    MealSessionKind,
+    MealSessionWeight,
+)
 from app.modules.meals.schemas import MealEntryIn
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
@@ -41,6 +46,29 @@ def test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on(
         ("breakfast", False),
         ("lunch", True),
         ("dinner", True),
+    ]
+
+
+def test_a_new_home_gets_weights_from_its_first_month(
+    session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN nobody has signed up
+    WHEN  Rabbi Hasan signs up and creates "Our Flat" (first month November)
+    THEN  from 1 Nov breakfast counts as half a meal, lunch and dinner as 1
+    """
+    owner = sign_up_with_new_code(session, redis_client, clock)
+
+    rows = session.exec(
+        select(MealSession, MealSessionWeight)
+        .join(MealSession, col(MealSession.id) == MealSessionWeight.meal_session_id)
+        .where(MealSessionWeight.home_id == owner.home_id)
+    ).all()
+    weights = [(meal.kind, row.starts_on, row.weight) for meal, row in rows]
+    assert sorted(weights) == [
+        ("breakfast", date(2026, 11, 1), Decimal("0.5")),
+        ("dinner", date(2026, 11, 1), Decimal("1.0")),
+        ("lunch", date(2026, 11, 1), Decimal("1.0")),
     ]
 
 

@@ -1,9 +1,17 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Index, Numeric, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+)
 from sqlmodel import Field
 
 from app.core.models import TableBase, check_in
@@ -57,4 +65,59 @@ class MealEntry(TableBase, table=True):
         default=Decimal(0),
         sa_type=Numeric(4, 1),  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": "0"},
+    )
+
+
+class MealSessionWeight(TableBase, table=True):
+    """How many meals one serving of a session counts as, from a month (FR-106).
+
+    A month uses the latest row that has started.
+    """
+
+    __table_args__ = (
+        CheckConstraint("weight IN (0.5, 1)", name="weight"),
+        CheckConstraint("EXTRACT(DAY FROM starts_on) = 1", name="starts_on"),
+        UniqueConstraint("meal_session_id", "starts_on"),
+        Index("ix_meal_session_weight_home_id", "home_id"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
+    # A month's 1st: a change covers the whole month.
+    starts_on: date
+    weight: Decimal = Field(
+        sa_type=Numeric(2, 1),  # pyright: ignore[reportArgumentType]
+    )
+
+
+class MealSessionDay(TableBase, table=True):
+    """Home guests and the confirmation of one session on one date (FR-107, FR-108).
+
+    Made when home guests are first set or the session is confirmed.
+    """
+
+    __table_args__ = (
+        CheckConstraint("home_guests >= 0", name="home_guests"),
+        CheckConstraint(
+            "(confirmed_by IS NULL) = (confirmed_at IS NULL)", name="confirmed"
+        ),
+        UniqueConstraint("meal_session_id", "served_on"),
+        # The month grid and today's meals read a home's dates.
+        Index("ix_meal_session_day_home_id_served_on", "home_id", "served_on"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
+    served_on: date
+    # Guests of the whole home: cooked for, never billable.
+    home_guests: int = Field(
+        default=0,
+        sa_type=SmallInteger,  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "0"},
+    )
+    # Who confirmed it, and when; never undone.
+    confirmed_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    confirmed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )
