@@ -213,3 +213,15 @@ def test_database_allows_one_session_day_per_date(session: Session) -> None:
 
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def test_database_refuses_negative_home_guests(session: Session) -> None:
+    """
+    GIVEN dinner on 21 Nov 2026 in "Our Flat"
+    WHEN  it is saved with minus 1 home guests, past the API
+    THEN  the database refuses it
+    """
+    session.add(dinner_day(session, home_guests=-1))
+
+    with pytest.raises(IntegrityError):
+        session.flush()

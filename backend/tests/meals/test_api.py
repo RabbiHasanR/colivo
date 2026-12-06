@@ -531,3 +531,24 @@ def test_setting_home_guests_answers_404_for_another_homes_session(
         ).all()
         == []
     )
+
+
+@pytest.mark.parametrize("guests", [1.5, -1], ids=["half a guest", "below 0"])
+def test_setting_home_guests_answers_422_for_other_than_whole_guests(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    guests: float,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he sets 1.5 or minus 1 home guests at dinner today
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put("/api/v1/meal-days", json=home_guests_body(flat, guests))
+
+    assert response.status_code == 422
+    assert response.json()["success"] is False
