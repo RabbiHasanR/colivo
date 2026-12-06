@@ -104,4 +104,16 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-confirm-link]').hasText('Confirm dinner ›');
     assert.dom('[data-test-confirm-link]').hasAttribute('href', '/meals');
   });
+
+  test('shows when each session closes under its heading', async function (assert) {
+    // GIVEN Lunch closes at 12:00 and Dinner at 6:00 pm
+    // WHEN  Today's meals is rendered
+    // THEN  "closes 12:00 pm" is under Lunch and "closes 6:00 pm" under Dinner
+    const today = todaysMeals();
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom('[data-test-session-closes="lunch"]').hasText('closes 12:00 pm');
+    assert.dom('[data-test-session-closes="dinner"]').hasText('closes 6:00 pm');
+  });
 });

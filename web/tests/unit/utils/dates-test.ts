@@ -16,4 +16,12 @@ module('Unit | Utils | dates', function () {
       assert.strictEqual(timeOfDay(sent), shown, sent);
     }
   });
+
+  test('timeOfDay reads a plain time, as a session closes', function (assert) {
+    // GIVEN closing times as the API sends them, with no date
+    // WHEN  each is written for showing
+    // THEN  "12:30:00" is "12:30 pm" and "07:00:00" is "7:00 am"
+    assert.strictEqual(timeOfDay('12:30:00'), '12:30 pm');
+    assert.strictEqual(timeOfDay('07:00:00'), '7:00 am');
+  });
 });

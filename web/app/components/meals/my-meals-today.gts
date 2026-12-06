@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
 import type { TodayMember, TodaySession } from '../../services/meals';
-import { dayMonth } from '../../utils/dates';
+import { dayMonth, timeOfDay } from '../../utils/dates';
 import { firstName, mealIn, sessionName, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Card from '../ui/card';
@@ -21,10 +21,15 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** A session's name, and "· confirmed, locked" once it is locked for me. */
+/**
+ * A session's name and when it closes (B34), or "· confirmed, locked" once
+ * it is locked for me.
+ */
 function sessionLabel(session: TodaySession): string {
   const name = sessionName(session.kind);
-  return session.locked ? `${name} · confirmed, locked` : name;
+  return session.locked
+    ? `${name} · confirmed, locked`
+    : `${name} · closes ${timeOfDay(session.closes_at)}`;
 }
 
 /**

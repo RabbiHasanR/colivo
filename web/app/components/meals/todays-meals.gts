@@ -1,7 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
 import { LinkTo } from '@ember/routing';
 import type { TodaysMeals as Today } from '../../services/meals';
-import { dayMonth } from '../../utils/dates';
+import { dayMonth, timeOfDay } from '../../utils/dates';
 import {
   firstName,
   mealCount,
@@ -68,11 +68,15 @@ const TodaysMeals: TOC<{
           <tr>
             <th scope="col" class="{{HEAD}} text-left">Who</th>
             {{#each @today.sessions as |session|}}
-              <th
-                scope="col"
-                class="{{HEAD}} text-right"
-                data-test-session-head={{session.kind}}
-              >{{sessionName session.kind}}</th>
+              <th scope="col" class="{{HEAD}} text-right">
+                <span data-test-session-head={{session.kind}}>{{sessionName
+                    session.kind
+                  }}</span>
+                <span
+                  class="block text-[11px] font-normal"
+                  data-test-session-closes={{session.kind}}
+                >closes {{timeOfDay session.closes_at}}</span>
+              </th>
             {{/each}}
             <th scope="col" class="{{HEAD}} text-right">Total</th>
           </tr>

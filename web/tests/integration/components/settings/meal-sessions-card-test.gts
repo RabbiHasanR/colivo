@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, render } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -108,6 +108,34 @@ module(
           { kind: 'dinner', is_on: true, weight: '1.0', closes_at: '18:00:00' },
         ],
       ]);
+    });
+
+    test('changing when Lunch closes sends its closing time', async function (assert) {
+      // GIVEN the card: Lunch closes at 12:00
+      // WHEN  12:30 is set in Lunch's "closes at", then Save sessions
+      // THEN  the save sends Lunch's closing time as 12:30, the others as
+      //       they were
+      const sent: MealSessionFields[][] = [];
+      worker.use(...mealSessionsApi(undefined, sent));
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+        </template>,
+      );
+
+      assert.dom('[data-test-closes-at="lunch"]').hasValue('12:00');
+      await fillIn('[data-test-closes-at="lunch"]', '12:30');
+      await click('[data-test-save-sessions]');
+
+      assert.deepEqual(
+        sent[0]?.map(({ kind, closes_at }) => [kind, closes_at]),
+        [
+          ['breakfast', '07:00:00'],
+          ['lunch', '12:30'],
+          ['dinner', '18:00:00'],
+        ],
+      );
     });
 
     test('a manager or member sees the sessions as text', async function (assert) {

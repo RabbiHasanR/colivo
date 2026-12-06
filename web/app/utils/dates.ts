@@ -67,12 +67,13 @@ export function latestDate(...dates: Array<string | null | undefined>): string {
 }
 
 /**
- * A time from the API (`2026-11-21T14:10:00+06:00`) as the design writes
- * it: `2:10 pm`. The API sends it in the home's time zone, so the clock
- * time is read from the text, never moved to the browser's zone.
+ * A time from the API (`2026-11-21T14:10:00+06:00`, or a plain `12:30:00`
+ * as a session closes) as the design writes it: `2:10 pm`. The API sends it
+ * in the home's time zone, so the clock time is read from the text, never
+ * moved to the browser's zone.
  */
 export function timeOfDay(isoTime: string): string {
-  const [hours = 0, minutes = 0] = (isoTime.split('T')[1] ?? '')
+  const [hours = 0, minutes = 0] = (isoTime.split('T').at(-1) ?? '')
     .split(':')
     .map(Number);
   const hour = hours % 12 || 12;

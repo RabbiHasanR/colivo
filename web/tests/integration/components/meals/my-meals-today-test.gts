@@ -113,4 +113,21 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       );
     assert.dom('[data-test-my-meals-note] a').hasAttribute('href', '/meals');
   });
+
+  test('each session shows when it closes', async function (assert) {
+    // GIVEN Lunch closes at 12:00 and Dinner at 6:00 pm, neither locked
+    // WHEN  Maruf sees My meals today
+    // THEN  they read "Lunch · closes 12:00 pm" and "Dinner · closes 6:00 pm"
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert
+      .dom('[data-test-my-session="lunch"]')
+      .hasText('Lunch · closes 12:00 pm');
+    assert
+      .dom('[data-test-my-session="dinner"]')
+      .hasText('Dinner · closes 6:00 pm');
+  });
 });

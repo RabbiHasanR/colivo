@@ -12,6 +12,7 @@ import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
+import TextInput from '../ui/text-input';
 import { choiceClasses } from '../ui/choice-classes';
 
 /** How many meals a breakfast counts as (B28), as the API writes them. */
@@ -24,6 +25,11 @@ const WEIGHTS = [
 const FIELDSET =
   'flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4';
 const LEGEND = 'px-1 text-[15px] font-semibold';
+
+/** A closing time as a time box shows it: `12:00:00` is `12:00`. */
+function hoursMinutes(time: string): string {
+  return time.slice(0, 5);
+}
 
 /** Sessions as the card changes and saves them. */
 function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
@@ -79,6 +85,13 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   }
 
   @action
+  setClosesAt(kind: MealSessionFields['kind'], closes_at: string): void {
+    this.draft = this.draft.map((each) =>
+      each.kind === kind ? { ...each, closes_at } : each,
+    );
+  }
+
+  @action
   toggle(kind: MealSessionFields['kind']): void {
     this.draft = this.draft.map((each) =>
       each.kind === kind ? { ...each, is_on: !each.is_on } : each,
@@ -114,20 +127,34 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
               <legend class={{LEGEND}}>Meal sessions</legend>
               <p class="text-[13px] text-muted">Meals the home serves each day.
                 Turning one off keeps its past entries.</p>
-              <div class="flex flex-wrap gap-2">
+              <ul class="flex flex-col gap-2">
                 {{#each this.draft as |session|}}
-                  <button
-                    type="button"
-                    class="{{choiceClasses session.is_on}}
-                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    aria-pressed={{if session.is_on "true" "false"}}
-                    data-test-session={{session.kind}}
-                    {{on "click" (fn this.toggle session.kind)}}
-                  >{{if session.is_on "✓ "}}{{sessionName
-                      session.kind
-                    }}</button>
+                  <li class="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      class="{{choiceClasses session.is_on}}
+                        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      aria-pressed={{if session.is_on "true" "false"}}
+                      data-test-session={{session.kind}}
+                      {{on "click" (fn this.toggle session.kind)}}
+                    >{{if session.is_on "✓ "}}{{sessionName
+                        session.kind
+                      }}</button>
+                    <label
+                      class="flex items-center gap-2 text-[13px] text-muted"
+                    >
+                      closes at
+                      <TextInput
+                        type="time"
+                        class="w-32!"
+                        @value={{hoursMinutes session.closes_at}}
+                        @onInput={{fn this.setClosesAt session.kind}}
+                        data-test-closes-at={{session.kind}}
+                      />
+                    </label>
+                  </li>
                 {{/each}}
-              </div>
+              </ul>
             </fieldset>
             <fieldset class={{FIELDSET}}>
               <legend class={{LEGEND}}>Breakfast counts as</legend>
