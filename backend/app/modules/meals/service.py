@@ -121,7 +121,7 @@ def list_meal_sessions(
 
 def save_meal_sessions(
     session: Session, owner: Membership, data: list[MealSessionIn], now: datetime
-) -> None:
+) -> list[MealSessionOut]:
     """Turn the home's meal sessions on or off, and set their weights (FR-106).
 
     A session that is off leaves Today's meals from today (B26); a weight
@@ -132,6 +132,9 @@ def save_meal_sessions(
         owner: The home's owner.
         data: Breakfast, Lunch and Dinner, each once.
         now: The current time.
+
+    Returns:
+        The sessions as saved, with their weights this month.
 
     Raises:
         HTTPException: 400 when every session would be off (B27).
@@ -152,6 +155,7 @@ def save_meal_sessions(
         if weight_for(weights, meal_session.id, month) != each.weight:
             set_weight(session, weights, meal_session, month, each.weight)
     session.commit()
+    return list_meal_sessions(session, owner, now)
 
 
 def set_weight(

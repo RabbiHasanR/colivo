@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.modules.meals.models import MealSessionKind
 
@@ -226,6 +227,27 @@ class MealSessionIn(BaseModel):
     is_on: bool
     # How many meals one serving counts as: half a meal or 1.
     weight: Decimal = Field(ge=HALF_STEP, le=1, multiple_of=HALF_STEP)
+
+
+def each_kind_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:
+    """Check Breakfast, Lunch and Dinner are each sent once (B29).
+
+    Args:
+        sessions: The meal sessions sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a kind is missing or sent twice.
+    """
+    if sorted(each.kind for each in sessions) != sorted(MealSessionKind):
+        raise ValueError("Send Breakfast, Lunch and Dinner, each once.")
+    return sessions
+
+
+# The owner's meal sessions on Home rules: every kind, each once.
+MealSessionsIn = Annotated[list[MealSessionIn], AfterValidator(each_kind_once)]
 
 
 class MealSessionOut(BaseModel):

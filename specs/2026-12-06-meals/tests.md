@@ -267,7 +267,7 @@ grid's billable meals match)
 
 ### B29 — A weight other than half a meal or 1 is refused (422)
 
-- [x] T29.1 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0.3 or 2, a session missing, or one sent twice (parametrised)
+- [x] T29.1 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0.3 or 2, a session missing, or one sent twice (parametrised) ✅ (`test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set`)
 
 ### B30 — Only the owner changes meal sessions (403); managers and members see text
 

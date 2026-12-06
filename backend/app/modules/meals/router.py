@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import Request, Response
 from starlette.exceptions import HTTPException
 
-from app.api.deps import CurrentMemberDep, OwnerOrManagerDep
+from app.api.deps import CurrentMemberDep, OwnerDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -20,6 +20,7 @@ from app.modules.meals.schemas import (
     MealEntryOut,
     MealMonthOut,
     MealSessionOut,
+    MealSessionsIn,
     TodaysMealsOut,
 )
 
@@ -120,3 +121,18 @@ def list_meal_sessions(
     set_response_message(request, "Meal sessions")
     response.status_code = 200
     return service.list_meal_sessions(session, membership, clock())
+
+
+@router.put("/meal-sessions")
+def save_meal_sessions(
+    request: Request,
+    response: Response,
+    data: MealSessionsIn,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[MealSessionOut]:
+    """Turn the meal sessions on or off and set their weights (B26-B29)."""
+    set_response_message(request, "Meal sessions saved")
+    response.status_code = 200
+    return service.save_meal_sessions(session, owner, data, clock())

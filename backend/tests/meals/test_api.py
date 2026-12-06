@@ -668,9 +668,6 @@ def sessions_body(**changes: dict[str, Any]) -> list[dict[str, Any]]:
     return [sessions[kind] | changes.get(kind, {}) for kind in sessions]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: owner turns breakfast on at half a meal"
-)
 def test_owner_turns_breakfast_on_at_half_a_meal(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
@@ -734,3 +731,33 @@ def test_meal_sessions_answer_200_to_a_member(
             (MealSessionKind.DINNER, True, "1.0"),
         ]
     ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        sessions_body(breakfast={"weight": "0.3"}),
+        sessions_body(lunch={"weight": "2"}),
+        sessions_body()[1:],
+        [*sessions_body(), sessions_body()[2]],
+    ],
+    ids=["weight 0.3", "weight 2", "breakfast missing", "dinner twice"],
+)
+def test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    body: list[dict[str, Any]],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he saves the meal sessions with a weight other than half a meal or
+          1, a session missing, or one sent twice
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put("/api/v1/meal-sessions", json=body)
+
+    assert response.status_code == 422
