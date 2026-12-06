@@ -174,12 +174,12 @@ change it" is T21.4 and T21.5)
 
 ### B19 — The owner or a manager confirms a session of a date, or every waiting session of today; "Confirmed by Rabbi · 2:10 pm" / "Waiting · not counted yet"
 
-- [x] T19.1 unit — `test_manager_confirms_a_session_and_it_records_who_and_when` (name; time with the home's offset; logged)
-- [x] T19.2 unit — `test_confirming_several_sessions_of_a_day_at_once`
-- [x] T19.3 unit — `test_todays_meals_show_each_sessions_confirmation`
-- [x] T19.4 unit — `test_meal_month_has_each_days_confirmation`
-- [x] T19.5 unit — `test_database_keeps_who_and_when_confirmed_together`
-- [x] T19.6 integration — `POST /api/v1/meal-days/confirm` answers 200; 422 with no sessions
+- [x] T19.1 unit — `test_manager_confirms_a_session_and_it_records_who_and_when` (name; time with the home's offset; logged) ✅ (the history keeps `{"confirmed_at": …}`, as home guests keep `{"home_guests": …}`)
+- [x] T19.2 unit — `test_confirming_several_sessions_of_a_day_at_once` ✅ (passed at once: built with T19.1; checked it fails confirming only the first session)
+- [x] T19.3 unit — `test_todays_meals_show_each_sessions_confirmation` ✅
+- [x] T19.4 unit — `test_meal_month_has_each_days_confirmation` ✅ (passed at once: the grid's days come from `session_day_out`, built with T19.1; checked it fails without the confirmers' names)
+- [x] T19.5 unit — `test_database_keeps_who_and_when_confirmed_together` ✅ (passed at once: the agreed schema has the check; checked both cases fail without it)
+- [x] T19.6 integration — `POST /api/v1/meal-days/confirm` answers 200; 422 with no sessions ✅ (`test_confirming_answers_200_or_422_with_no_sessions`)
 - [x] T19.7 web unit — `timeOfDay` writes "2:10 pm" from the time the API sends
 - [x] T19.8 web integration — the Today card shows "Confirmed by Rabbi · 2:10 pm · locked for members", or "Waiting · not counted yet" with Confirm dinner, which sends the confirmation
 - [x] T19.9 web integration — Confirm today's meals confirms every waiting session of today in one request, and is hidden when none is waiting

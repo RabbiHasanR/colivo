@@ -552,3 +552,38 @@ def test_setting_home_guests_answers_422_for_other_than_whole_guests(
 
     assert response.status_code == 422
     assert response.json()["success"] is False
+
+
+@pytest.mark.parametrize(
+    ("kinds", "status"),
+    [((MealSessionKind.DINNER,), 200), ((), 422)],
+    ids=["dinner", "no sessions"],
+)
+def test_confirming_answers_200_or_422_with_no_sessions(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    kinds: tuple[MealSessionKind, ...],
+    status: int,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he confirms dinner today, or no session
+    THEN  it answers 200 "Meals confirmed" with dinner confirmed by him, or 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-days/confirm",
+        json={
+            "served_on": TODAY,
+            "meal_session_ids": [str(flat.sessions[kind].id) for kind in kinds],
+        },
+    )
+
+    assert response.status_code == status
+    if status == 200:
+        body = response.json()
+        assert body["message"] == "Meals confirmed"
+        assert [day["confirmed_by"] for day in body["data"]["days"]] == ["Hijam Shusil"]

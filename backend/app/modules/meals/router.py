@@ -12,6 +12,8 @@ from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    ConfirmedOut,
+    ConfirmIn,
     MealDayIn,
     MealDayOut,
     MealEntryIn,
@@ -88,3 +90,18 @@ def save_home_guests(
     set_response_message(request, "Home guests saved")
     response.status_code = 200
     return service.save_home_guests(session, membership, data, clock())
+
+
+@router.post("/meal-days/confirm")
+def confirm_days(
+    request: Request,
+    response: Response,
+    data: ConfirmIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ConfirmedOut:
+    """Confirm sessions of one date (B19)."""
+    set_response_message(request, "Meals confirmed")
+    response.status_code = 200
+    return service.confirm_days(session, membership, data, clock())

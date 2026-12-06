@@ -2,6 +2,7 @@ import uuid
 from contextlib import nullcontext
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from redis import Redis
@@ -18,10 +19,12 @@ from app.modules.meals.models import (
     MealSessionKind,
     MealSessionWeight,
 )
-from app.modules.meals.schemas import MealDayIn, MealEntryIn
+from app.modules.meals.schemas import ConfirmIn, MealDayIn, MealEntryIn
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
+
+DHAKA = ZoneInfo("Asia/Dhaka")
 
 
 def sessions_of(session: Session, home_id: uuid.UUID) -> list[tuple[str, bool]]:
@@ -887,3 +890,107 @@ def test_meal_month_has_each_days_home_guests_and_the_months_total(
         (TODAY, flat.sessions[MealSessionKind.LUNCH].id, 1),
     ]
     assert grid.home_guests_total == 3
+
+
+def confirm(flat: Flat, *kinds: MealSessionKind, served_on: date = TODAY) -> ConfirmIn:
+    """Sessions of one date to confirm."""
+    return ConfirmIn(
+        served_on=served_on, meal_session_ids=[flat.sessions[kind].id for kind in kinds]
+    )
+
+
+def test_manager_confirms_a_session_and_it_records_who_and_when(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN dinner today is waiting; it is 4 pm in Dhaka
+    WHEN  Hijam (manager) confirms dinner today
+    THEN  it is confirmed by Hijam Shusil at 4 pm Dhaka time (sent with the
+          home's offset), and the history has the confirmation, by him
+    """
+    confirmed = service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.DINNER), clock()
+    )
+
+    [day] = confirmed.days
+    assert day.confirmed_by == "Hijam Shusil"
+    # 4 pm in Dhaka, written with the home's offset.
+    assert str(day.confirmed_at) == "2026-11-21 16:00:00+06:00"
+    [row] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
+    ).all()
+    assert (row.changed_by, row.action, row.new_values) == (
+        flat.hijam.id,
+        ChangeAction.CREATE,
+        {"confirmed_at": "2026-11-21T10:00:00+00:00"},
+    )
+
+
+def test_confirming_several_sessions_of_a_day_at_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN lunch and dinner today are waiting
+    WHEN  Hijam confirms both at once ("Confirm today's meals")
+    THEN  both are confirmed by him
+    """
+    confirmed = service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, MealSessionKind.LUNCH, MealSessionKind.DINNER),
+        clock(),
+    )
+
+    assert [(day.meal_session_id, day.confirmed_by) for day in confirmed.days] == [
+        (flat.sessions[MealSessionKind.LUNCH].id, "Hijam Shusil"),
+        (flat.sessions[MealSessionKind.DINNER].id, "Hijam Shusil"),
+    ]
+
+
+def test_todays_meals_show_each_sessions_confirmation(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam confirmed lunch today at 4 pm; dinner is waiting
+    WHEN  today's meals are read
+    THEN  lunch is confirmed by Hijam Shusil at 4 pm Dhaka time, and dinner
+          by nobody
+    """
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert [
+        (each.kind, each.confirmed_by, each.confirmed_at) for each in today.sessions
+    ] == [
+        ("lunch", "Hijam Shusil", datetime(2026, 11, 21, 16, 0, tzinfo=DHAKA)),
+        ("dinner", None, None),
+    ]
+
+
+def test_meal_month_has_each_days_confirmation(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam confirmed dinner on 20 Nov, at 4 pm on 21 Nov
+    WHEN  Rabbi reads November's grid
+    THEN  its day for dinner on 20 Nov is confirmed by Hijam Shusil at 4 pm
+          on 21 Nov, Dhaka time
+    """
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, MealSessionKind.DINNER, served_on=date(2026, 11, 20)),
+        clock(),
+    )
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    [day] = grid.days
+    assert (day.served_on, day.confirmed_by, day.confirmed_at) == (
+        date(2026, 11, 20),
+        "Hijam Shusil",
+        datetime(2026, 11, 21, 16, 0, tzinfo=DHAKA),
+    )

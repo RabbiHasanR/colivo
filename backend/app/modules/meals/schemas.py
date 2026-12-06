@@ -59,6 +59,9 @@ class TodaySessionOut(BaseModel):
     # Guests of the whole home (FR-107), counted in Cook for.
     home_guests: int
     cook_for: Decimal
+    # Who confirmed it and when, in the home's time zone; none while waiting.
+    confirmed_by: str | None
+    confirmed_at: datetime | None
 
 
 class TodayMemberOut(BaseModel):
@@ -177,3 +180,16 @@ class MealDayOut(SessionDayOut):
     cook_for_total: Decimal
     # The month's home guests, for the grid's Month row.
     home_guests_total: int
+
+
+class ConfirmIn(BaseModel):
+    """Sessions of one date to confirm (FR-108): one, or every waiting one."""
+
+    served_on: date
+    meal_session_ids: list[uuid.UUID] = Field(min_length=1)
+
+
+class ConfirmedOut(BaseModel):
+    """The confirmed session days."""
+
+    days: list[MealDayOut]

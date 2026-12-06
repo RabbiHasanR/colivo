@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement
 from sqlmodel import Session, and_, col, func, or_, select
@@ -38,6 +39,8 @@ from app.modules.meals.models import (
 )
 from app.modules.meals.schemas import (
     ColumnTotalOut,
+    ConfirmedOut,
+    ConfirmIn,
     DayTotalOut,
     GridEntryOut,
     GridMemberOut,
@@ -296,6 +299,43 @@ def save_home_guests(
     return meal_day_out(session, day)
 
 
+def confirm_days(
+    session: Session, editor: Membership, data: ConfirmIn, now: datetime
+) -> ConfirmedOut:
+    """Confirm sessions of one date (FR-108).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: The date and its sessions.
+        now: The current time.
+
+    Returns:
+        The confirmed session days.
+    """
+    days = []
+    for session_id in data.meal_session_ids:
+        meal_session = get_meal_session(session, editor.home_id, session_id)
+        day = session_day(session, meal_session, data.served_on)
+        is_new = day not in session
+        day.confirmed_by, day.confirmed_at = editor.id, now
+        session.add(day)
+        session.flush()
+        history.record_change(
+            session,
+            home_id=day.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_SESSION_DAY,
+            entity_id=day.id,
+            action=ChangeAction.CREATE if is_new else ChangeAction.UPDATE,
+            old_values=None if is_new else {"confirmed_at": None},
+            new_values={"confirmed_at": now.isoformat()},
+        )
+        days.append(day)
+    session.commit()
+    return ConfirmedOut(days=[meal_day_out(session, day) for day in days])
+
+
 def session_day(
     session: Session, meal_session: MealSession, served_on: date
 ) -> MealSessionDay:
@@ -337,8 +377,9 @@ def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
     start = month_start(day.served_on)
     month = days_between(session, day.home_id, start, next_month_start(start))
     in_session = day.meal_session_id
+    zone = ZoneInfo(session.get_one(Home, day.home_id).time_zone)
     return MealDayOut(
-        **session_day_out(day).model_dump(),
+        **session_day_out(day, confirmers(session, [day]), zone).model_dump(),
         cook_for=cook_for(
             (e for e in entries if e.meal_session_id == in_session),
             (d for d in days if d.meal_session_id == in_session),
@@ -348,23 +389,45 @@ def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
     )
 
 
-def session_day_out(day: MealSessionDay) -> SessionDayOut:
+def session_day_out(
+    day: MealSessionDay, names: dict[uuid.UUID, str], zone: ZoneInfo
+) -> SessionDayOut:
     """A session day as the screens show it.
 
     Args:
         day: The session day.
+        names: The names of who confirmed it, by membership.
+        zone: The home's time zone.
 
     Returns:
-        Its session, date, home guests and confirmation.
+        Its session, date, home guests, and who confirmed it and when, in
+        the home's time zone.
     """
     return SessionDayOut(
         meal_session_id=day.meal_session_id,
         served_on=day.served_on,
         home_guests=day.home_guests,
-        confirmed_by=None,
-        confirmed_at=None,
+        confirmed_by=names.get(day.confirmed_by) if day.confirmed_by else None,
+        confirmed_at=day.confirmed_at and day.confirmed_at.astimezone(zone),
         locked=False,
     )
+
+
+def confirmers(
+    session: Session, days: Iterable[MealSessionDay]
+) -> dict[uuid.UUID, str]:
+    """The names of who confirmed some session days.
+
+    Args:
+        session: The database session.
+        days: The session days.
+
+    Returns:
+        Names by membership.
+    """
+    ids = {day.confirmed_by for day in days if day.confirmed_by}
+    rows = session.exec(select(Membership).where(col(Membership.id).in_(ids)))
+    return {member.id: member.name for member in rows}
 
 
 def cook_for(entries: Iterable[MealEntry], days: Iterable[MealSessionDay]) -> Decimal:
@@ -520,12 +583,15 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     """
     home_id = viewer.home_id
     today = home_today(session, home_id, now)
+    zone = ZoneInfo(session.get_one(Home, home_id).time_zone)
     sessions = sessions_on(session, home_id)
     members = living_on(session, home_id, today)
     entries = entries_on(session, home_id, today)
     days = days_on(session, home_id, today)
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
     guests = {day.meal_session_id: day.home_guests for day in days}
+    names = confirmers(session, days)
+    shown = {day.meal_session_id: session_day_out(day, names, zone) for day in days}
     return TodaysMealsOut(
         date=today,
         sessions=[
@@ -533,6 +599,8 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                 id=each.id,
                 kind=each.kind,
                 home_guests=guests.get(each.id, 0),
+                confirmed_by=shown[each.id].confirmed_by if each.id in shown else None,
+                confirmed_at=shown[each.id].confirmed_at if each.id in shown else None,
                 cook_for=cook_for(
                     (e for e in entries if e.meal_session_id == each.id),
                     (d for d in days if d.meal_session_id == each.id),
@@ -712,6 +780,7 @@ def meal_month(
     end = next_month_start(month)
     entries = entries_between(session, home.id, month, end)
     month_days = days_between(session, home.id, month, end)
+    names = confirmers(session, month_days)
     sessions = grid_sessions(session, home.id, entries)
     members = living_between(session, home.id, month, end)
     days = [month + timedelta(days=n) for n in range((end - month).days)]
@@ -757,7 +826,9 @@ def meal_month(
             for each in sessions
         ],
         total=plates(entries),
-        days=[session_day_out(day) for day in month_days],
+        days=[
+            session_day_out(day, names, ZoneInfo(home.time_zone)) for day in month_days
+        ],
         home_guests_total=sum(day.home_guests for day in month_days),
     )
 

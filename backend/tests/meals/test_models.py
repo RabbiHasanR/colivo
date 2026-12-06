@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -222,6 +222,33 @@ def test_database_refuses_negative_home_guests(session: Session) -> None:
     THEN  the database refuses it
     """
     session.add(dinner_day(session, home_guests=-1))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize("who", [True, False], ids=["who only", "when only"])
+def test_database_keeps_who_and_when_confirmed_together(
+    session: Session, who: bool
+) -> None:
+    """
+    GIVEN dinner on 21 Nov 2026 in "Our Flat", and Hijam who lives there
+    WHEN  it is saved with who confirmed it but not when, or when but not
+          who, past the service
+    THEN  the database refuses it
+    """
+    day = dinner_day(session)
+    person = Person(phone="+8801911223344")
+    session.add(person)
+    session.flush()
+    hijam = Membership(home_id=day.home_id, person_id=person.id, name="Hijam Shusil")
+    session.add(hijam)
+    session.flush()
+    if who:
+        day.confirmed_by = hijam.id
+    else:
+        day.confirmed_at = datetime(2026, 11, 21, 10, tzinfo=UTC)
+    session.add(day)
 
     with pytest.raises(IntegrityError):
         session.flush()
