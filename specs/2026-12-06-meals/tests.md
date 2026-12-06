@@ -46,7 +46,7 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B6 — A member changing another member's meals → 403
 
-- [x] T6.1 integration — `PUT /api/v1/meal-entries` answers 403 when a member changes someone else's meals
+- [x] T6.1 integration — `PUT /api/v1/meal-entries` answers 403 when a member changes someone else's meals ✅ (`test_saving_another_members_meals_answers_403_for_a_member`)
 
 ### B7 — Meals only on a day the member lives in the home
 

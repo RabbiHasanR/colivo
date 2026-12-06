@@ -179,3 +179,24 @@ def test_saving_meals_answers_422_for_counts_off_their_steps(
     )
 
     assert response.status_code == 422
+
+
+def test_saving_another_members_meals_answers_403_for_a_member(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf, a member, is logged in
+    WHEN  he sets Hijam's lunch for today
+    THEN  it answers 403: "You can change only your own meals."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.hijam, MealSessionKind.LUNCH),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "You can change only your own meals.",
+    )
