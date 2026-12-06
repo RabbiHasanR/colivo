@@ -1463,10 +1463,9 @@ export interface components {
             membership_id: string;
             /** Name */
             name: string;
-            /**
-             * Open Days
-             * @default []
-             */
+            /** Lived Days */
+            lived_days: string[];
+            /** Open Days */
             open_days: string[];
         };
         /**

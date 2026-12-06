@@ -4630,20 +4630,29 @@
             "type": "string",
             "title": "Name"
           },
+          "lived_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Lived Days"
+          },
           "open_days": {
             "items": {
               "type": "string",
               "format": "date"
             },
             "type": "array",
-            "title": "Open Days",
-            "default": []
+            "title": "Open Days"
           }
         },
         "type": "object",
         "required": [
           "membership_id",
-          "name"
+          "name",
+          "lived_days",
+          "open_days"
         ],
         "title": "GridMemberOut",
         "description": "Someone who lived in the home in the grid's month."

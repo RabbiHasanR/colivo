@@ -122,13 +122,22 @@ export function novemberDays(from = 1, to = 30): string[] {
   );
 }
 
-/** Someone in the grid, with the days the one asking may change. */
+/**
+ * Someone in the grid: the days they lived in the home (all November
+ * unless given), and those the one asking may change (all they lived).
+ */
 export function gridMember(
   membership_id: string,
   name: string,
-  open_days: string[] = novemberDays(),
+  open_days?: string[],
+  lived_days: string[] = novemberDays(),
 ): GridMember {
-  return { membership_id, name, open_days };
+  return {
+    membership_id,
+    name,
+    lived_days,
+    open_days: open_days ?? lived_days,
+  };
 }
 
 /**
