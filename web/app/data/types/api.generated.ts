@@ -1095,6 +1095,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Meal Sessions
+         * @description The home's meal sessions, with their weights this month (B26).
+         */
+        get: operations["list_meal_sessions_api_v1_meal_sessions_get"];
+        /**
+         * Save Meal Sessions
+         * @description Turn the meal sessions on or off and set their weights (B26-B29).
+         */
+        put: operations["save_meal_sessions_api_v1_meal_sessions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2070,11 +2094,38 @@ export interface components {
             cost_per_meal: string | null;
         };
         /**
+         * MealSessionIn
+         * @description One meal session as the owner sets it on Home rules (FR-106).
+         */
+        MealSessionIn: {
+            kind: components["schemas"]["MealSessionKind"];
+            /** Is On */
+            is_on: boolean;
+            /** Weight */
+            weight: number | string;
+        };
+        /**
          * MealSessionKind
          * @description A meal the home may serve each day (FR-106), in the order of the day.
          * @enum {string}
          */
         MealSessionKind: "breakfast" | "lunch" | "dinner";
+        /**
+         * MealSessionOut
+         * @description A meal session, with its weight this month.
+         */
+        MealSessionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["MealSessionKind"];
+            /** Is On */
+            is_on: boolean;
+            /** Weight */
+            weight: string;
+        };
         /**
          * MemberIn
          * @description Add a member: who, how to reach them, from when, and their role.
@@ -2840,6 +2891,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["HomeChoiceOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[MealSessionOut]] */
+        StandardResponse_list_MealSessionOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["MealSessionOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5113,6 +5175,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_ConfirmedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_meal_sessions_api_v1_meal_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_MealSessionOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_meal_sessions_api_v1_meal_sessions_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealSessionIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_MealSessionOut__"];
                 };
             };
             /** @description Validation Error */

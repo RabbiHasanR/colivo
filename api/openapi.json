@@ -3805,6 +3805,130 @@
           }
         }
       }
+    },
+    "/api/v1/meal-sessions": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "List Meal Sessions",
+        "description": "The home's meal sessions, with their weights this month (B26).",
+        "operationId": "list_meal_sessions_api_v1_meal_sessions_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MealSessionOut"
+                  },
+                  "title": "Response List Meal Sessions Api V1 Meal Sessions Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_MealSessionOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Save Meal Sessions",
+        "description": "Turn the meal sessions on or off and set their weights (B26-B29).",
+        "operationId": "save_meal_sessions_api_v1_meal_sessions_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MealSessionIn"
+                },
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MealSessionOut"
+                  },
+                  "title": "Response Save Meal Sessions Api V1 Meal Sessions Put",
+                  "$ref": "#/components/schemas/StandardResponse_list_MealSessionOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6129,6 +6253,39 @@
         "title": "MealMonthOut",
         "description": "The meal grid for a month (B12): logged meals, without weights."
       },
+      "MealSessionIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "is_on": {
+            "type": "boolean",
+            "title": "Is On"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 1.0,
+                "minimum": 0.5
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "is_on",
+          "weight"
+        ],
+        "title": "MealSessionIn",
+        "description": "One meal session as the owner sets it on Home rules (FR-106)."
+      },
       "MealSessionKind": {
         "type": "string",
         "enum": [
@@ -6138,6 +6295,35 @@
         ],
         "title": "MealSessionKind",
         "description": "A meal the home may serve each day (FR-106), in the order of the day."
+      },
+      "MealSessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "is_on": {
+            "type": "boolean",
+            "title": "Is On"
+          },
+          "weight": {
+            "type": "string",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "is_on",
+          "weight"
+        ],
+        "title": "MealSessionOut",
+        "description": "A meal session, with its weight this month."
       },
       "MemberIn": {
         "properties": {
@@ -8539,6 +8725,52 @@
           "message"
         ],
         "title": "StandardResponse[list[HomeChoiceOut]]"
+      },
+      "StandardResponse_list_MealSessionOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MealSessionOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[MealSessionOut]]"
       },
       "TodayMemberOut": {
         "properties": {
