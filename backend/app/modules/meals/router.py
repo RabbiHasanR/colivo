@@ -8,7 +8,6 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
-from app.modules.accounts.models import STAFF
 from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import service
 from app.modules.meals.constants import NOT_YOUR_MEALS
@@ -67,7 +66,7 @@ def save_meal_entry(
     Raises:
         HTTPException: 403 for a member sending someone else's meals.
     """
-    if membership.role not in STAFF and data.membership_id != membership.id:
+    if not service.may_change_meals_of(membership, data.membership_id):
         raise HTTPException(403, NOT_YOUR_MEALS)
     set_response_message(request, "Meals saved")
     response.status_code = 200

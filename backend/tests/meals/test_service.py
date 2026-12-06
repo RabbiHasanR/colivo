@@ -604,3 +604,21 @@ def test_an_owners_open_days_are_every_members_days_from_the_first_month(
     open_days = {each.name: each.open_days for each in grid.members}
     assert open_days["Hijam Shusil"] == [date(2026, 11, n) for n in range(1, 31)]
     assert open_days["Maruf"] == [date(2026, 11, n) for n in range(1, 25)]
+
+
+def test_a_members_open_days_are_their_own_from_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026 in "Our Flat"; Maruf is a member
+    WHEN  he reads November's grid
+    THEN  his open days are 21 to 30 Nov, and nobody else's are open to him
+    """
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+
+    open_days = {each.name: each.open_days for each in grid.members}
+    assert open_days == {
+        "Hijam Shusil": [],
+        "Maruf": [date(2026, 11, n) for n in range(21, 31)],
+        "Rabbi Hasan": [],
+    }

@@ -109,7 +109,7 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B15 — A cell opens a popup with Own and Guests steppers and Save; a member's own cells open from today on, other cells don't open for a member
 
-- [x] T15.1 unit — `test_a_members_open_days_are_their_own_from_today`
+- [x] T15.1 unit — `test_a_members_open_days_are_their_own_from_today` ✅
 - [x] T15.2 web integration — only cells on an open day of a session that is on open the popup
 - [x] T15.3 web integration — the popup's + Own and + Guests, then Save, send one save with both, and the popup closes
 - [x] T15.4 web integration — Save is disabled until a count changes

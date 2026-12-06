@@ -69,6 +69,19 @@ def last_meal_day(today: date) -> date:
     return next_month_start(next_month_start(today)) - timedelta(days=1)
 
 
+def may_change_meals_of(editor: Membership, membership_id: uuid.UUID) -> bool:
+    """Whether ``editor`` may change this member's meals (B6, B16).
+
+    Args:
+        editor: Who changes them.
+        membership_id: Whose meals.
+
+    Returns:
+        True for their own, and for the owner and managers anyone's.
+    """
+    return editor.role in STAFF or editor.id == membership_id
+
+
 def first_open_day(editor: Membership, home: Home, today: date) -> date:
     """The first day ``editor`` may set meals for (FR-09).
 
@@ -496,7 +509,8 @@ def meal_month(
                 open_days=[
                     day
                     for day in days
-                    if first <= day <= last
+                    if may_change_meals_of(viewer, member.id)
+                    and first <= day <= last
                     and any(
                         stay.membership_id == member.id and stay_has(stay, day)
                         for stay in stays
