@@ -1,5 +1,10 @@
 import { module, test } from 'qunit';
-import { mealCount, mealText, stepped } from 'colivo-web/utils/meals';
+import {
+  mealCount,
+  mealText,
+  stepped,
+  steppedGuests,
+} from 'colivo-web/utils/meals';
 
 module('Unit | Utils | meals', function () {
   test('mealText writes meals as the design does: "1", "0.5" and "1+1"', function (assert) {
@@ -35,6 +40,21 @@ module('Unit | Utils | meals', function () {
     ];
     for (const [count, step, most, next] of cases) {
       assert.strictEqual(stepped(count, step, most), next, `${count} ${step}`);
+    }
+  });
+
+  test('steppedGuests moves home guests one whole guest, never below 0', function (assert) {
+    // GIVEN home guests at a session
+    // WHEN  − or + is pressed
+    // THEN  the count moves one guest, and − at 0 stays 0
+    const cases: Array<[number, 1 | -1, number]> = [
+      [0, 1, 1],
+      [1, 1, 2],
+      [2, -1, 1],
+      [0, -1, 0],
+    ];
+    for (const [count, step, next] of cases) {
+      assert.strictEqual(steppedGuests(count, step), next, `${count} ${step}`);
     }
   });
 });

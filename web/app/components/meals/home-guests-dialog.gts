@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { homeGuestsIn, sessionName } from '../../utils/meals';
+import { homeGuestsIn, sessionName, steppedGuests } from '../../utils/meals';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
 import MealStepper from './meal-stepper';
@@ -38,7 +38,10 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
     this.pressed[sessionId] ?? this.saved(sessionId);
 
   @action step(sessionId: string, by: 1 | -1): void {
-    this.pressed = { ...this.pressed, [sessionId]: this.count(sessionId) + by };
+    this.pressed = {
+      ...this.pressed,
+      [sessionId]: steppedGuests(this.count(sessionId), by),
+    };
   }
 
   @action async save(event: SubmitEvent): Promise<void> {

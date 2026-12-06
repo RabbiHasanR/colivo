@@ -171,7 +171,7 @@ change it" is T21.4 and T21.5)
 
 - [x] T18.1 integration — `PUT /api/v1/meal-days` answers 422 for 1.5 and −1 (parametrised) ✅ (`test_setting_home_guests_answers_422_for_other_than_whole_guests`; passed at once: `MealDayIn` takes a whole number ≥ 0; checked it fails with a float field)
 - [x] T18.2 unit — `test_database_refuses_negative_home_guests` ✅ (passed at once: the agreed schema has the check; checked it fails without it)
-- [x] T18.3 web unit — home guests step in whole numbers, never below 0
+- [x] T18.3 web unit — home guests step in whole numbers, never below 0 ✅ (`steppedGuests`)
 
 ### B19 — The owner or a manager confirms a session of a date, or every waiting session of today; "Confirmed by Rabbi · 2:10 pm" / "Waiting · not counted yet"
 

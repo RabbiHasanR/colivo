@@ -36,6 +36,14 @@ export function stepped(count: string, step: 1 | -1, most: number): string {
   return String(Math.min(Math.max(halves, 0), most * 2) / 2);
 }
 
+/**
+ * Home guests after pressing − (`-1`) or + (`1`): one whole guest each
+ * way, never below 0 (B18).
+ */
+export function steppedGuests(count: number, step: 1 | -1): number {
+  return Math.max(count + step, 0);
+}
+
 /** A member's meals in one session; none logged is 0. */
 export function mealIn(
   member: { meals: MealCount[] },
