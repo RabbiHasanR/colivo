@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import Request, Response
 from starlette.exceptions import HTTPException
 
-from app.api.deps import CurrentMemberDep
+from app.api.deps import CurrentMemberDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -82,11 +82,11 @@ def save_home_guests(
     request: Request,
     response: Response,
     data: MealDayIn,
-    membership: CurrentMemberDep,
+    membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> MealDayOut:
-    """Set the home guests of one date and session (B17)."""
+    """Set the home guests of one date and session; staff only (B17, B22)."""
     set_response_message(request, "Home guests saved")
     response.status_code = 200
     return service.save_home_guests(session, membership, data, clock())
@@ -97,11 +97,11 @@ def confirm_days(
     request: Request,
     response: Response,
     data: ConfirmIn,
-    membership: CurrentMemberDep,
+    membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> ConfirmedOut:
-    """Confirm sessions of one date (B19)."""
+    """Confirm sessions of one date; staff only (B19, B22)."""
     set_response_message(request, "Meals confirmed")
     response.status_code = 200
     return service.confirm_days(session, membership, data, clock())

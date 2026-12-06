@@ -587,3 +587,73 @@ def test_confirming_answers_200_or_422_with_no_sessions(
         body = response.json()
         assert body["message"] == "Meals confirmed"
         assert [day["confirmed_by"] for day in body["data"]["days"]] == ["Hijam Shusil"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("PUT", "/api/v1/meal-days"), ("POST", "/api/v1/meal-days/confirm")],
+    ids=["home guests", "confirm"],
+)
+def test_member_cant_set_home_guests_or_confirm(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN Maruf, a member, is logged in
+    WHEN  he sets home guests at dinner today, or confirms dinner today
+    THEN  it answers 403 "Your role can't do this.", and dinner has no day
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    dinner_id = str(flat.sessions[MealSessionKind.DINNER].id)
+
+    response = client.request(
+        method,
+        path,
+        json=home_guests_body(flat) | {"meal_session_ids": [dinner_id]},
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Your role can't do this.",
+    )
+    assert session.exec(select(MealSessionDay)).all() == []
+
+
+def test_confirming_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he confirms Old Fort's dinner today
+    THEN  it answers 404, and Old Fort's dinner isn't confirmed
+    """
+    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": TODAY, "meal_session_ids": [str(old_fort_dinner.id)]},
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Meal session not found.",
+    )
+    assert "Old Fort" not in response.text
+    assert (
+        session.exec(
+            select(MealSessionDay).where(
+                MealSessionDay.meal_session_id == old_fort_dinner.id
+            )
+        ).all()
+        == []
+    )
