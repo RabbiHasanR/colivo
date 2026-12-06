@@ -3,6 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type MealsService from '../../services/meals';
 import type { GridMember, GridSession, MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { formatMonth } from '../../utils/months';
@@ -11,6 +13,7 @@ import {
   homeGuestsIn,
   mealCount,
   mealText,
+  sessionName,
 } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -92,6 +95,31 @@ function homeGuestsText(grid: MealMonth, day: string): string {
   return counts.some(Boolean) ? counts.join(' · ') : '0';
 }
 
+/** A session of a day in the Confirmed column. */
+interface Confirmation {
+  session: GridSession;
+  confirmed: boolean;
+}
+
+/**
+ * A day's sessions for the Confirmed column: each session that is on, and
+ * any confirmed, up to today; none on later days (B19).
+ */
+function confirmationsOn(grid: MealMonth, day: string): Confirmation[] {
+  if (day > grid.today) return [];
+  return grid.sessions
+    .map((session) => ({
+      session,
+      confirmed: grid.days.some(
+        (each) =>
+          each.meal_session_id === session.id &&
+          each.served_on === day &&
+          each.confirmed_by,
+      ),
+    }))
+    .filter((each) => each.confirmed || each.session.is_on);
+}
+
 /** A column's Month total, as the API counted it. */
 function columnTotal(grid: MealMonth, column: Column): string {
   const total = grid.column_totals.find(
@@ -114,6 +142,8 @@ export default class MealGrid extends Component<{
     canManage?: boolean;
   };
 }> {
+  @service declare meals: MealsService;
+
   /** The cell open in the popup. */
   @tracked opened: Cell | null = null;
 
@@ -126,6 +156,10 @@ export default class MealGrid extends Component<{
 
   @action closeGuests(): void {
     this.guestsOn = null;
+  }
+
+  @action async confirm(session: GridSession, day: string): Promise<void> {
+    await this.meals.confirmMeals(day, [session.id]);
   }
 
   @action open(column: Column, day: string): void {
@@ -158,6 +192,7 @@ export default class MealGrid extends Component<{
               {{/each}}
               <th scope="col" class="{{HEAD}} text-right">Day total</th>
               <th scope="col" class="{{HEAD}} text-right">Home guests</th>
+              <th scope="col" class="{{HEAD}} text-left">Confirmed</th>
             </tr>
           </thead>
           <tbody>
@@ -211,6 +246,34 @@ export default class MealGrid extends Component<{
                     >{{homeGuestsText @grid day.served_on}}</span>
                   {{/if}}
                 </td>
+                <td
+                  class="{{CELL}} text-left"
+                  data-test-confirmed={{day.served_on}}
+                >
+                  {{#each
+                    (confirmationsOn @grid day.served_on)
+                    as |each index|
+                  }}
+                    {{#if index}} · {{/if}}
+                    {{#if each.confirmed}}
+                      <span class="text-primary">✓
+                        {{sessionName each.session.kind}}</span>
+                    {{else if @canManage}}
+                      <button
+                        type="button"
+                        class="text-[13px] font-semibold text-primary underline"
+                        data-test-confirm="{{each.session.kind}}:{{day.served_on}}"
+                        {{on
+                          "click"
+                          (fn this.confirm each.session day.served_on)
+                        }}
+                      >Confirm {{each.session.kind}}</button>
+                    {{else}}
+                      <span class="text-owes">{{sessionName each.session.kind}}
+                        waiting</span>
+                    {{/if}}
+                  {{/each}}
+                </td>
               </tr>
             {{/each}}
           </tbody>
@@ -230,6 +293,7 @@ export default class MealGrid extends Component<{
                 class="{{CELL}} text-right"
                 data-test-home-guests-total
               >{{@grid.home_guests_total}}</td>
+              <td></td>
             </tr>
           </tfoot>
         </table>

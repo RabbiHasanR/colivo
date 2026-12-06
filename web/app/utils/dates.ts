@@ -65,3 +65,16 @@ export function latestDate(...dates: Array<string | null | undefined>): string {
     .filter((each): each is string => Boolean(each))
     .reduce((latest, each) => (each > latest ? each : latest), '');
 }
+
+/**
+ * A time from the API (`2026-11-21T14:10:00+06:00`) as the design writes
+ * it: `2:10 pm`. The API sends it in the home's time zone, so the clock
+ * time is read from the text, never moved to the browser's zone.
+ */
+export function timeOfDay(isoTime: string): string {
+  const [hours = 0, minutes = 0] = (isoTime.split('T')[1] ?? '')
+    .split(':')
+    .map(Number);
+  const hour = hours % 12 || 12;
+  return `${hour}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
+}

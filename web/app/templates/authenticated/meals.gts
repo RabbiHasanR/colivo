@@ -2,7 +2,9 @@ import Component from '@glimmer/component';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
+import ConfirmToday from '../../components/meals/confirm-today';
 import MealGrid from '../../components/meals/meal-grid';
+import TodayCard from '../../components/meals/today-card';
 import Select, { type SelectOption } from '../../components/ui/select';
 import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
@@ -36,22 +38,41 @@ export default class MealsTemplate extends Component {
           meals in steps of 0.5 · guests counted separately (1+1 = own + guest)</p>
         <h1 class="text-3xl font-semibold">Meals</h1>
       </div>
-      {{#if this.meals.month}}
-        <Select
-          aria-label="Month"
-          class="h-10! w-auto! text-sm! font-medium"
-          @options={{this.monthOptions}}
-          @value={{this.meals.month.month}}
-          @onChange={{this.chooseMonth}}
-          data-test-meal-month
-        />
-      {{/if}}
+      <div class="flex flex-wrap items-center gap-2">
+        {{#if this.meals.month}}
+          <Select
+            aria-label="Month"
+            class="h-10! w-auto! text-sm! font-medium"
+            @options={{this.monthOptions}}
+            @value={{this.meals.month.month}}
+            @onChange={{this.chooseMonth}}
+            data-test-meal-month
+          />
+        {{/if}}
+        {{#if this.session.isOwnerOrManager}}
+          {{#if this.meals.today}}
+            <ConfirmToday @today={{this.meals.today}} />
+          {{/if}}
+        {{/if}}
+      </div>
     </header>
-    {{#if this.meals.month}}
-      <MealGrid
-        @grid={{this.meals.month}}
-        @canManage={{this.session.isOwnerOrManager}}
-      />
-    {{/if}}
+    <div class="flex flex-wrap items-start gap-4">
+      {{#if this.meals.month}}
+        <div class="flex min-w-0 flex-[999_1_720px] flex-col gap-4">
+          <MealGrid
+            @grid={{this.meals.month}}
+            @canManage={{this.session.isOwnerOrManager}}
+          />
+        </div>
+      {{/if}}
+      <aside class="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+        {{#if this.meals.today}}
+          <TodayCard
+            @today={{this.meals.today}}
+            @canManage={{this.session.isOwnerOrManager}}
+          />
+        {{/if}}
+      </aside>
+    </div>
   </template>
 }

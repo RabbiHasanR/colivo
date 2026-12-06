@@ -7,6 +7,7 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  confirmMealsApi,
   gridMember,
   mealMonth,
   novemberDays,
@@ -14,6 +15,7 @@ import {
   saveHomeGuestsApi,
   saveMealsApi,
   sessionDay,
+  type ConfirmFields,
   type MealDayFields,
   type MealEntryFields,
 } from 'colivo-web/tests/helpers/meals';
@@ -268,6 +270,72 @@ module(
         { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
       ]);
       assert.dom('[data-test-home-guests-dialog]').doesNotExist();
+    });
+  },
+);
+
+module(
+  'Integration | Component | meals/meal-grid | confirmed',
+  function (hooks) {
+    setupRenderingTest(hooks);
+    setupMsw(hooks);
+
+    /** Lunch today (21 Nov) is confirmed; everything else waits. */
+    const lunchConfirmedToday = mealMonth({
+      days: [
+        sessionDay(LUNCH_ID, '2026-11-21', {
+          confirmed_by: 'Rabbi Hasan',
+          confirmed_at: '2026-11-21T14:10:00+06:00',
+        }),
+      ],
+    });
+
+    test('shows which sessions of a day are confirmed or waiting, and nothing on later days', async function (assert) {
+      // GIVEN lunch today (21 Nov) is confirmed, dinner waits
+      // WHEN  a member sees the grid
+      // THEN  today reads "✓ Lunch · Dinner waiting", 22 Nov is empty, and
+      //       there are no Confirm buttons
+      await render(
+        <template><MealGrid @grid={{lunchConfirmedToday}} /></template>,
+      );
+
+      assert
+        .dom('[data-test-confirmed="2026-11-21"]')
+        .hasText('✓ Lunch · Dinner waiting');
+      assert.dom('[data-test-confirmed="2026-11-22"]').hasText('');
+      assert.dom('[data-test-confirm]').doesNotExist();
+    });
+
+    test('a manager confirms a waiting session of today or an earlier day from the column', async function (assert) {
+      // GIVEN lunch today (21 Nov) is confirmed; the rest waits
+      // WHEN  a manager sees the grid and presses Confirm lunch on 20 Nov
+      // THEN  20 Nov has Confirm lunch and Confirm dinner, today Confirm
+      //       dinner only, 22 Nov none; lunch on 20 Nov is confirmed
+      const sent: ConfirmFields[] = [];
+      worker.use(
+        confirmMealsApi({ days: [], billable: [], billable_meals: '0' }, sent),
+      );
+      await render(
+        <template>
+          <MealGrid @grid={{lunchConfirmedToday}} @canManage={{true}} />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-confirm="lunch:2026-11-20"]')
+        .hasText('Confirm lunch');
+      assert.dom('[data-test-confirm="dinner:2026-11-20"]').exists();
+      assert.dom('[data-test-confirm="lunch:2026-11-21"]').doesNotExist();
+      assert.dom('[data-test-confirm="dinner:2026-11-21"]').exists();
+      assert
+        .dom('[data-test-confirmed="2026-11-22"] [data-test-confirm]')
+        .doesNotExist();
+
+      await click('[data-test-confirm="lunch:2026-11-20"]');
+
+      assert.deepEqual(sent, [
+        { served_on: '2026-11-20', meal_session_ids: [LUNCH_ID] },
+      ]);
     });
   },
 );

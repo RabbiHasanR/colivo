@@ -1,7 +1,14 @@
 import type { TOC } from '@ember/component/template-only';
+import { LinkTo } from '@ember/routing';
 import type { TodaysMeals as Today } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { mealCount, mealIn, mealText, sessionName } from '../../utils/meals';
+import {
+  firstName,
+  mealCount,
+  mealIn,
+  mealText,
+  sessionName,
+} from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 
@@ -9,12 +16,37 @@ const HEAD = 'px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-[11px] whitespace-nowrap';
 
 /**
+ * Each session's confirmation, as the design writes it: "Lunch confirmed
+ * by Rabbi · Dinner waiting" (B19).
+ */
+function statusLine(today: Today): string {
+  return today.sessions
+    .map((session) =>
+      session.confirmed_by
+        ? `${sessionName(session.kind)} confirmed by ${firstName(session.confirmed_by)}`
+        : `${sessionName(session.kind)} waiting`,
+    )
+    .join(' · ');
+}
+
+/** The first session of today still waiting, for "Confirm dinner ›". */
+function firstWaiting(today: Today) {
+  return today.sessions.find((session) => !session.confirmed_by);
+}
+
+/**
  * Today's meals on Home (colivo-design/web/WebDashboard.html): everyone
  * living in the home today, their meals per session and in total, and how
  * many plates to cook for, home guests included, all as the API counted
  * them (B9, B17).
  */
-const TodaysMeals: TOC<{ Args: { today: Today } }> = <template>
+const TodaysMeals: TOC<{
+  Args: {
+    today: Today;
+    /** The owner or a manager: links to Meals to confirm (B19). */
+    canManage?: boolean;
+  };
+}> = <template>
   <Card class="flex min-w-0 flex-col" data-test-todays-meals>
     <div class="flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-1.5">
       <h2
@@ -90,6 +122,24 @@ const TodaysMeals: TOC<{ Args: { today: Today } }> = <template>
         </tfoot>
       </table>
     </ScrollBox>
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-3 text-[13px]"
+    >
+      <span class="text-muted" data-test-meals-status>{{statusLine
+          @today
+        }}</span>
+      {{#if @canManage}}
+        {{#let (firstWaiting @today) as |waiting|}}
+          {{#if waiting}}
+            <LinkTo
+              @route="authenticated.meals"
+              class="font-semibold text-primary"
+              data-test-confirm-link
+            >Confirm {{waiting.kind}} ›</LinkTo>
+          {{/if}}
+        {{/let}}
+      {{/if}}
+    </div>
   </Card>
 </template>;
 

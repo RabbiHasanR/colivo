@@ -7,8 +7,10 @@ import {
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
+  confirmMealsApi,
   saveHomeGuestsApi,
   saveMealsApi,
+  sessionDay,
   todaySession,
   todayMember,
   todaysMeals,
@@ -109,6 +111,47 @@ module('Unit | Service | meals', function (hooks) {
         ],
         after,
       );
+    });
+  }
+
+  const confirmDays: [string, string, string | null][] = [
+    // [case, the date confirmed, who confirmed dinner on Home after]
+    ['today', '2026-11-21', 'Hijam Shusil'],
+    ['another day', '2026-11-20', null],
+  ];
+  for (const [name, servedOn, confirmedBy] of confirmDays) {
+    test(`confirming changes Home's sessions only for today (${name})`, async function (assert) {
+      // GIVEN Home read today's meals (21 Nov): dinner waits
+      // WHEN  dinner is confirmed for a date
+      // THEN  Home shows dinner confirmed by Hijam, from the answer, when
+      //       the date is today; else still waiting
+      worker.use(
+        todaysMealsApi(
+          todaysMeals({ sessions: [todaySession(DINNER_ID, 'dinner', '1')] }),
+        ),
+        confirmMealsApi({
+          days: [
+            {
+              ...sessionDay(DINNER_ID, servedOn, {
+                confirmed_by: 'Hijam Shusil',
+                confirmed_at: `${servedOn}T20:10:00+06:00`,
+              }),
+              cook_for: '1',
+              cook_for_total: '1',
+              day_home_guests: 0,
+              home_guests_total: 0,
+            },
+          ],
+          billable: [],
+          billable_meals: '0',
+        }),
+      );
+      const meals = mealsService(this.owner);
+      await meals.readToday();
+
+      await meals.confirmMeals(servedOn, [DINNER_ID]);
+
+      assert.strictEqual(meals.today?.sessions[0]?.confirmed_by, confirmedBy);
     });
   }
 });

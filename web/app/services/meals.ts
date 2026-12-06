@@ -1,15 +1,18 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  confirmMeals,
   getMealMonth,
   getTodaysMeals,
   saveHomeGuests,
   saveMealEntry,
   type MealDayFields,
   type MealEntryFields,
+  type Confirmed,
   type MealMonth,
   type SavedMealDay,
   type SavedMeals,
+  type SessionDay,
   type TodaysMeals,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
@@ -78,6 +81,49 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
   };
 }
 
+/** The 1st of a date's month: `2026-11-21` is `2026-11-01`. */
+function monthOf(day: string): string {
+  return `${day.slice(0, 8)}01`;
+}
+
+/** The grid's session days with a saved one in place (B17, B19). */
+function withDay(days: SessionDay[], saved: SessionDay): SessionDay[] {
+  const { meal_session_id, served_on, home_guests } = saved;
+  const { confirmed_by, confirmed_at, locked } = saved;
+  return [
+    ...days.filter(
+      (each) =>
+        !(
+          each.meal_session_id === meal_session_id &&
+          each.served_on === served_on
+        ),
+    ),
+    {
+      meal_session_id,
+      served_on,
+      home_guests,
+      confirmed_by,
+      confirmed_at,
+      locked,
+    },
+  ];
+}
+
+/** The grid's fields after confirming: its days and billable meals (B23). */
+function gridConfirmed(grid: MealMonth, confirmed: Confirmed) {
+  return {
+    days: confirmed.days.reduce(withDay, grid.days),
+    members: grid.members.map((member) => ({
+      ...member,
+      billable:
+        confirmed.billable.find(
+          (each) => each.membership_id === member.membership_id,
+        )?.billable ?? '0',
+    })),
+    billable_meals: confirmed.billable_meals,
+  };
+}
+
 /** Meals (Phase 3): today's meals on Home, and the meal grid. */
 export default class MealsService extends Service {
   @service declare store: Store;
@@ -114,7 +160,9 @@ export default class MealsService extends Service {
     const { content } = await this.store.request<SavedMeals>(
       saveMealEntry(fields),
     );
-    this.showInGrid(content);
+    this.showInMonth(monthOf(content.served_on), (grid) =>
+      gridWithSaved(grid, content),
+    );
     if (this.today?.date !== content.served_on) return;
     const { sessions, cook_for_total, members } = withSaved(
       this.today,
@@ -131,6 +179,10 @@ export default class MealsService extends Service {
     const { content } = await this.store.request<SavedMealDay>(
       saveHomeGuests(fields),
     );
+    this.showInMonth(monthOf(content.served_on), (grid) => ({
+      days: withDay(grid.days, content),
+      home_guests_total: content.home_guests_total,
+    }));
     if (this.today?.date !== content.served_on) return;
     this.showToday({
       sessions: this.today.sessions.map((session) =>
@@ -147,6 +199,29 @@ export default class MealsService extends Service {
     });
   }
 
+  /**
+   * Confirm sessions of a date (B19). The grid shows the answer's days and
+   * billable meals at once, and Home its sessions when the date is today,
+   * with nothing read again.
+   */
+  async confirmMeals(servedOn: string, sessionIds: string[]): Promise<void> {
+    const { content } = await this.store.request<Confirmed>(
+      confirmMeals({ served_on: servedOn, meal_session_ids: sessionIds }),
+    );
+    this.showInMonth(monthOf(servedOn), (grid) => gridConfirmed(grid, content));
+    if (this.today?.date !== servedOn) return;
+    this.showToday({
+      sessions: this.today.sessions.map((session) => {
+        const day = content.days.find(
+          (each) => each.meal_session_id === session.id,
+        );
+        if (!day) return session;
+        const { confirmed_by, confirmed_at, locked } = day;
+        return { ...session, confirmed_by, confirmed_at, locked };
+      }),
+    });
+  }
+
   /** Today's meals with `fields` changed, on Home and in the cache (B72). */
   private showToday(fields: Partial<TodaysMeals>): void {
     if (!this.today) return;
@@ -154,12 +229,17 @@ export default class MealsService extends Service {
     this.store.updateIfRead('todays-meals', 'todays-meals', fields);
   }
 
-  /** The saved entry in its month's grid, if that month was read (B12). */
-  private showInGrid(saved: SavedMeals): void {
-    const month = `${saved.served_on.slice(0, 8)}01`;
+  /**
+   * A month's grid with `change` made, on the page and in the cache, if
+   * that month was read (B12).
+   */
+  private showInMonth(
+    month: string,
+    change: (grid: MealMonth) => Partial<MealMonth>,
+  ): void {
     const grid = this.store.plain<Partial<MealMonth>>('meal-month', month);
     if (!grid.entries) return;
-    const fields = gridWithSaved(grid as MealMonth, saved);
+    const fields = change(grid as MealMonth);
     this.store.updateIfRead('meal-month', month, fields);
     if (this.month?.month === month) this.month = { ...this.month, ...fields };
   }

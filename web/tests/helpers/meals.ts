@@ -275,13 +275,22 @@ export function saveHomeGuestsApi(
   });
 }
 
-/** `POST /meal-days/confirm` answers with `confirmed`. */
-export function confirmMealsApi(confirmed: Confirmed) {
-  return http.post('*/api/v1/meal-days/confirm', () =>
-    HttpResponse.json({
+export type ConfirmFields = Schemas['ConfirmIn'];
+
+/**
+ * `POST /meal-days/confirm` answers with `confirmed`. Each body sent is
+ * added to `sent`.
+ */
+export function confirmMealsApi(
+  confirmed: Confirmed,
+  sent: ConfirmFields[] = [],
+) {
+  return http.post('*/api/v1/meal-days/confirm', async ({ request }) => {
+    sent.push((await request.json()) as ConfirmFields);
+    return HttpResponse.json({
       success: true,
       message: 'Meals confirmed',
       data: confirmed,
-    }),
-  );
+    });
+  });
 }

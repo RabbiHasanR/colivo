@@ -77,4 +77,31 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-home-guests="dinner"]').hasText('1');
     assert.dom('[data-test-home-guests-total]').hasText('1');
   });
+
+  test("shows which sessions are confirmed, and a manager's link to confirm the waiting one", async function (assert) {
+    // GIVEN today Rabbi confirmed lunch; dinner waits
+    // WHEN  a manager sees Today's meals on Home
+    // THEN  it reads "Lunch confirmed by Rabbi · Dinner waiting", with
+    //       "Confirm dinner ›" opening Meals
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '0', {
+          confirmed_by: 'Rabbi Hasan',
+          confirmed_at: '2026-11-21T14:10:00+06:00',
+        }),
+        todaySession(DINNER_ID, 'dinner', '0'),
+      ],
+    });
+
+    await render(
+      <template><TodaysMeals @today={{today}} @canManage={{true}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-meals-status]')
+      .hasText('Lunch confirmed by Rabbi · Dinner waiting');
+    assert.dom('[data-test-confirm-link]').hasText('Confirm dinner ›');
+    assert.dom('[data-test-confirm-link]').hasAttribute('href', '/meals');
+  });
 });

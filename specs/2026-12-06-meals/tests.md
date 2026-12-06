@@ -181,12 +181,12 @@ change it" is T21.4 and T21.5)
 - [x] T19.4 unit — `test_meal_month_has_each_days_confirmation` ✅ (passed at once: the grid's days come from `session_day_out`, built with T19.1; checked it fails without the confirmers' names)
 - [x] T19.5 unit — `test_database_keeps_who_and_when_confirmed_together` ✅ (passed at once: the agreed schema has the check; checked both cases fail without it)
 - [x] T19.6 integration — `POST /api/v1/meal-days/confirm` answers 200; 422 with no sessions ✅ (`test_confirming_answers_200_or_422_with_no_sessions`)
-- [x] T19.7 web unit — `timeOfDay` writes "2:10 pm" from the time the API sends
-- [x] T19.8 web integration — the Today card shows "Confirmed by Rabbi · 2:10 pm · locked for members", or "Waiting · not counted yet" with Confirm dinner, which sends the confirmation
-- [x] T19.9 web integration — Confirm today's meals confirms every waiting session of today in one request, and is hidden when none is waiting
-- [x] T19.10 web integration — the Confirmed column shows "✓ Lunch · Dinner waiting", nothing on later days, and a "Confirm lunch" button on today or an earlier day that is waiting
-- [x] T19.11 web integration — Today's meals on Home shows "Lunch confirmed by Rabbi · Dinner waiting" and "Confirm dinner ›" to Meals
-- [ ] T19.12 web unit — `confirmMeals` updates today and the cached month _(the web acceptance shows it: nothing read again, the grid and By member change)_
+- [x] T19.7 web unit — `timeOfDay` writes "2:10 pm" from the time the API sends ✅
+- [x] T19.8 web integration — the Today card shows "Confirmed by Rabbi · 2:10 pm · locked for members", or "Waiting · not counted yet" with Confirm dinner, which sends the confirmation ✅
+- [x] T19.9 web integration — Confirm today's meals confirms every waiting session of today in one request, and is hidden when none is waiting ✅ (the hidden case passed at once against the empty component; mutation: always shown fails it)
+- [x] T19.10 web integration — the Confirmed column shows "✓ Lunch · Dinner waiting", nothing on later days, and a "Confirm lunch" button on today or an earlier day that is waiting ✅
+- [x] T19.11 web integration — Today's meals on Home shows "Lunch confirmed by Rabbi · Dinner waiting" and "Confirm dinner ›" to Meals ✅
+- [x] T19.12 web unit — `confirmMeals` updates Home's today from its answer, only when the date is today ✅ (selected while building: the web acceptance shows the grid's change, not Home's)
 
 ### B20 — Not before its date (400); never undone; confirming again keeps the first
 

@@ -20,6 +20,9 @@ export type SessionDay = Schemas['SessionDayOut'];
 /** Home guests for a date and session, and the saved answer. */
 export type MealDayFields = Schemas['MealDayIn'];
 export type SavedMealDay = Schemas['MealDayOut'];
+/** Sessions of a date to confirm, and what confirming answers. */
+export type ConfirmFields = Schemas['ConfirmIn'];
+export type Confirmed = Schemas['ConfirmedOut'];
 
 const TODAY: Records = { resource: 'todays-meals' };
 const MONTH: Records = { resource: 'meal-month', id: 'month' };
@@ -51,4 +54,12 @@ export function saveMealEntry(fields: MealEntryFields) {
  */
 export function saveHomeGuests(fields: MealDayFields) {
   return jsonRequest('PUT', 'meal-days', fields);
+}
+
+/**
+ * Confirm sessions of a date (owner and managers). Its answer updates the
+ * page by hand, so it names no records.
+ */
+export function confirmMeals(fields: ConfirmFields) {
+  return jsonRequest('POST', 'meal-days/confirm', fields);
 }

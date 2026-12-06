@@ -58,9 +58,14 @@ export function mealIn(
   );
 }
 
+/** Someone's first name, as the meal screens write people: "Rabbi". */
+export function firstName(name: string): string {
+  return name.split(' ')[0] ?? name;
+}
+
 /** A grid column's heading, as the design writes it: "Rabbi L". */
 export function columnName(name: string, kind: string): string {
-  return `${name.split(' ')[0]} ${kind.charAt(0).toUpperCase()}`;
+  return `${firstName(name)} ${kind.charAt(0).toUpperCase()}`;
 }
 
 /** The home guests in a session on a date; none saved is 0. */

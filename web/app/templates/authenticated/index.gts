@@ -69,7 +69,10 @@ export default class HomeTemplate extends Component<{
         <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
           <MyMealsToday />
           {{#if this.sharedToday}}
-            <TodaysMeals @today={{this.sharedToday}} />
+            <TodaysMeals
+              @today={{this.sharedToday}}
+              @canManage={{@model.runsHome}}
+            />
           {{/if}}
           {{#if @model.setup}}
             <SetupChecklist @steps={{@model.setup.steps}} />
