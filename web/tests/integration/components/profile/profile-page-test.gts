@@ -5,23 +5,24 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me, meBody } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadLog, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import ProfilePage from 'colivo-web/components/profile/profile-page';
 
 module('Integration | Component | profile/profile-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('shows who you are: name, role, member since, phone and email', async function (assert) {
+  test('shows who you are as text: name, role, member since, phone and email', async function (assert) {
     // GIVEN Rabbi Hasan, the owner, living here since 1 Nov 2026, with a
-    //       phone and an email
+    //       phone and no email
     // WHEN  My profile is shown
-    // THEN  it shows his name, "Owner · member since November 2026", and
-    //       his phone and email in their fields
+    // THEN  it shows his name, "Owner · member since November 2026", his
+    //       phone and "Not added yet" for the email, as text, with no field
     const session = this.owner.lookup('service:session');
     const rabbi = me('owner', { joined_on: '2026-11-01' });
     session.me = {
       ...rabbi,
-      person: { phone: '+8801712345678', email: 'rabbi@example.com' },
+      person: { phone: '+8801712345678', email: null },
     };
 
     await render(<template><ProfilePage /></template>);
@@ -30,10 +31,10 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     assert
       .dom('[data-test-profile-subtitle]')
       .hasText('Owner · member since November 2026');
-    assert.dom('[data-test-contact-input="phone"]').hasValue('+8801712345678');
-    assert
-      .dom('[data-test-contact-input="email"]')
-      .hasValue('rabbi@example.com');
+    assert.dom('[data-test-fact="Phone"]').hasText('+8801712345678');
+    assert.dom('[data-test-fact="Email"]').hasText('Not added yet');
+    assert.dom('[data-test-profile-name-input]').doesNotExist();
+    assert.dom('[data-test-contact-input]').doesNotExist();
   });
 
   test('adds your photo, which then shows instead of your initials', async function (assert) {
@@ -96,10 +97,10 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     assert.dom('[data-test-profile-subtitle]').hasText('Owner');
   });
 
-  test('saves your new name and shows it', async function (assert) {
+  test('Edit saves your new name and goes back to your details', async function (assert) {
     // GIVEN Rabbi Hasan on My profile; the API saves names
-    // WHEN  he changes his name to "Rabbi H." and presses Save
-    // THEN  the new name is sent, and My profile shows it
+    // WHEN  he presses Edit, changes his name to "Rabbi H." and presses Save
+    // THEN  the new name is sent, and My profile shows it, with no field
     const sent: unknown[] = [];
     worker.use(
       http.patch('*/api/v1/me', async ({ request }) => {
@@ -110,11 +111,31 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     this.owner.lookup('service:session').me = me('owner');
 
     await render(<template><ProfilePage /></template>);
+    await click('[data-test-edit-profile]');
     await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
     await click('[data-test-profile-name-save]');
 
     assert.deepEqual(sent, [{ name: 'Rabbi H.' }]);
     assert.dom('[data-test-profile-name]').hasText('Rabbi H.');
+    assert.dom('[data-test-profile-name-input]').doesNotExist();
+  });
+
+  test('Cancel goes back to your details and sends nothing', async function (assert) {
+    // GIVEN Rabbi Hasan on My profile
+    // WHEN  he presses Edit, types "Rabbi H." and presses Cancel
+    // THEN  his details show his name as it was, and nothing was sent
+    const log = requestLog();
+    worker.use(log.handler);
+    this.owner.lookup('service:session').me = me('owner');
+    await render(<template><ProfilePage /></template>);
+
+    await click('[data-test-edit-profile]');
+    await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
+    await click('[data-test-profile-name-cancel]');
+
+    assert.dom('[data-test-profile-name-input]').doesNotExist();
+    assert.dom('[data-test-profile-name]').hasText('Rabbi Hasan');
+    assert.deepEqual(await log.sent(), []);
   });
 
   test('says why a name was refused', async function (assert) {
@@ -140,6 +161,7 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     worker.use(http.patch('*/api/v1/me', () => answers.shift()));
     this.owner.lookup('service:session').me = me('owner');
     await render(<template><ProfilePage /></template>);
+    await click('[data-test-edit-profile]');
 
     await fillIn('[data-test-profile-name-input]', 'Maruf');
     await click('[data-test-profile-name-save]');
@@ -158,6 +180,7 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     // THEN  Save is off at first, on after the change, and off again
     this.owner.lookup('service:session').me = me('owner');
     await render(<template><ProfilePage /></template>);
+    await click('[data-test-edit-profile]');
 
     assert.dom('[data-test-profile-name-save]').isDisabled();
     await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
@@ -173,6 +196,7 @@ module('Integration | Component | profile/profile-page', function (hooks) {
     // THEN  Save stays off: the name is the same
     this.owner.lookup('service:session').me = me('owner');
     await render(<template><ProfilePage /></template>);
+    await click('[data-test-edit-profile]');
 
     await fillIn('[data-test-profile-name-input]', 'Rabbi Hasan ');
 

@@ -670,7 +670,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     //       5 minutes after that
     // THEN  the first makes no request; the second shows what it had while
     //       one read runs, then the new phone; the third waits for its read
-    const phone = '[data-test-contact-input="phone"]';
+    const phone = '[data-test-fact="Phone"]';
     const log = requestLog();
     let reads = 0;
     let held: Promise<void> | null = null;
@@ -691,7 +691,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     log.clear();
 
     await visit('/profile');
-    assert.dom(phone).hasValue('+8801712345671');
+    assert.dom(phone).hasText('+8801712345671');
     assert.deepEqual(await log.sent(), [], 'fresh: no request');
 
     await visit('/');
@@ -701,16 +701,16 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     held = new Promise((resolve) => (release = resolve));
     void visit('/profile');
     await waitFor(phone);
-    assert.dom(phone).hasValue('+8801712345671', 'shown while it is read');
+    assert.dom(phone).hasText('+8801712345671', 'shown while it is read');
     assert.deepEqual(await log.sent(), ['GET me']);
     release();
     await settled();
-    assert.dom(phone).hasValue('+8801712345672', 'then what it answered');
+    assert.dom(phone).hasText('+8801712345672', 'then what it answered');
 
     held = null;
     await visit('/');
     clock.forward(5);
     await visit('/profile');
-    assert.dom(phone).hasValue('+8801712345673', 'waited for the read');
+    assert.dom(phone).hasText('+8801712345673', 'waited for the read');
   });
 });

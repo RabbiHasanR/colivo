@@ -17,17 +17,44 @@ import FilePicker, { type Uploaded } from '../files/file-picker';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import Fact from '../ui/fact';
 import Field from '../ui/field';
+import FormDialog from '../ui/form-dialog';
 import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 
 /**
  * My profile (colivo-design/web/WebProfile.html): who you are in this home,
- * and the phone and email you log in with everywhere (Phase 1c).
+ * and the phone and email you log in with everywhere (Phase 1c), as text.
+ * Edit changes the name in place; the phone and email change in a popup
+ * (B143, B145).
  */
 export default class ProfilePage extends Component {
   @service declare session: SessionService;
   @service declare profile: ProfileService;
+
+  /** The name form is open, in place of the details. */
+  @tracked editing = false;
+  /** The phone and email popup is open. */
+  @tracked changingContact = false;
+
+  @action edit(): void {
+    this.editing = true;
+  }
+
+  @action stopEditing(): void {
+    this.editing = false;
+    this.typedName = null;
+    this.nameRefusal = null;
+  }
+
+  @action changeContact(): void {
+    this.changingContact = true;
+  }
+
+  @action closeContact(): void {
+    this.changingContact = false;
+  }
 
   /** The name being typed, until it is saved. */
   @tracked typedName: string | null = null;
@@ -89,7 +116,7 @@ export default class ProfilePage extends Component {
       if (!this.nameRefusal) throw error;
       return;
     }
-    this.typedName = null;
+    this.stopEditing();
   }
 
   get phone(): string | null {
@@ -125,11 +152,13 @@ export default class ProfilePage extends Component {
   @action
   async saveContact(contact: string, code: string): Promise<void> {
     await this.profile.setContact(contact, code);
+    this.closeContact();
   }
 
   @action
   async removeContact(kind: ContactKind): Promise<void> {
     await this.profile.removeContact(kind);
+    this.closeContact();
   }
 
   <template>
@@ -140,8 +169,18 @@ export default class ProfilePage extends Component {
       class="flex max-w-[720px] min-w-0 flex-col gap-4 p-4"
       aria-labelledby="my-details-title"
     >
-      <h2 id="my-details-title" class="font-sans text-base font-semibold">My
-        details</h2>
+      <div class="flex min-h-touch items-center justify-between gap-3">
+        <h2 id="my-details-title" class="font-sans text-base font-semibold">My
+          details</h2>
+        {{#unless this.editing}}
+          <Button
+            @variant="secondary"
+            aria-label="Edit my name"
+            data-test-edit-profile
+            {{on "click" this.edit}}
+          >Edit</Button>
+        {{/unless}}
+      </div>
       <div class="flex items-center gap-3.5">
         <Avatar
           @name={{this.name}}
@@ -167,43 +206,68 @@ export default class ProfilePage extends Component {
         class="self-start"
         data-test-profile-photo
       />
-      <form
-        class="flex flex-wrap items-end gap-2"
-        {{on "submit" this.saveName}}
-      >
-        <Field
-          @label="Name"
-          @errors={{this.nameErrors}}
-          class="min-w-0 flex-1"
-          data-test-profile-name-field
-          as |id|
+      {{#if this.editing}}
+        <form
+          class="flex flex-wrap items-end gap-2"
+          {{on "submit" this.saveName}}
         >
-          <TextInput
-            id={{id}}
-            @value={{this.nameValue}}
-            @onInput={{this.setName}}
-            data-test-profile-name-input
-          />
-        </Field>
-        <Button
-          type="submit"
-          disabled={{unless this.nameChanged true}}
-          data-test-profile-name-save
-        >Save</Button>
-      </form>
-      {{#if this.nameRefusal.message}}
-        <FormError data-test-profile-name-error>
-          {{this.nameRefusal.message}}
-        </FormError>
+          <Field
+            @label="Name"
+            @errors={{this.nameErrors}}
+            class="min-w-0 flex-1"
+            data-test-profile-name-field
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              @value={{this.nameValue}}
+              @onInput={{this.setName}}
+              data-test-profile-name-input
+            />
+          </Field>
+          <Button
+            type="submit"
+            disabled={{unless this.nameChanged true}}
+            data-test-profile-name-save
+          >Save</Button>
+          <Button
+            @variant="secondary"
+            data-test-profile-name-cancel
+            {{on "click" this.stopEditing}}
+          >Cancel</Button>
+        </form>
+        {{#if this.nameRefusal.message}}
+          <FormError data-test-profile-name-error>
+            {{this.nameRefusal.message}}
+          </FormError>
+        {{/if}}
       {{/if}}
-      <ContactEditor
-        @phone={{this.phone}}
-        @email={{this.email}}
-        @onSendCode={{this.sendContactCode}}
-        @onSave={{this.saveContact}}
-        @onRemove={{this.removeContact}}
-      />
+      <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Fact @label="Phone" @value={{this.phone}} />
+        <Fact @label="Email" @value={{this.email}} />
+      </dl>
+      <Button
+        @variant="outline"
+        class="self-start"
+        data-test-change-my-contact
+        {{on "click" this.changeContact}}
+      >Change phone or email</Button>
       <IdDocumentRow @type={{this.idType}} @onView={{this.viewIdDocument}} />
     </Card>
+    {{#if this.changingContact}}
+      <FormDialog
+        @title="Change phone or email"
+        @closeLabel="Close"
+        @onClose={{this.closeContact}}
+      >
+        <ContactEditor
+          @phone={{this.phone}}
+          @email={{this.email}}
+          @onSendCode={{this.sendContactCode}}
+          @onSave={{this.saveContact}}
+          @onRemove={{this.removeContact}}
+        />
+      </FormDialog>
+    {{/if}}
   </template>
 }

@@ -1338,9 +1338,9 @@ from the circle; what they check stays the same. Changed:
 
 ### B143 — Details as text, Edit for the name
 
-- [x] T143.1 web integration — My profile shows name, phone and email as text, "Not added yet" for none, and no field until Edit _(changes "shows who you are")_
-- [x] T143.2 web integration — Edit, a new name and Save send it and go back to the details with the new name _(changes "saves your new name")_
-- [x] T143.3 web integration — Cancel goes back to the details and sends nothing
+- [x] T143.1 web integration — My profile shows name, phone and email as text, "Not added yet" for none, and no field until Edit _(changes "shows who you are")_ ✅
+- [x] T143.2 web integration — Edit, a new name and Save send it and go back to the details with the new name _(changes "saves your new name")_ ✅
+- [x] T143.3 web integration — Cancel goes back to the details and sends nothing ✅
 
 ### B144 — The photo opens full size
 
@@ -1349,6 +1349,6 @@ from the circle; what they check stays the same. Changed:
 
 ### B145 — Phone and email in a popup
 
-- [x] T145.1 web acceptance — Change phone or email opens the popup; a new phone with its code saves, the popup closes and the details show it _(changes "person changes their own phone")_
+- [x] T145.1 web acceptance — Change phone or email opens the popup; a new phone with its code saves, the popup closes and the details show it _(changes "person changes their own phone")_ ✅
 - [ ] T145.2 web integration — the code form inside the popup _(skipped: `contact-editor-test.gts` already covers it, unchanged)_
 

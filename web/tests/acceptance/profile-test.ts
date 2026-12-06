@@ -19,13 +19,14 @@ module('Acceptance | profile', function (hooks) {
 
   test('person changes their own phone on My profile', async function (assert) {
     // GIVEN Rabbi Hasan is logged in with +8801712345678
-    // WHEN  he opens My profile from his name, changes his phone and
-    //       confirms it with the code
-    // THEN  My profile shows the new phone
+    // WHEN  he opens My profile from his name, presses Change phone or
+    //       email, changes his phone and confirms it with the code
+    // THEN  the popup closes and his details show the new phone
     worker.use(loggedInAs('owner'), ...myContactApi());
 
     await visit('/');
     await click('[data-test-nav-profile]');
+    await click('[data-test-change-my-contact]');
     await fillIn('[data-test-contact-input="phone"]', '+8801912345678');
     await click('[data-test-contact-send-code="phone"]');
     await fillIn(
@@ -34,7 +35,8 @@ module('Acceptance | profile', function (hooks) {
     );
     await click('[data-test-contact-save="phone"]');
 
-    assert.dom('[data-test-contact-input="phone"]').hasValue('+8801912345678');
+    assert.dom('[data-test-contact-editor]').doesNotExist();
+    assert.dom('[data-test-fact="Phone"]').hasText('+8801912345678');
   });
 
   test('what you change on your own row on Members shows in the app at once', async function (assert) {
@@ -99,6 +101,7 @@ module('Acceptance | profile', function (hooks) {
     await visit('/profile');
     log.clear();
 
+    await click('[data-test-edit-profile]');
     await fillIn('[data-test-profile-name-input]', 'Rabbi H.');
     await click('[data-test-profile-name-save]');
     await visit('/settings/rooms');
