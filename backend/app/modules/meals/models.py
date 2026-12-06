@@ -1,1 +1,60 @@
-# Built in Phase 3 (specs/2026-12-06-meals/plan.md).
+import uuid
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import CheckConstraint, Index, Numeric, Text, UniqueConstraint
+from sqlmodel import Field
+
+from app.core.models import TableBase, check_in
+
+
+class MealSessionKind(StrEnum):
+    """A meal the home may serve each day (FR-106), in the order of the day."""
+
+    BREAKFAST = "breakfast"
+    LUNCH = "lunch"
+    DINNER = "dinner"
+
+
+class MealSession(TableBase, table=True):
+    """One of the home's meal sessions, on or off (FR-106)."""
+
+    __table_args__ = (
+        check_in("kind", MealSessionKind),
+        UniqueConstraint("home_id", "kind"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    kind: MealSessionKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Off: no new meals; its past meals are kept.
+    is_on: bool
+
+
+class MealEntry(TableBase, table=True):
+    """A member's own and guest meals for one date and session (FR-08)."""
+
+    __table_args__ = (
+        CheckConstraint("own IN (0, 0.5, 1)", name="own"),
+        CheckConstraint(
+            "guests >= 0 AND guests * 2 = floor(guests * 2)", name="guests"
+        ),
+        UniqueConstraint("membership_id", "served_on", "meal_session_id"),
+        # The month grid and today's meals read a home's dates.
+        Index("ix_meal_entry_home_id_served_on", "home_id", "served_on"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
+    served_on: date
+    own: Decimal = Field(
+        default=Decimal(0),
+        sa_type=Numeric(2, 1),  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "0"},
+    )
+    guests: Decimal = Field(
+        default=Decimal(0),
+        sa_type=Numeric(4, 1),  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "0"},
+    )

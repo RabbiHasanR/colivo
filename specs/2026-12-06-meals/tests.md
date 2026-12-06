@@ -11,9 +11,9 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B1 — Every home has Breakfast, Lunch and Dinner once; Lunch and Dinner on
 
-- [x] T1.1 unit — `test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on` (sign-up, `accounts/test_service.py`)
-- [x] T1.2 unit — `test_migration_gives_existing_homes_their_three_meal_sessions` (`meals/test_migration.py`)
-- [x] T1.3 unit — `test_database_allows_each_meal_session_once_per_home` (`meals/test_models.py`)
+- [x] T1.1 unit — `test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on` ✅ (sign-up, `meals/test_service.py`, as bills tests its starting bills)
+- [x] T1.2 unit — `test_migration_gives_existing_homes_their_three_meal_sessions` ✅ (`meals/test_migration.py`)
+- [x] T1.3 unit — `test_database_allows_each_meal_session_once_per_home` ✅ (`meals/test_models.py`)
 - [ ] T1.4 unit — weights per session _(group 4: `meal_session_weight` comes with confirmation)_
 
 ### B2 — A member sets their own meals for today in half steps; saving again changes the same entry

@@ -13,6 +13,7 @@ from app.modules.contacts import models as contacts_models  # noqa: F401
 from app.modules.files import models as files_models  # noqa: F401
 from app.modules.history import models as history_models  # noqa: F401
 from app.modules.homes import models as homes_models  # noqa: F401
+from app.modules.meals import models as meals_models  # noqa: F401
 
 config = context.config
 

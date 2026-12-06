@@ -20,6 +20,8 @@ class ChangeEntity(StrEnum):
     HOME = "home"
     CONTACT = "contact"
     BILL_CATEGORY = "bill_category"
+    MEAL_SESSION = "meal_session"
+    MEAL_ENTRY = "meal_entry"
 
 
 class ChangeAction(StrEnum):
