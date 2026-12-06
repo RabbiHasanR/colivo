@@ -5,9 +5,14 @@
 Backend acceptance: `backend/tests/meals/test_api.py::test_member_logs_todays_meals_and_sees_cook_for` ✅ (passed with B9)
 Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member sets their lunch on Home and sees Cook for
 
-Earlier test code changed: `web/tests/helpers/accounts.ts` `newHomeSetup`
-gains a one-person `/meals/today` answer, so the existing Home tests keep
-working now that Home reads today's meals. No existing test changes.
+Earlier test code changed, because Home now reads today's meals:
+
+- `web/tests/helpers/accounts.ts` `newHomeSetup` gains a one-person
+  `/meals/today` answer, so the tests that start with it keep working.
+- `web/tests/acceptance/first-log-in-test.ts` and `settings-nav-test.ts`
+  start with `todaysMealsApi()`: they open Home with no default handler.
+- `web/tests/acceptance/cache-test.ts` › each screen reads its data once:
+  the reads now include `meals/today`, still once.
 
 ### B1 — Every home has Breakfast, Lunch and Dinner once; Lunch and Dinner on
 
@@ -62,8 +67,9 @@ working now that Home reads today's meals. No existing test changes.
 
 - [x] T9.1 unit — `test_todays_meals_lists_who_lives_here_today_with_their_totals_and_cook_for` ✅ (A to Z, sessions that are on, own + guests without weights; someone who left isn't listed)
 - [x] T9.2 integration — `GET /api/v1/meals/today` answers 200 with today in the home's time zone ✅ (`test_todays_meals_answer_200_with_today_in_the_homes_time_zone`)
-- [x] T9.3 web unit — `mealText` writes "1", "0.5" and "1+1"
-- [x] T9.4 web integration — Today's meals shows each member's meals, their totals and Cook for per session
+- [x] T9.3 web unit — `mealText` writes "1", "0.5" and "1+1" ✅
+- [x] T9.4 web integration — Today's meals shows each member's meals, their totals and Cook for per session ✅
+- [x] T9.6 web acceptance — after switching home, Home shows the second home's meals, never the first's ✅ (added while building: Home is the first landing page to show cached records; switching from another page showed the last home's meals, then crashed when the cache was emptied)
 - [ ] T9.5 web acceptance — one person keeps the empty state _(already covered by `home-test.ts` › owner opens Members from the empty "Today's meals", using the one-person helper answer)_
 
 ### B10 — Every change to a meal entry is kept in history

@@ -3,9 +3,19 @@ import { click, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
-import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import { membersApi } from 'colivo-web/tests/helpers/members';
+import { roomsApi } from 'colivo-web/tests/helpers/rooms';
+import { http, HttpResponse } from 'msw';
+import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import {
+  homesApi,
+  loggedInAs,
+  newHomeSetup,
+  OUR_FLAT_ID,
+} from 'colivo-web/tests/helpers/accounts';
 import {
   DINNER_ID,
+  HIJAM_ID,
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
@@ -58,4 +68,43 @@ module('Acceptance | today’s meals', function (hooks) {
       assert.dom('[data-test-cook-for-total]').hasText('4');
     },
   );
+
+  test("after switching home, Home shows the second home's meals, never the first's", async function (assert) {
+    // GIVEN Rabbi lives in Our Flat with Maruf, and in Green House with
+    //       Hijam; he opened Home, then Members, in Our Flat
+    // WHEN  he switches to Green House from Members
+    // THEN  Home shows Hijam's meals, and not Maruf's
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      ...membersApi(),
+      ...roomsApi(),
+      http.get('*/api/v1/meals/today', ({ request }) => {
+        const inOurFlat = request.headers.get('X-Colivo-Home') === OUR_FLAT_ID;
+        const [id, name] = inOurFlat
+          ? [MARUF_ID, 'Maruf']
+          : [HIJAM_ID, 'Hijam'];
+        return HttpResponse.json({
+          success: true,
+          message: "Today's meals",
+          data: todaysMeals({
+            members: [
+              todayMember(id, name, ['1', '0'], ['1', '0'], '2'),
+              todayMember(RABBI_ID, 'Rabbi Hasan', ['1', '0'], ['1', '0'], '2'),
+            ],
+            my_membership_id: RABBI_ID,
+          }),
+        });
+      }),
+    );
+    sessionStorage.setItem(TAB_HOME_KEY, OUR_FLAT_ID);
+    await visit('/');
+    assert.dom(`[data-test-member-name="${MARUF_ID}"]`).exists();
+    await visit('/members');
+
+    await click('[data-test-home-switcher]');
+    await click('[data-test-home-switch="Green House"]');
+
+    assert.dom(`[data-test-member-name="${HIJAM_ID}"]`).hasText('Hijam');
+    assert.dom(`[data-test-member-name="${MARUF_ID}"]`).doesNotExist();
+  });
 });

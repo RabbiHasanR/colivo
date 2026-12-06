@@ -2,6 +2,7 @@ import Route from '@ember/routing/route';
 import { service } from '@ember/service';
 import type CurrentHomeService from '../../services/current-home';
 import type { Setup } from '../../services/current-home';
+import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
 import { DEFAULT_TIME_ZONE, thisMonthLabel } from '../../utils/months';
@@ -20,6 +21,7 @@ export interface HomeModel {
 export default class AuthenticatedIndexRoute extends Route {
   @service declare session: SessionService;
   @service declare currentHome: CurrentHomeService;
+  @service declare meals: MealsService;
 
   async model(): Promise<HomeModel> {
     const me = this.session.me as Me;
@@ -28,6 +30,8 @@ export default class AuthenticatedIndexRoute extends Route {
       this.session.isOwnerOrManager && !me.home.setup_done
         ? await this.currentHome.loadSetup()
         : null;
+    // Home shows `meals.today`, which saves keep up to date.
+    await this.meals.readToday();
     return {
       me,
       setup,

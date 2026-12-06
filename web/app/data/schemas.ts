@@ -98,4 +98,11 @@ export const schemas = [
     rent_basis_change: true,
   }),
   resource<Schemas['SetupOut']>('setup', { steps: true }),
+  resource<Schemas['TodaysMealsOut']>('todays-meals', {
+    date: true,
+    sessions: true,
+    cook_for_total: true,
+    members: true,
+    my_membership_id: true,
+  }),
 ];

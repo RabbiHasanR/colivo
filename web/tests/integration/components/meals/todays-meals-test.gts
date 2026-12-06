@@ -1,0 +1,60 @@
+import { module, test } from 'qunit';
+import { render } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import {
+  DINNER_ID,
+  LUNCH_ID,
+  MARUF_ID,
+  RABBI_ID,
+  todayMember,
+  todaysMeals,
+} from 'colivo-web/tests/helpers/meals';
+import TodaysMeals from 'colivo-web/components/meals/todays-meals';
+
+module('Integration | Component | meals/todays-meals', function (hooks) {
+  setupRenderingTest(hooks);
+
+  test("shows each member's meals, their totals and Cook for per session", async function (assert) {
+    // GIVEN today (21 Nov): Maruf has no lunch and dinner with a guest,
+    //       Rabbi lunch and half a dinner; the API's totals and Cook for
+    // WHEN  Today's meals is rendered
+    // THEN  a column per session, a row per member with their meals and
+    //       total, and a Cook for row, as the API counted them
+    const today = todaysMeals({
+      sessions: [
+        { id: LUNCH_ID, kind: 'lunch', cook_for: '1.0' },
+        { id: DINNER_ID, kind: 'dinner', cook_for: '2.5' },
+      ],
+      cook_for_total: '3.5',
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['0.0', '0.0'], ['1.0', '1.0'], '2.0'),
+        todayMember(
+          RABBI_ID,
+          'Rabbi Hasan',
+          ['1.0', '0.0'],
+          ['0.5', '0.0'],
+          '1.5',
+        ),
+      ],
+    });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert
+      .dom('[data-test-todays-meals-title]')
+      .hasText("Today's meals · 21 Nov");
+    assert.dom('[data-test-session-head]').exists({ count: 2 });
+    assert.dom('[data-test-session-head="lunch"]').hasText('Lunch');
+    assert.dom('[data-test-session-head="dinner"]').hasText('Dinner');
+    assert.dom(`[data-test-member-name="${MARUF_ID}"]`).hasText('Maruf');
+    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('0');
+    assert.dom(`[data-test-meal="${MARUF_ID}:dinner"]`).hasText('1+1');
+    assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('2');
+    assert.dom(`[data-test-meal="${RABBI_ID}:lunch"]`).hasText('1');
+    assert.dom(`[data-test-meal="${RABBI_ID}:dinner"]`).hasText('0.5');
+    assert.dom(`[data-test-member-total="${RABBI_ID}"]`).hasText('1.5');
+    assert.dom('[data-test-cook-for="lunch"]').hasText('1');
+    assert.dom('[data-test-cook-for="dinner"]').hasText('2.5');
+    assert.dom('[data-test-cook-for-total]').hasText('3.5');
+  });
+});

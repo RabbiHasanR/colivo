@@ -149,6 +149,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       'bill-categories',
       'contacts?status=current',
       'home',
+      'meals/today',
       'members',
       'rooms',
     ]);
