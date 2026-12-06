@@ -109,7 +109,7 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 - [x] T14.1 unit — `test_months_offered_run_from_the_first_month_to_next_month` ✅
 - [x] T14.2 integration — `GET /api/v1/meals` answers 400 for the month after next, a month before the first, or a date that isn't a 1st ✅ (`test_meal_grid_answers_400_for_a_month_not_offered`)
 - [x] T14.3 integration — `GET /api/v1/meals` answers 422 for a month that isn't a date ✅ (`test_meal_grid_answers_422_for_a_month_that_isnt_a_date`; passed at once: FastAPI checks the date; checked it fails with the month taken as text)
-- [x] T14.4 web acceptance — choosing December on the grid shows December's meals
+- [x] T14.4 web acceptance — choosing December on the grid shows December's meals ✅
 
 ### B15 — A cell opens a popup with Own and Guests steppers and Save; a member's own cells open from today on, other cells don't open for a member
 
