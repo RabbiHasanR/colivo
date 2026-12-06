@@ -58,6 +58,7 @@ module('Acceptance | confirm meals', function (hooks) {
         saveHomeGuestsApi({
           cook_for: '2',
           cook_for_total: '3',
+          day_home_guests: 1,
           home_guests_total: 1,
         }),
         confirmMealsApi({
@@ -70,6 +71,7 @@ module('Acceptance | confirm meals', function (hooks) {
               }),
               cook_for: '2',
               cook_for_total: '3',
+              day_home_guests: 1,
               home_guests_total: 1,
             },
           ],

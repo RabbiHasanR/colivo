@@ -1957,6 +1957,8 @@ export interface components {
             cook_for: string;
             /** Cook For Total */
             cook_for_total: string;
+            /** Day Home Guests */
+            day_home_guests: number;
             /** Home Guests Total */
             home_guests_total: number;
         };

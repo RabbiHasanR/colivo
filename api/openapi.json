@@ -5866,6 +5866,10 @@
             "type": "string",
             "title": "Cook For Total"
           },
+          "day_home_guests": {
+            "type": "integer",
+            "title": "Day Home Guests"
+          },
           "home_guests_total": {
             "type": "integer",
             "title": "Home Guests Total"
@@ -5881,6 +5885,7 @@
           "locked",
           "cook_for",
           "cook_for_total",
+          "day_home_guests",
           "home_guests_total"
         ],
         "title": "MealDayOut",

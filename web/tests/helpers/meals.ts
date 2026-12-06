@@ -252,7 +252,10 @@ export function sessionDay(
  * totals given (the API works them out). Each body sent is added to `sent`.
  */
 export function saveHomeGuestsApi(
-  totals: Pick<MealDay, 'cook_for' | 'cook_for_total' | 'home_guests_total'>,
+  totals: Pick<
+    MealDay,
+    'cook_for' | 'cook_for_total' | 'day_home_guests' | 'home_guests_total'
+  >,
   sent: MealDayFields[] = [],
 ) {
   return http.put('*/api/v1/meal-days', async ({ request }) => {
