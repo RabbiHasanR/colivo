@@ -340,3 +340,45 @@ def test_meal_grid_answers_200_with_the_month(
 
     assert response.status_code == 200
     assert response.json()["data"]["month"] == month
+
+
+@pytest.mark.parametrize(
+    "month",
+    ["2027-01-01", "2026-10-01", "2026-11-15"],
+    ids=["after next month", "before the first month", "not a 1st"],
+)
+def test_meal_grid_answers_400_for_a_month_not_offered(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    month: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026 there
+    WHEN  Maruf asks for January 2027, October 2026, or 15 Nov 2026
+    THEN  it answers 400: "Choose a month from November 2026 to December 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meals", params={"month": month})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to December 2026.",
+    )
+
+
+def test_meal_grid_answers_422_for_a_month_that_isnt_a_date(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he asks for the month "November"
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meals", params={"month": "November"})
+
+    assert response.status_code == 422

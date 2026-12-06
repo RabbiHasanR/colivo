@@ -15,11 +15,13 @@ from app.modules.homes.dates import (
     day_text,
     home_today,
     month_start,
+    month_text,
     next_month_start,
 )
 from app.modules.homes.models import Home
 from app.modules.meals.constants import (
     MEAL_LOCKED,
+    MONTH_NOT_OFFERED,
     OUT_OF_RANGE,
     OUTSIDE_STAY,
     SESSION_NOT_FOUND,
@@ -418,9 +420,20 @@ def meal_month(
     Returns:
         Who lived in the home that month, the sessions on or with meals,
         every entry, and the totals per day, per column and in all.
+
+    Raises:
+        HTTPException: 400 for a month the grid doesn't offer (B14).
     """
     home = session.get_one(Home, viewer.home_id)
     today = home_today(session, home.id, now)
+    months = months_offered(home.first_month, today)
+    if month not in months:
+        raise HTTPException(
+            400,
+            MONTH_NOT_OFFERED.format(
+                first=month_text(months[0]), last=month_text(months[-1])
+            ),
+        )
     end = next_month_start(month)
     entries = entries_between(session, home.id, month, end)
     sessions = grid_sessions(session, home.id, entries)
@@ -428,7 +441,7 @@ def meal_month(
     days = [month + timedelta(days=n) for n in range((end - month).days)]
     return MealMonthOut(
         month=month,
-        months=months_offered(home.first_month, today),
+        months=months,
         today=today,
         sessions=[
             GridSessionOut(id=each.id, kind=each.kind, is_on=each.is_on)
