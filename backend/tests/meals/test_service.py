@@ -96,3 +96,25 @@ def test_saving_again_changes_the_same_entry(
         select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
     ).all()
     assert [(row.served_on, row.own) for row in rows] == [(TODAY, Decimal(0))]
+
+
+def test_member_sets_guest_meals_apart_from_their_own(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in "Our Flat"
+    WHEN  he sets today's dinner to 1 own meal and 1.5 guest meals
+    THEN  his dinner keeps 1 own and 1.5 guests apart, and counts 2.5 meals
+    """
+    saved = service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf, MealSessionKind.DINNER, guests="1.5"),
+        clock(),
+    )
+
+    assert (saved.own, saved.guests, saved.member_total) == (
+        Decimal(1),
+        Decimal("1.5"),
+        Decimal("2.5"),
+    )

@@ -28,7 +28,7 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B3 — A member sets guest meals apart from their own
 
-- [x] T3.1 unit — `test_member_sets_guest_meals_apart_from_their_own`
+- [x] T3.1 unit — `test_member_sets_guest_meals_apart_from_their_own` ✅ (passed at once: B2 stores both counts; checked it fails when guests are dropped)
 - [ ] T3.2 web integration — guests in the cell popup _(group 3: Home has no guest stepper, as designed)_
 
 ### B4 — Own outside 0, 0.5, 1 or guests below 0 or off half steps → 422
