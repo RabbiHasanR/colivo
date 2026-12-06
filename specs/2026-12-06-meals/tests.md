@@ -296,7 +296,7 @@ T28.3 → T33.4, T30.2 → T32.4.
 ### B32 — The owner or a manager manages meal sessions; a member sees text and is refused (403)
 
 - [ ] T32.1 integration — `PUT /api/v1/meal-sessions` answers 200 for a manager _(the backend acceptance test is a manager's save)_
-- [x] T32.2 integration — `PUT /api/v1/meal-sessions` answers 403 for a member, and nothing changes (T30.1 without its manager case)
+- [x] T32.2 integration — `PUT /api/v1/meal-sessions` answers 403 for a member, and nothing changes ✅ (`test_a_member_cant_save_meal_sessions`: T30.1 without its manager case; the red was the acceptance test, 403 for Hijam)
 - [ ] T32.3 web integration — Home rules shows the controls to a manager _(the web acceptance test is a manager's change)_
 - [x] T32.4 web integration — a member sees a line per session ("Lunch · on · counts as 1 meal · closes 12:00 pm"), no toggles and no Save (replaces T30.2)
 

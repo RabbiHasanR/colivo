@@ -120,7 +120,7 @@ def list_meal_sessions(
 
 
 def save_meal_sessions(
-    session: Session, owner: Membership, data: list[MealSessionIn], now: datetime
+    session: Session, editor: Membership, data: list[MealSessionIn], now: datetime
 ) -> list[MealSessionOut]:
     """Turn the home's meal sessions on or off, and set their weights (FR-106).
 
@@ -129,7 +129,7 @@ def save_meal_sessions(
 
     Args:
         session: The database session.
-        owner: The home's owner.
+        editor: The owner or a manager (B32).
         data: Breakfast, Lunch and Dinner, each once.
         now: The current time.
 
@@ -142,12 +142,12 @@ def save_meal_sessions(
     if not any(each.is_on for each in data):
         raise HTTPException(400, NO_SESSION_ON)
     rows = session.exec(
-        select(MealSession).where(MealSession.home_id == owner.home_id)
+        select(MealSession).where(MealSession.home_id == editor.home_id)
     ).all()
     by_kind = {row.kind: row for row in rows}
-    month = month_start(home_today(session, owner.home_id, now))
+    month = month_start(home_today(session, editor.home_id, now))
     weights = session.exec(
-        select(MealSessionWeight).where(MealSessionWeight.home_id == owner.home_id)
+        select(MealSessionWeight).where(MealSessionWeight.home_id == editor.home_id)
     ).all()
     for each in data:
         meal_session = by_kind[each.kind]
@@ -160,8 +160,8 @@ def save_meal_sessions(
             set_weight(session, weights, meal_session, month, each.weight)
         history.record_change(
             session,
-            home_id=owner.home_id,
-            changed_by=owner.id,
+            home_id=editor.home_id,
+            changed_by=editor.id,
             entity=ChangeEntity.MEAL_SESSION,
             entity_id=meal_session.id,
             action=ChangeAction.UPDATE,
@@ -169,7 +169,7 @@ def save_meal_sessions(
             new_values=new,
         )
     session.commit()
-    return list_meal_sessions(session, owner, now)
+    return list_meal_sessions(session, editor, now)
 
 
 def rule_of(is_on: bool, weight: Decimal) -> dict[str, bool | str]:
