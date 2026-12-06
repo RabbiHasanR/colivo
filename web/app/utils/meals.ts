@@ -1,3 +1,10 @@
+/** One person's meals in a session, as the API sends them. */
+interface MealCount {
+  meal_session_id: string;
+  own: string;
+  guests: string;
+}
+
 /**
  * A count of meals as the API sends it ("1.0", "2.5"), written as the
  * design does: whole counts drop their ".0". Done on the text, no float.
@@ -17,4 +24,28 @@ export function mealText(own: string, guests: string): string {
 /** A session's name as the design writes it: `lunch` is "Lunch". */
 export function sessionName(kind: string): string {
   return kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+/**
+ * The count after pressing − (`-1`) or + (`1`): half a meal each way,
+ * from 0 up to `most` (1 for your own meals). Counted in halves, which
+ * are exact, then written as the API takes it: "0.5", "1".
+ */
+export function stepped(count: string, step: 1 | -1, most: number): string {
+  const halves = Math.round(Number(count) * 2) + step;
+  return String(Math.min(Math.max(halves, 0), most * 2) / 2);
+}
+
+/** A member's meals in one session; none logged is 0. */
+export function mealIn(
+  member: { meals: MealCount[] },
+  session: { id: string },
+): MealCount {
+  return (
+    member.meals.find((each) => each.meal_session_id === session.id) ?? {
+      meal_session_id: session.id,
+      own: '0',
+      guests: '0',
+    }
+  );
 }

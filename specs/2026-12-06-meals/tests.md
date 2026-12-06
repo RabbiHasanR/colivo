@@ -3,7 +3,7 @@
 ## Group 2 — Log my meals today
 
 Backend acceptance: `backend/tests/meals/test_api.py::test_member_logs_todays_meals_and_sees_cook_for` ✅ (passed with B9)
-Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member sets their lunch on Home and sees Cook for
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member sets their lunch on Home and sees Cook for ✅ (passed with B2; it pressed + once and expected lunch 1, which B2's half steps make 0.5, so it presses twice, quickly, and still expects one save)
 
 Earlier test code changed, because Home now reads today's meals:
 
@@ -27,9 +27,9 @@ Earlier test code changed, because Home now reads today's meals:
 - [x] T2.2 unit — `test_saving_again_changes_the_same_entry` ✅
 - [x] T2.3 unit — `test_database_allows_one_entry_per_member_date_and_session` ✅ (`meals/test_models.py`)
 - [x] T2.4 integration — `PUT /api/v1/meal-entries` answers 200 with the entry, the member's total, Cook for and the day's total ✅ (`test_saving_meals_answers_with_the_entry_and_the_days_totals`)
-- [x] T2.5 web unit — `stepped` moves in half steps and stays between 0 and the most
-- [x] T2.6 web integration — tapping + twice on My meals today's lunch saves once, with own 1
-- [x] T2.7 web integration — a refused save shows the API's message and puts the old count back
+- [x] T2.5 web unit — `stepped` moves in half steps and stays between 0 and the most ✅
+- [x] T2.6 web integration — tapping + twice on My meals today's lunch saves once, with own 1 ✅
+- [x] T2.7 web integration — a refused save shows the API's message and puts the old count back ✅
 
 ### B3 — A member sets guest meals apart from their own
 

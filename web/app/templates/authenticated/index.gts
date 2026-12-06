@@ -5,6 +5,7 @@ import EmptyState from '../../components/home/empty-state';
 import SetupChecklist from '../../components/home/setup-checklist';
 import StatCard from '../../components/home/stat-card';
 import Welcome from '../../components/home/welcome';
+import MyMealsToday from '../../components/meals/my-meals-today';
 import TodaysMeals from '../../components/meals/todays-meals';
 import { buttonClasses } from '../../components/ui/button';
 import type { HomeModel } from '../../routes/authenticated/index';
@@ -61,6 +62,7 @@ export default class HomeTemplate extends Component<{
         </div>
       {{/if}}
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+        <MyMealsToday />
         {{#if this.sharedToday}}
           <TodaysMeals @today={{this.sharedToday}} />
         {{else}}

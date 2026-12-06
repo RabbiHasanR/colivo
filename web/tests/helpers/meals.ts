@@ -67,21 +67,16 @@ export function todaysMealsApi(today: TodaysMeals = onlyRabbiToday) {
 
 /**
  * `PUT /meal-entries` answers with the counts sent and the totals given
- * (the API works them out; a test only says what it answers), or with a
- * refusal: `{ status: 400, message: '…' }`.
+ * (the API works them out; a test only says what it answers). Each body
+ * sent is added to `sent`.
  */
 export function saveMealsApi(
   totals: Pick<MealEntry, 'member_total' | 'cook_for' | 'cook_for_total'>,
-  refusal?: { status: number; message: string },
+  sent: MealEntryFields[] = [],
 ) {
   return http.put('*/api/v1/meal-entries', async ({ request }) => {
-    if (refusal) {
-      return HttpResponse.json(
-        { success: false, message: refusal.message, errors: [refusal.message] },
-        { status: refusal.status },
-      );
-    }
     const fields = (await request.json()) as MealEntryFields;
+    sent.push(fields);
     const saved: MealEntry = {
       ...fields,
       own: String(fields.own),
@@ -94,4 +89,14 @@ export function saveMealsApi(
       data: saved,
     });
   });
+}
+
+/** `PUT /meal-entries` refuses with `status` and the API's `message`. */
+export function refuseMealsApi(status: number, message: string) {
+  return http.put('*/api/v1/meal-entries', () =>
+    HttpResponse.json(
+      { success: false, message, errors: [message] },
+      { status },
+    ),
+  );
 }

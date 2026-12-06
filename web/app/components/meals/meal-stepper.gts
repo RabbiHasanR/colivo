@@ -1,0 +1,40 @@
+import type { TOC } from '@ember/component/template-only';
+import { on } from '@ember/modifier';
+import { mealCount } from '../../utils/meals';
+
+interface MealStepperSignature {
+  Args: {
+    /** What it counts, for its buttons and hooks: `lunch`. */
+    name: string;
+    /** The count as the API sends it: "1.0". */
+    value: string;
+    onLess: () => void;
+    onMore: () => void;
+  };
+}
+
+/** − count +, for meals (colivo-design/web/WebMemberHome.html). */
+const MealStepper: TOC<MealStepperSignature> = <template>
+  <span class="inline-flex items-center rounded-[10px] bg-page">
+    <button
+      type="button"
+      aria-label="Less {{@name}}"
+      class="size-10 text-lg"
+      data-test-less={{@name}}
+      {{on "click" @onLess}}
+    >−</button>
+    <span
+      class="min-w-6 text-center font-semibold"
+      data-test-count={{@name}}
+    >{{mealCount @value}}</span>
+    <button
+      type="button"
+      aria-label="More {{@name}}"
+      class="text-brand size-10 text-lg"
+      data-test-more={{@name}}
+      {{on "click" @onMore}}
+    >+</button>
+  </span>
+</template>;
+
+export default MealStepper;

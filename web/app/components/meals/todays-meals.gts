@@ -1,12 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
-import type {
-  MealCount,
-  TodayMember,
-  TodaySession,
-  TodaysMeals as Today,
-} from '../../services/meals';
+import type { TodaysMeals as Today } from '../../services/meals';
 import { formatDate } from '../../utils/dates';
-import { mealCount, mealText, sessionName } from '../../utils/meals';
+import { mealCount, mealIn, mealText, sessionName } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 
@@ -17,17 +12,6 @@ const CELL = 'px-3.5 py-[11px] text-right whitespace-nowrap';
 /** "21 Nov": today, without the year, as the design writes it. */
 function dayMonth(isoDate: string): string {
   return formatDate(isoDate).slice(0, -5);
-}
-
-/** A member's meals in one session; the API sends one per session. */
-function mealIn(member: TodayMember, session: TodaySession): MealCount {
-  return (
-    member.meals.find((each) => each.meal_session_id === session.id) ?? {
-      meal_session_id: session.id,
-      own: '0',
-      guests: '0',
-    }
-  );
 }
 
 /**
