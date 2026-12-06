@@ -90,6 +90,7 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 - [x] T12.1 unit — `test_meal_month_has_each_members_meals_with_day_and_column_totals` ✅
 - [x] T12.2 integration — `GET /api/v1/meals?month=…` answers 200 with the month; with no month, this month ✅ (`test_meal_grid_answers_200_with_the_month`)
 - [x] T12.3 unit — `test_saving_meals_answers_with_the_columns_and_months_totals` (`column_total`, `month_total`) ✅
+- [x] T12.7 unit — `test_saving_meals_answers_the_grids_day_total_with_a_session_now_off` ✅ (added while building: the answer's `cook_for_total` leaves out sessions that are off, the grid's day total doesn't)
 - [x] T12.4 web integration — the grid shows a row per date ("6 Dec · today"), a column per member and session ("Maruf L"), cells "1+1", day totals and the Month row
 - [x] T12.5 web unit — `MealsService.saveMeals` from the grid also updates Home's today's meals when the date is today
 - [x] T12.6 web acceptance — after changing my lunch on Home, the grid shows it (the grid's month is read again)

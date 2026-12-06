@@ -622,3 +622,31 @@ def test_a_members_open_days_are_their_own_from_today(
         "Maruf": [date(2026, 11, n) for n in range(21, 31)],
         "Rabbi Hasan": [],
     }
+
+
+def test_saving_meals_answers_the_grids_day_total_with_a_session_now_off(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 1 Nov Maruf had 1 dinner; Dinner has since been turned off
+    WHEN  Hijam (manager) sets Maruf's lunch on 1 Nov to 1
+    THEN  the answer's day total for the grid is 2: dinner's meal still counts
+    """
+    first = date(2026, 11, 1)
+    session.add(
+        MealEntry(
+            home_id=flat.home_id,
+            membership_id=flat.maruf.id,
+            meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+            served_on=first,
+            own=Decimal(1),
+        )
+    )
+    flat.sessions[MealSessionKind.DINNER].is_on = False
+    session.flush()
+
+    saved = service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.maruf, served_on=first), clock()
+    )
+
+    assert saved.day_total == Decimal(2)

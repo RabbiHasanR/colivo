@@ -36,7 +36,9 @@ class MealEntryOut(BaseModel):
     # Plates to cook for the session that day (BR-24), and for the whole day.
     cook_for: Decimal
     cook_for_total: Decimal
-    # The grid's Month row for this member and session, and the month's total.
+    # The grid's day total (every session, off ones too), its Month row for
+    # this member and session, and the month's total.
+    day_total: Decimal
     column_total: Decimal
     month_total: Decimal
 

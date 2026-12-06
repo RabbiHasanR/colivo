@@ -200,6 +200,7 @@ def save_meal_entry(
             each for each in day if each.meal_session_id == entry.meal_session_id
         ),
         cook_for_total=plates(day),
+        day_total=plates(each for each in month if each.served_on == entry.served_on),
         column_total=plates(
             each
             for each in month
