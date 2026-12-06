@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -10,10 +11,11 @@ from sqlmodel import Session, select
 from app.modules.accounts import sessions
 from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.models import Membership, Person
+from app.modules.homes.models import Home
 from app.modules.meals import service
-from app.modules.meals.models import MealSessionKind
+from app.modules.meals.models import MealSession, MealSessionKind
 from app.modules.meals.schemas import MealEntryIn
-from tests.accounts.test_api import maruf_body, sign_up_owner
+from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY as TODAY_DATE
 from tests.meals.conftest import Flat
@@ -221,3 +223,44 @@ def test_todays_meals_answer_200_with_today_in_the_homes_time_zone(
     assert data["date"] == "2026-11-22"
     assert [each["kind"] for each in data["sessions"]] == ["lunch", "dinner"]
     assert data["my_membership_id"] == str(flat.maruf.id)
+
+
+@pytest.mark.parametrize("whose", ["another home's", "nobody's"])
+def test_saving_meals_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf is logged in, and "Old Fort" is another home with its sessions
+    WHEN  he sets his meals in Old Fort's lunch, or in a session id that
+          doesn't exist
+    THEN  it answers 404, and nothing about Old Fort is in the answer
+    """
+    old_fort = member_of_old_fort(session)
+    service.add_meal_sessions(session, session.get_one(Home, old_fort.home_id))
+    session.flush()
+    other_lunch = session.exec(
+        select(MealSession).where(
+            MealSession.home_id == old_fort.home_id,
+            MealSession.kind == MealSessionKind.LUNCH,
+        )
+    ).one()
+    session_id = other_lunch.id if whose == "another home's" else uuid.uuid7()
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(
+            flat, flat.maruf, MealSessionKind.LUNCH, meal_session_id=str(session_id)
+        ),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Meal session not found.",
+    )
+    assert "Old Fort" not in response.text

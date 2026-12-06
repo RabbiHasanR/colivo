@@ -72,4 +72,4 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B11 — Another home's member or session → 404, revealing nothing
 
-- [x] T11.1 integration — `PUT /api/v1/meal-entries` answers 404 for another home's member or session
+- [x] T11.1 integration — `PUT /api/v1/meal-entries` answers 404 for another home's session ✅ (`test_saving_meals_answers_404_for_another_homes_session`; passed at once: B8 looks sessions up in the home only, checked it fails without that). Another home's **member** answers 403 here, as every other member's meals do, revealing nothing; its 404 is tested in group 3, when the owner and managers change others' meals
