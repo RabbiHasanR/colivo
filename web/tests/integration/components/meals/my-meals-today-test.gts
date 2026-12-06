@@ -3,11 +3,13 @@ import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
+  DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
   refuseMealsApi,
   saveMealsApi,
+  todaySession,
   todayMember,
   todaysMeals,
   type MealEntryFields,
@@ -74,5 +76,41 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
     assert.dom('[data-test-meals-refusal]').hasText(ended);
     assert.dom('[data-test-count="lunch"]').hasText('0');
+  });
+
+  test('a session locked for me shows confirmed, its stepper is off, and the sentence says why', async function (assert) {
+    // GIVEN Rabbi confirmed lunch today, so it is locked for Maruf; dinner
+    //       waits
+    // WHEN  Maruf sees My meals today
+    // THEN  lunch reads "Lunch · confirmed, locked" with its − and + off;
+    //       dinner can still change; the sentence names who confirmed lunch
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '1', {
+          confirmed_by: 'Rabbi Hasan',
+          confirmed_at: '2026-11-21T14:10:00+06:00',
+          locked: true,
+        }),
+        todaySession(DINNER_ID, 'dinner', '2'),
+      ],
+    };
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert
+      .dom('[data-test-my-session="lunch"]')
+      .hasText('Lunch · confirmed, locked');
+    assert.dom('[data-test-more="lunch"]').isDisabled();
+    assert.dom('[data-test-less="lunch"]').isDisabled();
+    assert.dom('[data-test-more="dinner"]').isNotDisabled();
+    assert
+      .dom('[data-test-my-meals-note]')
+      .hasText(
+        'Lunch was confirmed by Rabbi, so only the owner or a manager can change it now. You can change dinner until it is confirmed or the day ends. Bringing a guest? Add it in the meal grid.',
+      );
+    assert.dom('[data-test-my-meals-note] a').hasAttribute('href', '/meals');
   });
 });

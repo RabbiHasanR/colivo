@@ -10,6 +10,8 @@ interface MealStepperSignature {
     value: string;
     onLess: () => void;
     onMore: () => void;
+    /** Both buttons off: a session locked by its confirmation (B21). */
+    disabled?: boolean;
   };
 }
 
@@ -19,7 +21,8 @@ const MealStepper: TOC<MealStepperSignature> = <template>
     <button
       type="button"
       aria-label="Less {{@name}}"
-      class="size-10 text-lg"
+      class="size-10 text-lg disabled:opacity-40"
+      disabled={{@disabled}}
       data-test-less={{@name}}
       {{on "click" @onLess}}
     >−</button>
@@ -30,7 +33,8 @@ const MealStepper: TOC<MealStepperSignature> = <template>
     <button
       type="button"
       aria-label="More {{@name}}"
-      class="text-brand size-10 text-lg"
+      class="text-brand size-10 text-lg disabled:opacity-40"
+      disabled={{@disabled}}
       data-test-more={{@name}}
       {{on "click" @onMore}}
     >+</button>

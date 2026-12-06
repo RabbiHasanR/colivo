@@ -57,10 +57,18 @@ interface Cell extends Column {
 
 /**
  * Whether a cell opens: a day the one looking may change, in a session
- * that is on (B15).
+ * that is on (B15) and not locked for them by its confirmation (B21).
  */
-function opens(column: Column, day: string): boolean {
-  return column.session.is_on && column.member.open_days.includes(day);
+function opens(grid: MealMonth, column: Column, day: string): boolean {
+  const locked = grid.days.some(
+    (each) =>
+      each.meal_session_id === column.session.id &&
+      each.served_on === day &&
+      each.locked,
+  );
+  return (
+    column.session.is_on && column.member.open_days.includes(day) && !locked
+  );
 }
 
 /** A cell's meals as the API sent them; none logged is 0 and 0. */
@@ -205,7 +213,7 @@ export default class MealGrid extends Component<{
                 >{{dayLabel @grid day.served_on}}</th>
                 {{#each (columnsOf @grid) as |column|}}
                   <td class="{{CELL}} text-center">
-                    {{#if (opens column day.served_on)}}
+                    {{#if (opens @grid column day.served_on)}}
                       <button
                         type="button"
                         aria-label="Change {{column.member.name}}'s {{column.session.kind}} on {{dayLabel

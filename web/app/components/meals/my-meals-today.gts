@@ -2,12 +2,13 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
 import { action } from '@ember/object';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
 import type { TodayMember, TodaySession } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { mealIn, sessionName, stepped } from '../../utils/meals';
+import { firstName, mealIn, sessionName, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
@@ -18,6 +19,32 @@ const SAVE_PAUSE_MS = 400;
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** A session's name, and "· confirmed, locked" once it is locked for me. */
+function sessionLabel(session: TodaySession): string {
+  const name = sessionName(session.kind);
+  return session.locked ? `${name} · confirmed, locked` : name;
+}
+
+/**
+ * Why a session is locked, and which can still change, as the design
+ * writes it (B21); none while nothing is locked for me.
+ */
+function lockNote(sessions: TodaySession[]): string | null {
+  const locked = sessions.filter((session) => session.locked);
+  if (!locked.length) return null;
+  const open = sessions.filter((session) => !session.locked);
+  const why = locked.map(
+    (session) =>
+      `${sessionName(session.kind)} was confirmed by ${firstName(session.confirmed_by ?? '')}, so only the owner or a manager can change it now.`,
+  );
+  const still = open.length
+    ? [
+        `You can change ${open.map((session) => session.kind).join(' and ')} until ${open.length > 1 ? 'they are' : 'it is'} confirmed or the day ends.`,
+      ]
+    : [];
+  return [...why, ...still].join(' ');
 }
 
 /**
@@ -106,17 +133,32 @@ export default class MyMealsToday extends Component {
             {{dayMonth this.date}}</span>
           <div class="flex flex-wrap items-center gap-2">
             {{#each this.sessions as |session|}}
-              <span class="text-xs text-muted">{{sessionName
-                  session.kind
-                }}</span>
+              <span
+                class="text-xs text-muted"
+                data-test-my-session={{session.kind}}
+              >{{sessionLabel session}}</span>
               <MealStepper
                 @name={{session.kind}}
                 @value={{this.own me session}}
                 @onLess={{fn this.step me session -1}}
                 @onMore={{fn this.step me session 1}}
+                @disabled={{session.locked}}
               />
             {{/each}}
           </div>
+          {{#let (lockNote this.sessions) as |note|}}
+            {{#if note}}
+              <p
+                class="basis-full text-xs leading-normal text-muted"
+                data-test-my-meals-note
+              >{{note}}
+                Bringing a guest? Add it in the
+                <LinkTo
+                  @route="authenticated.meals"
+                  class="text-primary underline"
+                >meal grid</LinkTo>.</p>
+            {{/if}}
+          {{/let}}
           {{#if this.refusal}}
             <FormError
               class="basis-full"

@@ -230,6 +230,32 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
       .dom('[data-test-meal-refusal]')
       .hasText("Maruf doesn't live in the home on 20 Nov.");
   });
+
+  test("a cell in a session locked for the one looking doesn't open", async function (assert) {
+    // GIVEN Maruf (member) sees November on 21 Nov; lunch today was
+    //       confirmed, so it is locked for him
+    // WHEN  the grid is rendered
+    // THEN  his lunch today can't be opened; his lunch tomorrow still can
+    const lockedToday = mealMonth({
+      members: [gridMember(MARUF_ID, 'Maruf', novemberDays(21))],
+      days: [
+        sessionDay(LUNCH_ID, '2026-11-21', {
+          confirmed_by: 'Rabbi Hasan',
+          confirmed_at: '2026-11-21T14:10:00+06:00',
+          locked: true,
+        }),
+      ],
+    });
+
+    await render(<template><MealGrid @grid={{lockedToday}} /></template>);
+
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`)
+      .doesNotMatchSelector('button');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-22"]`)
+      .matchesSelector('button');
+  });
 });
 
 module(
