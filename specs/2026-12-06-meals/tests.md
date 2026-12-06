@@ -68,7 +68,7 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B10 — Every change to a meal entry is kept in history
 
-- [x] T10.1 unit — `test_every_meal_entry_change_is_kept_in_history` (create, then update with old and new counts)
+- [x] T10.1 unit — `test_every_meal_entry_change_is_kept_in_history` ✅ (create, then update with old and new counts)
 
 ### B11 — Another home's member or session → 404, revealing nothing
 

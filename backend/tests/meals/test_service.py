@@ -5,10 +5,11 @@ from decimal import Decimal
 
 import pytest
 from redis import Redis
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import service
 from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
 from app.modules.meals.schemas import MealEntryIn
@@ -349,3 +350,45 @@ def test_todays_meals_has_no_row_of_mine_when_i_dont_live_here(
 
     assert [member.name for member in today.members] == ["Hijam Shusil", "Maruf"]
     assert today.my_membership_id is None
+
+
+def test_every_meal_entry_change_is_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in "Our Flat"
+    WHEN  he sets today's lunch to 1, then to half a meal and 1 guest
+    THEN  the history has both changes, by him, with the old and new counts
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="0.5", guests="1"), clock()
+    )
+
+    entry = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).one()
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    assert [
+        (row.entity_id, row.changed_by, row.action, row.old_values, row.new_values)
+        for row in rows
+    ] == [
+        (
+            entry.id,
+            flat.maruf.id,
+            ChangeAction.CREATE,
+            None,
+            {"own": "1.0", "guests": "0.0"},
+        ),
+        (
+            entry.id,
+            flat.maruf.id,
+            ChangeAction.UPDATE,
+            {"own": "1.0", "guests": "0.0"},
+            {"own": "0.5", "guests": "1.0"},
+        ),
+    ]

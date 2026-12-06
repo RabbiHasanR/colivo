@@ -9,6 +9,8 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import day_text, home_today, next_month_start
 from app.modules.homes.models import Home
 from app.modules.meals.constants import (
@@ -122,9 +124,22 @@ def save_meal_entry(
             MealEntry.served_on == data.served_on,
             MealEntry.meal_session_id == data.meal_session_id,
         )
-    ).first() or MealEntry(home_id=member.home_id, **data.model_dump())
+    ).first()
+    old_values = entry and counts(entry)
+    entry = entry or MealEntry(home_id=member.home_id, **data.model_dump())
     entry.own, entry.guests = data.own, data.guests
     session.add(entry)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE if old_values else ChangeAction.CREATE,
+        old_values=old_values,
+        new_values=counts(entry),
+    )
     session.commit()
     day = entries_on(session, member.home_id, entry.served_on)
     return MealEntryOut(
@@ -135,6 +150,22 @@ def save_meal_entry(
         ),
         cook_for_total=plates(day),
     )
+
+
+def counts(entry: MealEntry) -> dict[str, str]:
+    """An entry's counts for the history, as the database keeps them: ``1.0``.
+
+    Args:
+        entry: The meal entry.
+
+    Returns:
+        Own and guest meals as text.
+    """
+    tenth = Decimal("0.1")
+    return {
+        "own": str(entry.own.quantize(tenth)),
+        "guests": str(entry.guests.quantize(tenth)),
+    }
 
 
 def entries_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealEntry]:
