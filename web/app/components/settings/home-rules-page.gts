@@ -9,6 +9,8 @@ import HomeRulesForm from './home-rules-form';
 
 interface HomeRulesPageSignature {
   Args: { rules: HomeRules | null };
+  /** What goes between the title and the rules: the meal sessions. */
+  Blocks: { default: [] };
 }
 
 /** Home rules (the card in colivo-design/web/WebSettings.html). */
@@ -34,6 +36,7 @@ export default class HomeRulesPage extends Component<HomeRulesPageSignature> {
         rent is shared</p>
       <h1 id="home-rules-title" class="text-3xl font-semibold">Home rules</h1>
     </header>
+    {{yield}}
     <Card
       class="flex min-w-0 flex-col gap-3 p-4"
       aria-labelledby="home-rules-title"

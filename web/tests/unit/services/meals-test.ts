@@ -3,14 +3,19 @@ import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import type MealsService from 'colivo-web/services/meals';
 import { mealIn } from 'colivo-web/utils/meals';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
   confirmMealsApi,
+  mealMonth,
+  mealMonthApi,
+  mealSessionsApi,
   saveHomeGuestsApi,
   saveMealsApi,
   sessionDay,
+  startingSessions,
   todaySession,
   todayMember,
   todaysMeals,
@@ -154,4 +159,41 @@ module('Unit | Service | meals', function (hooks) {
       assert.strictEqual(meals.today?.sessions[0]?.confirmed_by, confirmedBy);
     });
   }
+
+  test('saving sessions updates the cached sessions, and today and the grid are read again', async function (assert) {
+    // GIVEN the sessions, today's meals and November's grid were read
+    // WHEN  Breakfast is turned on and saved
+    // THEN  the sessions come from the cache with Breakfast on, while
+    //       today's meals and the grid are read from the API again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...mealSessionsApi(),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.saveSessions(
+      startingSessions.map(({ kind, weight }) => ({
+        kind,
+        is_on: true,
+        weight,
+      })),
+    );
+    const sessions = await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), [
+      'PUT meal-sessions',
+      'GET meals/today',
+      'GET meals',
+    ]);
+    assert.true(sessions[0]?.is_on);
+  });
 });

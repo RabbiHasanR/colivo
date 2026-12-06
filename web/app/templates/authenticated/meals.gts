@@ -6,6 +6,7 @@ import ByMember from '../../components/meals/by-member';
 import ConfirmToday from '../../components/meals/confirm-today';
 import CostCard from '../../components/meals/cost-card';
 import MealGrid from '../../components/meals/meal-grid';
+import MealsNote from '../../components/meals/meals-note';
 import TodayCard from '../../components/meals/today-card';
 import Select, { type SelectOption } from '../../components/ui/select';
 import type MealsService from '../../services/meals';
@@ -79,6 +80,7 @@ export default class MealsTemplate extends Component {
         {{/if}}
         {{#if this.meals.month}}
           <ByMember @grid={{this.meals.month}} />
+          <MealsNote @sessions={{this.meals.month.sessions}} />
         {{/if}}
       </aside>
     </div>

@@ -80,3 +80,21 @@ export function homeGuestsIn(
     )?.home_guests ?? 0
   );
 }
+
+/** Every home's meal sessions, in the order of the day (FR-106). */
+const KINDS = ['breakfast', 'lunch', 'dinner'];
+
+/**
+ * The sessions on, and those off, as the Meals note names them: "Lunch,
+ * Dinner (Breakfast off)". A session not in the grid is off.
+ */
+export function sessionsText(
+  sessions: Array<{ kind: string; is_on: boolean }>,
+): string {
+  const on = KINDS.filter((kind) =>
+    sessions.some((each) => each.kind === kind && each.is_on),
+  );
+  const off = KINDS.filter((kind) => !on.includes(kind));
+  const names = (kinds: string[]) => kinds.map(sessionName).join(', ');
+  return off.length ? `${names(on)} (${names(off)} off)` : names(on);
+}

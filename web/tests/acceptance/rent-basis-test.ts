@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import { mealSessionsApi } from 'colivo-web/tests/helpers/meals';
 import {
   homeRulesApi,
   ourRules,
@@ -13,7 +14,8 @@ import {
 
 module('Acceptance | rent basis', function (hooks) {
   setupApplicationTest(hooks);
-  setupMsw(hooks, newHomeSetup);
+  // Home rules reads the meal sessions too (Phase 3).
+  setupMsw(hooks, newHomeSetup, ...mealSessionsApi());
 
   test('acceptance: owner shares rent equally and sees each share on Rooms', async function (assert) {
     // GIVEN the owner of "Our Flat", whose rules share rent by room; 4

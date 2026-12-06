@@ -1,9 +1,22 @@
-import type { TOC } from '@ember/component/template-only';
+import Component from '@glimmer/component';
+import { service } from '@ember/service';
 import HomeRulesPage from '../../../components/settings/home-rules-page';
-import type { HomeRules } from '../../../services/home-rules';
+import MealSessionsCard from '../../../components/settings/meal-sessions-card';
+import type { HomeRulesModel } from '../../../routes/authenticated/settings/rules';
+import type SessionService from '../../../services/session';
 
-const SettingsTemplate: TOC<{ Args: { model: HomeRules | null } }> = <template>
-  <HomeRulesPage @rules={{@model}} />
-</template>;
+/** Home rules, with the meal sessions above them. */
+export default class SettingsRulesTemplate extends Component<{
+  Args: { model: HomeRulesModel };
+}> {
+  @service declare session: SessionService;
 
-export default SettingsTemplate;
+  <template>
+    <HomeRulesPage @rules={{@model.rules}}>
+      <MealSessionsCard
+        @sessions={{@model.sessions}}
+        @canChange={{this.session.isOwner}}
+      />
+    </HomeRulesPage>
+  </template>
+}

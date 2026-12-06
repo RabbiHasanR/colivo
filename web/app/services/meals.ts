@@ -3,13 +3,17 @@ import { tracked } from '@glimmer/tracking';
 import {
   confirmMeals,
   getMealMonth,
+  getMealSessions,
   getTodaysMeals,
   saveHomeGuests,
   saveMealEntry,
+  saveMealSessions,
   type MealDayFields,
   type MealEntryFields,
   type Confirmed,
   type MealMonth,
+  type MealSession,
+  type MealSessionFields,
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
@@ -26,6 +30,8 @@ export type {
   MealDayFields,
   MealEntryFields,
   MealMonth,
+  MealSession,
+  MealSessionFields,
   TodayMember,
   TodaySession,
   TodaysMeals,
@@ -220,6 +226,27 @@ export default class MealsService extends Service {
         return { ...session, confirmed_by, confirmed_at, locked };
       }),
     });
+  }
+
+  /** The home's meal sessions for Home rules (from the cache while fresh). */
+  async readSessions(): Promise<MealSession[]> {
+    const { content } =
+      await this.store.request<Doc<MealSession[]>>(getMealSessions());
+    return content.data;
+  }
+
+  /**
+   * Turn the meal sessions on or off and set their weights (B26, B28). The
+   * answer replaces the cached sessions; today's meals and the grids list
+   * other sessions now, so they are read again when next shown (B72).
+   */
+  async saveSessions(sessions: MealSessionFields[]): Promise<MealSession[]> {
+    const { content } = await this.store.request<Doc<MealSession[]>>(
+      saveMealSessions(sessions),
+    );
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
+    return content.data;
   }
 
   /** Today's meals with `fields` changed, on Home and in the cache (B72). */

@@ -1,4 +1,4 @@
-import { jsonRequest, readRequest, type Records } from './request';
+import { jsonRequest, readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -23,9 +23,13 @@ export type SavedMealDay = Schemas['MealDayOut'];
 /** Sessions of a date to confirm, and what confirming answers. */
 export type ConfirmFields = Schemas['ConfirmIn'];
 export type Confirmed = Schemas['ConfirmedOut'];
+/** A meal session on Home rules, and what saving them sends. */
+export type MealSession = Schemas['MealSessionOut'];
+export type MealSessionFields = Schemas['MealSessionIn'];
 
 const TODAY: Records = { resource: 'todays-meals' };
 const MONTH: Records = { resource: 'meal-month', id: 'month' };
+const SESSION: Records = { resource: 'meal-session' };
 
 /** Today's meals in the home: one record, kept in the cache (B70). */
 export function getTodaysMeals() {
@@ -62,4 +66,20 @@ export function saveHomeGuests(fields: MealDayFields) {
  */
 export function confirmMeals(fields: ConfirmFields) {
   return jsonRequest('POST', 'meal-days/confirm', fields);
+}
+
+/** The home's meal sessions for Home rules, with their weights this month. */
+export function getMealSessions() {
+  return readRequest('meal-sessions', SESSION);
+}
+
+/**
+ * Turn the sessions on or off and set their weights (owner only). The
+ * answer replaces the cached sessions.
+ */
+export function saveMealSessions(sessions: MealSessionFields[]) {
+  return saveRequest('PUT', 'meal-sessions', sessions, {
+    ...SESSION,
+    replaces: 'meal-sessions',
+  });
 }
