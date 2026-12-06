@@ -211,10 +211,10 @@ change it" is T21.4 and T21.5)
 
 ### B23 — Billable meals: confirmed sessions only, own + guests × weight, home guests left out; By member shows them
 
-- [x] T23.1 unit — `test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests`
-- [x] T23.2 unit — `test_a_months_weight_is_the_latest_that_has_started`
-- [x] T23.3 unit — `test_meal_month_has_each_members_billable_meals_and_the_homes`
-- [x] T23.4 unit — `test_confirming_answers_the_months_billable_meals`
+- [x] T23.1 unit — `test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests` ✅ (passed at once, built for T21.2; mutations: counting sessions not confirmed, or leaving the weight out, fail it)
+- [x] T23.2 unit — `test_a_months_weight_is_the_latest_that_has_started` ✅ (passed at once, built for T21.2; mutations: ignoring the start, taking the first row, or any session's row, fail it)
+- [x] T23.3 unit — `test_meal_month_has_each_members_billable_meals_and_the_homes` ✅
+- [x] T23.4 unit — `test_confirming_answers_the_months_billable_meals` ✅
 - [x] T23.5 web integration — By member shows each member's billable meals and All
 
 ### B24 — Cost per meal = groceries ÷ billable meals, 0 with none; October 2026 to the paisa

@@ -40,6 +40,7 @@ from app.modules.meals.models import (
     MealSessionWeight,
 )
 from app.modules.meals.schemas import (
+    BillableOut,
     ColumnTotalOut,
     ConfirmedOut,
     ConfirmIn,
@@ -342,7 +343,7 @@ def confirm_days(
         now: The current time.
 
     Returns:
-        The confirmed session days.
+        The confirmed session days, and the month's billable meals after.
 
     Raises:
         HTTPException: 400 for a date after today in the home (B20); 404
@@ -380,7 +381,15 @@ def confirm_days(
             new_values={"confirmed_at": now.isoformat()},
         )
     session.commit()
-    return ConfirmedOut(days=[meal_day_out(session, editor, day) for day in days])
+    billable = billable_meals(session, editor.home_id, month_start(data.served_on))
+    return ConfirmedOut(
+        days=[meal_day_out(session, editor, day) for day in days],
+        billable=[
+            BillableOut(membership_id=member_id, billable=meals)
+            for member_id, meals in billable.items()
+        ],
+        billable_meals=sum(billable.values(), Decimal(0)),
+    )
 
 
 def session_day(
@@ -902,6 +911,7 @@ def meal_month(
             col(MembershipPeriod.membership_id).in_([m.id for m in members])
         )
     ).all()
+    billable = billable_meals(session, home.id, month)
     return MealMonthOut(
         month=month,
         months=months,
@@ -911,7 +921,14 @@ def meal_month(
             for each in sessions
         ],
         members=[
-            grid_member(viewer, member, stays, days, (first, last))
+            grid_member(
+                viewer,
+                member,
+                stays,
+                days,
+                (first, last),
+                billable.get(member.id, Decimal(0)),
+            )
             for member in members
         ],
         entries=[
@@ -943,6 +960,7 @@ def meal_month(
             for day in month_days
         ],
         home_guests_total=sum(day.home_guests for day in month_days),
+        billable_meals=sum(billable.values(), Decimal(0)),
     )
 
 
@@ -952,6 +970,7 @@ def grid_member(
     stays: Sequence[MembershipPeriod],
     days: list[date],
     open_between: tuple[date, date],
+    billable: Decimal,
 ) -> GridMemberOut:
     """A member's column heading in the grid, with their days (B13, B15).
 
@@ -961,10 +980,11 @@ def grid_member(
         stays: Every stay of the grid's members.
         days: The month's days.
         open_between: The first and last day ``viewer`` may set meals for.
+        billable: Their billable meals that month.
 
     Returns:
-        Their name, the days they lived in the home, and the days of those
-        whose meals ``viewer`` may change.
+        Their name, the days they lived in the home, the days of those whose
+        meals ``viewer`` may change, and their billable meals.
     """
     first, last = open_between
     lived = [
@@ -978,6 +998,7 @@ def grid_member(
         name=member.name,
         lived_days=lived,
         open_days=[day for day in lived if may_change and first <= day <= last],
+        billable=billable,
     )
 
 

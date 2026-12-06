@@ -1131,3 +1131,128 @@ def test_confirmed_sessions_are_locked_for_members_only(
         ("dinner", False),
     ]
     assert [day.locked for day in grid.days] == [locked]
+
+
+def test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN lunch counts as 0.5 a meal in November; today Maruf has 1 lunch
+          and 1 guest, lunch confirmed; Rabbi has 1 dinner with 2 home
+          guests, dinner confirmed; Hijam had 1 lunch yesterday, waiting
+    WHEN  November's billable meals are counted
+    THEN  Maruf has 1 ((1 + 1) x 0.5), Rabbi 1, and Hijam none
+    """
+    lunch_weight = session.exec(
+        select(MealSessionWeight).where(
+            MealSessionWeight.meal_session_id == flat.sessions[MealSessionKind.LUNCH].id
+        )
+    ).one()
+    lunch_weight.weight = Decimal("0.5")
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, guests="1"), clock()
+    )
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+    )
+    service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
+    yesterday = TODAY - timedelta(days=1)
+    service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.hijam, served_on=yesterday), clock()
+    )
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, MealSessionKind.LUNCH, MealSessionKind.DINNER),
+        clock(),
+    )
+
+    billable = service.billable_meals(session, flat.hijam.home_id, date(2026, 11, 1))
+
+    assert billable == {flat.maruf.id: 1, flat.rabbi.id: 1}
+
+
+@pytest.mark.parametrize(
+    ("month", "weight"),
+    [(date(2026, 11, 1), "1"), (date(2026, 12, 1), "0.5"), (date(2027, 3, 1), "0.5")],
+    ids=["November", "December", "March"],
+)
+def test_a_months_weight_is_the_latest_that_has_started(
+    month: date, weight: str
+) -> None:
+    """
+    GIVEN lunch counts as 1 meal from November and 0.5 from December, and
+          dinner as 2 from December
+    WHEN  lunch's weight is asked for November, December or March
+    THEN  it is 1, 0.5 and 0.5
+    """
+    home_id, lunch, dinner = uuid.uuid7(), uuid.uuid7(), uuid.uuid7()
+    weights = [
+        MealSessionWeight(
+            home_id=home_id,
+            meal_session_id=session_id,
+            starts_on=starts_on,
+            weight=Decimal(each),
+        )
+        for session_id, starts_on, each in [
+            (lunch, date(2026, 11, 1), "1"),
+            (dinner, date(2026, 12, 1), "2"),
+            (lunch, date(2026, 12, 1), "0.5"),
+        ]
+    ]
+
+    assert service.weight_for(weights, lunch, month) == Decimal(weight)
+
+
+def test_meal_month_has_each_members_billable_meals_and_the_homes(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Maruf has 1 lunch and 1 guest, lunch confirmed; Rabbi has 1
+          dinner, waiting
+    WHEN  Hijam (manager) reads November's grid
+    THEN  Maruf has 2 billable meals, everyone else 0, and the home 2
+    """
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, guests="1"), clock()
+    )
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+    )
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
+
+    assert {each.membership_id: each.billable for each in grid.members} == {
+        flat.rabbi.id: 0,
+        flat.hijam.id: 0,
+        flat.maruf.id: 2,
+    }
+    assert grid.billable_meals == 2
+
+
+def test_confirming_answers_the_months_billable_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Maruf has 1 lunch, and Rabbi 1 lunch and 1 guest
+    WHEN  Hijam (manager) confirms lunch
+    THEN  the answer has Maruf's 1 and Rabbi's 2 billable meals in November,
+          and the home's 3
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, guests="1"), clock()
+    )
+
+    confirmed = service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    assert {each.membership_id: each.billable for each in confirmed.billable} == {
+        flat.maruf.id: 1,
+        flat.rabbi.id: 2,
+    }
+    assert confirmed.billable_meals == 3

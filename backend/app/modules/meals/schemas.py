@@ -109,6 +109,8 @@ class GridMemberOut(BaseModel):
     lived_days: list[date]
     # Of those, the days whose meals the one asking may change (B15, B16).
     open_days: list[date]
+    # Their billable meals that month: confirmed sessions only (BR-2).
+    billable: Decimal
 
 
 class GridEntryOut(BaseModel):
@@ -166,6 +168,8 @@ class MealMonthOut(BaseModel):
     # FR-108), and its home guests in all.
     days: list[SessionDayOut]
     home_guests_total: int
+    # The home's billable meals that month (BR-2).
+    billable_meals: Decimal
 
 
 class MealDayIn(BaseModel):
@@ -194,7 +198,17 @@ class ConfirmIn(BaseModel):
     meal_session_ids: list[uuid.UUID] = Field(min_length=1)
 
 
+class BillableOut(BaseModel):
+    """A member's billable meals in a month (BR-2)."""
+
+    membership_id: uuid.UUID
+    billable: Decimal
+
+
 class ConfirmedOut(BaseModel):
-    """The confirmed session days."""
+    """The confirmed session days, and the month's billable meals after."""
 
     days: list[MealDayOut]
+    # Members with billable meals that month, and the home's in all (BR-2).
+    billable: list[BillableOut]
+    billable_meals: Decimal
