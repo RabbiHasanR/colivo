@@ -224,3 +224,61 @@ export function mealMonthApi(...months: MealMonth[]) {
     return HttpResponse.json({ success: true, message: 'Meals', data: month });
   });
 }
+
+export type SessionDay = Schemas['SessionDayOut'];
+export type MealDay = Schemas['MealDayOut'];
+export type MealDayFields = Schemas['MealDayIn'];
+export type Confirmed = Schemas['ConfirmedOut'];
+
+/** A session on a date: no home guests and waiting, unless given. */
+export function sessionDay(
+  meal_session_id: string,
+  served_on: string,
+  fields: Partial<SessionDay> = {},
+): SessionDay {
+  return {
+    meal_session_id,
+    served_on,
+    home_guests: 0,
+    confirmed_by: null,
+    confirmed_at: null,
+    locked: false,
+    ...fields,
+  };
+}
+
+/**
+ * `PUT /meal-days` answers with the home guests sent, waiting, and the
+ * totals given (the API works them out). Each body sent is added to `sent`.
+ */
+export function saveHomeGuestsApi(
+  totals: Pick<MealDay, 'cook_for' | 'cook_for_total' | 'home_guests_total'>,
+  sent: MealDayFields[] = [],
+) {
+  return http.put('*/api/v1/meal-days', async ({ request }) => {
+    const fields = (await request.json()) as MealDayFields;
+    sent.push(fields);
+    const saved: MealDay = {
+      ...sessionDay(fields.meal_session_id, fields.served_on, {
+        home_guests: fields.home_guests,
+      }),
+      ...totals,
+    };
+    return HttpResponse.json({
+      success: true,
+      message: 'Home guests saved',
+      data: saved,
+    });
+  });
+}
+
+/** `POST /meal-days/confirm` answers with `confirmed`. */
+export function confirmMealsApi(confirmed: Confirmed) {
+  return http.post('*/api/v1/meal-days/confirm', () =>
+    HttpResponse.json({
+      success: true,
+      message: 'Meals confirmed',
+      data: confirmed,
+    }),
+  );
+}
