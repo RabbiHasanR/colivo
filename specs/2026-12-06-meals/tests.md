@@ -228,3 +228,53 @@ change it" is T21.4 and T21.5)
 
 - [x] T25.1 unit — `test_meal_month_has_no_cost_per_meal_until_groceries` ✅
 - [x] T25.2 web integration — the Live cost per meal card shows "—", "Shows after the first groceries" and "107 billable meals" ✅
+
+## Group 5 — Meal sessions on Home rules
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_owner_turns_breakfast_on_at_half_a_meal`
+(the owner turns breakfast on at half a meal; `GET /meal-sessions` then
+lists Breakfast on at 0.5, and today's meals have a Breakfast session)
+Web acceptance: `web/tests/acceptance/meal-sessions-test.ts` › owner turns breakfast on and it appears on the grid
+(on Home rules one save is sent; opening Meals reads the grid and today's
+meals again, as they are stale, and the grid shows the Breakfast columns)
+End-to-end: `web/e2e/meals.spec.ts` › the phase journey (the owner turns
+breakfast on, a member logs meals and a guest, a manager adds a home guest
+and confirms today, the member can't change the confirmed session, the
+grid's billable meals match)
+
+### B26 — The owner turns sessions on or off; from today one that is off leaves Today's meals, takes no meals or confirmations, keeps its past meals
+
+- [x] T26.1 unit — `test_owner_turns_a_session_off_and_it_leaves_todays_meals` (dinner off: today's meals list lunch only)
+- [x] T26.2 unit — `test_a_session_that_is_off_cant_be_confirmed` (400 "Dinner is off in this home.", today and an earlier day)
+- [ ] T26.3 unit — a session that is off takes no meals _(T8.1 covers it)_
+- [ ] T26.4 unit — the grid keeps a session that is off while it has meals that month _(T13.2 covers it)_
+- [x] T26.5 integration — `GET /api/v1/meal-sessions` answers 200 to a member with Breakfast, Lunch, Dinner in order, each on or off, with its weight this month
+- [x] T26.6 web integration — the owner's Meal sessions card: pressing Breakfast, then Save sessions, sends one save with all three; Save is off until something changes
+- [x] T26.7 web unit — `MealsService.saveSessions` updates the cached sessions from its answer, and today's meals and the grid are read again when next shown
+- [x] T26.8 web integration — the Meals note names the sessions on and off ("Sessions: Lunch, Dinner (Breakfast off)") and links to Home rules
+
+### B27 — At least one session stays on (400)
+
+- [x] T27.1 unit — `test_at_least_one_meal_session_stays_on` ("Keep at least one meal session on."; nothing saved)
+- [ ] T27.2 integration — 400 from the endpoint _(the router passes the service's 400 on, as every endpoint does)_
+- [x] T27.3 web integration — a refused save shows the API's message on the card
+
+### B28 — Breakfast counts as half a meal or 1; a change applies to the whole month it is made in
+
+- [x] T28.1 unit — `test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs` (in December breakfast → 1: December's billable breakfast counts 1, November's still 0.5)
+- [x] T28.2 unit — `test_changing_a_weight_again_in_the_month_updates_its_row` (one December row, not two)
+- [x] T28.3 web integration — choosing "1 meal" under Breakfast counts as sends breakfast's weight 1
+
+### B29 — A weight other than half a meal or 1 is refused (422)
+
+- [x] T29.1 integration — `PUT /api/v1/meal-sessions` answers 422 for weight 0.3 or 2, a session missing, or one sent twice (parametrised)
+
+### B30 — Only the owner changes meal sessions (403); managers and members see text
+
+- [x] T30.1 integration — `PUT /api/v1/meal-sessions` answers 403 for a manager and for a member (parametrised)
+- [x] T30.2 web integration — a manager or member sees "On: Lunch, Dinner · Off: Breakfast" and "Breakfast counts as half a meal", with no toggles or Save
+- [ ] T30.3 integration — another home's sessions → 404 _(the request has no ids: sessions are found by kind in the owner's own home, so another home's can't be named)_
+
+### B31 — Every change to the meal sessions is kept in history
+
+- [x] T31.1 unit — `test_meal_session_changes_are_kept_in_history` (a row per changed session with old and new `is_on` and `weight`; an unchanged session logs nothing)
