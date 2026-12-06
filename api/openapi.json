@@ -3503,6 +3503,118 @@
           }
         }
       }
+    },
+    "/api/v1/meals/today": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Todays Meals",
+        "description": "Today's meals in the home, with Cook for (B9).",
+        "operationId": "todays_meals_api_v1_meals_today_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_TodaysMealsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-entries": {
+      "put": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Save Meal Entry",
+        "description": "Set a member's own and guest meals for one date and session (B2).\n\nRaises:\n    HTTPException: 403 for someone else's meals.",
+        "operationId": "save_meal_entry_api_v1_meal_entries_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealEntryIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5236,6 +5348,149 @@
         "title": "MeUpdateIn",
         "description": "Fix your own name; sending it also finishes the first log-in check."
       },
+      "MealCountOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "type": "string",
+            "title": "Own"
+          },
+          "guests": {
+            "type": "string",
+            "title": "Guests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "own",
+          "guests"
+        ],
+        "title": "MealCountOut",
+        "description": "A member's own and guest meals in one session."
+      },
+      "MealEntryIn": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Own"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Guests",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "meal_session_id",
+          "served_on",
+          "own"
+        ],
+        "title": "MealEntryIn",
+        "description": "A member's own and guest meals for one date and session (FR-08)."
+      },
+      "MealEntryOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "own": {
+            "type": "string",
+            "title": "Own"
+          },
+          "guests": {
+            "type": "string",
+            "title": "Guests"
+          },
+          "member_total": {
+            "type": "string",
+            "title": "Member Total"
+          },
+          "cook_for": {
+            "type": "string",
+            "title": "Cook For"
+          },
+          "cook_for_total": {
+            "type": "string",
+            "title": "Cook For Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "meal_session_id",
+          "served_on",
+          "own",
+          "guests",
+          "member_total",
+          "cook_for",
+          "cook_for_total"
+        ],
+        "title": "MealEntryOut",
+        "description": "A saved meal entry, with the totals of its day the screens show."
+      },
+      "MealSessionKind": {
+        "type": "string",
+        "enum": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "title": "MealSessionKind",
+        "description": "A meal the home may serve each day (FR-106), in the order of the day."
+      },
       "MemberIn": {
         "properties": {
           "name": {
@@ -6835,6 +7090,48 @@
         ],
         "title": "StandardResponse[MePersonOut]"
       },
+      "StandardResponse_MealEntryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealEntryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MealEntryOut]"
+      },
       "StandardResponse_MemberOut_": {
         "properties": {
           "success": {
@@ -7002,6 +7299,48 @@
           "message"
         ],
         "title": "StandardResponse[SetupOut]"
+      },
+      "StandardResponse_TodaysMealsOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodaysMealsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[TodaysMealsOut]"
       },
       "StandardResponse_Union_HomeDetailsOut__HomeDetailsPublicOut__": {
         "properties": {
@@ -7370,6 +7709,112 @@
           "message"
         ],
         "title": "StandardResponse[list[HomeChoiceOut]]"
+      },
+      "TodayMemberOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/MealCountOut"
+            },
+            "type": "array",
+            "title": "Meals"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "name",
+          "meals",
+          "total"
+        ],
+        "title": "TodayMemberOut",
+        "description": "Someone who lives in the home today, with their meals per session."
+      },
+      "TodaySessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "cook_for": {
+            "type": "string",
+            "title": "Cook For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "cook_for"
+        ],
+        "title": "TodaySessionOut",
+        "description": "A session served today, and how many plates to cook for it (BR-24)."
+      },
+      "TodaysMealsOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/TodaySessionOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "cook_for_total": {
+            "type": "string",
+            "title": "Cook For Total"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TodayMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "my_membership_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Membership Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "sessions",
+          "cook_for_total",
+          "members",
+          "my_membership_id"
+        ],
+        "title": "TodaysMealsOut",
+        "description": "Today's meals on Home: who eats what, and Cook for (B9)."
       },
       "UploadIn": {
         "properties": {
