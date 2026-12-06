@@ -65,13 +65,20 @@ export function todaysMealsApi(today: TodaysMeals = onlyRabbiToday) {
   );
 }
 
+/** The totals a save answers with; the grid's two are 0 unless given. */
+type SavedTotals = Pick<
+  MealEntry,
+  'member_total' | 'cook_for' | 'cook_for_total'
+> &
+  Partial<Pick<MealEntry, 'column_total' | 'month_total'>>;
+
 /**
  * `PUT /meal-entries` answers with the counts sent and the totals given
  * (the API works them out; a test only says what it answers). Each body
  * sent is added to `sent`.
  */
 export function saveMealsApi(
-  totals: Pick<MealEntry, 'member_total' | 'cook_for' | 'cook_for_total'>,
+  totals: SavedTotals,
   sent: MealEntryFields[] = [],
 ) {
   return http.put('*/api/v1/meal-entries', async ({ request }) => {
@@ -81,6 +88,8 @@ export function saveMealsApi(
       ...fields,
       own: String(fields.own),
       guests: String(fields.guests),
+      column_total: '0',
+      month_total: '0',
       ...totals,
     };
     return HttpResponse.json({

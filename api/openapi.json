@@ -3555,13 +3555,81 @@
         }
       }
     },
+    "/api/v1/meals": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Meal Month",
+        "description": "The meal grid for a month, by its 1st; this month when none (B12).",
+        "operationId": "meal_month_api_v1_meals_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealMonthOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meal-entries": {
       "put": {
         "tags": [
           "Meals"
         ],
         "summary": "Save Meal Entry",
-        "description": "Set a member's own and guest meals for one date and session (B2).\n\nRaises:\n    HTTPException: 403 for someone else's meals.",
+        "description": "Set a member's own and guest meals for one date and session (B2, B16).\n\nRaises:\n    HTTPException: 403 for a member sending someone else's meals.",
         "operationId": "save_meal_entry_api_v1_meal_entries_put",
         "parameters": [
           {
@@ -3936,6 +4004,32 @@
         ],
         "title": "CodeSentOut",
         "description": "How the code was sent and how long it works; the same for any contact."
+      },
+      "ColumnTotalOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "meal_session_id",
+          "total"
+        ],
+        "title": "ColumnTotalOut",
+        "description": "The Month row: a member's meals in one session over the month."
       },
       "Contact": {
         "properties": {
@@ -4393,6 +4487,26 @@
         "title": "ContactStatus",
         "description": "Which contacts to list: current ones, or past ones (FR-110)."
       },
+      "DayTotalOut": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "total"
+        ],
+        "title": "DayTotalOut",
+        "description": "A date's meals in the grid: own + guests, without weights."
+      },
       "DeactivateIn": {
         "properties": {
           "on": {
@@ -4467,6 +4581,96 @@
         ],
         "title": "DocumentsIn",
         "description": "Add documents, saved together: finished uploads (B112)."
+      },
+      "GridEntryOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "own": {
+            "type": "string",
+            "title": "Own"
+          },
+          "guests": {
+            "type": "string",
+            "title": "Guests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "meal_session_id",
+          "served_on",
+          "own",
+          "guests"
+        ],
+        "title": "GridEntryOut",
+        "description": "One cell of the grid: a member's meals for a date and session."
+      },
+      "GridMemberOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "open_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Open Days",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "name"
+        ],
+        "title": "GridMemberOut",
+        "description": "Someone who lived in the home in the grid's month."
+      },
+      "GridSessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "is_on": {
+            "type": "boolean",
+            "title": "Is On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "is_on"
+        ],
+        "title": "GridSessionOut",
+        "description": "A column group of the meal grid: a session on, or with meals."
       },
       "HTTPValidationError": {
         "properties": {
@@ -5465,6 +5669,14 @@
           "cook_for_total": {
             "type": "string",
             "title": "Cook For Total"
+          },
+          "column_total": {
+            "type": "string",
+            "title": "Column Total"
+          },
+          "month_total": {
+            "type": "string",
+            "title": "Month Total"
           }
         },
         "type": "object",
@@ -5476,10 +5688,87 @@
           "guests",
           "member_total",
           "cook_for",
-          "cook_for_total"
+          "cook_for_total",
+          "column_total",
+          "month_total"
         ],
         "title": "MealEntryOut",
         "description": "A saved meal entry, with the totals of its day the screens show."
+      },
+      "MealMonthOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "months": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/GridSessionOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/GridMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/GridEntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "day_totals": {
+            "items": {
+              "$ref": "#/components/schemas/DayTotalOut"
+            },
+            "type": "array",
+            "title": "Day Totals"
+          },
+          "column_totals": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnTotalOut"
+            },
+            "type": "array",
+            "title": "Column Totals"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "months",
+          "today",
+          "sessions",
+          "members",
+          "entries",
+          "day_totals",
+          "column_totals",
+          "total"
+        ],
+        "title": "MealMonthOut",
+        "description": "The meal grid for a month (B12): logged meals, without weights."
       },
       "MealSessionKind": {
         "type": "string",
@@ -7131,6 +7420,48 @@
           "message"
         ],
         "title": "StandardResponse[MealEntryOut]"
+      },
+      "StandardResponse_MealMonthOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealMonthOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MealMonthOut]"
       },
       "StandardResponse_MemberOut_": {
         "properties": {

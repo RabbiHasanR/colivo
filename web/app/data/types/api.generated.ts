@@ -1012,6 +1012,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Meal Month
+         * @description The meal grid for a month, by its 1st; this month when none (B12).
+         */
+        get: operations["meal_month_api_v1_meals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meal-entries": {
         parameters: {
             query?: never;
@@ -1022,10 +1042,10 @@ export interface paths {
         get?: never;
         /**
          * Save Meal Entry
-         * @description Set a member's own and guest meals for one date and session (B2).
+         * @description Set a member's own and guest meals for one date and session (B2, B16).
          *
          *     Raises:
-         *         HTTPException: 403 for someone else's meals.
+         *         HTTPException: 403 for a member sending someone else's meals.
          */
         put: operations["save_meal_entry_api_v1_meal_entries_put"];
         post?: never;
@@ -1162,6 +1182,24 @@ export interface components {
             channel: components["schemas"]["Channel"];
             /** Expires In Seconds */
             expires_in_seconds: number;
+        };
+        /**
+         * ColumnTotalOut
+         * @description The Month row: a member's meals in one session over the month.
+         */
+        ColumnTotalOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Total */
+            total: string;
         };
         /**
          * Contact
@@ -1338,6 +1376,19 @@ export interface components {
          */
         ContactStatus: "current" | "past";
         /**
+         * DayTotalOut
+         * @description A date's meals in the grid: own + guests, without weights.
+         */
+        DayTotalOut: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Total */
+            total: string;
+        };
+        /**
          * DeactivateIn
          * @description Deactivate a member from a date: today or earlier (FR-92).
          */
@@ -1374,6 +1425,63 @@ export interface components {
         DocumentsIn: {
             /** Attachment Ids */
             attachment_ids: string[];
+        };
+        /**
+         * GridEntryOut
+         * @description One cell of the grid: a member's meals for a date and session.
+         */
+        GridEntryOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Own */
+            own: string;
+            /** Guests */
+            guests: string;
+        };
+        /**
+         * GridMemberOut
+         * @description Someone who lived in the home in the grid's month.
+         */
+        GridMemberOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Open Days
+             * @default []
+             */
+            open_days: string[];
+        };
+        /**
+         * GridSessionOut
+         * @description A column group of the meal grid: a session on, or with meals.
+         */
+        GridSessionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["MealSessionKind"];
+            /** Is On */
+            is_on: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1783,6 +1891,40 @@ export interface components {
             cook_for: string;
             /** Cook For Total */
             cook_for_total: string;
+            /** Column Total */
+            column_total: string;
+            /** Month Total */
+            month_total: string;
+        };
+        /**
+         * MealMonthOut
+         * @description The meal grid for a month (B12): logged meals, without weights.
+         */
+        MealMonthOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Months */
+            months: string[];
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Sessions */
+            sessions: components["schemas"]["GridSessionOut"][];
+            /** Members */
+            members: components["schemas"]["GridMemberOut"][];
+            /** Entries */
+            entries: components["schemas"]["GridEntryOut"][];
+            /** Day Totals */
+            day_totals: components["schemas"]["DayTotalOut"][];
+            /** Column Totals */
+            column_totals: components["schemas"]["ColumnTotalOut"][];
+            /** Total */
+            total: string;
         };
         /**
          * MealSessionKind
@@ -2366,6 +2508,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["MealEntryOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[MealMonthOut] */
+        StandardResponse_MealMonthOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["MealMonthOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -4626,6 +4778,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_TodaysMealsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meal_month_api_v1_meals_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealMonthOut_"];
                 };
             };
             /** @description Validation Error */
