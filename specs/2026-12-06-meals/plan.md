@@ -214,17 +214,125 @@ Docs and an empty module. Commit: `chore: add phase 3 groundwork`.
   the acceptance test, `web/e2e/meals.spec.ts`; `make web-screens` gains
   the meal grid and Home with meals.
 
-## 6. Verify and document
+## 6. Sessions by the owner or a manager, with closing times (from use)
+
+Groups 6–11 were agreed on 7 Dec 2026 after using groups 1–5 (second Gate
+0 in [requirements.md](requirements.md#data-model-changes)). Each follows
+the same build order; each web half keeps the screens agreed at Gate 1.
+
+- **Behaviours:** B32–B34 (changes B26, B28–B30).
+- **Acceptance:**
+  - Backend: `backend/tests/meals/test_api.py::test_manager_sets_lunch_to_close_at_noon_thirty`.
+  - Web: `web/tests/acceptance/meal-sessions-test.ts` › manager changes a
+    closing time and a weight.
+- **Tables:** `meal_session.closes_at`; `meal_session_weight.weight`
+  above 0 to 10. Migration `<rev>_session_closing_times.py`.
+
+- **Backend:** `service.py`: `save_meal_sessions` takes the owner or a
+  manager, `closes_at` and any weight; `STARTING_SESSIONS` gains closing
+  times. `schemas.py`: `MealSessionIn`/`Out` with `closes_at`; today's
+  meals send each session's `closes_at`. `router.py`: `PUT /meal-sessions`
+  uses `OwnerOrManagerDep`.
+- **Contract:** `make api-export api-types`.
+- **Web:** `settings/meal-sessions-card.gts`: a row per session with On,
+  counts as and closes at; managers change it. My meals today and Today's
+  meals show "closes 12:00 pm".
+
+## 7. Own meals in any number
+
+- **Behaviours:** B35 (changes B2, B4).
+- **Acceptance:** backend `test_member_logs_two_own_lunches`; web
+  `web/tests/acceptance/todays-meals-test.ts` › member logs two own lunches.
+- **Tables:** `meal_entry.own` numeric(3,1), 0 to 10. Migration
+  `<rev>_own_meals.py`.
+
+- **Backend:** `MealEntryIn.own` 0 to 10 in half steps.
+- **Web:** `utils/meals.ts` `stepped(…, most)` with 10 for own meals; My
+  meals today and the cell popup.
+
+## 8. Confirming a range, undo, and the lock at closing time
+
+- **Behaviours:** B36–B39 (changes B5, B20).
+- **Acceptance:** backend `test_manager_confirms_a_week_and_undoes_tonights_dinner`;
+  web `web/tests/acceptance/confirm-meals-test.ts` › manager confirms a
+  range and undoes dinner.
+- **Tables:** none.
+
+- **Backend:** `check_open` locks a member at `closes_at` on the date (home
+  time zone) instead of midnight; `confirm_days` takes `until` and no ids
+  (every session on); `undo_confirm(...)` before the closing time, with
+  `record_change`. Constant `SESSION_CLOSED`. `POST /meal-days/undo-confirm`.
+- **Web:** `meals/confirm-range-dialog.gts` (one date, from–to, the month);
+  Undo on a confirmed session before its closing time; the new lock
+  message. `MealsService` applies the answers (no re-read).
+
+## 9. Change requests and "✓ I'm eating"
+
+- **Behaviours:** B40–B43 (changes B21).
+- **Acceptance:** backend `test_member_asks_to_change_a_locked_lunch_and_a_manager_approves`;
+  web `web/tests/acceptance/meal-requests-test.ts` › member asks, manager
+  approves.
+- **Tables:** new `meal_change_request`; `meal_entry.sure_at`;
+  `change_log` gains `meal_change_request`. Migration
+  `<rev>_meal_change_requests.py`.
+
+- **Backend:** `meals/requests.py` (or in `service.py` while small):
+  `ask_change`, `decide_request` (approve changes the entry in the same
+  transaction); `MealEntryIn.sure`. Endpoints as in requirements.md → API.
+- **Web:** "Ask to change" popup and "Asked · waiting" on My meals today;
+  `meals/change-requests.gts` card on Meals with Approve / Decline; the ✓
+  toggle and Today's meals ticks.
+
+## 10. Default meals
+
+- **Behaviours:** B44–B49.
+- **Acceptance:** backend `test_home_default_lunch_counts_until_a_member_sets_0`;
+  web `web/tests/acceptance/meal-defaults-test.ts` › member sets a default
+  and it shows on Home.
+- **Tables:** new `meal_default`; `membership.uses_home_meal_default`;
+  `change_log` gains `meal_default`. Migration `<rev>_meal_defaults.py`.
+
+- **Backend:** `meal_count`/totals read the default where no entry exists
+  (one function, `counts_for(...)`, used by today's meals, Cook for and
+  the grid); `confirm_days` writes defaults as entries; defaults endpoints.
+- **Web:** Default for everyone on the sessions card; `profile/my-meal-defaults.gts`
+  on My profile; "1 · default" on My meals today and the grid.
+
+## 11. The home's own sessions
+
+- **Behaviours:** B50–B53 (changes B1).
+- **Acceptance:** backend `test_manager_adds_an_evening_snack_at_half_a_meal`;
+  web `web/tests/acceptance/meal-sessions-test.ts` › manager adds a
+  session and it appears on the grid.
+- **Tables:** `meal_session.name`, `sort_order`, `removed_at` replace
+  `kind`. Migration `<rev>_own_sessions.py` (names and order from `kind`).
+- **End-to-end:** `web/e2e/meals.spec.ts` gains the from-use journey: a
+  manager sets a closing time and the home's default lunch, a member asks
+  to change a locked meal and the manager approves, a week is confirmed,
+  and billable meals match.
+
+- **Backend:** `MealSessionKind` goes; sessions ordered by `sort_order`;
+  `POST` and `DELETE /meal-sessions`; `session_name_taken`. Every `kind`
+  in schemas becomes `name`.
+- **Web:** names instead of kinds everywhere (`sessionName` goes, data-test
+  values use the id); add, rename, reorder and remove on the sessions card.
+
+## 12. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
   matched to the real migrations; the change log row.
-- `specs/tech-stack.md`: **Decided in Phase 3** (sessions as kinds,
-  weights by month, the meal lock, billable meals and cost per meal, totals
-  from PostgreSQL); **Known limitations** (no bulk day edit; cost per meal
-  waits for Phase 4; no month close yet, so any month can be changed).
-- `colivo-design/requirements.md`: a change line on FR-106 (fixed order,
-  breakfast-only weight choice).
+- `specs/tech-stack.md`: **Decided in Phase 3** (the home's own sessions,
+  weights by month, the lock at the closing time, undo before it, change
+  requests, defaults read live and written at confirm, billable meals and
+  cost per meal, totals from PostgreSQL); **Known limitations** (no bulk
+  day edit; no defaults by day of the week; cost per meal waits for Phase
+  4; no month close yet, so any month can be changed).
+- `colivo-design/requirements.md`: change lines on FR-08 (own meals to
+  10, the lock at the closing time, change requests), FR-106 (owner and
+  managers, closing times, any weight, own sessions) and FR-108 (undo
+  before the closing time, confirming a range); the Default meal pattern
+  row moves from P2 to built.
 - `README.md` if setup changed; `specs/roadmap.md`: Phase 3 `✅ Complete`.
 - Tell the user to run `/changelog` before merging.

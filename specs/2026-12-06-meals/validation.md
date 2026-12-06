@@ -19,20 +19,20 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 - B1 — Every home has Breakfast, Lunch and Dinner, once each; a new home,
   and every home that existed before this phase, starts with Lunch and
   Dinner on and Breakfast off, breakfast counting as half a meal and lunch
-  and dinner as 1. [backend]
+  and dinner as 1. [backend] _(Group 11: the three are a starting set; see B50.)_
 
 ### Logging meals
 
 - B2 — A member sets their own meals for each of today's sessions on Home
   (My meals today), in half-meal steps from 0 to 1, and saving again
-  changes the same entry; Today's meals updates at once. [backend] [web]
+  changes the same entry; Today's meals updates at once. [backend] [web] _(Group 7: own meals up to 10; see B35.)_
 - B3 — A member sets their guest meals for a session apart from their own,
   0 or more in half-meal steps; both are their meals. [backend] [web]
 - B4 — Own meals other than 0, 0.5 or 1, or guest meals below 0 or not in
-  half steps, are refused with a clear message (422). [backend] [web]
+  half steps, are refused with a clear message (422). [backend] [web] _(Group 7: own meals up to 10; see B35.)_
 - B5 — A member can't change meals for a day that has ended in the home's
   time zone: "This day has ended. Ask the owner or a manager to change it."
-  (400). Later days are open up to the end of next month. [backend] [web]
+  (400). Later days are open up to the end of next month. [backend] [web] _(Group 8: the lock is the session's closing time; see B36.)_
 - B6 — A member changes only their own meals; changing another member's is
   refused (403). [backend]
 - B7 — Meals are only for a day the member lives in the home: before they
@@ -77,11 +77,11 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
   "Confirmed by Rabbi · 2:10 pm", and a waiting one "Waiting · not counted
   yet". [backend] [web]
 - B20 — A session can't be confirmed before its date (400); a confirmation
-  is never undone, and confirming again keeps the first one. [backend]
+  is never undone, and confirming again keeps the first one. [backend] _(Group 8: a confirmation can be undone before the closing time; see B37, B38.)_
 - B21 — Once a session is confirmed, a member can't change their meals in
   it: "Lunch was confirmed by Rabbi, so only the owner or a manager can
   change it now." (400). The owner or a manager still can; it counts at
-  once and is kept in history. [backend] [web]
+  once and is kept in history. [backend] [web] _(Group 9: the member asks with a change request; see B40.)_
 - B22 — A member can't set home guests or confirm a session (403), and
   sees no Confirm buttons and no home-guest popup. [backend] [web]
 - B23 — Billable meals count only confirmed sessions: each member's own +
@@ -102,17 +102,105 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 - B26 — The owner turns Breakfast, Lunch and Dinner on or off on Home rules;
   from today a session that is off leaves Today's meals and My meals today,
   takes no meals or confirmations, and keeps its past meals in the grid.
-  [backend] [web]
+  [backend] [web] _(Group 6: managers too; see B32.)_
 - B27 — At least one session stays on: "Keep at least one meal session on."
   (400). [backend] [web]
 - B28 — The owner sets breakfast to count as half a meal or 1 meal; the
   change applies to the whole month it is made in, and earlier months'
-  billable meals keep their weight. [backend] [web]
+  billable meals keep their weight. [backend] [web] _(Group 6: any session, any weight; see B33.)_
 - B29 — A weight other than half a meal or 1 meal is refused (422).
-  [backend]
+  [backend] _(Group 6: replaced by B33.)_
 - B30 — Only the owner changes meal sessions: managers and members see
-  them as text, and their change is refused (403). [backend] [web]
+  them as text, and their change is refused (403). [backend] [web] _(Group 6: managers too; see B32.)_
 - B31 — Every change to the meal sessions is kept in history. [backend]
+
+### Sessions by the owner or a manager (group 6)
+
+- B32 — The owner or a manager manages the meal sessions on Home rules:
+  on or off, weights and closing times; members see them as text, and
+  their change is refused (403). [backend] [web]
+- B33 — A session's weight is any number above 0 up to 10 (breakfast
+  starts at half a meal, every other session at 1); 0, a negative number
+  or more than 10 is refused (422). A change applies to the whole month it
+  is made in, and earlier months keep theirs. [backend] [web]
+- B34 — Every session has a closing time in the home's time zone: new and
+  existing homes start with Breakfast 7:00 am, Lunch 12:00 pm and Dinner
+  6:00 pm; the owner or a manager changes it, from now on. My meals today
+  and Today's meals show it ("closes 12:00 pm"). [backend] [web]
+
+### Own meals in any number (group 7)
+
+- B35 — A member's own meals for a session are 0 or more in half-meal
+  steps, up to 10, and guest meals stay a separate count; anything else is
+  refused with a clear message (422). [backend] [web]
+
+### Confirming and the lock (group 8)
+
+- B36 — A member changes their own meals in a session until its closing
+  time on that date, or until it is confirmed, whichever comes first:
+  "Lunch closed at 12:00 pm. Ask the owner or a manager to change it."
+  (400). Later dates stay open up to the end of next month. [backend] [web]
+- B37 — The owner or a manager confirms, in one go, every waiting session
+  that is on for one chosen date, a range of dates or a whole month, up to
+  today; a date after today is refused (400), and a confirmed session keeps
+  its first confirmation. [backend] [web]
+- B38 — The owner or a manager undoes a confirmation before the session's
+  closing time on its date: it goes back to "Waiting · not counted yet",
+  leaves billable meals, and members can change it again. After the closing
+  time the undo is refused: "Lunch closed at 12:00 pm, so its confirmation
+  stays." (400). The undo is kept in history. [backend] [web]
+- B39 — A member can't undo a confirmation (403) and sees no Undo.
+  [backend] [web]
+
+### Change requests and "I'm eating" (group 9)
+
+- B40 — Once their meal is locked, a member asks for a change with the
+  counts they want ("Ask to change"); a meal has one open request at a time
+  (another is refused, 400), and they see "Asked · waiting". [backend] [web]
+- B41 — The owner or a manager sees the open requests on Meals and approves
+  one (the meal changes at once, Cook for and billable meals follow, kept in
+  history) or declines it; the member sees "Approved" or "Declined".
+  [backend] [web]
+- B42 — A member can't decide a request or ask for another member's meal
+  (403); another home's request is 404 and never revealed. [backend]
+- B43 — A member ticks "✓ I'm eating" on their meal for a session, and can
+  untick it, until the meal locks; Today's meals shows the tick to
+  everyone; billable meals don't change. [backend] [web]
+
+### Default meals (group 10)
+
+- B44 — A member sets their own default meals for each session; on a date
+  they set nothing for a session, the default counts in My meals today,
+  Today's meals, Cook for and the grid ("1 · default"); setting a count for
+  that date, 0 included, replaces it for that date. [backend] [web]
+- B45 — The owner or a manager sets the home's default meals for each
+  session, for everyone; a member's own default beats it. A member can't
+  change the home's default or another member's (403). [backend] [web]
+- B46 — A member turns the home's default off for themselves; then only
+  their own default, if any, counts for them. [backend] [web]
+- B47 — A default counts only on dates the member lives in the home, and
+  for sessions that are on. [backend]
+- B48 — Confirming a session writes each default that counts as that
+  member's meals, so a later default change never changes a confirmed
+  date's meals or billable meals; undoing the confirmation keeps them.
+  [backend]
+- B49 — Every change to default meals, and to the opt-out, is kept in
+  history. [backend]
+
+### The home's own sessions (group 11)
+
+- B50 — The owner or a manager adds a session with a name (1–30
+  characters), a weight and a closing time ("Evening snack", half a meal,
+  5:00 pm); it is on, last in the day's order, and shows wherever sessions
+  do. [backend] [web]
+- B51 — The owner or a manager renames sessions and changes their order;
+  every screen lists sessions in that order. [backend] [web]
+- B52 — Two sessions of a home can't share a name, ignoring case: "There's
+  already a session called Lunch." (400). [backend] [web]
+- B53 — The owner or a manager removes a session: from today it takes no
+  meals and leaves Today's meals; its past meals stay in the grid and in
+  billable meals, and its name can be used again. The last session that is
+  on can't be removed (B27). [backend] [web]
 
 ## Automated checks
 
@@ -177,6 +265,16 @@ is groundwork and has no tests.
    third-party requests, and the wording matches
    [Screens](requirements.md#screens). With the Network tab open, tapping a
    stepper several times makes one save, and nothing is read again after it.
+
+7. **Groups 6–11.** As Hijam (manager) on Home rules: set Lunch to close
+   in two minutes; as Maruf change lunch before it closes, then see the
+   lock message after. Confirm a past week in one go; undo today's dinner
+   before 6:00 pm, then try after it (refused). As Maruf ask to change a
+   locked lunch; as Hijam approve it and see Cook for and billable meals
+   follow. Set the home's default lunch to 1 and Maruf's own to 0.5; Maruf
+   opts out of the home's; confirm and check the written meals, then change
+   the default and see the confirmed day unchanged. Add "Evening snack",
+   rename it, move it first, remove it: its past meals stay.
 
 ## Done means
 
