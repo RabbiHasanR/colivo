@@ -265,7 +265,7 @@ export default class MealGrid extends Component<{
                   {{/if}}
                 </td>
                 <td
-                  class="{{CELL}} text-left"
+                  class="{{CELL}} text-left text-xs font-semibold"
                   data-test-confirmed={{day.served_on}}
                 >
                   {{#each

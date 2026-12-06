@@ -60,25 +60,31 @@ export default class TodayCard extends Component<{
   }
 
   <template>
-    <Card class="flex flex-col gap-3 p-4" data-test-today-card>
-      <h2 class="font-sans text-base font-semibold">Today ·
+    <Card class="flex min-w-0 flex-col px-4 pt-1 pb-3.5" data-test-today-card>
+      <h2 class="pt-2.5 pb-1.5 font-sans text-base font-semibold">Today ·
         {{dayMonth @today.date}}</h2>
       {{#each @today.sessions as |session|}}
-        <div class="flex flex-col gap-1">
-          <span
-            class="text-sm font-medium"
-            data-test-today-session={{session.kind}}
-          >{{sessionName session.kind}}
-            · cook for
-            {{mealCount session.cook_for}}</span>
-          <span
-            class="text-[13px] text-muted"
-            data-test-today-status={{session.kind}}
-          >{{statusOf session}}</span>
+        <div
+          class="flex items-center justify-between gap-2.5 border-t border-divider py-2.5"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span
+              class="text-sm font-semibold"
+              data-test-today-session={{session.kind}}
+            >{{sessionName session.kind}}
+              · cook for
+              {{mealCount session.cook_for}}</span>
+            <span
+              class="text-xs font-semibold
+                {{if session.confirmed_by 'text-primary' 'text-owes'}}"
+              data-test-today-status={{session.kind}}
+            >{{statusOf session}}</span>
+          </div>
           {{#if @canManage}}
             {{#unless session.confirmed_by}}
               <Button
-                class="self-start"
+                @variant="outline"
+                class="shrink-0 px-3.5!"
                 data-test-today-confirm={{session.kind}}
                 {{on "click" (fn this.confirm session)}}
               >Confirm {{session.kind}}</Button>
@@ -88,7 +94,8 @@ export default class TodayCard extends Component<{
       {{/each}}
       {{#if @canManage}}
         <Button
-          class="self-start"
+          @variant="secondary"
+          class="mt-1 w-full px-3.5! font-medium"
           data-test-add-home-guest
           {{on "click" this.openGuests}}
         >+ Add a home guest</Button>

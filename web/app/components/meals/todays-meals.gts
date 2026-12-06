@@ -54,6 +54,13 @@ const TodaysMeals: TOC<{
         data-test-todays-meals-title
       >Today's meals ·
         {{dayMonth @today.date}}</h2>
+      {{#if @canManage}}
+        <LinkTo
+          @route="authenticated.meals"
+          class="text-[13px] font-semibold text-primary"
+          data-test-meal-grid-link
+        >Meal grid ›</LinkTo>
+      {{/if}}
     </div>
     <ScrollBox>
       <table class="w-full border-collapse text-sm tabular-nums">

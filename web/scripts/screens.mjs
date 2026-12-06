@@ -139,12 +139,20 @@ const DECEMBER = Array.from(
   (_, n) => `2026-12-${String(n + 1).padStart(2, '0')}`,
 );
 
+/** Who confirmed a session, and when, as the API sends it. */
+const CONFIRMED = {
+  confirmed_by: 'Rabbi Hasan',
+  confirmed_at: '2026-12-06T14:10:00+06:00',
+};
+
 /**
  * December's meal grid on 6 Dec: Hijam and Rabbi all month, Maruf from
- * 3 Dec; meals logged up to today. `openFrom` is the first day each
- * member's cells open for the one looking (`null`: none).
+ * 3 Dec; meals logged up to today. Lunch is confirmed up to today, dinner
+ * up to yesterday; dinner today waits, with 1 home guest. `openFrom` is
+ * the first day each member's cells open for the one looking (`null`:
+ * none); `locked` whether confirmed sessions are locked for them.
  */
-function mealMonth(openFrom) {
+function mealMonth(openFrom, locked = false) {
   const people = [
     ['m2', 'Hijam Shusil', '2026-12-01'],
     ['m3', 'Maruf', '2026-12-03'],
@@ -179,6 +187,34 @@ function mealMonth(openFrom) {
   });
   const sum = (list) =>
     list.reduce((all, each) => all + Number(each.own) + Number(each.guests), 0);
+  const days = DECEMBER.filter((day) => day <= '2026-12-06').flatMap((day) => [
+    {
+      meal_session_id: 's2',
+      served_on: day,
+      home_guests: 0,
+      ...CONFIRMED,
+      locked,
+    },
+    day === '2026-12-06'
+      ? {
+          meal_session_id: 's3',
+          served_on: day,
+          home_guests: 1,
+          confirmed_by: null,
+          confirmed_at: null,
+          locked: false,
+        }
+      : {
+          meal_session_id: 's3',
+          served_on: day,
+          home_guests: 0,
+          ...CONFIRMED,
+          locked,
+        },
+  ]);
+  const confirmed = entries.filter(
+    (each) => each.meal_session_id === 's2' || each.served_on < '2026-12-06',
+  );
   return {
     month: '2026-12-01',
     months: ['2026-11-01', '2026-12-01', '2027-01-01'],
@@ -192,6 +228,9 @@ function mealMonth(openFrom) {
         name,
         lived_days: lived,
         open_days: first ? lived.filter((day) => day >= first) : [],
+        billable: sum(
+          confirmed.filter((each) => each.membership_id === id),
+        ).toFixed(1),
       };
     }),
     entries,
@@ -212,6 +251,10 @@ function mealMonth(openFrom) {
       })),
     ),
     total: sum(entries).toFixed(1),
+    days,
+    home_guests_total: 1,
+    billable_meals: sum(confirmed).toFixed(1),
+    cost_per_meal: null,
   };
 }
 
@@ -221,10 +264,26 @@ const API = {
   'meals/today': {
     date: '2026-12-06',
     sessions: [
-      { id: 's2', kind: 'lunch', cook_for: '2.0' },
-      { id: 's3', kind: 'dinner', cook_for: '3.0' },
+      {
+        id: 's2',
+        kind: 'lunch',
+        cook_for: '2.0',
+        home_guests: 0,
+        ...CONFIRMED,
+        locked: false,
+      },
+      {
+        id: 's3',
+        kind: 'dinner',
+        cook_for: '4.0',
+        home_guests: 1,
+        confirmed_by: null,
+        confirmed_at: null,
+        locked: false,
+      },
     ],
-    cook_for_total: '5.0',
+    cook_for_total: '6.0',
+    home_guests_total: 1,
     members: [
       todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
       todayMember('m3', 'Maruf', '0.0', '1.0'),
@@ -568,8 +627,15 @@ const ROOMS_EQUAL = {
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
   // Maruf: his own days, from today.
-  meals: mealMonth({ m3: '2026-12-06' }),
-  'meals/today': { ...API['meals/today'], my_membership_id: 'm3' },
+  meals: mealMonth({ m3: '2026-12-06' }, true),
+  'meals/today': {
+    ...API['meals/today'],
+    sessions: API['meals/today'].sessions.map((session) => ({
+      ...session,
+      locked: Boolean(session.confirmed_by),
+    })),
+    my_membership_id: 'm3',
+  },
   me: {
     ...owner,
     membership: {
@@ -687,6 +753,12 @@ const PAGES = [
     path: '/meals',
     loggedIn: true,
     click: '[data-test-cell="m3:lunch:2026-12-04"]',
+  },
+  {
+    name: 'meals-guests',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-home-guests="2026-12-06"]',
   },
   { ...asMember('meals', '/meals'), height: 1400 },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
