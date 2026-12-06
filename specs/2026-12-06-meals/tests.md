@@ -257,7 +257,7 @@ grid's billable meals match)
 
 - [x] T27.1 unit — `test_at_least_one_meal_session_stays_on` ✅ ("Keep at least one meal session on."; nothing saved)
 - [ ] T27.2 integration — 400 from the endpoint _(the router passes the service's 400 on, as every endpoint does)_
-- [x] T27.3 web integration — a refused save shows the API's message on the card
+- [x] T27.3 web integration — a refused save shows the API's message on the card ✅
 
 ### B28 — Breakfast counts as half a meal or 1; a change applies to the whole month it is made in
 

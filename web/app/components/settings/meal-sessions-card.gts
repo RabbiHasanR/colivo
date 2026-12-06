@@ -7,7 +7,9 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { MealSession, MealSessionFields } from '../../services/meals';
 import { sessionName } from '../../utils/meals';
+import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
+import FormError from '../ui/form-error';
 import { choiceClasses } from '../ui/choice-classes';
 
 /** Sessions as the card changes and saves them. */
@@ -30,6 +32,8 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   /** The sessions as last saved, and as the owner is changing them. */
   @tracked saved: MealSessionFields[] = fieldsOf(this.args.sessions);
   @tracked draft: MealSessionFields[] = this.saved;
+  /** Why the API refused the last save: at least one stays on (B27). */
+  @tracked refusal: Refusal | null = null;
 
   /** Save sessions is on once something differs from what is saved. */
   get changed(): boolean {
@@ -46,7 +50,16 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   @action
   async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.saved = fieldsOf(await this.meals.saveSessions(this.draft));
+    this.refusal = null;
+    let sessions: MealSession[];
+    try {
+      sessions = await this.meals.saveSessions(this.draft);
+    } catch (error) {
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+      return;
+    }
+    this.saved = fieldsOf(sessions);
     this.draft = this.saved;
   }
 
@@ -69,6 +82,11 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
             {{/each}}
           </div>
         </fieldset>
+        {{#if this.refusal.message}}
+          <FormError
+            data-test-sessions-error
+          >{{this.refusal.message}}</FormError>
+        {{/if}}
         <Button
           type="submit"
           disabled={{unless this.changed true}}

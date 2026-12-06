@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import { click, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -44,6 +45,33 @@ module(
           { kind: 'dinner', is_on: true, weight: '1.0' },
         ],
       ]);
+    });
+
+    test("a refused save shows the API's message", async function (assert) {
+      // GIVEN the owner's card, and the API refuses every session off
+      // WHEN  they turn Lunch and Dinner off and press Save sessions
+      // THEN  the card shows "Keep at least one meal session on."
+      const message = 'Keep at least one meal session on.';
+      worker.use(
+        http.put('*/api/v1/meal-sessions', () =>
+          HttpResponse.json(
+            { success: false, message, errors: [message] },
+            { status: 400 },
+          ),
+        ),
+      );
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+        </template>,
+      );
+
+      await click('[data-test-session="lunch"]');
+      await click('[data-test-session="dinner"]');
+      await click('[data-test-save-sessions]');
+
+      assert.dom('[data-test-sessions-error]').hasText(message);
     });
   },
 );
