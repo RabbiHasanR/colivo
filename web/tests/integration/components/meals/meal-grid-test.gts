@@ -6,6 +6,7 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  gridMember,
   mealMonth,
   novemberDays,
 } from 'colivo-web/tests/helpers/meals';
@@ -68,5 +69,22 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
     assert.dom(`[data-test-column-total="${MARUF_ID}:lunch"]`).hasText('2');
     assert.dom(`[data-test-column-total="${MARUF_ID}:dinner"]`).hasText('0');
     assert.dom('[data-test-month-total]').hasText('2.5');
+  });
+
+  test("shows — on a day a member didn't live in the home, and it doesn't open", async function (assert) {
+    // GIVEN Maruf moved in on 10 Nov
+    // WHEN  November's grid is rendered
+    // THEN  his cells on 9 Nov show "—" and can't be opened; 10 Nov shows 0
+    const movedIn = mealMonth({
+      members: [gridMember(MARUF_ID, 'Maruf', undefined, novemberDays(10))],
+    });
+
+    await render(<template><MealGrid @grid={{movedIn}} /></template>);
+
+    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`).hasText('—');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`)
+      .doesNotMatchSelector('button');
+    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-10"]`).hasText('0');
   });
 });

@@ -26,8 +26,12 @@ function dayLabel(grid: MealMonth, day: string): string {
   return day === grid.today ? `${dayMonth(day)} · today` : dayMonth(day);
 }
 
-/** A cell's meals: "1+1", "0.5", or "0" with nothing logged. */
+/**
+ * A cell's meals: "1+1", "0.5", "0" with nothing logged, or "—" on a day
+ * the member didn't live in the home (B13).
+ */
 function cellText(grid: MealMonth, column: Column, day: string): string {
+  if (!column.member.lived_days.includes(day)) return '—';
   const entry = grid.entries.find(
     (each) =>
       each.membership_id === column.member.membership_id &&
@@ -78,10 +82,9 @@ const MealGrid: TOC<{ Args: { grid: MealMonth } }> = <template>
                 data-test-day={{day.served_on}}
               >{{dayLabel @grid day.served_on}}</th>
               {{#each (columnsOf @grid) as |column|}}
-                <td
-                  class="{{CELL}} text-right"
-                  data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
-                >{{cellText @grid column day.served_on}}</td>
+                <td class="{{CELL}} text-right"><span
+                    data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
+                  >{{cellText @grid column day.served_on}}</span></td>
               {{/each}}
               <td
                 class="{{CELL}} text-right font-semibold"
