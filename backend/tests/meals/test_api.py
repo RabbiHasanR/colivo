@@ -658,12 +658,22 @@ def test_confirming_answers_404_for_another_homes_session(
 
 def sessions_body(**changes: dict[str, Any]) -> list[dict[str, Any]]:
     """The body of PUT /meal-sessions: Lunch and Dinner on at 1, Breakfast
-    off at 0.5, with changes per kind.
+    off at 0.5, closing at 07:00, 12:00 and 18:00, with changes per kind.
     """
     sessions = {
-        "breakfast": {"kind": "breakfast", "is_on": False, "weight": "0.5"},
-        "lunch": {"kind": "lunch", "is_on": True, "weight": "1"},
-        "dinner": {"kind": "dinner", "is_on": True, "weight": "1"},
+        "breakfast": {
+            "kind": "breakfast",
+            "is_on": False,
+            "weight": "0.5",
+            "closes_at": "07:00",
+        },
+        "lunch": {"kind": "lunch", "is_on": True, "weight": "1", "closes_at": "12:00"},
+        "dinner": {
+            "kind": "dinner",
+            "is_on": True,
+            "weight": "1",
+            "closes_at": "18:00",
+        },
     }
     return [sessions[kind] | changes.get(kind, {}) for kind in sessions]
 
@@ -789,3 +799,30 @@ def test_only_the_owner_saves_meal_sessions(
     )
     session.refresh(flat.sessions[MealSessionKind.BREAKFAST])
     assert flat.sessions[MealSessionKind.BREAKFAST].is_on is False
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: B32, B34 a manager sets a closing time"
+)
+def test_manager_sets_lunch_to_close_at_noon_thirty(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in; Lunch closes at 12:00
+    WHEN  he saves the meal sessions with Lunch closing at 12:30
+    THEN  it answers 200, and the meal sessions and today's meals both give
+          Lunch's closing time as 12:30
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    saved = client.put(
+        "/api/v1/meal-sessions", json=sessions_body(lunch={"closes_at": "12:30"})
+    )
+    listed = client.get("/api/v1/meal-sessions").json()["data"]
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert saved.status_code == 200
+    lunch = [each for each in listed if each["kind"] == "lunch"]
+    assert lunch[0]["closes_at"] == "12:30:00"
+    lunch_today = [each for each in today["sessions"] if each["kind"] == "lunch"]
+    assert lunch_today[0]["closes_at"] == "12:30:00"
