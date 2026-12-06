@@ -24,6 +24,11 @@ export function formatDate(isoDate: string | null | undefined): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
+/** A date without its year, as the design writes today: `21 Nov`. */
+export function dayMonth(isoDate: string): string {
+  return formatDate(isoDate).slice(0, -5);
+}
+
 /** A date's month, short: `2027-01-01` is `Jan 2027`. */
 export function formatShortMonth(isoDate: string): string {
   const [year, month] = isoDate.split('-').map(Number);

@@ -6,6 +6,7 @@ import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
 import type { TodayMember, TodaySession } from '../../services/meals';
+import { dayMonth } from '../../utils/dates';
 import { mealIn, sessionName, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Card from '../ui/card';
@@ -41,6 +42,10 @@ export default class MyMealsToday extends Component {
     );
   }
 
+  get date(): string {
+    return this.meals.today?.date ?? '';
+  }
+
   get sessions(): TodaySession[] {
     return this.meals.today?.sessions ?? [];
   }
@@ -65,7 +70,6 @@ export default class MyMealsToday extends Component {
 
   /** Save each session pressed, once, with its last count. */
   async saveAll(me: TodayMember): Promise<void> {
-    const served_on = this.meals.today?.date ?? '';
     for (const session of this.sessions) {
       const own = this.pressed[session.id];
       if (own === undefined) continue;
@@ -73,7 +77,7 @@ export default class MyMealsToday extends Component {
         await this.meals.saveMeals({
           membership_id: me.membership_id,
           meal_session_id: session.id,
-          served_on,
+          served_on: this.date,
           own,
           guests: mealIn(me, session).guests,
         });
@@ -94,8 +98,12 @@ export default class MyMealsToday extends Component {
   <template>
     {{#if this.me}}
       {{#let this.me as |me|}}
-        <Card class="flex flex-col gap-3 px-4 py-3.5" data-test-my-meals>
-          <span class="text-[15px] font-semibold">My meals today</span>
+        <Card
+          class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+          data-test-my-meals
+        >
+          <span class="text-[15px] font-semibold">My meals today ·
+            {{dayMonth this.date}}</span>
           <div class="flex flex-wrap items-center gap-2">
             {{#each this.sessions as |session|}}
               <span class="text-xs text-muted">{{sessionName
@@ -110,7 +118,10 @@ export default class MyMealsToday extends Component {
             {{/each}}
           </div>
           {{#if this.refusal}}
-            <FormError data-test-meals-refusal>{{this.refusal}}</FormError>
+            <FormError
+              class="basis-full"
+              data-test-meals-refusal
+            >{{this.refusal}}</FormError>
           {{/if}}
         </Card>
       {{/let}}

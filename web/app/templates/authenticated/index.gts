@@ -21,6 +21,15 @@ export default class HomeTemplate extends Component<{
 }> {
   @service declare meals: MealsService;
 
+  /** The wide column: my meals, today's meals, or the checklist. */
+  get hasMain(): boolean {
+    return Boolean(
+      this.args.model.setup ||
+      this.sharedToday ||
+      this.meals.today?.my_membership_id,
+    );
+  }
+
   /** Today's meals, once someone else lives here too (B9). */
   get sharedToday(): Today | null {
     const { today } = this.meals;
@@ -56,16 +65,19 @@ export default class HomeTemplate extends Component<{
       />
     </div>
     <div class="flex flex-wrap items-start gap-4">
-      {{#if @model.setup}}
+      {{#if this.hasMain}}
         <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
-          <SetupChecklist @steps={{@model.setup.steps}} />
+          <MyMealsToday />
+          {{#if this.sharedToday}}
+            <TodaysMeals @today={{this.sharedToday}} />
+          {{/if}}
+          {{#if @model.setup}}
+            <SetupChecklist @steps={{@model.setup.steps}} />
+          {{/if}}
         </div>
       {{/if}}
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <MyMealsToday />
-        {{#if this.sharedToday}}
-          <TodaysMeals @today={{this.sharedToday}} />
-        {{else}}
+        {{#unless this.sharedToday}}
           <EmptyState
             @title="Today's meals"
             @reason="Only you so far. Add members and everyone's meals show here, with how many to cook for."
@@ -81,7 +93,7 @@ export default class HomeTemplate extends Component<{
               {{/if}}
             </:action>
           </EmptyState>
-        {{/if}}
+        {{/unless}}
         <EmptyState
           @title="All caught up"
           @reason="Payments to confirm and notices show here once members join."

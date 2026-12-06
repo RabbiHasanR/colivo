@@ -120,7 +120,34 @@ function paidTo(id, name, phone) {
 }
 
 /** What the API answers, by path under /api/v1/. */
+/** Someone's meals today, lunch and dinner, as the API sends them. */
+function todayMember(id, name, lunch, dinner) {
+  return {
+    membership_id: id,
+    name,
+    meals: [
+      { meal_session_id: 's2', own: lunch, guests: '0.0' },
+      { meal_session_id: 's3', own: dinner, guests: '0.0' },
+    ],
+    total: String(Number(lunch) + Number(dinner)),
+  };
+}
+
 const API = {
+  'meals/today': {
+    date: '2026-12-06',
+    sessions: [
+      { id: 's2', kind: 'lunch', cook_for: '2.0' },
+      { id: 's3', kind: 'dinner', cook_for: '3.0' },
+    ],
+    cook_for_total: '5.0',
+    members: [
+      todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
+      todayMember('m3', 'Maruf', '0.0', '1.0'),
+      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0'),
+    ],
+    my_membership_id: 'm1',
+  },
   me: owner,
   'me/homes': homes,
   'home/setup': {
@@ -456,6 +483,7 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  'meals/today': { ...API['meals/today'], my_membership_id: 'm3' },
   me: {
     ...owner,
     membership: {
@@ -551,6 +579,22 @@ const PAGES = [
     pass: '05:00',
   },
   { name: 'home', path: '/', loggedIn: true },
+  {
+    name: 'home-alone',
+    path: '/',
+    loggedIn: true,
+    api: {
+      'meals/today': {
+        ...API['meals/today'],
+        sessions: API['meals/today'].sessions.map((session) => ({
+          ...session,
+          cook_for: '0.0',
+        })),
+        cook_for_total: '0.0',
+        members: [todayMember('m1', 'Rabbi Hasan', '0.0', '0.0')],
+      },
+    },
+  },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
   {
     name: 'home-switcher',
@@ -857,6 +901,7 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
+  asMember('home', '/'),
   asMember('home-landlord', '/settings/home'),
   asMember('rooms', '/settings/rooms'),
   asMember('room-page', '/settings/rooms/r2'),
