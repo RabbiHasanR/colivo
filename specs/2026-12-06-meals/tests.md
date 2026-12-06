@@ -224,5 +224,5 @@ change it" is T21.4 and T21.5)
 
 ### B25 — Until groceries (Phase 4): "—" and "Shows after the first groceries", with the billable meals
 
-- [x] T25.1 unit — `test_meal_month_has_no_cost_per_meal_until_groceries`
+- [x] T25.1 unit — `test_meal_month_has_no_cost_per_meal_until_groceries` ✅
 - [x] T25.2 web integration — the Live cost per meal card shows "—", "Shows after the first groceries" and "107 billable meals"

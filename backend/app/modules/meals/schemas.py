@@ -170,6 +170,9 @@ class MealMonthOut(BaseModel):
     home_guests_total: int
     # The home's billable meals that month (BR-2).
     billable_meals: Decimal
+    # Groceries ÷ billable meals, in full precision (BR-10); none until
+    # groceries are recorded (Phase 4, B25).
+    cost_per_meal: Decimal | None
 
 
 class MealDayIn(BaseModel):

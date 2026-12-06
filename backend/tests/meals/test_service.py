@@ -1284,3 +1284,22 @@ def test_cost_per_meal_is_0_with_no_billable_meals() -> None:
     THEN  it is 0
     """
     assert service.cost_per_meal(Decimal("500.00"), Decimal(0)) == 0
+
+
+def test_meal_month_has_no_cost_per_meal_until_groceries(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today, confirmed; no groceries are recorded yet
+          (Phase 4)
+    WHEN  Hijam (manager) reads November's grid
+    THEN  it has no cost per meal, and the home's 1 billable meal
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
+
+    assert (grid.cost_per_meal, grid.billable_meals) == (None, 1)

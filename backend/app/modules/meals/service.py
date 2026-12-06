@@ -988,6 +988,8 @@ def meal_month(
         ],
         home_guests_total=sum(day.home_guests for day in month_days),
         billable_meals=sum(billable.values(), Decimal(0)),
+        # Phase 4 records groceries and passes them to cost_per_meal (B25).
+        cost_per_meal=None,
     )
 
 
