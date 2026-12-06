@@ -189,8 +189,8 @@ change it" is T21.4 and T21.5)
 
 ### B20 — Not before its date (400); never undone; confirming again keeps the first
 
-- [x] T20.1 unit — `test_a_session_cant_be_confirmed_before_its_date`
-- [x] T20.2 unit — `test_confirming_again_keeps_the_first_confirmation` (another manager, later: first name and time kept, nothing logged)
+- [x] T20.1 unit — `test_a_session_cant_be_confirmed_before_its_date` ✅
+- [x] T20.2 unit — `test_confirming_again_keeps_the_first_confirmation` (another manager, later: first name and time kept, nothing logged) ✅
 - [ ] T20.3 integration — 400 from the endpoint _(the router passes the service's 400 on, as every endpoint does; T19.6 covers the endpoint)_
 
 ### B21 — A member can't change meals in a confirmed session (400); the owner or a manager still can, and it counts at once

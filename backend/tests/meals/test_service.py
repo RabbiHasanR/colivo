@@ -1,6 +1,6 @@
 import uuid
 from contextlib import nullcontext
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -994,3 +994,56 @@ def test_meal_month_has_each_days_confirmation(
         "Hijam Shusil",
         datetime(2026, 11, 21, 16, 0, tzinfo=DHAKA),
     )
+
+
+def test_a_session_cant_be_confirmed_before_its_date(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 21 Nov
+    WHEN  Hijam confirms dinner tomorrow
+    THEN  it is refused (400): "Dinner on 22 Nov 2026 can't be confirmed
+          yet.", and nothing is saved
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_days(
+            session,
+            flat.hijam,
+            confirm(flat, MealSessionKind.DINNER, served_on=date(2026, 11, 22)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Dinner on 22 Nov 2026 can't be confirmed yet.",
+    )
+    assert session.exec(select(MealSessionDay)).all() == []
+
+
+def test_confirming_again_keeps_the_first_confirmation(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam confirmed dinner today at 4 pm
+    WHEN  Rabbi confirms dinner today again, an hour later
+    THEN  it stays confirmed by Hijam Shusil at 4 pm, and the history has
+          only the first confirmation
+    """
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.DINNER), clock()
+    )
+    clock.advance(timedelta(hours=1))
+
+    again = service.confirm_days(
+        session, flat.rabbi, confirm(flat, MealSessionKind.DINNER), clock()
+    )
+
+    [day] = again.days
+    assert (day.confirmed_by, str(day.confirmed_at)) == (
+        "Hijam Shusil",
+        "2026-11-21 16:00:00+06:00",
+    )
+    rows = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
+    ).all()
+    assert [row.changed_by for row in rows] == [flat.hijam.id]

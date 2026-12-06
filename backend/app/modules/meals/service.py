@@ -29,6 +29,7 @@ from app.modules.meals.constants import (
     SESSION_NOT_FOUND,
     SESSION_OFF,
     STARTING_SESSIONS,
+    TOO_EARLY,
 )
 from app.modules.meals.models import (
     MealEntry,
@@ -312,11 +313,28 @@ def confirm_days(
 
     Returns:
         The confirmed session days.
+
+    Raises:
+        HTTPException: 400 for a date after today in the home (B20); 404
+            for another home's session.
     """
+    today = home_today(session, editor.home_id, now)
     days = []
     for session_id in data.meal_session_ids:
         meal_session = get_meal_session(session, editor.home_id, session_id)
+        if data.served_on > today:
+            raise HTTPException(
+                400,
+                TOO_EARLY.format(
+                    session=meal_session.kind.capitalize(),
+                    day=day_text(data.served_on),
+                ),
+            )
         day = session_day(session, meal_session, data.served_on)
+        days.append(day)
+        if day.confirmed_at:
+            # Never undone: confirming again keeps the first (B20).
+            continue
         is_new = day not in session
         day.confirmed_by, day.confirmed_at = editor.id, now
         session.add(day)
@@ -331,7 +349,6 @@ def confirm_days(
             old_values=None if is_new else {"confirmed_at": None},
             new_values={"confirmed_at": now.isoformat()},
         )
-        days.append(day)
     session.commit()
     return ConfirmedOut(days=[meal_day_out(session, day) for day in days])
 
