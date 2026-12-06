@@ -82,7 +82,7 @@ Earlier test code changed, because Home now reads today's meals:
 
 ## Group 3 — Meal grid
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_manager_changes_a_members_meals_on_the_grid`
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_changes_a_members_meals_on_the_grid` ✅ (passed with B16)
 Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a member's past meals from the grid
 
 ### B12 — The meal grid: a row per date, a column per member and session, "own+guests", day totals and a Month row, without weights
@@ -118,9 +118,9 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B16 — The owner or a manager changes any member's meals from the home's first month to the end of next month, days that have ended included
 
-- [x] T16.1 unit — `test_manager_changes_a_members_meals_on_a_day_that_has_ended`
-- [x] T16.2 unit — `test_owner_cant_set_meals_before_the_homes_first_month`
-- [x] T16.3 unit — `test_an_owners_open_days_are_every_members_days_from_the_first_month`
+- [x] T16.1 unit — `test_manager_changes_a_members_meals_on_a_day_that_has_ended` ✅
+- [x] T16.2 unit — `test_owner_cant_set_meals_before_the_homes_first_month` ✅
+- [x] T16.3 unit — `test_an_owners_open_days_are_every_members_days_from_the_first_month` ✅
 - [ ] T16.4 integration — a manager's save of another member's meals answers 200 _(the backend acceptance does exactly this)_
 
 ### B11 — Another home's member → 404 (moved here from group 2)

@@ -542,3 +542,65 @@ def test_meal_month_has_sessions_on_or_with_meals_that_month(
         ("lunch", True),
         ("dinner", False),
     ]
+
+
+def test_manager_changes_a_members_meals_on_a_day_that_has_ended(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026 in "Our Flat"; Hijam is a manager
+    WHEN  he sets Maruf's lunch on 1 Nov (a day that has ended) to 1
+    THEN  it is saved as Maruf's
+    """
+    first = date(2026, 11, 1)
+
+    saved = service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.maruf, served_on=first), clock()
+    )
+
+    assert (saved.membership_id, saved.served_on, saved.own) == (
+        flat.maruf.id,
+        first,
+        Decimal(1),
+    )
+
+
+def test_owner_cant_set_meals_before_the_homes_first_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; Rabbi is its owner
+    WHEN  he sets Maruf's lunch on 31 Oct 2026
+    THEN  it is refused (400): "Meals can be set from 1 Nov 2026."
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session,
+            flat.rabbi,
+            meals(flat, flat.maruf, served_on=date(2026, 10, 31)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Meals can be set from 1 Nov 2026.",
+    )
+
+
+def test_an_owners_open_days_are_every_members_days_from_the_first_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026; Maruf's stay ends on 25 Nov; Hijam stays on
+    WHEN  Rabbi (owner) reads November's grid
+    THEN  Hijam's open days are 1 to 30 Nov, ended days included, and Maruf's
+          1 to 24 Nov
+    """
+    stay_of(session, flat.maruf).ends_on = date(2026, 11, 25)
+    session.flush()
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    open_days = {each.name: each.open_days for each in grid.members}
+    assert open_days["Hijam Shusil"] == [date(2026, 11, n) for n in range(1, 31)]
+    assert open_days["Maruf"] == [date(2026, 11, n) for n in range(1, 25)]

@@ -92,6 +92,8 @@ class GridMemberOut(BaseModel):
 
     membership_id: uuid.UUID
     name: str
+    # The days of the month whose meals the one asking may change (B15, B16).
+    open_days: list[date] = []
 
 
 class GridEntryOut(BaseModel):

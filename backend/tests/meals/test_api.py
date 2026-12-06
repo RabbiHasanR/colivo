@@ -266,10 +266,6 @@ def test_saving_meals_answers_404_for_another_homes_session(
     assert "Old Fort" not in response.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: manager changes a member's past meals on the grid",
-)
 def test_manager_changes_a_members_meals_on_the_grid(
     client: TestClient,
     redis_client: Redis,

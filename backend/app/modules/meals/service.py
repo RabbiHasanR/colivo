@@ -8,7 +8,7 @@ from sqlmodel import Session, and_, col, func, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.accounts.models import STAFF, Membership, MembershipPeriod
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
@@ -20,6 +20,7 @@ from app.modules.homes.dates import (
 )
 from app.modules.homes.models import Home
 from app.modules.meals.constants import (
+    BEFORE_FIRST_MONTH,
     MEAL_LOCKED,
     MONTH_NOT_OFFERED,
     OUT_OF_RANGE,
@@ -66,6 +67,23 @@ def last_meal_day(today: date) -> date:
         The last day of the month after today's.
     """
     return next_month_start(next_month_start(today)) - timedelta(days=1)
+
+
+def first_open_day(editor: Membership, home: Home, today: date) -> date:
+    """The first day ``editor`` may set meals for (FR-09).
+
+    A member sets meals from today; the owner and managers from the home's
+    first month, days that have ended included (B16).
+
+    Args:
+        editor: Who sets them.
+        home: Their home.
+        today: Today in the home.
+
+    Returns:
+        The first open day.
+    """
+    return home.first_month if editor.role in STAFF else today
 
 
 def get_meal_session(
@@ -121,9 +139,14 @@ def save_meal_entry(
         raise HTTPException(
             400, SESSION_OFF.format(session=meal_session.kind.capitalize())
         )
-    today = home_today(session, member.home_id, now)
-    if data.served_on < today:
-        raise HTTPException(400, MEAL_LOCKED)
+    home = session.get_one(Home, member.home_id)
+    today = home_today(session, home.id, now)
+    first = first_open_day(editor, home, today)
+    if data.served_on < first:
+        # The owner and managers reach back to the home's first month.
+        locked = editor.role not in STAFF
+        message = MEAL_LOCKED if locked else BEFORE_FIRST_MONTH
+        raise HTTPException(400, message.format(first=day_text(first)))
     last = last_meal_day(today)
     if data.served_on > last:
         raise HTTPException(400, OUT_OF_RANGE.format(last=day_text(last)))
@@ -335,6 +358,19 @@ def stay_covers(day: date) -> ColumnElement[bool]:
     )
 
 
+def stay_has(stay: MembershipPeriod, day: date) -> bool:
+    """Whether ``stay`` covers ``day``: the rule of ``stay_covers``, in Python.
+
+    Args:
+        stay: One stay of a member.
+        day: The date.
+
+    Returns:
+        True from its start until the day before it ends.
+    """
+    return stay.starts_on <= day and (stay.ends_on is None or stay.ends_on > day)
+
+
 def lives_on(session: Session, member: Membership, day: date) -> bool:
     """Whether a member lives in the home on a day.
 
@@ -439,6 +475,12 @@ def meal_month(
     sessions = grid_sessions(session, home.id, entries)
     members = living_between(session, home.id, month, end)
     days = [month + timedelta(days=n) for n in range((end - month).days)]
+    first, last = first_open_day(viewer, home, today), last_meal_day(today)
+    stays = session.exec(
+        select(MembershipPeriod).where(
+            col(MembershipPeriod.membership_id).in_([m.id for m in members])
+        )
+    ).all()
     return MealMonthOut(
         month=month,
         months=months,
@@ -448,7 +490,19 @@ def meal_month(
             for each in sessions
         ],
         members=[
-            GridMemberOut(membership_id=member.id, name=member.name)
+            GridMemberOut(
+                membership_id=member.id,
+                name=member.name,
+                open_days=[
+                    day
+                    for day in days
+                    if first <= day <= last
+                    and any(
+                        stay.membership_id == member.id and stay_has(stay, day)
+                        for stay in stays
+                    )
+                ],
+            )
             for member in members
         ],
         entries=[
