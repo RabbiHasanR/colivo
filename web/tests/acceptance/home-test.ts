@@ -1,8 +1,13 @@
 import { module, test } from 'qunit';
 import { click, currentURL, visit } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import {
+  loggedInAs,
+  me,
+  newHomeSetup,
+} from 'colivo-web/tests/helpers/accounts';
 import { membersApi } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | home', function (hooks) {
@@ -12,11 +17,13 @@ module('Acceptance | home', function (hooks) {
   test('owner starts "Add members" from the setup checklist', async function (assert) {
     // GIVEN the owner of a new home is logged in
     // WHEN  they press "Start ›" on the "Add members" step
-    // THEN  Members opens; steps without a page yet have no "Start ›"
+    // THEN  Members opens; every step not done has a "Start ›"
     worker.use(loggedInAs('owner'), ...membersApi());
 
     await visit('/');
-    assert.dom('[data-test-setup-start]').exists({ count: 1 });
+    // Every step not done has its page now (Phase 2).
+    assert.dom('[data-test-setup-start]').exists({ count: 5 });
+    assert.dom('[data-test-setup-start="home_created"]').doesNotExist();
     await click('[data-test-setup-start="members"]');
 
     assert.strictEqual(currentURL(), '/members');
@@ -44,5 +51,31 @@ module('Acceptance | home', function (hooks) {
 
     assert.dom('[data-test-empty-state="meals"]').exists();
     assert.dom('[data-test-add-members]').doesNotExist();
+  });
+
+  test('a home whose setup is done asks for no checklist', async function (assert) {
+    // GIVEN the owner of a home whose setup is done
+    // WHEN  they open Home
+    // THEN  no checklist is asked for or shown
+    let checklistRequests = 0;
+    const owner = me('owner');
+    worker.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Logged in',
+          data: { ...owner, home: { ...owner.home, setup_done: true } },
+        }),
+      ),
+      http.get('*/api/v1/home/setup', () => {
+        checklistRequests += 1;
+        return undefined;
+      }),
+    );
+
+    await visit('/');
+
+    assert.strictEqual(checklistRequests, 0, 'no checklist request');
+    assert.dom('[data-test-setup-checklist]').doesNotExist();
   });
 });

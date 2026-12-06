@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, fillIn, render, select } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { codeTimerReads, setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { codeSentBody, meBody } from 'colivo-web/tests/helpers/accounts';
 import SignUpForm from 'colivo-web/components/auth/sign-up-form';
@@ -13,7 +14,7 @@ async function fillInOurFlat(): Promise<void> {
   await fillIn('[data-test-sign-up-name]', 'Rabbi Hasan');
   await fillIn('[data-test-sign-up-contact]', '01712 345678');
   await fillIn('[data-test-sign-up-home-name]', 'Our Flat');
-  await fillIn('[data-test-sign-up-area]', 'Mirpur');
+  await fillIn('[data-test-sign-up-address]', 'Mirpur');
   await select('[data-test-sign-up-first-month]', '2026-12-01');
   await click('[data-test-sign-up-lives-here]');
 }
@@ -21,6 +22,7 @@ async function fillInOurFlat(): Promise<void> {
 module('Integration | Component | auth/sign-up-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+  const clock = setupClock(hooks);
 
   test('sends a code, then creates the home with every field', async function (assert) {
     // GIVEN the API accepts a code request and the sign-up
@@ -62,7 +64,7 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
           code: '123456',
           name: 'Rabbi Hasan',
           home_name: 'Our Flat',
-          area: 'Mirpur',
+          address: 'Mirpur',
           first_month: '2026-12-01',
           lives_here: false,
         },
@@ -181,5 +183,111 @@ module('Integration | Component | auth/sign-up-form', function (hooks) {
     await click('[data-test-sign-up-send-code]');
     assert.dom('[data-test-field-error]').doesNotExist();
     assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
+  });
+
+  test('shows its fields and Send code, then the code step with Create home', async function (assert) {
+    // GIVEN the API sends a code
+    // WHEN  the owner fills in "Our Flat" and presses Send code
+    // THEN  at first there is Send code and no code box; then "Sent to
+    //       01712 345678" with Change, the code box, Create home and Resend
+    //       code
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-sign-up-send-code]').hasText('Send code');
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    assert.dom('[data-test-code-sent-to]').hasText('Sent to 01712 345678');
+    assert.dom('[data-test-sign-up-contact]').hasAttribute('readonly');
+    assert.dom('[data-test-change-contact]').exists();
+    assert.dom('[data-test-code-field]').exists();
+    assert.dom('[data-test-sign-up-submit]').hasText('Create home');
+    assert.dom('[data-test-resend]').exists();
+    assert.dom('[data-test-sign-up-send-code]').doesNotExist();
+  });
+
+  test('Change goes back to the fields with everything typed kept', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  the owner presses Change
+    // THEN  Send code is back, the code box is gone, and the name, phone and
+    //       home name are as typed
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-sign-up-send-code]').exists();
+    assert.dom('[data-test-code-field]').doesNotExist();
+    assert.dom('[data-test-sign-up-name]').hasValue('Rabbi Hasan');
+    assert.dom('[data-test-sign-up-contact]').hasValue('01712 345678');
+    assert.dom('[data-test-sign-up-home-name]').hasValue('Our Flat');
+  });
+
+  test('counts down how long the code works; Resend code starts again, Change removes it', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  a minute passes, the owner presses Resend code, then Change
+    // THEN  it counts down, starts again from 5:00, then is gone
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+
+    clock.forward(1);
+    await codeTimerReads(/Code expires in (4:00|3:59)/);
+    await click('[data-test-resend]');
+    assert.dom('[data-test-code-timer]').hasText('Code expires in 5:00');
+    await click('[data-test-change-contact]');
+
+    assert.dom('[data-test-code-timer]').doesNotExist();
+  });
+
+  test('at 0:00 the code has expired, and Create home is off until a new one is sent', async function (assert) {
+    // GIVEN a code was sent for "Our Flat"
+    // WHEN  five minutes pass, and then Resend code is pressed
+    // THEN  it says the code expired, with Create home off; then it is on
+    worker.use(
+      http.post('*/api/v1/auth/codes', () => HttpResponse.json(codeSentBody)),
+    );
+    const onSignedUp = () => {};
+    await render(
+      <template>
+        <SignUpForm @now={{NOW}} @onSignedUp={{onSignedUp}} />
+      </template>,
+    );
+    await fillInOurFlat();
+    await click('[data-test-sign-up-send-code]');
+
+    clock.forward(5);
+    await codeTimerReads(/This code expired\. Send a new one\./);
+    assert.dom('[data-test-sign-up-submit]').isDisabled();
+    await click('[data-test-resend]');
+
+    assert.dom('[data-test-sign-up-submit]').isEnabled();
   });
 });

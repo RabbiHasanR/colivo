@@ -5,16 +5,19 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
-import { codeErrorFrom, type CodeError } from '../../utils/code-error';
+import {
+  codeErrorFrom,
+  isLocked,
+  type CodeError,
+} from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import Button from '../ui/button';
 import Field from '../ui/field';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 import CodeErrors from './code-errors';
-import CodeField from './code-field';
+import CodeStep from './code-step';
 import NotAdded from './not-added';
-import Countdown from '../ui/countdown';
-import Notice from '../ui/notice';
 
 interface LogInFormSignature {
   Args: {
@@ -34,12 +37,11 @@ export default class LogInForm extends Component<LogInFormSignature> {
   @tracked contact = '';
   @tracked code = '';
   @tracked sentTo: string | null = null;
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
   @tracked codeError: CodeError | null = null;
   /** The phone or email no home uses, after a 404 (FR-87). */
   @tracked notAdded: string | null = null;
-  /** Seconds until a new code may be sent, from the API's last answer. */
-  @tracked resendIn = 0;
-  @tracked canResend = false;
   /** Shown after "Resend": where the new code went. */
   @tracked resentTo: string | null = null;
 
@@ -66,17 +68,21 @@ export default class LogInForm extends Component<LogInFormSignature> {
   }
 
   @action
-  async sendNewCode(): Promise<void> {
-    await this.refusable(() => this.sendCode());
-  }
-
-  @action
   useDifferentContact(): void {
     this.notAdded = null;
     this.sentTo = null;
     this.contact = '';
     this.code = '';
     this.codeError = null;
+  }
+
+  /** Change: back to the first step with the phone or email kept. */
+  @action
+  changeContact(): void {
+    this.sentTo = null;
+    this.code = '';
+    this.codeError = null;
+    this.resentTo = null;
   }
 
   @action
@@ -93,18 +99,12 @@ export default class LogInForm extends Component<LogInFormSignature> {
     this.args.onCreateHome?.(contact);
   }
 
-  @action
-  allowResend(): void {
-    this.canResend = true;
-  }
-
   async sendCode(): Promise<void> {
     const sent = await this.session.requestCode(this.contact);
+    this.expiresAt = endsAt(sent.expires_in_seconds);
     this.sentTo = this.contact;
     this.code = '';
     this.resentTo = null;
-    this.resendIn = sent.resend_in_seconds;
-    this.canResend = sent.resend_in_seconds <= 0;
   }
 
   async logIn(): Promise<void> {
@@ -118,6 +118,7 @@ export default class LogInForm extends Component<LogInFormSignature> {
     try {
       await step();
     } catch (error) {
+      if (isLocked(error)) this.expiresAt = null;
       if (error instanceof ApiError && error.kind === 'not-found') {
         this.notAdded = this.contact;
         return;
@@ -145,6 +146,7 @@ export default class LogInForm extends Component<LogInFormSignature> {
             <TextInput
               id={{id}}
               autocomplete="username"
+              readonly={{if this.sentTo true}}
               @value={{this.contact}}
               @onInput={{this.setContact}}
               data-test-log-in-contact
@@ -153,56 +155,31 @@ export default class LogInForm extends Component<LogInFormSignature> {
           {{#if this.codeError}}
             <CodeErrors
               @error={{this.codeError}}
-              @onSendNewCode={{this.sendNewCode}}
               @onUseDifferentContact={{this.useDifferentContact}}
             />
           {{/if}}
           {{#if this.sentTo}}
-            <p class="text-sm text-muted" data-test-code-sent-to>Sent to
-              {{this.sentTo}}</p>
-          {{/if}}
-          <CodeField
-            @value={{this.code}}
-            @onInput={{this.setCode}}
-            @invalid={{this.codeRefused}}
-          >
-            {{#unless this.sentTo}}
+            <CodeStep
+              @sentTo={{this.sentTo}}
+              @code={{this.code}}
+              @onCodeInput={{this.setCode}}
+              @invalid={{this.codeRefused}}
+              @expiresAt={{this.expiresAt}}
+              @resentTo={{this.resentTo}}
+              @onResend={{this.resend}}
+              @onChange={{this.changeContact}}
+              as |expired|
+            >
               <Button
-                @variant="outline"
-                class="h-[46px]"
-                data-test-log-in-send-code
-                {{on "click" this.sendNewCode}}
-              >Send code</Button>
-            {{/unless}}
-          </CodeField>
-          {{#if this.resentTo}}
-            <Notice @tone="success" role="status" data-test-code-resent>New code
-              sent to
-              {{this.resentTo}}. The old one no longer works.</Notice>
-          {{/if}}
-          <Button
-            type="submit"
-            @size="lg"
-            disabled={{unless this.sentTo true}}
-            data-test-log-in-submit
-          >Log in</Button>
-          {{#if this.sentTo}}
-            {{#if this.canResend}}
-              <Button
-                @variant="secondary"
-                data-test-resend
-                {{on "click" this.resend}}
-              >Resend</Button>
-            {{else}}
-              <p
-                class="text-center text-[13px] text-muted"
-                data-test-resend-wait
-              >Didn't get it? Resend in
-                <Countdown
-                  @seconds={{this.resendIn}}
-                  @onDone={{this.allowResend}}
-                /></p>
-            {{/if}}
+                type="submit"
+                @size="lg"
+                disabled={{expired}}
+                data-test-log-in-submit
+              >Log in</Button>
+            </CodeStep>
+          {{else}}
+            <Button type="submit" @size="lg" data-test-log-in-send-code>Send
+              code</Button>
           {{/if}}
         </Stack>
       </form>

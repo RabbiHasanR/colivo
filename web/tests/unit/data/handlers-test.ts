@@ -51,6 +51,21 @@ module('Unit | Data | handlers', function () {
     assert.deepEqual(result, { database: 'ok', redis: 'ok' });
   });
 
+  test('envelope handler gives null for an answer with no data', async function (assert) {
+    // GIVEN an answer whose data is null, which the API leaves out
+    //       ({ success, message }), e.g. no ID document or no rules yet
+    // WHEN  it passes through the envelope handler
+    // THEN  null comes out, not the envelope
+    const handler = createEnvelopeHandler();
+
+    const result: unknown = await handler.request(
+      { request: {} },
+      respondWith({ success: true, message: 'Your ID document' }),
+    );
+
+    assert.strictEqual(result, null);
+  });
+
   test('error handler turns 422 "<loc>: <msg>" strings into field errors', async function (assert) {
     // GIVEN the API's 422 body: errors as "<loc>: <msg>" strings
     // WHEN  a request fails with it
@@ -160,18 +175,21 @@ module('Unit | Data | handlers', function () {
   }
 
   test('error handler maps 429 to too-many and keeps its data', async function (assert) {
-    // GIVEN the API refuses a new code: asked again too soon
+    // GIVEN the API refuses a new code: 5 were sent this hour
     // WHEN  the request fails with that 429
     // THEN  an ApiError of kind "too-many" carries the reason and the wait
     const error = (await errorFrom(
       failWith(429, {
         success: false,
-        message: 'A new code can be sent once a minute.',
-        data: { reason: 'too_soon', retry_in_seconds: 42 },
+        message: 'Too many codes. Try again later.',
+        data: { reason: 'hourly_limit', retry_in_seconds: 42 },
       }),
     )) as ApiError;
 
     assert.strictEqual(error.kind, 'too-many');
-    assert.deepEqual(error.data, { reason: 'too_soon', retry_in_seconds: 42 });
+    assert.deepEqual(error.data, {
+      reason: 'hourly_limit',
+      retry_in_seconds: 42,
+    });
   });
 });

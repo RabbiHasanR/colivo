@@ -168,26 +168,35 @@ def test_lock_ends_after_15_minutes(redis_client: Redis, clock: MovableClock) ->
     codes.use_code(redis_client, PHONE, code, clock())
 
 
-def test_new_code_waits_a_minute_after_the_last(
+def test_a_new_code_can_be_sent_at_once(
     redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN a code was just sent to 01712 345678
-    WHEN  another is asked for at once, and again a minute later
-    THEN  at once it is refused with 429 "too_soon", 60 seconds to wait;
-          a minute later it is sent
+    WHEN  another is asked for at once (Resend code)
+    THEN  it is sent: there is no wait between codes
+    """
+    first = codes.issue_code(redis_client, PHONE, clock())
+
+    second = codes.issue_code(redis_client, PHONE, clock())
+
+    assert len(second) == len(first) == 6
+
+
+def test_a_resent_code_lasts_5_minutes_from_the_resend(
+    redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN a code was sent to 01712 345678 at 0:00, and resent at 4:00
+    WHEN  the new code is used at 8:00
+    THEN  it works: each code lasts 5 minutes from when it was sent
     """
     codes.issue_code(redis_client, PHONE, clock())
+    clock.advance(timedelta(minutes=4))
+    new_code = codes.issue_code(redis_client, PHONE, clock())
+    clock.advance(timedelta(minutes=4))
 
-    with pytest.raises(HTTPException) as at_once:
-        codes.issue_code(redis_client, PHONE, clock())
-    clock.advance(timedelta(minutes=1))
-    codes.issue_code(redis_client, PHONE, clock())
-
-    assert code_error(at_once) == (
-        429,
-        CodeErrorOut(reason=CodeErrorReason.TOO_SOON, retry_in_seconds=60),
-    )
+    codes.use_code(redis_client, PHONE, new_code, clock())
 
 
 def test_only_5_codes_an_hour(redis_client: Redis, clock: MovableClock) -> None:
@@ -254,17 +263,21 @@ def test_log_in_and_change_codes_share_the_send_limit(
     redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN a log-in code was just sent to 01712 345678
-    WHEN  a change code is asked for the same phone within the minute
-    THEN  it is refused as too soon: one phone, one limit
+    GIVEN 5 log-in codes were sent to 01712 345678 this hour
+    WHEN  a change code is asked for the same phone
+    THEN  it is refused by the hourly limit: one phone, one limit
     """
-    codes.issue_code(redis_client, PHONE, clock())
+    for _ in range(5):
+        codes.issue_code(redis_client, PHONE, clock())
 
     with pytest.raises(HTTPException) as error:
         codes.issue_code(redis_client, PHONE, clock(), scope=CHANGE)
 
     status, data = code_error(error)
-    assert (status, getattr(data, "reason", None)) == (429, CodeErrorReason.TOO_SOON)
+    assert (status, getattr(data, "reason", None)) == (
+        429,
+        CodeErrorReason.HOURLY_LIMIT,
+    )
 
 
 def test_wrong_change_codes_do_not_lock_log_in(

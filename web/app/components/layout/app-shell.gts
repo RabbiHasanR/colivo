@@ -13,17 +13,7 @@ import HomeSwitcher from '../homes/home-switcher';
 import { roleLabel } from '../../utils/roles';
 import Avatar from '../ui/avatar';
 import Button from '../ui/button';
-
-// A sidebar link; the current page's is teal (LinkTo adds `active`).
-const NAV_LINK =
-  'flex min-h-touch items-center gap-2.5 rounded-field px-3 text-sm ' +
-  'font-medium text-ink-soft hover:bg-page ' +
-  '[&.active]:bg-primary-tint [&.active]:font-semibold [&.active]:text-primary';
-
-/** Whether the person can switch: they are in more than one home. */
-function inSeveralHomes(me: Me): boolean {
-  return me.homes.length > 1;
-}
+import NavItem from './nav-item';
 
 interface ShellHomeSignature {
   Args: { me: Me; onChoose: (homeId: string) => void };
@@ -36,10 +26,10 @@ interface ShellHomeSignature {
  */
 const ShellHome: TOC<ShellHomeSignature> = <template>
   <span class="text-xs text-muted" data-test-shell-home>
-    {{#if (inSeveralHomes @me)}}
+    {{#if @me.other_homes.length}}
       <HomeSwitcher
         @current={{@me.home}}
-        @homes={{@me.homes}}
+        @homes={{@me.other_homes}}
         @onChoose={{@onChoose}}
       />
     {{else}}
@@ -55,7 +45,9 @@ interface AppShellSignature {
 /**
  * The page frame from colivo-design/web/WebHomeEmpty.html: a sidebar beside
  * the content from 1024px up; below that, a top bar whose menu button opens
- * and closes the sidebar above the content. Each phase adds its nav links.
+ * and closes the sidebar above the content. Every Home settings page is a
+ * link under its heading, for every member (B77); later phases' daily pages
+ * go beside Home.
  */
 export default class AppShell extends Component<AppShellSignature> {
   @service declare session: SessionService;
@@ -64,21 +56,28 @@ export default class AppShell extends Component<AppShellSignature> {
   @tracked isMenuOpen = false;
 
   readonly sidebarId = `${guidFor(this)}-sidebar`;
+  readonly settingsId = `${guidFor(this)}-settings`;
 
   @action
   toggleMenu(): void {
     this.isMenuOpen = !this.isMenuOpen;
   }
 
+  /** A page or home was chosen: on a phone, show it instead of the menu. */
+  @action
+  closeMenu(): void {
+    this.isMenuOpen = false;
+  }
+
   @action
   openHome(homeId: string): void {
+    this.closeMenu();
     void this.session.openHome(homeId);
   }
 
   @action
   async logOut(): Promise<void> {
     await this.session.logOut();
-    this.router.transitionTo('log-in');
   }
 
   <template>
@@ -121,51 +120,102 @@ export default class AppShell extends Component<AppShellSignature> {
           {{/if}}
         </div>
         {{#if this.session.me}}
-          <ul class="flex flex-col gap-1">
-            <li><LinkTo
+          <div
+            class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+          >
+            <ul class="flex flex-col gap-1" data-test-nav-main>
+              <NavItem
                 @route="authenticated.index"
-                class={{NAV_LINK}}
+                @label="Home"
                 data-test-nav-home
-              ><svg
-                  class="size-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                ><path
-                    d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
-                  /></svg>Home</LinkTo></li>
-            {{#if this.session.isOwnerOrManager}}
-              <li><LinkTo
+                {{on "click" this.closeMenu}}
+              ><path
+                  d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
+                /></NavItem>
+            </ul>
+            <div class="flex flex-col gap-1">
+              <h2
+                id={{this.settingsId}}
+                class="px-3 font-sans text-xs font-medium text-muted"
+                data-test-nav-settings-title
+              >Home settings</h2>
+              <ul
+                class="flex flex-col gap-1"
+                aria-labelledby={{this.settingsId}}
+                data-test-nav-settings
+              >
+                <NavItem
+                  @route="authenticated.settings.home"
+                  @label="Home & landlord"
+                  data-test-nav-landlord
+                  {{on "click" this.closeMenu}}
+                ><circle cx="8" cy="15" r="4" /><path
+                    d="M11 12l9-9M16 7l3 3"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.rooms"
+                  @currentWhen="authenticated.settings.rooms authenticated.settings.room"
+                  @label="Rooms"
+                  data-test-nav-rooms
+                  {{on "click" this.closeMenu}}
+                ><circle cx="7" cy="10.5" r="1.8" /><path
+                    d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"
+                  /></NavItem>
+                <NavItem
                   @route="authenticated.members"
-                  class={{NAV_LINK}}
+                  @label="Members"
                   data-test-nav-members
-                ><svg
-                    class="size-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  ><circle cx="9" cy="8" r="3.5" /><path
-                      d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"
-                    /><circle cx="17" cy="9" r="2.5" /><path
-                      d="M17 14c2.3 0 4 1.5 4.5 4.5"
-                    /></svg>Members</LinkTo></li>
-            {{/if}}
-          </ul>
+                  {{on "click" this.closeMenu}}
+                ><circle cx="9" cy="8" r="3.5" /><path
+                    d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"
+                  /><circle cx="17" cy="9" r="2.5" /><path
+                    d="M17 14c2.3 0 4 1.5 4.5 4.5"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.rules"
+                  @label="Home rules"
+                  data-test-nav-rules
+                  {{on "click" this.closeMenu}}
+                ><circle cx="12" cy="12" r="3" /><path
+                    d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"
+                  /></NavItem>
+                <NavItem
+                  @route="authenticated.settings.bills"
+                  @label="Bills"
+                  data-test-nav-bills
+                  {{on "click" this.closeMenu}}
+                ><rect x="3" y="6" width="18" height="12" rx="2" /><circle
+                    cx="12"
+                    cy="12"
+                    r="2.5"
+                  /><path d="M6.5 12h.01M17.5 12h.01" /></NavItem>
+                <NavItem
+                  @route="authenticated.contacts"
+                  @label="Contacts"
+                  data-test-nav-contacts
+                  {{on "click" this.closeMenu}}
+                ><rect x="5" y="3" width="15" height="18" rx="2" /><circle
+                    cx="12.5"
+                    cy="10"
+                    r="2.3"
+                  /><path
+                    d="M8.5 17c.6-2 2.2-3 4-3s3.4 1 4 3M3 8h2M3 12h2M3 16h2"
+                  /></NavItem>
+              </ul>
+            </div>
+          </div>
           <div class="mt-auto flex flex-col gap-1">
             <LinkTo
               @route="authenticated.profile"
               class="flex min-h-touch items-center gap-2.5 rounded-xl bg-page p-2.5 hover:bg-line"
               data-test-nav-profile
+              {{on "click" this.closeMenu}}
             >
-              <Avatar @name={{this.session.me.membership.name}} @size="md" />
+              <Avatar
+                @name={{this.session.me.membership.name}}
+                @photoUrl={{this.session.me.membership.photo_url}}
+                @size="md"
+              />
               {{! One text for screen readers: "Rabbi Hasan · Owner". }}
               <span class="flex min-w-0 flex-col" data-test-shell-person>
                 <span

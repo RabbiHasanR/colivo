@@ -59,7 +59,7 @@ Why Flutter for mobile:
 | Data access       | SQLModel (on SQLAlchemy 2.0) + Alembic; `fastapi-orm-scaffold` layout                                                   |
 | Database          | PostgreSQL 16                                                                                                           |
 | Background jobs   | Celery + Redis for OTP, notifications, month close _(to confirm)_                                                       |
-| File storage      | Private S3 bucket, uploads by presigned POST and reads by presigned GET; MinIO locally (decided Phase 1, built Phase 2) |
+| File storage      | Private S3 bucket, uploads by presigned POST and reads by presigned GET; MinIO locally, Chainguard's image (decided Phase 1, built Phase 2) |
 | Auth              | Phone/email one-time code; server session: random token in an httpOnly cookie, its hash in Redis (decided Phase 1)      |
 | Web data layer    | WarpDrive (EmberData) request builders + handlers; types generated from `api/openapi.json` with `openapi-typescript`    |
 | Mobile data layer | Dart client from OpenAPI _(to confirm)_                                                                                 |
@@ -186,7 +186,8 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   credentials (explicit methods and headers, never `*`).
 - **One-time codes:** 6 digits from `secrets`, stored hashed with their end
   time; 5 minutes, 5 wrong tries then a 15-minute lock (an atomic `INCR`),
-  one a minute and 5 an hour (a Redis sorted set), a replaced code answers
+  5 an hour (a Redis sorted set; the one-a-minute wait was dropped in
+  Phase 2 group 8), a replaced code answers
   "expired". Times are checked against an injectable clock
   (`app/core/clock.py`), so tests move time.
 - **Account enumeration:** asking for a code answers the same for anyone;
@@ -210,7 +211,7 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   `SkipCache`, lists are read again after a change. `ApiError` lives in
   `utils/` so components can check it; services re-export API types for
   components; a `session-end` request handler sends a page whose session
-  ended to log-in.
+  ended to log-in. _Replaced in Phase 2 by the WarpDrive cache rule._
 - **Dates on the web:** `formatDate` uses fixed month names (newer Chrome
   writes "Sept" in `en-GB`); the home's "today" comes from its time zone.
 - **Dialogs:** the native `<dialog>` with `showModal()` (focus trap,
@@ -255,7 +256,8 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   check.
 - **Every added or changed phone or email is proven with a code** sent to
   the new one, by the owner or a manager (`/members/{id}/contact…`) or by
-  the person on My profile (`/me/contact…`). "Someone else logs in with
+  the person on My profile (`/me/contact…`). _Phase 2 dropped the code for
+  the owner or a manager (below); My profile still needs one._ "Someone else logs in with
   that" is answered only after the right code, so the code request answers
   the same either way; the unique index catches two saves at once (409).
 - **The other-home rule:** the owner or a manager can't change the log-in of
@@ -276,6 +278,69 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   (the new one partly hidden) and to the new one; a removal to the one
   removed. Every change is a `change_log` row in each of the person's homes.
 
+## Decided in Phase 2
+
+- **WarpDrive cache rule** (replaces Phase 1's `SkipCache` on every
+  request, user's choice 28 Nov 2026): records live in the store with the
+  default cache policy. Under 1 minute old a list is used with no request;
+  1 to 4 minutes, it is shown at once and read again in the background;
+  after 4 minutes, the page waits for a new read (`FRESH_FOR_MS`,
+  `KEPT_FOR_MS` in `services/store.ts`). A save's answer updates the cache
+  (`addToList`, `updateIfRead`) instead of reading the list again; other
+  lists it changes are marked stale (`markStale`). The cache key includes
+  the home and the person, and log-out clears it. A page reads only what it
+  shows; a popup or form reads its own data when it opens. Nested routes
+  share the parent's model (`modelFor`), so moving between a list and a
+  record's page reads nothing.
+- **Rent as rows from a month:** `room_rent` and `home_rent` (the
+  landlord's rent, with a reason for each change), so a month always uses
+  its own rent (FR-51). A rent change is this month or the next; next
+  month's is "still to come" and can be removed.
+- **Each pays = the room's rent ÷ the people in it now** (BR-3); beds are
+  only a cap. Under **Everyone equally** (`home_rent_basis`, from a month)
+  the landlord's rent is divided by everyone who shares it.
+- **Rooms by month:** `room_assignment` rows start and end on a month's 1st;
+  next month's is a plan. A member with no room shares nothing unless the
+  owner includes them (`expense_share`, from a month); the others who share
+  cover the rest.
+- **Rules versions from a date:** `home_rules_version`, no row until the
+  first save; a joiner gets the version in force on their join date.
+- **What members see:** all six Home settings pages read-only. The API
+  sends members no phones, emails or ID documents of others, the landlord's
+  name only, and the phones of current contacts other than the landlord.
+- **Edit rights:** the owner alone changes Home & landlord, Home rules, how
+  rent is shared, roles and who shares without a room; the owner or a
+  manager changes rooms and who lives in them, contacts, bills and members.
+  The owner or a manager changes a member's phone or email with no code
+  (agreed 4 Dec 2026); changing your own always needs a code, and is 403
+  from Members.
+- **File storage, as built:** a private bucket; the API makes an
+  `attachment` row and a presigned POST whose policy fixes the key
+  (`homes/<home_id>/<attachment_id>`), the content type and the size range.
+  The browser uploads straight to storage, then the record that uses the
+  file checks it arrived with that type and size (`ready`). Views are
+  presigned GETs for 5 minutes, after a per-purpose rule on who may see the
+  file. Upload links last 10 minutes; unfinished uploads older than 24 hours
+  are removed by `python -m app.modules.files.cli clean-up`.
+- **Upload purposes and limits:**
+
+  | Purpose            | Types                 | Most  | Who uploads             | Encrypted (SSE-KMS) |
+  | ------------------ | --------------------- | ----- | ----------------------- | ------------------- |
+  | `profile_photo`    | JPEG, PNG, WebP       | 5 MB  | Anyone for themselves   | No                  |
+  | `id_document`      | JPEG, PNG, WebP       | 5 MB  | Owner or manager        | Yes                 |
+  | `contact_photo`    | JPEG, PNG, WebP       | 5 MB  | Owner or manager        | No                  |
+  | `contact_document` | PDF, JPEG, PNG, WebP  | 10 MB | Owner or manager        | Yes                 |
+  | `home_photo`       | JPEG, PNG, WebP       | 5 MB  | Owner                   | No                  |
+  | `room_photo`       | JPEG, PNG, WebP       | 5 MB  | Owner or manager        | No                  |
+
+  A member sees their own ID on My profile but can't change it. A home and
+  a room have at most 5 photos each.
+- **MinIO locally:** Chainguard's MinIO image in Compose, with its built-in
+  KMS key (`MINIO_KMS_SECRET_KEY`, named by `S3_KMS_KEY_ID`) and a console on
+  `MINIO_CONSOLE_PORT`. Buckets have no anonymous access and are encrypted
+  by default. Tests use their own bucket, `S3_TEST_BUCKET`, emptied after
+  each test.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -285,7 +350,7 @@ Every phase follows this layout. Update this section when a convention changes.
 | `backend/app/main.py`                       | FastAPI app, middleware, exception handlers; `api_router` mounted at `/api/v1`                                                                                                             |
 | `backend/app/api/api_v1.py`                 | Registers every module router; `deps.py` holds the log-in and role dependencies (`current_person`, `current_membership`, `require_role`, `OwnerDep`, `OwnerOrManagerDep`)                  |
 | `backend/app/core/`                         | `config.py` (settings from env vars), `database.py` (engine, `get_session`), `router.py` (`CoreRouter`), `schemas.py` (`StandardResponse`), `exceptions.py` (error handlers), `utils.py`   |
-| `backend/app/modules/<module>/`             | `models.py`, `schemas.py`, `service.py`, `router.py` per module: `accounts`, `homes`, `history`, `meals`, `groceries`, `payments`, `bills`, `statements`, `deposits`, `inbox`, `messaging` |
+| `backend/app/modules/<module>/`             | `models.py`, `schemas.py`, `service.py`, `router.py` per module: `accounts`, `homes`, `history`, `contacts`, `files`, `meals`, `groceries`, `payments`, `bills`, `statements`, `deposits`, `inbox`, `messaging` |
 | `backend/app/utils/`                        | Shared helpers used by several modules                                                                                                                                                     |
 | `backend/alembic/`, `backend/alembic.ini`   | Alembic migrations (`alembic/versions/`) and config                                                                                                                                        |
 | `backend/tests/<module>/`                   | That module's tests                                                                                                                                                                        |
@@ -446,16 +511,14 @@ Add each one as it's discovered: **<Area>:** <limitation>.
 - **Sessions in Redis:** flushing Redis logs everyone out (no data is lost).
 - **Same site in production:** `SameSite=Lax` cookies need the web app and
   the API on one site (e.g. `app.` and `api.` of one domain), Phase 9.
-- **No ID documents yet:** members are added without one until Phase 2's
-  `attachment` (FR-60).
 - **Anyone can be added to a home:** an owner or manager can add any phone
   or email; the person then sees that home in their list and gets an SMS.
   Nothing about them is revealed (security review, 23 Nov 2026).
 - **Picker after every log-in:** a person in several homes always chooses
   after logging in; the last home is only where a new tab starts.
 - **An owner or manager can take over a member in no other home:** they
-  can add a phone or email they control (with its code) and log in as that
-  member. The member is told on their existing phone or email. Members in
+  can set a phone or email they control (with no code since Phase 2) and
+  log in as that member. The member is told on their existing phone or email. Members in
   another home are protected by the other-home rule (Phase 1c).
 - **The read-only Edit tab hints at another home:** it tells the owner or a
   manager that a member is in some other home, though never which one
@@ -465,6 +528,20 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   the Phase 1c deploy wouldn't be ended by a log-in change. Nothing is
   deployed yet (B40), so no action; a deploy that keeps old sessions would
   need a one-off backfill (security review, 23 Nov 2026).
+- **No map picker:** a home's address is text only (FR-57) until a later
+  phase.
+- **A room's rent edit corrects it in place** (kept in `change_log`) until
+  Phase 6's dated rent revisions; the landlord's rent already changes by
+  month.
+- **The upload clean-up isn't scheduled:** `clean-up` is run by hand until
+  background jobs are chosen.
+- **No landlord replacement:** a home has one landlord, edited in place;
+  marking them as left and adding a new one comes later.
+- **No limit on texts for adding a member or changing a contact:** log-in
+  codes are limited to 5 an hour per phone or email, but adding a member and
+  the owner or a manager changing a phone or email send a text each time.
+  Nothing is sent while only the development notifier exists; a per-home
+  limit is added with the SMS provider (security review, 6 Dec 2026).
 - **Not test-driven, checked by hand:** countdowns ticking, layout at each
   width, focus after "Create my own home", the dialog's keyboard behaviour.
 

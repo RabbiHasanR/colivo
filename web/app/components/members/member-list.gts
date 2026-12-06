@@ -1,18 +1,23 @@
 import Component from '@glimmer/component';
+import { action } from '@ember/object';
+import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { planText } from '../../utils/rooms';
+import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
-import { formatDate } from '../../utils/dates';
+import { idTypeLabel } from '../../utils/id-documents';
 import { canChangeStatus, canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
 import { roleLabel, roleTone } from '../../utils/roles';
-import Avatar from '../ui/avatar';
+import { onOwnControl } from '../../utils/rows';
 import Button from '../ui/button';
 import Tag from '../ui/tag';
 import ScrollBox from '../ui/scroll-box';
+import MemberName from './member-name';
 import RoleEditor from './role-editor';
 
 const HEAD =
@@ -22,7 +27,6 @@ const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
 interface MemberListSignature {
   Args: {
     members: Member[];
-    onEdit?: (member: Member) => void;
     onDeactivate?: (member: Member) => void;
     onReactivate?: (member: Member) => void;
     onRoleChanged?: (member: Member) => void;
@@ -31,11 +35,24 @@ interface MemberListSignature {
 
 /** Members & roles (colivo-design/web/WebMembers.html), one row each. */
 export default class MemberList extends Component<MemberListSignature> {
+  @service declare members: MembersService;
+  @service declare router: RouterService;
   @service declare session: SessionService;
 
   /** Who is looking at the list: what they may do depends on their role. */
   get viewer(): Member | Me['membership'] | null {
     return this.session.me?.membership ?? null;
+  }
+
+  @action open(member: Member, event: Event): void {
+    if (onOwnControl(event)) return;
+    this.router.transitionTo('authenticated.members.member', member.id);
+  }
+
+  /** Their page, with the edit form open (B132). */
+  @action edit(member: Member): void {
+    this.members.editNext(member.id);
+    this.router.transitionTo('authenticated.members.member', member.id);
   }
 
   <template>
@@ -47,9 +64,10 @@ export default class MemberList extends Component<MemberListSignature> {
         <thead>
           <tr>
             <th scope="col" class={{HEAD}}>Name</th>
+            <th scope="col" class={{HEAD}}>Room</th>
             <th scope="col" class={{HEAD}}>Role</th>
             <th scope="col" class={{HEAD}}>Status</th>
-            <th scope="col" class={{HEAD}}>Joined</th>
+            <th scope="col" class={{HEAD}}>ID</th>
             <th scope="col" class="{{HEAD}} text-right"><span
                 class="sr-only"
               >Actions</span></th>
@@ -57,26 +75,41 @@ export default class MemberList extends Component<MemberListSignature> {
         </thead>
         <tbody>
           {{#each @members as |member|}}
+            {{! The name is the link, for keyboards and screen readers. }}
+            {{! template-lint-disable no-invalid-interactive }}
             <tr
-              class="border-t border-divider"
+              class="cursor-pointer border-t border-divider hover:bg-page"
               data-test-member-row={{member.name}}
+              {{on "click" (fn this.open member)}}
             >
               <th scope="row" class="{{CELL}} font-medium">
-                <span class="inline-flex items-center gap-2.5">
-                  <Avatar
-                    @name={{member.name}}
-                    @faded={{eq member.status "inactive"}}
-                  />
-                  {{member.name}}
-                </span>
+                <MemberName
+                  @member={{member}}
+                  @faded={{eq member.status "inactive"}}
+                />
               </th>
+              <td class={{CELL}} data-test-member-room-name>
+                {{if member.room member.room.name "—"}}
+                {{#let (planText member) as |plan|}}
+                  {{#if plan}}
+                    <span class="block text-xs text-muted">{{plan}}</span>
+                  {{/if}}
+                {{/let}}
+              </td>
               <td class={{CELL}}><Tag @tone={{roleTone member.role}}>{{roleLabel
                     member.role
                   }}</Tag></td>
               <td class={{CELL}}><Tag
                   @tone={{if (eq member.status "active") "teal" "grey"}}
                 >{{roleLabel member.status}}</Tag></td>
-              <td class={{CELL}}>{{formatDate member.joined_on}}</td>
+              <td class={{CELL}} data-test-member-id>
+                {{#if member.id_document_type}}
+                  {{idTypeLabel member.id_document_type}}
+                  ✓
+                {{else}}
+                  <span class="text-owes">ID missing</span>
+                {{/if}}
+              </td>
               <td class="{{CELL}} text-right"><span
                   class="inline-flex justify-end gap-x-2"
                 >
@@ -91,15 +124,13 @@ export default class MemberList extends Component<MemberListSignature> {
                       {{/unless}}
                     {{/if}}
                   {{/if}}
-                  {{#if @onEdit}}
-                    {{#if (canEditDetails this.viewer member)}}
-                      <Button
-                        @variant="link"
-                        aria-label="Change {{member.name}}"
-                        data-test-edit-member={{member.name}}
-                        {{on "click" (fn @onEdit member)}}
-                      >Edit</Button>
-                    {{/if}}
+                  {{#if (canEditDetails this.viewer member)}}
+                    <Button
+                      @variant="link"
+                      aria-label="Edit {{member.name}}"
+                      data-test-edit-member={{member.name}}
+                      {{on "click" (fn this.edit member)}}
+                    >Edit</Button>
                   {{/if}}
                   {{#if (eq member.status "active")}}
                     {{#if @onDeactivate}}

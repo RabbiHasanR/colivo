@@ -1,14 +1,20 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from app.core.notifier import Channel
 from app.core.schemas import ShortText
-from app.modules.accounts.contact import ContactIn
-from app.modules.accounts.models import MembershipStatus, Role
+from app.modules.accounts.constants import ID_NUMBER_MAX
+from app.modules.accounts.contact import ContactIn, EmailIn, PhoneIn
+from app.modules.accounts.models import IdDocType, MembershipStatus, Role
+from app.modules.files.schemas import PhotoIn
+from app.modules.homes.schemas import Address, RoomRefOut
+
+# Shared with every record that has a photo (Phase 2).
+__all__ = ["PhotoIn"]
 
 
 class CodeErrorReason(StrEnum):
@@ -17,7 +23,6 @@ class CodeErrorReason(StrEnum):
     WRONG = "wrong"
     EXPIRED = "expired"
     LOCKED = "locked"
-    TOO_SOON = "too_soon"
     HOURLY_LIMIT = "hourly_limit"
 
 
@@ -40,7 +45,6 @@ class CodeSentOut(BaseModel):
 
     channel: Channel
     expires_in_seconds: int
-    resend_in_seconds: int
 
 
 class LogInIn(BaseModel):
@@ -71,9 +75,40 @@ class SignUpIn(BaseModel):
     code: str
     name: ShortText
     home_name: ShortText
-    area: ShortText | None = None
+    address: Address | None = None
     first_month: date
     lives_here: bool
+
+
+IdNumber = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ID_NUMBER_MAX),
+]
+
+
+class IdDocumentIn(BaseModel):
+    """A member's ID: its type and number, and the uploaded front and back.
+
+    The back may be left out for a passport only.
+    """
+
+    doc_type: IdDocType
+    number: IdNumber
+    front_id: uuid.UUID
+    back_id: uuid.UUID | None = None
+
+
+class IdDocumentOut(BaseModel):
+    """A member's current ID document, with 5-minute links to its images."""
+
+    id: uuid.UUID
+    doc_type: IdDocType
+    number: str
+    front_url: str
+    # None for a passport, which needs no back.
+    back_url: str | None
+    # When it was saved ("uploaded").
+    created_at: datetime
 
 
 class MemberIn(BaseModel):
@@ -83,13 +118,23 @@ class MemberIn(BaseModel):
     contact: ContactIn
     joined_on: date
     role: Literal[Role.MEMBER, Role.MANAGER] = Role.MEMBER
+    # The room they live in from their first month, or this one when they
+    # joined before it (B123); none if unset.
+    room_id: uuid.UUID | None = None
+    # Their ID, if the owner or manager has it now (FR-60, optional).
+    id_document: IdDocumentIn | None = None
 
 
 class MemberUpdateIn(BaseModel):
-    """Change a member's name or join date; leave out what stays the same."""
+    """Change a member's details; leave out what stays the same.
+
+    A phone or an email sent as null is removed (B133).
+    """
 
     name: ShortText | None = None
     joined_on: date | None = None
+    phone: PhoneIn | None = None
+    email: EmailIn | None = None
 
 
 class MeUpdateIn(BaseModel):
@@ -127,9 +172,33 @@ class MemberOut(BaseModel):
     role: Role
     status: MembershipStatus
     joined_on: date | None
+    # The room they live in now (Phase 2); None for none.
+    room: RoomRefOut | None
+    # The room they have a plan to live in from next month (B124); None: none.
+    coming_room: RoomRefOut | None
+    # The first month (its 1st) their room may change from (B123); None: they
+    # don't live here.
+    move_from: date | None
+    # With no room: whether the owner included them in the rent (B128).
+    shares_rent: bool
     # Whether the owner or manager reading it may change their phone or email
     # (Phase 1c); never says why, so no other home is revealed.
     contact_editable: bool
+    # Their current ID's type (Phase 2); None: "ID missing".
+    id_document_type: IdDocType | None
+    # A 5-minute link to their profile photo (Phase 2); None: initials.
+    photo_url: str | None
+
+
+class MemberPublicOut(BaseModel):
+    """A member as every member sees them (B80): nothing private."""
+
+    id: uuid.UUID
+    name: str
+    role: Role
+    joined_on: date | None
+    room: RoomRefOut | None
+    photo_url: str | None
 
 
 class MePersonOut(BaseModel):
@@ -151,6 +220,12 @@ class MeMembershipOut(BaseModel):
     added_by_name: str | None = None
     # Whether the first log-in check is done (FR-86).
     details_checked: bool = False
+    # The room they live in now (Phase 2), for My profile and the first check.
+    room: RoomRefOut | None = None
+    # Their current ID's type (B94); None: "ID missing".
+    id_document_type: IdDocType | None = None
+    # A 5-minute link to their profile photo (Phase 2); None: initials.
+    photo_url: str | None = None
 
 
 class MeHomeOut(BaseModel):
@@ -159,8 +234,10 @@ class MeHomeOut(BaseModel):
     id: uuid.UUID
     code: str
     name: str
-    area: str | None
+    address: str | None
     first_month: date
+    # Every setup step done: Home stops asking for the checklist (B65).
+    setup_done: bool
 
 
 class HomeChoiceOut(BaseModel):
@@ -168,28 +245,29 @@ class HomeChoiceOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    area: str | None
+    address: str | None
     # The person's role in that home.
     role: Role
 
 
 class MeOut(BaseModel):
-    """Who is logged in, and in which home; ``homes`` for switching homes."""
+    """Who is logged in, and in which home, and the homes to switch to."""
 
     person: MePersonOut
     membership: MeMembershipOut
     home: MeHomeOut
-    homes: list[HomeChoiceOut]
+    # Their other active homes; empty for someone in one home (B96).
+    other_homes: list[HomeChoiceOut]
 
 
 class LogInOut(BaseModel):
-    """The answer to a log-in: the person's homes, and ``me`` for one home.
+    """The answer to a log-in: ``me`` for one home, or the homes to choose from.
 
-    With several homes, ``me`` is None and the client asks which home.
+    The other one is None: nothing is sent twice (B96).
     """
 
-    homes: list[HomeChoiceOut]
     me: MeOut | None = None
+    homes: list[HomeChoiceOut] | None = None
 
 
 class HomeRefusalReason(StrEnum):

@@ -1,6 +1,13 @@
 import type { TOC } from '@ember/component/template-only';
 
-type Variant = 'primary' | 'secondary' | 'outline' | 'link' | 'danger-link';
+type Variant =
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'dashed'
+  | 'danger-outline'
+  | 'link'
+  | 'danger-link';
 type Size = 'md' | 'lg';
 
 interface ButtonSignature {
@@ -21,6 +28,12 @@ const VARIANTS: Record<Variant, string> = {
   secondary: 'border border-field bg-surface px-[18px] text-ink hover:bg-page',
   outline:
     'border border-primary bg-surface px-[18px] text-primary hover:bg-primary-tint',
+  // "+ Add phone", "+ Add email": something optional to add (colivo-design).
+  dashed:
+    'border border-dashed border-primary bg-surface px-3.5 text-primary hover:bg-primary-tint',
+  // "Mark as left": a change that can't be undone here.
+  'danger-outline':
+    'border border-owes bg-surface px-3.5 text-owes hover:bg-owes-tint',
   // Text actions in a row ("Roles · Deactivate"); still 44px tall to tap.
   link: 'min-h-touch px-1 text-[13px] text-primary hover:text-primary-hover',
   'danger-link': 'min-h-touch px-1 text-[13px] text-owes hover:text-owes-ink',

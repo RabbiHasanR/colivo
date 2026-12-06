@@ -49,19 +49,23 @@ def check_in(column: str, values: type[StrEnum]) -> CheckConstraint:
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
 
 
-def short_text_check(column: str, *, optional: bool = False) -> CheckConstraint:
-    """A ``CHECK`` that ``column`` holds 1 to 80 characters once trimmed.
+def short_text_check(
+    column: str, *, optional: bool = False, max_length: int = SHORT_TEXT_MAX
+) -> CheckConstraint:
+    """A ``CHECK`` that ``column`` holds 1 to ``max_length`` characters once trimmed.
 
-    The database's copy of the API's ``ShortText`` rule.
+    The database's copy of the API's ``ShortText`` rule (80 characters unless
+    a column says less, such as a room name).
 
     Args:
         column: The column name.
         optional: Whether the column may be null.
+        max_length: The most characters allowed.
 
     Returns:
         The check constraint, for a model's ``__table_args__``.
     """
-    rule = f"char_length(btrim({column})) BETWEEN 1 AND {SHORT_TEXT_MAX}"
+    rule = f"char_length(btrim({column})) BETWEEN 1 AND {max_length}"
     if optional:
         rule = f"{column} IS NULL OR {rule}"
     return CheckConstraint(rule, name=column)

@@ -7,10 +7,10 @@ import HomePicker from 'colivo-web/components/homes/home-picker';
 module('Integration | Component | homes/home-picker', function (hooks) {
   setupRenderingTest(hooks);
 
-  test("lists each home's name, area and role, and chooses the tapped one", async function (assert) {
+  test("lists each home's name, address and role, and chooses the tapped one", async function (assert) {
     // GIVEN Rabbi is a member of "Green House" and owns "Our Flat" (Mirpur)
     // WHEN  the picker shows his homes and he taps Green House
-    // THEN  each row shows the home, its area and his role; Green House is chosen
+    // THEN  each row shows the home, its address and his role; Green House is chosen
     let chosen: string | null = null;
     const onChoose = (homeId: string) => (chosen = homeId);
     await render(

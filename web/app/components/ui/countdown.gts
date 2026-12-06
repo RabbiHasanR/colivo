@@ -5,39 +5,46 @@ import type Owner from '@ember/owner';
 import { formatCountdown } from '../../utils/countdown';
 
 interface CountdownSignature {
-  Element: HTMLSpanElement;
-  /** `@seconds` null (unknown) shows 0:00. */
-  Args: { seconds: number | null; onDone?: () => void };
+  Args: {
+    /** The clock time it counts to, in milliseconds (`endsAt`); null: none. */
+    until: number | null;
+  };
+  Blocks: {
+    /** The time left as `4:59` (null for none), and whether it is over. */
+    default: [left: string | null, over: boolean];
+  };
 }
 
 const TICK_MS = 1000;
 
 /**
- * Seconds left, shown as `14:52` and counting down once a second; calls
- * `@onDone` at 0:00. The timer stops when the countdown leaves the page.
+ * The time left until `@until`. Each tick asks the clock again instead of
+ * taking a second off, so it is right after the tab was in the background,
+ * where browsers slow timers down (B98). A new `@until` starts it again.
  */
 export default class Countdown extends Component<CountdownSignature> {
-  /** Whole seconds since the countdown appeared. */
-  @tracked elapsed = 0;
-
-  get left(): number {
-    return (this.args.seconds ?? 0) - this.elapsed;
-  }
+  @tracked ticks = 0;
 
   constructor(owner: Owner, args: CountdownSignature['Args']) {
     super(owner, args);
-    if (this.left <= 0) return;
-    const timer = setInterval(() => {
-      this.elapsed += 1;
-      if (this.left <= 0) {
-        clearInterval(timer);
-        this.args.onDone?.();
-      }
-    }, TICK_MS);
+    const timer = setInterval(() => (this.ticks += 1), TICK_MS);
     registerDestructor(this, () => clearInterval(timer));
   }
 
-  <template>
-    <span ...attributes>{{formatCountdown this.left}}</span>
-  </template>
+  /** Seconds left now; read again on each tick. */
+  get seconds(): number | null {
+    void this.ticks;
+    const { until } = this.args;
+    return until === null ? null : (until - Date.now()) / 1000;
+  }
+
+  get left(): string | null {
+    return this.seconds === null ? null : formatCountdown(this.seconds);
+  }
+
+  get over(): boolean {
+    return this.seconds !== null && this.seconds <= 0;
+  }
+
+  <template>{{yield this.left this.over}}</template>
 }

@@ -19,6 +19,10 @@ recorded in this phase. Phase 1 and 1b behaviours still hold.
 
 ### The owner or a manager changes a member's log-in
 
+_Changed on 3 Dec 2026 (Phase 2, group 18): the owner or a manager changes a
+member's phone or email with no code (B2, B3, B6, B14 for them); My profile's
+code stays._
+
 - B2 — The owner or a manager adds an email to a member who logs in with a
   phone (or a phone to one with an email): a code goes to the new one, and
   once it is typed the member can log in with either. [backend] [web]
@@ -31,7 +35,8 @@ recorded in this phase. Phase 1 and 1b behaviours still hold.
   an email to log in." [backend] [web]
 - B6 — A wrong code changes nothing and says how many tries are left; an
   expired code says so; after 5 wrong codes the new phone or email is locked
-  for 15 minutes; a new code can be sent once a minute, 5 an hour.
+  for 15 minutes; a new code can be sent once a minute, 5 an hour _(Phase 2
+  group 8: at any time, 5 an hour)_.
   [backend] [web]
 - B7 — A phone or email someone else logs in with is refused with "Someone
   else logs in with that phone or email.", and only after the right code;

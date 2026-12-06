@@ -5,8 +5,16 @@ type Size = 'sm' | 'md' | 'lg';
 
 interface AvatarSignature {
   Element: HTMLSpanElement;
-  /** `@faded`: someone who no longer lives in the home (grey). */
-  Args: { name: string; size?: Size; faded?: boolean };
+  /**
+   * `@faded`: someone who no longer lives in the home (grey). `@photoUrl`:
+   * their profile photo's link (Phase 2), shown instead of the initials.
+   */
+  Args: {
+    name: string;
+    size?: Size;
+    faded?: boolean;
+    photoUrl?: string | null;
+  };
 }
 
 // sm: a table row (32px). md: the sidebar's profile card (36px).
@@ -25,12 +33,20 @@ function classes(size: Size = 'sm', faded = false): string {
 }
 
 /**
- * A person's initials in a circle (colivo-design/web). Decorative: the name
- * is always written beside it.
+ * A person's photo, or their initials, in a circle (colivo-design/web).
+ * Decorative: the name is always written beside it.
  */
 const Avatar: TOC<AvatarSignature> = <template>
-  <span aria-hidden="true" class={{classes @size @faded}} ...attributes>
-    {{initials @name}}
+  <span
+    aria-hidden="true"
+    class="{{classes @size @faded}} overflow-hidden"
+    ...attributes
+  >
+    {{#if @photoUrl}}
+      <img src={{@photoUrl}} alt="" class="size-full object-cover" />
+    {{else}}
+      {{initials @name}}
+    {{/if}}
   </span>
 </template>;
 

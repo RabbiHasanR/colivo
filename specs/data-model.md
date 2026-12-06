@@ -23,17 +23,17 @@ placeholders.
 `entry` (one movement of money). Every other table hangs off `home`,
 `membership` or `month`.
 
-| Area                | Entities                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| People and access   | `person`, `membership`, `membership_period`, `fund_keeper`, `id_document`; log-in codes, lockouts and sessions in Redis (FR-94) |
-| Home setup          | `room`, `room_assignment`, `home_rules_version`, `contact`, `contact_method`, `bill_category`                                   |
-| Month               | `month`                                                                                                                         |
-| Meals               | `meal_session`, `meal_session_day`, `meal_entry`                                                                                |
-| Rent and charges    | `room_rent`, `rent_override`, `rent_revision`, `charge_override`, `bill_estimate`, `bill`                                       |
-| Money ledger        | `fund`, `entry` and its detail tables, `landlord_deposit`                                                                       |
-| Leaving and deposit | `leave_notice`, `settlement`; deposits are entry kinds, not a table                                                             |
-| Inbox and messages  | `notification`, `conversation`, `conversation_member`, `message`                                                                |
-| Audit and files     | `change_log`, `attachment`                                                                                                      |
+| Area                | Entities                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| People and access   | `person`, `membership`, `membership_period`, `fund_keeper`, `id_document`; log-in codes, lockouts and sessions in Redis (FR-94)   |
+| Home setup          | `room`, `room_assignment`, `expense_share`, `home_rules_version`, `home_rent_basis`, `contact`, `contact_method`, `bill_category` |
+| Month               | `month`                                                                                                                           |
+| Meals               | `meal_session`, `meal_session_day`, `meal_entry`                                                                                  |
+| Rent and charges    | `room_rent`, `rent_override`, `rent_revision`, `charge_override`, `bill_estimate`, `bill`                                         |
+| Money ledger        | `fund`, `entry` and its detail tables, `landlord_deposit`                                                                         |
+| Leaving and deposit | `leave_notice`, `settlement`; deposits are entry kinds, not a table                                                               |
+| Inbox and messages  | `notification`, `conversation`, `conversation_member`, `message`                                                                  |
+| Audit and files     | `change_log`, `attachment`                                                                                                        |
 
 ```mermaid
 erDiagram
@@ -426,6 +426,74 @@ column, and the old value works meanwhile), the old contact confirming the
 change (doesn't help someone who lost their number), and keeping sessions
 after a change (a lost phone stays logged in).
 
+### Home setup _(agreed 23 Nov 2026)_
+
+From the Phase 2 spec, Gate 0 (FR-02–FR-05, FR-28, FR-51, FR-55, FR-58–FR-61,
+FR-100, FR-109–FR-112, BR-3, BR-11).
+
+- **Rent is rows from a month**, not a column: `room_rent` per room and
+  `home_rent` for the landlord's rent, each `(starts_on, amount)` with
+  `starts_on` on the 1st. October's statement uses October's rent (FR-51),
+  and Phase 6's rent revisions only add a link column. Until a month is
+  closed (Phase 6), editing a rent corrects the current row in place, with
+  the old value in `change_log`.
+- **Each pays = room rent ÷ the people in the room now** (BR-3, US-A1, the
+  "occupant count" edge case), or, when the rules say Everyone equally,
+  the landlord's rent ÷ the members with a room now and those included
+  without one (`expense_share`, below; agreed 3 Dec 2026, until then everyone
+  with an open `membership_period`; which way, from `home_rent_basis`, below). `room.beds` is only a cap; an empty room's
+  rent shows as a shortfall against `home_rent`.
+- **Who lives where is `room_assignment`**, the same shape as
+  `membership_period`: one open stay per member; deactivating ends it on
+  the same date. Since group 16 (3 Dec 2026) a stay starts and ends on a
+  month's 1st, this month's or the next's: the next month's is a plan. A
+  stay is in force on a day when it has started and hasn't ended by it; one
+  replaced before it started ends on the day it starts, so it never is.
+- **A member with no room shares nothing** (agreed 3 Dec 2026), unless
+  `expense_share` has a row for the bill: the owner includes them in the
+  Landlord rent now, in other bills from Phase 6. It ends when they get a
+  room or leave.
+- **The landlord's rent changes from a month** (agreed 2 Dec 2026): Change
+  rent adds a `home_rent` row with its reason, after the month the current
+  row began and up to 12 months ahead; changing it again for the same coming
+  month updates that row, and one that hasn't started can be removed (its row
+  is deleted; the old values are in `change_log`). A month uses the latest row that has started, or
+  the home's first row before it starts. The rent history is these rows; each
+  difference is worked out from the row before, not stored.
+- **How rent is shared is rows from a month** (`home_rent_basis`, agreed
+  2 Dec 2026), the same shape as `home_rent`: a month uses the latest row
+  that has started, or By room with none. "From this month" writes this
+  month's row and deletes one still to come; "From next month" writes next
+  month's. The old values are in `change_log`, with the rules save that
+  changed them. Phase 6 refuses a row for a closed month.
+- **Home rules are versions from a date** (`home_rules_version`). There is
+  no row until the owner first saves them; two saves on one day update the
+  same version. BR-11's snapshot is not stored: Phase 7 reads the version in
+  force on each join date, and adds a column only for re-applying rules.
+- **Who edits what:** the owner alone changes `home` details, `home_rent`,
+  the landlord and the rules; the owner or a manager rooms, assignments,
+  contacts and bill categories.
+- **Every home has two bill categories from the start**, Household
+  (`other`) and Landlord rent (`rent`), which can't be archived. A bill's
+  split comes from its class (rent by room, the rest equally), so it isn't
+  stored.
+- **Files** follow [Files](#files-s3-and-presigned-urls-agreed-21-nov-2026):
+  `attachment.purpose` decides the allowed types and size, who may upload
+  and see it, and encryption. Single files are FK columns
+  (`membership.photo_id`, `contact.photo_id`,
+  `id_document.front_id` / `back_id`); several are link tables
+  (`contact_document`, `home_photo`, `room_photo`) with `removed_at`, so
+  removing one keeps the row. A room had one `photo_id` until group 15
+  (3 Dec 2026).
+
+Rejected: a `room.rent` column (a data migration later and a late start to
+the history), the landlord's rent on `home_rules_version` (a rent change
+would make a rules version), dividing by beds (contradicts BR-3), a new
+rent row from next month on every edit (a setup typo would apply to this
+month), default rules at sign-up (the checklist can't tell they were
+chosen), and copying deposit and notice months onto `membership` now
+(nothing reads them before Phase 7).
+
 ### Who made a record _(agreed 21 Nov 2026)_
 
 - **No `updated_by` anywhere.** `change_log` keeps every change with who,
@@ -584,6 +652,32 @@ erDiagram
   home ||--o{ change_log : ""
   membership |o--o{ change_log : "changed by"
 
+  home ||--o{ room : has
+  room ||--o{ room_rent : "rent from a month"
+  room ||--o{ room_assignment : ""
+  membership ||--o{ room_assignment : "lives in"
+  home ||--o{ home_rent : "landlord rent from a month"
+  home ||--o{ home_rent_basis : "way of sharing from a month"
+  home ||--o{ home_rules_version : "rules from a date"
+  home ||--o{ contact : "deals with"
+  contact ||--o{ contact_method : "phones and emails"
+  home ||--o{ bill_category : defines
+  contact |o--o{ bill_category : "is paid to"
+  home ||--o{ attachment : ""
+  membership ||--o{ attachment : "uploaded by"
+  attachment |o--o{ membership : "profile photo"
+  attachment |o--o{ contact : photo
+  room ||--o{ room_photo : ""
+  attachment ||--o| room_photo : ""
+  membership ||--o{ expense_share : "with no room, shares"
+  bill_category ||--o{ expense_share : ""
+  home ||--o{ home_photo : ""
+  attachment ||--o| home_photo : ""
+  contact ||--o{ contact_document : ""
+  attachment ||--o| contact_document : ""
+  membership ||--o{ id_document : has
+  attachment ||--o{ id_document : "front, back"
+
   person {
     uuid id PK
     text phone UK
@@ -593,9 +687,10 @@ erDiagram
     uuid id PK
     text code UK
     text name
-    text area
     date first_month
     text time_zone
+    text address
+    date lease_started_on
   }
   membership {
     uuid id PK
@@ -606,6 +701,128 @@ erDiagram
     text status
     uuid created_by FK
     timestamptz details_checked_at
+    uuid photo_id FK
+  }
+  room {
+    uuid id PK
+    uuid home_id FK
+    text name
+    int beds
+    timestamptz archived_at
+  }
+  room_rent {
+    uuid id PK
+    uuid home_id FK
+    uuid room_id FK
+    date starts_on
+    numeric amount
+  }
+  room_assignment {
+    uuid id PK
+    uuid home_id FK
+    uuid room_id FK
+    uuid membership_id FK
+    date starts_on
+    date ends_on
+  }
+  home_rent {
+    uuid id PK
+    uuid home_id FK
+    date starts_on
+    numeric amount
+    text reason
+  }
+  home_rent_basis {
+    uuid id PK
+    uuid home_id FK
+    date starts_on
+    text rent_basis
+  }
+  home_rules_version {
+    uuid id PK
+    uuid home_id FK
+    date starts_on
+    smallint deposit_months
+    smallint notice_months
+    text rent_split
+    text rent_gap_policy
+  }
+  contact {
+    uuid id PK
+    uuid home_id FK
+    text kind
+    text name
+    text account_ref
+    text note
+    uuid photo_id FK
+    date started_on
+    date ended_on
+  }
+  contact_method {
+    uuid id PK
+    uuid home_id FK
+    uuid contact_id FK
+    text kind
+    text value
+    text label
+    bool is_primary
+  }
+  bill_category {
+    uuid id PK
+    uuid home_id FK
+    text name
+    text bill_class
+    uuid paid_to_contact_id FK
+    numeric default_estimate
+    timestamptz archived_at
+  }
+  attachment {
+    uuid id PK
+    uuid home_id FK
+    text purpose
+    text status
+    text content_type
+    int size_bytes
+    text filename
+    uuid created_by FK
+  }
+  id_document {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    text doc_type
+    text number
+    uuid front_id FK
+    uuid back_id FK
+    timestamptz replaced_at
+  }
+  contact_document {
+    uuid id PK
+    uuid home_id FK
+    uuid contact_id FK
+    uuid attachment_id FK
+    timestamptz removed_at
+  }
+  home_photo {
+    uuid id PK
+    uuid home_id FK
+    uuid attachment_id FK
+    timestamptz removed_at
+  }
+  expense_share {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid bill_category_id FK
+    date starts_on
+    date ends_on
+  }
+  room_photo {
+    uuid id PK
+    uuid home_id FK
+    uuid room_id FK
+    uuid attachment_id FK
+    timestamptz removed_at
   }
   membership_period {
     uuid id PK
@@ -660,14 +877,15 @@ so the last one can't be removed (Phase 1c).
 
 The tenant. Every home-owned table points here.
 
-| Column      | Type | Null | Default        | Constraint                          | Why                                                                                  |
-| ----------- | ---- | ---- | -------------- | ----------------------------------- | ------------------------------------------------------------------------------------ |
-| id          | uuid | no   | UUIDv7         | PK                                  | Convention                                                                           |
-| code        | text | no   | generated      | UNIQUE; CHECK `^[A-Z]{2}-[0-9]{4}$` | Home ID `OF-4827` for support (FR-88); two letters from the name, four random digits |
-| name        | text | no   | —              | CHECK 1–80 characters after trim    | FR-83                                                                                |
-| area        | text | yes  | —              | CHECK at most 80 characters         | Optional at sign-up                                                                  |
-| first_month | date | no   | —              | CHECK day of month = 1              | "First month" at sign-up; seeds the `month` table in Phase 3                         |
-| time_zone   | text | no   | `'Asia/Dhaka'` | —                                   | NFR-10; "today" for join and deactivation dates, the meal lock in Phase 3            |
+| Column           | Type | Null | Default        | Constraint                          | Why                                                                                                                                                                        |
+| ---------------- | ---- | ---- | -------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id               | uuid | no   | UUIDv7         | PK                                  | Convention                                                                                                                                                                 |
+| code             | text | no   | generated      | UNIQUE; CHECK `^[A-Z]{2}-[0-9]{4}$` | Home ID `OF-4827` for support (FR-88); two letters from the name, four random digits                                                                                       |
+| name             | text | no   | —              | CHECK 1–80 characters after trim    | FR-83                                                                                                                                                                      |
+| first_month      | date | no   | —              | CHECK day of month = 1              | "First month" at sign-up; seeds the `month` table in Phase 3                                                                                                               |
+| time_zone        | text | no   | `'Asia/Dhaka'` | —                                   | NFR-10; "today" for join and deactivation dates, the meal lock in Phase 3                                                                                                  |
+| address          | text | yes  | —              | CHECK 1–200 characters after trim   | Optional at sign-up, edited on Home & landlord, shown on Choose a home; text only, no map (FR-57). Replaced Phase 1's `area` in group 12. _(Phase 2, built: groups 3, 12)_ |
+| lease_started_on | date | yes  | —              | —                                   | The lease start (FR-28). _(Phase 2, built: group 3)_                                                                                                                       |
 
 | Index               | Serves              |
 | ------------------- | ------------------- |
@@ -690,18 +908,19 @@ A person in one home. Everything in a home points here, never to `person`.
 | status             | text        | no   | `'active'` | CHECK in (`active`, `inactive`)         | Who may log in now (FR-80); Phase 7 adds `notice_served`                                                   |
 | created_by         | uuid        | yes  | —          | FK `membership`                         | Who added them ("Added by Rabbi Hasan"); null for the owner. Group 4 migration                             |
 | details_checked_at | timestamptz | yes  | —          | —                                       | The first log-in check (FR-86) is shown until this is set; set at sign-up for the owner. Group 4 migration |
+| photo_id           | uuid        | yes  | —          | FK `attachment`                         | Profile photo in this home (FR-59, FR-86). _(Phase 2, built: group 5)_                                     |
 
 CHECK `role <> 'owner' OR status = 'active'`: the owner can't be
 deactivated.
 
-| Index                                                             | Serves                                                                                                                                                                                                |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `membership(home_id, person_id)` UNIQUE                           | The members list per home; one membership per person per home, so a returning member is reactivated                                                                                                   |
-| `membership(person_id) WHERE status = 'active'` UNIQUE            | One active home per person (FR-85). _(Phase 1b, built: dropped, `uq_membership_active_person_id`)_                                                                                                    |
+| Index                                                             | Serves                                                                                                                                                                                              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `membership(home_id, person_id)` UNIQUE                           | The members list per home; one membership per person per home, so a returning member is reactivated                                                                                                 |
+| `membership(person_id) WHERE status = 'active'` UNIQUE            | One active home per person (FR-85). _(Phase 1b, built: dropped, `uq_membership_active_person_id`)_                                                                                                  |
 | `membership(person_id) WHERE status = 'active'`                   | A person's active homes: log-in, the home picker and switcher, the `X-Colivo-Home` check. _(Phase 1b, built: `ix_membership_active_person_id`; Phase 1c, built: dropped, replaced by the next one)_ |
 | `membership(person_id)`                                           | "Is this person in any other home, active or past?" (Phase 1c's log-in change rule), and a person's active homes as above. _(Phase 1c, built: `ix_membership_person_id`)_                           |
-| `membership(home_id) WHERE role = 'owner'` UNIQUE                 | Exactly one owner per home (FR-63)                                                                                                                                                                    |
-| `membership(home_id, lower(name)) WHERE status = 'active'` UNIQUE | Names unique among active members, ignoring case (FR-04)                                                                                                                                              |
+| `membership(home_id) WHERE role = 'owner'` UNIQUE                 | Exactly one owner per home (FR-63)                                                                                                                                                                  |
+| `membership(home_id, lower(name)) WHERE status = 'active'` UNIQUE | Names unique among active members, ignoring case (FR-04)                                                                                                                                            |
 
 ### membership_period _(Phase 1, built)_
 
@@ -728,17 +947,17 @@ Proof of who changed what (FR-27,
 Append-only: `created_at` only, no `updated_at`. Created by the group 4
 migration.
 
-| Column     | Type  | Null | Default | Constraint                                                    | Why                                                        |
-| ---------- | ----- | ---- | ------- | ------------------------------------------------------------- | ---------------------------------------------------------- |
-| id         | uuid  | no   | UUIDv7  | PK                                                            | Convention                                                 |
-| home_id    | uuid  | no   | —       | FK `home`                                                     | Tenant                                                     |
-| changed_by | uuid  | yes  | —       | FK `membership`                                               | Who; null for system changes (month close, Phase 6)        |
-| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`) | What was changed; later phases add values                  |
-| entity_id  | uuid  | no   | —       | —                                                             | Which row                                                  |
-| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                       | `delete` is the soft delete of Phase 8                     |
-| old_values | jsonb | yes  | —       | —                                                             | Null on create                                             |
-| new_values | jsonb | yes  | —       | —                                                             | Null on delete                                             |
-| reason     | text  | yes  | —       | —                                                             | Optional now; required for edits and deletes later (FR-77) |
+| Column     | Type  | Null | Default | Constraint                                                                                                                                                                                          | Why                                                                                                                                                                                    |
+| ---------- | ----- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                  | Convention                                                                                                                                                                             |
+| home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                           | Tenant                                                                                                                                                                                 |
+| changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                     | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
+| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
+| entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                   | Which row                                                                                                                                                                              |
+| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                             | `delete` is the soft delete of Phase 8                                                                                                                                                 |
+| old_values | jsonb | yes  | —       | —                                                                                                                                                                                                   | Null on create                                                                                                                                                                         |
+| new_values | jsonb | yes  | —       | —                                                                                                                                                                                                   | Null on delete                                                                                                                                                                         |
+| reason     | text  | yes  | —       | —                                                                                                                                                                                                   | Optional now; required for edits and deletes later (FR-77)                                                                                                                             |
 
 | Index                                                | Serves                    |
 | ---------------------------------------------------- | ------------------------- |
@@ -749,23 +968,281 @@ limits and sessions (Phase 1c adds change codes and `person_sessions`; see
 [Log-in contacts](#log-in-contacts-agreed-23-nov-2026)); see
 [Phase 1 requirements → API](2026-11-21-accounts-and-login/requirements.md#api).
 
+### room _(Phase 2, built)_
+
+A room of the home ([Home setup](#home-setup-agreed-23-nov-2026)). Group 2
+migration. Its photos are in `room_photo` (group 15, which dropped group 5's
+`photo_id` here).
+
+| Column      | Type        | Null | Default | Constraint                       | Why                                       |
+| ----------- | ----------- | ---- | ------- | -------------------------------- | ----------------------------------------- |
+| id          | uuid        | no   | UUIDv7  | PK                               | Convention                                |
+| home_id     | uuid        | no   | —       | FK `home`                        | Tenant                                    |
+| name        | text        | no   | —       | CHECK 1–40 characters after trim | FR-02                                     |
+| beds        | integer     | no   | 1       | CHECK `beds >= 1`                | The most people it holds (FR-02)          |
+| archived_at | timestamptz | yes  | —       | —                                | Removed rooms are archived, never deleted |
+
+| Index                                                         | Serves                                                         |
+| ------------------------------------------------------------- | -------------------------------------------------------------- |
+| `room(home_id, lower(name)) WHERE archived_at IS NULL` UNIQUE | The Rooms list; names unique in a home, ignoring case (NFR-03) |
+
+### room_rent _(Phase 2, built)_
+
+A room's total rent from a month (FR-51). Phase 6 adds `rent_revision_id`.
+Group 2 migration.
+
+| Column    | Type          | Null | Default | Constraint             | Why                                        |
+| --------- | ------------- | ---- | ------- | ---------------------- | ------------------------------------------ |
+| id        | uuid          | no   | UUIDv7  | PK                     | Convention                                 |
+| home_id   | uuid          | no   | —       | FK `home`              | Tenant                                     |
+| room_id   | uuid          | no   | —       | FK `room`              |                                            |
+| starts_on | date          | no   | —       | CHECK day of month = 1 | The month this rent starts                 |
+| amount    | numeric(12,2) | no   | —       | CHECK `amount >= 0`    | Room total rent; Each pays ÷ people (BR-3) |
+
+| Index                                  | Serves                        |
+| -------------------------------------- | ----------------------------- |
+| `room_rent(room_id, starts_on)` UNIQUE | The rent in force for a month |
+
+### room_assignment _(Phase 2, built)_
+
+Who lives in which room, and when; the same shape as `membership_period`.
+Group 2 migration.
+
+| Column        | Type | Null | Default | Constraint                   | Why                                                              |
+| ------------- | ---- | ---- | ------- | ---------------------------- | ---------------------------------------------------------------- |
+| id            | uuid | no   | UUIDv7  | PK                           | Convention                                                       |
+| home_id       | uuid | no   | —       | FK `home`                    | Tenant                                                           |
+| room_id       | uuid | no   | —       | FK `room`                    |                                                                  |
+| membership_id | uuid | no   | —       | FK `membership`              |                                                                  |
+| starts_on     | date | no   | —       | —                            | A month's 1st (group 16; a day before it)                        |
+| ends_on       | date | yes  | —       | CHECK `ends_on >= starts_on` | The first day they no longer live there; may be next month's 1st |
+
+The beds cap compares rows, so the service checks it inside the transaction
+after locking the room row (`SELECT … FOR UPDATE`).
+
+| Index                                                         | Serves                             |
+| ------------------------------------------------------------- | ---------------------------------- |
+| `room_assignment(membership_id) WHERE ends_on IS NULL` UNIQUE | One room per member at a time      |
+| `room_assignment(home_id, room_id) WHERE ends_on IS NULL`     | Who is in each room now; Each pays |
+
+### expense_share _(Phase 2, built)_
+
+A bill that a member with no room shares, from a month (agreed 3 Dec 2026).
+No row: they don't. Group 16 migration.
+
+| Column           | Type | Null | Default | Constraint                   | Why                                       |
+| ---------------- | ---- | ---- | ------- | ---------------------------- | ----------------------------------------- |
+| id               | uuid | no   | UUIDv7  | PK                           | Convention                                |
+| home_id          | uuid | no   | —       | FK `home`                    | Tenant                                    |
+| membership_id    | uuid | no   | —       | FK `membership`              | Who                                       |
+| bill_category_id | uuid | no   | —       | FK `bill_category`           | Landlord rent now; every bill in Phase 6  |
+| starts_on        | date | no   | —       | CHECK the 1st of a month     | From this month                           |
+| ends_on          | date | yes  | —       | CHECK `ends_on >= starts_on` | Got a room, left, or the owner stopped it |
+
+| Index                                                                         | Serves                |
+| ----------------------------------------------------------------------------- | --------------------- |
+| `expense_share(membership_id, bill_category_id) WHERE ends_on IS NULL` UNIQUE | One open row per bill |
+
+### home_rules_version _(Phase 2, built)_
+
+The home's rules from a date (FR-28, FR-55, US-R1). No row until the owner
+first saves them. Group 2 migration.
+
+| Column          | Type     | Null | Default | Constraint                                                                                      | Why                                                           |
+| --------------- | -------- | ---- | ------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| id              | uuid     | no   | UUIDv7  | PK                                                                                              | Convention                                                    |
+| home_id         | uuid     | no   | —       | FK `home`                                                                                       | Tenant                                                        |
+| starts_on       | date     | no   | —       | —                                                                                               | A joiner gets the version in force on their join date (BR-11) |
+| deposit_months  | smallint | no   | —       | CHECK 0–12                                                                                      | Months of rent a new member pays first                        |
+| notice_months   | smallint | no   | —       | CHECK 0–12                                                                                      | Minimum notice to leave (FR-34)                               |
+| rent_split      | text     | no   | —       | CHECK from `RentSplit` (`equal`, `percent`)                                                     | Default way to share a rent change (BR-19)                    |
+| rent_gap_policy | text     | no   | —       | CHECK from `RentGapPolicy` (`split_equally`, `split_by_rent_share`, `home_fund`, `ask_members`) | Who covers a rent gap (BR-20)                                 |
+
+| Index                                           | Serves                       |
+| ----------------------------------------------- | ---------------------------- |
+| `home_rules_version(home_id, starts_on)` UNIQUE | The rules in force on a date |
+
+### home_rent _(Phase 2, built)_
+
+The landlord's monthly rent from a month (FR-28, US-C5). Group 3 migration.
+
+| Column    | Type          | Null | Default | Constraint                        | Why                                                       |
+| --------- | ------------- | ---- | ------- | --------------------------------- | --------------------------------------------------------- |
+| id        | uuid          | no   | UUIDv7  | PK                                | Convention                                                |
+| home_id   | uuid          | no   | —       | FK `home`                         | Tenant                                                    |
+| starts_on | date          | no   | —       | CHECK day of month = 1            | The month this rent starts                                |
+| amount    | numeric(12,2) | no   | —       | CHECK `amount >= 0`               | Compared with the rooms' total                            |
+| reason    | text          | yes  | —       | CHECK 1–200 characters after trim | Why it changed (FR-48); none for the first rent. Group 12 |
+
+| Index                                  | Serves                                        |
+| -------------------------------------- | --------------------------------------------- |
+| `home_rent(home_id, starts_on)` UNIQUE | The landlord's rent for a month; the gap line |
+
+### home_rent_basis _(Phase 2, built)_
+
+How the home shares its rent, from a month (BR-3). No row means By room.
+Group 12 migration, filled from `home_rules_version.rent_basis`, which goes.
+
+| Column     | Type | Null | Default | Constraint                                  | Why                                             |
+| ---------- | ---- | ---- | ------- | ------------------------------------------- | ----------------------------------------------- |
+| id         | uuid | no   | UUIDv7  | PK                                          | Convention                                      |
+| home_id    | uuid | no   | —       | FK `home`                                   | Tenant                                          |
+| starts_on  | date | no   | —       | CHECK day of month = 1                      | The month this way starts: this one or the next |
+| rent_basis | text | no   | —       | CHECK from `RentBasis` (`by_room`, `equal`) | By room, or everyone equally                    |
+
+| Index                                        | Serves                        |
+| -------------------------------------------- | ----------------------------- |
+| `home_rent_basis(home_id, starts_on)` UNIQUE | The way of sharing in a month |
+
+### contact _(Phase 2, built)_
+
+Everyone the home deals with
+([Contacts and files](#contacts-and-files-agreed-19-nov-2026)). Never
+deleted. Group 3 migration; `photo_id` in group 5.
+
+| Column      | Type | Null | Default | Constraint                                                                                            | Why                                                                   |
+| ----------- | ---- | ---- | ------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| id          | uuid | no   | UUIDv7  | PK                                                                                                    | Convention                                                            |
+| home_id     | uuid | no   | —       | FK `home`                                                                                             | Tenant                                                                |
+| kind        | text | no   | —       | CHECK from `ContactKind` (`landlord`, `cook`, `internet`, `electricity`, `gas`, `caretaker`, `other`) | FR-109                                                                |
+| name        | text | no   | —       | CHECK 1–80 characters after trim                                                                      |                                                                       |
+| account_ref | text | yes  | —       | CHECK 1–80 characters after trim                                                                      | "Account or customer ID"; not `account_id`, which would read as an FK |
+| note        | text | yes  | —       | CHECK 1–500 characters after trim                                                                     |                                                                       |
+| photo_id    | uuid | yes  | —       | FK `attachment`                                                                                       | Group 5                                                               |
+| started_on  | date | no   | —       | —                                                                                                     | "Since 1 Oct 2026"; the landlord's follows `home.lease_started_on`    |
+| ended_on    | date | yes  | —       | CHECK `ended_on >= started_on`                                                                        | Mark as left (FR-110)                                                 |
+
+| Index                                                                  | Serves                       |
+| ---------------------------------------------------------------------- | ---------------------------- |
+| `contact(home_id) WHERE kind = 'landlord' AND ended_on IS NULL` UNIQUE | One active landlord (FR-109) |
+| `contact(home_id, ended_on)`                                           | Current and Past lists       |
+
+### contact_method _(Phase 2, built)_
+
+A contact's phones and emails. Removing one deletes its row; the old value
+is in `change_log`. Group 3 migration.
+
+| Column     | Type    | Null | Default | Constraint                                                                  | Why                                   |
+| ---------- | ------- | ---- | ------- | --------------------------------------------------------------------------- | ------------------------------------- |
+| id         | uuid    | no   | UUIDv7  | PK                                                                          | Convention                            |
+| home_id    | uuid    | no   | —       | FK `home`                                                                   | Tenant                                |
+| contact_id | uuid    | no   | —       | FK `contact`                                                                |                                       |
+| kind       | text    | no   | —       | CHECK in (`phone`, `email`)                                                 |                                       |
+| value      | text    | no   | —       | CHECK phone `^\+[1-9][0-9]{7,14}$` or email `value = lower(value)`, by kind | Checked like log-in phones and emails |
+| label      | text    | yes  | —       | CHECK 1–30 characters after trim                                            | "bKash", "Support"                    |
+| is_primary | boolean | no   | false   | —                                                                           | Used for calls and on Bills to pay    |
+
+| Index                                                      | Serves                                  |
+| ---------------------------------------------------------- | --------------------------------------- |
+| `contact_method(contact_id, kind) WHERE is_primary` UNIQUE | One primary phone and one primary email |
+| `contact_method(contact_id)`                               | A contact's phones and emails           |
+
+### bill_category _(Phase 2, built)_
+
+A bill the home pays (FR-05, FR-100, FR-111). Household and Landlord rent
+are added to every home and can't be archived; `starting` marks them. Group 4 migration, which
+inserts them for existing homes.
+
+| Column             | Type          | Null | Default | Constraint                                                      | Why                                                                                                                                                          |
+| ------------------ | ------------- | ---- | ------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| id                 | uuid          | no   | UUIDv7  | PK                                                              | Convention                                                                                                                                                   |
+| home_id            | uuid          | no   | —       | FK `home`                                                       | Tenant                                                                                                                                                       |
+| name               | text          | no   | —       | CHECK 1–40 characters after trim                                |                                                                                                                                                              |
+| bill_class         | text          | no   | —       | CHECK from `BillClass` (`rent`, `prepaid`, `postpaid`, `other`) | The design's "Group"; the split follows it                                                                                                                   |
+| paid_to_contact_id | uuid          | yes  | —       | FK `contact`                                                    | One payee (FR-111); a current contact when chosen                                                                                                            |
+| default_estimate   | numeric(12,2) | yes  | —       | CHECK `default_estimate >= 0`                                   | Every month's estimate; null is "Actual only" (FR-100)                                                                                                       |
+| archived_at        | timestamptz   | yes  | —       | —                                                               | Removed bills are archived                                                                                                                                   |
+| starting           | text          | yes  | —       | CHECK in (`household`, `landlord_rent`)                         | Which starting bill this is; null for bills the home added. Not removable; Landlord rent is paid to the landlord. _(Added at group 4's sketch, 25 Nov 2026)_ |
+
+| Index                                                                  | Serves                                       |
+| ---------------------------------------------------------------------- | -------------------------------------------- |
+| `bill_category(home_id, lower(name)) WHERE archived_at IS NULL` UNIQUE | The bills list; names unique in a home       |
+| `bill_category(home_id, starting) WHERE starting IS NOT NULL` UNIQUE   | One Household and one Landlord rent per home |
+
+### attachment _(Phase 2, built)_
+
+Every uploaded file ([Files](#files-s3-and-presigned-urls-agreed-21-nov-2026));
+the bytes are at `homes/<home_id>/<id>` in the private bucket. Group 5
+migration.
+
+| Column       | Type    | Null | Default     | Constraint                                                                                                                       | Why                                                           |
+| ------------ | ------- | ---- | ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| id           | uuid    | no   | UUIDv7      | PK                                                                                                                               | Also the object key                                           |
+| home_id      | uuid    | no   | —           | FK `home`                                                                                                                        | Tenant                                                        |
+| purpose      | text    | no   | —           | CHECK from `AttachmentPurpose` (`profile_photo`, `id_document`, `contact_photo`, `contact_document`, `home_photo`, `room_photo`) | Allowed types and size, who may upload and see it, encryption |
+| status       | text    | no   | `'pending'` | CHECK in (`pending`, `ready`)                                                                                                    | Ready once the API has checked the object                     |
+| content_type | text    | no   | —           | —                                                                                                                                | From the purpose's list; checked again on finish              |
+| size_bytes   | integer | no   | —           | CHECK `size_bytes > 0`                                                                                                           | Within the purpose's limit                                    |
+| filename     | text    | no   | —           | CHECK 1–200 characters after trim                                                                                                | "Lease agreement.pdf"                                         |
+| created_by   | uuid    | no   | —           | FK `membership`                                                                                                                  | Who uploaded it                                               |
+
+| Index                                             | Serves                             |
+| ------------------------------------------------- | ---------------------------------- |
+| `attachment(created_at) WHERE status = 'pending'` | The clean-up of unfinished uploads |
+
+### id_document _(Phase 2, built)_
+
+A member's ID (FR-60, FR-61). Replacing one sets `replaced_at` on the old.
+Seen only by the owner, managers and the member. Group 5 migration.
+
+| Column        | Type        | Null | Default | Constraint                                                                                       | Why                           |
+| ------------- | ----------- | ---- | ------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
+| id            | uuid        | no   | UUIDv7  | PK                                                                                               | Convention                    |
+| home_id       | uuid        | no   | —       | FK `home`                                                                                        | Tenant                        |
+| membership_id | uuid        | no   | —       | FK `membership`                                                                                  |                               |
+| doc_type      | text        | no   | —       | CHECK from `IdDocType` (`nid`, `passport`, `driving_licence`, `birth_certificate`, `student_id`) | FR-60                         |
+| number        | text        | no   | —       | CHECK 1–40 characters after trim                                                                 |                               |
+| front_id      | uuid        | no   | —       | FK `attachment`                                                                                  |                               |
+| back_id       | uuid        | yes  | —       | FK `attachment`; CHECK `back_id IS NOT NULL OR doc_type = 'passport'`                            | A passport has one photo page |
+| replaced_at   | timestamptz | yes  | —       | —                                                                                                | The old one stays in history  |
+
+| Index                                                         | Serves                                  |
+| ------------------------------------------------------------- | --------------------------------------- |
+| `id_document(membership_id) WHERE replaced_at IS NULL` UNIQUE | One current ID per member; "ID missing" |
+
+### contact_document, home_photo, room_photo _(Phase 2, built)_
+
+Link tables for records with several files. Removing one sets `removed_at`.
+Group 5 migration; `room_photo` in group 15.
+
+| Column        | Type        | Null | Default | Constraint              | Why                             |
+| ------------- | ----------- | ---- | ------- | ----------------------- | ------------------------------- |
+| id            | uuid        | no   | UUIDv7  | PK                      | Convention                      |
+| home_id       | uuid        | no   | —       | FK `home`               | Tenant                          |
+| contact_id    | uuid        | no   | —       | FK `contact`            | `contact_document` only         |
+| room_id       | uuid        | no   | —       | FK `room`               | `room_photo` only               |
+| attachment_id | uuid        | no   | —       | FK `attachment`; UNIQUE | A file belongs to one record    |
+| removed_at    | timestamptz | yes  | —       | —                       | Off the record, kept in history |
+
+| Index                                                   | Serves                |
+| ------------------------------------------------------- | --------------------- |
+| `contact_document(contact_id) WHERE removed_at IS NULL` | A contact's documents |
+| `home_photo(home_id) WHERE removed_at IS NULL`          | Home photos           |
+| `room_photo(room_id) WHERE removed_at IS NULL`          | A room's photos       |
+
 ## Change log
 
-| Phase                  | Change                                                                                                                                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design (17 Nov 2026)   | Money storage decided as a ledger; returns and corrections are linked entries                                                                                                                                                                                 |
-| Design (17 Nov 2026)   | Funds are rows; fund cash is tracked per holder; fund keeper is chosen per fund                                                                                                                                                                               |
-| Design (19 Nov 2026)   | Meal sessions are rows with a weight; own and guest meals stored apart; home guests and confirmation per session day                                                                                                                                          |
-| Design (19 Nov 2026)   | One contact table with phones and emails as rows; one attachment table; payee per bill category; fund kind added                                                                                                                                              |
-| Design (19 Nov 2026)   | Domain sketch agreed for all phases; ledger is one header table with detail tables; person and membership split                                                                                                                                               |
-| Design (19 Nov 2026)   | UUIDv7 keys (`uuid-utils`), text + `CHECK` value sets, singular table names, effective-dated rows plus one change log                                                                                                                                         |
-| Phase 0                | UUIDv7 keys from the standard library's `uuid.uuid7()` (Python 3.14), replacing the planned `uuid-utils` package                                                                                                                                              |
-| Phase 0                | No tables; Alembic set up with no revisions, the test database built with `alembic upgrade head`; first table in Phase 1                                                                                                                                      |
-| Phase 1 (21 Nov 2026)  | Planned `person`, `home`, `membership`, `membership_period`, `change_log`; name on `membership`; stays as periods; sessions in Redis                                                                                                                          |
-| Phase 1 (21 Nov 2026)  | Actor columns `created_by` / `changed_by` (no `_id`), no `updated_by`; files in private S3 via presigned POST and GET, linked by FK columns and link tables                                                                                                   |
-| Phase 1 (built)        | Built in `e56c6933166b_sign_up`, `d0fcb4a7b7ad_add_members` and `2b0784c0023a_member_status`; constraint names follow the naming convention (`uq_`, `ck_`, `ix_`); the `membership_period(home_id, membership_id, starts_on)` index waits for its first query |
-| Phase 1 (21 Nov 2026)  | Phase 1b planned: a person in several homes replaces "one active home per person" (FR-85), after the security review                                                                                                                                          |
-| Phase 1b (22 Nov 2026) | Planned: drop the unique index on active `membership(person_id)`, add a plain one; the current home travels per request in `X-Colivo-Home`, sessions unchanged. Settles the open question on several homes                                                    |
-| Phase 1b (built)       | Built in `a8f729dfae84_several_homes`: `uq_membership_active_person_id` dropped, `ix_membership_active_person_id` (partial, not unique) added; Phase 1 data migrates unchanged                                                                                |
-| Phase 1c (23 Nov 2026) | Planned: a person may have a phone and an email, each added or changed with a code; `ix_membership_person_id` replaces `ix_membership_active_person_id`; change codes and `person_sessions` in Redis; one `change_log` row per home for a log-in change       |
-| Phase 1c (built)       | Built in `1c59687c8639_change_contact`: `ix_membership_active_person_id` dropped, `ix_membership_person_id` added; Redis keys `otp:change:{person_id}:{contact}` (with `:wrong:`, `:lock:`, `:old:`) and `person_sessions:{person_id}`; Phase 1b data migrates unchanged |
+| Phase                  | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Design (17 Nov 2026)   | Money storage decided as a ledger; returns and corrections are linked entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Design (17 Nov 2026)   | Funds are rows; fund cash is tracked per holder; fund keeper is chosen per fund                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Design (19 Nov 2026)   | Meal sessions are rows with a weight; own and guest meals stored apart; home guests and confirmation per session day                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Design (19 Nov 2026)   | One contact table with phones and emails as rows; one attachment table; payee per bill category; fund kind added                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Design (19 Nov 2026)   | Domain sketch agreed for all phases; ledger is one header table with detail tables; person and membership split                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Design (19 Nov 2026)   | UUIDv7 keys (`uuid-utils`), text + `CHECK` value sets, singular table names, effective-dated rows plus one change log                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Phase 0                | UUIDv7 keys from the standard library's `uuid.uuid7()` (Python 3.14), replacing the planned `uuid-utils` package                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Phase 0                | No tables; Alembic set up with no revisions, the test database built with `alembic upgrade head`; first table in Phase 1                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Phase 1 (21 Nov 2026)  | Planned `person`, `home`, `membership`, `membership_period`, `change_log`; name on `membership`; stays as periods; sessions in Redis                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Phase 1 (21 Nov 2026)  | Actor columns `created_by` / `changed_by` (no `_id`), no `updated_by`; files in private S3 via presigned POST and GET, linked by FK columns and link tables                                                                                                                                                                                                                                                                                                                                                                                            |
+| Phase 1 (built)        | Built in `e56c6933166b_sign_up`, `d0fcb4a7b7ad_add_members` and `2b0784c0023a_member_status`; constraint names follow the naming convention (`uq_`, `ck_`, `ix_`); the `membership_period(home_id, membership_id, starts_on)` index waits for its first query                                                                                                                                                                                                                                                                                          |
+| Phase 1 (21 Nov 2026)  | Phase 1b planned: a person in several homes replaces "one active home per person" (FR-85), after the security review                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Phase 1b (22 Nov 2026) | Planned: drop the unique index on active `membership(person_id)`, add a plain one; the current home travels per request in `X-Colivo-Home`, sessions unchanged. Settles the open question on several homes                                                                                                                                                                                                                                                                                                                                             |
+| Phase 1b (built)       | Built in `a8f729dfae84_several_homes`: `uq_membership_active_person_id` dropped, `ix_membership_active_person_id` (partial, not unique) added; Phase 1 data migrates unchanged                                                                                                                                                                                                                                                                                                                                                                         |
+| Phase 1c (23 Nov 2026) | Planned: a person may have a phone and an email, each added or changed with a code; `ix_membership_person_id` replaces `ix_membership_active_person_id`; change codes and `person_sessions` in Redis; one `change_log` row per home for a log-in change                                                                                                                                                                                                                                                                                                |
+| Phase 1c (built)       | Built in `1c59687c8639_change_contact`: `ix_membership_active_person_id` dropped, `ix_membership_person_id` added; Redis keys `otp:change:{person_id}:{contact}` (with `:wrong:`, `:lock:`, `:old:`) and `person_sessions:{person_id}`; Phase 1b data migrates unchanged                                                                                                                                                                                                                                                                               |
+| Phase 2 (23 Nov 2026)  | Planned: `room`, `room_rent`, `room_assignment`, `home_rules_version` (group 2); `home.address`, `home.lease_started_on`, `home_rent`, `contact`, `contact_method` (group 3); `bill_category` with Household and Landlord rent on every home (group 4); `attachment`, `id_document`, `contact_document`, `home_photo` and `photo_id` on `membership`, `contact`, `room` (group 5); `change_log` gains six entity values. Rent as rows from a month, Each pays by people, rules versions from a date; the deposit and notice snapshot waits for Phase 7 |
+| Phase 2 (25 Nov 2026)  | Planned: `home_rules_version.rent_basis` (`by_room`, `equal`), existing rows `by_room` (group 7); a month uses the version in force on its 1st. Rejected: a column on `home`, reusing `rent_split`, a separate "from" date                                                                                                                                                                                                                                                                                                                             |
+| Phase 2 (2 Dec 2026)   | Planned (group 12): `home_rent.reason`; new `home_rent_basis`, filled from `home_rules_version.rent_basis`, which is dropped; `home.area` dropped, copied into an empty `address`. Rejected: a "starts from" date on `home_rules_version` (two saves on one day update one row, so the earlier way would be lost)                                                                                                                                                                                                                                      |
+| Phase 2 (3 Dec 2026)   | Planned (group 15): new `room_photo` (several photos per room); `room.photo_id` dropped, its photo moved. Rejected: a `room_id` on `home_photo` (two things with different rules)                                                                                                                                                                                                                                                                                                                                                                      |
+| Phase 2 (3 Dec 2026)   | Planned (group 16): new `expense_share`; `room_assignment` rows start and end on a month's 1st, next month's being a plan. Rejected: a yes or no on `membership`                                                                                                                                                                                                                                                                                                                                                                                       |
+| Phase 2 (built)        | Built in `93bd0ab9c896_rooms_and_rules`, `c596cd206ce3_contacts`, `245a408a5cf7_bill_categories`, `d90e3c8286f3_files`, `e2cfcde7282e_contact_files`, `b907ef5b7866_rent_basis`, `55f4a30f315e_rent_changes`, `6d1f0c7a92be_room_photos` and `b3e8d15f40c7_expense_share`, matching the tables above; optional text columns are CHECK 1–N characters after trim (empty is stored as null); every home gets Household and Landlord rent, and Phase 1c data migrates unchanged                                                                           |

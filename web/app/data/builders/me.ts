@@ -1,5 +1,6 @@
 import { SkipCache } from '@warp-drive/core/types/request';
 import { apiUrl } from '../config';
+import { apiRequest } from './request';
 import type { components } from '../types/api.generated';
 
 /** Who is logged in, and in which home (`GET /me`). */
@@ -11,6 +12,8 @@ export type HomeChoice = components['schemas']['HomeChoiceOut'];
 export type MePerson = components['schemas']['MePersonOut'];
 /** Which way to log in: `phone` or `email`. */
 export type ContactKind = components['schemas']['ContactKind'];
+/** Your own ID document in this home (Phase 2). */
+export type IdDocument = components['schemas']['IdDocumentOut'];
 
 /** Who is logged in. Not a stored record, so it skips the cache. */
 export function getMe() {
@@ -69,4 +72,14 @@ export function removeMyContact(kind: ContactKind) {
     method: 'DELETE' as const,
     cacheOptions: { [SkipCache]: true as const },
   };
+}
+
+/** Your own current ID document in this home, or none. */
+export function getMyIdDocument() {
+  return apiRequest('GET', 'me/id-document');
+}
+
+/** Set your own profile photo (a finished upload), or remove it with null. */
+export function setMyPhoto(attachmentId: string | null) {
+  return jsonRequest('PUT', 'me/photo', { attachment_id: attachmentId });
 }

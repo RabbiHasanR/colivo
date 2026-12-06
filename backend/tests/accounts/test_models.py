@@ -1,18 +1,24 @@
+from contextlib import nullcontext
 from datetime import date
+from typing import Any
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from app.modules.accounts.models import (
+    IdDocType,
+    IdDocument,
     Membership,
     MembershipPeriod,
     MembershipStatus,
     Person,
     Role,
 )
+from app.modules.files.models import Attachment
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
+from tests.conftest import a_file
 
 LONG = "x" * 81
 
@@ -23,7 +29,7 @@ def our_flat(**changes: object) -> Home:
         {
             "code": "OF-4827",
             "name": "Our Flat",
-            "area": "Mirpur",
+            "address": "Mirpur",
             "first_month": date(2026, 11, 1),
         }
         | changes
@@ -35,7 +41,7 @@ def our_flat(**changes: object) -> Home:
     [
         pytest.param({"name": "  "}, "Rabbi Hasan", id="blank home name"),
         pytest.param({"name": LONG}, "Rabbi Hasan", id="home name over 80"),
-        pytest.param({"area": LONG}, "Rabbi Hasan", id="area over 80"),
+        pytest.param({"address": "x" * 201}, "Rabbi Hasan", id="address over 200"),
         pytest.param(
             {"first_month": date(2026, 11, 2)}, "Rabbi Hasan", id="month not on the 1st"
         ),
@@ -121,7 +127,7 @@ def test_person_has_one_membership_per_home(session: Session) -> None:
     person = Person(phone="+8801812345678")
     session.add(person)
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     session.add(
         Membership(
@@ -146,7 +152,7 @@ def test_database_refuses_two_active_members_with_one_name(session: Session) -> 
     THEN  the database refuses it (names unique among active members, any case)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     people = [Person(phone="+8801812345678"), Person(phone="+8801912345678")]
     session.add_all(people)
@@ -167,7 +173,7 @@ def test_home_has_at_most_one_owner(session: Session) -> None:
     THEN  the database refuses it: a home has exactly one owner (FR-63)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     people = [Person(phone="+8801712345678"), Person(phone="+8801812345678")]
     session.add_all(people)
@@ -196,7 +202,7 @@ def test_stay_cannot_end_before_it_starts(session: Session) -> None:
     THEN  the database refuses it
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801812345678")
     session.add(person)
@@ -225,7 +231,7 @@ def test_owner_is_always_active(session: Session) -> None:
     THEN  the database refuses it: the owner is always active (FR-63)
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801712345678")
     session.add(person)
@@ -252,7 +258,7 @@ def test_member_has_one_open_stay(session: Session) -> None:
     THEN  the database refuses it
     """
     home = homes_service.create_home(
-        session, name="Our Flat", area=None, first_month=date(2026, 11, 1)
+        session, name="Our Flat", address=None, first_month=date(2026, 11, 1)
     )
     person = Person(phone="+8801812345678")
     session.add(person)
@@ -287,7 +293,7 @@ def test_database_allows_one_person_active_in_two_homes(session: Session) -> Non
     session.add(person)
     homes = [
         homes_service.create_home(
-            session, name=name, area=None, first_month=date(2026, 11, 1)
+            session, name=name, address=None, first_month=date(2026, 11, 1)
         )
         for name in ("Old Flat", "Our Flat")
     ]
@@ -307,3 +313,54 @@ def test_database_allows_one_person_active_in_two_homes(session: Session) -> Non
         )
     ).one()
     assert active == 2
+
+
+def id_document(member: Membership, front: Attachment, **changes: Any) -> IdDocument:
+    """The member's NID with ``front`` and no back, unless changed."""
+    fields: dict[str, Any] = {
+        "home_id": member.home_id,
+        "membership_id": member.id,
+        "doc_type": IdDocType.NID,
+        "number": "1234567890",
+        "front_id": front.id,
+    }
+    return IdDocument(**(fields | changes))
+
+
+@pytest.mark.parametrize(
+    ("doc_type", "refused"),
+    [
+        pytest.param(IdDocType.NID, True, id="an NID"),
+        pytest.param(IdDocType.PASSPORT, False, id="a passport"),
+    ],
+)
+def test_database_needs_a_back_unless_a_passport(
+    session: Session, owner: Membership, doc_type: IdDocType, refused: bool
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded only a front
+    WHEN  it is saved as their NID or passport with no back, past the API
+    THEN  the database refuses the NID and keeps the passport
+    """
+    session.add(id_document(owner, a_file(session, owner), doc_type=doc_type))
+
+    with pytest.raises(IntegrityError) if refused else nullcontext():
+        session.flush()
+
+
+def test_database_refuses_two_current_id_documents_for_one_member(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" has a current passport
+    WHEN  a second current one is saved, past the service
+    THEN  the database refuses it
+    """
+    passport = {"doc_type": IdDocType.PASSPORT}
+    session.add(id_document(owner, a_file(session, owner), **passport))
+    session.flush()
+
+    session.add(id_document(owner, a_file(session, owner), **passport))
+
+    with pytest.raises(IntegrityError):
+        session.flush()

@@ -5,7 +5,6 @@ CODE_LENGTH = 6
 CODE_LIFETIME = timedelta(minutes=5)
 CODE_MAX_WRONG = 5
 CODE_LOCK = timedelta(minutes=15)
-CODE_RESEND_AFTER = timedelta(minutes=1)
 CODE_MAX_PER_HOUR = 5
 CODE_SEND_WINDOW = timedelta(hours=1)
 
@@ -23,3 +22,6 @@ PERSON_SESSIONS_PREFIX = "person_sessions"
 # The home a request acts in (Phase 1b): a home id, checked against the
 # logged-in person's active memberships; it only chooses among their homes.
 HOME_HEADER = "X-Colivo-Home"
+
+# ID documents (Phase 2, FR-60).
+ID_NUMBER_MAX = 40

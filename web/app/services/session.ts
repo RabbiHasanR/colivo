@@ -9,14 +9,16 @@ import {
   type LogInAnswer,
   type SignUpFields,
 } from '../data/builders/auth';
-import { getMe, updateMe, type Me } from '../data/builders/me';
+import { getMe, setMyPhoto, updateMe, type Me } from '../data/builders/me';
 import { ApiError, refusalReason } from '../utils/api-error';
+import { FRESH_FOR_MS, KEPT_FOR_MS } from './store';
 
 // For components, which don't import the data layer.
 export type { Me, Role } from '../data/builders/me';
 import type RouterService from '@ember/routing/router-service';
 import type Store from './store';
 import type CurrentHomeService from './current-home';
+import type { Member } from './members';
 
 /**
  * Who is logged in. The log-in itself is an httpOnly cookie the browser
@@ -28,6 +30,8 @@ export default class SessionService extends Service {
   @service declare currentHome: CurrentHomeService;
 
   @tracked me: Me | null = null;
+  /** When the API last answered `me`, in milliseconds. */
+  private answeredAt = 0;
 
   /** Whether the logged-in person is the home's owner. */
   get isOwner(): boolean {
@@ -51,8 +55,7 @@ export default class SessionService extends Service {
     if (this.me) return this.me;
     try {
       const { content } = await this.store.request<Me>(getMe());
-      this.me = content;
-      return content;
+      return this.show(content);
     } catch (error) {
       if (error instanceof ApiError && error.kind === 'unauthorized') {
         return 'log-in';
@@ -62,36 +65,102 @@ export default class SessionService extends Service {
     }
   }
 
-  /**
-   * Read who is logged in again (`GET /me`), for a page that must show what
-   * the API has now: a phone or email can change elsewhere, on Members or in
-   * another browser (Phase 1c). Errors go to the error handlers as usual.
-   */
-  async reloadMe(): Promise<Me> {
-    const { content } = await this.store.request<Me>(getMe());
-    this.me = content;
-    return content;
+  /** Show who the API says is logged in, and remember when it said so. */
+  private show(me: Me): Me {
+    this.me = me;
+    this.answeredAt = Date.now();
+    return me;
   }
 
   /**
-   * Open `homeId` in this tab, from "Choose a home" or the home switcher:
-   * who they are there is read again, and its home page opens. The
-   * `authenticated` route is refreshed so its guard runs for the new home
-   * even when the tab was already inside it.
+   * Keep `me` as recent as any other read (B71), for My profile: no request
+   * under a minute; then it is read in the background; after four minutes it
+   * is waited for. Someone else may change your details, or you may in
+   * another browser.
+   */
+  async keepMeFresh(): Promise<void> {
+    const age = Date.now() - this.answeredAt;
+    if (age < FRESH_FOR_MS) return;
+    const reading = this.readMeAgain();
+    if (age >= KEPT_FOR_MS) await reading;
+    // In the background a failed read changes nothing: the page stays.
+    else reading.catch(() => undefined);
+  }
+
+  /** Read `me` again, unless it changed meanwhile (a save, another home). */
+  private async readMeAgain(): Promise<void> {
+    const before = this.me;
+    const { content } = await this.store.request<Me>(getMe());
+    if (this.me === before) this.show(content);
+  }
+
+  /**
+   * You changed your own details on My profile: Members shows them with no
+   * new read (B72).
+   */
+  showOnMembers(): void {
+    const { me } = this;
+    if (!me) return;
+    this.store.updateIfRead('member', me.membership.id, {
+      name: me.membership.name,
+      photo_url: me.membership.photo_url,
+      phone: me.person.phone,
+      email: me.person.email,
+    });
+  }
+
+  /**
+   * A save on Members answered a member: if it is you, My profile and the
+   * sidebar show it at once.
+   */
+  showMember(member: Member): void {
+    const { me } = this;
+    if (me?.membership.id !== member.id) return;
+    this.me = {
+      ...me,
+      person: { phone: member.phone, email: member.email },
+      membership: {
+        ...me.membership,
+        name: member.name,
+        joined_on: member.joined_on,
+        room: member.room,
+        id_document_type: member.id_document_type,
+        photo_url: member.photo_url,
+      },
+    };
+  }
+
+  /** Someone moved to a room from its page: if it is you, the app shows it. */
+  showRoom(memberId: string, room: Member['room']): void {
+    const { me } = this;
+    if (me?.membership.id !== memberId) return;
+    this.me = { ...me, membership: { ...me.membership, room } };
+  }
+
+  /** The home was saved on Home & landlord: the app shows it at once (B104). */
+  showHome(home: Pick<Me['home'], 'name' | 'address'>): void {
+    const { me } = this;
+    if (me) this.me = { ...me, home: { ...me.home, ...home } };
+  }
+
+  /**
+   * Open `homeId` in this tab, from "Choose a home" or the home switcher.
+   * Who they are there is read first, so the tab goes straight to where
+   * the guard would send them (the first log-in check, or Home): never a
+   * page of the last home, and no second render that could swallow a
+   * click. Nothing read in the last home may show in this one (B73).
    */
   async openHome(homeId: string): Promise<void> {
     this.currentHome.choose(homeId);
     this.currentHome.leftHomeName = null;
     this.me = null;
-    try {
-      await this.router.transitionTo('authenticated.index');
-      await this.router.refresh('authenticated');
-    } catch (error) {
-      // The guard redirected (the new home's first log-in check): fine.
-      if (!(error instanceof Error && error.name === 'TransitionAborted')) {
-        throw error;
-      }
-    }
+    const landing = await this.landing();
+    const route = destination(landing);
+    const alreadyThere = this.router.currentRouteName === route;
+    await this.leaveTo(route);
+    if (typeof landing === 'string') return;
+    // Already on that page (Home to Home): show the new home's.
+    if (alreadyThere) await allowRedirect(this.router.refresh(route));
   }
 
   async requestCode(contact: string): Promise<CodeSent> {
@@ -105,14 +174,26 @@ export default class SessionService extends Service {
   async signUp(fields: SignUpFields): Promise<Me> {
     const { content } = await this.store.request<Me>(signUp(fields));
     this.currentHome.choose(content.home.id);
-    this.me = content;
-    return content;
+    return this.show(content);
   }
 
   /** Fix your own name and finish the first log-in check (FR-86). */
   async updateMe(name: string): Promise<Me> {
     const { content } = await this.store.request<Me>(updateMe(name));
-    this.me = content;
+    this.show(content);
+    this.showOnMembers();
+    // Rooms lists people by name: the table is read when next shown.
+    this.store.markStale('room');
+    return content;
+  }
+
+  /** Set or remove your own profile photo (Phase 2); the app shows it at once. */
+  async setMyPhoto(attachmentId: string | null): Promise<Me> {
+    const { content } = await this.store.request<Me>(setMyPhoto(attachmentId));
+    // A room's page shows it: the rooms are read when next shown.
+    this.store.markStale('room');
+    this.show(content);
+    this.showOnMembers();
     return content;
   }
 
@@ -126,10 +207,11 @@ export default class SessionService extends Service {
     );
     if (content.me) {
       this.currentHome.choose(content.me.home.id);
-      this.me = content.me;
+      this.show(content.me);
     } else {
       // Several homes: they choose; never a home remembered from before.
       this.currentHome.forget();
+      this.currentHome.homesFromLogIn = content.homes ?? null;
     }
     return content;
   }
@@ -141,7 +223,7 @@ export default class SessionService extends Service {
   expire(): void {
     if (!this.me) return;
     this.me = null;
-    this.router.transitionTo('log-in');
+    void this.leaveTo('log-in');
   }
 
   /**
@@ -162,7 +244,7 @@ export default class SessionService extends Service {
     if (!this.me) return;
     this.currentHome.leftHomeName = this.me.home.name;
     this.me = null;
-    this.router.transitionTo('choose-home');
+    void this.leaveTo('choose-home');
   }
 
   /**
@@ -175,20 +257,33 @@ export default class SessionService extends Service {
     const before = this.me?.membership.role;
     if (!before) return;
     const { content } = await this.store.request<Me>(getMe());
-    this.me = content;
+    this.show(content);
     if (content.membership.role !== before) {
+      // What they may see changed: nothing read before stays (B74).
+      this.store.clearCache();
       this.router.refresh();
     }
   }
 
   /**
-   * End the session in the API (it clears the cookie) and forget who it was,
-   * and the home: the next log-in starts from its own answer.
+   * End the session in the API (it clears the cookie), forget who it was
+   * and the home, and go to log-in: the next log-in starts from its own
+   * answer, with nothing cached from this one (B74).
    */
   async logOut(): Promise<void> {
     await this.store.request(logOut());
     this.me = null;
     this.currentHome.forget();
+    await this.leaveTo('log-in');
+  }
+
+  /**
+   * Go to `route`, then empty the cache (B73, B74). Emptied once the page
+   * is gone: a page still showing records can't lose them.
+   */
+  private async leaveTo(route: string): Promise<void> {
+    await allowRedirect(this.router.transitionTo(route));
+    this.store.clearCache();
   }
 }
 
@@ -196,4 +291,23 @@ declare module '@ember/service' {
   interface Registry {
     session: SessionService;
   }
+}
+
+/** Wait for a transition; the guard redirecting it (the first log-in check) is fine. */
+async function allowRedirect(transition: PromiseLike<unknown>): Promise<void> {
+  try {
+    await transition;
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'TransitionAborted')) {
+      throw error;
+    }
+  }
+}
+
+/** Where opening a home lands: log-in, "Choose a home", the first log-in check, or Home. */
+function destination(landing: Me | 'log-in' | 'choose-home'): string {
+  if (typeof landing === 'string') return landing;
+  return landing.membership.details_checked
+    ? 'authenticated.index'
+    : 'authenticated.welcome';
 }

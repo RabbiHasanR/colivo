@@ -289,10 +289,10 @@ The system SHALL meet these requirements for v1; each maps to a feature above.
 - **FR-06** The system shall store custom overrides per member, per category, per billing cycle, with a note; at most one per member, category and cycle.
 - **FR-07** Members shall sign in and see only their own home; what each person can change depends on their roles (FR-62 to FR-66).
 
-* **FR-83** Sign-up is for the person who runs the home. They enter their name and phone or email, confirm a 6-digit code, then give the home a name (plus optional area, the first month and whether they live there too). The home is created at once and they become its owner. In the MVP one account owns one home. _Changed on 23 Nov 2026 (Phase 1b): someone already in a home can sign up for another, so a person can own several homes._
+* **FR-83** Sign-up is for the person who runs the home. They enter their name and phone or email, confirm a 6-digit code, then give the home a name (plus optional area, the first month and whether they live there too). The home is created at once and they become its owner. In the MVP one account owns one home. _Changed on 23 Nov 2026 (Phase 1b): someone already in a home can sign up for another, so a person can own several homes._ _Changed on 2 Dec 2026 (build Phase 2): an optional address instead of the area._
 * **FR-84** Members don't sign up. The owner or a manager adds them by phone or email (FR-79); they log in with that phone or email and a one-time code. No home code or invite link is needed, because the phone or email already points to exactly one home. _Changed on 21 Nov 2026: from Phase 1b a person can be in several homes and chooses one after logging in._ _Changed on 23 Nov 2026 (Phase 1c): a person can have both a phone and an email and logs in with either one._
 * **FR-85** In the MVP a person can be an active member of only one home. Adding a phone or email that is active in another home is blocked with a message. Someone who wants their own home must leave the current one first; once deactivated they can be added elsewhere. _Replaced on 21 Nov 2026 (Phase 1b): a person can be an active member of several homes; adding someone already in this home is refused._
-* **FR-86** A member's first log-in shows the home, their role, room and join date to check. They can fix their name and add a photo; the room or join date can only be changed by the owner or a manager. _Added on 22 Nov 2026: the owner or a manager can also set a member's profile photo._ _Changed on 23 Nov 2026 (Phase 1c): the owner or a manager can add, change or remove a member's phone or email, each new one confirmed with a code sent to it, unless the member is also in another home; a member changes their own on My profile._
+* **FR-86** A member's first log-in shows the home, their role, room and join date to check. They can fix their name and add a photo; the room or join date can only be changed by the owner or a manager. _Added on 22 Nov 2026: the owner or a manager can also set a member's profile photo._ _Changed on 23 Nov 2026 (Phase 1c): the owner or a manager can add, change or remove a member's phone or email, each new one confirmed with a code sent to it, unless the member is also in another home; a member changes their own on My profile._ _Changed on 3 Dec 2026 (Phase 2): the owner or a manager changes a member's phone or email without a code; everyone's own still needs one, on My profile._
 * **FR-87** Logging in with a phone or email that isn't linked to any home shows "not added yet", with two choices: ask the home's owner or manager to add it, or create a new home.
 * **FR-88** Each home gets a short Home ID (for example OF-4827), shown in Home settings for support. Members never need to type it.
 
@@ -345,7 +345,7 @@ The system SHALL meet these requirements for v1; each maps to a feature above.
 * **FR-91** Rejecting a payment or entry needs a reason (amount doesn't match, receipt not clear, money not received, wrong purpose, or other) and an optional note. The sender sees the reason in their inbox and can fix it and send again with a new receipt, or withdraw it. A rejected entry never changes any balance.
 * **FR-92** Deactivating a member needs a confirmation with the date it starts; it can be undone at any time with Reactivate, which asks for the date charges start again. Any amount the member still owes stays on their record. Changing rent (owner or manager only) also asks for confirmation and shows each member's new share before it's saved.
 * **FR-93** Every inbox is role-aware: members see payments, returns and corrections confirmed or rejected, money given to them, refunds to confirm receiving, entries of theirs the owner or a manager corrected, notices and rent changes; fund holders also see cash paid to them, handovers to them and returned money to confirm; managers and the owner see other managers' entries as updates.
-* **FR-94** Log-in codes last 5 minutes. After 5 wrong codes the phone or email is locked for 15 minutes. A new code can be sent once a minute, up to 5 times an hour.
+* **FR-94** Log-in codes last 5 minutes. After 5 wrong codes the phone or email is locked for 15 minutes. A new code can be sent at any time, up to 5 times an hour; each lasts 5 minutes from when it is sent. _(Changed 26 Nov 2026, build Phase 2: no wait between codes.)_
 * **FR-95** A new home shows a setup checklist (rooms and rent, members, home rules, bills) and empty screens that explain what will appear there, instead of blank lists.
 
 - **FR-96** Deleting is always a soft delete: the entry leaves every total but stays in the history ("Deleted by Rabbi · Entered twice"), and affected members are told. Who can delete what:
@@ -462,7 +462,7 @@ A fund is money kept for a purpose (the grocery fund and the home fund in v1). I
 
 ### Rent revisions
 
-- **FR-48** The manager shall create a rent revision with scope (home, room or member), direction (increase or decrease), amount or percent, effective month and reason; any number of revisions may be made at any time of year.
+- **FR-48** The manager shall create a rent revision with scope (home, room or member), direction (increase or decrease), amount or percent, effective month and reason; any number of revisions may be made at any time of year. _Build order (2 Dec 2026): the landlord's rent from a month, with its reason and history, in build Phase 2; sharing it between members, and room and member revisions, in build Phase 6._
 - **FR-49** For a home-wide revision, the system shall apply the split method chosen (home default, changeable per revision): equal amount per active member, or the same percent of each member's current rent (BR-19).
 - **FR-50** A room revision shall change that room's total rent and recalculate its occupants' share; a member revision shall create a dated rent override for that member only.
 - **FR-51** The system shall store all rent as effective-dated history and bill each cycle with the rent in force for it; closed months are never recalculated.
@@ -475,10 +475,10 @@ A fund is money kept for a purpose (the grocery fund and the home fund in v1). I
 
 ### Photos, location and ID documents
 
-- **FR-57** The manager shall set the home's location by picking a point on Google Maps; the address field is filled from the map and can be edited.
-- **FR-58** The manager may upload home photos (optional, several) and one photo per room (optional).
+- **FR-57** The manager shall set the home's location by picking a point on Google Maps; the address field is filled from the map and can be edited. _(Changed 6 Dec 2026, build Phase 2: the address is text only, at most 200 characters; the map picker comes in a later phase.)_
+- **FR-58** The manager may upload home photos (optional, several) and one photo per room (optional). _Changed on 3 Dec 2026 (build Phase 2): a room may have several photos too; at most 5 for the home and 5 per room._
 - **FR-59** Each member may have a profile photo (optional).
-- **FR-60** Each member shall have at least one ID document before joining: type (NID, passport, driving licence, birth certificate or student ID), number, and front and back images. The members list shows who is missing one. _Clarified on 22 Nov 2026: the ID can be added when the member is added or later; adding a member doesn't wait for it, and "ID missing" stays on the list until it is there._
+- **FR-60** Each member shall have at least one ID document before joining: type (NID, passport, driving licence, birth certificate or student ID), number, and front and back images. The members list shows who is missing one. _Clarified on 22 Nov 2026: the ID can be added when the member is added or later; adding a member doesn't wait for it, and "ID missing" stays on the list until it is there. Changed 6 Dec 2026, build Phase 2: the back image is optional for a passport, which has one photo page._
 - **FR-61** ID documents shall be visible only to the manager, stored encrypted, and kept after a member leaves; members can see only their own.
 
 ### Home contacts
@@ -491,9 +491,9 @@ A fund is money kept for a purpose (the grocery fund and the home fund in v1). I
   - a note and optional documents (lease agreement, NID, contract).
 
   The landlord is the home's landlord contact, edited on Home & landlord together with the lease; a home has one active landlord at a time.
-- **FR-110** Contact history. When a contact stops working with the home (the cook leaves, the internet provider changes), the owner or a manager marks them as left with an end date, and they move to Past contacts with all their details and payments. Contacts are never deleted. A replacement is a new contact with its own start date.
+- **FR-110** Contact history. When a contact stops working with the home (the cook leaves, the internet provider changes), the owner or a manager marks them as left with an end date, and they move to Past contacts with all their details and payments. Contacts are never deleted. A replacement is a new contact with its own start date. _Added on 2 Dec 2026 (build Phase 2): a past contact who comes back can be made current again; the end date stays in history._
 - **FR-111** Paid to. Each bill category may name **one** contact it is paid to (Cook → the cook, Internet → the provider). Bills to pay shows that contact's name and primary phone. Each bill payment records whom it was paid to, defaulting to the category's contact; changing the category's contact never changes past payments. A home with two cooks at once has two Cook bill categories, each with its own contact.
-- **FR-112** Contact visibility. Every member can see the names and phone numbers of active contacts other than the landlord. The landlord's contact details, account IDs, notes and all contact documents are visible only to the owner and managers. Contact documents are stored encrypted, like ID documents (FR-61).
+- **FR-112** Contact visibility. Every member can see the names and phone numbers of active contacts other than the landlord. The landlord's contact details, account IDs, notes and all contact documents are visible only to the owner and managers. Contact documents are stored encrypted, like ID documents (FR-61). _Added on 2 Dec 2026 (build Phase 2): every member can read the home settings pages, where the landlord shows by name only._
 
 ### Roles and permissions
 
@@ -540,7 +540,7 @@ Example: groceries ৳10,000, 100 billable meals and 4 home-guest meals → cost
 
 **BR-24 Cook for.** For a date and session: every member's own meals + guest meals + home guests, without weights (it is the number of plates, not the bill).
 
-**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise room total rent ÷ occupants.
+**BR-3 Rent.** The member's Rent override for the cycle if one exists, otherwise, as the home rules say: by room, room total rent ÷ occupants; or everyone equally, landlord rent ÷ the members living in the home. A cycle uses the way in force on its 1st. _(Changed 25 Nov 2026, build Phase 2: Everyone equally added, from the Phase 4 list. Changed 2 Dec 2026: the owner starts a new way from the open month or from the next. Changed 3 Dec 2026: a member with no room shares no rent and no bill unless the owner includes them, so everyone equally means the members with a room and those included; rent is for the full month, with an option for the days stayed in build Phase 6, where the others who share that rent cover the rest.)_
 
 **BR-4 Balanced utility redistribution.** Members with an override pay exactly their override; the rest of the bill is split equally among the active members without one. Applied per utility category, so a member with only an Internet deal still pays an equal share of Electricity and Cook.
 
@@ -749,7 +749,7 @@ All open questions were decided on 12 Nov 2026:
 - **Short-notice waiver:** not in the MVP. A leave date can't be earlier than the home's minimum notice.
 - **Repair deductions at move-out:** split equally among the members living there at move-out.
 - **Editing past meals:** members up to 2 days back; managers and the owner anytime until the month is closed. _Replaced on 19 Nov 2026 by the meal lock (FR-09)._
-- **Balance visibility:** every member sees everyone's totals; ID documents and contact details stay with the owner and managers. _Members' contact details; for home contacts see FR-112 (19 Nov 2026)._
+- **Balance visibility:** every member sees everyone's totals; ID documents and contact details stay with the owner and managers. _Members' contact details; for home contacts see FR-112 (19 Nov 2026)._ _2 Dec 2026: members see each other's names, photos, roles, rooms and join dates._
 
 Decided on 14 Nov 2026:
 
@@ -792,7 +792,7 @@ Decided on 19 Nov 2026:
 
 **Phase 4 – worldwide use (after the MVP).** Discussed on 12 Nov 2026 and deliberately left out of the MVP so it can launch with today's model:
 
-- **Split method per type of cost:** groceries by meals, equally, by days at home, or off; rent by room, equally or custom; each bill equally, by days at home or a fixed amount.
+- **Split method per type of cost:** groceries by meals, equally, by days at home, or off; rent custom (by room or equally is in the MVP since 25 Nov 2026, BR-3); each bill equally, by days at home or a fixed amount.
 - **Ready-made setups when creating a home:** Meal mess (today's model), Flatshare (rent and bills shared, groceries split equally or off) and Bills only.
 - **Deposit rule per home:** use it as the final months' rent (today) or refund it on leaving, minus damage.
 - **Word packs:** neutral English by default; a South Asia pack that shows Mess, Bazar, Bazar box, Meal rate and Advance.

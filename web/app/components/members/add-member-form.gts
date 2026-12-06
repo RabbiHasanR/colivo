@@ -6,8 +6,20 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import {
+  checksRefusal,
+  fieldErrorsUnder,
+  refusalFrom,
+  type Refusal,
+} from '../../utils/refusal';
+import { checkFields, required } from '../../utils/form-checks';
+import { idDocumentFrom, NO_ID, type IdDraft } from '../../utils/id-documents';
 import type { Member } from '../../services/members';
+import {
+  roomChoices,
+  type RoomChoice,
+  type RoomsToChoose,
+} from '../../utils/rooms';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -15,9 +27,16 @@ import FormError from '../ui/form-error';
 import Select from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import IdDocumentFields from './id-document-fields';
 
 interface AddMemberFormSignature {
-  Args: { onAdded: (member: Member) => void };
+  Args: {
+    /** The home's rooms, for the Room select (Phase 2); none: no select. */
+    rooms?: RoomsToChoose;
+    /** The room chosen at first, when added from a room (B120). */
+    roomId?: string;
+    onAdded: (member: Member) => void;
+  };
 }
 
 type NewRole = 'member' | 'manager';
@@ -46,11 +65,28 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
   @tracked contact = '';
   @tracked joinedOn = '';
   @tracked role: NewRole = 'member';
+  /** The chosen room's id; empty for no room. */
+  @tracked roomId = this.args.roomId ?? '';
+  /** Their ID, sent once its front is uploaded (optional, FR-60). */
+  @tracked idDraft: IdDraft = NO_ID;
+
+  get roomChoices(): RoomChoice[] {
+    const { rooms } = this.args;
+    return rooms ? roomChoices(rooms.rooms, rooms.room_months) : [];
+  }
   /** Why the API refused the member: per field (422), or one message. */
   @tracked refusal: Refusal | null = null;
 
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
+  }
+
+  get idErrors(): Record<string, string[]> {
+    return fieldErrorsUnder(this.fieldErrors, 'id_document');
+  }
+
+  @action setIdDraft(draft: IdDraft): void {
+    this.idDraft = draft;
   }
 
   @action setName(value: string): void {
@@ -69,10 +105,28 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
     this.role = value as NewRole;
   }
 
+  @action setRoom(value: string): void {
+    this.roomId = value;
+  }
+
+  /** The ID to send with the member, if one was given. */
+  get idDocument(): {
+    id_document?: NonNullable<ReturnType<typeof idDocumentFrom>>;
+  } {
+    const fields = idDocumentFrom(this.idDraft);
+    return fields ? { id_document: fields } : {};
+  }
+
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    this.refusal = checksRefusal(
+      checkFields({
+        name: required(this.name, 'Name'),
+        contact: required(this.contact, 'Phone or email'),
+      }),
+    );
+    if (this.refusal) return;
     let added: Member;
     try {
       added = await this.members.add({
@@ -80,13 +134,26 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
         contact: this.contact,
         joined_on: this.joinedOn,
         role: this.role,
+        ...(this.roomId ? { room_id: this.roomId } : {}),
+        ...this.idDocument,
       });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
       return;
     }
+    this.clear();
     this.args.onAdded(added);
+  }
+
+  /** Empty the form for the next member (B57). */
+  clear(): void {
+    this.name = '';
+    this.contact = '';
+    this.joinedOn = '';
+    this.role = 'member';
+    this.roomId = this.args.roomId ?? '';
+    this.idDraft = NO_ID;
   }
 
   <template>
@@ -135,6 +202,22 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
             />
           </Field>
         </div>
+        {{#if @rooms}}
+          <Field
+            @label="Room"
+            @errors={{get this.fieldErrors "room_id"}}
+            data-test-field="room_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.roomChoices}}
+              @value={{this.roomId}}
+              @onChange={{this.setRoom}}
+              data-test-add-member-room
+            />
+          </Field>
+        {{/if}}
         <Field @label="Role" as |id|>
           <Select
             id={{id}}
@@ -144,6 +227,12 @@ export default class AddMemberForm extends Component<AddMemberFormSignature> {
             data-test-add-member-role
           />
         </Field>
+        <IdDocumentFields
+          @draft={{this.idDraft}}
+          @onChange={{this.setIdDraft}}
+          @label="+ ID front and back (optional)"
+          @errors={{this.idErrors}}
+        />
         {{#if this.refusal.message}}
           <FormError data-test-add-member-error>
             {{this.refusal.message}}

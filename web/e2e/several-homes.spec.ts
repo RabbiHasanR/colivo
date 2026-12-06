@@ -60,8 +60,9 @@ test('a person in two homes chooses one, switches in another tab, and is told wh
   await expect(shellHome(tabTwo)).toContainText('Green House');
   await tabTwo.locator('[data-test-home-switcher]:visible').click();
   await tabTwo.locator('[data-test-home-switch="Our Flat"]:visible').click();
-  await arriveHome(tabTwo);
+  // Wait for the switch: the old home's greeting would satisfy arriveHome.
   await expect(shellHome(tabTwo)).toContainText('Our Flat');
+  await arriveHome(tabTwo);
 
   // Playwright's page reload, not a WarpDrive record (the rule's false match).
   // eslint-disable-next-line warp-drive/no-legacy-request-patterns

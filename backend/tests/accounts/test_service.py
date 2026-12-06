@@ -1,6 +1,8 @@
 import uuid
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from redis import Redis
@@ -13,6 +15,7 @@ from app.core.notifier import Channel
 from app.modules.accounts import codes, service, sessions
 from app.modules.accounts.contact import Contact, parse_contact
 from app.modules.accounts.models import (
+    IdDocument,
     Membership,
     MembershipPeriod,
     MembershipStatus,
@@ -27,18 +30,21 @@ from app.modules.accounts.schemas import (
     DeactivateIn,
     HomeRefusalOut,
     HomeRefusalReason,
+    IdDocumentIn,
     LogInIn,
     MemberIn,
     MemberUpdateIn,
     MeUpdateIn,
+    PhotoIn,
     ReactivateIn,
     RoleIn,
     SignUpIn,
 )
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
-from tests.conftest import FakeNotifier, MovableClock
+from tests.conftest import TEST_NOW, FakeNotifier, MovableClock, a_file, new_member
 
 PHONE_E164 = "+8801712345678"
 
@@ -50,7 +56,7 @@ def sign_up_data(contact: Contact, code: str, **changes: object) -> SignUpIn:
         "code": code,
         "name": "Rabbi Hasan",
         "home_name": "Our Flat",
-        "area": "Mirpur",
+        "address": "Mirpur",
         "first_month": date(2026, 11, 1),
         "lives_here": True,
     }
@@ -74,7 +80,7 @@ def test_sign_up_creates_the_home_and_its_owner(
 
     home = session.get(Home, membership.home_id)
     assert home is not None
-    assert (home.name, home.area, home.first_month) == (
+    assert (home.name, home.address, home.first_month) == (
         "Our Flat",
         "Mirpur",
         date(2026, 11, 1),
@@ -201,7 +207,7 @@ def test_person_no_longer_active_anywhere_can_sign_up(
     """
     person = Person(phone=PHONE_E164)
     old_flat = homes_service.create_home(
-        session, name="Old Flat", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Flat", address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -295,7 +301,8 @@ def test_log_in_with_one_home_returns_it(
     """
     GIVEN 01712 345678 owns "Our Flat" and no other home
     WHEN  they log in with a new code
-    THEN  the answer is their owner membership of Our Flat, the one home
+    THEN  the answer is their owner membership of Our Flat, and no homes to
+          choose from
     """
     owner = sign_up_with_new_code(session, redis_client, clock)
     clock.advance(timedelta(minutes=2))
@@ -308,7 +315,7 @@ def test_log_in_with_one_home_returns_it(
 
     assert person.id == owner.person_id
     assert answer.me is not None and answer.me.membership.id == owner.id
-    assert [home.name for home in answer.homes] == ["Our Flat"]
+    assert answer.homes is None
 
 
 def test_log_in_with_several_homes_lists_them_without_me(
@@ -317,12 +324,12 @@ def test_log_in_with_several_homes_lists_them_without_me(
     """
     GIVEN 01712 345678 owns "Our Flat" (Mirpur) and is a member of "Old Fort"
     WHEN  they log in with a new code
-    THEN  the answer lists both homes by name, with area and role, and
+    THEN  the answer lists both homes by name, with address and role, and
           chooses none
     """
     owner = sign_up_with_new_code(session, redis_client, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     session.add(Membership(home_id=old_fort.id, person_id=owner.person_id, name="R"))
     session.flush()
@@ -334,7 +341,7 @@ def test_log_in_with_several_homes_lists_them_without_me(
         session, redis_client, LogInIn(contact=contact, code=code), clock()
     )
 
-    homes = [(home.name, home.area, home.role) for home in answer.homes]
+    homes = [(home.name, home.address, home.role) for home in answer.homes or []]
     assert homes == [
         ("Old Fort", None, Role.MEMBER),
         ("Our Flat", "Mirpur", Role.OWNER),
@@ -346,7 +353,7 @@ def add_inactive_member(session: Session, phone: str) -> None:
     """Make ``phone`` a deactivated member of "Old Flat"."""
     person = Person(phone=phone)
     old_flat = homes_service.create_home(
-        session, name="Old Flat", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Flat", address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -435,7 +442,7 @@ def add_maruf_to(session: Session, home_name: str, status: MembershipStatus) -> 
     """Make Maruf (01812 345678) a member of a new home called ``home_name``."""
     person = Person(phone=MARUF_E164)
     home = homes_service.create_home(
-        session, name=home_name, area=None, first_month=date(2026, 1, 1)
+        session, name=home_name, address=None, first_month=date(2026, 1, 1)
     )
     session.add(person)
     session.flush()
@@ -611,6 +618,8 @@ def test_owner_changes_a_members_name_and_join_date(
 
     changed = service.update_member(
         session,
+        redis_client,
+        notifier,
         owner,
         member.id,
         MemberUpdateIn(name="Maruf Hossain", joined_on=date(2026, 11, 1)),
@@ -640,7 +649,9 @@ def test_join_date_cannot_be_after_the_end_of_the_first_stay(
 
     for target in (member, owner):
         with pytest.raises(HTTPException) as error:
-            service.update_member(session, owner, target.id, late, clock())
+            service.update_member(
+                session, redis_client, notifier, owner, target.id, late, clock()
+            )
         assert error.value.status_code == 400, target.name
 
 
@@ -657,7 +668,13 @@ def test_new_name_cannot_be_one_already_taken(
 
     with pytest.raises(HTTPException) as error:
         service.update_member(
-            session, owner, member.id, MemberUpdateIn(name="rabbi hasan"), clock()
+            session,
+            redis_client,
+            notifier,
+            owner,
+            member.id,
+            MemberUpdateIn(name="rabbi hasan"),
+            clock(),
         )
 
     assert error.value.status_code == 409
@@ -675,8 +692,8 @@ def test_me_says_who_added_the_member_and_whether_they_checked(
     owner = sign_up_with_new_code(session, redis_client, clock)
     member = service.add_member(session, notifier, owner, maruf(), clock())
 
-    for_member = service.get_me(session, member).membership
-    for_owner = service.get_me(session, owner).membership
+    for_member = service.get_me(session, member, clock()).membership
+    for_owner = service.get_me(session, owner, clock()).membership
 
     assert (
         for_member.joined_on,
@@ -735,6 +752,8 @@ def test_adding_and_changing_members_is_recorded(
     if change == "changed by the owner":
         service.update_member(
             session,
+            redis_client,
+            notifier,
             owner,
             member.id,
             MemberUpdateIn(name="Maruf Hossain", joined_on=date(2026, 11, 1)),
@@ -1050,7 +1069,7 @@ def test_member_who_joined_another_home_can_be_reactivated(
     owner = sign_up_with_new_code(session, redis_client, clock)
     member = maruf_who_left(session, notifier, owner, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 11, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 11, 1)
     )
     in_old_fort = Membership(
         home_id=old_fort.id, person_id=member.person_id, name="Maruf"
@@ -1152,6 +1171,8 @@ def test_manager_cannot_change_the_owners_details(
     with pytest.raises(HTTPException) as error:
         service.update_member(
             session,
+            redis_client,
+            notifier,
             hijam,
             owner.id,
             MemberUpdateIn(name="Somebody Else", joined_on=date(2026, 11, 15)),
@@ -1201,7 +1222,9 @@ def test_changing_a_person_in_one_home_leaves_the_other_home_unchanged(
     member = service.add_member(session, notifier, owner, maruf(), clock())
 
     if isinstance(change, MemberUpdateIn):
-        service.update_member(session, owner, member.id, change, clock())
+        service.update_member(
+            session, redis_client, notifier, owner, member.id, change, clock()
+        )
     else:
         service.deactivate(session, owner, member.id, change, clock())
 
@@ -1222,7 +1245,7 @@ def test_changing_a_person_in_one_home_leaves_the_other_home_unchanged(
 def rabbi_in_old_fort_too(session: Session, owner: Membership) -> Membership:
     """Make the owner of "Our Flat" an active member of "Old Fort" as well."""
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     member = Membership(home_id=old_fort.id, person_id=owner.person_id, name="R")
     session.add(member)
@@ -1279,7 +1302,7 @@ def test_naming_a_home_the_person_is_not_active_in_is_refused(
     old_fort = rabbi_in_old_fort_too(session, owner)
     old_fort.status = MembershipStatus.INACTIVE
     green_house = homes_service.create_home(
-        session, name="Green House", area=None, first_month=date(2026, 1, 1)
+        session, name="Green House", address=None, first_month=date(2026, 1, 1)
     )
     session.flush()
     home_id = {
@@ -1324,21 +1347,18 @@ def owner_and_maruf(
     return owner, member
 
 
-def change_with_code(
+def change(
     session: Session,
     redis_client: Redis,
     notifier: FakeNotifier,
     clock: MovableClock,
     editor: Membership,
     member: Membership,
-    contact: Contact,
+    **changes: object,
 ) -> Membership:
-    """``editor`` asks for a code to ``contact`` and saves it for ``member``."""
-    service.request_member_contact_code(
-        session, redis_client, notifier, editor, member.id, contact, clock()
-    )
-    data = ContactChangeIn(contact=contact, code=notifier.last_code_to(contact.value))
-    return service.set_member_contact(
+    """``editor`` changes ``member``'s details, phone or email in one save."""
+    data = MemberUpdateIn.model_validate(changes)
+    return service.update_member(
         session, redis_client, notifier, editor, member.id, data, clock()
     )
 
@@ -1355,12 +1375,12 @@ def test_adding_an_email_keeps_the_phone(
 ) -> None:
     """
     GIVEN Maruf logs in with 01812 345678
-    WHEN  the owner adds maruf@example.com with the code sent to it
+    WHEN  the owner adds maruf@example.com
     THEN  Maruf has both the phone and the email
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
 
-    change_with_code(session, redis_client, notifier, clock, owner, member, email())
+    change(session, redis_client, notifier, clock, owner, member, email=MARUF_EMAIL)
 
     person = person_of(session, member)
     assert (person.phone, person.email) == (MARUF_E164, MARUF_EMAIL)
@@ -1371,14 +1391,12 @@ def test_changing_the_phone_replaces_the_old_one(
 ) -> None:
     """
     GIVEN Maruf logs in with 01812 345678
-    WHEN  the owner changes it to 01912 345678 with the code sent to it
+    WHEN  the owner changes it to 01912 345678
     THEN  the old phone finds nobody, and the new one finds Maruf
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
 
-    change_with_code(
-        session, redis_client, notifier, clock, owner, member, phone("+8801912345678")
-    )
+    change(session, redis_client, notifier, clock, owner, member, phone="01912 345678")
 
     assert service.find_person(session, phone(MARUF_E164)) is None
     found = service.find_person(session, phone("+8801912345678"))
@@ -1390,7 +1408,7 @@ def maruf_with_both(
 ) -> tuple[Membership, Membership]:
     """Maruf logs in with 01812 345678 and maruf@example.com; no messages yet."""
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
-    change_with_code(session, redis_client, notifier, clock, owner, member, email())
+    change(session, redis_client, notifier, clock, owner, member, email=MARUF_EMAIL)
     notifier.sent.clear()
     return owner, member
 
@@ -1405,96 +1423,104 @@ def test_removing_the_email_keeps_only_the_phone(
     """
     owner, member = maruf_with_both(session, redis_client, notifier, clock)
 
-    service.remove_member_contact(
-        session, redis_client, notifier, owner, member.id, ContactKind.EMAIL, clock()
-    )
+    change(session, redis_client, notifier, clock, owner, member, email=None)
 
     person = person_of(session, member)
     assert (person.phone, person.email) == (MARUF_E164, None)
     assert service.find_person(session, email()) is None
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"phone": None}, id="the only one"),
+        pytest.param({"phone": None, "email": None, "name": "M"}, id="both at once"),
+    ],
+)
 def test_the_last_way_to_log_in_cant_be_removed(
-    session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
+    session: Session,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    changes: dict[str, object],
 ) -> None:
     """
     GIVEN Maruf logs in with only 01812 345678
-    WHEN  the owner removes the phone
-    THEN  it is refused with 400, and Maruf keeps his phone
+    WHEN  the owner removes the phone, or both with a new name
+    THEN  it is refused with 400, and Maruf keeps his phone and his name
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
+    session.commit()
 
     with pytest.raises(HTTPException) as refused:
-        service.remove_member_contact(
-            session,
-            redis_client,
-            notifier,
-            owner,
-            member.id,
-            ContactKind.PHONE,
-            clock(),
-        )
+        change(session, redis_client, notifier, clock, owner, member, **changes)
+    # As the end of the request does: what wasn't committed goes.
+    session.rollback()
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,
         "They need a phone or an email to log in.",
     )
     assert person_of(session, member).phone == MARUF_E164
+    assert member.name == "Maruf"
 
 
-def test_removing_one_they_dont_have_is_refused(
+def test_a_phone_can_be_swapped_for_an_email_in_one_save(
     session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
     """
     GIVEN Maruf logs in with only 01812 345678
-    WHEN  the owner removes his email
-    THEN  it is refused with 400, saying there is no email
+    WHEN  the owner removes the phone and adds maruf@example.com in one save
+    THEN  Maruf has only the email; the old phone is told of both
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
 
-    with pytest.raises(HTTPException) as refused:
-        service.remove_member_contact(
-            session,
-            redis_client,
-            notifier,
-            owner,
-            member.id,
-            ContactKind.EMAIL,
-            clock(),
-        )
-
-    assert (refused.value.status_code, refused.value.detail) == (
-        400,
-        "They have no email to remove.",
+    change(
+        session,
+        redis_client,
+        notifier,
+        clock,
+        owner,
+        member,
+        phone=None,
+        email=MARUF_EMAIL,
     )
 
+    person = person_of(session, member)
+    assert (person.phone, person.email) == (None, MARUF_EMAIL)
+    assert [message.to for message in notifier.sent] == [
+        MARUF_E164,
+        MARUF_EMAIL,
+        MARUF_E164,
+    ]
 
-def test_a_code_for_the_phone_they_already_have_is_refused(
+
+def test_the_phone_they_already_have_changes_nothing(
     session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf logs in with 01812 345678
-    WHEN  the owner asks for a code to change it to 01812 345678
-    THEN  it is refused with 400, and no code is sent
+    GIVEN Maruf logs in with 01812 345678 and has no email, and is logged in
+    WHEN  the owner saves that phone again, and no email
+    THEN  nobody is told, he stays logged in and the history has nothing new
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
+    token = sessions.create_session(redis_client, member.person_id, clock())
+    before = len(history_of(session, member))
 
-    with pytest.raises(HTTPException) as refused:
-        service.request_member_contact_code(
-            session,
-            redis_client,
-            notifier,
-            owner,
-            member.id,
-            phone(MARUF_E164),
-            clock(),
-        )
-
-    assert (refused.value.status_code, refused.value.detail) == (
-        400,
-        "That's already their phone or email.",
+    change(
+        session,
+        redis_client,
+        notifier,
+        clock,
+        owner,
+        member,
+        phone="01812-345678",
+        email=None,
     )
+
     assert notifier.sent == []
+    assert sessions.read_session(redis_client, token, clock()) is not None
+    assert len(history_of(session, member)) == before
 
 
 def also_in_old_fort(
@@ -1502,7 +1528,7 @@ def also_in_old_fort(
 ) -> Membership:
     """Make ``member``'s person a member of another home, "Old Fort", too."""
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     there = Membership(
         home_id=old_fort.id, person_id=member.person_id, name="Maruf", status=status
@@ -1517,16 +1543,14 @@ def test_a_past_membership_in_another_home_also_blocks_the_change(
 ) -> None:
     """
     GIVEN Maruf, a member of "Our Flat", was once a member of "Old Fort"
-    WHEN  the owner of Our Flat asks for a code to change his log-in
+    WHEN  the owner of Our Flat adds an email to his log-in
     THEN  it is refused with 403: Old Fort could reactivate him with it
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
     also_in_old_fort(session, member, MembershipStatus.INACTIVE)
 
     with pytest.raises(HTTPException) as refused:
-        service.request_member_contact_code(
-            session, redis_client, notifier, owner, member.id, email(), clock()
-        )
+        change(session, redis_client, notifier, clock, owner, member, email=MARUF_EMAIL)
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -1534,36 +1558,12 @@ def test_a_past_membership_in_another_home_also_blocks_the_change(
     )
 
 
-def test_your_own_row_is_not_blocked_by_your_other_home(
-    session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN Rabbi Hasan owns "Our Flat" and is also a member of "Old Fort"
-    WHEN  he asks for a code to add an email to his own row on Members
-    THEN  the code is sent: he is the person whose log-in it is
-    """
-    owner = sign_up_with_new_code(session, redis_client, clock)
-    also_in_old_fort(session, owner, MembershipStatus.ACTIVE)
-
-    service.request_member_contact_code(
-        session,
-        redis_client,
-        notifier,
-        owner,
-        owner.id,
-        email("rabbi@example.com"),
-        clock(),
-    )
-
-    assert [message.to for message in notifier.sent] == ["rabbi@example.com"]
-
-
 def test_a_past_members_log_in_cant_be_changed(
     session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
     """
     GIVEN Maruf was deactivated from "Our Flat"
-    WHEN  the owner asks for a code to change his log-in
+    WHEN  the owner adds an email to his log-in
     THEN  it is refused with 400 "Reactivate them first.", and nothing is sent
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
@@ -1572,9 +1572,7 @@ def test_a_past_members_log_in_cant_be_changed(
     )
 
     with pytest.raises(HTTPException) as refused:
-        service.request_member_contact_code(
-            session, redis_client, notifier, owner, member.id, email(), clock()
-        )
+        change(session, redis_client, notifier, clock, owner, member, email=MARUF_EMAIL)
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,
@@ -1588,19 +1586,18 @@ def test_a_log_in_code_cannot_confirm_a_change(
 ) -> None:
     """
     GIVEN a log-in code was sent to maruf@example.com
-    WHEN  the owner saves that email for Maruf with the log-in code
+    WHEN  Maruf saves that email on My profile with the log-in code
     THEN  it is refused as expired, and Maruf has no email
     """
-    owner, member = owner_and_maruf(session, redis_client, notifier, clock)
+    _, member = owner_and_maruf(session, redis_client, notifier, clock)
     log_in_code = codes.issue_code(redis_client, email(), clock())
 
     with pytest.raises(AppError) as refused:
-        service.set_member_contact(
+        service.set_contact(
             session,
             redis_client,
             notifier,
-            owner,
-            member.id,
+            person_of(session, member),
             ContactChangeIn(contact=email(), code=log_in_code),
             clock(),
         )
@@ -1621,9 +1618,7 @@ def test_removing_a_contact_ends_the_members_sessions(
     owner, member = maruf_with_both(session, redis_client, notifier, clock)
     token = sessions.create_session(redis_client, member.person_id, clock())
 
-    service.remove_member_contact(
-        session, redis_client, notifier, owner, member.id, ContactKind.EMAIL, clock()
-    )
+    change(session, redis_client, notifier, clock, owner, member, email=None)
 
     assert sessions.read_session(redis_client, token, clock()) is None
 
@@ -1645,11 +1640,9 @@ def test_a_change_tells_the_existing_contacts_and_the_new_one(
     """
     owner, member = maruf_with_both(session, redis_client, notifier, clock)
 
-    change_with_code(
-        session, redis_client, notifier, clock, owner, member, phone("+8801912345678")
-    )
+    change(session, redis_client, notifier, clock, owner, member, phone="01912 345678")
 
-    notices = {(message.to, message.text) for message in notifier.sent[1:]}
+    notices = {(message.to, message.text) for message in notifier.sent}
     assert notices == {
         (MARUF_E164, ADDED_NOTICE.format(shown="…678")),
         (MARUF_EMAIL, ADDED_NOTICE.format(shown="…678")),
@@ -1667,9 +1660,7 @@ def test_a_removal_tells_the_removed_contact(
     """
     owner, member = maruf_with_both(session, redis_client, notifier, clock)
 
-    service.remove_member_contact(
-        session, redis_client, notifier, owner, member.id, ContactKind.EMAIL, clock()
-    )
+    change(session, redis_client, notifier, clock, owner, member, email=None)
 
     assert [(message.to, message.text) for message in notifier.sent] == [
         (
@@ -1690,9 +1681,7 @@ def test_a_change_is_kept_with_who_and_the_old_and_new_value(
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
 
-    change_with_code(
-        session, redis_client, notifier, clock, owner, member, phone("+8801912345678")
-    )
+    change(session, redis_client, notifier, clock, owner, member, phone="01912 345678")
 
     last = history_of(session, member)[-1]
     assert (last.home_id, last.changed_by, last.action) == (
@@ -1716,9 +1705,7 @@ def test_a_removal_is_kept_in_the_history(
     """
     owner, member = maruf_with_both(session, redis_client, notifier, clock)
 
-    service.remove_member_contact(
-        session, redis_client, notifier, owner, member.id, ContactKind.EMAIL, clock()
-    )
+    change(session, redis_client, notifier, clock, owner, member, email=None)
 
     last = history_of(session, member)[-1]
     assert (last.changed_by, last.old_values, last.new_values) == (
@@ -1728,23 +1715,57 @@ def test_a_removal_is_kept_in_the_history(
     )
 
 
+def test_a_phone_someone_else_uses_changes_nothing(
+    session: Session, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi logs in with 01712 345678, and added Maruf
+    WHEN  he saves that phone for Maruf, with a new name
+    THEN  it is refused with 409; Maruf keeps his phone and his name
+    """
+    owner, member = owner_and_maruf(session, redis_client, notifier, clock)
+    session.commit()
+
+    with pytest.raises(HTTPException) as refused:
+        change(
+            session,
+            redis_client,
+            notifier,
+            clock,
+            owner,
+            member,
+            name="Maruf Hossain",
+            phone=person_of(session, owner).phone,
+        )
+    session.rollback()
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Someone else logs in with that phone or email.",
+    )
+    assert person_of(session, member).phone == MARUF_E164
+    assert member.name == "Maruf"
+    assert notifier.sent == []
+
+
+@pytest.mark.parametrize("who", ["the owner", "Maruf himself"])
 def test_a_phone_taken_while_saving_answers_409(
     engine: Engine,
     session: Session,
     redis_client: Redis,
     notifier: FakeNotifier,
     clock: MovableClock,
+    who: str,
 ) -> None:
     """
-    GIVEN the owner has the right code to give Maruf 01912 345678
-    WHEN  someone else takes 01912 345678 at the moment Maruf's change is saved
+    GIVEN the owner, or Maruf with the right code, gives Maruf 01912 345678
+    WHEN  someone else takes 01912 345678 at the moment the change is saved
     THEN  it is refused with 409, as if it had been taken before
     """
     owner, member = owner_and_maruf(session, redis_client, notifier, clock)
+    person = person_of(session, member)
     new_phone = phone("+8801912345678")
-    service.request_member_contact_code(
-        session, redis_client, notifier, owner, member.id, new_phone, clock()
-    )
+    service.request_contact_code(redis_client, notifier, person, new_phone, clock())
     data = ContactChangeIn(
         contact=new_phone, code=notifier.last_code_to(new_phone.value)
     )
@@ -1760,9 +1781,20 @@ def test_a_phone_taken_while_saving_answers_409(
     event.listen(session, "before_flush", rival_takes_the_phone, once=True)
     try:
         with pytest.raises(HTTPException) as refused:
-            service.set_member_contact(
-                session, redis_client, notifier, owner, member.id, data, clock()
-            )
+            if who == "the owner":
+                change(
+                    session,
+                    redis_client,
+                    notifier,
+                    clock,
+                    owner,
+                    member,
+                    phone=new_phone.value,
+                )
+            else:
+                service.set_contact(
+                    session, redis_client, notifier, person, data, clock()
+                )
     finally:
         with engine.begin() as other:
             other.execute(
@@ -1844,5 +1876,239 @@ def test_removing_both_at_the_same_moment_answers_400_for_the_second(
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,
-        "They need a phone or an email to log in.",
+        "You need a phone or an email to log in.",
     )
+
+
+def nid_of(front: Attachment, back: Attachment | None, **changes: Any) -> IdDocumentIn:
+    """Maruf's NID, number 1234567890, with these images, with changes."""
+    fields: dict[str, Any] = {
+        "doc_type": "nid",
+        "number": "1234567890",
+        "front_id": front.id,
+        "back_id": back and back.id,
+    }
+    return IdDocumentIn.model_validate(fields | changes)
+
+
+def id_documents_of(session: Session, member: Membership) -> list[IdDocument]:
+    """The member's ID documents, oldest first."""
+    return list(
+        session.exec(
+            select(IdDocument)
+            .where(IdDocument.membership_id == member.id)
+            .order_by(col(IdDocument.created_at), col(IdDocument.id))
+        ).all()
+    )
+
+
+def test_manager_adds_an_id_document_to_a_member(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; Hijam, a manager, uploaded the front
+          and back of Maruf's NID
+    WHEN  Hijam saves them as Maruf's NID, number 1234567890
+    THEN  Maruf has that ID document: NID, the number, the front and the back
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER)
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front, back = a_file(session, hijam), a_file(session, hijam)
+
+    service.set_id_document(session, hijam, maruf.id, nid_of(front, back), clock())
+
+    [saved] = id_documents_of(session, maruf)
+    assert (saved.doc_type, saved.number, saved.front_id, saved.back_id) == (
+        "nid",
+        "1234567890",
+        front.id,
+        back.id,
+    )
+
+
+def id_document_outcome(
+    session: Session, editor: Membership, member: Membership, data: IdDocumentIn
+) -> int | str:
+    """How saving an ID document ends: its type, or the refusal's code."""
+    try:
+        return service.set_id_document(
+            session, editor, member.id, data, TEST_NOW
+        ).doc_type
+    except HTTPException as refused:
+        return refused.status_code
+
+
+@pytest.mark.parametrize(
+    ("doc_type", "outcome"),
+    [
+        pytest.param("passport", "passport", id="a passport"),
+        pytest.param("nid", 400, id="an NID"),
+        pytest.param("driving_licence", 400, id="a driving licence"),
+    ],
+)
+def test_a_passport_needs_no_back_but_other_ids_do(
+    session: Session, owner: Membership, doc_type: str, outcome: int | str
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; the owner uploaded only a front
+    WHEN  the owner saves it as Maruf's passport, NID or driving licence
+    THEN  the passport is saved; the others are refused (400)
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front_only = nid_of(a_file(session, owner), None, doc_type=doc_type)
+
+    assert id_document_outcome(session, owner, maruf, front_only) == outcome
+
+
+@pytest.mark.parametrize(
+    ("front_of", "back_of"),
+    [
+        pytest.param(
+            {"status": AttachmentStatus.PENDING}, {}, id="an unfinished front"
+        ),
+        pytest.param(
+            {}, {"purpose": AttachmentPurpose.PROFILE_PHOTO}, id="a photo as the back"
+        ),
+    ],
+)
+def test_an_id_document_takes_only_finished_id_document_uploads(
+    session: Session,
+    owner: Membership,
+    front_of: dict[str, Any],
+    back_of: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat"; the owner's front upload is
+          unfinished, or the back is a profile photo
+    WHEN  the owner saves them as Maruf's NID
+    THEN  it is refused (400), and Maruf has no ID document
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    front, back = a_file(session, owner, **front_of), a_file(session, owner, **back_of)
+
+    assert id_document_outcome(session, owner, maruf, nid_of(front, back)) == 400
+    assert id_documents_of(session, maruf) == []
+
+
+def test_adding_a_member_with_an_id_document_saves_it(
+    session: Session, owner: Membership, notifier: FakeNotifier, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" uploaded the front and back of Maruf's NID
+    WHEN  they add Maruf with that NID
+    THEN  Maruf has the NID as his ID document
+    """
+    front, back = a_file(session, owner), a_file(session, owner)
+
+    added = service.add_member(
+        session,
+        notifier,
+        owner,
+        maruf(id_document=nid_of(front, back)),
+        clock(),
+    )
+
+    [saved] = id_documents_of(session, added)
+    assert (saved.doc_type, saved.front_id, saved.back_id) == ("nid", front.id, back.id)
+
+
+def test_replacing_an_id_document_keeps_the_old_one_as_replaced(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's NID was saved on 21 Nov 2026
+    WHEN  the owner saves his passport an hour later
+    THEN  the NID is kept, replaced at that time, and the passport is current
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    nid = nid_of(a_file(session, owner), a_file(session, owner))
+    service.set_id_document(session, owner, maruf.id, nid, clock())
+    clock.advance(timedelta(hours=1))
+    passport = nid_of(a_file(session, owner), None, doc_type="passport")
+
+    service.set_id_document(session, owner, maruf.id, passport, clock())
+
+    assert [
+        (each.doc_type, each.replaced_at) for each in id_documents_of(session, maruf)
+    ] == [
+        ("nid", clock()),
+        ("passport", None),
+    ]
+
+
+# Sets Maruf's photo: (session, maruf, a manager, the photo) → Maruf.
+PhotoSetter = Callable[[Session, Membership, Membership, PhotoIn], Membership]
+
+
+def by_himself(
+    session: Session, maruf: Membership, manager: Membership, data: PhotoIn
+) -> Membership:
+    """Maruf sets his own photo, as on My profile."""
+    return service.set_my_photo(session, maruf, data)
+
+
+def by_a_manager(
+    session: Session, maruf: Membership, manager: Membership, data: PhotoIn
+) -> Membership:
+    """A manager sets Maruf's photo, as on the Edit tab."""
+    return service.set_member_photo(session, manager, maruf.id, data)
+
+
+@pytest.mark.parametrize(
+    ("set_photo", "uploader"),
+    [
+        pytest.param(by_himself, "maruf", id="by himself"),
+        pytest.param(by_a_manager, "manager", id="by a manager"),
+    ],
+)
+def test_a_member_sets_their_own_photo_and_staff_can_set_it(
+    session: Session, owner: Membership, set_photo: PhotoSetter, uploader: str
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat", and Hijam, a manager; one of them
+          uploaded a photo of Maruf
+    WHEN  Maruf sets it as his photo, or Hijam does
+    THEN  it is Maruf's photo, and the change is in the history, by whoever
+          made it
+    """
+    people = {
+        "maruf": new_member(session, owner.home_id, "Maruf", "+8801812345678"),
+        "manager": new_member(
+            session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER
+        ),
+    }
+    maruf, setter = people["maruf"], people[uploader]
+    photo = a_file(session, setter, purpose=AttachmentPurpose.PROFILE_PHOTO)
+
+    set_photo(session, maruf, people["manager"], PhotoIn(attachment_id=photo.id))
+
+    change = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity_id == maruf.id)
+        .order_by(col(ChangeLog.created_at).desc())
+    ).first()
+    assert maruf.photo_id == photo.id
+    assert change is not None
+    assert (change.changed_by, change.new_values) == (
+        setter.id,
+        {"photo_id": str(photo.id)},
+    )
+
+
+def test_a_member_sees_only_current_members(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": Rabbi Hasan, Hijam (a member), and Maruf, who left
+    WHEN  Hijam, and then the owner, reads the members
+    THEN  Hijam gets himself and Rabbi Hasan; the owner gets Maruf too
+    """
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678")
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    service.deactivate(session, owner, maruf.id, DeactivateIn(on=TODAY), clock())
+
+    seen_by_hijam = service.list_members(session, hijam, clock())
+    seen_by_owner = service.list_members(session, owner, clock())
+
+    assert [each.name for each in seen_by_hijam] == ["Hijam", "Rabbi Hasan"]
+    assert [each.name for each in seen_by_owner] == ["Hijam", "Maruf", "Rabbi Hasan"]

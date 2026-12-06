@@ -14,7 +14,6 @@ type Tab = 'current' | 'past';
 interface MemberTabsSignature {
   Args: {
     members: Member[];
-    onEdit?: (member: Member) => void;
     onDeactivate?: (member: Member) => void;
     onReactivate?: (member: Member) => void;
     onRoleChanged?: (member: Member) => void;
@@ -72,7 +71,6 @@ export default class MemberTabs extends Component<MemberTabsSignature> {
         </h2>
         <MemberList
           @members={{this.shown}}
-          @onEdit={{@onEdit}}
           @onDeactivate={{@onDeactivate}}
           @onReactivate={{@onReactivate}}
           @onRoleChanged={{@onRoleChanged}}

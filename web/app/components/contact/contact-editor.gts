@@ -3,13 +3,21 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import type { ContactKind } from '../../services/members';
-import { codeErrorFrom, type CodeError } from '../../utils/code-error';
+import type { ContactKind } from '../../services/profile';
+import { hasChanges } from '../../utils/changes';
+import {
+  codeErrorFrom,
+  isLocked,
+  type CodeError,
+} from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import CodeErrors from '../auth/code-errors';
 import CodeField from '../auth/code-field';
+import CodeTimeLeft from '../auth/code-time-left';
 import Button from '../ui/button';
+import Countdown from '../ui/countdown';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
@@ -19,11 +27,8 @@ interface ContactEditorSignature {
   Args: {
     phone: string | null;
     email: string | null;
-    editable: boolean;
-    /** Why they can't be changed here, shown when not ``editable``. */
-    note?: string;
     /** Send a code to the new phone or email. */
-    onSendCode: (contact: string) => Promise<unknown>;
+    onSendCode: (contact: string) => Promise<{ expires_in_seconds: number }>;
     /** Save the new phone or email with the code typed. */
     onSave: (contact: string, code: string) => Promise<unknown>;
     /** Stop logging in with the phone or the email. */
@@ -33,8 +38,6 @@ interface ContactEditorSignature {
 
 interface Row {
   kind: ContactKind;
-  /** "Phone" or "Email", as shown when nothing can be typed. */
-  name: string;
   /** The field's label: "(optional)" on the one they don't have yet. */
   label: string;
   value: string;
@@ -59,8 +62,9 @@ const PLACEHOLDERS: Record<ContactKind, string> = {
 };
 
 /**
- * The phone and email someone logs in with (Phase 1c). A new one is saved
- * only with the code sent to it; the page decides whose log-in it is.
+ * Your own phone and email on My profile (Phase 1c): a new one is saved only
+ * with the code sent to it. The owner and managers change a member's in
+ * `members/edit-member-form.gts`, without one.
  */
 export default class ContactEditor extends Component<ContactEditorSignature> {
   /** What was typed in each row, until it is saved. */
@@ -68,6 +72,8 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
   /** The row waiting for its code, if any. */
   @tracked confirming: ContactKind | null = null;
   @tracked code = '';
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
   /** Why the code for the row being confirmed was refused, if it was. */
   @tracked codeError: CodeError | null = null;
   /** Any other refusal, and the row it is about. */
@@ -77,11 +83,6 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     return [this.row('phone', 'Phone'), this.row('email', 'Email')];
   }
 
-  /** The rows to change, only when this page may change them. */
-  get editableRows(): Row[] {
-    return this.args.editable ? this.rows : [];
-  }
-
   /** A row; the one they don't have yet is "(optional)", as in the design. */
   row(kind: ContactKind, name: string): Row {
     const label = this.args[kind] === null ? `${name} (optional)` : name;
@@ -89,13 +90,17 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     const message = refusal?.message ?? null;
     const errors = refusal?.fieldErrors['contact'] ?? [];
     const value = this.valueOf(kind);
-    const changed = value.trim() !== '' && value !== (this.args[kind] ?? '');
+    const changed =
+      value.trim() !== '' &&
+      hasChanges(
+        { contact: { kind, value: this.args[kind] ?? '' } },
+        { contact: { kind, value } },
+      );
     const placeholder = PLACEHOLDERS[kind];
     const showSendCode = changed && this.confirming !== kind;
     const showRemove = this.canRemove && !changed;
     return {
       kind,
-      name,
       label,
       value,
       message,
@@ -111,7 +116,9 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     return this.typed[kind] ?? this.args[kind] ?? '';
   }
 
+  /** Typing another one goes back to Send code: the code was for the last. */
   @action type(kind: ContactKind, value: string): void {
+    if (this.confirming === kind) this.stopConfirming();
     this.typed = { ...this.typed, [kind]: value };
   }
 
@@ -138,8 +145,10 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
   }
 
   async sendCode(kind: ContactKind): Promise<void> {
-    await this.args.onSendCode(this.valueOf(kind));
+    const sent = await this.args.onSendCode(this.valueOf(kind));
+    this.expiresAt = endsAt(sent.expires_in_seconds);
     this.confirming = kind;
+    this.code = '';
   }
 
   async confirm(kind: ContactKind): Promise<void> {
@@ -155,6 +164,7 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
     try {
       await step();
     } catch (error) {
+      if (isLocked(error)) this.expiresAt = null;
       this.codeError = codeErrorFrom(error);
       if (this.codeError) return;
       const refusal = refusalFrom(error);
@@ -177,24 +187,7 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
 
   <template>
     <div class="flex flex-col gap-3" data-test-contact-editor ...attributes>
-      {{#unless @editable}}
-        <dl class="flex flex-col gap-2 text-sm">
-          {{#each this.rows key="kind" as |row|}}
-            <div class="flex flex-col gap-0.5">
-              <dt class="text-xs text-muted">{{row.name}}</dt>
-              <dd class="break-words" data-test-contact-value={{row.kind}}>{{if
-                  row.value
-                  row.value
-                  "—"
-                }}</dd>
-            </div>
-          {{/each}}
-        </dl>
-        {{#if @note}}
-          <p class="text-xs text-muted" data-test-contact-note>{{@note}}</p>
-        {{/if}}
-      {{/unless}}
-      {{#each this.editableRows key="kind" as |row|}}
+      {{#each this.rows key="kind" as |row|}}
         <form
           class="flex flex-col gap-2"
           data-test-contact-row={{row.kind}}
@@ -228,20 +221,31 @@ export default class ContactEditor extends Component<ContactEditorSignature> {
             </span>
           </Field>
           {{#if (eq this.confirming row.kind)}}
-            <CodeField
-              @value={{this.code}}
-              @onInput={{this.setCode}}
-              @invalid={{if this.codeError true false}}
-            >
-              <Button
-                type="submit"
-                data-test-contact-save={{row.kind}}
-              >Save</Button>
-            </CodeField>
+            <Countdown @until={{this.expiresAt}} as |left expired|>
+              <CodeField
+                @value={{this.code}}
+                @onInput={{this.setCode}}
+                @invalid={{if this.codeError true false}}
+              >
+                <Button
+                  type="submit"
+                  disabled={{expired}}
+                  data-test-contact-save={{row.kind}}
+                >Save</Button>
+              </CodeField>
+              <div class="flex flex-wrap items-center justify-between gap-x-3">
+                <CodeTimeLeft @left={{left}} @over={{expired}} />
+                <Button
+                  @variant="link"
+                  class="ms-auto"
+                  data-test-resend
+                  {{on "click" this.sendNewCode}}
+                >Resend code</Button>
+              </div>
+            </Countdown>
             {{#if this.codeError}}
               <CodeErrors
                 @error={{this.codeError}}
-                @onSendNewCode={{this.sendNewCode}}
                 @onUseDifferentContact={{this.stopConfirming}}
               />
             {{/if}}

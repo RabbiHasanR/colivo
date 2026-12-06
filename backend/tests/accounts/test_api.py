@@ -3,6 +3,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -21,7 +22,7 @@ from app.modules.accounts.models import (
     Role,
 )
 from app.modules.homes import service as homes_service
-from tests.conftest import FakeNotifier, MovableClock
+from tests.conftest import PNG, FakeNotifier, MovableClock, upload
 
 PHONE = "01712 345678"
 PHONE_E164 = "+8801712345678"
@@ -46,7 +47,7 @@ def test_owner_signs_up_and_home_is_created(
             "code": code,
             "name": "Rabbi Hasan",
             "home_name": "Our Flat",
-            "area": "Mirpur",
+            "address": "Mirpur",
             "first_month": "2026-11-01",
             "lives_here": True,
         },
@@ -70,7 +71,7 @@ def sign_up_body(code: str, **changes: Any) -> dict[str, Any]:
         "code": code,
         "name": "Rabbi Hasan",
         "home_name": "Our Flat",
-        "area": "Mirpur",
+        "address": "Mirpur",
         "first_month": "2026-11-01",
         "lives_here": True,
     } | changes
@@ -107,7 +108,7 @@ def test_sign_up_answers_201_with_the_new_home_and_a_session_cookie(
         pytest.param({"name": None}, id="no name"),
         pytest.param({"name": "   "}, id="blank name"),
         pytest.param({"home_name": "x" * 81}, id="home name over 80"),
-        pytest.param({"area": "x" * 81}, id="area over 80"),
+        pytest.param({"address": "x" * 201}, id="address over 200"),
     ],
 )
 def test_sign_up_answers_422_for_a_bad_name(
@@ -118,7 +119,7 @@ def test_sign_up_answers_422_for_a_bad_name(
 ) -> None:
     """
     GIVEN a valid code
-    WHEN  sign-up is sent with a missing, blank or too long name, home name or area
+    WHEN  sign-up is sent with a missing, blank or too long name, home name or address
     THEN  it answers 422
     """
     code = code_for_phone(redis_client, clock)
@@ -215,6 +216,21 @@ def test_log_out_ends_the_session_and_clears_the_cookie(
         "/api/v1/me", headers={"Cookie": f"{SESSION_COOKIE}={token}"}
     )
     assert old_token.status_code == 401
+
+
+def test_me_says_whether_setup_is_done(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat", just signed up
+    WHEN  GET /api/v1/me is read
+    THEN  its home says setup isn't done yet
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    me = client.get("/api/v1/me").json()["data"]
+
+    assert me["home"]["setup_done"] is False
 
 
 def test_me_sends_the_cookie_again_for_30_days(
@@ -349,19 +365,52 @@ def test_log_in_with_a_wrong_code_answers_400_with_tries_left(
     assert response.json()["data"] == {"reason": "wrong", "tries_left": 4}
 
 
-def test_codes_say_when_the_next_one_can_be_sent(client: TestClient) -> None:
+def test_codes_answer_how_long_a_code_lasts(client: TestClient) -> None:
     """
     GIVEN nobody has asked for a code for 01712 345678 yet
-    WHEN  POST /api/v1/auth/codes is called, and again at once
-    THEN  the first answer says a new code can be sent in 60 seconds; the
-          second is refused with 429 and the same 60 seconds to wait
+    WHEN  POST /api/v1/auth/codes is called
+    THEN  it answers that an SMS was sent and the code lasts 300 seconds;
+          nothing about waiting to resend
     """
-    first = client.post("/api/v1/auth/codes", json={"contact": PHONE})
-    again = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    response = client.post("/api/v1/auth/codes", json={"contact": PHONE})
 
-    assert first.json()["data"]["resend_in_seconds"] == 60
-    assert again.status_code == 429
-    assert again.json()["data"] == {"reason": "too_soon", "retry_in_seconds": 60}
+    assert response.json()["data"] == {"channel": "sms", "expires_in_seconds": 300}
+
+
+def test_a_second_code_can_be_sent_at_once_and_replaces_the_first(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+) -> None:
+    """
+    GIVEN Rabbi, owner of "Our Flat", logged out 10 minutes after signing up
+    WHEN  he asks for a code, presses Resend code at once, and logs in first
+          with the old code, then with the new one
+    THEN  both codes are sent; the old one answers "expired", the new one
+          logs him in
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.cookies.clear()
+    clock.advance(timedelta(minutes=10))
+
+    first = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    old_code = notifier.last_code_to(PHONE_E164)
+    again = client.post("/api/v1/auth/codes", json={"contact": PHONE})
+    new_code = notifier.last_code_to(PHONE_E164)
+    with_old = client.post(
+        "/api/v1/auth/log-in", json={"contact": PHONE, "code": old_code}
+    )
+    with_new = client.post(
+        "/api/v1/auth/log-in", json={"contact": PHONE, "code": new_code}
+    )
+
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert (with_old.status_code, with_old.json()["data"]) == (
+        400,
+        {"reason": "expired"},
+    )
+    assert with_new.status_code == 200
 
 
 MARUF_PHONE = "01812 345678"
@@ -519,30 +568,18 @@ def test_only_the_owner_can_add_a_manager(
     assert (response.status_code, members_named(session, "Maruf")) == (status, added)
 
 
-@pytest.mark.parametrize(
-    ("method", "body"),
-    [
-        pytest.param("GET", None, id="see the list"),
-        pytest.param("POST", maruf_body(), id="add a member"),
-    ],
-)
 def test_members_answer_403_for_a_member(
-    client: TestClient,
-    session: Session,
-    redis_client: Redis,
-    clock: MovableClock,
-    method: str,
-    body: dict[str, Any] | None,
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN a member (not the owner or a manager) of "Our Flat" is logged in
-    WHEN  they ask for the members list, or try to add a member
-    THEN  both answer 403
+    WHEN  they try to add a member
+    THEN  it answers 403
     """
     sign_up_owner(client, redis_client, clock)
     log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
 
-    response = client.request(method, "/api/v1/members", json=body)
+    response = client.post("/api/v1/members", json=maruf_body())
 
     assert response.status_code == 403
 
@@ -581,7 +618,7 @@ def test_change_me_answers_422_for_a_blank_name(
 def member_of_old_fort(session: Session) -> Membership:
     """Karim, a member of another home, "Old Fort"."""
     home = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     person = Person(phone="+8801612345678")
     session.add(person)
@@ -651,7 +688,7 @@ def test_person_in_two_homes_shows_each_homes_details_only(
     """
     sign_up_owner(client, redis_client, clock)
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area=None, first_month=date(2026, 1, 1)
+        session, name="Old Fort", address=None, first_month=date(2026, 1, 1)
     )
     person = Person(phone=MARUF_E164)
     session.add(person)
@@ -888,7 +925,7 @@ def rabbi_joins_old_fort(session: Session) -> uuid.UUID:
     """Make Rabbi (01712 345678) an active member of "Old Fort"; its id."""
     person = session.exec(select(Person).where(Person.phone == PHONE_E164)).one()
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     session.add(Membership(home_id=old_fort.id, person_id=person.id, name="Rabbi"))
     session.flush()
@@ -943,7 +980,7 @@ def test_my_homes_lists_active_homes_without_a_header(
     rabbi_joins_old_fort(session)
     person = session.exec(select(Person).where(Person.phone == PHONE_E164)).one()
     green_house = homes_service.create_home(
-        session, name="Green House", area=None, first_month=date(2026, 1, 1)
+        session, name="Green House", address=None, first_month=date(2026, 1, 1)
     )
     session.add(
         Membership(
@@ -989,13 +1026,13 @@ def test_me_shows_the_chosen_homes_first_log_in_check(
     )
 
 
-def test_me_lists_the_persons_homes_for_the_switcher(
+def test_me_lists_the_persons_other_homes_for_the_switcher(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
     GIVEN Rabbi owns "Our Flat" and is a member of "Old Fort"
     WHEN  he asks who he is in Our Flat
-    THEN  the answer lists both his homes, for switching
+    THEN  the answer lists only Old Fort to switch to, and no homes besides
     """
     sign_up_owner(client, redis_client, clock)
     our_flat_id = owner_home_id(client)
@@ -1003,8 +1040,9 @@ def test_me_lists_the_persons_homes_for_the_switcher(
 
     response = client.get("/api/v1/me", headers={HOME_HEADER: str(our_flat_id)})
 
-    homes = [home["name"] for home in response.json()["data"]["homes"]]
-    assert homes == ["Old Fort", "Our Flat"]
+    me = response.json()["data"]
+    assert [home["name"] for home in me["other_homes"]] == ["Old Fort"]
+    assert set(me) == {"person", "membership", "home", "other_homes"}
 
 
 def test_adding_a_member_without_naming_a_home_changes_nothing(
@@ -1085,15 +1123,17 @@ def test_role_follows_the_chosen_home(
 ) -> None:
     """
     GIVEN Rabbi owns "Our Flat" and is a plain member of "Old Fort"
-    WHEN  he asks for the members list in each home
+    WHEN  he asks for the setup checklist in each home
     THEN  Our Flat answers it; Old Fort refuses with 403 for his role there
     """
     sign_up_owner(client, redis_client, clock)
     our_flat_id = owner_home_id(client)
     old_fort_id = rabbi_joins_old_fort(session)
 
-    in_our_flat = client.get("/api/v1/members", headers={HOME_HEADER: str(our_flat_id)})
-    in_old_fort = client.get("/api/v1/members", headers={HOME_HEADER: str(old_fort_id)})
+    in_our_flat, in_old_fort = (
+        client.get("/api/v1/home/setup", headers={HOME_HEADER: str(home_id)})
+        for home_id in (our_flat_id, old_fort_id)
+    )
 
     assert in_our_flat.status_code == 200
     assert in_old_fort.status_code == 403
@@ -1131,179 +1171,41 @@ def log_in_with(
     ).json()
 
 
-def test_owner_adds_an_email_to_a_member_with_a_code(
+def test_owner_changes_a_members_log_in_without_a_code(
     client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
 ) -> None:
     """
     GIVEN Rabbi Hasan owns "Our Flat" and added Maruf by phone
-    WHEN  he asks for a code to Maruf's email and saves it with that code
-    THEN  Maruf has both, and logs in with the email and with the phone
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-
-    sent = client.post(
-        f"/api/v1/members/{member_id}/contact/code", json={"contact": MARUF_EMAIL}
-    )
-    saved = client.put(
-        f"/api/v1/members/{member_id}/contact",
-        json={"contact": MARUF_EMAIL, "code": notifier.last_code_to(MARUF_EMAIL)},
-    )
-    # The change code to the email used this minute's send (FR-94).
-    clock.advance(timedelta(minutes=1))
-    by_email = log_in_with(client, notifier, MARUF_EMAIL, MARUF_EMAIL)
-    by_phone = log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
-
-    assert sent.status_code == 200
-    assert saved.status_code == 200
-    assert (saved.json()["data"]["phone"], saved.json()["data"]["email"]) == (
-        MARUF_E164,
-        MARUF_EMAIL,
-    )
-    assert by_email["data"]["me"]["membership"]["name"] == "Maruf"
-    assert by_phone["data"]["me"]["membership"]["name"] == "Maruf"
-
-
-def test_member_contact_code_goes_to_the_new_contact(
-    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN the owner of "Our Flat" added Maruf by phone
-    WHEN  POST /api/v1/members/{id}/contact/code is sent for maruf@example.com
-    THEN  it answers 200, and the code goes to the email, not to Maruf's phone
+    WHEN  he saves a new name, 01912 345678 and an email for Maruf at once
+    THEN  it answers 200 with them, no code is sent, and Maruf logs in with
+          the email and with the new phone
     """
     sign_up_owner(client, redis_client, clock)
     member_id = add_maruf(client)
     notifier.sent.clear()
 
-    response = client.post(
-        f"/api/v1/members/{member_id}/contact/code", json={"contact": MARUF_EMAIL}
+    saved = client.patch(
+        f"/api/v1/members/{member_id}",
+        json={
+            "name": "Maruf Hossain",
+            "phone": "01912 345678",
+            "email": "Maruf@Example.com",
+        },
     )
+    texts = [message.text for message in notifier.sent]
+    by_email = log_in_with(client, notifier, MARUF_EMAIL, MARUF_EMAIL)
+    by_phone = log_in_with(client, notifier, "01912 345678", "+8801912345678")
 
-    assert response.status_code == 200
-    assert response.json()["data"]["channel"] == "email"
-    assert [message.to for message in notifier.sent] == [MARUF_EMAIL]
-
-
-def give_maruf_an_email(
-    client: TestClient, notifier: FakeNotifier, member_id: str
-) -> None:
-    """The logged-in owner adds maruf@example.com to Maruf, with its code."""
-    client.post(
-        f"/api/v1/members/{member_id}/contact/code", json={"contact": MARUF_EMAIL}
+    assert saved.status_code == 200
+    member = saved.json()["data"]
+    assert (member["name"], member["phone"], member["email"]) == (
+        "Maruf Hossain",
+        "+8801912345678",
+        MARUF_EMAIL,
     )
-    client.put(
-        f"/api/v1/members/{member_id}/contact",
-        json={"contact": MARUF_EMAIL, "code": notifier.last_code_to(MARUF_EMAIL)},
-    )
-
-
-def test_removing_a_members_email_answers_200_with_the_member(
-    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN Maruf logs in with a phone and an email
-    WHEN  DELETE /api/v1/members/{id}/contact/email is sent
-    THEN  it answers 200 with Maruf, who has only his phone now
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-    give_maruf_an_email(client, notifier, member_id)
-
-    response = client.delete(f"/api/v1/members/{member_id}/contact/email")
-
-    assert response.status_code == 200
-    member = response.json()["data"]
-    assert (member["phone"], member["email"]) == (MARUF_E164, None)
-
-
-def test_removing_an_unknown_kind_of_contact_answers_422(
-    client: TestClient, redis_client: Redis, clock: MovableClock
-) -> None:
-    """
-    GIVEN the owner of "Our Flat" added Maruf
-    WHEN  DELETE /api/v1/members/{id}/contact/fax is sent
-    THEN  it answers 422
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-
-    response = client.delete(f"/api/v1/members/{member_id}/contact/fax")
-
-    assert response.status_code == 422
-
-
-def test_saving_a_contact_with_a_wrong_code_answers_400_and_changes_nothing(
-    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN a code was sent to maruf@example.com for Maruf
-    WHEN  PUT /api/v1/members/{id}/contact is sent with another code
-    THEN  it answers 400 "wrong" with 4 tries left, and Maruf has no email
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-    client.post(
-        f"/api/v1/members/{member_id}/contact/code", json={"contact": MARUF_EMAIL}
-    )
-    wrong = "000000" if notifier.last_code_to(MARUF_EMAIL) != "000000" else "111111"
-
-    response = client.put(
-        f"/api/v1/members/{member_id}/contact",
-        json={"contact": MARUF_EMAIL, "code": wrong},
-    )
-
-    assert response.status_code == 400
-    assert response.json()["data"] == {"reason": "wrong", "tries_left": 4}
-    listed = client.get("/api/v1/members").json()["data"]
-    assert [each["email"] for each in listed if each["id"] == member_id] == [None]
-
-
-def test_saving_someone_elses_phone_answers_409_and_changes_nothing(
-    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN Rabbi Hasan logs in with 01712 345678 and added Maruf
-    WHEN  he saves 01712 345678 for Maruf with the right code
-    THEN  it answers 409, and Maruf keeps his own phone
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-    # Rabbi's sign-up code used this minute's send to his phone (FR-94).
-    clock.advance(timedelta(minutes=1))
-    client.post(f"/api/v1/members/{member_id}/contact/code", json={"contact": PHONE})
-
-    response = client.put(
-        f"/api/v1/members/{member_id}/contact",
-        json={"contact": PHONE, "code": notifier.last_code_to(PHONE_E164)},
-    )
-
-    assert response.status_code == 409
-    assert (
-        response.json()["message"] == "Someone else logs in with that phone or email."
-    )
-    listed = client.get("/api/v1/members").json()["data"]
-    assert [each["phone"] for each in listed if each["id"] == member_id] == [MARUF_E164]
-
-
-def test_contact_code_answers_the_same_for_someone_elses_phone(
-    client: TestClient, redis_client: Redis, clock: MovableClock
-) -> None:
-    """
-    GIVEN Rabbi Hasan logs in with 01712 345678 and added Maruf
-    WHEN  codes are asked for Maruf to 01712 345678 (taken) and 01912 345678 (free)
-    THEN  both answer 200 with the same body
-    """
-    sign_up_owner(client, redis_client, clock)
-    member_id = add_maruf(client)
-    clock.advance(timedelta(minutes=1))
-    url = f"/api/v1/members/{member_id}/contact/code"
-
-    taken = client.post(url, json={"contact": PHONE})
-    free = client.post(url, json={"contact": "01912 345678"})
-
-    assert (taken.status_code, free.status_code) == (200, 200)
-    assert taken.json() == free.json()
+    assert not any("code" in text for text in texts)
+    assert by_email["data"]["me"]["membership"]["name"] == "Maruf Hossain"
+    assert by_phone["data"]["me"]["membership"]["name"] == "Maruf Hossain"
 
 
 def maruf_joins_old_fort(
@@ -1312,7 +1214,7 @@ def maruf_joins_old_fort(
     """Make Maruf (01812 345678) a member of another home, "Old Fort"."""
     person = session.exec(select(Person).where(Person.phone == MARUF_E164)).one()
     old_fort = homes_service.create_home(
-        session, name="Old Fort", area="Dhanmondi", first_month=date(2026, 1, 1)
+        session, name="Old Fort", address="Dhanmondi", first_month=date(2026, 1, 1)
     )
     session.add(
         Membership(
@@ -1322,31 +1224,25 @@ def maruf_joins_old_fort(
     session.flush()
 
 
-# The three ways the owner or a manager changes a member's log-in: method,
-# path after /members/{id}, and body.
-CONTACT_CALLS = [
-    pytest.param("POST", "contact/code", {"contact": MARUF_EMAIL}, id="code"),
-    pytest.param(
-        "PUT", "contact", {"contact": MARUF_EMAIL, "code": "123456"}, id="save"
-    ),
-    pytest.param("DELETE", "contact/phone", None, id="remove"),
+# Ways the owner or a manager changes a member's log-in.
+LOG_IN_CHANGES = [
+    pytest.param({"email": MARUF_EMAIL}, id="add"),
+    pytest.param({"phone": None}, id="remove"),
 ]
 
 
-@pytest.mark.parametrize(("method", "path", "body"), CONTACT_CALLS)
+@pytest.mark.parametrize("body", LOG_IN_CHANGES)
 def test_a_member_in_another_home_is_refused_403(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     notifier: FakeNotifier,
     clock: MovableClock,
-    method: str,
-    path: str,
-    body: dict[str, Any] | None,
+    body: dict[str, Any],
 ) -> None:
     """
     GIVEN Maruf, a member of "Our Flat", is also active in "Old Fort"
-    WHEN  the owner of Our Flat asks for a code, saves or removes his log-in
+    WHEN  the owner of Our Flat adds an email to his log-in, or removes his phone
     THEN  it answers 403 "Only they can change …", and nothing is sent
     """
     sign_up_owner(client, redis_client, clock)
@@ -1354,11 +1250,41 @@ def test_a_member_in_another_home_is_refused_403(
     maruf_joins_old_fort(session)
     notifier.sent.clear()
 
-    response = client.request(method, f"/api/v1/members/{member_id}/{path}", json=body)
+    response = client.patch(f"/api/v1/members/{member_id}", json=body)
 
     assert response.status_code == 403
     assert response.json()["message"] == (
         "Only they can change their log-in, from My profile."
+    )
+    assert notifier.sent == []
+
+
+@pytest.mark.parametrize("body", LOG_IN_CHANGES)
+@pytest.mark.parametrize("role", [Role.OWNER, Role.MANAGER])
+def test_your_own_log_in_is_changed_only_on_my_profile(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    role: Role,
+    body: dict[str, Any],
+) -> None:
+    """
+    GIVEN the owner, or Hijam, a manager, is logged in
+    WHEN  they add an email to, or remove the phone of, their own row on Members
+    THEN  it answers 403 "Change yours on My profile.", where it needs a code
+    """
+    sign_up_owner(client, redis_client, clock)
+    if role == Role.MANAGER:
+        log_in_as_new(client, session, redis_client, clock, role=role)
+    notifier.sent.clear()
+
+    response = client.patch(f"/api/v1/members/{owner_membership_id(client)}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Change yours on My profile.",
     )
     assert notifier.sent == []
 
@@ -1369,7 +1295,8 @@ def test_members_list_says_whose_log_in_can_be_changed(
     """
     GIVEN Maruf is also in "Old Fort", and Sumi is only in "Our Flat"
     WHEN  the owner of Our Flat reads the members list
-    THEN  Maruf's log-in can't be changed and Sumi's can, and nothing in the
+    THEN  Maruf's and the owner's own log-in can't be changed there and Sumi's
+          can, and nothing in the
           list is about Old Fort
     """
     sign_up_owner(client, redis_client, clock)
@@ -1380,7 +1307,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
     listed = client.get("/api/v1/members").json()["data"]
 
     editable = {each["name"]: each["contact_editable"] for each in listed}
-    assert (editable["Maruf"], editable["Sumi"]) == (False, True)
+    assert editable == {"Maruf": False, "Rabbi Hasan": False, "Sumi": True}
     assert set(listed[0]) == {
         "id",
         "name",
@@ -1389,7 +1316,13 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "role",
         "status",
         "joined_on",
+        "room",
+        "coming_room",
+        "move_from",
+        "shares_rent",
         "contact_editable",
+        "id_document_type",
+        "photo_url",
     }
 
 
@@ -1399,7 +1332,7 @@ def owner_membership_id(client: TestClient) -> str:
 
 
 @pytest.mark.parametrize("caller", [Role.MANAGER, Role.MEMBER])
-@pytest.mark.parametrize(("method", "path", "body"), CONTACT_CALLS)
+@pytest.mark.parametrize("body", LOG_IN_CHANGES)
 def test_a_manager_cant_change_the_owners_log_in_nor_a_member_anyones(
     client: TestClient,
     session: Session,
@@ -1407,13 +1340,11 @@ def test_a_manager_cant_change_the_owners_log_in_nor_a_member_anyones(
     notifier: FakeNotifier,
     clock: MovableClock,
     caller: Role,
-    method: str,
-    path: str,
-    body: dict[str, Any] | None,
+    body: dict[str, Any],
 ) -> None:
     """
     GIVEN Rabbi Hasan owns "Our Flat"
-    WHEN  a manager or a member asks for a code, saves or removes his log-in
+    WHEN  a manager or a member adds an email to his log-in, or removes his phone
     THEN  it answers 403, and nothing is sent
     """
     sign_up_owner(client, redis_client, clock)
@@ -1421,14 +1352,14 @@ def test_a_manager_cant_change_the_owners_log_in_nor_a_member_anyones(
     log_in_as_new(client, session, redis_client, clock, role=caller)
     notifier.sent.clear()
 
-    response = client.request(method, f"/api/v1/members/{owner_id}/{path}", json=body)
+    response = client.patch(f"/api/v1/members/{owner_id}", json=body)
 
     assert response.status_code == 403
     assert notifier.sent == []
 
 
 @pytest.mark.parametrize("whose", ["another home's", "nobody's"])
-@pytest.mark.parametrize(("method", "path", "body"), CONTACT_CALLS)
+@pytest.mark.parametrize("body", LOG_IN_CHANGES)
 def test_changing_another_homes_members_log_in_answers_404(
     client: TestClient,
     session: Session,
@@ -1436,9 +1367,7 @@ def test_changing_another_homes_members_log_in_answers_404(
     notifier: FakeNotifier,
     clock: MovableClock,
     whose: str,
-    method: str,
-    path: str,
-    body: dict[str, Any] | None,
+    body: dict[str, Any],
 ) -> None:
     """
     GIVEN Karim is a member of "Old Fort", not of "Our Flat"
@@ -1450,7 +1379,7 @@ def test_changing_another_homes_members_log_in_answers_404(
     target = karim.id if whose == "another home's" else uuid.uuid7()
     notifier.sent.clear()
 
-    response = client.request(method, f"/api/v1/members/{target}/{path}", json=body)
+    response = client.patch(f"/api/v1/members/{target}", json=body)
 
     assert response.status_code == 404
     assert response.json()["message"] == "Member not found."
@@ -1458,51 +1387,39 @@ def test_changing_another_homes_members_log_in_answers_404(
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "body"),
+    ("body", "message"),
     [
-        pytest.param("POST", "contact/code", {"contact": "hello"}, id="code"),
-        pytest.param(
-            "PUT", "contact", {"contact": "hello", "code": "123456"}, id="save"
-        ),
+        pytest.param({"phone": "hello"}, "Enter a phone number.", id="phone"),
+        pytest.param({"phone": MARUF_EMAIL}, "Enter a phone number.", id="an email"),
+        pytest.param({"email": "01912 345678"}, "Enter an email.", id="email"),
     ],
 )
-def test_a_new_contact_in_the_wrong_form_answers_422(
+def test_a_new_phone_or_email_in_the_wrong_form_answers_422(
     client: TestClient,
     redis_client: Redis,
     clock: MovableClock,
-    method: str,
-    path: str,
     body: dict[str, Any],
+    message: str,
 ) -> None:
     """
     GIVEN the owner of "Our Flat" added Maruf
-    WHEN  a code is asked for, or a change saved, with "hello" as the contact
-    THEN  it answers 422 with "Enter a phone number or an email."
+    WHEN  "hello" or an email is saved as his phone, or a phone as his email
+    THEN  it answers 422, naming the field and what to enter
     """
     sign_up_owner(client, redis_client, clock)
     member_id = add_maruf(client)
 
-    response = client.request(method, f"/api/v1/members/{member_id}/{path}", json=body)
+    response = client.patch(f"/api/v1/members/{member_id}", json=body)
 
     assert response.status_code == 422
-    assert "Enter a phone number or an email." in response.json()["errors"][0]
+    [field] = body
+    assert response.json()["errors"] == [f"body.{field}: Value error, {message}"]
 
 
 def maruf_session(session: Session, redis_client: Redis, clock: MovableClock) -> str:
     """An open session for Maruf (01812 345678), as if he logged in elsewhere."""
     person = session.exec(select(Person).where(Person.phone == MARUF_E164)).one()
     return sessions.create_session(redis_client, person.id, clock())
-
-
-def change_marufs_contact(
-    client: TestClient, notifier: FakeNotifier, member_id: str, contact: str, to: str
-) -> None:
-    """The logged-in owner saves ``contact`` for Maruf with the code sent to ``to``."""
-    client.post(f"/api/v1/members/{member_id}/contact/code", json={"contact": contact})
-    client.put(
-        f"/api/v1/members/{member_id}/contact",
-        json={"contact": contact, "code": notifier.last_code_to(to)},
-    )
 
 
 def me_with(client: TestClient, token: str) -> int:
@@ -1528,7 +1445,7 @@ def test_changing_a_members_phone_logs_them_out(
     member_id = add_maruf(client)
     token = maruf_session(session, redis_client, clock)
 
-    change_marufs_contact(client, notifier, member_id, "01912 345678", "+8801912345678")
+    client.patch(f"/api/v1/members/{member_id}", json={"phone": "01912 345678"})
 
     assert me_with(client, token) == 401
 
@@ -1549,25 +1466,9 @@ def test_adding_an_email_leaves_the_member_logged_in(
     member_id = add_maruf(client)
     token = maruf_session(session, redis_client, clock)
 
-    change_marufs_contact(client, notifier, member_id, MARUF_EMAIL, MARUF_EMAIL)
+    client.patch(f"/api/v1/members/{member_id}", json={"email": MARUF_EMAIL})
 
     assert me_with(client, token) == 200
-
-
-def test_the_owner_changing_their_own_phone_stays_logged_in(
-    client: TestClient, redis_client: Redis, notifier: FakeNotifier, clock: MovableClock
-) -> None:
-    """
-    GIVEN Rabbi Hasan, the owner, logs in with 01712 345678
-    WHEN  he changes his own phone to 01912 345678 on Members
-    THEN  this browser stays logged in
-    """
-    sign_up_owner(client, redis_client, clock)
-    owner_id = owner_membership_id(client)
-
-    change_marufs_contact(client, notifier, owner_id, "01912 345678", "+8801912345678")
-
-    assert client.get("/api/v1/me").status_code == 200
 
 
 def test_person_changes_their_own_phone_with_a_code(
@@ -1612,10 +1513,7 @@ def test_me_answers_the_persons_phone_and_email(
     THEN  its person has both the phone and the email
     """
     sign_up_owner(client, redis_client, clock)
-    owner_id = owner_membership_id(client)
-    change_marufs_contact(
-        client, notifier, owner_id, "rabbi@example.com", "rabbi@example.com"
-    )
+    add_my_email(client, notifier)
 
     me = client.get("/api/v1/me").json()["data"]
 
@@ -1874,3 +1772,429 @@ def test_removing_my_email_keeps_this_browser_logged_in(
     client.delete("/api/v1/me/contact/email")
 
     assert (me_with(client, laptop), me_with(client, other)) == (200, 401)
+
+
+def nid_body(front_id: str, back_id: str | None) -> dict[str, Any]:
+    """Maruf's NID, number 1234567890, with these uploaded images."""
+    return {
+        "doc_type": "nid",
+        "number": "1234567890",
+        "front_id": front_id,
+        "back_id": back_id,
+    }
+
+
+def test_members_list_gives_each_members_id_document_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf with his NID, and Sumi with no ID
+    WHEN  they read the members list
+    THEN  Maruf's ID document type is "nid", and Sumi's is null
+    """
+    sign_up_owner(client, redis_client, clock)
+    nid = nid_body(upload(client, "id_document"), upload(client, "id_document"))
+    client.post("/api/v1/members", json=maruf_body(id_document=nid))
+    client.post("/api/v1/members", json=maruf_body(name="Sumi", contact="01912 345678"))
+
+    listed = client.get("/api/v1/members").json()["data"]
+
+    types = {each["name"]: each["id_document_type"] for each in listed}
+    assert (types["Maruf"], types["Sumi"]) == ("nid", None)
+
+
+def test_saving_an_id_document_answers_422_for_an_unknown_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf
+    WHEN  PUT /api/v1/members/{id}/id-document is sent with the type "voter_card"
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    voter_card = nid_body(str(uuid.uuid7()), None) | {"doc_type": "voter_card"}
+
+    response = client.put(f"/api/v1/members/{maruf_id}/id-document", json=voter_card)
+
+    assert response.status_code == 422
+
+
+def test_saving_an_id_document_answers_the_member_with_its_type(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" added Maruf, and uploaded his NID
+    WHEN  PUT /api/v1/members/{id}/id-document saves it
+    THEN  it answers Maruf as the members list has him, with the type "nid"
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    nid = nid_body(upload(client, "id_document"), upload(client, "id_document"))
+
+    saved = client.put(f"/api/v1/members/{maruf_id}/id-document", json=nid)
+
+    assert saved.status_code == 200
+    member = saved.json()["data"]
+    assert (member["name"], member["id_document_type"]) == ("Maruf", "nid")
+    assert member in client.get("/api/v1/members").json()["data"]
+
+
+HIJAM_PHONE = "01912 345678"
+HIJAM_E164 = "+8801912345678"
+
+
+def owner_adds_maruf_with_his_nid(client: TestClient) -> tuple[str, str, str]:
+    """The logged-in owner uploads Maruf's NID and adds him with it.
+
+    Returns:
+        Maruf's member id, and the ids of the NID's front and back.
+    """
+    front, back = upload(client, "id_document"), upload(client, "id_document")
+    body = maruf_body(id_document=nid_body(front, back))
+    return client.post("/api/v1/members", json=body).json()["data"]["id"], front, back
+
+
+def doc_type_read(response: httpx2.Response) -> tuple[int, str | None]:
+    """An answer's status and the ID document's type in it, if any."""
+    data = response.json().get("data") or {}
+    return response.status_code, data.get("doc_type")
+
+
+@pytest.mark.parametrize(
+    ("role", "method", "outcome"),
+    [
+        pytest.param("member", "GET", (403, None), id="a member reads it"),
+        pytest.param("member", "PUT", (403, None), id="a member saves one"),
+        pytest.param("manager", "GET", (200, "nid"), id="a manager reads it"),
+    ],
+)
+def test_only_the_owner_and_managers_read_or_save_a_members_id_document(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    role: str,
+    method: str,
+    outcome: tuple[int, str | None],
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; Hijam is a member or a
+          manager
+    WHEN  Hijam reads Maruf's ID document, or saves one for him
+    THEN  a member is refused (403); a manager reads the NID
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, front, back = owner_adds_maruf_with_his_nid(client)
+    hijam = maruf_body(name="Hijam", contact=HIJAM_PHONE, role=role)
+    client.post("/api/v1/members", json=hijam)
+    log_in_with(client, notifier, HIJAM_PHONE, HIJAM_E164)
+
+    response = client.request(
+        method, f"/api/v1/members/{maruf_id}/id-document", json=nid_body(front, back)
+    )
+
+    assert doc_type_read(response) == outcome
+
+
+def test_a_past_members_id_document_is_still_read_by_the_owner(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID, then deactivated
+    WHEN  the owner reads his ID document
+    THEN  it is still there: the NID (FR-61)
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, _, _ = owner_adds_maruf_with_his_nid(client)
+    client.post(f"/api/v1/members/{maruf_id}/deactivate", json={"on": "2026-11-21"})
+
+    response = client.get(f"/api/v1/members/{maruf_id}/id-document")
+
+    assert doc_type_read(response) == (200, "nid")
+
+
+@pytest.mark.parametrize(
+    ("hijam_role", "viewer", "status"),
+    [
+        pytest.param("member", (HIJAM_PHONE, HIJAM_E164), 403, id="another member"),
+        pytest.param("member", (MARUF_PHONE, MARUF_E164), 200, id="the member"),
+        pytest.param("manager", (HIJAM_PHONE, HIJAM_E164), 200, id="a manager"),
+    ],
+)
+def test_an_id_documents_images_open_only_for_the_owner_managers_and_the_member(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    hijam_role: str,
+    viewer: tuple[str, str],
+    status: int,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; Hijam is a member or a
+          manager
+    WHEN  Hijam, or Maruf, asks for the link to the NID's back
+    THEN  another member is refused (403); Maruf and a manager get it
+    """
+    sign_up_owner(client, redis_client, clock)
+    _, _, back = owner_adds_maruf_with_his_nid(client)
+    hijam = maruf_body(name="Hijam", contact=HIJAM_PHONE, role=hijam_role)
+    client.post("/api/v1/members", json=hijam)
+    log_in_with(client, notifier, *viewer)
+
+    response = client.get(f"/api/v1/attachments/{back}/link")
+
+    assert response.status_code == status
+
+
+def test_a_member_reads_their_own_id_document(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID
+    WHEN  Maruf reads his own ID document
+    THEN  it is his NID
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_adds_maruf_with_his_nid(client)
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+
+    response = client.get("/api/v1/me/id-document")
+
+    assert doc_type_read(response) == (200, "nid")
+
+
+@pytest.mark.parametrize("whose", ["a member's", "your own"])
+def test_an_id_document_gives_links_that_open_its_front_and_back(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID
+    WHEN  the owner reads it, or Maruf reads his own
+    THEN  it has a link that opens the front and one that opens the back, and
+          no file ids
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id, _, _ = owner_adds_maruf_with_his_nid(client)
+    path = f"/api/v1/members/{maruf_id}/id-document"
+    if whose == "your own":
+        log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+        path = "/api/v1/me/id-document"
+
+    nid = client.get(path).json()["data"]
+
+    assert set(nid) == {
+        "id",
+        "doc_type",
+        "number",
+        "front_url",
+        "back_url",
+        "created_at",
+    }
+    assert httpx2.get(nid["front_url"]).content == PNG
+    assert httpx2.get(nid["back_url"]).content == PNG
+
+
+def test_a_passport_has_no_link_to_a_back(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" saved Maruf's passport: its photo page only
+    WHEN  they read it
+    THEN  it has a front link, and null for the back
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = add_maruf(client)
+    passport = nid_body(upload(client, "id_document"), None) | {"doc_type": "passport"}
+    client.put(f"/api/v1/members/{maruf_id}/id-document", json=passport)
+
+    read = client.get(f"/api/v1/members/{maruf_id}/id-document").json()["data"]
+
+    assert read["front_url"].startswith("http")
+    assert read["back_url"] is None
+
+
+def test_me_gives_your_id_documents_type(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf was added to "Our Flat" with his NID; the owner has no ID
+    WHEN  each asks who they are
+    THEN  the owner's ID type is null, and Maruf's "nid"
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_adds_maruf_with_his_nid(client)
+
+    owner = client.get("/api/v1/me").json()["data"]["membership"]
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    maruf = client.get("/api/v1/me").json()["data"]["membership"]
+
+    assert (owner["id_document_type"], maruf["id_document_type"]) == (None, "nid")
+
+
+def test_members_list_and_me_give_a_link_to_the_photo(
+    client: TestClient, redis_client: Redis, clock: MovableClock, clean_storage: str
+) -> None:
+    """
+    GIVEN the owner of "Our Flat" set their own photo; Maruf has none
+    WHEN  they read My profile and the members list
+    THEN  both give a link that opens the owner's photo; Maruf's is null
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.put(
+        "/api/v1/me/photo", json={"attachment_id": upload(client, "profile_photo")}
+    )
+    add_maruf(client)
+
+    mine = client.get("/api/v1/me").json()["data"]["membership"]["photo_url"]
+    listed = client.get("/api/v1/members").json()["data"]
+
+    photos = {each["name"]: each["photo_url"] for each in listed}
+    assert httpx2.get(mine).content == PNG
+    assert httpx2.get(photos["Rabbi Hasan"]).content == PNG
+    assert photos["Maruf"] is None
+
+
+def test_a_member_cant_set_someone_elses_photo(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf, a member of "Our Flat", uploaded a photo
+    WHEN  he sets it as the owner's photo
+    THEN  it answers 403
+    """
+    sign_up_owner(client, redis_client, clock)
+    owner_id = owner_membership_id(client)
+    add_maruf(client)
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    photo = upload(client, "profile_photo")
+
+    response = client.put(
+        f"/api/v1/members/{owner_id}/photo", json={"attachment_id": photo}
+    )
+
+    assert response.status_code == 403
+
+
+def test_manager_adds_an_id_document_and_only_staff_and_the_member_can_view_it(
+    client: TestClient,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    clock: MovableClock,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with Maruf and Hijam, both members
+    WHEN  the owner uploads Maruf's NID front and back and saves it as his ID
+    THEN  the members list shows Maruf's NID; Maruf sees his ID and can open
+          its front; Hijam can't open it (403)
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    client.post(
+        "/api/v1/members", json=maruf_body(name="Hijam Shusil", contact="01912 345678")
+    )
+    front = upload(client, "id_document", filename="front.png")
+    back = upload(client, "id_document", filename="back.png")
+
+    saved = client.put(
+        f"/api/v1/members/{maruf_id}/id-document",
+        json={
+            "doc_type": "nid",
+            "number": "1234567890",
+            "front_id": front,
+            "back_id": back,
+        },
+    )
+    listed = client.get("/api/v1/members").json()["data"]
+    log_in_with(client, notifier, MARUF_PHONE, MARUF_E164)
+    own = client.get("/api/v1/me/id-document").json()["data"]
+    maruf_opens = client.get(f"/api/v1/attachments/{front}/link")
+    log_in_with(client, notifier, "01912 345678", "+8801912345678")
+    hijam_opens = client.get(f"/api/v1/attachments/{front}/link")
+
+    assert saved.status_code == 200
+    assert {m["name"]: m["id_document_type"] for m in listed}["Maruf"] == "nid"
+    assert (own["doc_type"], own["number"]) == ("nid", "1234567890")
+    assert maruf_opens.status_code == 200
+    assert httpx2.get(maruf_opens.json()["data"]["url"]).content == PNG
+    assert hijam_opens.status_code == 403
+
+
+def test_members_answer_a_member_200_with_the_public_fields_only(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with its owner and Maruf, and Hijam logged in as a member
+    WHEN  Hijam asks for the members list
+    THEN  it answers 200, and each person has only their name, role, join
+          date, room and photo: no phone, email, ID document or status
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.post("/api/v1/members", json=maruf_body())
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.get("/api/v1/members")
+
+    assert (response.status_code, response.json()["message"]) == (200, "Members")
+    people = response.json()["data"]
+    assert [person["name"] for person in people] == ["Hijam", "Maruf", "Rabbi Hasan"]
+    public = {"id", "name", "role", "joined_on", "room", "photo_url"}
+    assert [set(person) for person in people] == [public] * 3
+    assert (people[1]["role"], people[1]["joined_on"]) == ("member", "2026-11-21")
+
+
+def test_members_list_says_from_which_month_each_may_move(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" on 21 Nov 2026, with Room B; its owner doesn't live there;
+          Maruf joined in September and is in Room B, with a plan to leave it;
+          Hijam joins on 10 Dec
+    WHEN  the owner asks for the members list
+    THEN  Maruf may move from November, Hijam from December, and the owner never
+    """
+    code = code_for_phone(redis_client, clock)
+    client.post("/api/v1/auth/sign-up", json=sign_up_body(code, lives_here=False))
+    rooms = client.post("/api/v1/rooms", json={"name": "Room B", "rent": 1, "beds": 2})
+    room_id = rooms.json()["data"]["rooms"][0]["id"]
+    maruf = client.post(
+        "/api/v1/members", json=maruf_body(joined_on="2026-09-10", room_id=room_id)
+    ).json()["data"]
+    client.post(
+        "/api/v1/members",
+        json=maruf_body(name="Hijam", contact="01912 345678", joined_on="2026-12-10"),
+    )
+    client.put(
+        f"/api/v1/members/{maruf['id']}/room",
+        json={"room_id": None, "starts_on": "2026-12-01"},
+    )
+
+    listed = client.get("/api/v1/members").json()["data"]
+
+    assert {each["name"]: each["move_from"] for each in listed} == {
+        "Hijam": "2026-12-01",
+        "Maruf": "2026-11-01",
+        "Rabbi Hasan": None,
+    }
+    assert listed[1]["room"]["leaves_on"] == "2026-12-01"

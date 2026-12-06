@@ -10,6 +10,11 @@ interface SetupChecklistSignature {
 /** Each step's words, from colivo-design/web/WebHomeEmpty.html. */
 const WORDS: Record<string, { title: string; hint: string }> = {
   home_created: { title: 'Home created', hint: 'You are the owner' },
+  // Not in the design: added after the manual check (group 9).
+  landlord: {
+    title: 'Add the landlord and rent',
+    hint: 'Who you rent from and the monthly rent',
+  },
   members: {
     title: 'Add members',
     hint: 'By phone or email · they get an SMS or email',
@@ -24,7 +29,11 @@ const WORDS: Record<string, { title: string; hint: string }> = {
 
 /** The page each step is done on; a step's phase adds it with the page. */
 const ROUTES: Record<string, string> = {
+  landlord: 'authenticated.settings.home',
   members: 'authenticated.members',
+  rooms: 'authenticated.settings.rooms',
+  rules: 'authenticated.settings.rules',
+  bills: 'authenticated.settings.bills',
 };
 
 function title(key: string): string {

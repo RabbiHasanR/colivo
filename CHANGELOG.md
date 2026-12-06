@@ -2,6 +2,84 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-06
+
+- Recorded Phase 2 as built: the data model's tables marked built and checked against the database, the decisions and known limitations of Phase 2 in the tech stack, MinIO in the README, and change notes on FR-57 (address as text for now) and FR-60 (no back image for a passport).
+- Ran the Phase 2 checks and security review: every automated check passed, Phase 1c data migrates, and there were no findings; texts with no limit when adding a member or changing a phone are recorded as a known limitation, to be limited with the SMS provider in Phase 9.
+- Moved starting balances to Phase 6 in the roadmap.
+- On the web, My profile shows your details as text like a member's page: Edit changes only your name in place, "Change phone or email" opens the code form in a popup, and your photo opens full size to change or remove it.
+- Completed Phase 2 — Home setup.
+
+## 2026-12-05
+
+- On the web, every popup has a × at its top right, and "+ Add a bill" and "+ Add a room" open their forms in a popup.
+
+## 2026-12-04
+
+- On the web, Bills reads the contacts only when a bill's form opens.
+- On the web, each contact has a page of their own with their photo, documents and Edit in place; adding a contact or a member opens in a popup.
+
+## 2026-12-03
+
+- Each save makes one request: a contact is added with its photo and documents in one save, a removed room or a saved ID document answers what the screen shows, log-in answers either who you are or your homes, and edit forms send only the fields that changed.
+- A past contact can be brought back with "Working again".
+- On the web, an ID document is read only when View is pressed; a code shows how long it still works; photo links are renewed before they end; a changed name shows on Members and Rooms at once.
+- On the web, Home & landlord shows the home and landlord as text with one save per card, saves only real changes, and manages up to 5 home photos and the landlord's documents on the cards; photos open full size.
+- Rooms keep up to 5 photos each; a room has its own page, opened from its row, with its people and their photos; people can be added from the room, and a room is added with its photos and people in one save.
+- Rooms are joined and left by month (this month or the next, which is a plan); a member with no room shares no rent unless the owner includes them; members can be removed from a room.
+- In the specs, decided that when rent is charged by the days stayed (Phase 6), the others who share that rent cover the rest.
+- On the web, each member has a page of their own, opened from their row; the add form opens from a button; the owner or a manager changes a member's details, room, photo and ID where they are shown, and changes their phone or email with no code (your own still needs one).
+- On the web, Members reads the rooms only when Change room or Add a member opens.
+
+## 2026-12-02
+
+- Members can read every Home settings page without private details: who lives in the home, the home with its landlord by name only, rooms, home rules, bills and contacts; every page is in the sidebar for everyone, and instructions members can't follow are left out.
+- The landlord's rent changes from a month, with a reason and its history on Home & landlord; a change that hasn't started can be removed.
+- A new way of sharing rent starts this month or next; a member can be moved from any day of their stay; a home keeps one address instead of an area.
+- On the web, the phone menu closes when a page or home is chosen; the sidebar's contacts summary was removed.
+
+## 2026-12-01
+
+- On the web, what the app reads is kept in the WarpDrive cache as records: shown at once, read again after a minute, and emptied when switching home, logging out, or when access changes; saves update the cache without reading lists again; file links and `/me` are never cached.
+- Fixed: a switched home opened on its first page with one render; members saw the phones of cached contacts; who you are in a new home was read before its Home opened.
+
+## 2026-11-30
+
+- On the web, forms check required fields and numbers before sending, and say the landlord must be saved before documents are added.
+
+## 2026-11-29
+
+- On the web, a member's ID images show on their Edit tab, and Save stays off on Home & landlord, room, contact and bill edits until something changes.
+
+## 2026-11-28
+
+- Fixed from the manual check: a room change answers the whole rooms table and says since when a member is in their room; the setup checklist gained a landlord and rent step and stops once setup is done; uploads are checked when a record first uses them, with no finish step; rooms show their beds; Contacts has Current and Past tabs, Past read when opened; the Add member form empties after adding; a room move starts on the earliest day allowed.
+
+## 2026-11-27
+
+- Added the KISS and DRY code design rule to the project instructions.
+
+## 2026-11-26
+
+- On the web, the home rules choose how rent is shared; under Everyone equally, Rooms shows each equal share, rooms need no rent and the rent-change rules are hidden; the page says when a new way starts.
+- A new log-in code can be sent at any time, up to 5 an hour; log-in asks for the phone or email first, then the code, and Create home uses the same code step.
+
+## 2026-11-25
+
+- Home & landlord changes the home's details, the landlord and the landlord's rent, and compares the rooms' total with it.
+- Added Contacts: contacts with any number of phones and emails, an account ID and a note, marked as left when they stop; members see their names, kinds and phones.
+- Added Bills & categories: every home starts with Household and Landlord rent; bills are added, edited and removed, and paid to a current contact (Landlord rent to the landlord).
+- Added files in a private S3 bucket (MinIO locally): uploads only in each purpose's types, sizes and roles, views through a 5-minute link, ID and contact documents encrypted with SSE-KMS, and unfinished uploads cleaned up after a day.
+- Added ID documents (replaced ones kept, seen only by the owner, managers and the member), profile photos shown instead of initials, a contact's photo and documents, home photos and a photo per room.
+- Added an end-to-end journey where the owner sets up the home and a member sees it.
+- On the web, the add bill and add contact forms open from a button, and the add and edit room forms can be cancelled.
+- The home rules choose how rent is shared: by room, or everyone equally among the members living there, from the next 1st; a room can be added without a rent.
+
+## 2026-11-24
+
+- Added Rooms and Home rules: rooms with rent and beds and unique names, edited or removed (kept on record), members put in and moved between rooms within their beds, a deactivated member taken out of their room, home rules saved as versions by day, and both ticked on the setup checklist.
+- On the web, Home settings shows Rooms with what each person pays, the room forms with their refusals, choosing a member's room, and the home rules; only the owner and managers see it.
+
 ## 2026-11-23
 
 - Allowed a person to be an active member of several homes: an owner or manager can add someone who is active elsewhere, someone already in a home can sign up for another, and a past member who joined another home can be reactivated; adding an active member of the same home again is refused ("Already a member of this home.").
@@ -22,6 +100,7 @@ All notable changes to Colivo, grouped by date (newest first).
 - Fixed from the manual check: the phone or email field lost focus while typing; My profile showed an old phone after a change on Members; removing both at the same moment answered 500 instead of 400; a refused name on My profile showed no message. Send code and Remove now sit beside the field.
 - Fixed from the Phase 1c security review: a request in flight could bring back a session that a log-in change had just ended.
 - Completed Phase 1c — Change a member's phone or email.
+- In the specs, added the Phase 2 spec (home setup): rooms, rules, the landlord, contacts, bills, files, ID documents and photos.
 
 ## 2026-11-22
 

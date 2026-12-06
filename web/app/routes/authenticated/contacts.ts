@@ -1,0 +1,27 @@
+import Route from '@ember/routing/route';
+import { service } from '@ember/service';
+import type ContactsService from '../../services/contacts';
+import type { Contact, PublicContact } from '../../services/contacts';
+import type SessionService from '../../services/session';
+
+export interface ContactsModel {
+  current: Array<Contact | PublicContact>;
+  canChange: boolean;
+}
+
+/**
+ * Contacts: every member sees the names and phones of current contacts; the
+ * owner and managers also see past ones, and change them (FR-112). Past
+ * contacts are read when their tab opens, not here (B68).
+ */
+export default class AuthenticatedContactsRoute extends Route {
+  @service declare contacts: ContactsService;
+  @service declare session: SessionService;
+
+  async model(): Promise<ContactsModel> {
+    return {
+      current: await this.contacts.list('current'),
+      canChange: this.session.isOwnerOrManager,
+    };
+  }
+}

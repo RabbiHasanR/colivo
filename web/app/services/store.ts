@@ -2,10 +2,15 @@ import { service } from '@ember/service';
 import { useLegacyStore } from '@warp-drive/legacy';
 import { JSONAPICache } from '@warp-drive/json-api';
 import type { Handler as WarpDriveHandler } from '@warp-drive/core/request';
+import { DefaultCachePolicy } from '@warp-drive/core/store';
+import { nextCacheNumber } from '../data/cache-key';
+import { schemas } from '../data/schemas';
 import { ErrorHandler } from '../data/handlers/errors';
 import { createAuthHandler } from '../data/handlers/auth';
 import { createEnvelopeHandler } from '../data/handlers/api-envelope';
 import { createErrorWatchHandler } from '../data/handlers/error-watch';
+import type { readRequest } from '../data/builders/request';
+import { createRecordsHandler } from '../data/handlers/records';
 import type { Handler } from '../data/handlers/types';
 import type { ApiError } from '../utils/api-error';
 import type SessionService from './session';
@@ -27,21 +32,41 @@ let onSessionEnded: () => void = () => {};
 let onForbidden: (error: ApiError) => void = () => {};
 let homeId: () => string | null = () => null;
 
+/** A cached read's request, as `readRequest` builds it. */
+type CachedRead = ReturnType<typeof readRequest>;
+
 /**
- * Requests go through: session end -> role check -> errors -> auth -> envelope -> fetch
- * (added by useLegacyStore). Only app/data talks HTTP.
+ * How long a cached read stays fresh, and when it must be read again (B71):
+ * before the 5-minute photo links in it end (B100).
  */
+export const FRESH_FOR_MS = 60 * 1000;
+export const KEPT_FOR_MS = 4 * 60 * 1000;
+
+/**
+ * Requests go through: the cache (B70) -> session end -> role check ->
+ * errors -> auth -> records -> envelope -> fetch (added by useLegacyStore).
+ * Only app/data talks HTTP.
+ */
+const policy = new DefaultCachePolicy({
+  apiCacheSoftExpires: FRESH_FOR_MS,
+  apiCacheHardExpires: KEPT_FOR_MS,
+  // Tests see the same freshness as the app.
+  disableTestOptimization: true,
+});
+
 const BaseStore = useLegacyStore({
   linksMode: false,
   cache: JSONAPICache,
+  policy,
   handlers: [
     createErrorWatchHandler('unauthorized', () => onSessionEnded()),
     createErrorWatchHandler('forbidden', (error) => onForbidden(error)),
     ErrorHandler,
     createAuthHandler(() => homeId()),
+    createRecordsHandler(),
     createEnvelopeHandler(),
   ].map(asWarpDriveHandler),
-  schemas: [],
+  schemas,
 });
 
 /**
@@ -58,5 +83,76 @@ export default class Store extends BaseStore {
     onSessionEnded = () => this.session.expire();
     onForbidden = (error) => void this.session.forbidden(error);
     homeId = () => this.currentHome.homeId;
+  }
+
+  /**
+   * Forget everything read so far (B73, B74): on switching home, log out,
+   * the session ending, and a 403 that changed what this person may see.
+   */
+  clearCache(): void {
+    nextCacheNumber();
+    this.unloadAll();
+  }
+
+  /**
+   * Read a list that is on screen again if it was kept too long: the page
+   * stayed open, and the photo links in its records may have ended (B100).
+   */
+  async renewIfOld(list: CachedRead): Promise<void> {
+    const key = this.cacheKeyManager.peekRequestKey(list);
+    if (key && policy.isHardExpired(key, this)) await this.request(list);
+  }
+
+  /** Put a saved record into a cached list, if that list was read (B72). */
+  addToList(list: CachedRead, type: string, id: string): void {
+    const key = this.cacheKeyManager.peekRequestKey(list);
+    if (!key) return;
+    const value = this.recordKey(type, id);
+    this.cache.patch({ op: 'add', record: key, field: 'data', value });
+  }
+
+  /** Take a record out of a cached list, if that list was read (B72). */
+  removeFromList(list: CachedRead, type: string, id: string): void {
+    const key = this.cacheKeyManager.peekRequestKey(list);
+    if (!key) return;
+    const value = this.recordKey(type, id);
+    this.cache.patch({ op: 'remove', record: key, field: 'data', value });
+  }
+
+  /** Set one field of a cached record: the home's landlord (B72). */
+  setField(type: string, id: string, field: string, value: unknown): void {
+    const record = this.recordKey(type, id);
+    this.cache.patch({ op: 'update', record, field, value: value as never });
+  }
+
+  /** Set fields of a record, if it was read: your own row on Members (B72). */
+  updateIfRead(type: string, id: string, fields: object): void {
+    if (!this.cache.peek(this.recordKey(type, id))) return;
+    for (const [field, value] of Object.entries(fields)) {
+      this.setField(type, id, field, value);
+    }
+  }
+
+  /** A cached record as plain data, the way the API sent it. */
+  plain<T>(type: string, id: string): T {
+    const resource = this.cache.peek(this.recordKey(type, id)) as {
+      attributes?: object;
+    } | null;
+    return { id, ...resource?.attributes } as T;
+  }
+
+  /** Cached reads of `type` are read again when next shown (B72). */
+  markStale(type: string): void {
+    policy.invalidateRequestsForType(type, this);
+  }
+
+  private recordKey(type: string, id: string) {
+    return this.cacheKeyManager.getOrCreateRecordIdentifier({ type, id });
+  }
+}
+
+declare module '@ember/service' {
+  interface Registry {
+    store: Store;
   }
 }

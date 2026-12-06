@@ -39,7 +39,7 @@ Then:
 
 ```bash
 cp .env.example .env              # local settings; never commit .env
-docker compose up -d              # PostgreSQL, Redis and the backend
+docker compose up -d              # PostgreSQL, Redis, MinIO and the backend
 cd backend && uv sync && cd ..    # installs Python 3.14 and the packages
 cd web && pnpm install --frozen-lockfile && cd ..
 cd web && pnpm exec playwright install chromium --only-shell && cd ..   # end-to-end browser
@@ -51,6 +51,14 @@ Check it works:
   Redis both `ok`. Interactive docs: <http://localhost:8000/docs>.
 - Web: `cd web && pnpm start`, then open <http://localhost:4200>. You land on
   **Log in** / **Create your home**.
+- Files: uploaded photos and documents go to **MinIO**, a local S3. Its
+  console is at <http://localhost:9001>; log in with `S3_ACCESS_KEY_ID` and
+  `S3_SECRET_ACCESS_KEY` from `.env`. The `minio-init` service creates the
+  private `colivo` and `colivo-test` buckets on every `up`. ID documents and
+  contact documents are encrypted with the key in `MINIO_KMS_SECRET_KEY`;
+  make your own with `openssl rand -base64 32`.
+- Unfinished uploads older than a day are removed by hand:
+  `cd backend && uv run python -m app.modules.files.cli clean-up`.
 
 ## Log in locally
 
@@ -133,9 +141,11 @@ Commits use conventional commits (`feat`, `fix`, `refactor`, `test`, `docs`,
 
 ## Troubleshooting
 
-- **Port already in use** (another PostgreSQL or Redis on your machine): set
-  `POSTGRES_PORT`, `REDIS_PORT` or `BACKEND_PORT` in `.env`, and update the
-  matching URL (`DATABASE_URL`, `TEST_DATABASE_URL`, `REDIS_URL`).
+- **Port already in use** (another PostgreSQL, Redis or MinIO on your
+  machine): set `POSTGRES_PORT`, `REDIS_PORT`, `BACKEND_PORT`, `MINIO_PORT`
+  or `MINIO_CONSOLE_PORT` in `.env`, and update the matching URL
+  (`DATABASE_URL`, `TEST_DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT_URL`,
+  `S3_PUBLIC_ENDPOINT_URL`).
 - **`make` can't find `uv`:** `~/.local/bin` isn't on your `PATH`.
 - **Tests say the test database doesn't exist:** the PostgreSQL init script
   only runs on a fresh volume. Create it once with

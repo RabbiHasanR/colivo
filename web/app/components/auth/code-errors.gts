@@ -1,6 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
 import { on } from '@ember/modifier';
 import { eq } from '../../utils/template';
+import { endsAt } from '../../utils/countdown';
 import { triesLeftText, type CodeError } from '../../utils/code-error';
 import Button from '../ui/button';
 import Countdown from '../ui/countdown';
@@ -10,14 +11,14 @@ import Notice from '../ui/notice';
 interface CodeErrorsSignature {
   Args: {
     error: CodeError;
-    onSendNewCode: () => void;
     onUseDifferentContact: () => void;
   };
 }
 
 /**
  * Why a one-time code was refused, and the way forward
- * (colivo-design/web/WebAuthErrors.html). Shared by log-in and sign-up.
+ * (colivo-design/web/WebAuthErrors.html). A new code comes from the form's
+ * own Resend code. Shared by log-in and the phone and email editor.
  */
 const CodeErrors: TOC<CodeErrorsSignature> = <template>
   {{#if (eq @error.reason "locked")}}
@@ -28,8 +29,10 @@ const CodeErrors: TOC<CodeErrorsSignature> = <template>
       data-test-code-error
     >
       To keep your account safe, try again in
-      <Countdown @seconds={{@error.retryInSeconds}} />. Your home's data isn't
-      affected.
+      <Countdown
+        @until={{endsAt @error.retryInSeconds}}
+        as |left|
+      >{{left}}</Countdown>. Your home's data isn't affected.
     </Notice>
     <Button
       @variant="secondary"
@@ -42,13 +45,6 @@ const CodeErrors: TOC<CodeErrorsSignature> = <template>
       {{@error.message}}
       {{triesLeftText @error.triesLeft}}
     </FormError>
-    {{#if (eq @error.reason "expired")}}
-      <Button
-        @size="lg"
-        data-test-send-new-code
-        {{on "click" @onSendNewCode}}
-      >Send a new code</Button>
-    {{/if}}
   {{/if}}
 </template>;
 

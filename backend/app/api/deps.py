@@ -10,7 +10,7 @@ from app.core.database import SessionDep
 from app.core.redis import RedisDep
 from app.modules.accounts import service, sessions
 from app.modules.accounts.constants import HOME_HEADER, SESSION_COOKIE
-from app.modules.accounts.models import Membership, Person, Role
+from app.modules.accounts.models import STAFF, Membership, Person, Role
 
 NOT_LOGGED_IN = "Log in first."
 NOT_ALLOWED = "Your role can't do this."
@@ -99,9 +99,7 @@ def require_role(*roles: Role) -> Callable[[Membership], Membership]:
 
 
 # The logged-in owner or a manager: `membership: OwnerOrManagerDep`.
-OwnerOrManagerDep = Annotated[
-    Membership, Depends(require_role(Role.OWNER, Role.MANAGER))
-]
+OwnerOrManagerDep = Annotated[Membership, Depends(require_role(*STAFF))]
 
 
 # The logged-in owner: `membership: OwnerDep`.

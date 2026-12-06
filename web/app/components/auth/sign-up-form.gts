@@ -6,6 +6,8 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
+import { isLocked } from '../../utils/code-error';
+import { endsAt } from '../../utils/countdown';
 import { DEFAULT_TIME_ZONE, firstMonthChoices } from '../../utils/months';
 import Button from '../ui/button';
 import Checkbox from '../ui/checkbox';
@@ -14,7 +16,7 @@ import FormError from '../ui/form-error';
 import Select from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
-import CodeField from './code-field';
+import CodeStep from './code-step';
 
 interface SignUpFormSignature {
   Args: {
@@ -46,11 +48,15 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     return this.typedContact ?? this.args.contact ?? '';
   }
   @tracked homeName = '';
-  @tracked area = '';
+  @tracked address = '';
   @tracked firstMonth = this.monthChoices[0]?.value ?? '';
   @tracked livesHere = true;
   @tracked code = '';
   @tracked sentTo: string | null = null;
+  /** When the code sent stops working (B97). */
+  @tracked expiresAt: number | null = null;
+  /** Shown after Resend code: where the new code went. */
+  @tracked resentTo: string | null = null;
   /** The API's 422 messages, by field name (`name`, `home_name` …). */
   @tracked fieldErrors: Record<string, string[]> = {};
   /** Why the API refused the sign-up, when it isn't about one field. */
@@ -68,8 +74,8 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
     this.homeName = value;
   }
 
-  @action setArea(value: string): void {
-    this.area = value;
+  @action setAddress(value: string): void {
+    this.address = value;
   }
 
   @action setFirstMonth(value: string): void {
@@ -87,22 +93,46 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    await this.refusable(() =>
+      this.sentTo === null ? this.sendCode() : this.createHome(),
+    );
+  }
+
+  async sendCode(): Promise<void> {
+    const sent = await this.session.requestCode(this.contact);
+    this.expiresAt = endsAt(sent.expires_in_seconds);
+    this.sentTo = this.contact;
+    this.code = '';
+    this.resentTo = null;
+  }
+
+  /** Resend code: a new code at any time (B55); the old one stops working. */
+  @action
+  async resend(): Promise<void> {
+    await this.refusable(async () => {
+      await this.sendCode();
+      this.resentTo = this.contact;
+    });
+  }
+
+  /** Run a step; the API's refusal shows on the form instead of failing it. */
+  async refusable(step: () => Promise<void>): Promise<void> {
     this.fieldErrors = {};
     this.error = null;
     try {
-      if (this.sentTo === null) {
-        await this.sendCode();
-      } else {
-        await this.createHome();
-      }
+      await step();
     } catch (error) {
+      if (isLocked(error)) this.expiresAt = null;
       if (!this.showRefusal(error)) throw error;
     }
   }
 
-  async sendCode(): Promise<void> {
-    await this.session.requestCode(this.contact);
-    this.sentTo = this.contact;
+  /** Change: back to the fields, everything typed kept. */
+  @action
+  changeContact(): void {
+    this.sentTo = null;
+    this.code = '';
+    this.resentTo = null;
   }
 
   async createHome(): Promise<void> {
@@ -111,7 +141,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
       code: this.code,
       name: this.name,
       home_name: this.homeName,
-      area: this.area.trim() || null,
+      address: this.address.trim() || null,
       first_month: this.firstMonth,
       lives_here: this.livesHere,
     });
@@ -163,6 +193,7 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
             <TextInput
               id={{id}}
               autocomplete="username"
+              readonly={{if this.sentTo true}}
               @value={{this.contact}}
               @onInput={{this.setContact}}
               data-test-sign-up-contact
@@ -182,16 +213,16 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
             />
           </Field>
           <Field
-            @label="Area (optional)"
-            @errors={{get this.fieldErrors "area"}}
-            data-test-field="area"
+            @label="Address (optional)"
+            @errors={{get this.fieldErrors "address"}}
+            data-test-field="address"
             as |id|
           >
             <TextInput
               id={{id}}
-              @value={{this.area}}
-              @onInput={{this.setArea}}
-              data-test-sign-up-area
+              @value={{this.address}}
+              @onInput={{this.setAddress}}
+              data-test-sign-up-address
             />
           </Field>
           <Field
@@ -222,14 +253,24 @@ export default class SignUpForm extends Component<SignUpFormSignature> {
         {{/if}}
 
         {{#if this.sentTo}}
-          <p class="text-sm text-muted" data-test-code-sent-to>Sent to
-            {{this.sentTo}}</p>
-          <CodeField
-            @value={{this.code}}
-            @onInput={{this.setCode}}
+          <CodeStep
+            @sentTo={{this.sentTo}}
+            @code={{this.code}}
+            @onCodeInput={{this.setCode}}
             @errors={{get this.fieldErrors "code"}}
-          />
-          <Button type="submit" @size="lg" data-test-sign-up-submit>Create home</Button>
+            @expiresAt={{this.expiresAt}}
+            @resentTo={{this.resentTo}}
+            @onResend={{this.resend}}
+            @onChange={{this.changeContact}}
+            as |expired|
+          >
+            <Button
+              type="submit"
+              @size="lg"
+              disabled={{expired}}
+              data-test-sign-up-submit
+            >Create home</Button>
+          </CodeStep>
         {{else}}
           <Button type="submit" @size="lg" data-test-sign-up-send-code>Send code</Button>
         {{/if}}

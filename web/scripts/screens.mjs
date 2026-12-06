@@ -22,14 +22,15 @@ const home = {
   id: 'h1',
   code: 'OF-4827',
   name: 'Our Flat',
-  area: 'Mirpur',
+  address: 'Mirpur',
   first_month: '2026-11-01',
+  setup_done: false,
 };
 
 /** Rabbi's homes: he owns Our Flat and is a member of Green House. */
 const homes = [
-  { id: 'h2', name: 'Green House', area: 'Dhanmondi', role: 'member' },
-  { id: 'h1', name: 'Our Flat', area: 'Mirpur', role: 'owner' },
+  { id: 'h2', name: 'Green House', address: 'Dhanmondi', role: 'member' },
+  { id: 'h1', name: 'Our Flat', address: 'Mirpur', role: 'owner' },
 ];
 
 const owner = {
@@ -42,9 +43,16 @@ const owner = {
     joined_on: '2026-11-01',
     added_by_name: null,
     details_checked: true,
+    room: {
+      id: 'r1',
+      name: 'Room A',
+      since: '2026-11-01',
+      leaves_on: null,
+    },
+    id_document_type: 'nid',
   },
   home,
-  homes,
+  other_homes: homes.filter(({ id }) => id !== home.id),
 };
 
 function member(id, name, role, status, joinedOn, changes = {}) {
@@ -56,9 +64,59 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     role,
     status,
     joined_on: joinedOn,
+    coming_room: null,
+    move_from: '2026-11-01',
+    shares_rent: false,
     contact_editable: status === 'active',
+    id_document_type: null,
+    photo_url: null,
     ...changes,
   };
+}
+
+/** A document as the API sends it. */
+function doc(id, filename, type, size) {
+  return { id, filename, content_type: type, size_bytes: size };
+}
+
+/** A sample profile photo as a data URL: a head and shoulders. */
+function samplePhoto() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#9fc3b8"/><circle cx="32" cy="25" r="12" fill="#f1d3b5"/><ellipse cx="32" cy="60" rx="22" ry="16" fill="#0e6656"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** A sample image as a data URL (no storage needed): a tinted square. */
+function sampleImage(colour, label) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${colour}"/><text x="160" y="108" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#17201d">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** A contact's phone or email as the API sends it. */
+function method(kind, shown, label, primary) {
+  return {
+    kind,
+    value: shown,
+    shown,
+    label,
+    is_primary: primary,
+  };
+}
+
+/** A bill as the API sends it. */
+function bill(id, name, billClass, estimate, paid, removable = true) {
+  return {
+    id,
+    name,
+    bill_class: billClass,
+    split: billClass === 'rent' ? 'by_room' : 'equal',
+    default_estimate: estimate,
+    paid_to: paid,
+    removable,
+  };
+}
+
+function paidTo(id, name, phone) {
+  return { id, name, kind: 'cook', phone, left: false };
 }
 
 /** What the API answers, by path under /api/v1/. */
@@ -68,6 +126,7 @@ const API = {
   'home/setup': {
     steps: [
       { key: 'home_created', done: true },
+      { key: 'landlord', done: false },
       { key: 'members', done: false },
       { key: 'rooms', done: false },
       { key: 'rules', done: false },
@@ -75,21 +134,390 @@ const API = {
     ],
   },
   members: [
-    member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01'),
+    member('m1', 'Rabbi Hasan', 'owner', 'active', '2026-11-01', {
+      room: {
+        id: 'r1',
+        name: 'Room A',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
+      id_document_type: 'nid',
+    }),
     // Hijam is also in another home, so only he changes his log-in.
     member('m2', 'Hijam Shusil', 'manager', 'active', '2026-11-05', {
       contact_editable: false,
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
+      id_document_type: 'passport',
+      photo_url: samplePhoto(),
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
     }),
     member('m4', 'Nafis Islam', 'member', 'inactive', '2026-09-01'),
   ],
+  // Phase 2: the October sheet's rooms (৳1,200 short of the landlord's rent).
+  rooms: {
+    rooms: [
+      {
+        id: 'r1',
+        name: 'Room A',
+        rent: '6670.00',
+        beds: 1,
+        people: [{ membership_id: 'm1', name: 'Rabbi Hasan' }],
+        each_pays: '6670.00',
+      },
+      {
+        id: 'r2',
+        name: 'Room B',
+        rent: '7775.00',
+        beds: 2,
+        people: [
+          { membership_id: 'm2', name: 'Hijam' },
+          { membership_id: 'm3', name: 'Maruf' },
+        ],
+        each_pays: '3887.50',
+      },
+    ],
+    people: 3,
+    rent_total: '14445.00',
+    landlord_rent: '15645.00',
+    rent_gap: '-1200.00',
+    // Group 7: by room this month; Everyone equally saved for December.
+    rent_basis: 'by_room',
+    rent_basis_change: { rent_basis: 'equal', starts_on: '2026-12-01' },
+    members: 3,
+    share: null,
+  },
+  home: {
+    name: 'Our Flat',
+    code: 'OF-4827',
+    address: 'House 12, Road 5, Mirpur 10, Dhaka',
+    rents: [
+      {
+        starts_on: '2027-01-01',
+        amount: '16645.00',
+        difference: '1000.00',
+        reason: 'Yearly increase',
+        coming: true,
+      },
+      {
+        starts_on: '2026-06-01',
+        amount: '15645.00',
+        difference: '-500.00',
+        reason: 'The lift was broken for two months, so we agreed on less',
+        coming: false,
+      },
+      {
+        starts_on: '2025-01-01',
+        amount: '16145.00',
+        difference: null,
+        reason: null,
+        coming: false,
+      },
+    ],
+    rent_change_months: ['2026-11-01', '2026-12-01', '2027-01-01'],
+    lease_started_on: '2025-01-01',
+    rent: '15645.00',
+    rooms_total: '14445.00',
+    rent_gap: '-1200.00',
+    photos_max: 5,
+    photos: [
+      { id: 'p1', url: sampleImage('#e8e5dc', 'Front') },
+      { id: 'p2', url: sampleImage('#dfe9e5', 'Kitchen') },
+    ],
+    landlord: {
+      id: 'c0',
+      photo_url: samplePhoto(),
+      documents: [
+        doc('d1', 'Lease agreement.pdf', 'application/pdf', 1258291),
+        doc('d2', 'nid-front.jpg', 'image/jpeg', 412000),
+        doc('d3', 'nid-back.jpg', 'image/jpeg', 398000),
+      ],
+      kind: 'landlord',
+      name: 'Nurul Hossain',
+      account_ref: null,
+      note: null,
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '01711-234567', 'Mobile', true),
+        method('phone', '01811-765432', 'bKash', false),
+        method('email', 'nurul.hossain@example.com', null, true),
+      ],
+      bills: ['Landlord rent'],
+    },
+  },
+  contacts: [
+    {
+      id: 'c0',
+      kind: 'landlord',
+      name: 'Nurul Hossain',
+      account_ref: 'Lease no. 14/B',
+      note: null,
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '01711-234567', 'Mobile', true),
+        method('phone', '01811-765432', 'bKash', false),
+        method('email', 'nurul.hossain@example.com', null, true),
+      ],
+      bills: ['Landlord rent'],
+    },
+    {
+      id: 'c1',
+      kind: 'cook',
+      name: 'Rahima Begum',
+      account_ref: null,
+      note: 'Comes 11 am and 7 pm, off on Friday',
+      started_on: '2026-10-01',
+      ended_on: null,
+      methods: [method('phone', '01911-223344', 'Mobile', true)],
+      bills: ['Cook'],
+    },
+    {
+      id: 'c2',
+      kind: 'internet',
+      name: 'SpeedNet',
+      account_ref: 'SN-20417',
+      note: '40 Mbps',
+      started_on: '2025-01-01',
+      ended_on: null,
+      methods: [
+        method('phone', '09612-000111', 'Support', true),
+        method('phone', '01511-445566', 'Line man', false),
+        method('email', 'support@speednet.example', null, true),
+      ],
+      bills: ['Internet'],
+    },
+  ],
+  'contacts?past': [
+    {
+      id: 'c3',
+      kind: 'cook',
+      name: 'Salma Khatun',
+      account_ref: null,
+      note: 'Left for her village',
+      started_on: '2026-03-01',
+      ended_on: '2026-09-30',
+      methods: [method('phone', '01311-556677', 'Mobile', true)],
+      bills: [],
+    },
+  ],
+  'bill-categories': [
+    bill(
+      'b1',
+      'Cook',
+      'postpaid',
+      '2500.00',
+      paidTo('c1', 'Rahima Begum', '01911-223344'),
+    ),
+    bill('b2', 'Electricity', 'prepaid', null, null),
+    bill('b3', 'Gas', 'prepaid', null, null),
+    bill('b4', 'Household', 'other', null, null, false),
+    bill(
+      'b5',
+      'Internet',
+      'prepaid',
+      '1050.00',
+      paidTo('c2', 'SpeedNet', '09612-000111'),
+    ),
+    bill(
+      'b6',
+      'Landlord rent',
+      'rent',
+      null,
+      paidTo('c0', 'Nurul Hossain', '01711-234567'),
+      false,
+    ),
+    bill('b7', 'Service charge', 'postpaid', null, null),
+  ],
+  // Your own NID, with the links that open its images (group 13).
+  'me/id-document': {
+    id: 'd1',
+    doc_type: 'nid',
+    number: '1234567890',
+    front_url: sampleImage('#e7f1fb', 'NID front'),
+    back_url: sampleImage('#f9eeda', 'NID back'),
+    created_at: '2026-11-21T10:00:00Z',
+  },
+  // An upload "sent" to the app's own address, so no storage is needed.
+  attachments: { id: 'a1', url: `${BASE}/api/v1/stored`, fields: {} },
+  stored: null,
+  'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
+  'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
+  'home/rules': {
+    deposit_months: 2,
+    notice_months: 2,
+    rent_basis: 'by_room',
+    rent_split: 'equal',
+    rent_gap_policy: 'split_equally',
+    starts_on: '2026-11-21',
+    rent_basis_change: null,
+  },
 };
+
+/** Every contact and room has these since group 6; none unless set above. */
+function withFiles(contact) {
+  return { photo_url: null, documents: [], ...contact };
+}
+API.contacts = API.contacts.map(withFiles);
+API['contacts?past'] = API['contacts?past'].map(withFiles);
+API.home.landlord = withFiles(API.home.landlord);
+API.rooms.room_photos_max = 5;
+API.rooms.room_months = ['2026-11-01', '2026-12-01'];
+API.rooms.sharers_without_room = [];
+API.rooms.rooms = API.rooms.rooms.map((room) => ({
+  photos: [],
+  coming: [],
+  ...room,
+  people: room.people.map((person) => ({
+    since: '2026-11-01',
+    leaves_on: null,
+    photo_url: person.name === 'Hijam' ? samplePhoto() : null,
+    ...person,
+  })),
+}));
+// The landlord's and the cook's files, as Contacts shows them.
+API.contacts[0] = {
+  ...API.contacts[0],
+  documents: API.home.landlord.documents,
+};
+API.contacts[1] = {
+  ...API.contacts[1],
+  photo_url: samplePhoto(),
+  documents: [
+    doc('d4', 'rahima-nid-front.jpg', 'image/jpeg', 350000),
+    doc('d5', 'rahima-nid-back.jpg', 'image/jpeg', 340000),
+  ],
+};
+API.rooms.rooms[1] = {
+  ...API.rooms.rooms[1],
+  photos: [
+    { id: 'p3', url: sampleImage('#e7f1fb', 'Beds') },
+    { id: 'p4', url: sampleImage('#dfe9e5', 'Window') },
+  ],
+};
+
+/** Rooms once December comes: the landlord's ৳15,645 shared by 4. */
+/** Room B with a third bed, so someone can be added. */
+const ROOMS_WITH_A_FREE_BED = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) =>
+    room.id === 'r2' ? { ...room, beds: 3 } : room,
+  ),
+};
+
+/** Room B with Maruf leaving after November, and Rabbi coming. */
+const ROOMS_WITH_PLANS = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) =>
+    room.id === 'r2'
+      ? {
+          ...room,
+          people: room.people.map((person) =>
+            person.name === 'Maruf'
+              ? { ...person, leaves_on: '2026-12-01' }
+              : person,
+          ),
+          coming: [
+            {
+              membership_id: 'm1',
+              name: 'Rabbi Hasan',
+              since: '2026-12-01',
+              leaves_on: null,
+              photo_url: null,
+            },
+          ],
+        }
+      : room,
+  ),
+};
+
+const ROOMS_EQUAL = {
+  ...API.rooms,
+  rooms: API.rooms.rooms.map((room) => ({ ...room, each_pays: '3911.25' })),
+  rent_gap: null,
+  rent_basis: 'equal',
+  rent_basis_change: null,
+  members: 4,
+  share: '3911.25',
+};
+
+/** What Maruf, a member, gets: the same home without private details (B79). */
+const MEMBER = {
+  me: {
+    ...owner,
+    membership: {
+      ...owner.membership,
+      id: 'm3',
+      name: 'Maruf',
+      role: 'member',
+      added_by_name: 'Rabbi Hasan',
+      room: {
+        id: 'r2',
+        name: 'Room B',
+        since: '2026-11-01',
+        leaves_on: null,
+      },
+    },
+    homes: [{ ...homes[1], role: 'member' }],
+  },
+  home: {
+    name: API.home.name,
+    code: API.home.code,
+    address: API.home.address,
+    lease_started_on: API.home.lease_started_on,
+    rent: API.home.rent,
+    rents: API.home.rents,
+    landlord_name: API.home.landlord.name,
+    photos: API.home.photos ?? [],
+  },
+  members: API.members
+    .filter((each) => each.status === 'active')
+    .map(({ id, name, role, joined_on, room, photo_url }) => ({
+      id,
+      name,
+      role,
+      joined_on,
+      room,
+      photo_url,
+    })),
+  'bill-categories': API['bill-categories'].map((bill) =>
+    bill.paid_to?.name === API.home.landlord.name
+      ? { ...bill, paid_to: { ...bill.paid_to, phone: null } }
+      : bill,
+  ),
+  contacts: API.contacts
+    .filter((each) => each.kind !== 'landlord')
+    .map(({ id, kind, name, methods, photo_url }) => ({
+      id,
+      kind,
+      name,
+      phones: methods.filter((method) => method.kind === 'phone'),
+      photo_url,
+    })),
+};
+
+/** A member's Home settings page. */
+function asMember(name, path) {
+  return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
+}
 
 /**
  * Each page: its name, its URL, whether someone is logged in, and what to
- * click (a tab) or fill (a field, as [selector, text]) first, if anything.
+ * click (a tab) or fill (a field, as [selector, text]) first, if anything;
+ * `widths` and `height` when not the usual ones.
  */
 const PAGES = [
   { name: 'log-in', path: '/log-in', loggedIn: false },
@@ -98,6 +526,29 @@ const PAGES = [
     path: '/log-in',
     loggedIn: false,
     click: '[data-test-auth-tab="create-home"]',
+  },
+  {
+    name: 'log-in-code',
+    path: '/log-in',
+    loggedIn: false,
+    fill: ['[data-test-log-in-contact]', '01712 345678'],
+    then: '[data-test-log-in-send-code]',
+  },
+  {
+    name: 'create-home-code',
+    path: '/log-in',
+    loggedIn: false,
+    click: '[data-test-auth-tab="create-home"]',
+    fill: ['[data-test-sign-up-contact]', '01712 345678'],
+    then: '[data-test-sign-up-send-code]',
+  },
+  {
+    name: 'log-in-code-expired',
+    path: '/log-in',
+    loggedIn: false,
+    fill: ['[data-test-log-in-contact]', '01712 345678'],
+    then: '[data-test-log-in-send-code]',
+    pass: '05:00',
   },
   { name: 'home', path: '/', loggedIn: true },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
@@ -109,6 +560,32 @@ const PAGES = [
   },
   { name: 'members', path: '/members', loggedIn: true },
   {
+    name: 'members-add',
+    path: '/members',
+    loggedIn: true,
+    click: '[data-test-add-member]',
+  },
+  { name: 'member-page', path: '/members/m2', loggedIn: true },
+  { name: 'member-page-no-id', path: '/members/m3', loggedIn: true },
+  {
+    name: 'member-page-photo',
+    path: '/members/m2',
+    loggedIn: true,
+    click: '[data-test-view-person-photo]',
+  },
+  {
+    name: 'member-page-room',
+    path: '/members/m3',
+    loggedIn: true,
+    click: '[data-test-change-room]',
+  },
+  {
+    name: 'member-page-id',
+    path: '/members/m2',
+    loggedIn: true,
+    click: '[data-test-change-id]',
+  },
+  {
     name: 'member-edit',
     path: '/members',
     loggedIn: true,
@@ -116,10 +593,263 @@ const PAGES = [
   },
   { name: 'profile', path: '/profile', loggedIn: true },
   {
+    name: 'profile-edit',
+    path: '/profile',
+    loggedIn: true,
+    click: '[data-test-edit-profile]',
+  },
+  {
     name: 'profile-new-phone',
     path: '/profile',
     loggedIn: true,
+    click: '[data-test-change-my-contact]',
     fill: ['[data-test-contact-input="phone"]', '01912345678'],
+  },
+  {
+    name: 'profile-code',
+    path: '/profile',
+    loggedIn: true,
+    click: '[data-test-change-my-contact]',
+    fill: ['[data-test-contact-input="phone"]', '01912345678'],
+    then: '[data-test-contact-send-code="phone"]',
+  },
+  { name: 'rules', path: '/settings/rules', loggedIn: true },
+  { name: 'rooms', path: '/settings/rooms', loggedIn: true },
+  {
+    name: 'rules-equal',
+    path: '/settings/rules',
+    loggedIn: true,
+    click:
+      '[data-test-rule="rent_basis"] label:has([data-test-choice="equal"])',
+  },
+  { name: 'home-landlord', path: '/settings/home', loggedIn: true },
+  {
+    name: 'home-edit',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-edit-home]',
+  },
+  {
+    name: 'landlord-edit',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-edit-landlord]',
+  },
+  {
+    name: 'home-landlord-new',
+    path: '/settings/home',
+    loggedIn: true,
+    api: {
+      home: {
+        ...API.home,
+        address: null,
+        lease_started_on: null,
+        rent: null,
+        rents: [],
+        rent_change_months: [],
+        landlord: null,
+        photos: [],
+      },
+    },
+  },
+  {
+    name: 'rent-change',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-change-rent]',
+  },
+  {
+    name: 'home-photo-view',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-view-photo]',
+  },
+  {
+    name: 'landlord-photo-view',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-landlord-photo]',
+  },
+  {
+    name: 'home-photo-remove',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-remove-photo]',
+  },
+  {
+    name: 'rent-change-remove',
+    path: '/settings/home',
+    loggedIn: true,
+    click: '[data-test-remove-rent-change]',
+  },
+  {
+    name: 'rules-waiting',
+    path: '/settings/rules',
+    loggedIn: true,
+    api: {
+      'home/rules': {
+        ...API['home/rules'],
+        rent_basis: 'equal',
+        rent_basis_change: { rent_basis: 'equal', starts_on: '2026-12-01' },
+      },
+    },
+  },
+  { name: 'bills', path: '/settings/bills', loggedIn: true },
+  {
+    name: 'bill-add',
+    path: '/settings/bills',
+    loggedIn: true,
+    click: '[data-test-add-bill]',
+  },
+  { name: 'contacts', path: '/contacts', loggedIn: true },
+  {
+    name: 'contacts-past',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-contacts-tab="past"]',
+  },
+  {
+    name: 'contact-return',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-contacts-tab="past"]',
+    then: '[data-test-reactivate-contact]',
+  },
+  {
+    name: 'contact-add-files',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-add-contact]',
+    upload: ['[data-test-add-document] input', 'contract.pdf'],
+  },
+  { name: 'contact-page', path: '/contacts/c1', loggedIn: true },
+  { name: 'contact-page-landlord', path: '/contacts/c0', loggedIn: true },
+  {
+    name: 'contact-edit',
+    path: '/contacts',
+    loggedIn: true,
+    click: '[data-test-edit-contact="Rahima Begum"]',
+  },
+  {
+    name: 'rooms-equal',
+    path: '/settings/rooms',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+  },
+  {
+    name: 'room-edit-equal',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-edit-room="Room B"]',
+    api: { rooms: ROOMS_EQUAL },
+  },
+  {
+    name: 'room-edit',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-edit-room="Room B"]',
+  },
+  {
+    name: 'room-add',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-add-room]',
+    then: '[data-test-add-person]',
+  },
+  { name: 'room-page', path: '/settings/rooms/r2', loggedIn: true },
+  {
+    name: 'room-page-equal',
+    path: '/settings/rooms/r1',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+  },
+  {
+    name: 'room-page-edit',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    click: '[data-test-edit-this-room]',
+  },
+  {
+    name: 'room-page-person',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_A_FREE_BED },
+    click: '[data-test-add-person]',
+  },
+  {
+    name: 'room-page-plans',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_PLANS },
+  },
+  {
+    name: 'room-page-remove',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_EQUAL },
+    click: '[data-test-remove-person="Maruf"]',
+  },
+  {
+    name: 'member-no-room',
+    path: '/members/m3',
+    loggedIn: true,
+    api: {
+      rooms: { ...ROOMS_EQUAL, sharers_without_room: ['Maruf'] },
+      members: API.members.map((each) =>
+        each.name === 'Maruf'
+          ? { ...each, room: null, shares_rent: true }
+          : each.name === 'Hijam Shusil'
+            ? {
+                ...each,
+                room: { ...each.room, leaves_on: '2026-12-01' },
+                coming_room: {
+                  id: 'r1',
+                  name: 'Room A',
+                  since: '2026-12-01',
+                  leaves_on: null,
+                },
+              }
+            : each,
+      ),
+    },
+    click: '[data-test-change-room]',
+  },
+  {
+    name: 'room-page-new-person',
+    path: '/settings/rooms/r2',
+    loggedIn: true,
+    api: { rooms: ROOMS_WITH_A_FREE_BED },
+    click: '[data-test-add-person]',
+    then: '[data-test-new-person]',
+  },
+  {
+    name: 'profile-id-view',
+    path: '/profile',
+    loggedIn: true,
+    click: '[data-test-id-document-view]',
+  },
+  {
+    name: 'first-check',
+    path: '/welcome',
+    loggedIn: true,
+    api: {
+      me: {
+        ...owner,
+        membership: {
+          ...owner.membership,
+          name: 'Maruf',
+          role: 'member',
+          added_by_name: 'Rabbi Hasan',
+          details_checked: false,
+          room: {
+            id: 'r2',
+            name: 'Room B',
+            since: '2026-11-01',
+            leaves_on: null,
+          },
+        },
+      },
+    },
   },
   {
     name: 'member-edit-locked',
@@ -127,7 +857,33 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
+  asMember('home-landlord', '/settings/home'),
+  asMember('rooms', '/settings/rooms'),
+  asMember('room-page', '/settings/rooms/r2'),
+  asMember('members', '/members'),
+  asMember('member-page', '/members/m2'),
+  asMember('rules', '/settings/rules'),
+  asMember('bills', '/settings/bills'),
+  asMember('contacts', '/contacts'),
+  {
+    name: 'menu-open',
+    path: '/settings/rooms',
+    loggedIn: true,
+    click: '[data-test-menu-button]',
+    widths: [390],
+  },
+  {
+    name: 'sidebar-short-screen',
+    path: '/settings/rooms',
+    loggedIn: true,
+    widths: [1440],
+    height: 480,
+    fullPage: false,
+  },
 ];
+
+// `make web-screens ONLY=member` takes only the pages whose name has it.
+const ONLY = process.env.ONLY ?? '';
 
 function json(status, body) {
   return {
@@ -137,25 +893,28 @@ function json(status, body) {
   };
 }
 
-/** Answer the app's API calls from API; /me is 401 when nobody is logged in. */
-async function answerApi(page, loggedIn) {
+/**
+ * Answer the app's API calls from API, with a page's own answers first;
+ * /me is 401 when nobody is logged in.
+ */
+async function answerApi(page, loggedIn, overrides = {}) {
+  const answers = { ...API, ...overrides };
   await page.route('**/api/v1/**', (route) => {
-    const path = new URL(route.request().url()).pathname.replace(
-      '/api/v1/',
-      '',
-    );
+    const url = new URL(route.request().url());
+    const past = url.searchParams.get('status') === 'past' ? '?past' : '';
+    const path = url.pathname.replace('/api/v1/', '') + past;
     if (path === 'me' && !loggedIn) {
       return route.fulfill(
         json(401, { success: false, message: 'Log in first.', errors: [] }),
       );
     }
-    if (!(path in API)) {
+    if (!(path in answers)) {
       return route.fulfill(
         json(404, { success: false, message: `No sample for ${path}` }),
       );
     }
     return route.fulfill(
-      json(200, { success: true, message: 'ok', data: API[path] }),
+      json(200, { success: true, message: 'ok', data: answers[path] }),
     );
   });
 }
@@ -191,17 +950,38 @@ async function main() {
   const browser = await chromium.launch();
   try {
     await waitForServer();
-    for (const { name, path, loggedIn, click, fill } of PAGES) {
-      for (const width of WIDTHS) {
-        const page = await browser.newPage({
-          viewport: { width, height: 900 },
-        });
-        await answerApi(page, loggedIn);
+    for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
+      const { name, path, loggedIn, click, fill, then, api } = one;
+      const { pass, upload } = one;
+      const { widths = WIDTHS, height = 900, fullPage = true } = one;
+      for (const width of widths) {
+        const page = await browser.newPage({ viewport: { width, height } });
+        await answerApi(page, loggedIn, api);
+        // A clock that can jump, e.g. to when a code has expired.
+        if (pass) await page.clock.install();
         await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
-        if (click) await page.click(click);
+        if (click) {
+          await page.click(click);
+          await page.waitForLoadState('networkidle');
+        }
         if (fill) await page.fill(...fill);
+        // A click after the fill, e.g. Send code once the phone is typed.
+        if (then) {
+          await page.click(then);
+          await page.waitForLoadState('networkidle');
+        }
+        if (upload) {
+          const [input, name] = upload;
+          const file = { name, mimeType: 'application/pdf' };
+          await page.setInputFiles(input, {
+            ...file,
+            buffer: Buffer.from('%'),
+          });
+          await page.waitForSelector('[data-test-pending-document]');
+        }
+        if (pass) await page.clock.fastForward(pass);
         const file = `${OUT}/${name}-${width}.png`;
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file, fullPage });
         console.log(file);
         await page.close();
       }

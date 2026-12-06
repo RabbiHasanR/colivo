@@ -3,6 +3,7 @@ import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import AppShell from 'colivo-web/components/layout/app-shell';
 import {
+  me,
   meIn,
   OUR_FLAT_ID,
   ourFlat,
@@ -84,4 +85,36 @@ module('Integration | Component | layout/app-shell', function (hooks) {
     assert.dom('[data-test-nav-profile]').hasAttribute('href', '/profile');
     assert.dom('[data-test-nav-profile]').includesText('Rabbi Hasan');
   });
+
+  for (const role of ['owner', 'manager', 'member'] as const) {
+    test(`lists Home, then the six Home settings pages (${role})`, async function (assert) {
+      // GIVEN someone is logged in to "Our Flat", whatever their role
+      // WHEN  the shell is shown
+      // THEN  it links to Home, then, under "Home settings", to each page
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me(role);
+
+      await render(
+        <template>
+          <AppShell>Page</AppShell>
+        </template>,
+      );
+
+      const linksIn = (list: string) =>
+        [...document.querySelectorAll(`${list} a`)].map((link) => [
+          link.textContent?.trim(),
+          link.getAttribute('href'),
+        ]);
+      assert.deepEqual(linksIn('[data-test-nav-main]'), [['Home', '/']]);
+      assert.dom('[data-test-nav-settings-title]').hasText('Home settings');
+      assert.deepEqual(linksIn('[data-test-nav-settings]'), [
+        ['Home & landlord', '/settings/home'],
+        ['Rooms', '/settings/rooms'],
+        ['Members', '/members'],
+        ['Home rules', '/settings/rules'],
+        ['Bills', '/settings/bills'],
+        ['Contacts', '/contacts'],
+      ]);
+    });
+  }
 });

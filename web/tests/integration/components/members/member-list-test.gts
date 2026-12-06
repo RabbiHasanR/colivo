@@ -11,10 +11,11 @@ module('Integration | Component | members/member-list', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("shows each member's name, role, status and join date", async function (assert) {
-    // GIVEN "Our Flat": its owner, and Maruf, a member since 21 Nov 2026
+  test("shows each member's name, role and status", async function (assert) {
+    // GIVEN "Our Flat": its owner, and Maruf, a member
     // WHEN  the members list is rendered
-    // THEN  each row shows the name, role, status and join date
+    // THEN  each row shows the name, role and status (the join date is on
+    //       the Edit tab: the list has the design's ID column instead)
     const members = [owner, member()];
 
     await render(<template><MemberList @members={{members}} /></template>);
@@ -23,13 +24,30 @@ module('Integration | Component | members/member-list', function (hooks) {
     assert
       .dom('[data-test-member-row="Rabbi Hasan"]')
       .includesText('Owner')
-      .includesText('Active')
-      .includesText('1 Nov 2026');
+      .includesText('Active');
     assert
       .dom('[data-test-member-row="Maruf"]')
       .includesText('Member')
-      .includesText('Active')
-      .includesText('21 Nov 2026');
+      .includesText('Active');
+  });
+
+  test('shows each member\'s ID: its type with ✓, or "ID missing"', async function (assert) {
+    // GIVEN the owner gave an NID, Hijam a passport, and Maruf no ID yet
+    // WHEN  the members list is rendered
+    // THEN  the ID column shows "NID ✓", "Passport ✓" and "ID missing"
+    const members = [
+      member({ ...owner, id_document_type: 'nid' }),
+      member({ id: 'hijam', name: 'Hijam', id_document_type: 'passport' }),
+      member(),
+    ];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    const idOf = (name: string) =>
+      `[data-test-member-row="${name}"] [data-test-member-id]`;
+    assert.dom(idOf('Rabbi Hasan')).hasText('NID ✓');
+    assert.dom(idOf('Hijam')).hasText('Passport ✓');
+    assert.dom(idOf('Maruf')).hasText('ID missing');
   });
 
   test('offers Deactivate only for members the viewer may deactivate', async function (assert) {
@@ -170,15 +188,36 @@ module('Integration | Component | members/member-list', function (hooks) {
     // THEN  Maruf's row has Edit; the owner's row doesn't
     this.owner.lookup('service:session').me = me('manager');
     const members = [owner, member()];
-    const onEdit = () => {};
 
-    await render(
-      <template>
-        <MemberList @members={{members}} @onEdit={{onEdit}} />
-      </template>,
-    );
+    await render(<template><MemberList @members={{members}} /></template>);
 
     assert.dom('[data-test-edit-member="Maruf"]').exists();
     assert.dom('[data-test-edit-member="Rabbi Hasan"]').doesNotExist();
+  });
+
+  test('shows each member\'s room, and "—" for none', async function (assert) {
+    // GIVEN the owner in no room, and Maruf in Room B
+    // WHEN  the members list is rendered
+    // THEN  Maruf's Room is "Room B" and the owner's "—"
+    const members = [
+      owner,
+      member({
+        room: {
+          id: '01a1fd00-0000-7000-8000-0000000000b2',
+          name: 'Room B',
+          since: '2026-11-01',
+          leaves_on: null,
+        },
+      }),
+    ];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-member-room-name]')
+      .hasText('Room B');
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-member-room-name]')
+      .hasText('—');
   });
 });

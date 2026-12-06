@@ -101,7 +101,7 @@ changes how they log in to every home they are in.
 - The change is kept in `change_log` (FR-27), and the member is told on
   both the old and the new phone or email.
 
-## Phase 2 — Home setup ⏳ Not started
+## Phase 2 — Home setup ✅ Complete
 
 `[backend] [web]`
 
@@ -125,18 +125,17 @@ After this phase, the owner can describe the home the app will calculate for.
   landlord at a time.
 - Mark a contact as left (cook or provider changes); past contacts are kept.
 - Members see cook and provider names and phones; landlord details and
-  documents for the owner and managers only.
+  documents for the owner and managers only. Members read every Home
+  settings page without private details (decided 2 Dec 2026).
 
-### Bills and starting balances
+### Bills
 
 - **Bill** categories: rent, prepaid, postpaid, other; a default
   **Household** category for non-food items (shared like a bill, not by
-  meals); custom deals.
+  meals). Custom deals moved to Phase 6.
 - Optional **Paid to** contact per bill category (one per category).
 - Optional default **estimate** per bill category, used every month.
-- **Starting balances** imported once from the old spreadsheet: member
-  balances, home fund and grocery fund cash **per holder**, money with
-  shoppers and unpaid bills.
+- Starting balances moved to Phase 6 (they need the ledger and funds).
 
 ### ID documents and profile photos (last group)
 
@@ -281,9 +280,31 @@ After this phase, a month can be closed and balances carry forward.
 - Month closed on an estimate: the difference is added to the open month as
   an adjustment line (reuses the correction logic above).
 
+### Starting balances
+
+Moved from Phase 2 (6 Dec 2026): they are ledger entries, so they come with
+the month close.
+
+- **Starting balances** imported once from the old spreadsheet: member
+  balances, home fund and grocery fund cash **per holder**, money with
+  shoppers and unpaid bills.
+
+### Custom charges
+
+- **Custom deals**: a fixed amount for one member and bill, the rest shared.
+- **Rent for the days stayed**: a full month by default; an option to charge one
+  member, for one month, by the days they stayed (asked for on 3 Dec 2026). The others who share that rent cover the rest, split equally: in their room by room, or everyone who shares it under Everyone equally.
+- **Members with no room**: the owner includes them in all or some bills
+  (`expense_share`; the rent part is in Phase 2).
+
 ### Rent changes
 
-- Change rent for the home, a room or a member from a chosen month.
+- Change rent for the home, a room or a member from a chosen month. Phase 2
+  already changes the landlord's rent from a month, with a reason and its
+  history; this phase shares that change between members, with a preview,
+  and adds room and member changes.
+- A closed month keeps its way of sharing rent: "From this month" (Phase 2)
+  only ever means the open month.
 
 ## Phase 7 — Deposits, notice and settlement ⏳ Not started
 
@@ -321,6 +342,11 @@ Closes the mission's unmet promises and makes the web version shippable.
 ### Ship-readiness
 
 - Production deploy, HTTPS, backups, health checks, error tracking.
+- A real SMS and email provider, with a per-home limit on texts for adding
+  a member and changing a phone or email (Phase 2 security review,
+  6 Dec 2026).
+- Schedule the unfinished-upload clean-up
+  (`python -m app.modules.files.cli clean-up`).
 - Receipt and ID document storage is private.
 - README and runbook.
 
@@ -337,6 +363,25 @@ After this phase, members use a phone app on the same API.
 - Inbox, messages, my bill and notice.
 - Owner and manager tools (confirm, give money, close month).
 - Store release (Play Store first).
+
+## Clean-up backlog
+
+Work that changes no behaviour, done between phases on its own branch, with
+every test green before and after.
+
+- [ ] **Apply KISS and DRY to existing code** (rule added 27 Nov 2026, see
+      [CLAUDE.md → Code design](../CLAUDE.md)). Covers code written before
+      that date: Phases 0–2. One module per pull request (backend module or
+      web feature folder); refactor only, no behaviour or test-meaning
+      change. Start by listing, per module, what over-abstracts (KISS) and
+      what repeats a rule (DRY); agree the list with the user first.
+      Already noticed:
+  - `backend/app/modules/accounts/service.py` (about 1,560 lines) and
+    `homes/service.py` (about 1,200) each hold several topics in one file:
+    split only if the pieces get simpler.
+  - `refusable()` exists in both `auth/log-in-form.gts` and
+    `auth/sign-up-form.gts`: two copies are fine under the rule of three;
+    extract if a third form needs it.
 
 ## Later (out of v1 scope)
 

@@ -2,19 +2,13 @@ import { ApiError } from './api-error';
 
 /** Why a one-time code, or a new one, was refused (the API's CodeErrorOut). */
 export interface CodeError {
-  reason: 'wrong' | 'expired' | 'locked' | 'too_soon' | 'hourly_limit';
+  reason: 'wrong' | 'expired' | 'locked' | 'hourly_limit';
   message: string;
   triesLeft: number | null;
   retryInSeconds: number | null;
 }
 
-const REASONS = new Set([
-  'wrong',
-  'expired',
-  'locked',
-  'too_soon',
-  'hourly_limit',
-]);
+const REASONS = new Set(['wrong', 'expired', 'locked', 'hourly_limit']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
@@ -35,6 +29,15 @@ export function codeErrorFrom(error: unknown): CodeError | null {
     triesLeft: numberOrNull(tries_left),
     retryInSeconds: numberOrNull(retry_in_seconds),
   };
+}
+
+/**
+ * Whether the phone or email is locked after too many wrong codes: the code
+ * sent can't be used any more. "Expired" says nothing about the newest code,
+ * as an older one may have been typed.
+ */
+export function isLocked(error: unknown): boolean {
+  return codeErrorFrom(error)?.reason === 'locked';
 }
 
 /** "3 tries left." / "1 try left.", or nothing when the API sent no count. */

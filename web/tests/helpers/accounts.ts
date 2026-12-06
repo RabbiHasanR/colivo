@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { viewUrl } from './files';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -38,10 +39,11 @@ export function me(
       id: OUR_FLAT_ID,
       code: 'OF-4827',
       name: 'Our Flat',
-      area: 'Mirpur',
+      address: 'Mirpur',
       first_month: '2026-11-01',
+      setup_done: false,
     },
-    homes: [{ id: OUR_FLAT_ID, name: 'Our Flat', area: 'Mirpur', role }],
+    other_homes: [],
   };
 }
 
@@ -61,7 +63,7 @@ export const notLoggedInBody: MeBody = {
 export const codeSentBody: Schemas['StandardResponse_CodeSentOut_'] = {
   success: true,
   message: 'Code sent',
-  data: { channel: 'sms', expires_in_seconds: 300, resend_in_seconds: 60 },
+  data: { channel: 'sms', expires_in_seconds: 300 },
 };
 
 export const newHomeSetupBody: Schemas['StandardResponse_SetupOut_'] = {
@@ -70,6 +72,7 @@ export const newHomeSetupBody: Schemas['StandardResponse_SetupOut_'] = {
   data: {
     steps: [
       { key: 'home_created', done: true },
+      { key: 'landlord', done: false },
       { key: 'members', done: false },
       { key: 'rooms', done: false },
       { key: 'rules', done: false },
@@ -109,13 +112,13 @@ export const GREEN_HOUSE_ID = '01a1fd00-0000-7000-8000-0000000000a2';
 export const ourFlat: HomeChoice = {
   id: OUR_FLAT_ID,
   name: 'Our Flat',
-  area: 'Mirpur',
+  address: 'Mirpur',
   role: 'owner',
 };
 
 /** Rabbi's homes: owner of "Our Flat", member of "Green House". */
 export const twoHomes: HomeChoice[] = [
-  { id: GREEN_HOUSE_ID, name: 'Green House', area: null, role: 'member' },
+  { id: GREEN_HOUSE_ID, name: 'Green House', address: null, role: 'member' },
   ourFlat,
 ];
 
@@ -129,17 +132,22 @@ export function meIn(
   const base = me(choice.role, { name: 'Rabbi Hasan', ...membership });
   return {
     ...base,
-    home: { ...base.home, id: choice.id, name: choice.name, area: choice.area },
-    homes,
+    home: {
+      ...base.home,
+      id: choice.id,
+      name: choice.name,
+      address: choice.address,
+    },
+    other_homes: homes.filter((home) => home.id !== homeId),
   };
 }
 
-/** The log-in answer: the homes, and `me` only for one home. */
+/** The log-in answer: `me` for one home, or the homes to choose from (B96). */
 export function logInBody(homes: HomeChoice[], loggedIn: Me | null): LogInBody {
   return {
     success: true,
     message: 'Logged in',
-    data: { homes, me: loggedIn },
+    data: loggedIn ? { me: loggedIn } : { homes },
   };
 }
 
@@ -216,6 +224,24 @@ export function homesApi(
 }
 
 type MePerson = Schemas['MePersonOut'];
+
+/** `GET` an ID document, yours or a member's (group 13): a NID. */
+export function idDocumentApi() {
+  const nid: Schemas['IdDocumentOut'] = {
+    id: '01a1fd00-0000-7000-8000-0000000d0001',
+    doc_type: 'nid',
+    number: '1234567890',
+    front_url: viewUrl('front'),
+    back_url: viewUrl('back'),
+    created_at: '2026-11-21T10:00:00Z',
+  };
+  const answer = () =>
+    HttpResponse.json({ success: true, message: 'ID document', data: nid });
+  return [
+    http.get('*/api/v1/me/id-document', answer),
+    http.get('*/api/v1/members/:id/id-document', answer),
+  ];
+}
 
 /**
  * `POST /me/contact/code`, `PUT /me/contact` and `DELETE /me/contact/:channel`

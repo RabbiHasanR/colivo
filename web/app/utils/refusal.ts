@@ -17,3 +17,28 @@ export function refusalFrom(error: unknown): Refusal | null {
   }
   return { fieldErrors: {}, message: error.message };
 }
+
+/**
+ * The field errors of one nested object, keyed without its name:
+ * `{ "id_document.number": [...] }` under `id_document` is `{ number: [...] }`.
+ */
+export function fieldErrorsUnder(
+  fieldErrors: Record<string, string[]>,
+  name: string,
+): Record<string, string[]> {
+  const prefix = `${name}.`;
+  return Object.fromEntries(
+    Object.entries(fieldErrors)
+      .filter(([field]) => field.startsWith(prefix))
+      .map(([field, errors]) => [field.slice(prefix.length), errors]),
+  );
+}
+
+/** The form's own checks as a refusal, or null when they all pass (B61). */
+export function checksRefusal(
+  fieldErrors: Record<string, string[]>,
+): Refusal | null {
+  return Object.keys(fieldErrors).length > 0
+    ? { fieldErrors, message: null }
+    : null;
+}

@@ -1,23 +1,25 @@
 import Route from '@ember/routing/route';
 import { service } from '@ember/service';
-import type RouterService from '@ember/routing/router-service';
 import type MembersService from '../../services/members';
-import type { Member } from '../../services/members';
+import type { Member, PublicMember } from '../../services/members';
 import type SessionService from '../../services/session';
 
-/** Members & roles, for the owner and managers; anyone else goes home. */
+export interface MembersModel {
+  /** For the owner and managers: everyone. The rooms are read when needed. */
+  staff?: Member[];
+  /** For a member: the current members (B80). */
+  directory?: PublicMember[];
+}
+
+/** Members & roles: the owner and managers change it, members read it. */
 export default class AuthenticatedMembersRoute extends Route {
   @service declare members: MembersService;
-  @service declare router: RouterService;
   @service declare session: SessionService;
 
-  beforeModel(): void {
+  async model(): Promise<MembersModel> {
     if (!this.session.isOwnerOrManager) {
-      this.router.transitionTo('authenticated.index');
+      return { directory: await this.members.directory() };
     }
-  }
-
-  model(): Promise<Member[]> {
-    return this.members.list();
+    return { staff: await this.members.list() };
   }
 }

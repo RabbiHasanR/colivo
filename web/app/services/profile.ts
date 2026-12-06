@@ -1,22 +1,40 @@
 import Service, { service } from '@ember/service';
 import {
+  getMyIdDocument,
   removeMyContact,
   requestMyContactCode,
   setMyContact,
   type ContactKind,
+  type IdDocument,
   type MePerson,
 } from '../data/builders/me';
+import type { CodeSent } from '../data/builders/auth';
 import type SessionService from './session';
 import type Store from './store';
+
+// For components, which don't import the data layer.
+export type { CodeSent } from '../data/builders/auth';
+export type { ContactKind, IdDocument } from '../data/builders/me';
 
 /** Your own phone and email, changed on My profile (Phase 1c). */
 export default class ProfileService extends Service {
   @service declare store: Store;
   @service declare session: SessionService;
 
+  /** Your own ID document in this home, or null: "ID missing". */
+  async myIdDocument(): Promise<IdDocument | null> {
+    const { content } = await this.store.request<IdDocument | undefined>(
+      getMyIdDocument(),
+    );
+    return content ?? null;
+  }
+
   /** Send a code to your new phone or email. */
-  async sendContactCode(contact: string): Promise<void> {
-    await this.store.request(requestMyContactCode(contact));
+  async sendContactCode(contact: string): Promise<CodeSent> {
+    const { content } = await this.store.request<CodeSent>(
+      requestMyContactCode(contact),
+    );
+    return content;
   }
 
   /** Save your new phone or email with its code. */
@@ -35,10 +53,11 @@ export default class ProfileService extends Service {
     this.showPerson(content);
   }
 
-  /** The page and the shell show the phone and email the API answered. */
+  /** The page, the shell and Members show the phone and email answered. */
   showPerson(person: MePerson): void {
     const me = this.session.me;
     if (me) this.session.me = { ...me, person };
+    this.session.showOnMembers();
   }
 }
 

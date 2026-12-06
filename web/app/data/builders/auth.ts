@@ -5,7 +5,7 @@ import type { components } from '../types/api.generated';
 type Schemas = components['schemas'];
 export type SignUpFields = Schemas['SignUpIn'];
 export type CodeSent = Schemas['CodeSentOut'];
-/** The log-in answer: the person's homes, and `me` only for one home. */
+/** The log-in answer: `me` for one home, or the homes to choose from (B96). */
 export type LogInAnswer = Schemas['LogInOut'];
 
 /** A JSON POST that is not a stored record, so it skips the cache. */

@@ -7,6 +7,8 @@ import { CONTROL_CLASSES } from './control-classes';
 export interface SelectOption {
   value: string;
   label: string;
+  /** Shown but can't be chosen, e.g. a full room. */
+  disabled?: boolean;
 }
 
 interface SelectSignature {
@@ -33,7 +35,11 @@ export default class Select extends Component<SelectSignature> {
     >
       {{! Not "as |option|": in a strict template that would shadow <option>. }}
       {{#each @options as |choice|}}
-        <option value={{choice.value}} selected={{eq choice.value @value}}>
+        <option
+          value={{choice.value}}
+          selected={{eq choice.value @value}}
+          disabled={{choice.disabled}}
+        >
           {{choice.label}}
         </option>
       {{/each}}

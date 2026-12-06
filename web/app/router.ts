@@ -12,9 +12,27 @@ Router.map(function () {
   this.route('choose-home');
   // Everything behind log-in; its index is the home page at "/".
   this.route('authenticated', { path: '' }, function () {
-    this.route('members');
+    // The list, and a member's own page (group 17).
+    this.route('members', function () {
+      this.route('member', { path: '/:member_id' });
+    });
+    // The home's contacts (Phase 2): every member; changes for the staff.
+    // The lists, and a contact's own page (group 21).
+    this.route('contacts', function () {
+      this.route('contact', { path: '/:contact_id' });
+    });
     // My profile (Phase 1c): your name, phone and email.
     this.route('profile');
     this.route('welcome');
+    // Home settings (Phase 2), with members and contacts above: one page
+    // each, linked from the sidebar, for every member.
+    this.route('settings', function () {
+      this.route('bills');
+      this.route('home');
+      this.route('rooms');
+      // One room, opened from its row (group 15).
+      this.route('room', { path: 'rooms/:room_id' });
+      this.route('rules');
+    });
   });
 });
