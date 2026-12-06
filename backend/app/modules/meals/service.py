@@ -55,6 +55,8 @@ from app.modules.meals.schemas import (
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
+    MealSessionIn,
+    MealSessionOut,
     SessionDayOut,
     TodayMemberOut,
     TodaySessionOut,
@@ -82,6 +84,58 @@ def add_meal_sessions(session: Session, home: Home) -> None:
                 weight=weight,
             )
         )
+
+
+def list_meal_sessions(
+    session: Session, viewer: Membership, now: datetime
+) -> list[MealSessionOut]:
+    """The home's meal sessions for Home rules (FR-106, B26).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        now: The current time.
+
+    Returns:
+        Breakfast, Lunch and Dinner in that order, each on or off, with its
+        weight this month.
+    """
+    home_id = viewer.home_id
+    month = month_start(home_today(session, home_id, now))
+    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
+    weights = session.exec(
+        select(MealSessionWeight).where(MealSessionWeight.home_id == home_id)
+    ).all()
+    order = list(MealSessionKind)
+    return [
+        MealSessionOut(
+            id=each.id,
+            kind=each.kind,
+            is_on=each.is_on,
+            weight=weight_for(weights, each.id, month),
+        )
+        for each in sorted(rows, key=lambda each: order.index(each.kind))
+    ]
+
+
+def save_meal_sessions(
+    session: Session, owner: Membership, data: list[MealSessionIn], now: datetime
+) -> None:
+    """Turn the home's meal sessions on or off (FR-106, B26).
+
+    Args:
+        session: The database session.
+        owner: The home's owner.
+        data: Breakfast, Lunch and Dinner, each once.
+        now: The current time.
+    """
+    rows = session.exec(
+        select(MealSession).where(MealSession.home_id == owner.home_id)
+    ).all()
+    by_kind = {row.kind: row for row in rows}
+    for each in data:
+        by_kind[each.kind].is_on = each.is_on
+    session.commit()
 
 
 def last_meal_day(today: date) -> date:
@@ -259,6 +313,24 @@ def is_locked(viewer: Membership, day: MealSessionDay) -> bool:
     return viewer.role not in STAFF and day.confirmed_at is not None
 
 
+def check_on(meal_session: MealSession) -> None:
+    """Refuse a session that is off (B8, B26).
+
+    One that is off takes no meals, home guests or confirmations, even on
+    past days.
+
+    Args:
+        meal_session: The session.
+
+    Raises:
+        HTTPException: 400 when the session is off.
+    """
+    if not meal_session.is_on:
+        raise HTTPException(
+            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
+        )
+
+
 def check_open(
     session: Session,
     editor: Membership,
@@ -280,10 +352,7 @@ def check_open(
             editor's first open day (FR-09, B16), or one after the end of
             next month.
     """
-    if not meal_session.is_on:
-        raise HTTPException(
-            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
-        )
+    check_on(meal_session)
     home = session.get_one(Home, meal_session.home_id)
     today = home_today(session, home.id, now)
     first = first_open_day(editor, home, today)
@@ -354,6 +423,7 @@ def confirm_days(
     days = []
     for session_id in data.meal_session_ids:
         meal_session = get_meal_session(session, editor.home_id, session_id)
+        check_on(meal_session)
         if data.served_on > today:
             raise HTTPException(
                 400,

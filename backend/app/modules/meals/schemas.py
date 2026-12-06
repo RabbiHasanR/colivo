@@ -217,3 +217,21 @@ class ConfirmedOut(BaseModel):
     # Members with billable meals that month, and the home's in all (BR-2).
     billable: list[BillableOut]
     billable_meals: Decimal
+
+
+class MealSessionIn(BaseModel):
+    """One meal session as the owner sets it on Home rules (FR-106)."""
+
+    kind: MealSessionKind
+    is_on: bool
+    # How many meals one serving counts as: half a meal or 1.
+    weight: Decimal = Field(ge=HALF_STEP, le=1, multiple_of=HALF_STEP)
+
+
+class MealSessionOut(BaseModel):
+    """A meal session, with its weight this month."""
+
+    id: uuid.UUID
+    kind: MealSessionKind
+    is_on: bool
+    weight: Decimal

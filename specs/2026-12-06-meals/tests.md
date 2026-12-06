@@ -244,11 +244,11 @@ grid's billable meals match)
 
 ### B26 — The owner turns sessions on or off; from today one that is off leaves Today's meals, takes no meals or confirmations, keeps its past meals
 
-- [x] T26.1 unit — `test_owner_turns_a_session_off_and_it_leaves_todays_meals` (dinner off: today's meals list lunch only)
-- [x] T26.2 unit — `test_a_session_that_is_off_cant_be_confirmed` (400 "Dinner is off in this home.", today and an earlier day)
+- [x] T26.1 unit — `test_owner_turns_a_session_off_and_it_leaves_todays_meals` ✅ (dinner off: today's meals list lunch only)
+- [x] T26.2 unit — `test_a_session_that_is_off_cant_be_confirmed` ✅ (400 "Dinner is off in this home.", today and an earlier day)
 - [ ] T26.3 unit — a session that is off takes no meals _(T8.1 covers it)_
 - [ ] T26.4 unit — the grid keeps a session that is off while it has meals that month _(T13.2 covers it)_
-- [x] T26.5 integration — `GET /api/v1/meal-sessions` answers 200 to a member with Breakfast, Lunch, Dinner in order, each on or off, with its weight this month
+- [x] T26.5 integration — `GET /api/v1/meal-sessions` answers 200 to a member with Breakfast, Lunch, Dinner in order, each on or off, with its weight this month ✅ (`test_meal_sessions_answer_200_to_a_member`)
 - [x] T26.6 web integration — the owner's Meal sessions card: pressing Breakfast, then Save sessions, sends one save with all three; Save is off until something changes
 - [x] T26.7 web unit — `MealsService.saveSessions` updates the cached sessions from its answer, and today's meals and the grid are read again when next shown
 - [x] T26.8 web integration — the Meals note names the sessions on and off ("Sessions: Lunch, Dinner (Breakfast off)") and links to Home rules

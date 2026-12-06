@@ -19,6 +19,7 @@ from app.modules.meals.schemas import (
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
+    MealSessionOut,
     TodaysMealsOut,
 )
 
@@ -105,3 +106,17 @@ def confirm_days(
     set_response_message(request, "Meals confirmed")
     response.status_code = 200
     return service.confirm_days(session, membership, data, clock())
+
+
+@router.get("/meal-sessions")
+def list_meal_sessions(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[MealSessionOut]:
+    """The home's meal sessions, with their weights this month (B26)."""
+    set_response_message(request, "Meal sessions")
+    response.status_code = 200
+    return service.list_meal_sessions(session, membership, clock())

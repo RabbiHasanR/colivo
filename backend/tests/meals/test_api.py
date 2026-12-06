@@ -702,3 +702,35 @@ def test_owner_turns_breakfast_on_at_half_a_meal(
         "lunch",
         "dinner",
     ]
+
+
+def test_meal_sessions_answer_200_to_a_member(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf, a member, is logged in; Breakfast is off at half a meal,
+          Lunch and Dinner on at 1
+    WHEN  he asks for the meal sessions
+    THEN  it answers 200 "Meal sessions" with Breakfast, Lunch and Dinner in
+          that order, each on or off, with its weight this month
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meal-sessions")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["message"] == "Meal sessions"
+    assert body["data"] == [
+        {
+            "id": str(flat.sessions[kind].id),
+            "kind": kind.value,
+            "is_on": is_on,
+            "weight": weight,
+        }
+        for kind, is_on, weight in [
+            (MealSessionKind.BREAKFAST, False, "0.5"),
+            (MealSessionKind.LUNCH, True, "1.0"),
+            (MealSessionKind.DINNER, True, "1.0"),
+        ]
+    ]

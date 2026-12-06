@@ -19,7 +19,12 @@ from app.modules.meals.models import (
     MealSessionKind,
     MealSessionWeight,
 )
-from app.modules.meals.schemas import ConfirmIn, MealDayIn, MealEntryIn
+from app.modules.meals.schemas import (
+    ConfirmIn,
+    MealDayIn,
+    MealEntryIn,
+    MealSessionIn,
+)
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
@@ -1324,3 +1329,67 @@ def test_meal_month_has_no_cost_per_meal_until_groceries(
     grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
 
     assert (grid.cost_per_meal, grid.billable_meals) == (None, 1)
+
+
+def sessions_in(**changes: dict[str, object]) -> list[MealSessionIn]:
+    """The owner's meal sessions: Lunch and Dinner on at 1, Breakfast off at
+    0.5, with changes per kind.
+    """
+    starting = {
+        MealSessionKind.BREAKFAST: {"is_on": False, "weight": Decimal("0.5")},
+        MealSessionKind.LUNCH: {"is_on": True, "weight": Decimal(1)},
+        MealSessionKind.DINNER: {"is_on": True, "weight": Decimal(1)},
+    }
+    return [
+        MealSessionIn.model_validate(
+            {"kind": kind} | fields | changes.get(kind.value, {})
+        )
+        for kind, fields in starting.items()
+    ]
+
+
+def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Lunch and Dinner are on
+    WHEN  Rabbi (owner) turns Dinner off
+    THEN  today's meals list Lunch only
+    """
+    service.save_meal_sessions(
+        session, flat.rabbi, sessions_in(dinner={"is_on": False}), clock()
+    )
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+    assert [each.kind for each in today.sessions] == [MealSessionKind.LUNCH]
+
+
+@pytest.mark.parametrize(
+    "served_on", [TODAY, date(2026, 11, 20)], ids=["today", "yesterday"]
+)
+def test_a_session_that_is_off_cant_be_confirmed(
+    session: Session, flat: Flat, clock: MovableClock, served_on: date
+) -> None:
+    """
+    GIVEN Rabbi (owner) turned Dinner off
+    WHEN  Hijam (manager) confirms Dinner today, or yesterday
+    THEN  it is refused (400): "Dinner is off in this home.", and nothing
+          is confirmed
+    """
+    service.save_meal_sessions(
+        session, flat.rabbi, sessions_in(dinner={"is_on": False}), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_days(
+            session,
+            flat.hijam,
+            confirm(flat, MealSessionKind.DINNER, served_on=served_on),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Dinner is off in this home.",
+    )
+    assert session.exec(select(MealSessionDay)).all() == []
