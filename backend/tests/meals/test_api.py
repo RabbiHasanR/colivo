@@ -761,3 +761,31 @@ def test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set(
     response = client.put("/api/v1/meal-sessions", json=body)
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("who", ["hijam", "maruf"], ids=["manager", "member"])
+def test_only_the_owner_saves_meal_sessions(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    who: str,
+) -> None:
+    """
+    GIVEN Hijam (manager) or Maruf (member) is logged in; Breakfast is off
+    WHEN  he turns Breakfast on
+    THEN  it answers 403 "Your role can't do this.", and Breakfast stays off
+    """
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.put(
+        "/api/v1/meal-sessions", json=sessions_body(breakfast={"is_on": True})
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Your role can't do this.",
+    )
+    session.refresh(flat.sessions[MealSessionKind.BREAKFAST])
+    assert flat.sessions[MealSessionKind.BREAKFAST].is_on is False
