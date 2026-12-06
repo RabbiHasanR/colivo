@@ -412,3 +412,51 @@ def test_saving_meals_answers_404_for_another_homes_member(
     assert response.status_code == 404
     assert "Karim" not in response.text
     assert "Old Fort" not in response.text
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a manager confirms a session and its meals count"
+)
+def test_manager_confirms_a_session_and_its_meals_count(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in; Maruf has 1 dinner today
+    WHEN  Hijam sets 1 home guest at dinner today, then confirms dinner
+    THEN  November's grid shows dinner today confirmed by Hijam with 1 home
+          guest, Maruf's 1 billable meal, and the home's 1 billable meal
+          (the home guest is not billable)
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    dinner = str(flat.sessions[MealSessionKind.DINNER].id)
+    client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, MealSessionKind.DINNER),
+    )
+
+    guests = client.put(
+        "/api/v1/meal-days",
+        json={"meal_session_id": dinner, "served_on": TODAY, "home_guests": 1},
+    )
+    confirmed = client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": TODAY, "meal_session_ids": [dinner]},
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"})
+
+    assert (guests.status_code, confirmed.status_code) == (200, 200)
+    data = grid.json()["data"]
+    [day] = [
+        each
+        for each in data["days"]
+        if each["meal_session_id"] == dinner and each["served_on"] == TODAY
+    ]
+    assert (day["home_guests"], day["confirmed_by"]) == (1, "Hijam Shusil")
+    billable = {
+        each["membership_id"]: Decimal(each["billable"]) for each in data["members"]
+    }
+    assert billable[str(flat.maruf.id)] == 1
+    assert Decimal(data["billable_meals"]) == 1
