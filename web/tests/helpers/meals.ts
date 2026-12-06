@@ -110,3 +110,66 @@ export function refuseMealsApi(status: number, message: string) {
     ),
   );
 }
+
+export type MealMonth = Schemas['MealMonthOut'];
+export type GridMember = Schemas['GridMemberOut'];
+
+/** Every day of November 2026, as the API writes dates. */
+export function novemberDays(from = 1, to = 30): string[] {
+  return Array.from(
+    { length: to - from + 1 },
+    (_, n) => `2026-11-${String(from + n).padStart(2, '0')}`,
+  );
+}
+
+/** Someone in the grid, with the days the one asking may change. */
+export function gridMember(
+  membership_id: string,
+  name: string,
+  open_days: string[] = novemberDays(),
+): GridMember {
+  return { membership_id, name, open_days };
+}
+
+/**
+ * November 2026's grid on 21 Nov, as a manager sees it: Hijam, Maruf and
+ * Rabbi with Lunch and Dinner, every day open, and no meals yet.
+ */
+export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
+  const members = fields.members ?? [
+    gridMember(HIJAM_ID, 'Hijam Shusil'),
+    gridMember(MARUF_ID, 'Maruf'),
+    gridMember(RABBI_ID, 'Rabbi Hasan'),
+  ];
+  const sessions = fields.sessions ?? [
+    { id: LUNCH_ID, kind: 'lunch', is_on: true },
+    { id: DINNER_ID, kind: 'dinner', is_on: true },
+  ];
+  return {
+    month: '2026-11-01',
+    months: ['2026-11-01', '2026-12-01'],
+    today: '2026-11-21',
+    sessions,
+    members,
+    entries: [],
+    day_totals: novemberDays().map((served_on) => ({ served_on, total: '0' })),
+    column_totals: members.flatMap((member) =>
+      sessions.map((session) => ({
+        membership_id: member.membership_id,
+        meal_session_id: session.id,
+        total: '0',
+      })),
+    ),
+    total: '0',
+    ...fields,
+  };
+}
+
+/** `GET /meals` answers the month asked for (its 1st), or the first given. */
+export function mealMonthApi(...months: MealMonth[]) {
+  return http.get('*/api/v1/meals', ({ request }) => {
+    const asked = new URL(request.url).searchParams.get('month');
+    const month = months.find((each) => each.month === asked) ?? months[0]!;
+    return HttpResponse.json({ success: true, message: 'Meals', data: month });
+  });
+}
