@@ -263,7 +263,7 @@ grid's billable meals match)
 
 - [x] T28.1 unit — `test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs` ✅ (in December breakfast → 1: December's billable breakfast counts 1, November's still 0.5)
 - [x] T28.2 unit — `test_changing_a_weight_again_in_the_month_updates_its_row` ✅ (one December row, not two)
-- [x] T28.3 web integration — choosing "1 meal" under Breakfast counts as sends breakfast's weight 1
+- [x] T28.3 web integration — choosing "1 meal" under Breakfast counts as sends breakfast's weight 1 ✅
 
 ### B29 — A weight other than half a meal or 1 is refused (422)
 

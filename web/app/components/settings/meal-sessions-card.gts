@@ -8,9 +8,16 @@ import type MealsService from '../../services/meals';
 import type { MealSession, MealSessionFields } from '../../services/meals';
 import { sessionName } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
 import { choiceClasses } from '../ui/choice-classes';
+
+/** How many meals a breakfast counts as (B28), as the API writes them. */
+const WEIGHTS = [
+  { value: '0.5', label: 'Half a meal' },
+  { value: '1.0', label: '1 meal' },
+];
 
 /** Sessions as the card changes and saves them. */
 function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
@@ -38,6 +45,20 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   /** Save sessions is on once something differs from what is saved. */
   get changed(): boolean {
     return JSON.stringify(this.draft) !== JSON.stringify(this.saved);
+  }
+
+  readonly weights = WEIGHTS;
+
+  /** What a breakfast counts as in the draft. */
+  get breakfastWeight(): string {
+    return String(this.draft.find((each) => each.kind === 'breakfast')?.weight);
+  }
+
+  @action
+  chooseBreakfastWeight(weight: string): void {
+    this.draft = this.draft.map((each) =>
+      each.kind === 'breakfast' ? { ...each, weight } : each,
+    );
   }
 
   @action
@@ -79,6 +100,29 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                 data-test-session={{session.kind}}
                 {{on "click" (fn this.toggle session.kind)}}
               >{{if session.is_on "✓ "}}{{sessionName session.kind}}</button>
+            {{/each}}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Breakfast counts as</legend>
+          <p>Lunch and dinner count as 1 meal each. A change applies to this
+            whole month; closed months keep theirs.</p>
+          <div class="flex flex-wrap gap-2">
+            {{#each this.weights as |weight|}}
+              <label
+                class={{choiceClasses (eq weight.value this.breakfastWeight)}}
+              >
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name="breakfast_weight"
+                  value={{weight.value}}
+                  checked={{eq weight.value this.breakfastWeight}}
+                  data-test-breakfast-weight={{weight.value}}
+                  {{on "change" (fn this.chooseBreakfastWeight weight.value)}}
+                />
+                {{weight.label}}
+              </label>
             {{/each}}
           </div>
         </fieldset>

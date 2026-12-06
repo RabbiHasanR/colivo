@@ -73,5 +73,31 @@ module(
 
       assert.dom('[data-test-sessions-error]').hasText(message);
     });
+
+    test('choosing 1 meal under Breakfast counts as sends its weight 1', async function (assert) {
+      // GIVEN the owner's card: Breakfast counts as half a meal
+      // WHEN  they choose "1 meal" under Breakfast counts as, then Save
+      //       sessions
+      // THEN  the save sends Breakfast's weight as 1, the others as they were
+      const sent: MealSessionFields[][] = [];
+      worker.use(...mealSessionsApi(undefined, sent));
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+        </template>,
+      );
+
+      await click('[data-test-breakfast-weight="1.0"]');
+      await click('[data-test-save-sessions]');
+
+      assert.deepEqual(sent, [
+        [
+          { kind: 'breakfast', is_on: false, weight: '1.0' },
+          { kind: 'lunch', is_on: true, weight: '1.0' },
+          { kind: 'dinner', is_on: true, weight: '1.0' },
+        ],
+      ]);
+    });
   },
 );
