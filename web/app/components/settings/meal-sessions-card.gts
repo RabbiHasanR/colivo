@@ -6,7 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { MealSession, MealSessionFields } from '../../services/meals';
-import { sessionName } from '../../utils/meals';
+import { onOffText, sessionName } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -52,6 +52,12 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   /** What a breakfast counts as in the draft. */
   get breakfastWeight(): string {
     return String(this.draft.find((each) => each.kind === 'breakfast')?.weight);
+  }
+
+  /** "Breakfast counts as half a meal", for those who can't change it. */
+  get breakfastWeightText(): string {
+    const chosen = WEIGHTS.find((each) => each.value === this.breakfastWeight);
+    return `Breakfast counts as ${chosen?.label.toLowerCase()}`;
   }
 
   @action
@@ -137,6 +143,9 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
           data-test-save-sessions
         >Save sessions</Button>
       </form>
+    {{else}}
+      <p data-test-sessions-text>{{onOffText this.saved}}</p>
+      <p data-test-breakfast-weight-text>{{this.breakfastWeightText}}</p>
     {{/if}}
   </template>
 }

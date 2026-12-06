@@ -99,5 +99,27 @@ module(
         ],
       ]);
     });
+
+    test('a manager or member sees the sessions as text', async function (assert) {
+      // GIVEN Breakfast is off at half a meal, Lunch and Dinner on
+      // WHEN  the card is shown to someone who can't change it
+      // THEN  it reads "On: Lunch, Dinner · Off: Breakfast" and "Breakfast
+      //       counts as half a meal", with no toggles or Save sessions
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard @sessions={{sessions}} @canChange={{false}} />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-sessions-text]')
+        .hasText('On: Lunch, Dinner · Off: Breakfast');
+      assert
+        .dom('[data-test-breakfast-weight-text]')
+        .hasText('Breakfast counts as half a meal');
+      assert.dom('[data-test-session]').doesNotExist();
+      assert.dom('[data-test-save-sessions]').doesNotExist();
+    });
   },
 );

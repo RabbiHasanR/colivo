@@ -98,3 +98,19 @@ export function sessionsText(
   const names = (kinds: string[]) => kinds.map(sessionName).join(', ');
   return off.length ? `${names(on)} (${names(off)} off)` : names(on);
 }
+
+/**
+ * The sessions on and off, as Home rules shows them to those who can't
+ * change them (B30): "On: Lunch, Dinner · Off: Breakfast".
+ */
+export function onOffText(
+  sessions: Array<{ kind: string; is_on: boolean }>,
+): string {
+  const names = (on: boolean) =>
+    sessions
+      .filter((each) => each.is_on === on)
+      .map((each) => sessionName(each.kind))
+      .join(', ');
+  const off = names(false);
+  return off ? `On: ${names(true)} · Off: ${off}` : `On: ${names(true)}`;
+}

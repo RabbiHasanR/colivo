@@ -272,7 +272,7 @@ grid's billable meals match)
 ### B30 — Only the owner changes meal sessions (403); managers and members see text
 
 - [x] T30.1 integration — `PUT /api/v1/meal-sessions` answers 403 for a manager and for a member (parametrised) ✅ (`test_only_the_owner_saves_meal_sessions`; passed at once, `OwnerDep` guards it; mutation: any member's role answers 200)
-- [x] T30.2 web integration — a manager or member sees "On: Lunch, Dinner · Off: Breakfast" and "Breakfast counts as half a meal", with no toggles or Save
+- [x] T30.2 web integration — a manager or member sees "On: Lunch, Dinner · Off: Breakfast" and "Breakfast counts as half a meal", with no toggles or Save ✅
 - [ ] T30.3 integration — another home's sessions → 404 _(the request has no ids: sessions are found by kind in the owner's own home, so another home's can't be named)_
 
 ### B31 — Every change to the meal sessions is kept in history
