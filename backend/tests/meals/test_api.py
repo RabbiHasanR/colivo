@@ -8,9 +8,14 @@ from sqlmodel import Session, select
 
 from app.modules.accounts import sessions
 from app.modules.accounts.constants import SESSION_COOKIE
-from app.modules.accounts.models import Person
+from app.modules.accounts.models import Membership, Person
+from app.modules.meals import service
+from app.modules.meals.models import MealSessionKind
+from app.modules.meals.schemas import MealEntryIn
 from tests.accounts.test_api import maruf_body, sign_up_owner
 from tests.conftest import MovableClock
+from tests.meals.conftest import TODAY as TODAY_DATE
+from tests.meals.conftest import Flat
 
 # TEST_NOW is 21 Nov 2026, 4 pm in Dhaka.
 TODAY = "2026-11-21"
@@ -76,3 +81,69 @@ def test_member_logs_todays_meals_and_sees_cook_for(
         Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
     ) == Decimal(1)
     assert today["my_membership_id"] == maruf_id
+
+
+def log_in_member(
+    client: TestClient, redis_client: Redis, clock: MovableClock, member: Membership
+) -> None:
+    """Log the client in as ``member``."""
+    token = sessions.create_session(redis_client, member.person_id, clock())
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, token)
+
+
+def entry_body(
+    flat: Flat, member: Membership, kind: MealSessionKind, **changes: Any
+) -> dict[str, Any]:
+    """The body of PUT /meal-entries: one own meal today, with changes."""
+    return {
+        "membership_id": str(member.id),
+        "meal_session_id": str(flat.sessions[kind].id),
+        "served_on": TODAY,
+        "own": "1",
+        "guests": "0",
+    } | changes
+
+
+def test_saving_meals_answers_with_the_entry_and_the_days_totals(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN today Rabbi has 1 lunch and Hijam 1 dinner; Maruf is logged in
+    WHEN  he sets his lunch to 1 own meal and 1 guest
+    THEN  it answers 200 with his entry, his 2 meals today, lunch's Cook for
+          of 3 and the day's 4
+    """
+    for member, kind in (
+        (flat.rabbi, MealSessionKind.LUNCH),
+        (flat.hijam, MealSessionKind.DINNER),
+    ):
+        service.save_meal_entry(
+            session,
+            member,
+            MealEntryIn(
+                membership_id=member.id,
+                meal_session_id=flat.sessions[kind].id,
+                served_on=TODAY_DATE,
+                own=Decimal(1),
+            ),
+            clock(),
+        )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, guests="1"),
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert (data["membership_id"], data["served_on"]) == (str(flat.maruf.id), TODAY)
+    assert [
+        Decimal(data[field])
+        for field in ("own", "guests", "member_total", "cook_for", "cook_for_total")
+    ] == [Decimal(1), Decimal(1), Decimal(2), Decimal(3), Decimal(4)]

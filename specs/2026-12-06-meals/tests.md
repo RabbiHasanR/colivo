@@ -18,10 +18,10 @@ working now that Home reads today's meals. No existing test changes.
 
 ### B2 — A member sets their own meals for today in half steps; saving again changes the same entry
 
-- [x] T2.1 unit — `test_member_sets_their_own_meals_for_today`
-- [x] T2.2 unit — `test_saving_again_changes_the_same_entry`
-- [x] T2.3 unit — `test_database_allows_one_entry_per_member_date_and_session` (`meals/test_models.py`)
-- [x] T2.4 integration — `PUT /api/v1/meal-entries` answers 200 with the entry, the member's total, Cook for and the day's total
+- [x] T2.1 unit — `test_member_sets_their_own_meals_for_today` ✅
+- [x] T2.2 unit — `test_saving_again_changes_the_same_entry` ✅
+- [x] T2.3 unit — `test_database_allows_one_entry_per_member_date_and_session` ✅ (`meals/test_models.py`)
+- [x] T2.4 integration — `PUT /api/v1/meal-entries` answers 200 with the entry, the member's total, Cook for and the day's total ✅ (`test_saving_meals_answers_with_the_entry_and_the_days_totals`)
 - [x] T2.5 web unit — `stepped` moves in half steps and stays between 0 and the most
 - [x] T2.6 web integration — tapping + twice on My meals today's lunch saves once, with own 1
 - [x] T2.7 web integration — a refused save shows the API's message and puts the old count back

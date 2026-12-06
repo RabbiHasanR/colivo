@@ -1,11 +1,17 @@
 import uuid
+from datetime import date
+from decimal import Decimal
 
 from redis import Redis
 from sqlmodel import Session, select
 
-from app.modules.meals.models import MealSession
+from app.modules.accounts.models import Membership
+from app.modules.meals import service
+from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
+from app.modules.meals.schemas import MealEntryIn
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock
+from tests.meals.conftest import TODAY, Flat
 
 
 def sessions_of(session: Session, home_id: uuid.UUID) -> list[tuple[str, bool]]:
@@ -32,3 +38,61 @@ def test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on(
         ("lunch", True),
         ("dinner", True),
     ]
+
+
+def meals(
+    flat: Flat,
+    member: Membership,
+    kind: MealSessionKind = MealSessionKind.LUNCH,
+    served_on: date = TODAY,
+    own: str = "1",
+    guests: str = "0",
+) -> MealEntryIn:
+    """A member's meals for one date and session."""
+    return MealEntryIn(
+        membership_id=member.id,
+        meal_session_id=flat.sessions[kind].id,
+        served_on=served_on,
+        own=Decimal(own),
+        guests=Decimal(guests),
+    )
+
+
+def test_member_sets_their_own_meals_for_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in "Our Flat"; it's 21 Nov 2026 there
+    WHEN  he sets his own lunch for today to half a meal
+    THEN  his lunch for today is saved with 0.5 own meals and no guests
+    """
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="0.5"), clock()
+    )
+
+    assert (saved.membership_id, saved.served_on, saved.own, saved.guests) == (
+        flat.maruf.id,
+        TODAY,
+        Decimal("0.5"),
+        Decimal(0),
+    )
+
+
+def test_saving_again_changes_the_same_entry(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today
+    WHEN  he sets today's lunch again, to 0
+    THEN  he has one lunch entry for today, with 0 own meals
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="0"), clock()
+    )
+
+    rows = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert [(row.served_on, row.own) for row in rows] == [(TODAY, Decimal(0))]

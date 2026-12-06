@@ -1,4 +1,26 @@
-from app.core.router import CoreRouter
+from fastapi import Request, Response
 
-# Endpoints arrive with their Phase 3 group (specs/2026-12-06-meals/plan.md).
+from app.api.deps import CurrentMemberDep
+from app.core.clock import ClockDep
+from app.core.database import SessionDep
+from app.core.router import CoreRouter
+from app.core.utils import set_response_message
+from app.modules.meals import service
+from app.modules.meals.schemas import MealEntryIn, MealEntryOut
+
 router = CoreRouter()
+
+
+@router.put("/meal-entries")
+def save_meal_entry(
+    request: Request,
+    response: Response,
+    data: MealEntryIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MealEntryOut:
+    """Set a member's own and guest meals for one date and session (B2)."""
+    set_response_message(request, "Meals saved")
+    response.status_code = 200
+    return service.save_meal_entry(session, membership, data, clock())
