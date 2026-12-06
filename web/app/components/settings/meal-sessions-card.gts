@@ -10,6 +10,7 @@ import { onOffText, sessionName } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
+import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import { choiceClasses } from '../ui/choice-classes';
 
@@ -18,6 +19,11 @@ const WEIGHTS = [
   { value: '0.5', label: 'Half a meal' },
   { value: '1.0', label: '1 meal' },
 ];
+
+/** A group of choices, as on the rules form below the card. */
+const FIELDSET =
+  'flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4';
+const LEGEND = 'px-1 text-[15px] font-semibold';
 
 /** Sessions as the card changes and saves them. */
 function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
@@ -91,61 +97,84 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   }
 
   <template>
-    {{#if @canChange}}
-      <form data-test-meal-sessions {{on "submit" this.save}}>
-        <fieldset>
-          <legend>Meal sessions</legend>
-          <p>Meals the home serves each day. Turning one off keeps its past
-            entries.</p>
-          <div class="flex flex-wrap gap-2">
-            {{#each this.draft as |session|}}
-              <button
-                type="button"
-                class={{choiceClasses session.is_on}}
-                aria-pressed={{if session.is_on "true" "false"}}
-                data-test-session={{session.kind}}
-                {{on "click" (fn this.toggle session.kind)}}
-              >{{if session.is_on "✓ "}}{{sessionName session.kind}}</button>
-            {{/each}}
+    <Card
+      class="flex min-w-0 flex-col gap-3 p-4"
+      aria-label="Meal sessions"
+      data-test-meal-sessions
+    >
+      {{#if @canChange}}
+        <form class="flex flex-col gap-4" {{on "submit" this.save}}>
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <fieldset class={{FIELDSET}}>
+              <legend class={{LEGEND}}>Meal sessions</legend>
+              <p class="text-[13px] text-muted">Meals the home serves each day.
+                Turning one off keeps its past entries.</p>
+              <div class="flex flex-wrap gap-2">
+                {{#each this.draft as |session|}}
+                  <button
+                    type="button"
+                    class="{{choiceClasses session.is_on}}
+                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    aria-pressed={{if session.is_on "true" "false"}}
+                    data-test-session={{session.kind}}
+                    {{on "click" (fn this.toggle session.kind)}}
+                  >{{if session.is_on "✓ "}}{{sessionName
+                      session.kind
+                    }}</button>
+                {{/each}}
+              </div>
+            </fieldset>
+            <fieldset class={{FIELDSET}}>
+              <legend class={{LEGEND}}>Breakfast counts as</legend>
+              <p class="text-[13px] text-muted">Lunch and dinner count as 1 meal
+                each. A change applies to this whole month; closed months keep
+                theirs.</p>
+              <div class="flex flex-wrap gap-2">
+                {{#each this.weights as |weight|}}
+                  <label
+                    class={{choiceClasses
+                      (eq weight.value this.breakfastWeight)
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      class="sr-only"
+                      name="breakfast_weight"
+                      value={{weight.value}}
+                      checked={{eq weight.value this.breakfastWeight}}
+                      data-test-breakfast-weight={{weight.value}}
+                      {{on
+                        "change"
+                        (fn this.chooseBreakfastWeight weight.value)
+                      }}
+                    />
+                    {{weight.label}}
+                  </label>
+                {{/each}}
+              </div>
+            </fieldset>
           </div>
-        </fieldset>
-        <fieldset>
-          <legend>Breakfast counts as</legend>
-          <p>Lunch and dinner count as 1 meal each. A change applies to this
-            whole month; closed months keep theirs.</p>
-          <div class="flex flex-wrap gap-2">
-            {{#each this.weights as |weight|}}
-              <label
-                class={{choiceClasses (eq weight.value this.breakfastWeight)}}
-              >
-                <input
-                  type="radio"
-                  class="sr-only"
-                  name="breakfast_weight"
-                  value={{weight.value}}
-                  checked={{eq weight.value this.breakfastWeight}}
-                  data-test-breakfast-weight={{weight.value}}
-                  {{on "change" (fn this.chooseBreakfastWeight weight.value)}}
-                />
-                {{weight.label}}
-              </label>
-            {{/each}}
+          {{#if this.refusal.message}}
+            <FormError
+              data-test-sessions-error
+            >{{this.refusal.message}}</FormError>
+          {{/if}}
+          <div>
+            <Button
+              type="submit"
+              disabled={{unless this.changed true}}
+              data-test-save-sessions
+            >Save sessions</Button>
           </div>
-        </fieldset>
-        {{#if this.refusal.message}}
-          <FormError
-            data-test-sessions-error
-          >{{this.refusal.message}}</FormError>
-        {{/if}}
-        <Button
-          type="submit"
-          disabled={{unless this.changed true}}
-          data-test-save-sessions
-        >Save sessions</Button>
-      </form>
-    {{else}}
-      <p data-test-sessions-text>{{onOffText this.saved}}</p>
-      <p data-test-breakfast-weight-text>{{this.breakfastWeightText}}</p>
-    {{/if}}
+        </form>
+      {{else}}
+        <h2 class="text-[15px] font-semibold">Meal sessions</h2>
+        <p class="text-sm" data-test-sessions-text>{{onOffText this.saved}}</p>
+        <p
+          class="text-sm"
+          data-test-breakfast-weight-text
+        >{{this.breakfastWeightText}}</p>
+      {{/if}}
+    </Card>
   </template>
 }

@@ -526,6 +526,11 @@ const API = {
   stored: null,
   'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
   'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
+  'meal-sessions': [
+    { id: 's0', kind: 'breakfast', is_on: false, weight: '0.5' },
+    { id: 's1', kind: 'lunch', is_on: true, weight: '1.0' },
+    { id: 's2', kind: 'dinner', is_on: true, weight: '1.0' },
+  ],
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
