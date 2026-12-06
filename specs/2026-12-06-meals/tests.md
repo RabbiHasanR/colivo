@@ -130,3 +130,99 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 ### B11 — Another home's member → 404 (moved here from group 2)
 
 - [x] T11.2 integration — `PUT /api/v1/meal-entries` answers 404 when a manager sends another home's member ✅ (`test_saving_meals_answers_404_for_another_homes_member`; passed at once: the member is looked up in the home only; checked it answers 400 naming Karim without that)
+
+## Group 4 — Home guests, confirmation and billable meals
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_confirms_a_session_and_its_meals_count`
+(a manager sets 1 home guest at dinner and confirms dinner today; the month's
+grid then shows dinner confirmed by them, Maruf's dinner billable, and the
+home's billable meals without the home guest)
+Web acceptance: `web/tests/acceptance/confirm-meals-test.ts` › manager adds a home guest and confirms dinner on Meals
+(only the two saves are sent, nothing read again; the grid shows the home
+guest, "✓ Dinner", and By member's billable meals; the plan's "members can't
+change it" is T21.4 and T21.5)
+
+### B1 — Weights: breakfast half a meal, lunch and dinner 1, from the home's first month
+
+- [x] T1.4 unit — `test_a_new_home_gets_weights_from_its_first_month` (sign-up)
+- [x] T1.5 unit — `test_migration_gives_existing_homes_their_weights_from_their_first_month` (`meals/test_migration.py`)
+- [x] T1.6 unit — `test_database_refuses_a_weight_other_than_half_or_one_meal` (`meals/test_models.py`)
+- [x] T1.7 unit — `test_database_refuses_a_weight_that_starts_after_the_1st`
+- [x] T1.8 unit — `test_database_allows_one_weight_per_session_and_month`
+
+### B17 — The owner or a manager sets home guests; they show in the grid and Today's meals and count in Cook for
+
+- [x] T17.1 unit — `test_manager_sets_home_guests_and_they_count_in_cook_for` (the answer: home guests, Cook for, Cook for total, the month's home guests)
+- [x] T17.2 unit — `test_home_guest_changes_are_kept_in_history` (set, then changed: one row, two `change_log` rows)
+- [x] T17.3 unit — `test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off` (parametrised: before the first month, after next month, session off)
+- [x] T17.4 unit — `test_todays_meals_count_home_guests_in_cook_for` (per session, Cook for, `home_guests_total`)
+- [x] T17.5 unit — `test_saving_meals_answers_cook_for_with_home_guests`
+- [x] T17.6 unit — `test_meal_month_has_each_days_home_guests_and_the_months_total`
+- [x] T17.7 unit — `test_database_allows_one_session_day_per_date`
+- [x] T17.8 integration — `PUT /api/v1/meal-days` answers 200 for a manager
+- [x] T17.9 integration — `PUT /api/v1/meal-days` answers 404 for another home's session
+- [x] T17.10 web integration — the grid's Home guests column shows "0 · 1" per session and the month's total
+- [x] T17.11 web integration — the home guests popup has a stepper per session; Save sends one save per session changed and closes
+- [x] T17.12 web integration — Today's meals on Home shows the Home guests row
+- [x] T17.13 web unit — `MealsService.saveHomeGuests` updates Home's Cook for from its answer when the date is today
+
+### B18 — Home guests are whole numbers, 0 or more (422)
+
+- [x] T18.1 integration — `PUT /api/v1/meal-days` answers 422 for 1.5 and −1 (parametrised)
+- [x] T18.2 unit — `test_database_refuses_negative_home_guests`
+- [x] T18.3 web unit — home guests step in whole numbers, never below 0
+
+### B19 — The owner or a manager confirms a session of a date, or every waiting session of today; "Confirmed by Rabbi · 2:10 pm" / "Waiting · not counted yet"
+
+- [x] T19.1 unit — `test_manager_confirms_a_session_and_it_records_who_and_when` (name; time with the home's offset; logged)
+- [x] T19.2 unit — `test_confirming_several_sessions_of_a_day_at_once`
+- [x] T19.3 unit — `test_todays_meals_show_each_sessions_confirmation`
+- [x] T19.4 unit — `test_meal_month_has_each_days_confirmation`
+- [x] T19.5 unit — `test_database_keeps_who_and_when_confirmed_together`
+- [x] T19.6 integration — `POST /api/v1/meal-days/confirm` answers 200; 422 with no sessions
+- [x] T19.7 web unit — `timeOfDay` writes "2:10 pm" from the time the API sends
+- [x] T19.8 web integration — the Today card shows "Confirmed by Rabbi · 2:10 pm · locked for members", or "Waiting · not counted yet" with Confirm dinner, which sends the confirmation
+- [x] T19.9 web integration — Confirm today's meals confirms every waiting session of today in one request, and is hidden when none is waiting
+- [x] T19.10 web integration — the Confirmed column shows "✓ Lunch · Dinner waiting", nothing on later days, and a "Confirm lunch" button on today or an earlier day that is waiting
+- [x] T19.11 web integration — Today's meals on Home shows "Lunch confirmed by Rabbi · Dinner waiting" and "Confirm dinner ›" to Meals
+- [ ] T19.12 web unit — `confirmMeals` updates today and the cached month _(the web acceptance shows it: nothing read again, the grid and By member change)_
+
+### B20 — Not before its date (400); never undone; confirming again keeps the first
+
+- [x] T20.1 unit — `test_a_session_cant_be_confirmed_before_its_date`
+- [x] T20.2 unit — `test_confirming_again_keeps_the_first_confirmation` (another manager, later: first name and time kept, nothing logged)
+- [ ] T20.3 integration — 400 from the endpoint _(the router passes the service's 400 on, as every endpoint does; T19.6 covers the endpoint)_
+
+### B21 — A member can't change meals in a confirmed session (400); the owner or a manager still can, and it counts at once
+
+- [x] T21.1 unit — `test_member_cant_change_meals_in_a_confirmed_session` (the message names the session and who confirmed it)
+- [x] T21.2 unit — `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` (the answer's `billable` and `billable_meals`; logged)
+- [x] T21.3 unit — `test_confirmed_sessions_are_locked_for_members_only` (today's and the grid's `locked`: member true, manager false)
+- [x] T21.4 web integration — My meals today shows "Lunch · confirmed, locked", its stepper disabled, and the sentence
+- [x] T21.5 web integration — a locked cell in the grid doesn't open
+
+### B22 — A member can't set home guests or confirm (403), and sees no Confirm buttons or home-guest popup
+
+- [x] T22.1 integration — `PUT /api/v1/meal-days` answers 403 for a member
+- [x] T22.2 integration — `POST /api/v1/meal-days/confirm` answers 403 for a member
+- [x] T22.3 integration — `POST /api/v1/meal-days/confirm` answers 404 for another home's session
+- [x] T22.4 web integration — on Meals a member sees no Confirm buttons, no Confirm today's meals, no + Add a home guest, and Home guests cells don't open
+- [x] T22.5 web integration — on Home a member sees no "Confirm dinner ›"
+
+### B23 — Billable meals: confirmed sessions only, own + guests × weight, home guests left out; By member shows them
+
+- [x] T23.1 unit — `test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests`
+- [x] T23.2 unit — `test_a_months_weight_is_the_latest_that_has_started`
+- [x] T23.3 unit — `test_meal_month_has_each_members_billable_meals_and_the_homes`
+- [x] T23.4 unit — `test_confirming_answers_the_months_billable_meals`
+- [x] T23.5 web integration — By member shows each member's billable meals and All
+
+### B24 — Cost per meal = groceries ÷ billable meals, 0 with none; October 2026 to the paisa
+
+- [x] T24.1 unit — `test_cost_per_meal_matches_october_2026_to_the_paisa` (Rabbi 28, Hijam 33, Maruf 46 confirmed at weight 1; ৳10,430 → 97.4766…; ৳2,729.35, ৳3,216.73, ৳4,483.93)
+- [x] T24.2 unit — `test_cost_per_meal_is_0_with_no_billable_meals` (home guests only)
+
+### B25 — Until groceries (Phase 4): "—" and "Shows after the first groceries", with the billable meals
+
+- [x] T25.1 unit — `test_meal_month_has_no_cost_per_meal_until_groceries`
+- [x] T25.2 web integration — the Live cost per meal card shows "—", "Shows after the first groceries" and "107 billable meals"
