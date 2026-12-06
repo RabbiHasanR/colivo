@@ -50,8 +50,9 @@ test("the owner adds a member's email, and the member changes their own phone", 
     'Welcome, Maruf',
   );
   await maruf.locator('[data-test-nav-profile]:visible').click();
+  await maruf.locator('[data-test-change-my-contact]').click();
   await changeWithCode(maruf, 'phone', newPhone.local, newPhone.e164);
-  await expect(maruf.locator('[data-test-contact-input="phone"]')).toHaveValue(
+  await expect(maruf.locator('[data-test-fact="Phone"]')).toHaveText(
     newPhone.e164,
   );
 
