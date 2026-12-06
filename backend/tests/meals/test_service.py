@@ -392,3 +392,98 @@ def test_every_meal_entry_change_is_kept_in_history(
             {"own": "0.5", "guests": "1.0"},
         ),
     ]
+
+
+def test_months_offered_run_from_the_first_month_to_next_month() -> None:
+    """
+    GIVEN a home whose first month is October 2026; today is 21 Nov 2026
+    WHEN  the grid's months are offered
+    THEN  they are October, November and December 2026
+    """
+    assert service.months_offered(date(2026, 10, 1), TODAY) == [
+        date(2026, 10, 1),
+        date(2026, 11, 1),
+        date(2026, 12, 1),
+    ]
+
+
+def test_meal_month_has_each_members_meals_with_day_and_column_totals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today (21 Nov) Rabbi has 1 lunch and Maruf 1 lunch with 1 guest;
+          tomorrow Maruf has half a dinner
+    WHEN  Rabbi reads November's meal grid
+    THEN  it has those three entries; a day total for every day of November
+          (3 today, 0.5 tomorrow, 0 the rest); a Month total for every
+          member's lunch and dinner; and 3.5 in all, without weights
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH].id
+    dinner = flat.sessions[MealSessionKind.DINNER].id
+    tomorrow = date(2026, 11, 22)
+    for member, data in (
+        (flat.rabbi, meals(flat, flat.rabbi)),
+        (flat.maruf, meals(flat, flat.maruf, guests="1")),
+        (
+            flat.maruf,
+            meals(flat, flat.maruf, MealSessionKind.DINNER, tomorrow, own="0.5"),
+        ),
+    ):
+        service.save_meal_entry(session, member, data, clock())
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert sorted(
+        (e.membership_id, e.meal_session_id, e.served_on, e.own, e.guests)
+        for e in grid.entries
+    ) == sorted(
+        [
+            (flat.rabbi.id, lunch, TODAY, Decimal(1), Decimal(0)),
+            (flat.maruf.id, lunch, TODAY, Decimal(1), Decimal(1)),
+            (flat.maruf.id, dinner, tomorrow, Decimal("0.5"), Decimal(0)),
+        ]
+    )
+    days = {each.served_on: each.total for each in grid.day_totals}
+    assert len(days) == 30
+    assert (days[TODAY], days[tomorrow], days[date(2026, 11, 1)]) == (
+        Decimal(3),
+        Decimal("0.5"),
+        Decimal(0),
+    )
+    columns = {
+        (each.membership_id, each.meal_session_id): each.total
+        for each in grid.column_totals
+    }
+    assert columns == {
+        (flat.hijam.id, lunch): Decimal(0),
+        (flat.hijam.id, dinner): Decimal(0),
+        (flat.maruf.id, lunch): Decimal(2),
+        (flat.maruf.id, dinner): Decimal("0.5"),
+        (flat.rabbi.id, lunch): Decimal(1),
+        (flat.rabbi.id, dinner): Decimal(0),
+    }
+    assert grid.total == Decimal("3.5")
+
+
+def test_saving_meals_answers_with_the_columns_and_months_totals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November Maruf has 1 lunch tomorrow and Rabbi 1 dinner today
+    WHEN  Maruf sets today's lunch to 1 own meal and 1 guest
+    THEN  the answer has his lunch column's Month total of 3, and the
+          month's 4
+    """
+    tomorrow = date(2026, 11, 22)
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, served_on=tomorrow), clock()
+    )
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+    )
+
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, guests="1"), clock()
+    )
+
+    assert (saved.column_total, saved.month_total) == (Decimal(3), Decimal(4))

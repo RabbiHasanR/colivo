@@ -87,9 +87,9 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B12 — The meal grid: a row per date, a column per member and session, "own+guests", day totals and a Month row, without weights
 
-- [x] T12.1 unit — `test_meal_month_has_each_members_meals_with_day_and_column_totals`
-- [x] T12.2 integration — `GET /api/v1/meals?month=…` answers 200 with the month; with no month, this month
-- [x] T12.3 unit — `test_saving_meals_answers_with_the_columns_and_months_totals` (`column_total`, `month_total`)
+- [x] T12.1 unit — `test_meal_month_has_each_members_meals_with_day_and_column_totals` ✅
+- [x] T12.2 integration — `GET /api/v1/meals?month=…` answers 200 with the month; with no month, this month ✅ (`test_meal_grid_answers_200_with_the_month`)
+- [x] T12.3 unit — `test_saving_meals_answers_with_the_columns_and_months_totals` (`column_total`, `month_total`) ✅
 - [x] T12.4 web integration — the grid shows a row per date ("6 Dec · today"), a column per member and session ("Maruf L"), cells "1+1", day totals and the Month row
 - [x] T12.5 web unit — `MealsService.saveMeals` from the grid also updates Home's today's meals when the date is today
 - [x] T12.6 web acceptance — after changing my lunch on Home, the grid shows it (the grid's month is read again)
@@ -102,7 +102,7 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B14 — The month choice runs from the home's first month to next month; any other month → 400
 
-- [x] T14.1 unit — `test_months_offered_run_from_the_first_month_to_next_month`
+- [x] T14.1 unit — `test_months_offered_run_from_the_first_month_to_next_month` ✅
 - [x] T14.2 integration — `GET /api/v1/meals` answers 400 for the month after next, a month before the first, or a date that isn't a 1st
 - [x] T14.3 integration — `GET /api/v1/meals` answers 422 for a month that isn't a date
 - [x] T14.4 web acceptance — choosing December on the grid shows December's meals

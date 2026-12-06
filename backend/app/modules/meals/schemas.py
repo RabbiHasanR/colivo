@@ -36,6 +36,9 @@ class MealEntryOut(BaseModel):
     # Plates to cook for the session that day (BR-24), and for the whole day.
     cook_for: Decimal
     cook_for_total: Decimal
+    # The grid's Month row for this member and session, and the month's total.
+    column_total: Decimal
+    month_total: Decimal
 
 
 class MealCountOut(BaseModel):
@@ -74,3 +77,58 @@ class TodaysMealsOut(BaseModel):
     members: list[TodayMemberOut]
     # The one asking, when they live there today: their own row.
     my_membership_id: uuid.UUID | None
+
+
+class GridSessionOut(BaseModel):
+    """A column group of the meal grid: a session on, or with meals."""
+
+    id: uuid.UUID
+    kind: MealSessionKind
+    is_on: bool
+
+
+class GridMemberOut(BaseModel):
+    """Someone who lived in the home in the grid's month."""
+
+    membership_id: uuid.UUID
+    name: str
+
+
+class GridEntryOut(BaseModel):
+    """One cell of the grid: a member's meals for a date and session."""
+
+    membership_id: uuid.UUID
+    meal_session_id: uuid.UUID
+    served_on: date
+    own: Decimal
+    guests: Decimal
+
+
+class DayTotalOut(BaseModel):
+    """A date's meals in the grid: own + guests, without weights."""
+
+    served_on: date
+    total: Decimal
+
+
+class ColumnTotalOut(BaseModel):
+    """The Month row: a member's meals in one session over the month."""
+
+    membership_id: uuid.UUID
+    meal_session_id: uuid.UUID
+    total: Decimal
+
+
+class MealMonthOut(BaseModel):
+    """The meal grid for a month (B12): logged meals, without weights."""
+
+    month: date
+    # The months the choice offers: the home's first month to next month.
+    months: list[date]
+    today: date
+    sessions: list[GridSessionOut]
+    members: list[GridMemberOut]
+    entries: list[GridEntryOut]
+    day_totals: list[DayTotalOut]
+    column_totals: list[ColumnTotalOut]
+    total: Decimal

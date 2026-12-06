@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import Request, Response
 from starlette.exceptions import HTTPException
 
@@ -6,9 +8,15 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
+from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import service
 from app.modules.meals.constants import NOT_YOUR_MEALS
-from app.modules.meals.schemas import MealEntryIn, MealEntryOut, TodaysMealsOut
+from app.modules.meals.schemas import (
+    MealEntryIn,
+    MealEntryOut,
+    MealMonthOut,
+    TodaysMealsOut,
+)
 
 router = CoreRouter()
 
@@ -25,6 +33,23 @@ def todays_meals(
     set_response_message(request, "Today's meals")
     response.status_code = 200
     return service.todays_meals(session, membership, clock())
+
+
+@router.get("/meals")
+def meal_month(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> MealMonthOut:
+    """The meal grid for a month, by its 1st; this month when none (B12)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    set_response_message(request, "Meals")
+    response.status_code = 200
+    return service.meal_month(session, membership, chosen, now)
 
 
 @router.put("/meal-entries")

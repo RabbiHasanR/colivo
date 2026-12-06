@@ -11,7 +11,12 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.dates import day_text, home_today, next_month_start
+from app.modules.homes.dates import (
+    day_text,
+    home_today,
+    month_start,
+    next_month_start,
+)
 from app.modules.homes.models import Home
 from app.modules.meals.constants import (
     MEAL_LOCKED,
@@ -23,9 +28,15 @@ from app.modules.meals.constants import (
 )
 from app.modules.meals.models import MealEntry, MealSession, MealSessionKind
 from app.modules.meals.schemas import (
+    ColumnTotalOut,
+    DayTotalOut,
+    GridEntryOut,
+    GridMemberOut,
+    GridSessionOut,
     MealCountOut,
     MealEntryIn,
     MealEntryOut,
+    MealMonthOut,
     TodayMemberOut,
     TodaySessionOut,
     TodaysMealsOut,
@@ -142,6 +153,8 @@ def save_meal_entry(
     )
     session.commit()
     day = entries_on(session, member.home_id, entry.served_on)
+    start = month_start(entry.served_on)
+    month = entries_between(session, member.home_id, start, next_month_start(start))
     return MealEntryOut(
         **data.model_dump(),
         member_total=plates(each for each in day if each.membership_id == member.id),
@@ -149,6 +162,13 @@ def save_meal_entry(
             each for each in day if each.meal_session_id == entry.meal_session_id
         ),
         cook_for_total=plates(day),
+        column_total=plates(
+            each
+            for each in month
+            if each.membership_id == member.id
+            and each.meal_session_id == entry.meal_session_id
+        ),
+        month_total=plates(month),
     )
 
 
@@ -187,6 +207,31 @@ def entries_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealEntr
                 MealEntry.home_id == home_id,
                 MealEntry.served_on == day,
                 col(MealSession.is_on),
+            )
+        )
+    )
+
+
+def entries_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[MealEntry]:
+    """A home's meal entries from ``start`` up to the day before ``end``.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        The entries, in every session.
+    """
+    return list(
+        session.exec(
+            select(MealEntry).where(
+                MealEntry.home_id == home_id,
+                col(MealEntry.served_on) >= start,
+                col(MealEntry.served_on) < end,
             )
         )
     )
@@ -340,3 +385,140 @@ def meal_count(entry: MealEntry | None, session_id: uuid.UUID) -> MealCountOut:
             meal_session_id=session_id, own=Decimal(0), guests=Decimal(0)
         )
     return MealCountOut(meal_session_id=session_id, own=entry.own, guests=entry.guests)
+
+
+def months_offered(first_month: date, today: date) -> list[date]:
+    """The months the grid offers: the home's first month to next month.
+
+    Args:
+        first_month: The 1st of the home's first month.
+        today: Today in the home.
+
+    Returns:
+        Each month's 1st, oldest first.
+    """
+    last = next_month_start(today)
+    months = [first_month]
+    while months[-1] < last:
+        months.append(next_month_start(months[-1]))
+    return months
+
+
+def meal_month(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> MealMonthOut:
+    """The meal grid for a month (B12): logged meals, without weights.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        Who lived in the home that month, the sessions on or with meals,
+        every entry, and the totals per day, per column and in all.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    today = home_today(session, home.id, now)
+    end = next_month_start(month)
+    entries = entries_between(session, home.id, month, end)
+    sessions = grid_sessions(session, home.id, entries)
+    members = living_between(session, home.id, month, end)
+    days = [month + timedelta(days=n) for n in range((end - month).days)]
+    return MealMonthOut(
+        month=month,
+        months=months_offered(home.first_month, today),
+        today=today,
+        sessions=[
+            GridSessionOut(id=each.id, kind=each.kind, is_on=each.is_on)
+            for each in sessions
+        ],
+        members=[
+            GridMemberOut(membership_id=member.id, name=member.name)
+            for member in members
+        ],
+        entries=[
+            GridEntryOut.model_validate(entry, from_attributes=True)
+            for entry in entries
+        ],
+        day_totals=[
+            DayTotalOut(
+                served_on=day, total=plates(e for e in entries if e.served_on == day)
+            )
+            for day in days
+        ],
+        column_totals=[
+            ColumnTotalOut(
+                membership_id=member.id,
+                meal_session_id=each.id,
+                total=plates(
+                    e
+                    for e in entries
+                    if e.membership_id == member.id and e.meal_session_id == each.id
+                ),
+            )
+            for member in members
+            for each in sessions
+        ],
+        total=plates(entries),
+    )
+
+
+def grid_sessions(
+    session: Session, home_id: uuid.UUID, entries: list[MealEntry]
+) -> list[MealSession]:
+    """The grid's sessions: those on, or with meals in its month (B13).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        entries: The month's meal entries.
+
+    Returns:
+        The sessions, in the order of the day.
+    """
+    with_meals = {entry.meal_session_id for entry in entries}
+    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
+    order = list(MealSessionKind)
+    return sorted(
+        (each for each in rows if each.is_on or each.id in with_meals),
+        key=lambda each: order.index(each.kind),
+    )
+
+
+def living_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[Membership]:
+    """Everyone who lived in the home between two days, A to Z (B13).
+
+    Any day from ``start`` up to the day before ``end`` counts.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        Their memberships, each once.
+    """
+    rows = session.exec(
+        select(Membership)
+        .join(
+            MembershipPeriod,
+            col(MembershipPeriod.membership_id) == Membership.id,
+        )
+        .where(
+            Membership.home_id == home_id,
+            col(MembershipPeriod.starts_on) < end,
+            or_(
+                col(MembershipPeriod.ends_on).is_(None),
+                col(MembershipPeriod.ends_on) > start,
+            ),
+        )
+        .order_by(func.lower(Membership.name))
+    )
+    # Someone who left and came back has two stays: listed once.
+    by_id = {member.id: member for member in rows}
+    return list(by_id.values())

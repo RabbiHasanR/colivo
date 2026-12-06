@@ -314,3 +314,29 @@ def test_manager_changes_a_members_meals_on_the_grid(
     }
     assert columns[(str(flat.maruf.id), lunch)] == 2
     assert Decimal(data["total"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("params", "month"),
+    [({"month": "2026-12-01"}, "2026-12-01"), ({}, "2026-11-01")],
+    ids=["December", "no month: this month"],
+)
+def test_meal_grid_answers_200_with_the_month(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    params: dict[str, str],
+    month: str,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in; it's 21 Nov 2026 in the home
+    WHEN  he reads the meal grid for December, or with no month
+    THEN  it answers 200 with that month, or this month
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meals", params=params)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["month"] == month
