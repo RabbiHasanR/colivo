@@ -12,6 +12,7 @@ export type TodaySession = Schemas['TodaySessionOut'];
 export type MealEntry = Schemas['MealEntryOut'];
 export type MealEntryFields = Schemas['MealEntryIn'];
 
+export const BREAKFAST_ID = '01a1fd00-0000-7000-8000-0000000003a0';
 export const LUNCH_ID = '01a1fd00-0000-7000-8000-0000000003a1';
 export const DINNER_ID = '01a1fd00-0000-7000-8000-0000000003a2';
 /** Rabbi is `me()`'s membership; Maruf and Hijam live with him. */
@@ -293,4 +294,47 @@ export function confirmMealsApi(
       data: confirmed,
     });
   });
+}
+
+export type MealSession = Schemas['MealSessionOut'];
+export type MealSessionFields = Schemas['MealSessionIn'];
+
+/** A new home's sessions: Breakfast off at half a meal, Lunch and Dinner on at 1. */
+export const startingSessions: MealSession[] = [
+  { id: BREAKFAST_ID, kind: 'breakfast', is_on: false, weight: '0.5' },
+  { id: LUNCH_ID, kind: 'lunch', is_on: true, weight: '1.0' },
+  { id: DINNER_ID, kind: 'dinner', is_on: true, weight: '1.0' },
+];
+
+/**
+ * `GET` and `PUT /meal-sessions`, starting with `sessions`. A save answers
+ * with what was sent, as the API does; each body sent is added to `sent`.
+ */
+export function mealSessionsApi(
+  sessions: MealSession[] = startingSessions,
+  sent: MealSessionFields[][] = [],
+) {
+  let saved = sessions;
+  return [
+    http.get('*/api/v1/meal-sessions', () =>
+      HttpResponse.json({
+        success: true,
+        message: 'Meal sessions',
+        data: saved,
+      }),
+    ),
+    http.put('*/api/v1/meal-sessions', async ({ request }) => {
+      const fields = (await request.json()) as MealSessionFields[];
+      sent.push(fields);
+      saved = saved.map((session) => {
+        const each = fields.find((field) => field.kind === session.kind)!;
+        return { ...session, is_on: each.is_on, weight: String(each.weight) };
+      });
+      return HttpResponse.json({
+        success: true,
+        message: 'Meal sessions saved',
+        data: saved,
+      });
+    }),
+  ];
 }
