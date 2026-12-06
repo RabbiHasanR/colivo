@@ -662,6 +662,8 @@ groundwork and has no tests.
 
 ## Manual checks
 
+_Done by the user on 6 Dec 2026: all nine checks passed._
+
 1. **End-to-end walkthrough against the design.** Sign up as Rabbi and
    create "Our Flat" (`WebAuth.html`). On Home & landlord
    (`WebSetHome.html`) set the address, landlord rent ৳15,645 and lease
