@@ -271,8 +271,8 @@ grid's billable meals match)
 
 ### B30 — Only the owner changes meal sessions (403); managers and members see text
 
-- [x] T30.1 integration — `PUT /api/v1/meal-sessions` answers 403 for a manager and for a member (parametrised) ✅ (`test_only_the_owner_saves_meal_sessions`; passed at once, `OwnerDep` guards it; mutation: any member's role answers 200)
-- [x] T30.2 web integration — a manager or member sees "On: Lunch, Dinner · Off: Breakfast" and "Breakfast counts as half a meal", with no toggles or Save ✅
+- [x] T30.1 integration — `PUT /api/v1/meal-sessions` answers 403 for a manager and for a member (parametrised) ✅ (`test_only_the_owner_saves_meal_sessions`; passed at once, `OwnerDep` guards it; mutation: any member's role answers 200) _(group 6: managers may save; replaced by T32.2)_
+- [x] T30.2 web integration — a manager or member sees "On: Lunch, Dinner · Off: Breakfast" and "Breakfast counts as half a meal", with no toggles or Save ✅ _(group 6: replaced by T32.4)_
 - [ ] T30.3 integration — another home's sessions → 404 _(the request has no ids: sessions are found by kind in the owner's own home, so another home's can't be named)_
 
 ### B31 — Every change to the meal sessions is kept in history
@@ -298,7 +298,7 @@ T28.3 → T33.4, T30.2 → T32.4.
 - [ ] T32.1 integration — `PUT /api/v1/meal-sessions` answers 200 for a manager _(the backend acceptance test is a manager's save)_
 - [x] T32.2 integration — `PUT /api/v1/meal-sessions` answers 403 for a member, and nothing changes ✅ (`test_a_member_cant_save_meal_sessions`: T30.1 without its manager case; the red was the acceptance test, 403 for Hijam)
 - [ ] T32.3 web integration — Home rules shows the controls to a manager _(the web acceptance test is a manager's change)_
-- [x] T32.4 web integration — a member sees a line per session ("Lunch · on · counts as 1 meal · closes 12:00 pm"), no toggles and no Save (replaces T30.2)
+- [x] T32.4 web integration — a member sees a line per session ("Lunch · on · counts as 1 meal · closes 12:00 pm"), no toggles and no Save ✅ (`a member sees a line per session, with no controls`, replacing T30.2)
 
 ### B33 — A weight is any number above 0 up to 10; a change covers the month
 

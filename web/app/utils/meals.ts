@@ -100,17 +100,11 @@ export function sessionsText(
 }
 
 /**
- * The sessions on and off, as Home rules shows them to those who can't
- * change them (B30): "On: Lunch, Dinner · Off: Breakfast".
+ * How many meals one serving counts as, in words (B33): "half a meal",
+ * "1 meal", "0.75 meals".
  */
-export function onOffText(
-  sessions: Array<{ kind: string; is_on: boolean }>,
-): string {
-  const names = (on: boolean) =>
-    sessions
-      .filter((each) => each.is_on === on)
-      .map((each) => sessionName(each.kind))
-      .join(', ');
-  const off = names(false);
-  return off ? `On: ${names(true)} · Off: ${off}` : `On: ${names(true)}`;
+export function weightText(weight: string | number): string {
+  const meals = Number(weight);
+  if (meals === 0.5) return 'half a meal';
+  return meals === 1 ? '1 meal' : `${meals} meals`;
 }

@@ -135,11 +135,12 @@ module(
       );
     });
 
-    test('a manager or member sees the sessions as text', async function (assert) {
-      // GIVEN Breakfast is off at half a meal, Lunch and Dinner on
-      // WHEN  the card is shown to someone who can't change it
-      // THEN  it reads "On: Lunch, Dinner · Off: Breakfast" and "Breakfast
-      //       counts as half a meal", with no toggles or Save sessions
+    test('a member sees a line per session, with no controls', async function (assert) {
+      // GIVEN Breakfast is off at half a meal, closing at 7:00; Lunch and
+      //       Dinner on at 1, closing at 12:00 and 6:00 pm
+      // WHEN  the card is shown to a member, who can't change it
+      // THEN  it reads a line per session, such as "Lunch · on · counts as 1
+      //       meal · closes 12:00 pm", with no toggles or Save sessions
       const sessions = startingSessions;
       await render(
         <template>
@@ -148,11 +149,14 @@ module(
       );
 
       assert
-        .dom('[data-test-sessions-text]')
-        .hasText('On: Lunch, Dinner · Off: Breakfast');
+        .dom('[data-test-session-line="breakfast"]')
+        .hasText('Breakfast · off · counts as half a meal · closes 7:00 am');
       assert
-        .dom('[data-test-breakfast-weight-text]')
-        .hasText('Breakfast counts as half a meal');
+        .dom('[data-test-session-line="lunch"]')
+        .hasText('Lunch · on · counts as 1 meal · closes 12:00 pm');
+      assert
+        .dom('[data-test-session-line="dinner"]')
+        .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
       assert.dom('[data-test-session]').doesNotExist();
       assert.dom('[data-test-save-sessions]').doesNotExist();
     });

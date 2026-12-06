@@ -6,7 +6,8 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { MealSession, MealSessionFields } from '../../services/meals';
-import { onOffText, sessionName } from '../../utils/meals';
+import { timeOfDay } from '../../utils/dates';
+import { sessionName, weightText } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -14,16 +15,23 @@ import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 import { choiceClasses } from '../ui/choice-classes';
 
-/** How many meals a breakfast counts as (B28), as the API writes them. */
-const WEIGHTS = [
-  { value: '0.5', label: 'Half a meal' },
-  { value: '1.0', label: '1 meal' },
-];
-
 /** A group of choices, as on the rules form below the card. */
 const FIELDSET =
   'flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4';
 const LEGEND = 'px-1 text-[15px] font-semibold';
+
+/**
+ * A session as those who can't change it read it (B32): "Lunch · on ·
+ * counts as 1 meal · closes 12:00 pm".
+ */
+function sessionLine(session: MealSessionFields): string {
+  return [
+    sessionName(session.kind),
+    session.is_on ? 'on' : 'off',
+    `counts as ${weightText(session.weight)}`,
+    `closes ${timeOfDay(session.closes_at)}`,
+  ].join(' · ');
+}
 
 /** A weight as a number box shows it: `1.00` is `1`, `0.50` is `0.5`. */
 function plainNumber(weight: string | number): string {
@@ -48,7 +56,7 @@ function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
 interface MealSessionsCardSignature {
   Args: {
     sessions: MealSession[];
-    /** The owner changes them; managers and members read them (B30). */
+    /** The owner and managers change them; members read them (B32). */
     canChange: boolean;
   };
 }
@@ -66,17 +74,6 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   /** Save sessions is on once something differs from what is saved. */
   get changed(): boolean {
     return JSON.stringify(this.draft) !== JSON.stringify(this.saved);
-  }
-
-  /** What a breakfast counts as in the draft. */
-  get breakfastWeight(): string {
-    return String(this.draft.find((each) => each.kind === 'breakfast')?.weight);
-  }
-
-  /** "Breakfast counts as half a meal", for those who can't change it. */
-  get breakfastWeightText(): string {
-    const chosen = WEIGHTS.find((each) => each.value === this.breakfastWeight);
-    return `Breakfast counts as ${chosen?.label.toLowerCase()}`;
   }
 
   @action
@@ -190,11 +187,13 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
         </form>
       {{else}}
         <h2 class="text-[15px] font-semibold">Meal sessions</h2>
-        <p class="text-sm" data-test-sessions-text>{{onOffText this.saved}}</p>
-        <p
-          class="text-sm"
-          data-test-breakfast-weight-text
-        >{{this.breakfastWeightText}}</p>
+        <ul class="flex flex-col gap-1 text-sm">
+          {{#each this.saved as |session|}}
+            <li data-test-session-line={{session.kind}}>{{sessionLine
+                session
+              }}</li>
+          {{/each}}
+        </ul>
       {{/if}}
     </Card>
   </template>
