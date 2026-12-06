@@ -79,3 +79,50 @@ Earlier test code changed, because Home now reads today's meals:
 ### B11 — Another home's member or session → 404, revealing nothing
 
 - [x] T11.1 integration — `PUT /api/v1/meal-entries` answers 404 for another home's session ✅ (`test_saving_meals_answers_404_for_another_homes_session`; passed at once: B8 looks sessions up in the home only, checked it fails without that). Another home's **member** answers 403 here, as every other member's meals do, revealing nothing; its 404 is tested in group 3, when the owner and managers change others' meals
+
+## Group 3 — Meal grid
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_changes_a_members_meals_on_the_grid`
+Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a member's past meals from the grid
+
+### B12 — The meal grid: a row per date, a column per member and session, "own+guests", day totals and a Month row, without weights
+
+- [x] T12.1 unit — `test_meal_month_has_each_members_meals_with_day_and_column_totals`
+- [x] T12.2 integration — `GET /api/v1/meals?month=…` answers 200 with the month; with no month, this month
+- [x] T12.3 unit — `test_saving_meals_answers_with_the_columns_and_months_totals` (`column_total`, `month_total`)
+- [x] T12.4 web integration — the grid shows a row per date ("6 Dec · today"), a column per member and session ("Maruf L"), cells "1+1", day totals and the Month row
+- [x] T12.5 web unit — `MealsService.saveMeals` from the grid also updates Home's today's meals when the date is today
+- [x] T12.6 web acceptance — after changing my lunch on Home, the grid shows it (the grid's month is read again)
+
+### B13 — The grid has who lived in the home that month, and the sessions on or with meals that month
+
+- [x] T13.1 unit — `test_meal_month_has_who_lived_in_the_home_that_month` (joined mid-month in; left before the month out)
+- [x] T13.2 unit — `test_meal_month_has_sessions_on_or_with_meals_that_month` (Breakfast off with no meals out; a session off with meals in, `is_on` false)
+- [x] T13.3 web integration — a day a member didn't live in the home shows "—" and doesn't open
+
+### B14 — The month choice runs from the home's first month to next month; any other month → 400
+
+- [x] T14.1 unit — `test_months_offered_run_from_the_first_month_to_next_month`
+- [x] T14.2 integration — `GET /api/v1/meals` answers 400 for the month after next, a month before the first, or a date that isn't a 1st
+- [x] T14.3 integration — `GET /api/v1/meals` answers 422 for a month that isn't a date
+- [x] T14.4 web acceptance — choosing December on the grid shows December's meals
+
+### B15 — A cell opens a popup with Own and Guests steppers and Save; a member's own cells open from today on, other cells don't open for a member
+
+- [x] T15.1 unit — `test_a_members_open_days_are_their_own_from_today`
+- [x] T15.2 web integration — only cells on an open day of a session that is on open the popup
+- [x] T15.3 web integration — the popup's + Own and + Guests, then Save, send one save with both, and the popup closes
+- [x] T15.4 web integration — Save is disabled until a count changes
+- [x] T15.5 web integration — a refused save shows the API's message in the popup, which stays open
+- [ ] T15.6 web unit — guests step with no most _(T2.5 covers `stepped` with no most)_
+
+### B16 — The owner or a manager changes any member's meals from the home's first month to the end of next month, days that have ended included
+
+- [x] T16.1 unit — `test_manager_changes_a_members_meals_on_a_day_that_has_ended`
+- [x] T16.2 unit — `test_owner_cant_set_meals_before_the_homes_first_month`
+- [x] T16.3 unit — `test_an_owners_open_days_are_every_members_days_from_the_first_month`
+- [ ] T16.4 integration — a manager's save of another member's meals answers 200 _(the backend acceptance does exactly this)_
+
+### B11 — Another home's member → 404 (moved here from group 2)
+
+- [x] T11.2 integration — `PUT /api/v1/meal-entries` answers 404 when a manager sends another home's member
