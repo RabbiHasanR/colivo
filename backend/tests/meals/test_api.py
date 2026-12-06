@@ -13,7 +13,7 @@ from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals import service
-from app.modules.meals.models import MealSession, MealSessionKind
+from app.modules.meals.models import MealSession, MealSessionDay, MealSessionKind
 from app.modules.meals.schemas import MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
@@ -460,3 +460,74 @@ def test_manager_confirms_a_session_and_its_meals_count(
     }
     assert billable[str(flat.maruf.id)] == 1
     assert Decimal(data["billable_meals"]) == 1
+
+
+def home_guests_body(flat: Flat, guests: float = 1) -> dict[str, Any]:
+    """The body of PUT /meal-days: home guests at dinner today."""
+    return {
+        "meal_session_id": str(flat.sessions[MealSessionKind.DINNER].id),
+        "served_on": TODAY,
+        "home_guests": guests,
+    }
+
+
+def test_setting_home_guests_answers_200_for_a_manager(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he sets 1 home guest at dinner today
+    THEN  it answers 200 "Home guests saved" with the day's home guests
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put("/api/v1/meal-days", json=home_guests_body(flat))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["success"], body["message"]) == (True, "Home guests saved")
+    assert body["data"]["home_guests"] == 1
+
+
+def old_fort_session(session: Session, kind: MealSessionKind) -> MealSession:
+    """A session of "Old Fort", another home (Karim's)."""
+    karim = member_of_old_fort(session)
+    service.add_meal_sessions(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    return session.exec(
+        select(MealSession).where(
+            MealSession.home_id == karim.home_id, MealSession.kind == kind
+        )
+    ).one()
+
+
+def test_setting_home_guests_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he sets home guests at Old Fort's dinner today
+    THEN  it answers 404, and Old Fort has no session day
+    """
+    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        "/api/v1/meal-days",
+        json=home_guests_body(flat) | {"meal_session_id": str(old_fort_dinner.id)},
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    assert (
+        session.exec(
+            select(MealSessionDay).where(
+                MealSessionDay.meal_session_id == old_fort_dinner.id
+            )
+        ).all()
+        == []
+    )

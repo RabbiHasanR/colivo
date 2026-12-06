@@ -32,6 +32,7 @@ from app.modules.meals.constants import (
 from app.modules.meals.models import (
     MealEntry,
     MealSession,
+    MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
 )
@@ -42,9 +43,12 @@ from app.modules.meals.schemas import (
     GridMemberOut,
     GridSessionOut,
     MealCountOut,
+    MealDayIn,
+    MealDayOut,
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
+    SessionDayOut,
     TodayMemberOut,
     TodaySessionOut,
     TodaysMealsOut,
@@ -164,21 +168,7 @@ def save_meal_entry(
     # Two saves for one member wait for each other on the member's row.
     member = get_member(session, editor.home_id, data.membership_id, lock=True)
     meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
-    if not meal_session.is_on:
-        raise HTTPException(
-            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
-        )
-    home = session.get_one(Home, member.home_id)
-    today = home_today(session, home.id, now)
-    first = first_open_day(editor, home, today)
-    if data.served_on < first:
-        # The owner and managers reach back to the home's first month.
-        locked = editor.role not in STAFF
-        message = MEAL_LOCKED if locked else BEFORE_FIRST_MONTH
-        raise HTTPException(400, message.format(first=day_text(first)))
-    last = last_meal_day(today)
-    if data.served_on > last:
-        raise HTTPException(400, OUT_OF_RANGE.format(last=day_text(last)))
+    check_open(session, editor, meal_session, data.served_on, now)
     if not lives_on(session, member, data.served_on):
         raise HTTPException(
             400, OUTSIDE_STAY.format(name=member.name, day=day_text(data.served_on))
@@ -207,15 +197,21 @@ def save_meal_entry(
     )
     session.commit()
     day = entries_on(session, member.home_id, entry.served_on)
+    day_guests = days_on(session, member.home_id, entry.served_on)
     start = month_start(entry.served_on)
     month = entries_between(session, member.home_id, start, next_month_start(start))
     return MealEntryOut(
         **data.model_dump(),
         member_total=plates(each for each in day if each.membership_id == member.id),
-        cook_for=plates(
-            each for each in day if each.meal_session_id == entry.meal_session_id
+        cook_for=cook_for(
+            (each for each in day if each.meal_session_id == entry.meal_session_id),
+            (
+                each
+                for each in day_guests
+                if each.meal_session_id == entry.meal_session_id
+            ),
         ),
-        cook_for_total=plates(day),
+        cook_for_total=cook_for(day, day_guests),
         day_total=plates(each for each in month if each.served_on == entry.served_on),
         column_total=plates(
             each
@@ -224,6 +220,212 @@ def save_meal_entry(
             and each.meal_session_id == entry.meal_session_id
         ),
         month_total=plates(month),
+    )
+
+
+def check_open(
+    session: Session,
+    editor: Membership,
+    meal_session: MealSession,
+    served_on: date,
+    now: datetime,
+) -> None:
+    """Check ``editor`` may set meals or home guests in a session on a date.
+
+    Args:
+        session: The database session.
+        editor: Who sets them.
+        meal_session: The session.
+        served_on: The date.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 for a session that is off, a day before the
+            editor's first open day (FR-09, B16), or one after the end of
+            next month.
+    """
+    if not meal_session.is_on:
+        raise HTTPException(
+            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
+        )
+    home = session.get_one(Home, meal_session.home_id)
+    today = home_today(session, home.id, now)
+    first = first_open_day(editor, home, today)
+    if served_on < first:
+        # The owner and managers reach back to the home's first month.
+        locked = editor.role not in STAFF
+        message = MEAL_LOCKED if locked else BEFORE_FIRST_MONTH
+        raise HTTPException(400, message.format(first=day_text(first)))
+    last = last_meal_day(today)
+    if served_on > last:
+        raise HTTPException(400, OUT_OF_RANGE.format(last=day_text(last)))
+
+
+def save_home_guests(
+    session: Session, editor: Membership, data: MealDayIn, now: datetime
+) -> MealDayOut:
+    """Set the home guests of one date and session (FR-107).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: The session, date and home guests.
+        now: The current time.
+
+    Returns:
+        The session's day, with its Cook for and the month's home guests.
+    """
+    meal_session = get_meal_session(session, editor.home_id, data.meal_session_id)
+    check_open(session, editor, meal_session, data.served_on, now)
+    day = session_day(session, meal_session, data.served_on)
+    old_values = {"home_guests": day.home_guests} if day in session else None
+    day.home_guests = data.home_guests
+    session.add(day)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=day.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_SESSION_DAY,
+        entity_id=day.id,
+        action=ChangeAction.UPDATE if old_values else ChangeAction.CREATE,
+        old_values=old_values,
+        new_values={"home_guests": day.home_guests},
+    )
+    session.commit()
+    return meal_day_out(session, day)
+
+
+def session_day(
+    session: Session, meal_session: MealSession, served_on: date
+) -> MealSessionDay:
+    """A session's day: the saved one, or a new one not yet added.
+
+    Args:
+        session: The database session.
+        meal_session: The meal session.
+        served_on: The date.
+
+    Returns:
+        The session day.
+    """
+    saved = session.exec(
+        select(MealSessionDay).where(
+            MealSessionDay.meal_session_id == meal_session.id,
+            MealSessionDay.served_on == served_on,
+        )
+    ).first()
+    return saved or MealSessionDay(
+        home_id=meal_session.home_id,
+        meal_session_id=meal_session.id,
+        served_on=served_on,
+    )
+
+
+def meal_day_out(session: Session, day: MealSessionDay) -> MealDayOut:
+    """A saved session day, with its Cook for and the month's home guests.
+
+    Args:
+        session: The database session.
+        day: The saved session day.
+
+    Returns:
+        The session day and its totals.
+    """
+    entries = entries_on(session, day.home_id, day.served_on)
+    days = days_on(session, day.home_id, day.served_on)
+    start = month_start(day.served_on)
+    month = days_between(session, day.home_id, start, next_month_start(start))
+    in_session = day.meal_session_id
+    return MealDayOut(
+        **session_day_out(day).model_dump(),
+        cook_for=cook_for(
+            (e for e in entries if e.meal_session_id == in_session),
+            (d for d in days if d.meal_session_id == in_session),
+        ),
+        cook_for_total=cook_for(entries, days),
+        home_guests_total=sum(each.home_guests for each in month),
+    )
+
+
+def session_day_out(day: MealSessionDay) -> SessionDayOut:
+    """A session day as the screens show it.
+
+    Args:
+        day: The session day.
+
+    Returns:
+        Its session, date, home guests and confirmation.
+    """
+    return SessionDayOut(
+        meal_session_id=day.meal_session_id,
+        served_on=day.served_on,
+        home_guests=day.home_guests,
+        confirmed_by=None,
+        confirmed_at=None,
+        locked=False,
+    )
+
+
+def cook_for(entries: Iterable[MealEntry], days: Iterable[MealSessionDay]) -> Decimal:
+    """Plates to cook: own + guest meals and home guests, without weights (BR-24).
+
+    Args:
+        entries: The members' meal entries to count.
+        days: The session days whose home guests count.
+
+    Returns:
+        The number of plates.
+    """
+    return plates(entries) + sum(each.home_guests for each in days)
+
+
+def days_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealSessionDay]:
+    """A home's session days for one date, in the sessions that are on.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        day: The date.
+
+    Returns:
+        The session days.
+    """
+    return list(
+        session.exec(
+            select(MealSessionDay)
+            .join(MealSession, col(MealSession.id) == MealSessionDay.meal_session_id)
+            .where(
+                MealSessionDay.home_id == home_id,
+                MealSessionDay.served_on == day,
+                col(MealSession.is_on),
+            )
+        )
+    )
+
+
+def days_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[MealSessionDay]:
+    """A home's session days from ``start`` up to the day before ``end``.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        The session days, in every session.
+    """
+    return list(
+        session.exec(
+            select(MealSessionDay).where(
+                MealSessionDay.home_id == home_id,
+                col(MealSessionDay.served_on) >= start,
+                col(MealSessionDay.served_on) < end,
+            )
+        )
     )
 
 
@@ -321,18 +523,25 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     sessions = sessions_on(session, home_id)
     members = living_on(session, home_id, today)
     entries = entries_on(session, home_id, today)
+    days = days_on(session, home_id, today)
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
+    guests = {day.meal_session_id: day.home_guests for day in days}
     return TodaysMealsOut(
         date=today,
         sessions=[
             TodaySessionOut(
                 id=each.id,
                 kind=each.kind,
-                cook_for=plates(e for e in entries if e.meal_session_id == each.id),
+                home_guests=guests.get(each.id, 0),
+                cook_for=cook_for(
+                    (e for e in entries if e.meal_session_id == each.id),
+                    (d for d in days if d.meal_session_id == each.id),
+                ),
             )
             for each in sessions
         ],
-        cook_for_total=plates(entries),
+        cook_for_total=cook_for(entries, days),
+        home_guests_total=sum(guests.values()),
         members=[
             TodayMemberOut(
                 membership_id=member.id,
@@ -502,6 +711,7 @@ def meal_month(
         )
     end = next_month_start(month)
     entries = entries_between(session, home.id, month, end)
+    month_days = days_between(session, home.id, month, end)
     sessions = grid_sessions(session, home.id, entries)
     members = living_between(session, home.id, month, end)
     days = [month + timedelta(days=n) for n in range((end - month).days)]
@@ -547,6 +757,8 @@ def meal_month(
             for each in sessions
         ],
         total=plates(entries),
+        days=[session_day_out(day) for day in month_days],
+        home_guests_total=sum(day.home_guests for day in month_days),
     )
 
 

@@ -14,10 +14,11 @@ from app.modules.meals import service
 from app.modules.meals.models import (
     MealEntry,
     MealSession,
+    MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
 )
-from app.modules.meals.schemas import MealEntryIn
+from app.modules.meals.schemas import MealDayIn, MealEntryIn
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
@@ -696,3 +697,193 @@ def test_grid_members_have_the_days_they_lived_in_the_home(
     lived = {each.name: each.lived_days for each in grid.members}
     assert lived["Maruf"] == [date(2026, 11, n) for n in range(1, 25)]
     assert lived["Rabbi Hasan"] == [date(2026, 11, n) for n in range(1, 31)]
+
+
+def home_guests(
+    flat: Flat,
+    guests: int,
+    kind: MealSessionKind = MealSessionKind.DINNER,
+    served_on: date = TODAY,
+) -> MealDayIn:
+    """The home guests of one date and session."""
+    return MealDayIn(
+        meal_session_id=flat.sessions[kind].id, served_on=served_on, home_guests=guests
+    )
+
+
+def test_manager_sets_home_guests_and_they_count_in_cook_for(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Rabbi has 1 lunch and Maruf 1 dinner; on 20 Nov dinner had
+          2 home guests
+    WHEN  Hijam (manager) sets 1 home guest at dinner today
+    THEN  the answer has 1 home guest, dinner's Cook for 2, the day's 3, the
+          month's 3 home guests, not confirmed and not locked
+    """
+    service.save_meal_entry(session, flat.rabbi, meals(flat, flat.rabbi), clock())
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+    )
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 2, served_on=date(2026, 11, 20)), clock()
+    )
+
+    saved = service.save_home_guests(session, flat.hijam, home_guests(flat, 1), clock())
+
+    assert (saved.home_guests, saved.cook_for, saved.cook_for_total) == (1, 2, 3)
+    assert saved.home_guests_total == 3
+    assert (saved.confirmed_by, saved.confirmed_at, saved.locked) == (
+        None,
+        None,
+        False,
+    )
+
+
+def test_home_guest_changes_are_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN dinner today has no home guests
+    WHEN  Hijam sets 2 home guests, then 1
+    THEN  dinner today has one day row, and the history has both changes, by
+          him, with the old and new home guests
+    """
+    service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
+    service.save_home_guests(session, flat.hijam, home_guests(flat, 1), clock())
+
+    day = session.exec(
+        select(MealSessionDay).where(MealSessionDay.home_id == flat.home_id)
+    ).one()
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    assert [
+        (row.entity_id, row.changed_by, row.action, row.old_values, row.new_values)
+        for row in rows
+    ] == [
+        (day.id, flat.hijam.id, ChangeAction.CREATE, None, {"home_guests": 2}),
+        (
+            day.id,
+            flat.hijam.id,
+            ChangeAction.UPDATE,
+            {"home_guests": 2},
+            {"home_guests": 1},
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "served_on", "message"),
+    [
+        pytest.param(
+            MealSessionKind.DINNER,
+            date(2026, 10, 31),
+            "Meals can be set from 1 Nov 2026.",
+            id="before the first month",
+        ),
+        pytest.param(
+            MealSessionKind.DINNER,
+            date(2027, 1, 1),
+            "Meals can be set up to 31 Dec 2026.",
+            id="after next month",
+        ),
+        pytest.param(
+            MealSessionKind.BREAKFAST,
+            TODAY,
+            "Breakfast is off in this home.",
+            id="session off",
+        ),
+    ],
+)
+def test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    kind: MealSessionKind,
+    served_on: date,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November; it is 21 Nov; Breakfast is off
+    WHEN  Hijam sets home guests before November, after December, or at
+          breakfast
+    THEN  it is refused (400) with the same message as for meals
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.save_home_guests(
+            session, flat.hijam, home_guests(flat, 1, kind, served_on), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+def test_todays_meals_count_home_guests_in_cook_for(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Maruf has 1 dinner, and dinner has 2 home guests
+    WHEN  today's meals are read
+    THEN  lunch has 0 home guests and Cook for 0; dinner 2 home guests and
+          Cook for 3; the day's Cook for is 3 and its home guests 2
+    """
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+    )
+    service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert [
+        (each.kind, each.home_guests, each.cook_for) for each in today.sessions
+    ] == [
+        ("lunch", 0, 0),
+        ("dinner", 2, 3),
+    ]
+    assert (today.cook_for_total, today.home_guests_total) == (3, 2)
+
+
+def test_saving_meals_answers_cook_for_with_home_guests(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN dinner today has 2 home guests
+    WHEN  Maruf sets his dinner today to 1
+    THEN  the answer has dinner's Cook for 3, and the day's 3
+    """
+    service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
+
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+    )
+
+    assert (saved.cook_for, saved.cook_for_total) == (3, 3)
+
+
+def test_meal_month_has_each_days_home_guests_and_the_months_total(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November dinner had 2 home guests on 20 Nov, and lunch has 1
+          today
+    WHEN  Rabbi reads November's grid
+    THEN  its days have those two, and the month has 3 home guests
+    """
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 2, served_on=date(2026, 11, 20)), clock()
+    )
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 1, MealSessionKind.LUNCH), clock()
+    )
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert sorted(
+        (day.served_on, day.meal_session_id, day.home_guests) for day in grid.days
+    ) == [
+        (date(2026, 11, 20), flat.sessions[MealSessionKind.DINNER].id, 2),
+        (TODAY, flat.sessions[MealSessionKind.LUNCH].id, 1),
+    ]
+    assert grid.home_guests_total == 3

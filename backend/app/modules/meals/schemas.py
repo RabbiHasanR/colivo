@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -56,6 +56,8 @@ class TodaySessionOut(BaseModel):
 
     id: uuid.UUID
     kind: MealSessionKind
+    # Guests of the whole home (FR-107), counted in Cook for.
+    home_guests: int
     cook_for: Decimal
 
 
@@ -75,6 +77,7 @@ class TodaysMealsOut(BaseModel):
     # The sessions that are on, in the order of the day.
     sessions: list[TodaySessionOut]
     cook_for_total: Decimal
+    home_guests_total: int
     # Everyone who lives in the home today, A to Z.
     members: list[TodayMemberOut]
     # The one asking, when they live there today: their own row.
@@ -125,6 +128,19 @@ class ColumnTotalOut(BaseModel):
     total: Decimal
 
 
+class SessionDayOut(BaseModel):
+    """One session on one date: its home guests and confirmation (FR-107, FR-108)."""
+
+    meal_session_id: uuid.UUID
+    served_on: date
+    home_guests: int
+    # Who confirmed it and when, in the home's time zone; none while waiting.
+    confirmed_by: str | None
+    confirmed_at: datetime | None
+    # The one asking can no longer change their meals in it (B21).
+    locked: bool
+
+
 class MealMonthOut(BaseModel):
     """The meal grid for a month (B12): logged meals, without weights."""
 
@@ -138,3 +154,26 @@ class MealMonthOut(BaseModel):
     day_totals: list[DayTotalOut]
     column_totals: list[ColumnTotalOut]
     total: Decimal
+    # The month's session days with home guests or a confirmation (FR-107,
+    # FR-108), and its home guests in all.
+    days: list[SessionDayOut]
+    home_guests_total: int
+
+
+class MealDayIn(BaseModel):
+    """Home guests for one date and session (FR-107)."""
+
+    meal_session_id: uuid.UUID
+    served_on: date
+    # Whole guests of the home, 0 or more.
+    home_guests: int = Field(ge=0)
+
+
+class MealDayOut(SessionDayOut):
+    """A saved session day, with the totals the screens show."""
+
+    # Plates to cook for the session that day and for the whole day (BR-24).
+    cook_for: Decimal
+    cook_for_total: Decimal
+    # The month's home guests, for the grid's Month row.
+    home_guests_total: int

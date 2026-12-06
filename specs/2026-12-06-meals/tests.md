@@ -152,15 +152,15 @@ change it" is T21.4 and T21.5)
 
 ### B17 — The owner or a manager sets home guests; they show in the grid and Today's meals and count in Cook for
 
-- [x] T17.1 unit — `test_manager_sets_home_guests_and_they_count_in_cook_for` (the answer: home guests, Cook for, Cook for total, the month's home guests)
-- [x] T17.2 unit — `test_home_guest_changes_are_kept_in_history` (set, then changed: one row, two `change_log` rows)
-- [x] T17.3 unit — `test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off` (parametrised: before the first month, after next month, session off)
-- [x] T17.4 unit — `test_todays_meals_count_home_guests_in_cook_for` (per session, Cook for, `home_guests_total`)
-- [x] T17.5 unit — `test_saving_meals_answers_cook_for_with_home_guests`
-- [x] T17.6 unit — `test_meal_month_has_each_days_home_guests_and_the_months_total`
-- [x] T17.7 unit — `test_database_allows_one_session_day_per_date`
-- [x] T17.8 integration — `PUT /api/v1/meal-days` answers 200 for a manager
-- [x] T17.9 integration — `PUT /api/v1/meal-days` answers 404 for another home's session
+- [x] T17.1 unit — `test_manager_sets_home_guests_and_they_count_in_cook_for` (the answer: home guests, Cook for, Cook for total, the month's home guests) ✅
+- [x] T17.2 unit — `test_home_guest_changes_are_kept_in_history` (set, then changed: one row, two `change_log` rows) ✅
+- [x] T17.3 unit — `test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off` (parametrised: before the first month, after next month, session off) ✅
+- [x] T17.4 unit — `test_todays_meals_count_home_guests_in_cook_for` (per session, Cook for, `home_guests_total`) ✅
+- [x] T17.5 unit — `test_saving_meals_answers_cook_for_with_home_guests` ✅
+- [x] T17.6 unit — `test_meal_month_has_each_days_home_guests_and_the_months_total` ✅
+- [x] T17.7 unit — `test_database_allows_one_session_day_per_date` ✅ (passed at once: the agreed schema has the rule; checked it fails without the unique constraint)
+- [x] T17.8 integration — `PUT /api/v1/meal-days` answers 200 for a manager ✅ (`test_setting_home_guests_answers_200_for_a_manager`)
+- [x] T17.9 integration — `PUT /api/v1/meal-days` answers 404 for another home's session ✅ (`test_setting_home_guests_answers_404_for_another_homes_session`; passed at once: sessions are looked up in the editor's home; checked it fails with a lookup by id only)
 - [x] T17.10 web integration — the grid's Home guests column shows "0 · 1" per session and the month's total
 - [x] T17.11 web integration — the home guests popup has a stepper per session; Save sends one save per session changed and closes
 - [x] T17.12 web integration — Today's meals on Home shows the Home guests row

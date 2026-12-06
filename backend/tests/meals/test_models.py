@@ -11,6 +11,7 @@ from app.modules.homes.models import Home
 from app.modules.meals.models import (
     MealEntry,
     MealSession,
+    MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
 )
@@ -170,6 +171,43 @@ def test_database_allows_one_weight_per_session_and_month(session: Session) -> N
             meal_session_id=weight.meal_session_id,
             starts_on=weight.starts_on,
             weight=Decimal("0.5"),
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def dinner_day(session: Session, **changes: Any) -> MealSessionDay:
+    """Dinner on 21 Nov 2026 in "Our Flat", with no home guests, with changes."""
+    home = our_flat(session)
+    dinner = MealSession(home_id=home.id, kind=MealSessionKind.DINNER, is_on=True)
+    session.add(dinner)
+    session.flush()
+    fields: dict[str, Any] = {
+        "home_id": home.id,
+        "meal_session_id": dinner.id,
+        "served_on": date(2026, 11, 21),
+    }
+    return MealSessionDay(**(fields | changes))
+
+
+def test_database_allows_one_session_day_per_date(session: Session) -> None:
+    """
+    GIVEN dinner on 21 Nov 2026 has its day row
+    WHEN  a second row for dinner that day is saved, past the service
+    THEN  the database refuses it
+    """
+    day = dinner_day(session)
+    session.add(day)
+    session.flush()
+
+    session.add(
+        MealSessionDay(
+            home_id=day.home_id,
+            meal_session_id=day.meal_session_id,
+            served_on=day.served_on,
+            home_guests=1,
         )
     )
 

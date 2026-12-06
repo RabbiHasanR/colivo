@@ -12,6 +12,8 @@ from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    MealDayIn,
+    MealDayOut,
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
@@ -71,3 +73,18 @@ def save_meal_entry(
     set_response_message(request, "Meals saved")
     response.status_code = 200
     return service.save_meal_entry(session, membership, data, clock())
+
+
+@router.put("/meal-days")
+def save_home_guests(
+    request: Request,
+    response: Response,
+    data: MealDayIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MealDayOut:
+    """Set the home guests of one date and session (B17)."""
+    set_response_message(request, "Home guests saved")
+    response.status_code = 200
+    return service.save_home_guests(session, membership, data, clock())
