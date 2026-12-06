@@ -654,3 +654,51 @@ def test_confirming_answers_404_for_another_homes_session(
         ).all()
         == []
     )
+
+
+def sessions_body(**changes: dict[str, Any]) -> list[dict[str, Any]]:
+    """The body of PUT /meal-sessions: Lunch and Dinner on at 1, Breakfast
+    off at 0.5, with changes per kind.
+    """
+    sessions = {
+        "breakfast": {"kind": "breakfast", "is_on": False, "weight": "0.5"},
+        "lunch": {"kind": "lunch", "is_on": True, "weight": "1"},
+        "dinner": {"kind": "dinner", "is_on": True, "weight": "1"},
+    }
+    return [sessions[kind] | changes.get(kind, {}) for kind in sessions]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: owner turns breakfast on at half a meal"
+)
+def test_owner_turns_breakfast_on_at_half_a_meal(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in; Breakfast is off
+    WHEN  he turns Breakfast on, counting as half a meal
+    THEN  the meal sessions list Breakfast on at 0.5, and today's meals
+          have a Breakfast session
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    saved = client.put(
+        "/api/v1/meal-sessions",
+        json=sessions_body(breakfast={"is_on": True}),
+    )
+    listed = client.get("/api/v1/meal-sessions").json()["data"]
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert saved.status_code == 200
+    assert [
+        (each["kind"], each["is_on"], Decimal(each["weight"])) for each in listed
+    ] == [
+        ("breakfast", True, Decimal("0.5")),
+        ("lunch", True, Decimal(1)),
+        ("dinner", True, Decimal(1)),
+    ]
+    assert [each["kind"] for each in today["sessions"]] == [
+        "breakfast",
+        "lunch",
+        "dinner",
+    ]
