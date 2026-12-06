@@ -111,6 +111,7 @@ export const schemas = [
     kind: true,
     is_on: true,
     weight: true,
+    closes_at: true,
   }),
   resource<Schemas['MealMonthOut']>('meal-month', {
     month: true,

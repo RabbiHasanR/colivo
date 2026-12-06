@@ -3866,7 +3866,7 @@
           "Meals"
         ],
         "summary": "Save Meal Sessions",
-        "description": "Turn the meal sessions on or off and set their weights (B26-B29).",
+        "description": "Turn the meal sessions on or off and set their weights (B26-B29, B32).",
         "operationId": "save_meal_sessions_api_v1_meal_sessions_put",
         "parameters": [
           {
@@ -6266,25 +6266,30 @@
             "anyOf": [
               {
                 "type": "number",
-                "multipleOf": 0.5,
-                "maximum": 1.0,
-                "minimum": 0.5
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string"
               }
             ],
             "title": "Weight"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Closes At"
           }
         },
         "type": "object",
         "required": [
           "kind",
           "is_on",
-          "weight"
+          "weight",
+          "closes_at"
         ],
         "title": "MealSessionIn",
-        "description": "One meal session as the owner sets it on Home rules (FR-106)."
+        "description": "One meal session as the owner or a manager sets it on Home rules (FR-106)."
       },
       "MealSessionKind": {
         "type": "string",
@@ -6313,6 +6318,11 @@
           "weight": {
             "type": "string",
             "title": "Weight"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Closes At"
           }
         },
         "type": "object",
@@ -6320,10 +6330,11 @@
           "id",
           "kind",
           "is_on",
-          "weight"
+          "weight",
+          "closes_at"
         ],
         "title": "MealSessionOut",
-        "description": "A meal session, with its weight this month."
+        "description": "A meal session, with its weight this month and its closing time."
       },
       "MemberIn": {
         "properties": {
@@ -8815,6 +8826,11 @@
           "kind": {
             "$ref": "#/components/schemas/MealSessionKind"
           },
+          "closes_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Closes At"
+          },
           "home_guests": {
             "type": "integer",
             "title": "Home Guests"
@@ -8855,6 +8871,7 @@
         "required": [
           "id",
           "kind",
+          "closes_at",
           "home_guests",
           "cook_for",
           "confirmed_by",

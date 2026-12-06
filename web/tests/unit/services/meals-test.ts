@@ -179,10 +179,11 @@ module('Unit | Service | meals', function (hooks) {
     log.clear();
 
     await meals.saveSessions(
-      startingSessions.map(({ kind, weight }) => ({
+      startingSessions.map(({ kind, weight, closes_at }) => ({
         kind,
         is_on: true,
         weight,
+        closes_at,
       })),
     );
     const sessions = await meals.readSessions();

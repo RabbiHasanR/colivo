@@ -39,6 +39,13 @@ export function todayMember(
   };
 }
 
+/** When each session closes in a new home (B34), as the API writes it. */
+export const CLOSES_AT = {
+  breakfast: '07:00:00',
+  lunch: '12:00:00',
+  dinner: '18:00:00',
+} as const;
+
 /** A session today: no home guests and waiting, unless given. */
 export function todaySession(
   id: string,
@@ -49,6 +56,7 @@ export function todaySession(
   return {
     id,
     kind,
+    closes_at: CLOSES_AT[kind],
     cook_for,
     home_guests: 0,
     confirmed_by: null,
@@ -301,9 +309,27 @@ export type MealSessionFields = Schemas['MealSessionIn'];
 
 /** A new home's sessions: Breakfast off at half a meal, Lunch and Dinner on at 1. */
 export const startingSessions: MealSession[] = [
-  { id: BREAKFAST_ID, kind: 'breakfast', is_on: false, weight: '0.5' },
-  { id: LUNCH_ID, kind: 'lunch', is_on: true, weight: '1.0' },
-  { id: DINNER_ID, kind: 'dinner', is_on: true, weight: '1.0' },
+  {
+    id: BREAKFAST_ID,
+    kind: 'breakfast',
+    is_on: false,
+    weight: '0.5',
+    closes_at: CLOSES_AT.breakfast,
+  },
+  {
+    id: LUNCH_ID,
+    kind: 'lunch',
+    is_on: true,
+    weight: '1.0',
+    closes_at: CLOSES_AT.lunch,
+  },
+  {
+    id: DINNER_ID,
+    kind: 'dinner',
+    is_on: true,
+    weight: '1.0',
+    closes_at: CLOSES_AT.dinner,
+  },
 ];
 
 /**

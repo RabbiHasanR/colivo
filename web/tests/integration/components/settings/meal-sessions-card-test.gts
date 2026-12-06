@@ -40,9 +40,14 @@ module(
         .hasAttribute('aria-pressed', 'true');
       assert.deepEqual(sent, [
         [
-          { kind: 'breakfast', is_on: true, weight: '0.5' },
-          { kind: 'lunch', is_on: true, weight: '1.0' },
-          { kind: 'dinner', is_on: true, weight: '1.0' },
+          {
+            kind: 'breakfast',
+            is_on: true,
+            weight: '0.5',
+            closes_at: '07:00:00',
+          },
+          { kind: 'lunch', is_on: true, weight: '1.0', closes_at: '12:00:00' },
+          { kind: 'dinner', is_on: true, weight: '1.0', closes_at: '18:00:00' },
         ],
       ]);
     });
@@ -93,9 +98,14 @@ module(
 
       assert.deepEqual(sent, [
         [
-          { kind: 'breakfast', is_on: false, weight: '1.0' },
-          { kind: 'lunch', is_on: true, weight: '1.0' },
-          { kind: 'dinner', is_on: true, weight: '1.0' },
+          {
+            kind: 'breakfast',
+            is_on: false,
+            weight: '1.0',
+            closes_at: '07:00:00',
+          },
+          { kind: 'lunch', is_on: true, weight: '1.0', closes_at: '12:00:00' },
+          { kind: 'dinner', is_on: true, weight: '1.0', closes_at: '18:00:00' },
         ],
       ]);
     });

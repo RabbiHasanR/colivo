@@ -1109,7 +1109,7 @@ export interface paths {
         get: operations["list_meal_sessions_api_v1_meal_sessions_get"];
         /**
          * Save Meal Sessions
-         * @description Turn the meal sessions on or off and set their weights (B26-B29).
+         * @description Turn the meal sessions on or off and set their weights (B26-B29, B32).
          */
         put: operations["save_meal_sessions_api_v1_meal_sessions_put"];
         post?: never;
@@ -2095,7 +2095,7 @@ export interface components {
         };
         /**
          * MealSessionIn
-         * @description One meal session as the owner sets it on Home rules (FR-106).
+         * @description One meal session as the owner or a manager sets it on Home rules (FR-106).
          */
         MealSessionIn: {
             kind: components["schemas"]["MealSessionKind"];
@@ -2103,6 +2103,11 @@ export interface components {
             is_on: boolean;
             /** Weight */
             weight: number | string;
+            /**
+             * Closes At
+             * Format: time
+             */
+            closes_at: string;
         };
         /**
          * MealSessionKind
@@ -2112,7 +2117,7 @@ export interface components {
         MealSessionKind: "breakfast" | "lunch" | "dinner";
         /**
          * MealSessionOut
-         * @description A meal session, with its weight this month.
+         * @description A meal session, with its weight this month and its closing time.
          */
         MealSessionOut: {
             /**
@@ -2125,6 +2130,11 @@ export interface components {
             is_on: boolean;
             /** Weight */
             weight: string;
+            /**
+             * Closes At
+             * Format: time
+             */
+            closes_at: string;
         };
         /**
          * MemberIn
@@ -2933,6 +2943,11 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["MealSessionKind"];
+            /**
+             * Closes At
+             * Format: time
+             */
+            closes_at: string;
             /** Home Guests */
             home_guests: number;
             /** Cook For */

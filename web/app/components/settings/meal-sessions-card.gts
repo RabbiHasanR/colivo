@@ -27,7 +27,12 @@ const LEGEND = 'px-1 text-[15px] font-semibold';
 
 /** Sessions as the card changes and saves them. */
 function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
-  return sessions.map(({ kind, is_on, weight }) => ({ kind, is_on, weight }));
+  return sessions.map(({ kind, is_on, weight, closes_at }) => ({
+    kind,
+    is_on,
+    weight,
+    closes_at,
+  }));
 }
 
 interface MealSessionsCardSignature {
