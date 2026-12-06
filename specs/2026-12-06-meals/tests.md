@@ -125,4 +125,4 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B11 — Another home's member → 404 (moved here from group 2)
 
-- [x] T11.2 integration — `PUT /api/v1/meal-entries` answers 404 when a manager sends another home's member
+- [x] T11.2 integration — `PUT /api/v1/meal-entries` answers 404 when a manager sends another home's member ✅ (`test_saving_meals_answers_404_for_another_homes_member`; passed at once: the member is looked up in the home only; checked it answers 400 naming Karim without that)

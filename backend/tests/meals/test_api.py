@@ -378,3 +378,37 @@ def test_meal_grid_answers_422_for_a_month_that_isnt_a_date(
     response = client.get("/api/v1/meals", params={"month": "November"})
 
     assert response.status_code == 422
+
+
+def test_saving_meals_answers_404_for_another_homes_member(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in; Karim is in "Old Fort"
+    WHEN  he sets Karim's lunch today, in Old Fort's lunch
+    THEN  it answers 404, and nothing about Karim or Old Fort is in the answer
+    """
+    karim = member_of_old_fort(session)
+    service.add_meal_sessions(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_lunch = session.exec(
+        select(MealSession).where(
+            MealSession.home_id == karim.home_id,
+            MealSession.kind == MealSessionKind.LUNCH,
+        )
+    ).one()
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.hijam, MealSessionKind.LUNCH)
+        | {"membership_id": str(karim.id), "meal_session_id": str(old_fort_lunch.id)},
+    )
+
+    assert response.status_code == 404
+    assert "Karim" not in response.text
+    assert "Old Fort" not in response.text
