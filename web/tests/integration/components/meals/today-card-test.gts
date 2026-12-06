@@ -6,9 +6,11 @@ import {
   DINNER_ID,
   LUNCH_ID,
   confirmMealsApi,
+  saveHomeGuestsApi,
   todaySession,
   todaysMeals,
   type ConfirmFields,
+  type MealDayFields,
 } from 'colivo-web/tests/helpers/meals';
 import TodayCard from 'colivo-web/components/meals/today-card';
 
@@ -54,6 +56,42 @@ module('Integration | Component | meals/today-card', function (hooks) {
 
     assert.deepEqual(sent, [
       { served_on: '2026-11-21', meal_session_ids: [DINNER_ID] },
+    ]);
+  });
+
+  test("a manager's + Add a home guest opens today's home guests and saves them", async function (assert) {
+    // GIVEN today (21 Nov) 1 home guest at dinner
+    // WHEN  a manager presses + Add a home guest, + on dinner, and Save
+    // THEN  the popup is today's, and one save is sent: dinner, 2 guests
+    const sent: MealDayFields[] = [];
+    worker.use(
+      saveHomeGuestsApi(
+        {
+          cook_for: '2',
+          cook_for_total: '2',
+          day_home_guests: 2,
+          home_guests_total: 2,
+        },
+        sent,
+      ),
+    );
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '0'),
+        todaySession(DINNER_ID, 'dinner', '1', { home_guests: 1 }),
+      ],
+    });
+    await render(
+      <template><TodayCard @today={{today}} @canManage={{true}} /></template>,
+    );
+
+    await click('[data-test-add-home-guest]');
+
+    assert.dom('[data-test-home-guests-dialog]').containsText('21 Nov');
+    await click('[data-test-home-guests-dialog] [data-test-more="dinner"]');
+    await click('[data-test-home-guests-save]');
+    assert.deepEqual(sent, [
+      { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
     ]);
   });
 });

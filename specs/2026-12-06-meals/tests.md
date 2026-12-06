@@ -166,6 +166,7 @@ change it" is T21.4 and T21.5)
 - [x] T17.12 web integration — Today's meals on Home shows the Home guests row ✅
 - [x] T17.13 web unit — `MealsService.saveHomeGuests` updates Home's Cook for from its answer when the date is today ✅
 - [x] T17.14 unit — `test_saving_home_guests_answers_the_days_home_guests` ✅ (added while building T17.13: Home's Home guests total is the day's, and the answer had only the month's)
+- [x] T17.15 web integration — the Today card's + Add a home guest (owner and managers) opens today's home guests popup, which saves them ✅ (added while building B22: the design has the button, and no test made it work)
 
 ### B18 — Home guests are whole numbers, 0 or more (422)
 

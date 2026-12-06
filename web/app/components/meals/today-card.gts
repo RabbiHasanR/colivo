@@ -1,4 +1,5 @@
 import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
@@ -9,6 +10,7 @@ import { dayMonth, timeOfDay } from '../../utils/dates';
 import { firstName, mealCount, sessionName } from '../../utils/meals';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import HomeGuestsDialog from './home-guests-dialog';
 
 /**
  * A session's confirmation as the design writes it: "Confirmed by Rabbi ·
@@ -19,6 +21,13 @@ function statusOf(session: TodaySession): string {
     return 'Waiting · not counted yet';
   }
   return `Confirmed by ${firstName(session.confirmed_by)} · ${timeOfDay(session.confirmed_at)} · locked for members`;
+}
+
+/** Today's home guests by session id, for their popup. */
+function homeGuestsToday(today: TodaysMeals): Record<string, number> {
+  return Object.fromEntries(
+    today.sessions.map((session) => [session.id, session.home_guests]),
+  );
 }
 
 /**
@@ -34,6 +43,17 @@ export default class TodayCard extends Component<{
   };
 }> {
   @service declare meals: MealsService;
+
+  /** Today's home guests popup is open. */
+  @tracked addingGuests = false;
+
+  @action openGuests(): void {
+    this.addingGuests = true;
+  }
+
+  @action closeGuests(): void {
+    this.addingGuests = false;
+  }
 
   @action async confirm(session: TodaySession): Promise<void> {
     await this.meals.confirmMeals(this.args.today.date, [session.id]);
@@ -66,6 +86,21 @@ export default class TodayCard extends Component<{
           {{/if}}
         </div>
       {{/each}}
+      {{#if @canManage}}
+        <Button
+          class="self-start"
+          data-test-add-home-guest
+          {{on "click" this.openGuests}}
+        >+ Add a home guest</Button>
+      {{/if}}
     </Card>
+    {{#if this.addingGuests}}
+      <HomeGuestsDialog
+        @sessions={{@today.sessions}}
+        @day={{@today.date}}
+        @saved={{homeGuestsToday @today}}
+        @onClose={{this.closeGuests}}
+      />
+    {{/if}}
   </template>
 }

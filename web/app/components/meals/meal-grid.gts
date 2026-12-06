@@ -128,6 +128,16 @@ function confirmationsOn(grid: MealMonth, day: string): Confirmation[] {
     .filter((each) => each.confirmed || each.session.is_on);
 }
 
+/** A day's home guests by session id, for their popup. */
+function homeGuestsOn(grid: MealMonth, day: string): Record<string, number> {
+  return Object.fromEntries(
+    grid.sessions.map((session) => [
+      session.id,
+      homeGuestsIn(grid.days, session.id, day),
+    ]),
+  );
+}
+
 /** A column's Month total, as the API counted it. */
 function columnTotal(grid: MealMonth, column: Column): string {
   const total = grid.column_totals.find(
@@ -321,8 +331,9 @@ export default class MealGrid extends Component<{
     {{/if}}
     {{#if this.guestsOn}}
       <HomeGuestsDialog
-        @grid={{@grid}}
+        @sessions={{@grid.sessions}}
         @day={{this.guestsOn}}
+        @saved={{homeGuestsOn @grid this.guestsOn}}
         @onClose={{this.closeGuests}}
       />
     {{/if}}

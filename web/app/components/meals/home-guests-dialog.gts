@@ -5,18 +5,20 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
-import type { MealMonth } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { homeGuestsIn, sessionName, steppedGuests } from '../../utils/meals';
+import { sessionName, steppedGuests } from '../../utils/meals';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
 import MealStepper from './meal-stepper';
 
 interface HomeGuestsDialogSignature {
   Args: {
-    grid: MealMonth;
+    /** The sessions of the day, in order. */
+    sessions: { id: string; kind: string }[];
     /** The date: `2026-11-21`. */
     day: string;
+    /** The day's home guests now, by session id; none is 0. */
+    saved: Record<string, number>;
     onClose: () => void;
   };
 }
@@ -31,8 +33,7 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
   /** Counts pressed so far, by session id; until then, the day's. */
   @tracked pressed: Record<string, number> = {};
 
-  saved = (sessionId: string): number =>
-    homeGuestsIn(this.args.grid.days, sessionId, this.args.day);
+  saved = (sessionId: string): number => this.args.saved[sessionId] ?? 0;
 
   count = (sessionId: string): number =>
     this.pressed[sessionId] ?? this.saved(sessionId);
@@ -46,7 +47,7 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
 
   @action async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    for (const session of this.args.grid.sessions) {
+    for (const session of this.args.sessions) {
       const home_guests = this.count(session.id);
       if (home_guests === this.saved(session.id)) continue;
       await this.meals.saveHomeGuests({
@@ -65,7 +66,7 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
       data-test-home-guests-dialog
     >
       <form class="flex flex-col gap-3" {{on "submit" this.save}}>
-        {{#each @grid.sessions as |session|}}
+        {{#each @sessions as |session|}}
           <div class="flex items-center justify-between gap-3">
             <span class="text-[15px] font-medium">{{sessionName
                 session.kind
