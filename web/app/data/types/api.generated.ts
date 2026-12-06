@@ -1891,6 +1891,8 @@ export interface components {
             cook_for: string;
             /** Cook For Total */
             cook_for_total: string;
+            /** Day Total */
+            day_total: string;
             /** Column Total */
             column_total: string;
             /** Month Total */

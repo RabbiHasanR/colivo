@@ -65,12 +65,12 @@ export function todaysMealsApi(today: TodaysMeals = onlyRabbiToday) {
   );
 }
 
-/** The totals a save answers with; the grid's two are 0 unless given. */
+/** The totals a save answers with; the grid's three are 0 unless given. */
 type SavedTotals = Pick<
   MealEntry,
   'member_total' | 'cook_for' | 'cook_for_total'
 > &
-  Partial<Pick<MealEntry, 'column_total' | 'month_total'>>;
+  Partial<Pick<MealEntry, 'day_total' | 'column_total' | 'month_total'>>;
 
 /**
  * `PUT /meal-entries` answers with the counts sent and the totals given
@@ -88,6 +88,7 @@ export function saveMealsApi(
       ...fields,
       own: String(fields.own),
       guests: String(fields.guests),
+      day_total: '0',
       column_total: '0',
       month_total: '0',
       ...totals,

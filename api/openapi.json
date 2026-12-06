@@ -5670,6 +5670,10 @@
             "type": "string",
             "title": "Cook For Total"
           },
+          "day_total": {
+            "type": "string",
+            "title": "Day Total"
+          },
           "column_total": {
             "type": "string",
             "title": "Column Total"
@@ -5689,6 +5693,7 @@
           "member_total",
           "cook_for",
           "cook_for_total",
+          "day_total",
           "column_total",
           "month_total"
         ],
