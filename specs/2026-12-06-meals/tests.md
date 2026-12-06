@@ -96,8 +96,8 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 
 ### B13 — The grid has who lived in the home that month, and the sessions on or with meals that month
 
-- [x] T13.1 unit — `test_meal_month_has_who_lived_in_the_home_that_month` (joined mid-month in; left before the month out)
-- [x] T13.2 unit — `test_meal_month_has_sessions_on_or_with_meals_that_month` (Breakfast off with no meals out; a session off with meals in, `is_on` false)
+- [x] T13.1 unit — `test_meal_month_has_who_lived_in_the_home_that_month` (joined mid-month in; left before the month out) ✅ (passed at once: built with T12.1; checked it fails when stays aren't de-duplicated, or when a stay that ended before the month counts)
+- [x] T13.2 unit — `test_meal_month_has_sessions_on_or_with_meals_that_month` (Breakfast off with no meals out; a session off with meals in, `is_on` false) ✅ (passed at once: built with T12.1; checked it fails when only sessions that are on count)
 - [x] T13.3 web integration — a day a member didn't live in the home shows "—" and doesn't open
 
 ### B14 — The month choice runs from the home's first month to next month; any other month → 400

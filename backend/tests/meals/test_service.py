@@ -487,3 +487,58 @@ def test_saving_meals_answers_with_the_columns_and_months_totals(
     )
 
     assert (saved.column_total, saved.month_total) == (Decimal(3), Decimal(4))
+
+
+def test_meal_month_has_who_lived_in_the_home_that_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN in "Our Flat" Hijam left at the end of November; Maruf leaves on
+          10 Dec and comes back on 20 Dec; Shafin joins on 24 Dec and Tanvir
+          in January
+    WHEN  Rabbi reads December's grid
+    THEN  it has Maruf (once), Rabbi Hasan and Shafin, A to Z, and not Hijam
+          or Tanvir
+    """
+    stay_of(session, flat.hijam).ends_on = date(2026, 12, 1)
+    stay_of(session, flat.maruf).ends_on = date(2026, 12, 10)
+    session.add(
+        MembershipPeriod(
+            home_id=flat.home_id,
+            membership_id=flat.maruf.id,
+            starts_on=date(2026, 12, 20),
+        )
+    )
+    for name, phone, joined_on in (
+        ("Shafin", "+8801700000001", date(2026, 12, 24)),
+        ("Tanvir", "+8801700000002", date(2027, 1, 1)),
+    ):
+        new_member(session, flat.home_id, name, phone, joined_on=joined_on)
+    session.flush()
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 12, 1), clock())
+
+    assert [each.name for each in grid.members] == ["Maruf", "Rabbi Hasan", "Shafin"]
+
+
+def test_meal_month_has_sessions_on_or_with_meals_that_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf had dinner today, then Dinner was turned off; Breakfast is
+          off with no meals; Lunch is on
+    WHEN  Rabbi reads November's grid
+    THEN  it has Lunch (on) and Dinner (off, for its meals), not Breakfast
+    """
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+    )
+    flat.sessions[MealSessionKind.DINNER].is_on = False
+    session.flush()
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert [(each.kind, each.is_on) for each in grid.sessions] == [
+        ("lunch", True),
+        ("dinner", False),
+    ]
