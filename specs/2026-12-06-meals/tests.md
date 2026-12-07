@@ -549,7 +549,7 @@ Backend acceptance: `backend/tests/meals/test_api.py::test_manager_adds_an_eveni
 (at 10:00 on 21 Nov Hijam adds "Evening snack", 0.5, closing 17:00 → 201;
 Maruf sets the evening snack to 1 for today; today's meals list it last with
 Cook for 1; Hijam confirms it and Maruf's billable meals gain 0.5)
-Web acceptance: `web/tests/acceptance/meal-sessions-test.ts` › manager adds a session and it appears on the grid
+Web acceptance: `web/tests/acceptance/meal-sessions-test.ts` › manager adds a session and it appears on the grid ✅ (passed with B50)
 (as Hijam on Home rules: + Add a session → "Evening snack", 0.5, 17:00 → Add
 sends one `POST /meal-sessions`, the card shows the new row last; on Meals
 the grid has an "Evening snack" column)
@@ -573,8 +573,8 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 - [x] T50.6 integration — `POST /api/v1/meal-sessions` answers 201 with the sessions in order (`test_adding_a_session_answers_201_with_the_sessions`) ✅
 - [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`) ✅ (POST, then DELETE with B53)
 - [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`) ✅
-- [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last
-- [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`)
+- [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last ✅ (the popup is `settings/new-session-dialog.gts`; changes not saved yet stay)
+- [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`) ✅ (adding; passed at once, `addSession` was written for T50.9; checked with its marks taken out; removing joins it with B53)
 
 ### B51 — Renaming and reordering; every screen follows the order
 

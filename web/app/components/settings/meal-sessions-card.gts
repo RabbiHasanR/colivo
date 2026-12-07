@@ -18,6 +18,7 @@ import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 import MealStepper from '../meals/meal-stepper';
+import NewSessionDialog from './new-session-dialog';
 import { choiceClasses } from '../ui/choice-classes';
 
 /** A group of choices, as on the rules form below the card. */
@@ -99,6 +100,25 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   @tracked draftDefaults: HomeDefaults = this.savedDefaults;
   /** Why the API refused the last save: at least one stays on (B27). */
   @tracked refusal: Refusal | null = null;
+  /** Whether the "Add a session" popup is open (B50). */
+  @tracked adding = false;
+
+  @action openAdd(): void {
+    this.adding = true;
+  }
+
+  @action closeAdd(): void {
+    this.adding = false;
+  }
+
+  /** The new session goes last; changes not saved yet stay (B50). */
+  @action added(sessions: MealSession[]): void {
+    const known = new Set(this.saved.map((each) => each.id));
+    const fresh = fieldsOf(sessions.filter((each) => !known.has(each.id)));
+    this.saved = [...this.saved, ...fresh];
+    this.draft = [...this.draft, ...fresh];
+    this.adding = false;
+  }
 
   get sessionsChanged(): boolean {
     return JSON.stringify(this.draft) !== JSON.stringify(this.saved);
@@ -247,14 +267,25 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
               data-test-sessions-error
             >{{this.refusal.message}}</FormError>
           {{/if}}
-          <div>
+          <div class="flex flex-wrap items-center gap-3">
             <Button
               type="submit"
               disabled={{unless this.changed true}}
               data-test-save-sessions
             >Save sessions</Button>
+            <Button
+              @variant="outline"
+              data-test-add-session
+              {{on "click" this.openAdd}}
+            >+ Add a session</Button>
           </div>
         </form>
+        {{#if this.adding}}
+          <NewSessionDialog
+            @onAdded={{this.added}}
+            @onClose={{this.closeAdd}}
+          />
+        {{/if}}
       {{else}}
         <h2 class="text-[15px] font-semibold">Meal sessions</h2>
         <ul class="flex flex-col gap-1 text-sm">

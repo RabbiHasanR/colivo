@@ -7,6 +7,7 @@ import {
   BREAKFAST_ID,
   DINNER_ID,
   LUNCH_ID,
+  SNACK_ID,
   mealDefaults,
   mealDefaultsApi,
   mealSessionsApi,
@@ -15,6 +16,7 @@ import {
   type MealDefaultFields,
   type MealSessionFields,
   type MyDefaultsFields,
+  type NewMealSessionFields,
 } from 'colivo-web/tests/helpers/meals';
 import MealSessionsCard from 'colivo-web/components/settings/meal-sessions-card';
 
@@ -268,6 +270,45 @@ module(
         .dom(`[data-test-session-line="${DINNER_ID}"]`)
         .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
       assert.dom('[data-test-more]').doesNotExist();
+    });
+
+    test('+ Add a session adds one in a popup, and it shows last', async function (assert) {
+      // GIVEN the owner's card with Breakfast, Lunch and Dinner
+      // WHEN  they press + Add a session, enter "Evening snack", 0.5 and
+      //       17:00, and press Add
+      // THEN  one add is sent with those values, the popup closes, and the
+      //       snack is the last row, on
+      const added: NewMealSessionFields[] = [];
+      worker.use(...mealSessionsApi(undefined, [], added));
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await click('[data-test-add-session]');
+      await fillIn('[data-test-new-session-name]', 'Evening snack');
+      await fillIn('[data-test-new-session-weight]', '0.5');
+      await fillIn('[data-test-new-session-closes-at]', '17:00');
+      await click('[data-test-new-session-save]');
+
+      assert.deepEqual(added, [
+        { name: 'Evening snack', weight: '0.5', closes_at: '17:00' },
+      ]);
+      assert.dom('[data-test-new-session-name]').doesNotExist();
+      const rows = [...document.querySelectorAll('[data-test-session]')];
+      assert.strictEqual(
+        rows.at(-1)?.getAttribute('data-test-session'),
+        SNACK_ID,
+      );
+      assert
+        .dom(`[data-test-session="${SNACK_ID}"]`)
+        .hasAttribute('aria-pressed', 'true');
     });
   },
 );

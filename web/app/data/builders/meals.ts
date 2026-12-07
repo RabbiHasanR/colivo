@@ -42,6 +42,7 @@ export type MealDefaultFields = Schemas['MealDefaultIn'];
 
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
+export type NewMealSessionFields = Schemas['NewMealSessionIn'];
 
 const TODAY: Records = { resource: 'todays-meals' };
 const MONTH: Records = { resource: 'meal-month', id: 'month' };
@@ -103,6 +104,17 @@ export function getMealSessions() {
  */
 export function saveMealSessions(sessions: MealSessionFields[]) {
   return saveRequest('PUT', 'meal-sessions', sessions, {
+    ...SESSION,
+    replaces: 'meal-sessions',
+  });
+}
+
+/**
+ * Add a session, on and last (owner and managers, B50). The answer, every
+ * session, replaces the cached sessions.
+ */
+export function addMealSession(fields: NewMealSessionFields) {
+  return saveRequest('POST', 'meal-sessions', fields, {
     ...SESSION,
     replaces: 'meal-sessions',
   });

@@ -207,6 +207,46 @@ module('Unit | Service | meals', function (hooks) {
     assert.true(sessions[0]?.is_on);
   });
 
+  test('adding a session updates the cached sessions, and today, the grid and the defaults are read again', async function (assert) {
+    // GIVEN the sessions, today's meals, November's grid and the defaults
+    //       were read
+    // WHEN  a session is added
+    // THEN  the sessions come from the cache with it last, while today's
+    //       meals, the grid and the defaults are read from the API again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...mealSessionsApi(),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+      ...mealDefaultsApi(),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+    await meals.readDefaults();
+    log.clear();
+
+    await meals.addSession({
+      name: 'Evening snack',
+      weight: '0.5',
+      closes_at: '17:00',
+    });
+    const sessions = await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+    await meals.readDefaults();
+
+    assert.deepEqual(await log.sent(), [
+      'POST meal-sessions',
+      'GET meals/today',
+      'GET meals',
+      'GET meal-defaults',
+    ]);
+    assert.strictEqual(sessions.at(-1)?.name, 'Evening snack');
+  });
+
   test('an approval shows its answer on Home and in the grid, with nothing read again', async function (assert) {
     // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 1; he
     //       asked for 2

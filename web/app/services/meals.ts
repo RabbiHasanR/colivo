@@ -1,6 +1,7 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  addMealSession,
   askChange,
   confirmMeals,
   decideRequest,
@@ -28,6 +29,7 @@ import {
   type MealMonth,
   type MealSession,
   type MealSessionFields,
+  type NewMealSessionFields,
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
@@ -52,6 +54,7 @@ export type {
   MealMonth,
   MealSession,
   MealSessionFields,
+  NewMealSessionFields,
   TodayMember,
   TodaySession,
   TodaysMeals,
@@ -345,6 +348,21 @@ export default class MealsService extends Service {
     );
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
+    return content.data;
+  }
+
+  /**
+   * Add a session (B50). The answer replaces the cached sessions; today's
+   * meals, the grids and the defaults list it too, so they are read again
+   * when next shown (B72).
+   */
+  async addSession(fields: NewMealSessionFields): Promise<MealSession[]> {
+    const { content } = await this.store.request<Doc<MealSession[]>>(
+      addMealSession(fields),
+    );
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
+    this.store.markStale('meal-defaults');
     return content.data;
   }
 
