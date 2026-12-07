@@ -24,6 +24,7 @@ import {
   todayMember,
   todaysMeals,
   todaysMealsApi,
+  type MealEntryFields,
 } from 'colivo-web/tests/helpers/meals';
 
 module('Acceptance | today’s meals', function (hooks) {
@@ -68,6 +69,43 @@ module('Acceptance | today’s meals', function (hooks) {
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('2');
     assert.dom('[data-test-cook-for="lunch"]').hasText('2');
     assert.dom('[data-test-cook-for-total]').hasText('4');
+  });
+
+  test.todo('acceptance: member logs two own lunches', async function (assert) {
+    // GIVEN Maruf (member) is logged in; his lunch today is 0
+    // WHEN  he presses + four times on lunch in My meals today
+    // THEN  one save is sent with own 2, and Today's meals shows his lunch 2
+    //       and lunch's Cook for 2, from its answer
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      loggedInAs('member', { id: MARUF_ID }),
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          ],
+          my_membership_id: MARUF_ID,
+        }),
+      ),
+      saveMealsApi(
+        { member_total: '2', cook_for: '2', cook_for_total: '2' },
+        sent,
+      ),
+    );
+    await visit('/');
+
+    await Promise.all(
+      [1, 2, 3, 4].map(() =>
+        click('[data-test-my-meals] [data-test-more="lunch"]'),
+      ),
+    );
+
+    assert.deepEqual(
+      sent.map(({ own }) => own),
+      ['2'],
+    );
+    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('2');
+    assert.dom('[data-test-cook-for="lunch"]').hasText('2');
   });
 
   test("after switching home, Home shows the second home's meals, never the first's", async function (assert) {
