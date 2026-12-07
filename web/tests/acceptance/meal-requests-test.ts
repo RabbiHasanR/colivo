@@ -83,6 +83,7 @@ module('Acceptance | meal requests', function (hooks) {
               served_on: TODAY,
               own: '1.0',
               guests: '0.0',
+              is_default: false,
             },
           ],
         }),

@@ -1203,6 +1203,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Defaults
+         * @description Each session's default meals: the home's and one's own (B44-B46).
+         */
+        get: operations["read_defaults_api_v1_meal_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-defaults/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save My Defaults
+         * @description Set one's own default meals, all of them, and the switch (B44, B46).
+         */
+        put: operations["save_my_defaults_api_v1_meal_defaults_me_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-defaults/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Home Defaults
+         * @description Set the home's default meals for everyone; staff only (B45).
+         */
+        put: operations["save_home_defaults_api_v1_meal_defaults_home_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1706,6 +1766,8 @@ export interface components {
             own: string;
             /** Guests */
             guests: string;
+            /** Is Default */
+            is_default: boolean;
         };
         /**
          * GridMemberOut
@@ -2091,6 +2153,8 @@ export interface components {
             guests: string;
             /** Sure */
             sure: boolean;
+            /** Is Default */
+            is_default: boolean;
         };
         /**
          * MealDayIn
@@ -2159,6 +2223,29 @@ export interface components {
             home_guests_total: number;
             /** Can Undo */
             can_undo: boolean;
+        };
+        /**
+         * MealDefaultIn
+         * @description A default count of own meals in one session (B44, B45).
+         */
+        MealDefaultIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Own */
+            own: number | string;
+        };
+        /**
+         * MealDefaultsOut
+         * @description Each session's default meals, and whether the home's count for the viewer.
+         */
+        MealDefaultsOut: {
+            /** Uses Home Default */
+            uses_home_default: boolean;
+            /** Sessions */
+            sessions: components["schemas"]["SessionDefaultOut"][];
         };
         /**
          * MealEntryIn
@@ -2417,6 +2504,16 @@ export interface components {
          * @enum {string}
          */
         MethodKind: "phone" | "email";
+        /**
+         * MyDefaultsIn
+         * @description A member's own defaults, all of them, and whether the home's count (B46).
+         */
+        MyDefaultsIn: {
+            /** Uses Home Default */
+            uses_home_default: boolean;
+            /** Defaults */
+            defaults: components["schemas"]["MealDefaultIn"][];
+        };
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -2761,6 +2858,24 @@ export interface components {
             locked: boolean;
         };
         /**
+         * SessionDefaultOut
+         * @description A session's default meals: the home's, and the viewer's own (B44, B45).
+         */
+        SessionDefaultOut: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            kind: components["schemas"]["MealSessionKind"];
+            /** Is On */
+            is_on: boolean;
+            /** Home */
+            home: string;
+            /** Mine */
+            mine: string | null;
+        };
+        /**
          * SetupOut
          * @description The new-home checklist, in order.
          */
@@ -2948,6 +3063,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["MealDayOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[MealDefaultsOut] */
+        StandardResponse_MealDefaultsOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["MealDefaultsOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5649,6 +5774,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_RequestDecidedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_defaults_api_v1_meal_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealDefaultsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_my_defaults_api_v1_meal_defaults_me_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyDefaultsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealDefaultsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_home_defaults_api_v1_meal_defaults_home_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDefaultIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealDefaultsOut_"];
                 };
             };
             /** @description Validation Error */

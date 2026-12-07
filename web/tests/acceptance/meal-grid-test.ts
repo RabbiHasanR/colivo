@@ -127,6 +127,7 @@ module('Acceptance | meal grid', function (hooks) {
               served_on: '2026-12-02',
               own: '1.0',
               guests: '0.0',
+              is_default: false,
             },
           ],
           day_totals: december.map((served_on) => ({ served_on, total: '0' })),

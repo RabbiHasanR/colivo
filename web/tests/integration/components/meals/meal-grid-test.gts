@@ -30,6 +30,7 @@ const november = mealMonth({
       served_on: '2026-11-20',
       own: '1.0',
       guests: '1.0',
+      is_default: false,
     },
     {
       membership_id: RABBI_ID,
@@ -37,6 +38,7 @@ const november = mealMonth({
       served_on: '2026-11-21',
       own: '0.5',
       guests: '0.0',
+      is_default: false,
     },
   ],
   day_totals: novemberDays().map((served_on) => ({
@@ -205,6 +207,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
           served_on: '2026-11-20',
           own: '1.0',
           guests: '0.0',
+          is_default: false,
         },
       ],
     });
@@ -235,6 +238,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
           served_on: '2026-11-20',
           own: '1.0',
           guests: '0.0',
+          is_default: false,
         },
       ],
     });

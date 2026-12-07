@@ -4227,6 +4227,183 @@
           }
         }
       }
+    },
+    "/api/v1/meal-defaults": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Read Defaults",
+        "description": "Each session's default meals: the home's and one's own (B44-B46).",
+        "operationId": "read_defaults_api_v1_meal_defaults_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealDefaultsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-defaults/me": {
+      "put": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Save My Defaults",
+        "description": "Set one's own default meals, all of them, and the switch (B44, B46).",
+        "operationId": "save_my_defaults_api_v1_meal_defaults_me_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyDefaultsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealDefaultsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-defaults/home": {
+      "put": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Save Home Defaults",
+        "description": "Set the home's default meals for everyone; staff only (B45).",
+        "operationId": "save_home_defaults_api_v1_meal_defaults_home_put",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MealDefaultIn"
+                },
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealDefaultsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5365,6 +5542,10 @@
           "guests": {
             "type": "string",
             "title": "Guests"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
           }
         },
         "type": "object",
@@ -5373,7 +5554,8 @@
           "meal_session_id",
           "served_on",
           "own",
-          "guests"
+          "guests",
+          "is_default"
         ],
         "title": "GridEntryOut",
         "description": "One cell of the grid: a member's meals for a date and session."
@@ -6343,6 +6525,10 @@
           "sure": {
             "type": "boolean",
             "title": "Sure"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
           }
         },
         "type": "object",
@@ -6350,7 +6536,8 @@
           "meal_session_id",
           "own",
           "guests",
-          "sure"
+          "sure",
+          "is_default"
         ],
         "title": "MealCountOut",
         "description": "A member's own and guest meals in one session."
@@ -6483,6 +6670,58 @@
         ],
         "title": "MealDayOut",
         "description": "A saved session day, with the totals the screens show."
+      },
+      "MealDefaultIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Own"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "own"
+        ],
+        "title": "MealDefaultIn",
+        "description": "A default count of own meals in one session (B44, B45)."
+      },
+      "MealDefaultsOut": {
+        "properties": {
+          "uses_home_default": {
+            "type": "boolean",
+            "title": "Uses Home Default"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionDefaultOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uses_home_default",
+          "sessions"
+        ],
+        "title": "MealDefaultsOut",
+        "description": "Each session's default meals, and whether the home's count for the viewer."
       },
       "MealEntryIn": {
         "properties": {
@@ -7143,6 +7382,28 @@
         ],
         "title": "MethodKind",
         "description": "How a contact is reached."
+      },
+      "MyDefaultsIn": {
+        "properties": {
+          "uses_home_default": {
+            "type": "boolean",
+            "title": "Uses Home Default"
+          },
+          "defaults": {
+            "items": {
+              "$ref": "#/components/schemas/MealDefaultIn"
+            },
+            "type": "array",
+            "title": "Defaults"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uses_home_default",
+          "defaults"
+        ],
+        "title": "MyDefaultsIn",
+        "description": "A member's own defaults, all of them, and whether the home's count (B46)."
       },
       "PhotoIn": {
         "properties": {
@@ -7913,6 +8174,47 @@
         "title": "SessionDayOut",
         "description": "One session on one date: its home guests and confirmation (FR-107, FR-108)."
       },
+      "SessionDefaultOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "is_on": {
+            "type": "boolean",
+            "title": "Is On"
+          },
+          "home": {
+            "type": "string",
+            "title": "Home"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "kind",
+          "is_on",
+          "home",
+          "mine"
+        ],
+        "title": "SessionDefaultOut",
+        "description": "A session's default meals: the home's, and the viewer's own (B44, B45)."
+      },
       "SetupOut": {
         "properties": {
           "steps": {
@@ -8635,6 +8937,48 @@
           "message"
         ],
         "title": "StandardResponse[MealDayOut]"
+      },
+      "StandardResponse_MealDefaultsOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealDefaultsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MealDefaultsOut]"
       },
       "StandardResponse_MealEntryOut_": {
         "properties": {

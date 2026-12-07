@@ -87,7 +87,15 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
       ...grid.entries.filter(
         (each) => !(inColumn(each) && each.served_on === served_on),
       ),
-      { membership_id, meal_session_id, served_on, own, guests },
+      // A saved count is never a default (B44).
+      {
+        membership_id,
+        meal_session_id,
+        served_on,
+        own,
+        guests,
+        is_default: false,
+      },
     ],
     day_totals: grid.day_totals.map((day) =>
       day.served_on === served_on ? { ...day, total: saved.day_total } : day,

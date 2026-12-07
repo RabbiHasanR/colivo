@@ -231,6 +231,7 @@ module('Unit | Service | meals', function (hooks) {
               served_on: today,
               own: '1.0',
               guests: '0.0',
+              is_default: false,
             },
           ],
         }),
