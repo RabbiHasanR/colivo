@@ -490,3 +490,59 @@ export function decideRequestApi(decided: RequestDecided) {
     }),
   );
 }
+
+export type MealDefaults = Schemas['MealDefaultsOut'];
+export type SessionDefault = Schemas['SessionDefaultOut'];
+export type MyDefaultsFields = Schemas['MyDefaultsIn'];
+export type MealDefaultFields = Schemas['MealDefaultIn'];
+
+/** A session's defaults: none from the home or the member, unless given. */
+export function sessionDefault(
+  meal_session_id: string,
+  kind: SessionDefault['kind'],
+  fields: Partial<SessionDefault> = {},
+): SessionDefault {
+  return {
+    meal_session_id,
+    kind,
+    is_on: kind !== 'breakfast',
+    home: '0',
+    mine: null,
+    ...fields,
+  };
+}
+
+/** The defaults of a new home: none, and the member uses the home's. */
+export function mealDefaults(fields: Partial<MealDefaults> = {}): MealDefaults {
+  return {
+    uses_home_default: true,
+    sessions: [
+      sessionDefault(BREAKFAST_ID, 'breakfast'),
+      sessionDefault(LUNCH_ID, 'lunch'),
+      sessionDefault(DINNER_ID, 'dinner'),
+    ],
+    ...fields,
+  };
+}
+
+/**
+ * `GET /meal-defaults` answers with `defaults`. A save, `PUT
+ * /meal-defaults/me` or `/home`, answers with `saved` (the API works the
+ * defaults out; a test only says what it answers); each body sent is added
+ * to `sent`.
+ */
+export function mealDefaultsApi(
+  defaults: MealDefaults = mealDefaults(),
+  saved: MealDefaults = defaults,
+  sent: (MyDefaultsFields | MealDefaultFields[])[] = [],
+) {
+  const answer = (data: MealDefaults, message: string) =>
+    HttpResponse.json({ success: true, message, data });
+  return [
+    http.get('*/api/v1/meal-defaults', () => answer(defaults, 'Meal defaults')),
+    http.put('*/api/v1/meal-defaults/:whose', async ({ request }) => {
+      sent.push((await request.json()) as MyDefaultsFields);
+      return answer(saved, 'Default meals saved');
+    }),
+  ];
+}
