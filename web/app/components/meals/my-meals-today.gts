@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
@@ -17,8 +18,10 @@ import {
   stepped,
 } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
+import Button from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
+import AskChangeDialog from './ask-change-dialog';
 import MealStepper from './meal-stepper';
 
 /** How long after the last press the counts are saved: taps add up first. */
@@ -46,6 +49,11 @@ function whyLocked(session: TodaySession): string {
   return session.confirmed_by
     ? `${name} was confirmed by ${firstName(session.confirmed_by)}, so only the owner or a manager can change it now.`
     : `${name} closed at ${timeOfDay(session.closes_at)}. Ask the owner or a manager to change it.`;
+}
+
+/** Whether I asked to change a session and nobody has decided yet (B40). */
+function isWaiting(session: TodaySession): boolean {
+  return session.my_request === 'pending';
 }
 
 /**
@@ -77,6 +85,12 @@ export default class MyMealsToday extends Component {
   @tracked pressed: Record<string, string> = {};
   /** Why the last save was refused. */
   @tracked refusal: string | null = null;
+  /** The locked session I am asking to change, while its popup is open. */
+  @tracked asking: TodaySession | null = null;
+
+  @action ask(session: TodaySession | null): void {
+    this.asking = session;
+  }
 
   /** My row in today's meals; none when I don't live here today (B7). */
   get me(): TodayMember | undefined {
@@ -166,6 +180,20 @@ export default class MyMealsToday extends Component {
                 @onMore={{fn this.step me session 1}}
                 @disabled={{session.locked}}
               />
+              {{#if session.locked}}
+                {{#if (isWaiting session)}}
+                  <span
+                    class="text-xs text-muted"
+                    data-test-my-request={{session.kind}}
+                  >Asked · waiting</span>
+                {{else}}
+                  <Button
+                    @variant="link"
+                    data-test-ask-change={{session.kind}}
+                    {{on "click" (fn this.ask session)}}
+                  >Ask to change</Button>
+                {{/if}}
+              {{/if}}
             {{/each}}
           </div>
           {{#let (lockNote this.sessions) as |note|}}
@@ -188,6 +216,17 @@ export default class MyMealsToday extends Component {
             >{{this.refusal}}</FormError>
           {{/if}}
         </Card>
+        {{#if this.asking}}
+          {{#let (mealIn me this.asking) as |meals|}}
+            <AskChangeDialog
+              @session={{this.asking}}
+              @day={{this.date}}
+              @own={{meals.own}}
+              @guests={{meals.guests}}
+              @onClose={{fn this.ask null}}
+            />
+          {{/let}}
+        {{/if}}
       {{/let}}
     {{/if}}
   </template>

@@ -25,6 +25,9 @@ export type ConfirmFields = Schemas['ConfirmIn'];
 export type Confirmed = Schemas['ConfirmedOut'];
 export type UndoFields = Schemas['MealDayKeyIn'];
 /** A meal session on Home rules, and what saving them sends. */
+export type ChangeRequest = Schemas['ChangeRequestOut'];
+export type ChangeRequestFields = Schemas['ChangeRequestIn'];
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 
@@ -91,4 +94,12 @@ export function saveMealSessions(sessions: MealSessionFields[]) {
     ...SESSION,
     replaces: 'meal-sessions',
   });
+}
+
+/**
+ * Ask to change one's own meals after the lock (B40). Its answer updates
+ * Home by hand, so it names no records.
+ */
+export function askChange(fields: ChangeRequestFields) {
+  return jsonRequest('POST', 'meal-change-requests', fields);
 }

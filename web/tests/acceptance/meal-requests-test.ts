@@ -28,43 +28,40 @@ module('Acceptance | meal requests', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test.todo(
-    'acceptance: member asks to change a locked lunch',
-    async function (assert) {
-      // GIVEN Maruf (a member) is logged in at 12:30 pm; his lunch (1) has
-      //       closed, his dinner is open
-      // WHEN  on Home he presses Ask to change on lunch, + once and Send
-      // THEN  one request is sent, nothing read again, and lunch reads
-      //       "Asked · waiting"
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('member'),
-        todaysMealsApi(
-          todaysMeals({
-            sessions: [
-              todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
-              todaySession(DINNER_ID, 'dinner', '0'),
-            ],
-            members: [
-              todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['0', '0'], '1'),
-            ],
-            my_membership_id: MARUF_ID,
-          }),
-        ),
-        askChangeApi(),
-      );
-      await visit('/');
-      log.clear();
+  test('acceptance: member asks to change a locked lunch', async function (assert) {
+    // GIVEN Maruf (a member) is logged in at 12:30 pm; his lunch (1) has
+    //       closed, his dinner is open
+    // WHEN  on Home he presses Ask to change on lunch, + once and Send
+    // THEN  one request is sent, nothing read again, and lunch reads
+    //       "Asked · waiting"
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      todaysMealsApi(
+        todaysMeals({
+          sessions: [
+            todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
+            todaySession(DINNER_ID, 'dinner', '0'),
+          ],
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['0', '0'], '1'),
+          ],
+          my_membership_id: MARUF_ID,
+        }),
+      ),
+      askChangeApi(),
+    );
+    await visit('/');
+    log.clear();
 
-      await click('[data-test-ask-change="lunch"]');
-      await click('[data-test-ask-dialog] [data-test-more="own"]');
-      await click('[data-test-ask-send]');
+    await click('[data-test-ask-change="lunch"]');
+    await click('[data-test-ask-dialog] [data-test-more="own"]');
+    await click('[data-test-ask-send]');
 
-      assert.deepEqual(await log.sent(), ['POST meal-change-requests']);
-      assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
-    },
-  );
+    assert.deepEqual(await log.sent(), ['POST meal-change-requests']);
+    assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
+  });
 
   test.todo(
     'acceptance: manager approves a change request',

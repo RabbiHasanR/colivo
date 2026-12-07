@@ -1,6 +1,7 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  askChange,
   confirmMeals,
   getMealMonth,
   getMealSessions,
@@ -9,6 +10,8 @@ import {
   saveMealEntry,
   saveMealSessions,
   undoConfirm,
+  type ChangeRequest,
+  type ChangeRequestFields,
   type ConfirmFields,
   type MealDayFields,
   type MealEntryFields,
@@ -27,6 +30,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  ChangeRequestFields,
   ConfirmFields,
   GridMember,
   GridSession,
@@ -230,6 +234,24 @@ export default class MealsService extends Service {
       undoConfirm(fields),
     );
     this.showConfirmed(fields.served_on, content);
+  }
+
+  /**
+   * Ask to change one's own meals after the lock (B40). Home shows the
+   * session's request as waiting at once, with nothing read again.
+   */
+  async askChange(fields: ChangeRequestFields): Promise<void> {
+    const { content } = await this.store.request<ChangeRequest>(
+      askChange(fields),
+    );
+    if (!this.today || this.today.date !== content.served_on) return;
+    this.showToday({
+      sessions: this.today.sessions.map((session) =>
+        session.id === content.meal_session_id
+          ? { ...session, my_request: content.status }
+          : session,
+      ),
+    });
   }
 
   /** The home's meal sessions for Home rules (from the cache while fresh). */

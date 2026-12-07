@@ -431,8 +431,8 @@ sessions), so tests that check exact keys and the web fixtures
 - [x] T40.10 integration — `POST /api/v1/meal-change-requests` answers 201 with the request ✅ (`test_asking_answers_201_with_the_request`)
 - [x] T40.11 integration — … answers 404 for another home's session ✅ (`test_asking_answers_404_for_another_homes_session`; passed at once, checked by looking the session up in any home)
 - [x] T40.12 integration — … answers 422 for own 10.5 or no date ✅ (`test_asking_answers_422_for_counts_out_of_steps`)
-- [x] T40.13 web integration — My meals today: a locked lunch shows "Ask to change" (open dinner doesn't); the popup's Own and Guests steppers and Send send one request `{meal_session_id, served_on, own, guests}`, and lunch reads "Asked · waiting"
-- [x] T40.14 web integration — the popup shows the API's refusal (400) and stays open
+- [x] T40.13 web integration — My meals today: a locked lunch shows "Ask to change" (open dinner doesn't); the popup's Own and Guests steppers and Send send one request `{meal_session_id, served_on, own, guests}`, and lunch reads "Asked · waiting" ✅
+- [x] T40.14 web integration — the popup shows the API's refusal (400) and stays open ✅
 
 ### B41 — The owner or a manager approves or declines; the member sees the answer
 

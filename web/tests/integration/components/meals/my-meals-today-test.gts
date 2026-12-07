@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import { click, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -7,14 +8,19 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  askChangeApi,
   refuseMealsApi,
   saveMealsApi,
   todaySession,
   todayMember,
   todaysMeals,
+  type ChangeRequestFields,
   type MealEntryFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
+
+const ALREADY_ASKED =
+  'You already asked to change lunch on 21 Nov 2026. Wait for the owner or a manager.';
 
 /** Today (21 Nov) as Maruf sees it: no lunch, dinner 1. */
 const marufsDay = todaysMeals({
@@ -213,5 +219,78 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
     assert.dom('[data-test-count="lunch"]').hasText('10');
     assert.deepEqual(sent, []);
+  });
+
+  test('a locked lunch offers Ask to change, which sends one request', async function (assert) {
+    // GIVEN at 12:30 pm Maruf's lunch (1) is locked; his dinner is open
+    // WHEN  he presses Ask to change on lunch, + twice on Own, and Send
+    // THEN  dinner offers no Ask to change; one request is sent with own 2
+    //       and his guests as they are, the popup closes, and lunch reads
+    //       "Asked · waiting"
+    const sent: ChangeRequestFields[] = [];
+    worker.use(askChangeApi(sent));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'dinner', '2'),
+      ],
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['1.0', '0.0'], '2.0'),
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom('[data-test-ask-change="dinner"]').doesNotExist();
+    await click('[data-test-ask-change="lunch"]');
+    await click('[data-test-ask-dialog] [data-test-more="own"]');
+    await click('[data-test-ask-dialog] [data-test-more="own"]');
+    await click('[data-test-ask-send]');
+
+    assert.deepEqual(sent, [
+      {
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-21',
+        own: '2',
+        guests: '0.0',
+      },
+    ]);
+    assert.dom('[data-test-ask-dialog]').doesNotExist();
+    assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
+  });
+
+  test('a refused request shows why and keeps the popup open', async function (assert) {
+    // GIVEN Maruf's lunch is locked; he already asked to change it, but
+    //       this page doesn't know yet
+    // WHEN  he asks again and Send is refused (400)
+    // THEN  the popup stays open and shows the API's message
+    worker.use(
+      http.post('*/api/v1/meal-change-requests', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: ALREADY_ASKED,
+            errors: [ALREADY_ASKED],
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'dinner', '2'),
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-ask-change="lunch"]');
+    await click('[data-test-ask-send]');
+
+    assert.dom('[data-test-ask-dialog]').exists();
+    assert.dom('[data-test-ask-refusal]').hasText(ALREADY_ASKED);
   });
 });
