@@ -383,13 +383,13 @@ also sets Breakfast and Lunch to close at 11:59 pm.
 
 ### B38 — Undo before the session closes; after that the confirmation stays
 
-- [x] T38.1 unit — `test_manager_undoes_lunch_before_it_closes` (back to waiting, out of billable meals, logged)
-- [x] T38.2 unit — `test_undo_is_refused_once_the_session_closes` (at 12:00: 400 "Lunch closed at 12:00 pm, so its confirmation stays.", still confirmed)
-- [x] T38.3 unit — `test_a_member_changes_an_undone_session_again`
-- [x] T38.4 unit — `test_todays_meals_offer_undo_only_before_closing` (`can_undo` for Hijam at 10:00, not at 12:00, never for Maruf)
-- [x] T38.5 integration — `POST /api/v1/meal-days/undo-confirm` answers 200 with the waiting day and the month's billable meals
-- [x] T38.6 integration — … answers 404 for another home's session
-- [x] T38.7 integration — … answers 422 without a date
+- [x] T38.1 unit — `test_manager_undoes_lunch_before_it_closes` ✅ (back to waiting, out of billable meals, logged)
+- [x] T38.2 unit — `test_undo_is_refused_once_the_session_closes` ✅ (at 12:00: 400 "Lunch closed at 12:00 pm, so its confirmation stays.", still confirmed)
+- [x] T38.3 unit — `test_a_member_changes_an_undone_session_again` ✅ (passed at once after T38.1, checked by making undo leave the day confirmed)
+- [x] T38.4 unit — `test_todays_meals_offer_undo_only_before_closing` ✅ (`can_undo` for Hijam at 10:00, not at 12:00, never for Maruf)
+- [x] T38.5 integration — `POST /api/v1/meal-days/undo-confirm` answers 200 with the waiting day and the month's billable meals ✅ (`test_undoing_answers_200_with_the_waiting_day_and_billable_meals`)
+- [x] T38.6 integration — … answers 404 for another home's session ✅ (`test_undoing_answers_404_for_another_homes_session`; checked by looking the session up in any home)
+- [x] T38.7 integration — … answers 422 without a date ✅ (`test_undoing_answers_422_without_a_date`)
 - [x] T38.8 web integration — the Today card shows Undo on a confirmed session that can be undone; pressing it sends one undo and shows "Waiting · not counted yet"
 - [x] T38.9 web integration — no Undo when `can_undo` is false
 

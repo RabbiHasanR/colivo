@@ -70,6 +70,8 @@ class TodaySessionOut(BaseModel):
     confirmed_at: datetime | None
     # True once confirmed, for a member: only staff change it then (B21).
     locked: bool
+    # The owner or a manager may undo its confirmation: before it closes (B38).
+    can_undo: bool
 
 
 class TodayMemberOut(BaseModel):
@@ -187,6 +189,13 @@ class MealDayIn(BaseModel):
     home_guests: int = Field(ge=0)
 
 
+class MealDayKeyIn(BaseModel):
+    """One session on one date, to undo its confirmation (B38)."""
+
+    meal_session_id: uuid.UUID
+    served_on: date
+
+
 class MealDayOut(SessionDayOut):
     """A saved session day, with the totals the screens show."""
 
@@ -197,6 +206,8 @@ class MealDayOut(SessionDayOut):
     day_home_guests: int
     # The month's home guests, for the grid's Month row.
     home_guests_total: int
+    # The owner or a manager may undo its confirmation: before it closes (B38).
+    can_undo: bool
 
 
 class ConfirmIn(BaseModel):

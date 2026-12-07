@@ -15,6 +15,7 @@ from app.modules.meals.schemas import (
     ConfirmedOut,
     ConfirmIn,
     MealDayIn,
+    MealDayKeyIn,
     MealDayOut,
     MealEntryIn,
     MealEntryOut,
@@ -103,10 +104,25 @@ def confirm_days(
     session: SessionDep,
     clock: ClockDep,
 ) -> ConfirmedOut:
-    """Confirm sessions of one date; staff only (B19, B22)."""
+    """Confirm sessions of one date or a range; staff only (B19, B22, B37)."""
     set_response_message(request, "Meals confirmed")
     response.status_code = 200
     return service.confirm_days(session, membership, data, clock())
+
+
+@router.post("/meal-days/undo-confirm")
+def undo_confirm(
+    request: Request,
+    response: Response,
+    data: MealDayKeyIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ConfirmedOut:
+    """Undo a session's confirmation before it closes; staff only (B38, B39)."""
+    set_response_message(request, "Confirmation undone")
+    response.status_code = 200
+    return service.undo_confirm(session, membership, data, clock())
 
 
 @router.get("/meal-sessions")

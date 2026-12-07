@@ -866,7 +866,6 @@ def test_member_logs_two_own_lunches(
     ] == [2]
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: B37, B38 confirm a range and undo")
 def test_manager_confirms_a_week_and_undoes_tonights_dinner(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
@@ -898,3 +897,97 @@ def test_manager_confirms_a_week_and_undoes_tonights_dinner(
         ("lunch", "Hijam Shusil"),
         ("dinner", None),
     ]
+
+
+def undo_body(flat: Flat, kind: MealSessionKind) -> dict[str, Any]:
+    """Undo a session's confirmation today."""
+    return {"meal_session_id": str(flat.sessions[kind].id), "served_on": TODAY}
+
+
+def test_undoing_answers_200_with_the_waiting_day_and_billable_meals(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf has 1 dinner today; Hijam (manager) confirmed dinner
+    WHEN  Hijam undoes dinner
+    THEN  it answers 200 "Confirmation undone" with dinner waiting, which he
+          can no longer undo, and no billable meals in November
+    """
+    service.save_meal_entry(
+        session,
+        flat.maruf,
+        MealEntryIn(
+            membership_id=flat.maruf.id,
+            meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+            served_on=TODAY_DATE,
+            own=Decimal(1),
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={
+            "served_on": TODAY,
+            "meal_session_ids": [str(flat.sessions[MealSessionKind.DINNER].id)],
+        },
+    )
+
+    response = client.post(
+        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, MealSessionKind.DINNER)
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (200, "Confirmation undone")
+    [day] = body["data"]["days"]
+    assert (day["confirmed_by"], day["can_undo"]) == (None, False)
+    assert (body["data"]["billable"], Decimal(body["data"]["billable_meals"])) == (
+        [],
+        0,
+    )
+
+
+def test_undoing_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he undoes Old Fort's dinner today
+    THEN  it answers 404, and nothing about Old Fort is in the answer
+    """
+    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-days/undo-confirm",
+        json={"meal_session_id": str(old_fort_dinner.id), "served_on": TODAY},
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+
+
+def test_undoing_answers_422_without_a_date(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he undoes dinner with no date
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-days/undo-confirm",
+        json={"meal_session_id": str(flat.sessions[MealSessionKind.DINNER].id)},
+    )
+
+    assert (response.status_code, response.json()["success"]) == (422, False)

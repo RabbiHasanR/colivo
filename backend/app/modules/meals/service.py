@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,7 @@ from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
+    CONFIRMATION_STAYS,
     MONTH_NOT_OFFERED,
     NO_SESSION_ON,
     OUT_OF_RANGE,
@@ -53,6 +54,7 @@ from app.modules.meals.schemas import (
     GridSessionOut,
     MealCountOut,
     MealDayIn,
+    MealDayKeyIn,
     MealDayOut,
     MealEntryIn,
     MealEntryOut,
@@ -473,6 +475,34 @@ def is_closed(
     )
 
 
+def can_undo(
+    viewer: Membership,
+    meal_session: MealSession,
+    day: MealSessionDay | None,
+    now: datetime,
+    zone: ZoneInfo,
+) -> bool:
+    """Whether ``viewer`` may undo a session day's confirmation (B38, B39).
+
+    Args:
+        viewer: Who would undo it.
+        meal_session: The session.
+        day: Its saved day, if any.
+        now: The current time.
+        zone: The home's time zone.
+
+    Returns:
+        True for the owner or a manager, while the day is confirmed and the
+        session hasn't closed.
+    """
+    return (
+        viewer.role in STAFF
+        and day is not None
+        and day.confirmed_at is not None
+        and now < closes_at_on(meal_session, day.served_on, zone)
+    )
+
+
 def check_open(
     session: Session,
     editor: Membership,
@@ -547,7 +577,7 @@ def save_home_guests(
         new_values={"home_guests": day.home_guests},
     )
     session.commit()
-    return meal_day_out(session, editor, day)
+    return meal_day_out(session, editor, day, now)
 
 
 def dates_between(first: date, last: date) -> list[date]:
@@ -625,9 +655,74 @@ def confirm_days(
                 new_values={"confirmed_at": now.isoformat()},
             )
     session.commit()
-    billable = billable_meals(session, editor.home_id, month_start(data.served_on))
+    return confirmed_out(session, editor, days, now)
+
+
+def undo_confirm(
+    session: Session, editor: Membership, data: MealDayKeyIn, now: datetime
+) -> ConfirmedOut:
+    """Undo a session's confirmation on one date (B38).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: The session and the date.
+        now: The current time.
+
+    Returns:
+        The session day, waiting again, and the month's billable meals after.
+
+    Raises:
+        HTTPException: 400 once the session has closed that day; 404 for
+            another home's session.
+    """
+    meal_session = get_meal_session(session, editor.home_id, data.meal_session_id)
+    zone = ZoneInfo(session.get_one(Home, editor.home_id).time_zone)
+    if now >= closes_at_on(meal_session, data.served_on, zone):
+        raise HTTPException(
+            400,
+            CONFIRMATION_STAYS.format(
+                session=meal_session.kind.capitalize(),
+                time=time_text(meal_session.closes_at),
+            ),
+        )
+    day = session_day(session, meal_session, data.served_on)
+    if day.confirmed_at:
+        confirmed_at = day.confirmed_at.astimezone(UTC).isoformat()
+        day.confirmed_by, day.confirmed_at = None, None
+        session.add(day)
+        session.flush()
+        history.record_change(
+            session,
+            home_id=day.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_SESSION_DAY,
+            entity_id=day.id,
+            action=ChangeAction.UPDATE,
+            old_values={"confirmed_at": confirmed_at},
+            new_values={"confirmed_at": None},
+        )
+    session.commit()
+    return confirmed_out(session, editor, [day], now)
+
+
+def confirmed_out(
+    session: Session, editor: Membership, days: list[MealSessionDay], now: datetime
+) -> ConfirmedOut:
+    """The answer to a confirm or an undo: the days and the month's billable meals.
+
+    Args:
+        session: The database session.
+        editor: Who confirmed or undid.
+        days: The session days, all in one month.
+        now: The current time.
+
+    Returns:
+        The session days, and the month's billable meals after.
+    """
+    billable = billable_meals(session, editor.home_id, month_start(days[0].served_on))
     return ConfirmedOut(
-        days=[meal_day_out(session, editor, day) for day in days],
+        days=[meal_day_out(session, editor, day, now) for day in days],
         billable=[
             BillableOut(membership_id=member_id, billable=meals)
             for member_id, meals in billable.items()
@@ -663,7 +758,7 @@ def session_day(
 
 
 def meal_day_out(
-    session: Session, viewer: Membership, day: MealSessionDay
+    session: Session, viewer: Membership, day: MealSessionDay, now: datetime
 ) -> MealDayOut:
     """A saved session day, with its Cook for and the month's home guests.
 
@@ -671,6 +766,7 @@ def meal_day_out(
         session: The database session.
         viewer: Who saved it.
         day: The saved session day.
+        now: The current time.
 
     Returns:
         The session day and its totals.
@@ -690,6 +786,9 @@ def meal_day_out(
         cook_for_total=cook_for(entries, days),
         day_home_guests=sum(each.home_guests for each in days),
         home_guests_total=sum(each.home_guests for each in month),
+        can_undo=can_undo(
+            viewer, session.get_one(MealSession, in_session), day, now, zone
+        ),
     )
 
 
@@ -980,6 +1079,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
     guests = {day.meal_session_id: day.home_guests for day in days}
     names = confirmers(session, days)
+    saved = {day.meal_session_id: day for day in days}
     shown = {
         day.meal_session_id: session_day_out(viewer, day, names, zone) for day in days
     }
@@ -996,6 +1096,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                 # Closed, or confirmed, for a member (B21, B36).
                 locked=is_closed(viewer, each, today, now, zone)
                 or (each.id in shown and shown[each.id].locked),
+                can_undo=can_undo(viewer, each, saved.get(each.id), now, zone),
                 cook_for=cook_for(
                     (e for e in entries if e.meal_session_id == each.id),
                     (d for d in days if d.meal_session_id == each.id),

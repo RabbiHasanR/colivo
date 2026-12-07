@@ -26,3 +26,4 @@ SESSION_CONFIRMED = (
 )
 NO_SESSION_ON = "Keep at least one meal session on."
 SESSION_CLOSED = "{session} closed at {time}. Ask the owner or a manager to change it."
+CONFIRMATION_STAYS = "{session} closed at {time}, so its confirmation stays."

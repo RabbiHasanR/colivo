@@ -21,6 +21,7 @@ from app.modules.meals.models import (
 from app.modules.meals.schemas import (
     ConfirmIn,
     MealDayIn,
+    MealDayKeyIn,
     MealEntryIn,
     MealSessionIn,
 )
@@ -1753,3 +1754,128 @@ def test_a_range_past_today_is_refused(
         "Lunch on 22 Nov 2026 can't be confirmed yet.",
     )
     assert session.exec(select(MealSessionDay)).all() == []
+
+
+def test_manager_undoes_lunch_before_it_closes(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today; Hijam (manager) confirmed lunch at 10 am
+    WHEN  Hijam undoes lunch, still at 10 am (lunch closes at 12:00)
+    THEN  lunch is waiting again, Maruf's lunch is no longer billable, and the
+          history has the confirmation and then the undo, both by Hijam
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+
+    undone = service.undo_confirm(
+        session,
+        flat.hijam,
+        MealDayKeyIn(meal_session_id=lunch.id, served_on=TODAY),
+        clock(),
+    )
+
+    [day] = undone.days
+    assert (day.confirmed_by, day.confirmed_at) == (None, None)
+    assert (undone.billable, undone.billable_meals) == ([], 0)
+    rows = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
+    ).all()
+    assert [
+        (row.changed_by, row.action, row.old_values, row.new_values) for row in rows
+    ] == [
+        (
+            flat.hijam.id,
+            ChangeAction.CREATE,
+            None,
+            {"confirmed_at": "2026-11-21T04:00:00+00:00"},
+        ),
+        (
+            flat.hijam.id,
+            ChangeAction.UPDATE,
+            {"confirmed_at": "2026-11-21T04:00:00+00:00"},
+            {"confirmed_at": None},
+        ),
+    ]
+
+
+def test_undo_is_refused_once_the_session_closes(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam (manager) confirmed lunch today at 10 am; lunch closes at 12:00
+    WHEN  he undoes it at 12:00
+    THEN  it is refused (400): "Lunch closed at 12:00 pm, so its confirmation
+          stays.", and lunch is still confirmed
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    clock.advance(timedelta(hours=2))
+
+    with pytest.raises(HTTPException) as refused:
+        service.undo_confirm(
+            session,
+            flat.hijam,
+            MealDayKeyIn(meal_session_id=lunch.id, served_on=TODAY),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Lunch closed at 12:00 pm, so its confirmation stays.",
+    )
+    [day] = session.exec(select(MealSessionDay)).all()
+    assert day.confirmed_by == flat.hijam.id
+
+
+def test_a_member_changes_an_undone_session_again(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam (manager) confirmed lunch today, then undid it; lunch is open
+          until 12:00 and it is 10 am
+    WHEN  Maruf sets 2 lunches today
+    THEN  they are saved
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    service.undo_confirm(
+        session,
+        flat.hijam,
+        MealDayKeyIn(meal_session_id=lunch.id, served_on=TODAY),
+        clock(),
+    )
+
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="2"), clock()
+    )
+
+    assert saved.own == 2
+
+
+def test_todays_meals_offer_undo_only_before_closing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam (manager) confirmed lunch today at 10 am; dinner is waiting;
+          lunch closes at 12:00
+    WHEN  today's meals are read by Hijam and Maruf at 10 am, and by Hijam at
+          12:00
+    THEN  only Hijam at 10 am may undo, and only lunch
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+
+    def undoable(member: Membership) -> list[tuple[str, bool]]:
+        today = service.todays_meals(session, member, clock())
+        return [(each.kind, each.can_undo) for each in today.sessions]
+
+    at_ten = (undoable(flat.hijam), undoable(flat.maruf))
+    clock.advance(timedelta(hours=2))
+
+    assert (*at_ten, undoable(flat.hijam)) == (
+        [("lunch", True), ("dinner", False)],
+        [("lunch", False), ("dinner", False)],
+        [("lunch", False), ("dinner", False)],
+    )
