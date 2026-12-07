@@ -526,8 +526,8 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B47 — A default counts only on dates I live here, and in sessions that are on
 
-- [x] T47.1 unit — `test_a_default_counts_only_on_dates_the_member_lives_here` (a member who moves in on 15 Nov: November's grid has their default from the 15th only)
-- [x] T47.2 unit — `test_a_default_counts_only_in_sessions_that_are_on` (home breakfast 1 while breakfast is off: no breakfast in today's meals or the grid)
+- [x] T47.1 unit — `test_a_default_counts_only_on_dates_the_member_lives_here` ✅ (a member who moves in on 15 Nov: November's grid has their default from the 15th only)
+- [x] T47.2 unit — `test_a_default_counts_only_in_sessions_that_are_on` ✅ (home breakfast 1 while breakfast is off: no breakfast in today's meals or the grid; passed at once, defaults are read for sessions on; checked by reading every session)
 
 ### B48 — Confirming writes defaults as meals; later changes never move a confirmed date
 

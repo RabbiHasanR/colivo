@@ -13,7 +13,7 @@ from app.modules.meals.schemas import (
     MyDefaultsIn,
     TodaysMealsOut,
 )
-from tests.conftest import MovableClock
+from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_service import ask, meals
 
@@ -317,3 +317,44 @@ def test_turning_the_homes_default_off_leaves_only_mine(
     today = service.todays_meals(session, flat.maruf, clock())
     assert meal_of(today, flat.maruf) == (Decimal(0), False)
     assert meal_of(today, flat.maruf, at=1) == (Decimal(1), True)
+
+
+def test_a_default_counts_only_on_dates_the_member_lives_here(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Nadia moves into "Our Flat" on 15 Nov
+    WHEN  the home's default lunch is 1
+    THEN  November's grid has her default lunch from the 15th only
+    """
+    nadia = new_member(
+        session, flat.home_id, "Nadia", "+8801700000001", joined_on=date(2026, 11, 15)
+    )
+
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+    days = sorted(e.served_on.day for e in grid.entries if e.membership_id == nadia.id)
+    assert days == list(range(15, 31))
+
+
+def test_a_default_counts_only_in_sessions_that_are_on(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast is off in "Our Flat"
+    WHEN  the home's default breakfast is 1
+    THEN  neither today's meals nor November's grid have any breakfast
+    """
+    breakfast = flat.sessions[MealSessionKind.BREAKFAST].id
+
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.BREAKFAST, "1")]
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+    assert today.cook_for_total == 0
+    assert [e for e in grid.entries if e.meal_session_id == breakfast] == []

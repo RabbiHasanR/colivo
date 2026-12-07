@@ -1199,6 +1199,11 @@ def meals_between(
         select(MealDefault).where(MealDefault.home_id == home_id)
     ).all()
     members = living_between(session, home_id, start, end)
+    stays = session.exec(
+        select(MembershipPeriod).where(
+            col(MembershipPeriod.membership_id).in_([m.id for m in members])
+        )
+    ).all()
     sessions = sessions_on(session, home_id)
     found = [
         Meal(
@@ -1212,6 +1217,7 @@ def meals_between(
         )
         for day in dates_between(start, end - timedelta(days=1))
         for member in members
+        if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
         for each in sessions
         if (member.id, each.id, day) not in keys
         and (own := default_own(defaults, member, each.id))
