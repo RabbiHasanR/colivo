@@ -1131,7 +1131,9 @@ def meal_of(entry: MealEntry) -> Meal:
 def default_own(
     defaults: Iterable[MealDefault], member: Membership, meal_session_id: uuid.UUID
 ) -> Decimal | None:
-    """A member's default own meals in a session (B44).
+    """A member's default own meals in a session (B44, B45).
+
+    Their own default beats the home's.
 
     Args:
         defaults: The home's default rows.
@@ -1139,9 +1141,10 @@ def default_own(
         meal_session_id: The session.
 
     Returns:
-        Their own default; None with none.
+        Their own default, else the home's; None with neither.
     """
-    return own_default(defaults, member.id, meal_session_id)
+    mine = own_default(defaults, member.id, meal_session_id)
+    return mine if mine is not None else own_default(defaults, None, meal_session_id)
 
 
 def own_default(

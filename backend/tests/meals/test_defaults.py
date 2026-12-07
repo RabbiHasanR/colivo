@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
@@ -238,3 +239,50 @@ def test_saving_my_defaults_replaces_my_whole_set(
     today = service.todays_meals(session, flat.maruf, clock())
     assert meal_of(today, flat.maruf) == (Decimal(2), True)
     assert meal_of(today, flat.maruf, at=1) == (Decimal(0), False)
+
+
+def test_manager_sets_the_homes_default_for_everyone(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi, Hijam and Maruf live in "Our Flat"; nobody set lunch today
+    WHEN  Hijam (manager) sets the home's default lunch to 1
+    THEN  each of them has lunch 1 today, a default
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert [meal_of(today, each) for each in (flat.rabbi, flat.hijam, flat.maruf)] == [
+        (Decimal(1), True)
+    ] * 3
+
+
+@pytest.mark.parametrize("mine", ["2", "0"])
+def test_my_own_default_beats_the_homes(
+    session: Session, flat: Flat, clock: MovableClock, mine: str
+) -> None:
+    """
+    GIVEN the home's default lunch is 1
+    WHEN  Maruf sets his own default lunch to 2, or to 0
+    THEN  today he has lunch 2, or 0; Rabbi and Hijam have 1
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, mine)],
+        ),
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    assert [
+        meal_of(today, each)[0] for each in (flat.rabbi, flat.hijam, flat.maruf)
+    ] == [Decimal(1), Decimal(1), Decimal(mine)]

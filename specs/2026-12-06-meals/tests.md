@@ -470,7 +470,7 @@ sessions), so tests that check exact keys and the web fixtures
 
 ## Group 10 — Default meals
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_home_default_lunch_counts_until_a_member_sets_0`
+Backend acceptance: `backend/tests/meals/test_api.py::test_home_default_lunch_counts_until_a_member_sets_0` ✅ (passed with B45)
 (at 10:00 on 21 Nov Hijam sets the home's default lunch to 1 → 200; today's
 meals give Rabbi, Hijam and Maruf lunch 1 marked default and lunch Cook for 3;
 Maruf sets his lunch to 0 → his lunch is 0, not default, and Cook for is 2)
@@ -494,9 +494,9 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 - [x] T44.7 unit — `test_saving_my_defaults_replaces_my_whole_set` ✅ (own lunch and dinner, then a save with lunch only: dinner has no own default; sketch choice 5)
 - [x] T44.8 unit — `test_database_keeps_one_default_per_member_and_session` ✅ (two home rows for lunch, or two of Maruf's: IntegrityError, nulls included; a home row beside Maruf's is fine; `meals/test_models.py`; passed at once, the rule came with T44.1's migration; checked with nulls distinct: the home's case fails)
 - [x] T44.9 unit — `test_database_refuses_a_default_it_cant_keep` ✅ (parameterised: own 10.5, −1, 0.3; `meals/test_models.py`; passed at once; checked with the CHECK taken out)
-- [x] T44.10 integration — `GET /api/v1/meal-defaults` answers 200 with each session's home and own default and the switch ✅
-- [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults ✅
-- [x] T44.12 integration — … answers 404 for another home's session ✅
+- [x] T44.10 integration — `GET /api/v1/meal-defaults` answers 200 with each session's home and own default and the switch ✅ (`test_reading_defaults_answers_200_with_each_sessions_defaults`)
+- [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults ✅ (`test_saving_my_defaults_answers_200_with_the_defaults`)
+- [x] T44.12 integration — … answers 404 for another home's session ✅ (`test_saving_my_defaults_answers_404_for_another_homes_session`)
 - [x] T44.13 integration — … answers 422 for own 10.5 or one session twice (parameterised) ✅ (`test_saving_my_defaults_answers_422_for_counts_it_cant_keep`; 10.5 passed at once, Pydantic's; lunch twice was red)
 - [x] T44.14 web integration — My default meals lists a stepper per session that is on, showing my default or the home's; + then Save my defaults sends one `PUT /meal-defaults/me`
 - [x] T44.15 web unit — the defaults to send: with "Use the home's default" on, a session at the home's value is left out; with it off, every session is sent (sketch question 1a)
@@ -507,12 +507,12 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B45 — The home's default for everyone; my own beats it; a member can't change it
 
-- [x] T45.1 unit — `test_manager_sets_the_homes_default_for_everyone` (Hijam saves lunch 1: everyone living here today has lunch 1, default)
-- [x] T45.2 unit — `test_my_own_default_beats_the_homes` (parameterised: home lunch 1, Maruf's own 2 → 2; own 0 → 0; the others 1)
-- [x] T45.3 integration — `PUT /api/v1/meal-defaults/home` answers 200 with the defaults
-- [x] T45.4 integration — … answers 403 for a member, and nothing changes
-- [x] T45.5 integration — … answers 404 for another home's session
-- [x] T45.6 integration — … answers 422 for own 10.5
+- [x] T45.1 unit — `test_manager_sets_the_homes_default_for_everyone` ✅ (Hijam saves lunch 1: everyone living here today has lunch 1, default)
+- [x] T45.2 unit — `test_my_own_default_beats_the_homes` ✅ (parameterised: home lunch 1, Maruf's own 2 → 2; own 0 → 0; the others 1; passed at once after T45.1; checked with the home's default winning)
+- [x] T45.3 integration — `PUT /api/v1/meal-defaults/home` answers 200 with the defaults ✅ (`test_saving_the_homes_defaults_answers_200_with_the_defaults`)
+- [x] T45.4 integration — … answers 403 for a member, and nothing changes ✅ (passed at once: the route takes the owner or a manager; checked by letting members in; `test_member_cant_set_the_homes_defaults`)
+- [x] T45.5 integration — … answers 404 for another home's session ✅ (passed at once; checked without the session check; `test_saving_the_homes_defaults_answers_404_for_another_homes_session`)
+- [x] T45.6 integration — … answers 422 for own 10.5 ✅ (passed at once, Pydantic's; `test_saving_the_homes_defaults_answers_422_for_own_over_10`)
 - [ ] T45.7 integration — a member changes another member's default → 403 _(`/me` takes no member id: a member's defaults are always their own, as T42.4)_
 - [x] T45.8 web integration — Meal sessions: a Default for everyone stepper per session; changing only it, Save sessions sends one `PUT /meal-defaults/home` and no `PUT /meal-sessions`
 - [ ] T45.9 web integration — changing only sessions sends no defaults _(the existing sessions tests show it: an unmocked defaults PUT would fail them)_

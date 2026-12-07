@@ -1363,10 +1363,6 @@ def test_deciding_answers_404_for_another_homes_request(
     assert karims.status == "pending"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: the home's default meals count until a member sets 0",
-)
 def test_home_default_lunch_counts_until_a_member_sets_0(
     client: TestClient,
     session: Session,
@@ -1541,6 +1537,108 @@ def test_saving_my_defaults_answers_422_for_counts_it_cant_keep(
     body["defaults"] *= 2 if twice else 1
 
     response = client.put("/api/v1/meal-defaults/me", json=body)
+
+    assert response.status_code == 422
+    assert session.exec(select(MealDefault)).all() == []
+
+
+def home_defaults_body(flat: Flat, **changes: Any) -> list[dict[str, Any]]:
+    """The body of PUT /meal-defaults/home: a default lunch of 1, with changes."""
+    lunch = {
+        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "own": "1",
+    }
+    return [lunch | changes]
+
+
+def test_saving_the_homes_defaults_answers_200_with_the_defaults(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in; the home has no defaults
+    WHEN  he sets the home's default lunch to 1
+    THEN  it answers 200 with the home's lunch 1 and the others 0
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put("/api/v1/meal-defaults/home", json=home_defaults_body(flat))
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert [(each["kind"], Decimal(each["home"])) for each in data["sessions"]] == [
+        ("breakfast", 0),
+        ("lunch", 1),
+        ("dinner", 0),
+    ]
+
+
+def test_member_cant_set_the_homes_defaults(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (a member, not a manager) is logged in
+    WHEN  he sets the home's default lunch to 1
+    THEN  it answers 403, and the home has no default
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put("/api/v1/meal-defaults/home", json=home_defaults_body(flat))
+
+    assert response.status_code == 403
+    assert session.exec(select(MealDefault)).all() == []
+
+
+def test_saving_the_homes_defaults_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he sets a default for Old Fort's lunch
+    THEN  it answers 404, nothing about Old Fort is in the answer, and no
+          default is saved
+    """
+    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        "/api/v1/meal-defaults/home",
+        json=home_defaults_body(flat, meal_session_id=str(old_fort_lunch.id)),
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    assert session.exec(select(MealDefault)).all() == []
+
+
+def test_saving_the_homes_defaults_answers_422_for_own_over_10(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he sets the home's default lunch to 10.5
+    THEN  it answers 422, and no default is saved
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        "/api/v1/meal-defaults/home", json=home_defaults_body(flat, own="10.5")
+    )
 
     assert response.status_code == 422
     assert session.exec(select(MealDefault)).all() == []

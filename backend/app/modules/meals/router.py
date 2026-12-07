@@ -20,6 +20,7 @@ from app.modules.meals.schemas import (
     MealDayIn,
     MealDayKeyIn,
     MealDayOut,
+    MealDefaultsIn,
     MealDefaultsOut,
     MealEntryIn,
     MealEntryOut,
@@ -243,3 +244,17 @@ def save_my_defaults(
     set_response_message(request, "My default meals saved")
     response.status_code = 200
     return defaults.save_my_defaults(session, membership, data)
+
+
+@router.put("/meal-defaults/home")
+def save_home_defaults(
+    request: Request,
+    response: Response,
+    data: MealDefaultsIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+) -> MealDefaultsOut:
+    """Set the home's default meals for everyone; staff only (B45)."""
+    set_response_message(request, "Default meals saved")
+    response.status_code = 200
+    return defaults.save_home_defaults(session, membership, data)

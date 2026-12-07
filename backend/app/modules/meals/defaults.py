@@ -1,11 +1,16 @@
 from decimal import Decimal
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.modules.accounts.models import Membership
 from app.modules.meals import service
 from app.modules.meals.models import MealDefault
-from app.modules.meals.schemas import MealDefaultsOut, MyDefaultsIn, SessionDefaultOut
+from app.modules.meals.schemas import (
+    MealDefaultIn,
+    MealDefaultsOut,
+    MyDefaultsIn,
+    SessionDefaultOut,
+)
 
 
 def read_defaults(session: Session, viewer: Membership) -> MealDefaultsOut:
@@ -78,3 +83,39 @@ def save_my_defaults(
         session.add(row)
     session.commit()
     return read_defaults(session, member)
+
+
+def save_home_defaults(
+    session: Session, editor: Membership, data: list[MealDefaultIn]
+) -> MealDefaultsOut:
+    """Set the home's default meals for everyone (B45).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: The sessions to set; others keep theirs.
+
+    Returns:
+        Each session's defaults after.
+
+    Raises:
+        HTTPException: 404 for another home's session.
+    """
+    homes = {
+        row.meal_session_id: row
+        for row in session.exec(
+            select(MealDefault).where(
+                MealDefault.home_id == editor.home_id,
+                col(MealDefault.membership_id).is_(None),
+            )
+        )
+    }
+    for each in data:
+        service.get_meal_session(session, editor.home_id, each.meal_session_id)
+        row = homes.get(each.meal_session_id) or MealDefault(
+            home_id=editor.home_id, meal_session_id=each.meal_session_id, own=each.own
+        )
+        row.own = each.own
+        session.add(row)
+    session.commit()
+    return read_defaults(session, editor)
