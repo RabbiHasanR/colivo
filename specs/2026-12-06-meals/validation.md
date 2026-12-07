@@ -196,7 +196,7 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 - B51 — The owner or a manager renames sessions and changes their order;
   every screen lists sessions in that order. [backend] [web]
 - B52 — Two sessions of a home can't share a name, ignoring case: "There's
-  already a session called Lunch." (400). [backend] [web]
+  already a session called Lunch." (409, as rooms). [backend] [web]
 - B53 — The owner or a manager removes a session: from today it takes no
   meals and leaves Today's meals; its past meals stay in the grid and in
   billable meals, and its name can be used again. The last session that is

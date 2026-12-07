@@ -542,3 +542,69 @@ the setups for Home rules and My profile answer `GET /meal-defaults`. While buil
 - [x] T49.1 unit — `test_every_default_change_is_kept_in_history` ✅ (home lunch created then changed; Maruf's dinner created then deleted by a save without it; values `{"own": "1.0"}`)
 - [x] T49.2 unit — `test_turning_the_homes_default_off_is_kept_in_history` ✅ (`membership` UPDATE, `uses_home_meal_default` true → false)
 - [x] T49.3 unit — `test_saving_unchanged_defaults_records_nothing` ✅ (it also showed the switch was logged true → true on a first save: fixed with it)
+
+## Group 11 — The home's own sessions
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_adds_an_evening_snack_at_half_a_meal`
+(at 10:00 on 21 Nov Hijam adds "Evening snack", 0.5, closing 17:00 → 201;
+Maruf sets the evening snack to 1 for today; today's meals list it last with
+Cook for 1; Hijam confirms it and Maruf's billable meals gain 0.5)
+Web acceptance: `web/tests/acceptance/meal-sessions-test.ts` › manager adds a session and it appears on the grid
+(as Hijam on Home rules: + Add a session → "Evening snack", 0.5, 17:00 → Add
+sends one `POST /meal-sessions`, the card shows the new row last; on Meals
+the grid has an "Evening snack" column)
+
+Changed existing tests (agreed with the sketch, choices 6–7): backend `kind`
+becomes `name` in fixtures and answers; session messages use the name
+("Lunch is off in this home.", "You already asked to change Lunch on …");
+session history values gain `name` and `sort_order`; B1's starting-set tests
+check names and order; T29's "wrong set" 422 case becomes "an id twice". Web
+fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
+`MealStepper`'s; the card's toggle becomes a separate On button. B52 answers
+409, as rooms do (sketch choice 3).
+
+### B50 — The owner or a manager adds a session; it is on, last, and shows wherever sessions do
+
+- [x] T50.1 unit — `test_manager_adds_a_session_on_and_last` (Evening snack, 0.5, 17:00: on, `sort_order` 4, weights from this month, listed last)
+- [ ] T50.2 unit — an added session shows in today's meals and the grid _(the acceptance test shows it in today's meals and billable meals; the grid reads the same sessions)_
+- [x] T50.3 unit — `test_adding_a_session_is_kept_in_history` (CREATE with name, order, on, weight, time)
+- [x] T50.4 unit — `test_database_refuses_a_session_it_cant_keep` (parameterised: blank name, 31 characters, `sort_order` 0; `meals/test_models.py`)
+- [x] T50.5 unit — `test_migration_names_and_orders_the_starting_sessions` (an existing home: Breakfast 1, Lunch 2, Dinner 3, none removed; `meals/test_migration.py`)
+- [x] T50.6 integration — `POST /api/v1/meal-sessions` answers 201 with the sessions in order (`test_adding_a_session_answers_201_with_the_sessions`)
+- [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`)
+- [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`)
+- [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last
+- [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`)
+
+### B51 — Renaming and reordering; every screen follows the order
+
+- [x] T51.1 unit — `test_manager_renames_and_reorders_sessions` (Dinner sent first, Lunch renamed "Midday meal": the list comes back in that order; history keeps the old and new name and order)
+- [x] T51.2 unit — `test_todays_meals_the_grid_and_defaults_follow_the_order` (after Dinner moves first: today's sessions, the grid's sessions and the defaults list Dinner first)
+- [x] T51.3 unit — `test_saving_sessions_must_send_each_current_session_once` (parameterised: one left out, or a removed one sent → 400 "The meal sessions changed. Reload the page.")
+- [x] T51.4 integration — `PUT /api/v1/meal-sessions` answers 404 for another home's session (`test_saving_meal_sessions_answers_404_for_another_homes_session`)
+- [x] T51.5 integration — … answers 422 for one session twice (the changed T29 case)
+- [x] T51.6 web integration — Meal sessions: rename Lunch and move Dinner ↑, Save sessions sends one `PUT /meal-sessions` in the new order with the new name
+- [ ] T51.7 web — screens list sessions by name in the API's order _(the existing Home, Meals and My profile tests read names from the rewritten fixtures; the order is the backend's, T51.2)_
+
+### B52 — Two sessions can't share a name, ignoring case
+
+- [x] T52.1 unit — `test_two_sessions_cant_share_a_name` (parameterised: add "lunch", or rename Dinner "LUNCH" → 409 "There's already a session called Lunch.")
+- [x] T52.2 unit — `test_database_keeps_session_names_unique_ignoring_case` (two "Lunch"/"lunch" → IntegrityError; one removed beside a new one is fine; `meals/test_models.py`)
+- [x] T52.3 web integration — a refused add shows the API's message in the popup and keeps what was typed
+
+### B53 — Removing a session: no meals from today, past meals kept, the name free again, never the last one on
+
+- [x] T53.1 unit — `test_manager_removes_a_session_from_today` (Dinner removed: gone from the sessions and today's meals; a member's save for it today → 400 off)
+- [x] T53.2 unit — `test_a_removed_sessions_past_meals_stay_in_the_grid_and_billable` (dinner confirmed on 20 Nov, removed on 21 Nov: November's grid keeps the Dinner column and billable meals keep it)
+- [x] T53.3 unit — `test_a_removed_sessions_name_can_be_used_again` (remove Dinner, add "Dinner" → 201)
+- [x] T53.4 unit — `test_the_last_session_on_cant_be_removed` (only Lunch on → 400 "Keep at least one meal session on."; removing an off Breakfast is fine)
+- [x] T53.5 unit — `test_removing_a_session_is_kept_in_history` (DELETE with its last values)
+- [x] T53.6 integration — `DELETE /api/v1/meal-sessions/{id}` answers 200 with the sessions left (`test_removing_a_session_answers_200_with_the_sessions_left`)
+- [x] T53.7 integration — … answers 404 for another home's session (`test_removing_answers_404_for_another_homes_session`)
+- [x] T53.8 web integration — Meal sessions: Remove on a row asks first, then sends one `DELETE` and the row goes
+- [x] T53.9 web integration — a refused removal (last one on) shows the API's message
+
+End-to-end (step 7): `web/e2e/meals.spec.ts` gains the from-use journey: a
+manager sets a closing time and the home's default lunch, a member asks to
+change a locked meal and the manager approves, a week is confirmed, and
+billable meals match.
