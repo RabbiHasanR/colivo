@@ -267,6 +267,54 @@ def add_meal_session(
     return list_meal_sessions(session, editor, now)
 
 
+def remove_meal_session(
+    session: Session, editor: Membership, meal_session_id: uuid.UUID, now: datetime
+) -> list[MealSessionOut]:
+    """Remove a session from today (B53).
+
+    It is turned off as well, so it takes no meals from now on; its past
+    meals stay in the grid and in billable meals, and its name is free.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        meal_session_id: The session.
+        now: The current time.
+
+    Returns:
+        The home's sessions left, in order.
+
+    Raises:
+        HTTPException: 400 for the last session on (B27); 404 for another
+            home's session.
+    """
+    meal_session = get_meal_session(session, editor.home_id, meal_session_id)
+    if meal_session.is_on and len(sessions_on(session, editor.home_id)) == 1:
+        raise HTTPException(400, NO_SESSION_ON)
+    month = month_start(home_today(session, editor.home_id, now))
+    weights = session.exec(
+        select(MealSessionWeight).where(
+            MealSessionWeight.meal_session_id == meal_session.id
+        )
+    ).all()
+    old = rule_of(meal_session, weight_for(weights, meal_session.id, month))
+    meal_session.is_on = False
+    meal_session.removed_at = now
+    session.add(meal_session)
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_SESSION,
+        entity_id=meal_session.id,
+        action=ChangeAction.DELETE,
+        old_values=old,
+        new_values=None,
+    )
+    session.commit()
+    return list_meal_sessions(session, editor, now)
+
+
 def check_names(names: list[str]) -> None:
     """Refuse two sessions of a home with one name, ignoring case (B52).
 

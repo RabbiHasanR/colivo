@@ -1528,6 +1528,150 @@ def test_two_sessions_cant_share_a_name(
     )
 
 
+def test_manager_removes_a_session_from_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast (off), Lunch and Dinner
+    WHEN  Hijam (manager) removes Dinner
+    THEN  the sessions are Breakfast and Lunch; today's meals have Lunch
+          only; Maruf setting his dinner today is refused (400): "Dinner is
+          off in this home."
+    """
+    listed = service.remove_meal_session(
+        session, flat.hijam, flat.sessions["Dinner"].id, clock()
+    )
+
+    assert [each.name for each in listed] == ["Breakfast", "Lunch"]
+    today = service.todays_meals(session, flat.maruf, clock())
+    assert [each.name for each in today.sessions] == ["Lunch"]
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session, flat.maruf, meals(flat, flat.maruf, "Dinner"), clock()
+        )
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Dinner is off in this home.",
+    )
+
+
+def test_a_removed_sessions_past_meals_stay_in_the_grid_and_billable(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf had dinner on 20 Nov, confirmed
+    WHEN  Hijam (manager) removes Dinner on 21 Nov
+    THEN  November's grid still has Dinner, with Maruf's dinner on 20 Nov,
+          and his billable meals are 1
+    """
+    yesterday = date(2026, 11, 20)
+    service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.maruf, "Dinner", yesterday), clock()
+    )
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, "Dinner", served_on=yesterday), clock()
+    )
+
+    service.remove_meal_session(
+        session, flat.hijam, flat.sessions["Dinner"].id, clock()
+    )
+
+    grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
+    assert [each.name for each in grid.sessions] == ["Lunch", "Dinner"]
+    assert [
+        (each.served_on, each.own)
+        for each in grid.entries
+        if each.meal_session_id == flat.sessions["Dinner"].id
+    ] == [(yesterday, 1)]
+    billable = {each.membership_id: each.billable for each in grid.members}
+    assert billable[flat.maruf.id] == 1
+
+
+def test_a_removed_sessions_name_can_be_used_again(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Dinner was removed
+    WHEN  Hijam (manager) adds a session called "Dinner"
+    THEN  the sessions are Breakfast, Lunch and the new Dinner, on
+    """
+    service.remove_meal_session(
+        session, flat.hijam, flat.sessions["Dinner"].id, clock()
+    )
+
+    listed = service.add_meal_session(
+        session, flat.hijam, evening_snack(name="Dinner"), clock()
+    )
+
+    assert [(each.name, each.is_on) for each in listed] == [
+        ("Breakfast", False),
+        ("Lunch", True),
+        ("Dinner", True),
+    ]
+    assert listed[-1].id != flat.sessions["Dinner"].id
+
+
+def test_the_last_session_on_cant_be_removed(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Lunch is the only session on; Breakfast and Dinner are off
+    WHEN  Hijam (manager) removes Breakfast, then Lunch
+    THEN  Breakfast goes; removing Lunch is refused (400): "Keep at least
+          one meal session on.", and Lunch stays
+    """
+    service.save_meal_sessions(
+        session, flat.hijam, sessions_in(flat, dinner={"is_on": False}), clock()
+    )
+
+    left = service.remove_meal_session(
+        session, flat.hijam, flat.sessions["Breakfast"].id, clock()
+    )
+    with pytest.raises(HTTPException) as refused:
+        service.remove_meal_session(
+            session, flat.hijam, flat.sessions["Lunch"].id, clock()
+        )
+
+    assert [each.name for each in left] == ["Lunch", "Dinner"]
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Keep at least one meal session on.",
+    )
+    listed = service.list_meal_sessions(session, flat.hijam, clock())
+    assert [each.name for each in listed] == ["Lunch", "Dinner"]
+
+
+def test_removing_a_session_is_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Dinner is on at 1, closing at 18:00
+    WHEN  Hijam (manager) removes it
+    THEN  the history has its removal by him, with its last name, place, on,
+          weight and closing time
+    """
+    dinner = flat.sessions["Dinner"]
+
+    service.remove_meal_session(session, flat.hijam, dinner.id, clock())
+
+    [row] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION)
+    ).all()
+    assert (row.entity_id, row.changed_by, row.action, row.new_values) == (
+        dinner.id,
+        flat.hijam.id,
+        ChangeAction.DELETE,
+        None,
+    )
+    assert row.old_values == {
+        "name": "Dinner",
+        "sort_order": 3,
+        "is_on": True,
+        "weight": "1.00",
+        "closes_at": "18:00",
+    }
+
+
 def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:

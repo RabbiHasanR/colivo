@@ -571,7 +571,7 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 - [x] T50.4 unit — `test_database_refuses_a_session_it_cant_keep` ✅ (parameterised: blank name, 31 characters, `sort_order` 0; `meals/test_models.py`; passed at once, the CHECKs came with T50.5's migration; checked with them taken out)
 - [x] T50.5 unit — `test_migration_names_and_orders_the_starting_sessions` ✅ (an existing home: Breakfast 1, Lunch 2, Dinner 3, none removed; `meals/test_migration.py`)
 - [x] T50.6 integration — `POST /api/v1/meal-sessions` answers 201 with the sessions in order (`test_adding_a_session_answers_201_with_the_sessions`) ✅
-- [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`) ✅ (POST; DELETE joins it with B53)
+- [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`) ✅ (POST, then DELETE with B53)
 - [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`) ✅
 - [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last
 - [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`)
@@ -594,13 +594,13 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 
 ### B53 — Removing a session: no meals from today, past meals kept, the name free again, never the last one on
 
-- [x] T53.1 unit — `test_manager_removes_a_session_from_today` (Dinner removed: gone from the sessions and today's meals; a member's save for it today → 400 off)
-- [x] T53.2 unit — `test_a_removed_sessions_past_meals_stay_in_the_grid_and_billable` (dinner confirmed on 20 Nov, removed on 21 Nov: November's grid keeps the Dinner column and billable meals keep it)
-- [x] T53.3 unit — `test_a_removed_sessions_name_can_be_used_again` (remove Dinner, add "Dinner" → 201)
-- [x] T53.4 unit — `test_the_last_session_on_cant_be_removed` (only Lunch on → 400 "Keep at least one meal session on."; removing an off Breakfast is fine)
-- [x] T53.5 unit — `test_removing_a_session_is_kept_in_history` (DELETE with its last values)
-- [x] T53.6 integration — `DELETE /api/v1/meal-sessions/{id}` answers 200 with the sessions left (`test_removing_a_session_answers_200_with_the_sessions_left`)
-- [x] T53.7 integration — … answers 404 for another home's session (`test_removing_answers_404_for_another_homes_session`)
+- [x] T53.1 unit — `test_manager_removes_a_session_from_today` ✅ (Dinner removed: gone from the sessions and today's meals; a member's save for it today → 400 off)
+- [x] T53.2 unit — `test_a_removed_sessions_past_meals_stay_in_the_grid_and_billable` (dinner confirmed on 20 Nov, removed on 21 Nov: November's grid keeps the Dinner column and billable meals keep it) ✅ (passed at once, the grid shows sessions with meals that month; checked by hiding removed ones)
+- [x] T53.3 unit — `test_a_removed_sessions_name_can_be_used_again` ✅ (remove Dinner, add "Dinner"; passed at once, `check_names` skips removed ones; checked with them counted)
+- [x] T53.4 unit — `test_the_last_session_on_cant_be_removed` ✅ (only Lunch on → 400 "Keep at least one meal session on."; removing an off Breakfast is fine)
+- [x] T53.5 unit — `test_removing_a_session_is_kept_in_history` ✅ (DELETE with its last values)
+- [x] T53.6 integration — `DELETE /api/v1/meal-sessions/{id}` answers 200 with the sessions left (`test_removing_a_session_answers_200_with_the_sessions_left`) ✅
+- [x] T53.7 integration — … answers 404 for another home's session (`test_removing_answers_404_for_another_homes_session`) ✅ (checked by finding the session by id alone)
 - [x] T53.8 web integration — Meal sessions: Remove on a row asks first, then sends one `DELETE` and the row goes
 - [x] T53.9 web integration — a refused removal (last one on) shows the API's message
 

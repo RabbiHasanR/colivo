@@ -840,6 +840,48 @@ def test_saving_meal_sessions_answers_404_for_another_homes_session(
     assert old_fort_lunch.name == "Lunch"
 
 
+def test_removing_a_session_answers_200_with_the_sessions_left(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he removes Dinner
+    THEN  it answers 200 "Meal session removed" with Breakfast and Lunch
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.delete(f"/api/v1/meal-sessions/{flat.sessions['Dinner'].id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["message"] == "Meal session removed"
+    assert [each["name"] for each in body["data"]] == ["Breakfast", "Lunch"]
+
+
+def test_removing_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he removes Old Fort's lunch
+    THEN  it answers 404, nothing about Old Fort is in the answer, and Old
+          Fort's lunch is not removed
+    """
+    old_fort_lunch = old_fort_session(session, "Lunch")
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.delete(f"/api/v1/meal-sessions/{old_fort_lunch.id}")
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    session.refresh(old_fort_lunch)
+    assert old_fort_lunch.removed_at is None
+
+
 SNACK = {"name": "Evening snack", "weight": "0.5", "closes_at": "17:00"}
 
 
@@ -870,7 +912,7 @@ def test_adding_a_session_answers_201_with_the_sessions(
     ]
 
 
-@pytest.mark.parametrize("method", ["POST"])
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
 def test_a_member_cant_add_or_remove_sessions(
     client: TestClient,
     session: Session,
@@ -881,13 +923,16 @@ def test_a_member_cant_add_or_remove_sessions(
 ) -> None:
     """
     GIVEN Maruf (member) is logged in
-    WHEN  he adds a session
+    WHEN  he adds a session, or removes Lunch
     THEN  it answers 403 "Your role can't do this.", and the home still has
-          its three sessions
+          its three sessions, none removed
     """
     log_in_member(client, redis_client, clock, flat.maruf)
+    path = "/api/v1/meal-sessions"
+    if method == "DELETE":
+        path = f"{path}/{flat.sessions['Lunch'].id}"
 
-    response = client.request(method, "/api/v1/meal-sessions", json=SNACK)
+    response = client.request(method, path, json=SNACK)
 
     assert (response.status_code, response.json()["message"]) == (
         403,
@@ -896,7 +941,7 @@ def test_a_member_cant_add_or_remove_sessions(
     rows = session.exec(
         select(MealSession).where(MealSession.home_id == flat.home_id)
     ).all()
-    assert len(rows) == 3
+    assert [row.removed_at for row in rows] == [None, None, None]
 
 
 @pytest.mark.parametrize(

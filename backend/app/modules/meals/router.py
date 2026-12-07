@@ -160,6 +160,19 @@ def add_meal_session(
     return service.add_meal_session(session, membership, data, clock())
 
 
+@router.delete("/meal-sessions/{meal_session_id}")
+def remove_meal_session(
+    request: Request,
+    meal_session_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[MealSessionOut]:
+    """Remove a session from today; its past meals stay (B53)."""
+    set_response_message(request, "Meal session removed")
+    return service.remove_meal_session(session, membership, meal_session_id, clock())
+
+
 @router.put("/meal-sessions")
 def save_meal_sessions(
     request: Request,
