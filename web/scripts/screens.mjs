@@ -120,14 +120,30 @@ function paidTo(id, name, phone) {
 }
 
 /** What the API answers, by path under /api/v1/. */
-/** Someone's meals today, lunch and dinner, as the API sends them. */
+/**
+ * Someone's meals today, lunch and dinner, as the API sends them; dinner
+ * may be their default, with nothing set (B44).
+ */
 function todayMember(id, name, lunch, dinner, sureDinner = false) {
+  const defaultDinner = sureDinner === 'default';
   return {
     membership_id: id,
     name,
     meals: [
-      { meal_session_id: 's2', own: lunch, guests: '0.0', sure: false },
-      { meal_session_id: 's3', own: dinner, guests: '0.0', sure: sureDinner },
+      {
+        meal_session_id: 's2',
+        own: lunch,
+        guests: '0.0',
+        sure: false,
+        is_default: false,
+      },
+      {
+        meal_session_id: 's3',
+        own: dinner,
+        guests: '0.0',
+        sure: sureDinner === true,
+        is_default: defaultDinner,
+      },
     ],
     total: String(Number(lunch) + Number(dinner)),
   };
@@ -180,6 +196,9 @@ function mealMonth(openFrom, locked = false) {
             served_on: day,
             own,
             guests,
+            // Rabbi's dinner today is his default: nothing set (B44).
+            is_default:
+              id === 'm1' && session.id === 's3' && day === '2026-12-06',
           });
         });
       },
@@ -295,7 +314,7 @@ const API = {
       todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
       // Maruf ticked "✓ I'm eating" on dinner (B43).
       todayMember('m3', 'Maruf', '0.0', '1.0', true),
-      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0'),
+      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default'),
     ],
     my_membership_id: 'm1',
   },
@@ -551,6 +570,33 @@ const API = {
   stored: null,
   'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
   'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
+  // The home's lunch is 1 for everyone; my own dinner is 1 (B44, B45).
+  'meal-defaults': {
+    uses_home_default: true,
+    sessions: [
+      {
+        meal_session_id: 's0',
+        kind: 'breakfast',
+        is_on: false,
+        home: '0.0',
+        mine: null,
+      },
+      {
+        meal_session_id: 's1',
+        kind: 'lunch',
+        is_on: true,
+        home: '1.0',
+        mine: null,
+      },
+      {
+        meal_session_id: 's2',
+        kind: 'dinner',
+        is_on: true,
+        home: '0.0',
+        mine: '1.0',
+      },
+    ],
+  },
   'meal-sessions': [
     {
       id: 's0',
