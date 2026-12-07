@@ -43,7 +43,8 @@ test('the owner turns breakfast on, a member logs meals, a manager confirms toda
 }) => {
   // GIVEN Rabbi signs up and creates "Meals Flat", with Hijam (manager)
   //       and Maruf (member) living there from today
-  // WHEN  Rabbi turns Breakfast on (half a meal) on Home rules; Maruf logs
+  // WHEN  Rabbi turns Breakfast on (half a meal) on Home rules, with
+  //       Breakfast and Lunch closing at 11:59 pm; Maruf logs
   //       1 breakfast and 1 lunch on Home, and 1 guest at lunch on Meals;
   //       Hijam adds 1 home guest at lunch and confirms breakfast and lunch
   // THEN  lunch's Cook for is 3; Maruf can no longer change lunch on Home;
@@ -64,6 +65,9 @@ test('the owner turns breakfast on, a member logs meals, a manager confirms toda
 
   await rabbi.goto('/settings/rules');
   await rabbi.locator('[data-test-session="breakfast"]').click();
+  // Open all day, so the journey passes at any time of day (B36).
+  await rabbi.locator('[data-test-closes-at="breakfast"]').fill('23:59');
+  await rabbi.locator('[data-test-closes-at="lunch"]').fill('23:59');
   await rabbi.locator('[data-test-save-sessions]').click();
   await expect(rabbi.locator('[data-test-save-sessions]')).toBeDisabled();
   await expect(
