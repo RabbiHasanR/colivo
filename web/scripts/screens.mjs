@@ -121,13 +121,13 @@ function paidTo(id, name, phone) {
 
 /** What the API answers, by path under /api/v1/. */
 /** Someone's meals today, lunch and dinner, as the API sends them. */
-function todayMember(id, name, lunch, dinner) {
+function todayMember(id, name, lunch, dinner, sureDinner = false) {
   return {
     membership_id: id,
     name,
     meals: [
-      { meal_session_id: 's2', own: lunch, guests: '0.0' },
-      { meal_session_id: 's3', own: dinner, guests: '0.0' },
+      { meal_session_id: 's2', own: lunch, guests: '0.0', sure: false },
+      { meal_session_id: 's3', own: dinner, guests: '0.0', sure: sureDinner },
     ],
     total: String(Number(lunch) + Number(dinner)),
   };
@@ -274,6 +274,7 @@ const API = {
         locked: false,
         // Confirmed before lunch closes: the owner may still undo it (B38).
         can_undo: true,
+        my_request: null,
       },
       {
         id: 's3',
@@ -285,17 +286,36 @@ const API = {
         confirmed_at: null,
         locked: false,
         can_undo: false,
+        my_request: null,
       },
     ],
     cook_for_total: '6.0',
     home_guests_total: 1,
     members: [
       todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
-      todayMember('m3', 'Maruf', '0.0', '1.0'),
+      // Maruf ticked "✓ I'm eating" on dinner (B43).
+      todayMember('m3', 'Maruf', '0.0', '1.0', true),
       todayMember('m1', 'Rabbi Hasan', '1.0', '1.0'),
     ],
     my_membership_id: 'm1',
   },
+  // Maruf asked to change his lunch after it closed (B40).
+  'meal-change-requests': [
+    {
+      id: 'r1',
+      membership_id: 'm3',
+      name: 'Maruf',
+      meal_session_id: 's2',
+      kind: 'lunch',
+      served_on: '2026-12-06',
+      own: '1.0',
+      guests: '1.0',
+      was_own: '0.0',
+      was_guests: '0.0',
+      status: 'pending',
+      requested_at: '2026-12-06T12:40:00+06:00',
+    },
+  ],
   me: owner,
   'me/homes': homes,
   'home/setup': {
@@ -802,6 +822,46 @@ const PAGES = [
     name: 'member-home-closed',
     path: '/',
     loggedIn: true,
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.kind === 'lunch'
+            ? { ...session, confirmed_by: null, confirmed_at: null }
+            : session,
+        ),
+      },
+    },
+  },
+  {
+    // Maruf asked to change his closed lunch; nobody has decided (B40).
+    name: 'member-home-asked',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.kind === 'lunch'
+            ? {
+                ...session,
+                confirmed_by: null,
+                confirmed_at: null,
+                my_request: 'pending',
+              }
+            : session,
+        ),
+      },
+    },
+  },
+  {
+    // The Ask to change popup on his closed lunch (B40).
+    name: 'member-home-ask',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-ask-change="lunch"]',
     api: {
       ...MEMBER,
       'meals/today': {

@@ -200,50 +200,52 @@ export default class MyMealsToday extends Component {
             {{dayMonth this.date}}</span>
           <div class="flex flex-wrap items-center gap-2">
             {{#each this.sessions as |session|}}
-              <span
-                class="text-xs text-muted"
-                data-test-my-session={{session.kind}}
-              >{{sessionLabel session}}</span>
-              <MealStepper
-                @name={{session.kind}}
-                @value={{this.own me session}}
-                @onLess={{fn this.step me session -1}}
-                @onMore={{fn this.step me session 1}}
-                @disabled={{session.locked}}
-              />
-              {{#unless session.locked}}
-                {{#let (mealIn me session) as |meal|}}
-                  <button
-                    type="button"
-                    aria-pressed={{if meal.sure "true" "false"}}
-                    class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
-                      {{if
-                        meal.sure
-                        'border-primary bg-primary-tint text-primary'
-                        'border-line text-muted'
-                      }}"
-                    data-test-sure={{session.kind}}
-                    {{on "click" (fn this.tick me session)}}
-                  >✓ I'm eating</button>
-                {{/let}}
-              {{/unless}}
-              {{#if session.locked}}
-                {{#let (requestText session) as |text|}}
-                  {{#if text}}
-                    <span
-                      class="text-xs text-muted"
-                      data-test-my-request={{session.kind}}
-                    >{{text}}</span>
+              <span class="flex flex-wrap items-center gap-2">
+                <span
+                  class="text-xs text-muted"
+                  data-test-my-session={{session.kind}}
+                >{{sessionLabel session}}</span>
+                <MealStepper
+                  @name={{session.kind}}
+                  @value={{this.own me session}}
+                  @onLess={{fn this.step me session -1}}
+                  @onMore={{fn this.step me session 1}}
+                  @disabled={{session.locked}}
+                />
+                {{#unless session.locked}}
+                  {{#let (mealIn me session) as |meal|}}
+                    <button
+                      type="button"
+                      aria-pressed={{if meal.sure "true" "false"}}
+                      class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                        {{if
+                          meal.sure
+                          'border-primary bg-primary-tint text-primary'
+                          'border-line text-muted'
+                        }}"
+                      data-test-sure={{session.kind}}
+                      {{on "click" (fn this.tick me session)}}
+                    >✓ I'm eating</button>
+                  {{/let}}
+                {{/unless}}
+                {{#if session.locked}}
+                  {{#let (requestText session) as |text|}}
+                    {{#if text}}
+                      <span
+                        class="text-xs text-muted"
+                        data-test-my-request={{session.kind}}
+                      >{{text}}</span>
+                    {{/if}}
+                  {{/let}}
+                  {{#if (canAsk session)}}
+                    <Button
+                      @variant="link"
+                      data-test-ask-change={{session.kind}}
+                      {{on "click" (fn this.ask session)}}
+                    >Ask to change</Button>
                   {{/if}}
-                {{/let}}
-                {{#if (canAsk session)}}
-                  <Button
-                    @variant="link"
-                    data-test-ask-change={{session.kind}}
-                    {{on "click" (fn this.ask session)}}
-                  >Ask to change</Button>
                 {{/if}}
-              {{/if}}
+              </span>
             {{/each}}
           </div>
           {{#let (lockNote this.sessions) as |note|}}
