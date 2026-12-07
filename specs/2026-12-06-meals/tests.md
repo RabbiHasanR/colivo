@@ -395,5 +395,5 @@ also sets Breakfast and Lunch to close at 11:59 pm.
 
 ### B39 — A member can't undo (403) and sees no Undo
 
-- [x] T39.1 integration — `POST /api/v1/meal-days/undo-confirm` answers 403 for a member, and the session stays confirmed
+- [x] T39.1 integration — `POST /api/v1/meal-days/undo-confirm` answers 403 for a member, and the session stays confirmed ✅ (`test_member_cant_undo_a_confirmation`)
 - [ ] T39.2 web integration — a member sees no Undo _(the API sends `can_undo` false to members: T38.4; the web hides it: T38.9)_

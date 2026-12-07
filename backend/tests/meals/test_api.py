@@ -14,7 +14,7 @@ from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.models import MealSession, MealSessionDay, MealSessionKind
-from app.modules.meals.schemas import MealEntryIn
+from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY as TODAY_DATE
@@ -991,3 +991,39 @@ def test_undoing_answers_422_without_a_date(
     )
 
     assert (response.status_code, response.json()["success"]) == (422, False)
+
+
+def test_member_cant_undo_a_confirmation(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager) confirmed dinner today; Maruf, a member, is logged in
+    WHEN  Maruf undoes dinner
+    THEN  it answers 403 "Your role can't do this.", and dinner stays
+          confirmed by Hijam
+    """
+    service.confirm_days(
+        session,
+        flat.hijam,
+        ConfirmIn(
+            served_on=TODAY_DATE,
+            meal_session_ids=[flat.sessions[MealSessionKind.DINNER].id],
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, MealSessionKind.DINNER)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Your role can't do this.",
+    )
+    [day] = session.exec(select(MealSessionDay)).all()
+    assert day.confirmed_by == flat.hijam.id
