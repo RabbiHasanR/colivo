@@ -26,7 +26,7 @@ interface MyMealDefaultsSignature {
 
 /**
  * My default meals on My profile (B44, B46): a stepper per session that is
- * on, and one save.
+ * on, "Use the home's default", and one save.
  */
 export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
   @service declare meals: MealsService;
@@ -40,8 +40,15 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
   }
   /** Counts pressed but not saved yet, by session id. */
   @tracked pressed: Record<string, string> = {};
+  /** "Use the home's default" as switched but not saved yet. */
+  @tracked switched: boolean | null = null;
   /** Why the API refused the last save. */
   @tracked refusal: Refusal | null = null;
+
+  /** Whether the home's default counts for me, as the switch shows it. */
+  get usesHome(): boolean {
+    return this.switched ?? this.saved.uses_home_default;
+  }
 
   get sessions(): SessionDefault[] {
     return this.saved.sessions.filter((each) => each.is_on);
@@ -51,13 +58,17 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
   count = (session: SessionDefault): string =>
     this.pressed[session.meal_session_id] ??
     session.mine ??
-    (this.saved.uses_home_default ? session.home : '0');
+    (this.usesHome ? session.home : '0');
 
   @action step(session: SessionDefault, by: 1 | -1): void {
     this.pressed = {
       ...this.pressed,
       [session.meal_session_id]: stepped(this.count(session), by, OWN_MOST),
     };
+  }
+
+  @action switchHome(event: Event): void {
+    this.switched = (event.target as HTMLInputElement).checked;
   }
 
   @action async save(event: SubmitEvent): Promise<void> {
@@ -68,7 +79,7 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
     this.refusal = null;
     try {
       this.answer = await this.meals.saveMyDefaults(
-        myDefaultsIn(this.saved.sessions, counts, this.saved.uses_home_default),
+        myDefaultsIn(this.saved.sessions, counts, this.usesHome),
       );
     } catch (error) {
       this.refusal = refusalFrom(error);
@@ -76,6 +87,7 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
       return;
     }
     this.pressed = {};
+    this.switched = null;
   }
 
   <template>
@@ -100,6 +112,18 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
             </li>
           {{/each}}
         </ul>
+        <label
+          class="flex min-h-12 items-center justify-between gap-3 border-t border-line text-sm"
+        >
+          <span>Use the home's default</span>
+          <input
+            type="checkbox"
+            class="size-5 accent-primary"
+            checked={{this.usesHome}}
+            data-test-use-home-default
+            {{on "change" this.switchHome}}
+          />
+        </label>
         {{#if this.refusal.message}}
           <FormError
             data-test-defaults-error

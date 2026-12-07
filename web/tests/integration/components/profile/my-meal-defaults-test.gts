@@ -80,4 +80,33 @@ module('Integration | Component | profile/my-meal-defaults', function (hooks) {
     assert.dom('[data-test-defaults-error]').hasText(message);
     assert.dom('[data-test-count="lunch"]').hasText('1.5');
   });
+
+  test("turning off the home's default shows only mine and saves it off", async function (assert) {
+    // GIVEN the home's default lunch is 1 and my own dinner 2; I use the
+    //       home's default
+    // WHEN  I turn "Use the home's default" off and Save my defaults
+    // THEN  the switch was on and is now off, lunch shows 0, and one save is
+    //       sent with the home's default off, lunch 0 and dinner 2
+    const sent: (MyDefaultsFields | MealDefaultFields[])[] = [];
+    worker.use(...mealDefaultsApi(defaults, defaults, sent));
+    await render(
+      <template><MyMealDefaults @defaults={{defaults}} /></template>,
+    );
+
+    assert.dom('[data-test-use-home-default]').isChecked();
+    await click('[data-test-use-home-default]');
+    assert.dom('[data-test-use-home-default]').isNotChecked();
+    assert.dom('[data-test-count="lunch"]').hasText('0');
+    await click('[data-test-save-my-defaults]');
+
+    assert.deepEqual(sent, [
+      {
+        uses_home_default: false,
+        defaults: [
+          { meal_session_id: LUNCH_ID, own: '0' },
+          { meal_session_id: DINNER_ID, own: '2' },
+        ],
+      },
+    ]);
+  });
 });
