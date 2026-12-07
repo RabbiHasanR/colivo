@@ -341,3 +341,59 @@ Changed existing tests (agreed with the sketch): T4.1 and T4.2 (their
 - [x] T35.6 web integration — My meals today: + three times on lunch from 1 saves own 2.5 ✅
 - [x] T35.7 web integration — the grid's cell popup: + on Own from 1 shows 1.5, and Save sends own 1.5 ✅
 - [x] T35.8 web integration — My meals today: + on a lunch of 10 stays 10 and sends no save ✅ (red at first: a press that changed nothing was still saved; now no save unless the count changed)
+
+## Group 8 — Confirming a range, undo, and the lock at closing time
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_confirms_a_week_and_undoes_tonights_dinner`
+(at 10:00 am on 21 Nov Hijam confirms 15–21 Nov: every lunch and dinner;
+then undoes tonight's dinner; today's meals then give lunch confirmed by
+Hijam and dinner waiting)
+Web acceptance: `web/tests/acceptance/confirm-meals-test.ts` › manager confirms a range and undoes dinner
+(on Meals, Confirm… → From – to, 15–21 Nov → Confirm sends one confirm;
+the grid shows those days confirmed; Undo on dinner in the Today card
+sends one undo, and dinner reads "Waiting · not counted yet")
+
+Changed existing tests (agreed with the sketch): the meals tests' clock
+moves to 10:00 am Dhaka (`tests/meals/conftest.py`), so asserted times
+read 10:00; T5.1 → T36.3; T5.2 → T36.2; T19.6 gains the range's 422
+cases; T19.12 calls the new `confirmMeals(fields)`; `web/e2e/meals.spec.ts`
+also sets Breakfast and Lunch to close at 11:59 pm.
+
+### B36 — A member changes their meals until the session closes or is confirmed, whichever is first
+
+- [x] T36.1 unit — `test_member_cant_change_lunch_once_it_closes` (at 12:00 exactly: 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.")
+- [x] T36.2 unit — `test_closing_time_is_in_the_homes_time_zone` (12:30 in Dhaka is 06:30 UTC: lunch is closed; replaces T5.2)
+- [x] T36.3 unit — `test_member_cant_change_a_past_day` (yesterday's dinner: "Dinner closed at 6:00 pm. …"; replaces T5.1)
+- [ ] T36.4 unit — the owner and managers change meals after closing _(their path skips the lock, as on past days: B16's tests)_
+- [x] T36.5 unit — `test_todays_meals_lock_a_closed_session_for_members_only` (at 12:30: Maruf's lunch locked, dinner not; Hijam's none)
+- [x] T36.6 web integration — My meals today: a closed session reads "Lunch · closed, locked", its − and + are off, and the sentence reads "Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. …"
+- [ ] T36.7 web integration — the grid popup shows the closed message _(T15's refused-save test shows any API message)_
+
+### B37 — The owner or a manager confirms one date, a range or a month in one go, up to today
+
+- [x] T37.1 unit — `test_manager_confirms_every_session_on_for_a_range` (15–17 Nov: lunch and dinner of each date, by Hijam; breakfast, off, not)
+- [x] T37.2 unit — `test_confirming_a_range_keeps_earlier_confirmations` (16 Nov lunch confirmed by Rabbi stays Rabbi's)
+- [x] T37.3 unit — `test_a_range_past_today_is_refused` (until 22 Nov: 400 "Lunch on 22 Nov can't be confirmed yet.", nothing confirmed)
+- [x] T37.4 integration — `POST /api/v1/meal-days/confirm` answers 422 when `until` is before `served_on` or in another month (cases added to T19.6)
+- [x] T37.5 web integration — Confirm… → From – to, 15–17 Nov, Confirm sends one confirm `{served_on: 2026-11-15, until: 2026-11-17}` and closes
+- [x] T37.6 web integration — Confirm… → The whole month sends the grid month's 1st to today
+- [x] T37.7 web integration — Confirm… → One date sends that date only
+- [ ] T37.8 web integration — members don't see Confirm… _(it sits in the same staff-only block as Confirm today's meals)_
+- [ ] T37.9 web unit — the answer updates the grid and today _(T19.12, with the new call)_
+
+### B38 — Undo before the session closes; after that the confirmation stays
+
+- [x] T38.1 unit — `test_manager_undoes_lunch_before_it_closes` (back to waiting, out of billable meals, logged)
+- [x] T38.2 unit — `test_undo_is_refused_once_the_session_closes` (at 12:00: 400 "Lunch closed at 12:00 pm, so its confirmation stays.", still confirmed)
+- [x] T38.3 unit — `test_a_member_changes_an_undone_session_again`
+- [x] T38.4 unit — `test_todays_meals_offer_undo_only_before_closing` (`can_undo` for Hijam at 10:00, not at 12:00, never for Maruf)
+- [x] T38.5 integration — `POST /api/v1/meal-days/undo-confirm` answers 200 with the waiting day and the month's billable meals
+- [x] T38.6 integration — … answers 404 for another home's session
+- [x] T38.7 integration — … answers 422 without a date
+- [x] T38.8 web integration — the Today card shows Undo on a confirmed session that can be undone; pressing it sends one undo and shows "Waiting · not counted yet"
+- [x] T38.9 web integration — no Undo when `can_undo` is false
+
+### B39 — A member can't undo (403) and sees no Undo
+
+- [x] T39.1 integration — `POST /api/v1/meal-days/undo-confirm` answers 403 for a member, and the session stays confirmed
+- [ ] T39.2 web integration — a member sees no Undo _(the API sends `can_undo` false to members: T38.4; the web hides it: T38.9)_
