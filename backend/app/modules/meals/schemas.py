@@ -329,3 +329,10 @@ class ChangeRequestOut(BaseModel):
     was_guests: Decimal
     status: RequestStatus
     requested_at: datetime
+
+
+class RequestDecidedOut(BaseModel):
+    """A decided request; an approval also answers the meal's new totals (B41)."""
+
+    request: ChangeRequestOut
+    entry: MealEntryOut | None

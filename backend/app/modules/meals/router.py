@@ -1,3 +1,4 @@
+import uuid
 from datetime import date
 
 from fastapi import Request, Response
@@ -24,6 +25,7 @@ from app.modules.meals.schemas import (
     MealMonthOut,
     MealSessionOut,
     MealSessionsIn,
+    RequestDecidedOut,
     TodaysMealsOut,
 )
 
@@ -170,3 +172,45 @@ def ask_change(
     set_response_message(request, "Request sent")
     response.status_code = 201
     return asked
+
+
+@router.get("/meal-change-requests")
+def pending_requests(
+    membership: CurrentMemberDep, session: SessionDep
+) -> list[ChangeRequestOut]:
+    """Open change requests: everyone's for staff, a member's own (B41)."""
+    return requests.pending_requests(session, membership)
+
+
+@router.post("/meal-change-requests/{request_id}/approve")
+def approve_request(
+    request: Request,
+    response: Response,
+    request_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RequestDecidedOut:
+    """Approve a change request: the meal changes at once; staff only (B41)."""
+    set_response_message(request, "Request approved")
+    response.status_code = 200
+    return requests.decide_request(
+        session, membership, request_id, approve=True, now=clock()
+    )
+
+
+@router.post("/meal-change-requests/{request_id}/decline")
+def decline_request(
+    request: Request,
+    response: Response,
+    request_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> RequestDecidedOut:
+    """Decline a change request; staff only (B41)."""
+    set_response_message(request, "Request declined")
+    response.status_code = 200
+    return requests.decide_request(
+        session, membership, request_id, approve=False, now=clock()
+    )

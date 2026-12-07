@@ -436,15 +436,15 @@ sessions), so tests that check exact keys and the web fixtures
 
 ### B41 — The owner or a manager approves or declines; the member sees the answer
 
-- [x] T41.1 unit — `test_manager_approves_and_the_meal_changes` (entry 2 + 1, request approved by Hijam, both logged; a confirmed lunch's billable meals follow)
-- [x] T41.2 unit — `test_manager_declines_and_the_meal_stays`
-- [x] T41.3 unit — `test_a_decided_request_cant_be_decided_again` (400 "This request was already approved.")
-- [x] T41.4 unit — `test_a_refused_approval_leaves_the_request_open` (lunch turned off: 400, the request still pending, the meal unchanged: one transaction)
-- [x] T41.5 unit — `test_staff_see_every_open_request_and_a_member_only_theirs` (decided ones not listed)
-- [x] T41.6 unit — `test_todays_meals_show_my_latest_answer` (approved, then declined after asking again)
-- [x] T41.7 integration — `POST …/{id}/approve` answers 200 with the request and the meal's new totals (`test_approving_answers_200_with_the_meal_totals`)
-- [x] T41.8 integration — `POST …/{id}/decline` answers 200 with no entry (`test_declining_answers_200_without_an_entry`)
-- [x] T41.9 integration — `GET /api/v1/meal-change-requests` answers 200 with the list (`test_listing_answers_200_with_open_requests`)
+- [x] T41.1 unit — `test_manager_approves_and_the_meal_changes` ✅ (entry 2 + 1, request approved by Hijam, both logged; a confirmed lunch's billable meals follow)
+- [x] T41.2 unit — `test_manager_declines_and_the_meal_stays` ✅
+- [x] T41.3 unit — `test_a_decided_request_cant_be_decided_again` ✅ (400 "This request was already approved.")
+- [x] T41.4 unit — `test_a_refused_approval_leaves_the_request_open` ✅ (lunch turned off: 400, the request still pending, the meal unchanged: one transaction; passed at once after T41.2, checked by committing the decision before the meal)
+- [x] T41.5 unit — `test_staff_see_every_open_request_and_a_member_only_theirs` ✅ (decided ones not listed)
+- [x] T41.6 unit — `test_todays_meals_show_my_latest_answer` ✅ (approved, then declined after asking again; passed at once after T40.9, checked with the newest request first)
+- [x] T41.7 integration — `POST …/{id}/approve` answers 200 with the request and the meal's new totals ✅ (`test_approving_answers_200_with_the_meal_totals`)
+- [x] T41.8 integration — `POST …/{id}/decline` answers 200 with no entry ✅ (`test_declining_answers_200_without_an_entry`)
+- [x] T41.9 integration — `GET /api/v1/meal-change-requests` answers 200 with the list ✅ (`test_listing_answers_200_with_open_requests`)
 - [x] T41.10 web integration — the Change requests card lists "Maruf · Lunch, 21 Nov · 1 → 2 · +1 guest"; Approve sends one approve and the row goes
 - [x] T41.11 web integration — Decline sends one decline and the row goes
 - [x] T41.12 web integration — no card while there are no open requests

@@ -31,3 +31,5 @@ NOT_LOCKED = "{session} is still open, so change it yourself."
 REQUEST_OPEN = (
     "You already asked to change {session} on {day}. Wait for the owner or a manager."
 )
+REQUEST_NOT_FOUND = "Change request not found."
+ALREADY_DECIDED = "This request was already {status}."

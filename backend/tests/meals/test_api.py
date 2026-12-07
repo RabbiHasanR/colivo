@@ -12,9 +12,9 @@ from app.modules.accounts import sessions
 from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
-from app.modules.meals import service
+from app.modules.meals import requests, service
 from app.modules.meals.models import MealSession, MealSessionDay, MealSessionKind
-from app.modules.meals.schemas import ConfirmIn, MealEntryIn
+from app.modules.meals.schemas import ChangeRequestIn, ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY as TODAY_DATE
@@ -1029,9 +1029,6 @@ def test_member_cant_undo_a_confirmation(
     assert day.confirmed_by == flat.hijam.id
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a member asks after the lock, a manager approves"
-)
 def test_member_asks_to_change_a_locked_lunch_and_a_manager_approves(
     client: TestClient,
     session: Session,
@@ -1173,3 +1170,108 @@ def test_asking_answers_422_for_counts_out_of_steps(
     )
 
     assert (response.status_code, response.json()["success"]) == (422, False)
+
+
+def asked_lunch(session: Session, flat: Flat, clock: MovableClock) -> str:
+    """At 12:30 pm Maruf asks for 2 lunches today; the request's id."""
+    clock.advance(timedelta(hours=2, minutes=30))
+    asked = requests.ask_change(
+        session,
+        flat.maruf,
+        ChangeRequestIn(
+            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id,
+            served_on=TODAY_DATE,
+            own=Decimal(2),
+        ),
+        clock(),
+    )
+    return str(asked.id)
+
+
+def test_approving_answers_200_with_the_meal_totals(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches; Hijam (manager) is logged in
+    WHEN  Hijam approves
+    THEN  it answers 200 "Request approved" with the approved request and
+          the meal's new totals: Maruf's lunch 2, Cook for 2
+    """
+    request_id = asked_lunch(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/meal-change-requests/{request_id}/approve")
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (200, "Request approved")
+    assert body["data"]["request"]["status"] == "approved"
+    assert (body["data"]["entry"]["own"], body["data"]["entry"]["cook_for"]) == (
+        "2.0",
+        "2.0",
+    )
+
+
+def test_declining_answers_200_without_an_entry(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches; Hijam (manager) is logged in
+    WHEN  Hijam declines
+    THEN  it answers 200 "Request declined" with the declined request and no
+          entry
+    """
+    request_id = asked_lunch(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/meal-change-requests/{request_id}/decline")
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (200, "Request declined")
+    assert (body["data"]["request"]["status"], body["data"]["entry"]) == (
+        "declined",
+        None,
+    )
+
+
+def test_listing_answers_200_with_open_requests(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches; Hijam (manager) is logged in
+    WHEN  Hijam lists the change requests
+    THEN  it answers 200 with Maruf's request: what he asks and has now
+    """
+    asked_lunch(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/meal-change-requests")
+
+    assert response.status_code == 200
+    [listed] = response.json()["data"]
+    assert set(listed) == {
+        "id",
+        "membership_id",
+        "name",
+        "meal_session_id",
+        "kind",
+        "served_on",
+        "own",
+        "guests",
+        "was_own",
+        "was_guests",
+        "status",
+        "requested_at",
+    }
+    assert (listed["name"], listed["own"], listed["was_own"]) == ("Maruf", "2.0", "0")

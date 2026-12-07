@@ -2016,3 +2016,176 @@ def test_todays_meals_show_my_open_request(session: Session, flat: Flat) -> None
 
     assert [each.my_request for each in marufs.sessions] == ["pending", None]
     assert [each.my_request for each in rabbis.sessions] == [None, None]
+
+
+def test_manager_approves_and_the_meal_changes(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf set 1 lunch today, confirmed by Hijam (manager) at 10 am;
+          at 12:30 pm Maruf asks for 2 lunches and 1 guest
+    WHEN  Hijam approves
+    THEN  the request is approved; Maruf's lunch is 2 + 1, his billable
+          meals follow (3), and the history has his entry's change and the
+          approval, both by Hijam
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    decided = requests.decide_request(
+        session, flat.hijam, asked.id, approve=True, now=AFTER_LUNCH
+    )
+
+    assert decided.request.status == "approved"
+    assert decided.entry is not None
+    assert (decided.entry.own, decided.entry.guests, decided.entry.billable) == (
+        2,
+        1,
+        3,
+    )
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.changed_by == flat.hijam.id)
+        .where(
+            col(ChangeLog.entity).in_(
+                [ChangeEntity.MEAL_ENTRY, ChangeEntity.MEAL_CHANGE_REQUEST]
+            )
+        )
+    ).all()
+    assert sorted((row.entity, row.new_values) for row in rows) == [
+        (
+            ChangeEntity.MEAL_CHANGE_REQUEST,
+            {"own": "2.0", "guests": "1.0", "status": "approved"},
+        ),
+        (ChangeEntity.MEAL_ENTRY, {"own": "2.0", "guests": "1.0"}),
+    ]
+
+
+def test_manager_declines_and_the_meal_stays(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf set 1 lunch today at 10 am; at 12:30 pm he asks for 2
+    WHEN  Hijam (manager) declines
+    THEN  the request is declined by Hijam, no meal totals come back, and
+          Maruf's lunch stays 1
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    decided = requests.decide_request(
+        session, flat.hijam, asked.id, approve=False, now=AFTER_LUNCH
+    )
+
+    assert (decided.request.status, decided.entry) == ("declined", None)
+    assert decided.request.was_own == 1
+    assert session.get_one(MealChangeRequest, asked.id).decided_by == flat.hijam.id
+
+
+def test_a_decided_request_cant_be_decided_again(session: Session, flat: Flat) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches, and Hijam (manager) approved
+    WHEN  Rabbi (owner) declines it
+    THEN  it is refused (400): "This request was already approved.", and it
+          stays approved by Hijam
+    """
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    requests.decide_request(
+        session, flat.hijam, asked.id, approve=True, now=AFTER_LUNCH
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        requests.decide_request(
+            session, flat.rabbi, asked.id, approve=False, now=AFTER_LUNCH
+        )
+
+    assert refused.value.status_code == 400
+    assert refused.value.detail == "This request was already approved."
+    kept = session.get_one(MealChangeRequest, asked.id)
+    assert (kept.status, kept.decided_by) == ("approved", flat.hijam.id)
+
+
+def test_a_refused_approval_leaves_the_request_open(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf set 1 lunch today at 10 am; at 12:30 pm he asks for 2; then
+          lunch is turned off, so it takes no meals
+    WHEN  Hijam (manager) approves, and the refused request ends
+    THEN  it is refused (400), the request is still pending, and Maruf's
+          lunch is still 1: the decision and the meal are one transaction
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    flat.sessions[MealSessionKind.LUNCH].is_on = False
+    session.commit()
+
+    with pytest.raises(HTTPException) as refused:
+        requests.decide_request(
+            session, flat.hijam, asked.id, approve=True, now=AFTER_LUNCH
+        )
+    session.rollback()
+
+    assert refused.value.status_code == 400
+    assert session.get_one(MealChangeRequest, asked.id).status == "pending"
+    entry = service.entry_of(
+        session, flat.maruf.id, flat.sessions[MealSessionKind.LUNCH].id, TODAY
+    )
+    assert entry is not None
+    assert entry.own == 1
+
+
+def test_staff_see_every_open_request_and_a_member_only_theirs(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf and Sumi (members) each asked to change lunch;
+          an earlier ask by Maruf was declined
+    WHEN  Hijam (manager) and Maruf list the open requests
+    THEN  Hijam sees Maruf's and Sumi's lunch asks; Maruf sees only his own;
+          the declined one is in neither
+    """
+    sumi = new_member(session, flat.home_id, "Sumi", "+8801711000111")
+    declined = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    requests.decide_request(
+        session, flat.hijam, declined.id, approve=False, now=AFTER_LUNCH
+    )
+    requests.ask_change(session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH)
+    requests.ask_change(session, sumi, ask(flat), AFTER_LUNCH)
+
+    hijams = requests.pending_requests(session, flat.hijam)
+    marufs = requests.pending_requests(session, flat.maruf)
+
+    assert sorted((each.name, each.own) for each in hijams) == [
+        ("Maruf", 3),
+        ("Sumi", 2),
+    ]
+    assert [(each.name, each.own) for each in marufs] == [("Maruf", 3)]
+
+
+def test_todays_meals_show_my_latest_answer(session: Session, flat: Flat) -> None:
+    """
+    GIVEN at 12:30 pm Maruf's lunch ask was approved; then he asked again
+          and that one was declined
+    WHEN  Maruf sees today's meals, after the approval and after the decline
+    THEN  his lunch shows "approved", then "declined"
+    """
+    first = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    requests.decide_request(
+        session, flat.hijam, first.id, approve=True, now=AFTER_LUNCH
+    )
+    after_approval = service.todays_meals(session, flat.maruf, AFTER_LUNCH)
+    second = requests.ask_change(
+        session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH + timedelta(minutes=1)
+    )
+    requests.decide_request(
+        session, flat.hijam, second.id, approve=False, now=AFTER_LUNCH
+    )
+
+    after_decline = service.todays_meals(session, flat.maruf, AFTER_LUNCH)
+
+    assert after_approval.sessions[0].my_request == "approved"
+    assert after_decline.sessions[0].my_request == "declined"
