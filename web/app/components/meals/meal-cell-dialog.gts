@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { GridMember, GridSession } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { mealCount, sessionName, stepped } from '../../utils/meals';
+import { OWN_MOST, mealCount, sessionName, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
@@ -29,7 +29,7 @@ interface MealCellDialogSignature {
 
 /**
  * One cell of the meal grid, opened to change its meals (B15): own meals
- * in half steps up to 1, guests in half steps, saved together.
+ * in half steps up to 10 (B35), guests in half steps, saved together.
  */
 export default class MealCellDialog extends Component<MealCellDialogSignature> {
   @service declare meals: MealsService;
@@ -57,7 +57,7 @@ export default class MealCellDialog extends Component<MealCellDialogSignature> {
   }
 
   @action stepOwn(by: 1 | -1): void {
-    this.pressedOwn = stepped(this.own, by, 1);
+    this.pressedOwn = stepped(this.own, by, OWN_MOST);
   }
 
   @action stepGuests(by: 1 | -1): void {

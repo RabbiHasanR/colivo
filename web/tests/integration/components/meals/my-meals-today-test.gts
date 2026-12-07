@@ -130,4 +130,58 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       .dom('[data-test-my-session="dinner"]')
       .hasText('Dinner · closes 6:00 pm');
   });
+
+  test('tapping + three times on a lunch of 1 saves own 2.5', async function (assert) {
+    // GIVEN Maruf's lunch today is 1
+    // WHEN  he taps + on lunch three times, quickly
+    // THEN  one save is sent, with own 2.5
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '3.5', cook_for: '3.5', cook_for_total: '4.5' },
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['1.0', '0.0'], '2.0'),
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    await Promise.all([1, 2, 3].map(() => click('[data-test-more="lunch"]')));
+
+    assert.deepEqual(
+      sent.map(({ own }) => own),
+      ['2.5'],
+    );
+  });
+
+  test('tapping + on a lunch of 10 keeps 10 and sends no save', async function (assert) {
+    // GIVEN Maruf's lunch today is 10, the most
+    // WHEN  he taps + on lunch
+    // THEN  his lunch still shows 10, and nothing is saved
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '11.0', cook_for: '10.0', cook_for_total: '11.0' },
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['10.0', '0.0'], ['1.0', '0.0'], '11.0'),
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-more="lunch"]');
+
+    assert.dom('[data-test-count="lunch"]').hasText('10');
+    assert.deepEqual(sent, []);
+  });
 });

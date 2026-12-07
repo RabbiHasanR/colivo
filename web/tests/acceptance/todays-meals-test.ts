@@ -71,11 +71,11 @@ module('Acceptance | today’s meals', function (hooks) {
     assert.dom('[data-test-cook-for-total]').hasText('4');
   });
 
-  test.todo('acceptance: member logs two own lunches', async function (assert) {
+  test('acceptance: member logs two own lunches', async function (assert) {
     // GIVEN Maruf (member) is logged in; his lunch today is 0
     // WHEN  he presses + four times on lunch in My meals today
     // THEN  one save is sent with own 2, and Today's meals shows his lunch 2
-    //       and lunch's Cook for 2, from its answer
+    //       and lunch's Cook for 2, from its answer (Rabbi lives there too)
     const sent: MealEntryFields[] = [];
     worker.use(
       loggedInAs('member', { id: MARUF_ID }),
@@ -83,6 +83,7 @@ module('Acceptance | today’s meals', function (hooks) {
         todaysMeals({
           members: [
             todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+            todayMember(RABBI_ID, 'Rabbi Hasan', ['0', '0'], ['0', '0'], '0'),
           ],
           my_membership_id: MARUF_ID,
         }),

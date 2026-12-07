@@ -116,7 +116,7 @@ Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager changes a m
 - [x] T15.1 unit — `test_a_members_open_days_are_their_own_from_today` ✅
 - [x] T15.2 web integration — only cells on an open day of a session that is on open the popup ✅
 - [x] T15.3 web integration — the popup's + Own and + Guests, then Save, send one save with both, and the popup closes ✅
-- [x] T15.4 web integration — Save is disabled until a count changes ✅
+- [x] T15.4 web integration — Save is disabled until a count changes ✅ _(group 7: + then − back to 1, as + at 1 now goes to 1.5)_
 - [x] T15.5 web integration — a refused save shows the API's message in the popup, which stays open ✅
 - [ ] T15.6 web unit — guests step with no most _(T2.5 covers `stepped` with no most)_
 
@@ -338,6 +338,6 @@ Changed existing tests (agreed with the sketch): T4.1 and T4.2 (their
 - [x] T35.3 unit — `test_the_database_refuses_own_meals_above_10_or_off_half_steps` ✅ (`meals/test_models.py`; 10.5 and 2.3 inserted directly; T4.2's own cases moved here; passed at once, the CHECK came with T35.1's migration)
 - [ ] T35.4 unit — the migration keeps existing own meals _(widening the type keeps every value; `alembic` up/down is in the automated checks)_
 - [ ] T35.5 web unit — `stepped` goes past 1 with most 10 _(T2.5 already covers `stepped` with any most)_
-- [x] T35.6 web integration — My meals today: + three times on lunch from 1 saves own 2.5
-- [x] T35.7 web integration — the grid's cell popup: + on Own from 1 shows 1.5, and Save sends own 1.5
-- [x] T35.8 web integration — My meals today: + on a lunch of 10 stays 10 and sends no save
+- [x] T35.6 web integration — My meals today: + three times on lunch from 1 saves own 2.5 ✅
+- [x] T35.7 web integration — the grid's cell popup: + on Own from 1 shows 1.5, and Save sends own 1.5 ✅
+- [x] T35.8 web integration — My meals today: + on a lunch of 10 stays 10 and sends no save ✅ (red at first: a press that changed nothing was still saved; now no save unless the count changed)

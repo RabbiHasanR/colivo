@@ -26,9 +26,12 @@ export function sessionName(kind: string): string {
   return kind.charAt(0).toUpperCase() + kind.slice(1);
 }
 
+/** The most own meals someone has in one session (B35). */
+export const OWN_MOST = 10;
+
 /**
  * The count after pressing − (`-1`) or + (`1`): half a meal each way,
- * from 0 up to `most` (1 for your own meals). Counted in halves, which
+ * from 0 up to `most` (`OWN_MOST` for your own meals). Counted in halves, which
  * are exact, then written as the API takes it: "0.5", "1".
  */
 export function stepped(count: string, step: 1 | -1, most: number): string {

@@ -8,7 +8,14 @@ import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
 import type { TodayMember, TodaySession } from '../../services/meals';
 import { dayMonth, timeOfDay } from '../../utils/dates';
-import { firstName, mealIn, sessionName, stepped } from '../../utils/meals';
+import {
+  OWN_MOST,
+  firstName,
+  mealCount,
+  mealIn,
+  sessionName,
+  stepped,
+} from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
@@ -90,7 +97,7 @@ export default class MyMealsToday extends Component {
     session: TodaySession,
     by: 1 | -1,
   ): Promise<void> {
-    const own = stepped(this.own(me, session), by, 1);
+    const own = stepped(this.own(me, session), by, OWN_MOST);
     this.pressed = { ...this.pressed, [session.id]: own };
     this.refusal = null;
     this.presses += 1;
@@ -100,23 +107,28 @@ export default class MyMealsToday extends Component {
     if (press === this.presses) await this.saveAll(me);
   }
 
-  /** Save each session pressed, once, with its last count. */
+  /**
+   * Save each session pressed, once, with its last count; one that ends
+   * where it was saved sends nothing.
+   */
   async saveAll(me: TodayMember): Promise<void> {
     for (const session of this.sessions) {
       const own = this.pressed[session.id];
       if (own === undefined) continue;
-      try {
-        await this.meals.saveMeals({
-          membership_id: me.membership_id,
-          meal_session_id: session.id,
-          served_on: this.date,
-          own,
-          guests: mealIn(me, session).guests,
-        });
-      } catch (error) {
-        const refusal = refusalFrom(error);
-        if (!refusal) throw error;
-        this.refusal = refusal.message;
+      if (mealCount(own) !== mealCount(mealIn(me, session).own)) {
+        try {
+          await this.meals.saveMeals({
+            membership_id: me.membership_id,
+            meal_session_id: session.id,
+            served_on: this.date,
+            own,
+            guests: mealIn(me, session).guests,
+          });
+        } catch (error) {
+          const refusal = refusalFrom(error);
+          if (!refusal) throw error;
+          this.refusal = refusal.message;
+        }
       }
       // Saved, or put back: a press made meanwhile stays to be saved.
       if (this.pressed[session.id] === own) {

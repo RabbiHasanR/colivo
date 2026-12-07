@@ -186,9 +186,46 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
     assert.dom('[data-test-meal-dialog]').doesNotExist();
   });
 
+  test("the popup's + Own goes past 1: from 1 it shows 1.5 and saves own 1.5", async function (assert) {
+    // GIVEN a manager's November grid; Maruf had lunch 1 on 20 Nov
+    // WHEN  they open it, press + Own and save
+    // THEN  Own shows 1.5, and the save sends own 1.5
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '1.5', cook_for: '1.5', cook_for_total: '1.5' },
+        sent,
+      ),
+    );
+    const november = mealMonth({
+      entries: [
+        {
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: '2026-11-20',
+          own: '1.0',
+          guests: '0.0',
+        },
+      ],
+    });
+    await render(<template><MealGrid @grid={{november}} /></template>);
+    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+
+    await click('[data-test-meal-dialog] [data-test-more="own"]');
+    assert
+      .dom('[data-test-meal-dialog] [data-test-count="own"]')
+      .hasText('1.5');
+    await click('[data-test-meal-save]');
+
+    assert.deepEqual(
+      sent.map(({ own }) => own),
+      ['1.5'],
+    );
+  });
+
   test('Save is disabled until a count changes', async function (assert) {
     // GIVEN a manager's November grid; Maruf had lunch 1 on 20 Nov
-    // WHEN  they open it, press + Own (already 1), then − Own
+    // WHEN  they open it, press + Own then − Own (back to 1), then − Own
     // THEN  Save stays disabled at 1, and is enabled at 0.5
     const november = mealMonth({
       entries: [
@@ -205,6 +242,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
     await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
 
     await click('[data-test-meal-dialog] [data-test-more="own"]');
+    await click('[data-test-meal-dialog] [data-test-less="own"]');
     assert.dom('[data-test-meal-save]').isDisabled();
 
     await click('[data-test-meal-dialog] [data-test-less="own"]');
