@@ -45,14 +45,18 @@ def ask_change(
         The pending request.
 
     Raises:
-        HTTPException: 400 while the meal is still open for the member, or
-            while it has an open request.
+        HTTPException: 400 for a session that is off or a day the member
+            doesn't live in the home; while the meal is still open for the
+            member, or while it has an open request; 404 for another home's
+            session.
     """
     # Two asks by one member wait for each other on the member's row.
     get_member(session, asker.home_id, asker.id, lock=True)
     meal_session = service.get_meal_session(
         session, asker.home_id, data.meal_session_id
     )
+    service.check_on(meal_session)
+    service.check_lives_on(session, asker, data.served_on)
     zone = ZoneInfo(session.get_one(Home, asker.home_id).time_zone)
     day = service.session_day(session, meal_session, data.served_on)
     locked = service.is_closed(

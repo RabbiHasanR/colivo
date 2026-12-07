@@ -2203,3 +2203,33 @@ def test_another_homes_requests_are_never_listed(session: Session, flat: Flat) -
     listed = requests.pending_requests(session, flat.hijam)
 
     assert listed == []
+
+
+@pytest.mark.parametrize(
+    ("served_on", "lunch_on", "refusal"),
+    [
+        pytest.param(TODAY, False, "Lunch is off in this home.", id="session off"),
+        pytest.param(
+            date(2026, 10, 31),
+            True,
+            "Maruf doesn't live in the home on 31 Oct 2026.",
+            id="before his stay",
+        ),
+    ],
+)
+def test_asking_for_a_meal_that_cant_be_had_is_refused(
+    session: Session, flat: Flat, served_on: date, lunch_on: bool, refusal: str
+) -> None:
+    """
+    GIVEN Maruf lives in "Our Flat" from 1 Nov 2026; it is 12:30 pm
+    WHEN  he asks to change lunch while it is off, or lunch on 31 Oct
+    THEN  it is refused (400) with why, as saving would be
+    """
+    flat.sessions[MealSessionKind.LUNCH].is_on = lunch_on
+    session.flush()
+    data = ask(flat).model_copy(update={"served_on": served_on})
+
+    with pytest.raises(HTTPException) as refused:
+        requests.ask_change(session, flat.maruf, data, AFTER_LUNCH)
+
+    assert (refused.value.status_code, refused.value.detail) == (400, refusal)

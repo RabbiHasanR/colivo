@@ -345,10 +345,7 @@ def save_meal_entry(
                 name=confirmer.name.split()[0],
             ),
         )
-    if not lives_on(session, member, data.served_on):
-        raise HTTPException(
-            400, OUTSIDE_STAY.format(name=member.name, day=day_text(data.served_on))
-        )
+    check_lives_on(session, member, data.served_on)
     entry = entry_of(session, member.id, data.meal_session_id, data.served_on)
     old_values = entry and counts(entry)
     entry = entry or MealEntry(home_id=member.home_id, **data.model_dump())
@@ -1221,6 +1218,23 @@ def stay_has(stay: MembershipPeriod, day: date) -> bool:
         True from its start until the day before it ends.
     """
     return stay.starts_on <= day and (stay.ends_on is None or stay.ends_on > day)
+
+
+def check_lives_on(session: Session, member: Membership, day: date) -> None:
+    """Refuse meals on a day the member doesn't live in the home (B6).
+
+    Args:
+        session: The database session.
+        member: The member.
+        day: The date.
+
+    Raises:
+        HTTPException: 400 when no stay of theirs covers the day.
+    """
+    if not lives_on(session, member, day):
+        raise HTTPException(
+            400, OUTSIDE_STAY.format(name=member.name, day=day_text(day))
+        )
 
 
 def lives_on(session: Session, member: Membership, day: date) -> bool:

@@ -426,7 +426,7 @@ sessions), so tests that check exact keys and the web fixtures
 - [x] T40.5 unit — `test_member_asks_again_after_a_decline` ✅ (passed at once after T40.4; checked by counting decided requests as open)
 - [x] T40.6 unit — `test_database_keeps_one_open_request_per_meal` ✅ (two pending rows for one meal: IntegrityError; a declined one beside a pending one is fine; passed at once, checked with the index not unique)
 - [x] T40.7 unit — `test_database_refuses_a_request_it_cant_keep` ✅ (parameterised: own 10.5, guests 0.3, status "maybe", approved with no decider; passed at once, checked with the status not tied to the decider)
-- [ ] T40.8 unit — asking for a session that's off, a day out of range or a day the member doesn't live there _(the same `check_open` / `lives_on` as saving: B6, B8, B16's tests)_
+- [x] T40.8 unit — `test_asking_for_a_meal_that_cant_be_had_is_refused` ✅ (parameterised: lunch off, lunch on 31 Oct before Maruf's stay; selected while building: the Gate 2 reason was wrong, asking didn't run those checks, so such a request could never be approved)
 - [x] T40.9 unit — `test_todays_meals_show_my_open_request` ✅ (`my_request` pending on Maruf's lunch, none on dinner; none for Rabbi)
 - [x] T40.10 integration — `POST /api/v1/meal-change-requests` answers 201 with the request ✅ (`test_asking_answers_201_with_the_request`)
 - [x] T40.11 integration — … answers 404 for another home's session ✅ (`test_asking_answers_404_for_another_homes_session`; passed at once, checked by looking the session up in any home)
