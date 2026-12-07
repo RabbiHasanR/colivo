@@ -10,7 +10,7 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
-from app.modules.meals import requests, service
+from app.modules.meals import defaults, requests, service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
     ChangeRequestIn,
@@ -20,11 +20,13 @@ from app.modules.meals.schemas import (
     MealDayIn,
     MealDayKeyIn,
     MealDayOut,
+    MealDefaultsOut,
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
     MealSessionOut,
     MealSessionsIn,
+    MyDefaultsIn,
     RequestDecidedOut,
     TodaysMealsOut,
 )
@@ -214,3 +216,30 @@ def decline_request(
     return requests.decide_request(
         session, membership, request_id, approve=False, now=clock()
     )
+
+
+@router.get("/meal-defaults")
+def read_defaults(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+) -> MealDefaultsOut:
+    """Each session's default meals: the home's and one's own (B44-B46)."""
+    set_response_message(request, "Meal defaults")
+    response.status_code = 200
+    return defaults.read_defaults(session, membership)
+
+
+@router.put("/meal-defaults/me")
+def save_my_defaults(
+    request: Request,
+    response: Response,
+    data: MyDefaultsIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+) -> MealDefaultsOut:
+    """Set one's own default meals, all of them, and the switch (B44, B46)."""
+    set_response_message(request, "My default meals saved")
+    response.status_code = 200
+    return defaults.save_my_defaults(session, membership, data)

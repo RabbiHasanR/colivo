@@ -12,14 +12,21 @@ from app.modules.accounts import sessions
 from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
-from app.modules.meals import requests, service
+from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
     MealChangeRequest,
+    MealDefault,
     MealSession,
     MealSessionDay,
     MealSessionKind,
 )
-from app.modules.meals.schemas import ChangeRequestIn, ConfirmIn, MealEntryIn
+from app.modules.meals.schemas import (
+    ChangeRequestIn,
+    ConfirmIn,
+    MealDefaultIn,
+    MealEntryIn,
+    MyDefaultsIn,
+)
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY as TODAY_DATE
@@ -1402,3 +1409,138 @@ def test_home_default_lunch_counts_until_a_member_sets_0(
     maruf = next(each for each in after_zero["members"] if each["name"] == "Maruf")
     assert (maruf["meals"][0]["own"], maruf["meals"][0]["is_default"]) == ("0.0", False)
     assert after_zero["sessions"][0]["cook_for"] == "2.0"
+
+
+def test_reading_defaults_answers_200_with_each_sessions_defaults(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; Maruf's own default dinner is 2
+    WHEN  Maruf reads the defaults
+    THEN  it answers 200 with breakfast, lunch and dinner, each on or off,
+          with the home's default and his own, and that he uses the home's
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    session.add(
+        MealDefault(home_id=flat.home_id, meal_session_id=lunch.id, own=Decimal(1))
+    )
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[
+                MealDefaultIn(
+                    meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+                    own=Decimal(2),
+                )
+            ],
+        ),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/meal-defaults")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["uses_home_default"] is True
+    assert [
+        (
+            each["kind"],
+            each["is_on"],
+            Decimal(each["home"]),
+            each["mine"] and Decimal(each["mine"]),
+        )
+        for each in data["sessions"]
+    ] == [
+        ("breakfast", False, 0, None),
+        ("lunch", True, 1, None),
+        ("dinner", True, 0, 2),
+    ]
+
+
+def my_defaults_body(flat: Flat, **changes: Any) -> dict[str, Any]:
+    """The body of PUT /meal-defaults/me: an own default lunch of 1, with changes."""
+    lunch = {
+        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "own": "1",
+    }
+    return {"uses_home_default": True, "defaults": [lunch | changes]}
+
+
+def test_saving_my_defaults_answers_200_with_the_defaults(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf has no default meals
+    WHEN  he saves an own default lunch of 1
+    THEN  it answers 200 with lunch's own default 1 and the others none
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put("/api/v1/meal-defaults/me", json=my_defaults_body(flat))
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert [
+        (each["kind"], each["mine"] and Decimal(each["mine"]))
+        for each in data["sessions"]
+    ] == [("breakfast", None), ("lunch", 1), ("dinner", None)]
+
+
+def test_saving_my_defaults_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (a member of "Our Flat") is logged in
+    WHEN  he saves an own default for Old Fort's lunch
+    THEN  it answers 404, nothing about Old Fort is in the answer, and he has
+          no default
+    """
+    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        "/api/v1/meal-defaults/me",
+        json=my_defaults_body(flat, meal_session_id=str(old_fort_lunch.id)),
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    assert session.exec(select(MealDefault)).all() == []
+
+
+@pytest.mark.parametrize("twice", [False, True], ids=["own over 10", "lunch twice"])
+def test_saving_my_defaults_answers_422_for_counts_it_cant_keep(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    twice: bool,
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he saves an own default lunch of 10.5, or lunch twice
+    THEN  it answers 422, and he has no default
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = my_defaults_body(flat, own="1" if twice else "10.5")
+    body["defaults"] *= 2 if twice else 1
+
+    response = client.put("/api/v1/meal-defaults/me", json=body)
+
+    assert response.status_code == 422
+    assert session.exec(select(MealDefault)).all() == []

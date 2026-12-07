@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -38,6 +39,7 @@ from app.modules.meals.constants import (
 )
 from app.modules.meals.models import (
     MealChangeRequest,
+    MealDefault,
     MealEntry,
     MealSession,
     MealSessionDay,
@@ -68,6 +70,21 @@ from app.modules.meals.schemas import (
     TodaySessionOut,
     TodaysMealsOut,
 )
+
+
+@dataclass(frozen=True)
+class Meal:
+    """A member's meals in one session on one date: saved, or a default (B44)."""
+
+    membership_id: uuid.UUID
+    meal_session_id: uuid.UUID
+    served_on: date
+    own: Decimal
+    guests: Decimal
+    # "✓ I'm eating" (B43).
+    sure: bool
+    # Nothing was set for this date: the member's default counts.
+    is_default: bool
 
 
 def add_meal_sessions(session: Session, home: Home) -> None:
@@ -111,11 +128,9 @@ def list_meal_sessions(
     """
     home_id = viewer.home_id
     month = month_start(home_today(session, home_id, now))
-    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
     weights = session.exec(
         select(MealSessionWeight).where(MealSessionWeight.home_id == home_id)
     ).all()
-    order = list(MealSessionKind)
     return [
         MealSessionOut(
             id=each.id,
@@ -124,7 +139,7 @@ def list_meal_sessions(
             weight=weight_for(weights, each.id, month),
             closes_at=each.closes_at,
         )
-        for each in sorted(rows, key=lambda each: order.index(each.kind))
+        for each in home_sessions(session, home_id)
     ]
 
 
@@ -368,10 +383,10 @@ def save_meal_entry(
         new_values=counts(entry),
     )
     session.commit()
-    day = entries_on(session, member.home_id, entry.served_on)
+    day = meals_on(session, member.home_id, entry.served_on)
     day_guests = days_on(session, member.home_id, entry.served_on)
     start = month_start(entry.served_on)
-    month = entries_between(session, member.home_id, start, next_month_start(start))
+    month = meals_between(session, member.home_id, start, next_month_start(start))
     billable = billable_meals(session, member.home_id, start)
     return MealEntryOut(
         **data.model_dump(exclude={"sure"}),
@@ -796,7 +811,7 @@ def meal_day_out(
     Returns:
         The session day and its totals.
     """
-    entries = entries_on(session, day.home_id, day.served_on)
+    entries = meals_on(session, day.home_id, day.served_on)
     days = days_on(session, day.home_id, day.served_on)
     start = month_start(day.served_on)
     month = days_between(session, day.home_id, start, next_month_start(start))
@@ -862,7 +877,7 @@ def confirmers(
     return {member.id: member.name for member in rows}
 
 
-def cook_for(entries: Iterable[MealEntry], days: Iterable[MealSessionDay]) -> Decimal:
+def cook_for(entries: Iterable[Meal], days: Iterable[MealSessionDay]) -> Decimal:
     """Plates to cook: own + guest meals and home guests, without weights (BR-24).
 
     Args:
@@ -1022,8 +1037,35 @@ def counts(entry: MealEntry) -> dict[str, str | bool]:
     }
 
 
-def entries_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealEntry]:
-    """A home's meal entries for one day, in the sessions that are on.
+def meal_on(
+    session: Session, member: Membership, meal_session_id: uuid.UUID, day: date
+) -> Meal | None:
+    """A member's meals in one session on one date, a default included.
+
+    Args:
+        session: The database session.
+        member: The member.
+        meal_session_id: The session.
+        day: The date.
+
+    Returns:
+        The meals; None with nothing set and no default.
+    """
+    return next(
+        (
+            each
+            for each in meals_between(
+                session, member.home_id, day, day + timedelta(days=1)
+            )
+            if each.membership_id == member.id
+            and each.meal_session_id == meal_session_id
+        ),
+        None,
+    )
+
+
+def meals_on(session: Session, home_id: uuid.UUID, day: date) -> list[Meal]:
+    """A home's meals on one day, defaults included, in the sessions that are on.
 
     Args:
         session: The database session.
@@ -1031,19 +1073,14 @@ def entries_on(session: Session, home_id: uuid.UUID, day: date) -> list[MealEntr
         day: The date.
 
     Returns:
-        The entries.
+        The meals.
     """
-    return list(
-        session.exec(
-            select(MealEntry)
-            .join(MealSession, col(MealSession.id) == MealEntry.meal_session_id)
-            .where(
-                MealEntry.home_id == home_id,
-                MealEntry.served_on == day,
-                col(MealSession.is_on),
-            )
-        )
-    )
+    on = {each.id for each in sessions_on(session, home_id)}
+    return [
+        each
+        for each in meals_between(session, home_id, day, day + timedelta(days=1))
+        if each.meal_session_id in on
+    ]
 
 
 def entries_between(
@@ -1071,7 +1108,112 @@ def entries_between(
     )
 
 
-def plates(entries: Iterable[MealEntry]) -> Decimal:
+def meal_of(entry: MealEntry) -> Meal:
+    """A saved entry as a meal.
+
+    Args:
+        entry: The meal entry.
+
+    Returns:
+        Its meals, not a default.
+    """
+    return Meal(
+        membership_id=entry.membership_id,
+        meal_session_id=entry.meal_session_id,
+        served_on=entry.served_on,
+        own=entry.own,
+        guests=entry.guests,
+        sure=entry.sure_at is not None,
+        is_default=False,
+    )
+
+
+def default_own(
+    defaults: Iterable[MealDefault], member: Membership, meal_session_id: uuid.UUID
+) -> Decimal | None:
+    """A member's default own meals in a session (B44).
+
+    Args:
+        defaults: The home's default rows.
+        member: The member.
+        meal_session_id: The session.
+
+    Returns:
+        Their own default; None with none.
+    """
+    return own_default(defaults, member.id, meal_session_id)
+
+
+def own_default(
+    defaults: Iterable[MealDefault],
+    membership_id: uuid.UUID | None,
+    meal_session_id: uuid.UUID,
+) -> Decimal | None:
+    """The own meals of one default row: a member's, or the home's with None.
+
+    Args:
+        defaults: The home's default rows.
+        membership_id: The member; None for the home's.
+        meal_session_id: The session.
+
+    Returns:
+        Its own meals; None with no row.
+    """
+    return next(
+        (
+            each.own
+            for each in defaults
+            if each.membership_id == membership_id
+            and each.meal_session_id == meal_session_id
+        ),
+        None,
+    )
+
+
+def meals_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[Meal]:
+    """A home's meals from ``start`` up to the day before ``end`` (B44).
+
+    The saved entries, and for each member living in the home, in each
+    session that is on, the default where nothing was set.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        The meals, saved ones in every session.
+    """
+    saved = [meal_of(each) for each in entries_between(session, home_id, start, end)]
+    keys = {(m.membership_id, m.meal_session_id, m.served_on) for m in saved}
+    defaults = session.exec(
+        select(MealDefault).where(MealDefault.home_id == home_id)
+    ).all()
+    members = living_between(session, home_id, start, end)
+    sessions = sessions_on(session, home_id)
+    found = [
+        Meal(
+            membership_id=member.id,
+            meal_session_id=each.id,
+            served_on=day,
+            own=own,
+            guests=Decimal(0),
+            sure=False,
+            is_default=True,
+        )
+        for day in dates_between(start, end - timedelta(days=1))
+        for member in members
+        for each in sessions
+        if (member.id, each.id, day) not in keys
+        and (own := default_own(defaults, member, each.id))
+    ]
+    return saved + found
+
+
+def plates(entries: Iterable[Meal]) -> Decimal:
     """Own + guest meals, without weights: the plates to cook (BR-24).
 
     Args:
@@ -1100,7 +1242,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     zone = ZoneInfo(session.get_one(Home, home_id).time_zone)
     sessions = sessions_on(session, home_id)
     members = living_on(session, home_id, today)
-    entries = entries_on(session, home_id, today)
+    entries = meals_on(session, home_id, today)
     days = days_on(session, home_id, today)
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
     guests = {day.meal_session_id: day.home_guests for day in days}
@@ -1185,11 +1327,20 @@ def sessions_on(session: Session, home_id: uuid.UUID) -> list[MealSession]:
     Returns:
         The sessions.
     """
-    rows = session.exec(
-        select(MealSession).where(
-            MealSession.home_id == home_id, col(MealSession.is_on)
-        )
-    )
+    return [each for each in home_sessions(session, home_id) if each.is_on]
+
+
+def home_sessions(session: Session, home_id: uuid.UUID) -> list[MealSession]:
+    """All the home's sessions, on and off, in the order of the day.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The sessions.
+    """
+    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
     order = list(MealSessionKind)
     return sorted(rows, key=lambda each: order.index(each.kind))
 
@@ -1289,17 +1440,22 @@ def living_on(session: Session, home_id: uuid.UUID, day: date) -> list[Membershi
     )
 
 
-def meal_count(entry: MealEntry | None, session_id: uuid.UUID) -> MealCountOut:
+def meal_count(meal: Meal | None, session_id: uuid.UUID) -> MealCountOut:
     """A member's meals in one session; none logged means 0."""
-    if entry is None:
+    if meal is None:
         return MealCountOut(
-            meal_session_id=session_id, own=Decimal(0), guests=Decimal(0), sure=False
+            meal_session_id=session_id,
+            own=Decimal(0),
+            guests=Decimal(0),
+            sure=False,
+            is_default=False,
         )
     return MealCountOut(
         meal_session_id=session_id,
-        own=entry.own,
-        guests=entry.guests,
-        sure=entry.sure_at is not None,
+        own=meal.own,
+        guests=meal.guests,
+        sure=meal.sure,
+        is_default=meal.is_default,
     )
 
 
@@ -1349,7 +1505,7 @@ def meal_month(
             ),
         )
     end = next_month_start(month)
-    entries = entries_between(session, home.id, month, end)
+    entries = meals_between(session, home.id, month, end)
     month_days = days_between(session, home.id, month, end)
     names = confirmers(session, month_days)
     sessions = grid_sessions(session, home.id, entries)
@@ -1455,7 +1611,7 @@ def grid_member(
 
 
 def grid_sessions(
-    session: Session, home_id: uuid.UUID, entries: list[MealEntry]
+    session: Session, home_id: uuid.UUID, entries: list[Meal]
 ) -> list[MealSession]:
     """The grid's sessions: those on, or with meals in its month (B13).
 
@@ -1468,12 +1624,11 @@ def grid_sessions(
         The sessions, in the order of the day.
     """
     with_meals = {entry.meal_session_id for entry in entries}
-    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
-    order = list(MealSessionKind)
-    return sorted(
-        (each for each in rows if each.is_on or each.id in with_meals),
-        key=lambda each: order.index(each.kind),
-    )
+    return [
+        each
+        for each in home_sessions(session, home_id)
+        if each.is_on or each.id in with_meals
+    ]
 
 
 def living_between(

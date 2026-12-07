@@ -59,6 +59,8 @@ class MealCountOut(BaseModel):
     guests: Decimal
     # "✓ I'm eating" (B43).
     sure: bool
+    # Not set for this date: a default counts (B44).
+    is_default: bool
 
 
 class TodaySessionOut(BaseModel):
@@ -134,6 +136,8 @@ class GridEntryOut(BaseModel):
     served_on: date
     own: Decimal
     guests: Decimal
+    # Not set for this date: a default counts (B44).
+    is_default: bool
 
 
 class DayTotalOut(BaseModel):
@@ -342,3 +346,60 @@ class RequestDecidedOut(BaseModel):
 
     request: ChangeRequestOut
     entry: MealEntryOut | None
+
+
+class MealDefaultIn(BaseModel):
+    """A default count of own meals in one session (B44, B45)."""
+
+    meal_session_id: uuid.UUID
+    # 0 or more in half steps, up to 10, as own meals (B35).
+    own: Decimal = Field(ge=0, le=10, multiple_of=HALF_STEP)
+
+
+def each_session_once(defaults: list[MealDefaultIn]) -> list[MealDefaultIn]:
+    """Check no session is sent twice.
+
+    Args:
+        defaults: The defaults sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a session is sent twice.
+    """
+    ids = [each.meal_session_id for each in defaults]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Send each meal session once.")
+    return defaults
+
+
+# Default meals to save: each session at most once.
+MealDefaultsIn = Annotated[list[MealDefaultIn], AfterValidator(each_session_once)]
+
+
+class MyDefaultsIn(BaseModel):
+    """A member's own defaults, all of them, and whether the home's count (B46)."""
+
+    uses_home_default: bool
+    # Sessions left out have no own default.
+    defaults: MealDefaultsIn
+
+
+class SessionDefaultOut(BaseModel):
+    """A session's default meals: the home's, and the viewer's own (B44, B45)."""
+
+    meal_session_id: uuid.UUID
+    kind: MealSessionKind
+    is_on: bool
+    # 0 when the home has none.
+    home: Decimal
+    # None when the viewer has no own default.
+    mine: Decimal | None
+
+
+class MealDefaultsOut(BaseModel):
+    """Each session's default meals, and whether the home's count for the viewer."""
+
+    uses_home_default: bool
+    sessions: list[SessionDefaultOut]

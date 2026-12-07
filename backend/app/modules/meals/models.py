@@ -202,3 +202,30 @@ class MealChangeRequest(TableBase, table=True):
         default=None,
         sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )
+
+
+class MealDefault(TableBase, table=True):
+    """Default own meals in a session: the home's for everyone, or a member's.
+
+    Read live: it counts only where a member set nothing for that date and
+    session. Confirming writes it as meals (B44-B48).
+    """
+
+    __table_args__ = (
+        CheckConstraint(
+            "own >= 0 AND own <= 10 AND own * 2 = floor(own * 2)", name="own"
+        ),
+        # One home default and one per member for each session.
+        UniqueConstraint(
+            "home_id",
+            "membership_id",
+            "meal_session_id",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    # A member's own, which beats the home's; None is the home's.
+    membership_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
+    own: Decimal = Field(sa_type=Numeric(3, 1))  # pyright: ignore[reportArgumentType]

@@ -261,9 +261,7 @@ def request_out(
     Returns:
         The request.
     """
-    entry = service.entry_of(
-        session, member.id, request.meal_session_id, request.served_on
-    )
+    meal = service.meal_on(session, member, request.meal_session_id, request.served_on)
     return ChangeRequestOut(
         id=request.id,
         membership_id=member.id,
@@ -273,8 +271,8 @@ def request_out(
         served_on=request.served_on,
         own=request.own,
         guests=request.guests,
-        was_own=entry.own if entry else Decimal(0),
-        was_guests=entry.guests if entry else Decimal(0),
+        was_own=meal.own if meal else Decimal(0),
+        was_guests=meal.guests if meal else Decimal(0),
         status=request.status,
         requested_at=request.requested_at,
     )

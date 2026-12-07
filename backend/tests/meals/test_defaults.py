@@ -1,0 +1,240 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlmodel import Session
+
+from app.modules.accounts.models import Membership
+from app.modules.meals import defaults, requests, service
+from app.modules.meals.models import MealSessionKind
+from app.modules.meals.schemas import (
+    MealDayIn,
+    MealDefaultIn,
+    MyDefaultsIn,
+    TodaysMealsOut,
+)
+from tests.conftest import MovableClock
+from tests.meals.conftest import TODAY, Flat
+from tests.meals.test_service import ask, meals
+
+
+def default_of(flat: Flat, kind: MealSessionKind, own: str) -> MealDefaultIn:
+    """A default of ``own`` meals in one session."""
+    return MealDefaultIn(meal_session_id=flat.sessions[kind].id, own=Decimal(own))
+
+
+def meal_of(
+    today: TodaysMealsOut, member: Membership, at: int = 0
+) -> tuple[Decimal, bool]:
+    """A member's own meals and whether they are a default, in today's ``at``-th
+    session (lunch is the first while breakfast is off)."""
+    row = next(each for each in today.members if each.membership_id == member.id)
+    return row.meals[at].own, row.meals[at].is_default
+
+
+def test_my_default_counts_where_i_set_nothing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own default lunch is 1, and he has set nothing for today
+    WHEN  today's meals are read
+    THEN  Maruf has lunch 1, marked default; his total and lunch's Cook for
+          are 1
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert meal_of(today, flat.maruf) == (Decimal(1), True)
+    maruf = next(e for e in today.members if e.membership_id == flat.maruf.id)
+    assert maruf.total == 1
+    assert today.sessions[0].cook_for == 1
+
+
+def test_a_count_set_for_a_date_replaces_the_default(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own default lunch is 1
+    WHEN  he sets his lunch today (21 Nov) to 0
+    THEN  today his lunch is 0, not a default; tomorrow it is 1, a default
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="0"), clock()
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    clock.advance(timedelta(days=1))
+    tomorrow = service.todays_meals(session, flat.maruf, clock())
+    assert meal_of(today, flat.maruf) == (Decimal(0), False)
+    assert meal_of(tomorrow, flat.maruf) == (Decimal(1), True)
+
+
+def test_the_grid_shows_defaults_and_counts_them(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lives in "Our Flat" from 1 Nov; his own default lunch is 1
+    WHEN  November's grid is read
+    THEN  he has lunch 1, a default, on each of its 30 days; 21 Nov's total
+          is 1, his lunch column's 30, and the month's 30
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+
+    lunch = flat.sessions[MealSessionKind.LUNCH].id
+    assert {
+        (e.membership_id, e.meal_session_id, e.own, e.is_default) for e in grid.entries
+    } == {(flat.maruf.id, lunch, Decimal(1), True)}
+    assert len(grid.entries) == 30
+    assert next(d.total for d in grid.day_totals if d.served_on == TODAY) == 1
+    assert (
+        next(
+            c.total
+            for c in grid.column_totals
+            if c.membership_id == flat.maruf.id and c.meal_session_id == lunch
+        )
+        == 30
+    )
+    assert grid.total == 30
+
+
+def test_a_saves_answer_counts_defaults_in_its_totals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own default lunch is 1, every day of November
+    WHEN  Rabbi sets his dinner today to 1
+    THEN  the answer's day total and Cook for today are 2, and November's
+          total is 31 (Maruf's 30 default lunches and Rabbi's dinner)
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+
+    saved = service.save_meal_entry(
+        session,
+        flat.rabbi,
+        meals(flat, flat.rabbi, MealSessionKind.DINNER),
+        clock(),
+    )
+
+    assert (saved.day_total, saved.cook_for_total, saved.month_total) == (2, 2, 31)
+
+
+def test_home_guests_answer_counts_defaults_in_cook_for(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own default lunch is 1, and nobody set lunch today
+    WHEN  Hijam (manager) sets 2 home guests for lunch today
+    THEN  the answer's lunch Cook for, and today's, are 3
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+
+    saved = service.save_home_guests(
+        session,
+        flat.hijam,
+        MealDayIn(
+            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id,
+            served_on=TODAY,
+            home_guests=2,
+        ),
+        clock(),
+    )
+
+    assert (saved.cook_for, saved.cook_for_total) == (3, 3)
+
+
+def test_a_change_request_shows_the_default_it_changes(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own default lunch is 1, and at 12:30 pm lunch has closed
+    WHEN  he asks to change his lunch today to 2
+    THEN  the request shows he had 1 and no guests
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+        ),
+    )
+    clock.advance(timedelta(hours=2, minutes=30))
+
+    asked = requests.ask_change(
+        session, flat.maruf, ask(flat, own="2", guests="0"), clock()
+    )
+
+    assert (asked.was_own, asked.was_guests) == (Decimal(1), Decimal(0))
+
+
+def test_saving_my_defaults_replaces_my_whole_set(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own defaults are lunch 1 and dinner 1
+    WHEN  he saves his defaults with lunch 2 only
+    THEN  today he has lunch 2, a default, and no dinner (no default left)
+    """
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[
+                default_of(flat, MealSessionKind.LUNCH, "1"),
+                default_of(flat, MealSessionKind.DINNER, "1"),
+            ],
+        ),
+    )
+
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.LUNCH, "2")],
+        ),
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    assert meal_of(today, flat.maruf) == (Decimal(2), True)
+    assert meal_of(today, flat.maruf, at=1) == (Decimal(0), False)

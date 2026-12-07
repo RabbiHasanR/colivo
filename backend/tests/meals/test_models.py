@@ -10,6 +10,7 @@ from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals.models import (
     MealChangeRequest,
+    MealDefault,
     MealEntry,
     MealSession,
     MealSessionDay,
@@ -343,6 +344,65 @@ def test_database_refuses_a_request_it_cant_keep(
     THEN  the database refuses it
     """
     session.add(lunch_request(session, **changes))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def lunch_default(session: Session, **changes: Any) -> MealDefault:
+    """Maruf's own default of 1 lunch in "Our Flat", with changes."""
+    entry = lunch_entry(session)
+    session.add(entry)
+    session.flush()
+    fields: dict[str, Any] = {
+        "home_id": entry.home_id,
+        "membership_id": entry.membership_id,
+        "meal_session_id": entry.meal_session_id,
+        "own": Decimal(1),
+    }
+    return MealDefault(**(fields | changes))
+
+
+@pytest.mark.parametrize("whose", ["the home's", "Maruf's"])
+def test_database_keeps_one_default_per_member_and_session(
+    session: Session, whose: str
+) -> None:
+    """
+    GIVEN the home's default lunch and Maruf's own default lunch
+    WHEN  a second default lunch, the home's or Maruf's, is saved, past the
+          service
+    THEN  the database keeps the two but refuses the second of either
+    """
+    mine = lunch_default(session)
+    homes = MealDefault(**mine.model_dump(exclude={"id", "membership_id"}))
+    session.add_all([mine, homes])
+    session.flush()
+    second = homes if whose == "the home's" else mine
+
+    session.add(MealDefault(**second.model_dump(exclude={"id", "own"}), own=Decimal(2)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        pytest.param(Decimal("10.5"), id="over 10"),
+        pytest.param(Decimal(-1), id="below 0"),
+        pytest.param(Decimal("0.3"), id="off half steps"),
+    ],
+)
+def test_database_refuses_a_default_it_cant_keep(
+    session: Session, own: Decimal
+) -> None:
+    """
+    GIVEN Maruf's own default lunch
+    WHEN  it is saved with own meals over 10, below 0 or off half steps, past
+          the service
+    THEN  the database refuses it
+    """
+    session.add(lunch_default(session, own=own))
 
     with pytest.raises(IntegrityError):
         session.flush()

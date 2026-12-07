@@ -485,19 +485,19 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B44 — My own default counts where I set nothing; a count for a date replaces it
 
-- [x] T44.1 unit — `test_my_default_counts_where_i_set_nothing` (Maruf's own lunch 1: today's meals give him lunch 1, default; his total and lunch Cook for count it)
-- [x] T44.2 unit — `test_a_count_set_for_a_date_replaces_the_default` (Maruf sets 0 on 21 Nov: 0, not default; 22 Nov still 1, default)
-- [x] T44.3 unit — `test_the_grid_shows_defaults_and_counts_them` (November: Maruf's lunch 1, default, on each day he lives here; day, column and month totals count them)
-- [x] T44.4 unit — `test_a_saves_answer_counts_defaults_in_its_totals` (Rabbi saves dinner 1 while Maruf has a default lunch: `day_total`, `cook_for_total`, `month_total` count it; the web takes totals from this answer)
-- [x] T44.5 unit — `test_home_guests_answer_counts_defaults_in_cook_for` (`meal_day_out`, the other answer with Cook for)
-- [x] T44.6 unit — `test_a_change_request_shows_the_default_it_changes` (locked default lunch 1, Maruf asks for 2: `was_own` 1; sketch choice 6)
-- [x] T44.7 unit — `test_saving_my_defaults_replaces_my_whole_set` (own lunch and dinner, then a save with lunch only: dinner has no own default; sketch choice 5)
-- [x] T44.8 unit — `test_database_keeps_one_default_per_member_and_session` (two home rows for lunch, or two of Maruf's: IntegrityError, nulls included; a home row beside Maruf's is fine)
-- [x] T44.9 unit — `test_database_refuses_a_default_it_cant_keep` (parameterised: own 10.5, −1, 0.3)
-- [x] T44.10 integration — `GET /api/v1/meal-defaults` answers 200 with each session's home and own default and the switch
-- [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults
-- [x] T44.12 integration — … answers 404 for another home's session
-- [x] T44.13 integration — … answers 422 for own 10.5 or one session twice (parameterised)
+- [x] T44.1 unit — `test_my_default_counts_where_i_set_nothing` ✅ (Maruf's own lunch 1: today's meals give him lunch 1, default; his total and lunch Cook for count it)
+- [x] T44.2 unit — `test_a_count_set_for_a_date_replaces_the_default` ✅ (Maruf sets 0 on 21 Nov: 0, not default; 22 Nov still 1, default; passed at once after T44.1; checked by counting the default where a count was set)
+- [x] T44.3 unit — `test_the_grid_shows_defaults_and_counts_them` ✅ (November: Maruf's lunch 1, default, on each day he lives here; day, column and month totals count them)
+- [x] T44.4 unit — `test_a_saves_answer_counts_defaults_in_its_totals` ✅ (Rabbi saves dinner 1 while Maruf has a default lunch: `day_total`, `cook_for_total`, `month_total` count it; the web takes totals from this answer)
+- [x] T44.5 unit — `test_home_guests_answer_counts_defaults_in_cook_for` ✅ (`meal_day_out`, the other answer with Cook for)
+- [x] T44.6 unit — `test_a_change_request_shows_the_default_it_changes` ✅ (locked default lunch 1, Maruf asks for 2: `was_own` 1; sketch choice 6; `service.meal_on`)
+- [x] T44.7 unit — `test_saving_my_defaults_replaces_my_whole_set` ✅ (own lunch and dinner, then a save with lunch only: dinner has no own default; sketch choice 5)
+- [x] T44.8 unit — `test_database_keeps_one_default_per_member_and_session` ✅ (two home rows for lunch, or two of Maruf's: IntegrityError, nulls included; a home row beside Maruf's is fine; `meals/test_models.py`; passed at once, the rule came with T44.1's migration; checked with nulls distinct: the home's case fails)
+- [x] T44.9 unit — `test_database_refuses_a_default_it_cant_keep` ✅ (parameterised: own 10.5, −1, 0.3; `meals/test_models.py`; passed at once; checked with the CHECK taken out)
+- [x] T44.10 integration — `GET /api/v1/meal-defaults` answers 200 with each session's home and own default and the switch ✅
+- [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults ✅
+- [x] T44.12 integration — … answers 404 for another home's session ✅
+- [x] T44.13 integration — … answers 422 for own 10.5 or one session twice (parameterised) ✅ (`test_saving_my_defaults_answers_422_for_counts_it_cant_keep`; 10.5 passed at once, Pydantic's; lunch twice was red)
 - [x] T44.14 web integration — My default meals lists a stepper per session that is on, showing my default or the home's; + then Save my defaults sends one `PUT /meal-defaults/me`
 - [x] T44.15 web unit — the defaults to send: with "Use the home's default" on, a session at the home's value is left out; with it off, every session is sent (sketch question 1a)
 - [x] T44.16 web integration — the card shows the API's refusal and keeps what was typed
