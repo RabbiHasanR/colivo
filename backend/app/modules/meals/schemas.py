@@ -295,9 +295,13 @@ class NewMealSessionIn(BaseModel):
 
 
 class MealSessionIn(BaseModel):
-    """One meal session as the owner or a manager sets it on Home rules (FR-106)."""
+    """One meal session as the owner or a manager sets it on Home rules (FR-106).
+
+    Its place in the list is its place in the day (B51).
+    """
 
     id: uuid.UUID
+    name: SessionName
     is_on: bool
     weight: SessionWeight
     # When a member's meals for it lock on its date (B34).

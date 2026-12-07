@@ -34,6 +34,7 @@ from app.modules.meals.constants import (
     SESSION_CONFIRMED,
     SESSION_NOT_FOUND,
     SESSION_OFF,
+    SESSIONS_CHANGED,
     STARTING_SESSIONS,
     TOO_EARLY,
 )
@@ -151,7 +152,7 @@ def list_meal_sessions(
 def save_meal_sessions(
     session: Session, editor: Membership, data: list[MealSessionIn], now: datetime
 ) -> list[MealSessionOut]:
-    """Set the home's meal sessions: on or off, weights, closing times (FR-106).
+    """Set the home's meal sessions: names, order, on or off, weights, closing times.
 
     A session that is off leaves Today's meals from today (B26); a weight
     change covers the whole month it is made in (B28).
@@ -159,14 +160,15 @@ def save_meal_sessions(
     Args:
         session: The database session.
         editor: The owner or a manager (B32).
-        data: The home's sessions, each once.
+        data: The home's sessions, each once, in the order of the day (B51).
         now: The current time.
 
     Returns:
         The sessions as saved, with their weights this month.
 
     Raises:
-        HTTPException: 400 when every session would be off (B27); 404 for
+        HTTPException: 400 when every session would be off (B27), or when
+            the sessions sent aren't the home's current ones; 404 for
             another home's session.
     """
     if not any(each.is_on for each in data):
@@ -175,15 +177,20 @@ def save_meal_sessions(
         select(MealSession).where(MealSession.home_id == editor.home_id)
     ).all()
     by_id = {row.id: row for row in rows}
+    sent = {each.id for each in data}
+    if not sent <= by_id.keys():
+        raise HTTPException(404, SESSION_NOT_FOUND)
+    if sent != {row.id for row in rows if row.removed_at is None}:
+        raise HTTPException(400, SESSIONS_CHANGED)
     month = month_start(home_today(session, editor.home_id, now))
     weights = session.exec(
         select(MealSessionWeight).where(MealSessionWeight.home_id == editor.home_id)
     ).all()
-    for each in data:
-        meal_session = by_id.get(each.id)
-        if meal_session is None:
-            raise HTTPException(404, SESSION_NOT_FOUND)
+    for place, each in enumerate(data, 1):
+        meal_session = by_id[each.id]
         old = rule_of(meal_session, weight_for(weights, meal_session.id, month))
+        meal_session.name = each.name
+        meal_session.sort_order = place
         meal_session.is_on = each.is_on
         meal_session.closes_at = each.closes_at
         new = rule_of(meal_session, each.weight)

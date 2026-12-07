@@ -684,7 +684,7 @@ def sessions_body(flat: Flat, **changes: dict[str, Any]) -> list[dict[str, Any]]
         "dinner": {"is_on": True, "weight": "1", "closes_at": "18:00"},
     }
     return [
-        {"id": str(flat.sessions[name.capitalize()].id)}
+        {"id": str(flat.sessions[name.capitalize()].id), "name": name.capitalize()}
         | fields
         | changes.get(name, {})
         for name, fields in starting.items()
@@ -812,6 +812,32 @@ def test_a_member_cant_save_meal_sessions(
     )
     session.refresh(flat.sessions["Breakfast"])
     assert flat.sessions["Breakfast"].is_on is False
+
+
+def test_saving_meal_sessions_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in
+    WHEN  he saves the sessions with Old Fort's lunch in place of his own
+    THEN  it answers 404, nothing about Old Fort is in the answer, and Old
+          Fort's lunch keeps its name
+    """
+    old_fort_lunch = old_fort_session(session, "Lunch")
+    log_in_member(client, redis_client, clock, flat.hijam)
+    body = sessions_body(flat)
+    body[1]["id"] = str(old_fort_lunch.id)
+
+    response = client.put("/api/v1/meal-sessions", json=body)
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    session.refresh(old_fort_lunch)
+    assert old_fort_lunch.name == "Lunch"
 
 
 SNACK = {"name": "Evening snack", "weight": "0.5", "closes_at": "17:00"}

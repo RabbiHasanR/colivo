@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
-from app.modules.meals import requests, service
+from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
     MealChangeRequest,
     MealEntry,
@@ -1346,7 +1346,9 @@ def sessions_in(flat: Flat, **changes: dict[str, object]) -> list[MealSessionIn]
     }
     return [
         MealSessionIn.model_validate(
-            {"id": flat.sessions[name.capitalize()].id} | fields | changes.get(name, {})
+            {"id": flat.sessions[name.capitalize()].id, "name": name.capitalize()}
+            | fields
+            | changes.get(name, {})
         )
         for name, fields in starting.items()
     ]
@@ -1410,6 +1412,91 @@ def test_adding_a_session_is_kept_in_history(
         "weight": "0.50",
         "closes_at": "17:00",
     }
+
+
+def test_manager_renames_and_reorders_sessions(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner, in that order
+    WHEN  Hijam (manager) saves them as Dinner, Breakfast, then Lunch renamed
+          "Midday meal"
+    THEN  the sessions are listed in that order with the new name, and the
+          history keeps each one's old and new name and place
+    """
+    breakfast, lunch, dinner = sessions_in(flat)
+    lunch.name = "Midday meal"
+
+    listed = service.save_meal_sessions(
+        session, flat.hijam, [dinner, breakfast, lunch], clock()
+    )
+
+    assert [each.name for each in listed] == ["Dinner", "Breakfast", "Midday meal"]
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_SESSION)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    assert [
+        (
+            (row.old_values or {}).get("name"),
+            (row.old_values or {}).get("sort_order"),
+            (row.new_values or {}).get("name"),
+            (row.new_values or {}).get("sort_order"),
+        )
+        for row in rows
+    ] == [
+        ("Dinner", 3, "Dinner", 1),
+        ("Breakfast", 1, "Breakfast", 2),
+        ("Lunch", 2, "Midday meal", 3),
+    ]
+
+
+def test_todays_meals_the_grid_and_defaults_follow_the_order(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast (off), Lunch and Dinner
+    WHEN  Hijam (manager) moves Dinner first
+    THEN  today's meals and the grid list Dinner before Lunch, and the
+          defaults list Dinner, Breakfast, Lunch
+    """
+    breakfast, lunch, dinner = sessions_in(flat)
+    service.save_meal_sessions(session, flat.hijam, [dinner, breakfast, lunch], clock())
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+    read = defaults.read_defaults(session, flat.maruf)
+    assert [each.name for each in today.sessions] == ["Dinner", "Lunch"]
+    assert [each.name for each in grid.sessions] == ["Dinner", "Lunch"]
+    assert [each.name for each in read.sessions] == ["Dinner", "Breakfast", "Lunch"]
+
+
+@pytest.mark.parametrize("case", ["one left out", "a removed one sent"])
+def test_saving_sessions_must_send_each_current_session_once(
+    session: Session, flat: Flat, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner
+    WHEN  Hijam (manager) saves them with Dinner left out, or with Breakfast
+          after it was removed
+    THEN  it is refused (400): "The meal sessions changed. Reload the page."
+    """
+    sent = sessions_in(flat)
+    if case == "one left out":
+        sent = sent[:2]
+    else:
+        flat.sessions["Breakfast"].removed_at = clock()
+        session.add(flat.sessions["Breakfast"])
+        session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_sessions(session, flat.hijam, sent, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "The meal sessions changed. Reload the page.",
+    )
 
 
 def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
