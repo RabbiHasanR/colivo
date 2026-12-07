@@ -824,3 +824,35 @@ def test_manager_sets_lunch_to_close_at_noon_thirty(
     assert lunch[0]["closes_at"] == "12:30:00"
     lunch_today = [each for each in today["sessions"] if each["kind"] == "lunch"]
     assert lunch_today[0]["closes_at"] == "12:30:00"
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: B35 own meals up to 10")
+def test_member_logs_two_own_lunches(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in; nobody has lunch today
+    WHEN  he sets his own lunch to 2
+    THEN  it answers 200 with own 2, and today's meals give his lunch own 2
+          and lunch's Cook for 2
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+
+    saved = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, own="2"),
+    )
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert saved.status_code == 200
+    assert Decimal(saved.json()["data"]["own"]) == 2
+    [maruf] = [each for each in today["members"] if each["name"] == "Maruf"]
+    assert [
+        Decimal(meal["own"])
+        for meal in maruf["meals"]
+        if meal["meal_session_id"] == lunch
+    ] == [2]
+    assert [
+        Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
+    ] == [2]
