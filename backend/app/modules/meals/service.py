@@ -550,56 +550,80 @@ def save_home_guests(
     return meal_day_out(session, editor, day)
 
 
+def dates_between(first: date, last: date) -> list[date]:
+    """Every date from ``first`` to ``last``, both included.
+
+    Args:
+        first: The first date.
+        last: The last date.
+
+    Returns:
+        The dates in order.
+    """
+    return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+
 def confirm_days(
     session: Session, editor: Membership, data: ConfirmIn, now: datetime
 ) -> ConfirmedOut:
-    """Confirm sessions of one date (FR-108).
+    """Confirm sessions of one date or a range of dates (FR-108, B37).
 
     Args:
         session: The database session.
         editor: The owner or a manager.
-        data: The date and its sessions.
+        data: The date, or the first and last dates, and the sessions; with
+            none named, every session that is on.
         now: The current time.
 
     Returns:
         The confirmed session days, and the month's billable meals after.
 
     Raises:
-        HTTPException: 400 for a date after today in the home (B20); 404
-            for another home's session.
+        HTTPException: 400 for a session that is off, or a date after today
+            in the home (B20); 404 for another home's session.
     """
     today = home_today(session, editor.home_id, now)
-    days = []
-    for session_id in data.meal_session_ids:
-        meal_session = get_meal_session(session, editor.home_id, session_id)
+    meal_sessions = (
+        [
+            get_meal_session(session, editor.home_id, each)
+            for each in data.meal_session_ids
+        ]
+        if data.meal_session_ids
+        else sessions_on(session, editor.home_id)
+    )
+    for meal_session in meal_sessions:
         check_on(meal_session)
-        if data.served_on > today:
-            raise HTTPException(
-                400,
-                TOO_EARLY.format(
-                    session=meal_session.kind.capitalize(),
-                    day=day_text(data.served_on),
-                ),
-            )
-        day = session_day(session, meal_session, data.served_on)
-        days.append(day)
-        if day.confirmed_at:
-            # Never undone: confirming again keeps the first (B20).
-            continue
-        is_new = day not in session
-        day.confirmed_by, day.confirmed_at = editor.id, now
-        session.add(day)
-        session.flush()
-        history.record_change(
-            session,
-            home_id=day.home_id,
-            changed_by=editor.id,
-            entity=ChangeEntity.MEAL_SESSION_DAY,
-            entity_id=day.id,
-            action=ChangeAction.CREATE if is_new else ChangeAction.UPDATE,
-            old_values=None if is_new else {"confirmed_at": None},
-            new_values={"confirmed_at": now.isoformat()},
+    last = data.until or data.served_on
+    if last > today:
+        raise HTTPException(
+            400,
+            TOO_EARLY.format(
+                session=meal_sessions[0].kind.capitalize(),
+                day=day_text(max(data.served_on, today + timedelta(days=1))),
+            ),
         )
+    days = []
+    for served_on in dates_between(data.served_on, last):
+        for meal_session in meal_sessions:
+            day = session_day(session, meal_session, served_on)
+            days.append(day)
+            if day.confirmed_at:
+                # Confirming again keeps the first (B20).
+                continue
+            is_new = day not in session
+            day.confirmed_by, day.confirmed_at = editor.id, now
+            session.add(day)
+            session.flush()
+            history.record_change(
+                session,
+                home_id=day.home_id,
+                changed_by=editor.id,
+                entity=ChangeEntity.MEAL_SESSION_DAY,
+                entity_id=day.id,
+                action=ChangeAction.CREATE if is_new else ChangeAction.UPDATE,
+                old_values=None if is_new else {"confirmed_at": None},
+                new_values={"confirmed_at": now.isoformat()},
+            )
     session.commit()
     billable = billable_meals(session, editor.home_id, month_start(data.served_on))
     return ConfirmedOut(

@@ -1671,3 +1671,85 @@ def test_todays_meals_lock_a_closed_session_for_members_only(
         ("dinner", False),
     ]
     assert [each.locked for each in hijams.sessions] == [False, False]
+
+
+def test_manager_confirms_every_session_on_for_a_range(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Lunch and Dinner are on, Breakfast off; nothing is confirmed
+    WHEN  Hijam (manager) confirms 15 to 17 Nov, naming no session
+    THEN  lunch and dinner of each of those dates are confirmed by him, and
+          breakfast isn't
+    """
+    confirmed = service.confirm_days(
+        session,
+        flat.hijam,
+        ConfirmIn(served_on=date(2026, 11, 15), until=date(2026, 11, 17)),
+        clock(),
+    )
+
+    kinds = {each.id: each.kind for each in flat.sessions.values()}
+    assert sorted(
+        (day.served_on.day, kinds[day.meal_session_id], day.confirmed_by)
+        for day in confirmed.days
+    ) == [
+        (day, kind, "Hijam Shusil")
+        for day in (15, 16, 17)
+        for kind in ("dinner", "lunch")
+    ]
+
+
+def test_confirming_a_range_keeps_earlier_confirmations(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) confirmed lunch on 16 Nov
+    WHEN  Hijam (manager) confirms 15 to 17 Nov
+    THEN  lunch on 16 Nov is still confirmed by Rabbi; the rest by Hijam
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH]
+    service.confirm_days(
+        session,
+        flat.rabbi,
+        confirm(flat, MealSessionKind.LUNCH, served_on=date(2026, 11, 16)),
+        clock(),
+    )
+
+    confirmed = service.confirm_days(
+        session,
+        flat.hijam,
+        ConfirmIn(served_on=date(2026, 11, 15), until=date(2026, 11, 17)),
+        clock(),
+    )
+
+    by = {
+        (day.served_on.day, day.meal_session_id == lunch.id): day.confirmed_by
+        for day in confirmed.days
+    }
+    assert by.pop((16, True)) == "Rabbi Hasan"
+    assert set(by.values()) == {"Hijam Shusil"}
+
+
+def test_a_range_past_today_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 21 Nov; nothing is confirmed
+    WHEN  Hijam (manager) confirms 20 to 22 Nov
+    THEN  it is refused (400): "Lunch on 22 Nov 2026 can't be confirmed yet.",
+          and nothing is confirmed
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_days(
+            session,
+            flat.hijam,
+            ConfirmIn(served_on=date(2026, 11, 20), until=date(2026, 11, 22)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Lunch on 22 Nov 2026 can't be confirmed yet.",
+    )
+    assert session.exec(select(MealSessionDay)).all() == []

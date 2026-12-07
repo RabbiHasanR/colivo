@@ -553,9 +553,14 @@ def test_setting_home_guests_answers_422_for_other_than_whole_guests(
 
 
 @pytest.mark.parametrize(
-    ("kinds", "status"),
-    [((MealSessionKind.DINNER,), 200), ((), 422)],
-    ids=["dinner", "no sessions"],
+    ("kinds", "until", "status"),
+    [
+        ((MealSessionKind.DINNER,), None, 200),
+        ((), None, 422),
+        ((MealSessionKind.DINNER,), "2026-11-20", 422),
+        ((MealSessionKind.DINNER,), "2026-12-01", 422),
+    ],
+    ids=["dinner", "no sessions", "until before", "until next month"],
 )
 def test_confirming_answers_200_or_422_with_no_sessions(
     client: TestClient,
@@ -563,11 +568,13 @@ def test_confirming_answers_200_or_422_with_no_sessions(
     clock: MovableClock,
     flat: Flat,
     kinds: tuple[MealSessionKind, ...],
+    until: str | None,
     status: int,
 ) -> None:
     """
     GIVEN Hijam (manager) is logged in
-    WHEN  he confirms dinner today, or no session
+    WHEN  he confirms dinner today, no session, or until a day before today or
+          in the next month
     THEN  it answers 200 "Meals confirmed" with dinner confirmed by him, or 422
     """
     log_in_member(client, redis_client, clock, flat.hijam)
@@ -576,6 +583,7 @@ def test_confirming_answers_200_or_422_with_no_sessions(
         "/api/v1/meal-days/confirm",
         json={
             "served_on": TODAY,
+            "until": until,
             "meal_session_ids": [str(flat.sessions[kind].id) for kind in kinds],
         },
     )

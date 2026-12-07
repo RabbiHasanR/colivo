@@ -371,10 +371,10 @@ also sets Breakfast and Lunch to close at 11:59 pm.
 
 ### B37 — The owner or a manager confirms one date, a range or a month in one go, up to today
 
-- [x] T37.1 unit — `test_manager_confirms_every_session_on_for_a_range` (15–17 Nov: lunch and dinner of each date, by Hijam; breakfast, off, not)
-- [x] T37.2 unit — `test_confirming_a_range_keeps_earlier_confirmations` (16 Nov lunch confirmed by Rabbi stays Rabbi's)
-- [x] T37.3 unit — `test_a_range_past_today_is_refused` (until 22 Nov: 400 "Lunch on 22 Nov can't be confirmed yet.", nothing confirmed)
-- [x] T37.4 integration — `POST /api/v1/meal-days/confirm` answers 422 when `until` is before `served_on` or in another month (cases added to T19.6)
+- [x] T37.1 unit — `test_manager_confirms_every_session_on_for_a_range` ✅ (15–17 Nov: lunch and dinner of each date, by Hijam; breakfast, off, not)
+- [x] T37.2 unit — `test_confirming_a_range_keeps_earlier_confirmations` ✅ (16 Nov lunch confirmed by Rabbi stays Rabbi's; passed at once after T37.1, checked by removing the skip)
+- [x] T37.3 unit — `test_a_range_past_today_is_refused` ✅ (until 22 Nov: 400 "Lunch on 22 Nov can't be confirmed yet.", nothing confirmed; passed at once after T37.1, checked by testing only the first date)
+- [x] T37.4 integration — `POST /api/v1/meal-days/confirm` answers 422 when `until` is before `served_on` or in another month (cases added to T19.6) ✅ (passed at once after T37.1, checked by switching the validator off)
 - [x] T37.5 web integration — Confirm… → From – to, 15–17 Nov, Confirm sends one confirm `{served_on: 2026-11-15, until: 2026-11-17}` and closes
 - [x] T37.6 web integration — Confirm… → The whole month sends the grid month's 1st to today
 - [x] T37.7 web integration — Confirm… → One date sends that date only

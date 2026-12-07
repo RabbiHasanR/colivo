@@ -1,9 +1,9 @@
 import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.modules.meals.models import MealSessionKind
 
@@ -200,10 +200,35 @@ class MealDayOut(SessionDayOut):
 
 
 class ConfirmIn(BaseModel):
-    """Sessions of one date to confirm (FR-108): one, or every waiting one."""
+    """Sessions to confirm on one date or a range of dates (FR-108, B37).
+
+    With no sessions named, every session that is on is confirmed.
+    """
 
     served_on: date
-    meal_session_ids: list[uuid.UUID] = Field(min_length=1)
+    # The last date of a range, in the same month; none for one date.
+    until: date | None = None
+    meal_session_ids: list[uuid.UUID] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def one_month(self) -> Self:
+        """Check a range runs forward within one month (B37).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When ``until`` is before ``served_on`` or in another
+                month.
+        """
+        until = self.until or self.served_on
+        same_month = (until.year, until.month) == (
+            self.served_on.year,
+            self.served_on.month,
+        )
+        if until < self.served_on or not same_month:
+            raise ValueError("Choose dates in one month, from the first to the last.")
+        return self
 
 
 class BillableOut(BaseModel):
