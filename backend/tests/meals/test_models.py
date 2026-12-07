@@ -27,28 +27,40 @@ def our_flat(session: Session) -> Home:
     return home
 
 
-def test_database_allows_each_meal_session_once_per_home(session: Session) -> None:
+@pytest.mark.parametrize("removed", [False, True], ids=["both on", "first removed"])
+def test_database_keeps_session_names_unique_ignoring_case(
+    session: Session, removed: bool
+) -> None:
     """
-    GIVEN "Our Flat" has a Lunch session
-    WHEN  a second Lunch is saved for it, past the service
-    THEN  the database refuses it
+    GIVEN "Our Flat" has a session "Lunch", removed or not
+    WHEN  a session "lunch" is saved for it, past the service
+    THEN  the database refuses it while "Lunch" is not removed, and keeps it
+          once "Lunch" is removed
     """
     home = our_flat(session)
     session.add(
         MealSession(
-            home_id=home.id, name="Lunch", sort_order=1, is_on=True, closes_at=time(12)
+            home_id=home.id,
+            name="Lunch",
+            sort_order=1,
+            is_on=not removed,
+            closes_at=time(12),
+            removed_at=datetime(2026, 11, 20, tzinfo=UTC) if removed else None,
         )
     )
     session.flush()
 
     session.add(
         MealSession(
-            home_id=home.id, name="Lunch", sort_order=1, is_on=False, closes_at=time(12)
+            home_id=home.id, name="lunch", sort_order=2, is_on=True, closes_at=time(12)
         )
     )
 
-    with pytest.raises(IntegrityError):
+    if removed:
         session.flush()
+    else:
+        with pytest.raises(IntegrityError):
+            session.flush()
 
 
 @pytest.mark.parametrize(

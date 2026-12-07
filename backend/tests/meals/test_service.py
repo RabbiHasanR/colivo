@@ -1499,6 +1499,35 @@ def test_saving_sessions_must_send_each_current_session_once(
     )
 
 
+@pytest.mark.parametrize("case", ["add lunch", "rename Dinner LUNCH"])
+def test_two_sessions_cant_share_a_name(
+    session: Session, flat: Flat, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner
+    WHEN  Hijam (manager) adds a session called "lunch", or renames Dinner
+          "LUNCH"
+    THEN  it is refused (409): "There's already a session called Lunch."
+    """
+    breakfast, lunch, dinner = sessions_in(flat)
+    dinner.name = "LUNCH"
+
+    with pytest.raises(HTTPException) as refused:
+        if case == "add lunch":
+            service.add_meal_session(
+                session, flat.hijam, evening_snack(name="lunch"), clock()
+            )
+        else:
+            service.save_meal_sessions(
+                session, flat.hijam, [breakfast, lunch, dinner], clock()
+            )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "There's already a session called Lunch.",
+    )
+
+
 def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:

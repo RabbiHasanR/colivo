@@ -32,6 +32,7 @@ from app.modules.meals.constants import (
     OUTSIDE_STAY,
     SESSION_CLOSED,
     SESSION_CONFIRMED,
+    SESSION_NAME_TAKEN,
     SESSION_NOT_FOUND,
     SESSION_OFF,
     SESSIONS_CHANGED,
@@ -169,7 +170,7 @@ def save_meal_sessions(
     Raises:
         HTTPException: 400 when every session would be off (B27), or when
             the sessions sent aren't the home's current ones; 404 for
-            another home's session.
+            another home's session; 409 for two with one name (B52).
     """
     if not any(each.is_on for each in data):
         raise HTTPException(400, NO_SESSION_ON)
@@ -182,6 +183,7 @@ def save_meal_sessions(
         raise HTTPException(404, SESSION_NOT_FOUND)
     if sent != {row.id for row in rows if row.removed_at is None}:
         raise HTTPException(400, SESSIONS_CHANGED)
+    check_names([each.name for each in data])
     month = month_start(home_today(session, editor.home_id, now))
     weights = session.exec(
         select(MealSessionWeight).where(MealSessionWeight.home_id == editor.home_id)
@@ -228,8 +230,12 @@ def add_meal_session(
 
     Returns:
         The home's sessions after, in order.
+
+    Raises:
+        HTTPException: 409 when another session has its name (B52).
     """
     rows = home_sessions(session, editor.home_id)
+    check_names([each.name for each in rows if each.removed_at is None] + [data.name])
     meal_session = MealSession(
         home_id=editor.home_id,
         name=data.name,
@@ -259,6 +265,22 @@ def add_meal_session(
     )
     session.commit()
     return list_meal_sessions(session, editor, now)
+
+
+def check_names(names: list[str]) -> None:
+    """Refuse two sessions of a home with one name, ignoring case (B52).
+
+    Args:
+        names: The names of the home's sessions that aren't removed.
+
+    Raises:
+        HTTPException: 409 naming the session that has the name first.
+    """
+    seen: dict[str, str] = {}
+    for name in names:
+        if name.lower() in seen:
+            raise HTTPException(409, SESSION_NAME_TAKEN.format(name=seen[name.lower()]))
+        seen[name.lower()] = name
 
 
 def rule_of(meal_session: MealSession, weight: Decimal) -> dict[str, bool | int | str]:

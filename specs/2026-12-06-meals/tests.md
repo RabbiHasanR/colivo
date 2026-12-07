@@ -588,8 +588,8 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 
 ### B52 — Two sessions can't share a name, ignoring case
 
-- [x] T52.1 unit — `test_two_sessions_cant_share_a_name` (parameterised: add "lunch", or rename Dinner "LUNCH" → 409 "There's already a session called Lunch.")
-- [x] T52.2 unit — `test_database_keeps_session_names_unique_ignoring_case` (two "Lunch"/"lunch" → IntegrityError; one removed beside a new one is fine; `meals/test_models.py`)
+- [x] T52.1 unit — `test_two_sessions_cant_share_a_name` ✅ (parameterised: add "lunch", or rename Dinner "LUNCH" → 409 "There's already a session called Lunch.")
+- [x] T52.2 unit — `test_database_keeps_session_names_unique_ignoring_case` ✅ (two "Lunch"/"lunch" → IntegrityError; one removed beside a new one is fine; `meals/test_models.py`; replaces `test_database_allows_each_meal_session_once_per_home`; passed at once, the index came with T50.5's migration; checked with it case-sensitive and without its WHERE)
 - [x] T52.3 web integration — a refused add shows the API's message in the popup and keeps what was typed
 
 ### B53 — Removing a session: no meals from today, past meals kept, the name free again, never the last one on
