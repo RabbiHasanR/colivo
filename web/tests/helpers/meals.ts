@@ -412,3 +412,79 @@ export function mealSessionsApi(
     }),
   ];
 }
+
+export type ChangeRequest = Schemas['ChangeRequestOut'];
+export type ChangeRequestFields = Schemas['ChangeRequestIn'];
+export type RequestDecided = Schemas['RequestDecidedOut'];
+
+export const REQUEST_ID = '01a1fd00-0000-7000-8000-0000000003c1';
+
+/** Maruf's pending ask today: lunch 1 → 2, unless given. */
+export function changeRequest(
+  fields: Partial<ChangeRequest> = {},
+): ChangeRequest {
+  return {
+    id: REQUEST_ID,
+    membership_id: MARUF_ID,
+    name: 'Maruf',
+    meal_session_id: LUNCH_ID,
+    kind: 'lunch',
+    served_on: '2026-11-21',
+    own: '2.0',
+    guests: '0.0',
+    was_own: '1.0',
+    was_guests: '0.0',
+    status: 'pending',
+    requested_at: '2026-11-21T12:30:00+06:00',
+    ...fields,
+  };
+}
+
+/** `GET /meal-change-requests` answers with `requests`. */
+export function changeRequestsApi(requests: ChangeRequest[] = []) {
+  return http.get('*/api/v1/meal-change-requests', () =>
+    HttpResponse.json({
+      success: true,
+      message: 'Change requests',
+      data: requests,
+    }),
+  );
+}
+
+/**
+ * `POST /meal-change-requests` answers 201 with the request asked for.
+ * Each body sent is added to `sent`.
+ */
+export function askChangeApi(sent: ChangeRequestFields[] = []) {
+  return http.post('*/api/v1/meal-change-requests', async ({ request }) => {
+    const fields = (await request.json()) as ChangeRequestFields;
+    sent.push(fields);
+    return HttpResponse.json(
+      {
+        success: true,
+        message: 'Request sent',
+        data: changeRequest({
+          meal_session_id: fields.meal_session_id,
+          served_on: fields.served_on,
+          own: String(fields.own),
+          guests: String(fields.guests),
+        }),
+      },
+      { status: 201 },
+    );
+  });
+}
+
+/** `POST /meal-change-requests/{id}/approve` or `/decline` answers with `decided`. */
+export function decideRequestApi(decided: RequestDecided) {
+  return http.post('*/api/v1/meal-change-requests/:id/:decision', () =>
+    HttpResponse.json({
+      success: true,
+      message:
+        decided.request.status === 'approved'
+          ? 'Request approved'
+          : 'Request declined',
+      data: decided,
+    }),
+  );
+}

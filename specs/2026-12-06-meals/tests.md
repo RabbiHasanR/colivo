@@ -406,7 +406,7 @@ Backend acceptance: `backend/tests/meals/test_api.py::test_member_asks_to_change
 1 guest → 201 pending; Hijam's list has it; Hijam approves → 200; today's
 meals then give Maruf lunch 2 + 1 guest and, for Maruf, `my_request`
 approved)
-Web acceptance: `web/tests/acceptance/meal-requests-test.ts` › member asks, manager approves
+Web acceptance: `web/tests/acceptance/meal-requests-test.ts` › member asks to change a locked lunch, and › manager approves a change request (split in two while building: the logged-in person comes from one mocked `/me`, so one test can't be both)
 (as Maruf on Home, lunch locked: Ask to change → Own 2 → Send sends one
 request and lunch reads "Asked · waiting"; as Hijam on Meals the Change
 requests card lists it; Approve sends one approve, the row goes and the
