@@ -4,11 +4,22 @@ import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
+  BREAKFAST_ID,
+  DINNER_ID,
+  LUNCH_ID,
+  mealDefaults,
+  mealDefaultsApi,
   mealSessionsApi,
+  sessionDefault,
   startingSessions,
+  type MealDefaultFields,
   type MealSessionFields,
+  type MyDefaultsFields,
 } from 'colivo-web/tests/helpers/meals';
 import MealSessionsCard from 'colivo-web/components/settings/meal-sessions-card';
+
+/** A new home's defaults: none. */
+const defaults = mealDefaults();
 
 module(
   'Integration | Component | settings/meal-sessions-card',
@@ -27,7 +38,11 @@ module(
       const sessions = startingSessions;
       await render(
         <template>
-          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
         </template>,
       );
 
@@ -68,7 +83,11 @@ module(
       const sessions = startingSessions;
       await render(
         <template>
-          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
         </template>,
       );
 
@@ -89,7 +108,11 @@ module(
       const sessions = startingSessions;
       await render(
         <template>
-          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
         </template>,
       );
 
@@ -117,7 +140,11 @@ module(
       const sessions = startingSessions;
       await render(
         <template>
-          <MealSessionsCard @sessions={{sessions}} @canChange={{true}} />
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
         </template>,
       );
 
@@ -144,7 +171,11 @@ module(
       const sessions = startingSessions;
       await render(
         <template>
-          <MealSessionsCard @sessions={{sessions}} @canChange={{false}} />
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{false}}
+          />
         </template>,
       );
 
@@ -159,6 +190,71 @@ module(
         .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
       assert.dom('[data-test-session]').doesNotExist();
       assert.dom('[data-test-save-sessions]').doesNotExist();
+    });
+
+    test('changing only a default for everyone saves the defaults once, not the sessions', async function (assert) {
+      // GIVEN the owner's card; the home has no default meals
+      // WHEN  they press + twice on Lunch's Default for everyone, then Save
+      //       sessions
+      // THEN  one save of the home's defaults is sent, with only Lunch at 1,
+      //       and no save of the sessions
+      const sentSessions: MealSessionFields[][] = [];
+      const sentDefaults: (MyDefaultsFields | MealDefaultFields[])[] = [];
+      worker.use(
+        ...mealSessionsApi(undefined, sentSessions),
+        ...mealDefaultsApi(defaults, defaults, sentDefaults),
+      );
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await click('[data-test-more="lunch"]');
+      await click('[data-test-more="lunch"]');
+      await click('[data-test-save-sessions]');
+
+      assert.deepEqual(sentDefaults, [
+        [{ meal_session_id: LUNCH_ID, own: '1' }],
+      ]);
+      assert.deepEqual(sentSessions, []);
+    });
+
+    test("a member reads each session's default for everyone", async function (assert) {
+      // GIVEN the home's default lunch is 1; no other default
+      // WHEN  the card is shown to a member
+      // THEN  Lunch's line ends "· default 1", Dinner's has no default, and
+      //       there is no stepper
+      const homeLunch = mealDefaults({
+        sessions: [
+          sessionDefault(BREAKFAST_ID, 'breakfast'),
+          sessionDefault(LUNCH_ID, 'lunch', { home: '1.0' }),
+          sessionDefault(DINNER_ID, 'dinner'),
+        ],
+      });
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{homeLunch}}
+            @canChange={{false}}
+          />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-session-line="lunch"]')
+        .hasText('Lunch · on · counts as 1 meal · closes 12:00 pm · default 1');
+      assert
+        .dom('[data-test-session-line="dinner"]')
+        .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
+      assert.dom('[data-test-more]').doesNotExist();
     });
   },
 );

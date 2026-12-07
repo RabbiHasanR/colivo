@@ -4,6 +4,7 @@ import { http } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
+  mealDefaultsApi,
   mealSessionsApi,
   todaysMealsApi,
 } from 'colivo-web/tests/helpers/meals';
@@ -41,7 +42,7 @@ const PAGES = [
 module('Acceptance | settings nav', function (hooks) {
   setupApplicationTest(hooks);
   // Home reads today's meals, and Home rules the meal sessions (Phase 3).
-  setupMsw(hooks, todaysMealsApi(), ...mealSessionsApi());
+  setupMsw(hooks, todaysMealsApi(), ...mealSessionsApi(), ...mealDefaultsApi());
 
   test('acceptance: member opens every Home settings page from the sidebar, read-only', async function (assert) {
     // GIVEN Maruf, a member of "Our Flat", which is all set up

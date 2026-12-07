@@ -481,7 +481,7 @@ on Home, My meals today reads lunch "1 · default")
 
 Changed existing tests (agreed with the sketch): meal counts and grid entries
 gain `is_default`, so tests that check exact keys and the web fixtures gain it;
-the setups for Home rules and My profile answer `GET /meal-defaults`. While building (user's choice, 7 Dec): My profile now reads the defaults, so `cache-test.ts` › My profile reads /me by its age and `profile-test.ts` › what you change on your own row on Members open My profile once in their GIVEN (the defaults are cached), and the cache test's 2-minute step expects `GET me` and `GET meal-defaults` (both past their minute, read in the background).
+the setups for Home rules and My profile answer `GET /meal-defaults`. While building (user's choice, 7 Dec): My profile now reads the defaults, so `cache-test.ts` › My profile reads /me by its age and `profile-test.ts` › what you change on your own row on Members open My profile once in their GIVEN (the defaults are cached), and the cache test's 2-minute step expects `GET me` and `GET meal-defaults` (both past their minute, read in the background). Home rules now reads the defaults too, so `settings-nav-test.ts` answers `GET /meal-defaults` in its shared setup.
 
 ### B44 — My own default counts where I set nothing; a count for a date replaces it
 
@@ -514,9 +514,9 @@ the setups for Home rules and My profile answer `GET /meal-defaults`. While buil
 - [x] T45.5 integration — … answers 404 for another home's session ✅ (passed at once; checked without the session check; `test_saving_the_homes_defaults_answers_404_for_another_homes_session`)
 - [x] T45.6 integration — … answers 422 for own 10.5 ✅ (passed at once, Pydantic's; `test_saving_the_homes_defaults_answers_422_for_own_over_10`)
 - [ ] T45.7 integration — a member changes another member's default → 403 _(`/me` takes no member id: a member's defaults are always their own, as T42.4)_
-- [x] T45.8 web integration — Meal sessions: a Default for everyone stepper per session; changing only it, Save sessions sends one `PUT /meal-defaults/home` and no `PUT /meal-sessions`
+- [x] T45.8 web integration — Meal sessions: a Default for everyone stepper per session; changing only it, Save sessions sends one `PUT /meal-defaults/home` and no `PUT /meal-sessions` ✅ (only the changed defaults are sent: a session left out keeps its own)
 - [ ] T45.9 web integration — changing only sessions sends no defaults _(the existing sessions tests show it: an unmocked defaults PUT would fail them)_
-- [x] T45.10 web integration — members read "· default 1" in each session's line, with no stepper
+- [x] T45.10 web integration — members read "· default 1" in each session's line, with no stepper ✅
 
 ### B46 — Turning the home's default off leaves only my own
 

@@ -15,6 +15,7 @@ export default class SettingsRulesTemplate extends Component<{
     <HomeRulesPage @rules={{@model.rules}}>
       <MealSessionsCard
         @sessions={{@model.sessions}}
+        @defaults={{@model.defaults}}
         @canChange={{this.session.isOwnerOrManager}}
       />
     </HomeRulesPage>

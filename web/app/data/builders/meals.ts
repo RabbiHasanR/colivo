@@ -148,3 +148,14 @@ export function saveMyDefaults(fields: MyDefaultsFields) {
     replaces: 'meal-defaults',
   });
 }
+
+/**
+ * Set the home's default meals for everyone (owner and managers, B45); a
+ * session not sent keeps its own. The answer replaces the cached defaults.
+ */
+export function saveHomeDefaults(defaults: MealDefaultFields[]) {
+  return saveRequest('PUT', 'meal-defaults/home', defaults, {
+    ...DEFAULTS,
+    replaces: 'meal-defaults',
+  });
+}

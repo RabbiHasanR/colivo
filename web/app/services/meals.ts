@@ -12,6 +12,7 @@ import {
   saveHomeGuests,
   saveMealEntry,
   saveMealSessions,
+  saveHomeDefaults,
   saveMyDefaults,
   undoConfirm,
   type ChangeRequest,
@@ -20,6 +21,7 @@ import {
   type RequestDecided,
   type MealDayFields,
   type MealEntryFields,
+  type MealDefaultFields,
   type MealDefaults,
   type MyDefaultsFields,
   type Confirmed,
@@ -305,6 +307,20 @@ export default class MealsService extends Service {
   async saveMyDefaults(fields: MyDefaultsFields): Promise<MealDefaults> {
     const { content } = await this.store.request<Doc<MealDefaults>>(
       saveMyDefaults(fields),
+    );
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
+    return content.data;
+  }
+
+  /**
+   * Set the home's default meals for everyone (B45), as saveMyDefaults: the
+   * answer replaces the cached defaults, and today's meals and the grids
+   * are read again when next shown.
+   */
+  async saveHomeDefaults(defaults: MealDefaultFields[]): Promise<MealDefaults> {
+    const { content } = await this.store.request<Doc<MealDefaults>>(
+      saveHomeDefaults(defaults),
     );
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
