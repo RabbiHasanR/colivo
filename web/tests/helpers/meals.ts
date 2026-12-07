@@ -356,6 +356,10 @@ export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
 
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
+export type NewMealSessionFields = Schemas['NewMealSessionIn'];
+
+/** The id the API gives a session added in a test. */
+export const SNACK_ID = '01a1fd00-0000-7000-8000-0000000003a3';
 
 /** A new home's sessions: Breakfast off at half a meal, Lunch and Dinner on at 1. */
 export const startingSessions: MealSession[] = [
@@ -383,13 +387,15 @@ export const startingSessions: MealSession[] = [
 ];
 
 /**
- * `GET` and `PUT /meal-sessions`, starting with `sessions`. A save answers
- * with what was sent, in its order, as the API does; each body sent is
- * added to `sent`.
+ * `GET`, `PUT` and `POST /meal-sessions`, starting with `sessions`. A save
+ * answers with what was sent, in its order, as the API does; an add puts
+ * the new session last, on, with `SNACK_ID`. Each body sent is added to
+ * `sent` or `added`.
  */
 export function mealSessionsApi(
   sessions: MealSession[] = startingSessions,
   sent: MealSessionFields[][] = [],
+  added: NewMealSessionFields[] = [],
 ) {
   let saved = sessions;
   return [
@@ -414,6 +420,24 @@ export function mealSessionsApi(
         message: 'Meal sessions saved',
         data: saved,
       });
+    }),
+    http.post('*/api/v1/meal-sessions', async ({ request }) => {
+      const fields = (await request.json()) as NewMealSessionFields;
+      added.push(fields);
+      saved = [
+        ...saved,
+        {
+          id: SNACK_ID,
+          name: fields.name,
+          is_on: true,
+          weight: String(fields.weight),
+          closes_at: `${fields.closes_at}:00`,
+        },
+      ];
+      return HttpResponse.json(
+        { success: true, message: 'Meal session added', data: saved },
+        { status: 201 },
+      );
     }),
   ];
 }

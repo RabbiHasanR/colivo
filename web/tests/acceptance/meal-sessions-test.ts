@@ -12,6 +12,7 @@ import {
   HIJAM_ID,
   LUNCH_ID,
   RABBI_ID,
+  SNACK_ID,
   mealMonth,
   mealSessionsApi,
   todayMember,
@@ -19,6 +20,7 @@ import {
   todaysMeals,
   todaysMealsApi,
   type MealSessionFields,
+  type NewMealSessionFields,
 } from 'colivo-web/tests/helpers/meals';
 
 module('Acceptance | meal sessions', function (hooks) {
@@ -129,4 +131,54 @@ module('Acceptance | meal sessions', function (hooks) {
       .dom(`[data-test-my-session="${LUNCH_ID}"]`)
       .hasText('Lunch · closes 12:30 pm');
   });
+
+  test.todo(
+    'acceptance: manager adds a session and it appears on the grid',
+    async function (assert) {
+      // GIVEN Hijam (manager) is logged in on 21 Nov, on Home rules
+      // WHEN  he presses + Add a session, enters "Evening snack", half a meal,
+      //       closing at 17:00, presses Add, then opens Meals
+      // THEN  one add is sent with those values, the card lists the snack
+      //       last, and the grid has an Evening snack column
+      const added: NewMealSessionFields[] = [];
+      worker.use(
+        loggedInAs('manager', { id: HIJAM_ID }),
+        ...homeRulesApi(),
+        ...mealSessionsApi(undefined, [], added),
+        todaysMealsApi(),
+        http.get('*/api/v1/meals', () => {
+          const sessions = [
+            { id: LUNCH_ID, name: 'Lunch', is_on: true },
+            { id: DINNER_ID, name: 'Dinner', is_on: true },
+            ...(added.length
+              ? [{ id: SNACK_ID, name: 'Evening snack', is_on: true }]
+              : []),
+          ];
+          return HttpResponse.json({
+            success: true,
+            message: 'Meals',
+            data: mealMonth({ sessions }),
+          });
+        }),
+      );
+      await visit('/settings/rules');
+
+      await click('[data-test-add-session]');
+      await fillIn('[data-test-new-session-name]', 'Evening snack');
+      await fillIn('[data-test-new-session-weight]', '0.5');
+      await fillIn('[data-test-new-session-closes-at]', '17:00');
+      await click('[data-test-new-session-save]');
+
+      assert.deepEqual(added, [
+        { name: 'Evening snack', weight: '0.5', closes_at: '17:00' },
+      ]);
+      const rows = [...document.querySelectorAll('[data-test-session]')];
+      assert.strictEqual(
+        rows.at(-1)?.getAttribute('data-test-session'),
+        SNACK_ID,
+      );
+      await visit('/meals');
+      assert.dom(`[data-test-column="${HIJAM_ID}:${SNACK_ID}"]`).exists();
+    },
+  );
 });
