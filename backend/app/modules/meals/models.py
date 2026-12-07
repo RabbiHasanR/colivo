@@ -11,6 +11,8 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    func,
+    text,
 )
 from sqlmodel import Field
 
@@ -72,6 +74,12 @@ class MealEntry(TableBase, table=True):
         sa_type=Numeric(4, 1),  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": "0"},
     )
+    # "✓ I'm eating": set and cleared by the member until the lock (B43);
+    # it doesn't change billing.
+    sure_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
 
 
 class MealSessionWeight(TableBase, table=True):
@@ -125,6 +133,72 @@ class MealSessionDay(TableBase, table=True):
     # Who confirmed it, and when; never undone.
     confirmed_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     confirmed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
+
+
+class RequestStatus(StrEnum):
+    """Where a change request is: waiting, or decided (B40, B41)."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    DECLINED = "declined"
+
+
+class MealChangeRequest(TableBase, table=True):
+    """A member's ask to change their meals after the lock (B40).
+
+    The owner or a manager approves it, which changes the meal entry in the
+    same transaction, or declines it (B41).
+    """
+
+    __table_args__ = (
+        CheckConstraint(
+            "own >= 0 AND own <= 10 AND own * 2 = floor(own * 2)", name="own"
+        ),
+        CheckConstraint(
+            "guests >= 0 AND guests * 2 = floor(guests * 2)", name="guests"
+        ),
+        check_in("status", RequestStatus),
+        CheckConstraint(
+            "(decided_by IS NULL) = (decided_at IS NULL)"
+            " AND (status = 'pending') = (decided_at IS NULL)",
+            name="decided",
+        ),
+        # One open request per meal.
+        Index(
+            "uq_meal_change_request_pending",
+            "membership_id",
+            "meal_session_id",
+            "served_on",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+        # The owner's and managers' list.
+        Index("ix_meal_change_request_home_id_status", "home_id", "status"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    # Whose meal: the member who asks.
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
+    served_on: date
+    # The counts asked for.
+    own: Decimal = Field(sa_type=Numeric(3, 1))  # pyright: ignore[reportArgumentType]
+    guests: Decimal = Field(sa_type=Numeric(4, 1))  # pyright: ignore[reportArgumentType]
+    status: RequestStatus = Field(
+        default=RequestStatus.PENDING,
+        sa_type=Text,  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "pending"},
+    )
+    requested_at: datetime = Field(
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": func.now()},
+    )
+    # The owner or a manager who decided, and when.
+    decided_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    decided_at: datetime | None = Field(
         default=None,
         sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )

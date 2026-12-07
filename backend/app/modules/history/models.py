@@ -23,6 +23,7 @@ class ChangeEntity(StrEnum):
     MEAL_SESSION = "meal_session"
     MEAL_ENTRY = "meal_entry"
     MEAL_SESSION_DAY = "meal_session_day"
+    MEAL_CHANGE_REQUEST = "meal_change_request"
 
 
 class ChangeAction(StrEnum):

@@ -27,3 +27,7 @@ SESSION_CONFIRMED = (
 NO_SESSION_ON = "Keep at least one meal session on."
 SESSION_CLOSED = "{session} closed at {time}. Ask the owner or a manager to change it."
 CONFIRMATION_STAYS = "{session} closed at {time}, so its confirmation stays."
+NOT_LOCKED = "{session} is still open, so change it yourself."
+REQUEST_OPEN = (
+    "You already asked to change {session} on {day}. Wait for the owner or a manager."
+)

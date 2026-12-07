@@ -9,9 +9,11 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
-from app.modules.meals import service
+from app.modules.meals import requests, service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    ChangeRequestIn,
+    ChangeRequestOut,
     ConfirmedOut,
     ConfirmIn,
     MealDayIn,
@@ -152,3 +154,19 @@ def save_meal_sessions(
     set_response_message(request, "Meal sessions saved")
     response.status_code = 200
     return service.save_meal_sessions(session, membership, data, clock())
+
+
+@router.post("/meal-change-requests")
+def ask_change(
+    request: Request,
+    response: Response,
+    data: ChangeRequestIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> ChangeRequestOut:
+    """Ask to change one's own meals after the lock (B40)."""
+    asked = requests.ask_change(session, membership, data, clock())
+    set_response_message(request, "Request sent")
+    response.status_code = 201
+    return asked

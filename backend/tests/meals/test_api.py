@@ -1086,3 +1086,90 @@ def test_member_asks_to_change_a_locked_lunch_and_a_manager_approves(
     lunch_meals = maruf["meals"][0]
     assert (lunch_meals["own"], lunch_meals["guests"]) == ("2.0", "1.0")
     assert [each["my_request"] for each in today["sessions"]] == ["approved", None]
+
+
+def ask_body(flat: Flat, **changes: Any) -> dict[str, Any]:
+    """The body of POST /meal-change-requests: 2 lunches today, with changes."""
+    body = {
+        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "served_on": TODAY,
+        "own": "2",
+        "guests": "0",
+    }
+    return body | changes
+
+
+def test_asking_answers_201_with_the_request(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf is logged in; his lunch has closed
+    WHEN  he asks for 2 lunches
+    THEN  it answers 201 "Request sent" with his pending request
+    """
+    clock.advance(timedelta(hours=2, minutes=30))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post("/api/v1/meal-change-requests", json=ask_body(flat))
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Request sent")
+    assert (body["data"]["name"], body["data"]["own"], body["data"]["status"]) == (
+        "Maruf",
+        "2.0",
+        "pending",
+    )
+
+
+def test_asking_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf (a member of "Our Flat") is logged in
+    WHEN  he asks to change Old Fort's lunch today
+    THEN  it answers 404, and nothing about Old Fort is in the answer
+    """
+    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    clock.advance(timedelta(hours=2, minutes=30))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-change-requests",
+        json=ask_body(flat, meal_session_id=str(old_fort_lunch.id)),
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"own": "10.5"}, id="own over 10"),
+        pytest.param({"served_on": None}, id="no date"),
+    ],
+)
+def test_asking_answers_422_for_counts_out_of_steps(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf is logged in
+    WHEN  he asks for 10.5 lunches, or for no date
+    THEN  it answers 422
+    """
+    clock.advance(timedelta(hours=2, minutes=30))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-change-requests", json=ask_body(flat, **changes)
+    )
+
+    assert (response.status_code, response.json()["success"]) == (422, False)

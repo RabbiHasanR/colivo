@@ -419,18 +419,18 @@ sessions), so tests that check exact keys and the web fixtures
 
 ### B40 — After the lock a member asks for a change; one open request per meal
 
-- [x] T40.1 unit — `test_member_asks_to_change_a_closed_lunch` (at 12:30: pending, the asked counts, logged)
-- [x] T40.2 unit — `test_member_asks_to_change_a_confirmed_lunch` (at 10:00, confirmed by Hijam: the other way a meal locks)
-- [x] T40.3 unit — `test_asking_while_the_meal_is_open_is_refused` (at 10:00, lunch open: 400 "Lunch is still open, so change it yourself.")
-- [x] T40.4 unit — `test_a_second_open_request_for_one_meal_is_refused` (400 "You already asked to change lunch on 21 Nov. Wait for the owner or a manager.")
-- [x] T40.5 unit — `test_member_asks_again_after_a_decline`
-- [x] T40.6 unit — `test_database_keeps_one_open_request_per_meal` (two pending rows for one meal: IntegrityError; a declined one beside a pending one is fine)
-- [x] T40.7 unit — `test_database_refuses_a_request_it_cant_keep` (parameterised: own 10.5, guests 0.3, status "maybe", approved with no decider)
+- [x] T40.1 unit — `test_member_asks_to_change_a_closed_lunch` ✅ (at 12:30: pending, the asked counts, logged)
+- [x] T40.2 unit — `test_member_asks_to_change_a_confirmed_lunch` ✅ (at 10:00, confirmed by Hijam: the other way a meal locks)
+- [x] T40.3 unit — `test_asking_while_the_meal_is_open_is_refused` ✅ (at 10:00, lunch open: 400 "Lunch is still open, so change it yourself.")
+- [x] T40.4 unit — `test_a_second_open_request_for_one_meal_is_refused` ✅ (400 "You already asked to change lunch on 21 Nov 2026. Wait for the owner or a manager."; with the year, as every API message writes a date)
+- [x] T40.5 unit — `test_member_asks_again_after_a_decline` ✅ (passed at once after T40.4; checked by counting decided requests as open)
+- [x] T40.6 unit — `test_database_keeps_one_open_request_per_meal` ✅ (two pending rows for one meal: IntegrityError; a declined one beside a pending one is fine; passed at once, checked with the index not unique)
+- [x] T40.7 unit — `test_database_refuses_a_request_it_cant_keep` ✅ (parameterised: own 10.5, guests 0.3, status "maybe", approved with no decider; passed at once, checked with the status not tied to the decider)
 - [ ] T40.8 unit — asking for a session that's off, a day out of range or a day the member doesn't live there _(the same `check_open` / `lives_on` as saving: B6, B8, B16's tests)_
-- [x] T40.9 unit — `test_todays_meals_show_my_open_request` (`my_request` pending on Maruf's lunch, none on dinner; none for Rabbi)
-- [x] T40.10 integration — `POST /api/v1/meal-change-requests` answers 201 with the request (`test_asking_answers_201_with_the_request`)
-- [x] T40.11 integration — … answers 404 for another home's session (`test_asking_answers_404_for_another_homes_session`)
-- [x] T40.12 integration — … answers 422 for own 10.5 or no date (`test_asking_answers_422_for_counts_out_of_steps`)
+- [x] T40.9 unit — `test_todays_meals_show_my_open_request` ✅ (`my_request` pending on Maruf's lunch, none on dinner; none for Rabbi)
+- [x] T40.10 integration — `POST /api/v1/meal-change-requests` answers 201 with the request ✅ (`test_asking_answers_201_with_the_request`)
+- [x] T40.11 integration — … answers 404 for another home's session ✅ (`test_asking_answers_404_for_another_homes_session`; passed at once, checked by looking the session up in any home)
+- [x] T40.12 integration — … answers 422 for own 10.5 or no date ✅ (`test_asking_answers_422_for_counts_out_of_steps`)
 - [x] T40.13 web integration — My meals today: a locked lunch shows "Ask to change" (open dinner doesn't); the popup's Own and Guests steppers and Send send one request `{meal_session_id, served_on, own, guests}`, and lunch reads "Asked · waiting"
 - [x] T40.14 web integration — the popup shows the API's refusal (400) and stays open
 

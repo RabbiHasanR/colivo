@@ -9,11 +9,13 @@ from sqlmodel import Session
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals.models import (
+    MealChangeRequest,
     MealEntry,
     MealSession,
     MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
+    RequestStatus,
 )
 
 
@@ -275,6 +277,72 @@ def test_database_keeps_who_and_when_confirmed_together(
     else:
         day.confirmed_at = datetime(2026, 11, 21, 10, tzinfo=UTC)
     session.add(day)
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def lunch_request(session: Session, **changes: Any) -> MealChangeRequest:
+    """Maruf's pending ask for 2 lunches on 21 Nov 2026, with changes."""
+    entry = lunch_entry(session)
+    session.add(entry)
+    session.flush()
+    fields: dict[str, Any] = {
+        "home_id": entry.home_id,
+        "membership_id": entry.membership_id,
+        "meal_session_id": entry.meal_session_id,
+        "served_on": entry.served_on,
+        "own": Decimal(2),
+        "guests": Decimal(0),
+        "requested_at": datetime(2026, 11, 21, 6, 30, tzinfo=UTC),
+    }
+    return MealChangeRequest(**(fields | changes))
+
+
+def test_database_keeps_one_open_request_per_meal(session: Session) -> None:
+    """
+    GIVEN Maruf's ask to change lunch on 21 Nov 2026, and a declined one
+          beside it
+    WHEN  a second pending ask for that lunch is saved, past the service
+    THEN  the database keeps the declined one but refuses the second pending
+    """
+    pending = lunch_request(session)
+    declined = MealChangeRequest(
+        **pending.model_dump(exclude={"id", "status", "decided_by", "decided_at"}),
+        status=RequestStatus.DECLINED,
+        decided_by=pending.membership_id,
+        decided_at=pending.requested_at,
+    )
+    session.add_all([pending, declined])
+    session.flush()
+
+    session.add(
+        MealChangeRequest(**pending.model_dump(exclude={"id", "own"}), own=Decimal(3))
+    )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"own": Decimal("10.5")}, id="own over 10"),
+        pytest.param({"guests": Decimal("0.3")}, id="guests off half steps"),
+        pytest.param({"status": "maybe"}, id="unknown status"),
+        pytest.param({"status": RequestStatus.APPROVED}, id="approved, no decider"),
+    ],
+)
+def test_database_refuses_a_request_it_cant_keep(
+    session: Session, changes: dict[str, Any]
+) -> None:
+    """
+    GIVEN Maruf's ask to change lunch on 21 Nov 2026
+    WHEN  it is saved with own meals over 10, guests off half steps, an
+          unknown status, or approved with nobody who decided, past the service
+    THEN  the database refuses it
+    """
+    session.add(lunch_request(session, **changes))
 
     with pytest.raises(IntegrityError):
         session.flush()

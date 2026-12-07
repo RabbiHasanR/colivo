@@ -37,11 +37,13 @@ from app.modules.meals.constants import (
     TOO_EARLY,
 )
 from app.modules.meals.models import (
+    MealChangeRequest,
     MealEntry,
     MealSession,
     MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
+    RequestStatus,
 )
 from app.modules.meals.schemas import (
     BillableOut,
@@ -347,13 +349,7 @@ def save_meal_entry(
         raise HTTPException(
             400, OUTSIDE_STAY.format(name=member.name, day=day_text(data.served_on))
         )
-    entry = session.exec(
-        select(MealEntry).where(
-            MealEntry.membership_id == member.id,
-            MealEntry.served_on == data.served_on,
-            MealEntry.meal_session_id == data.meal_session_id,
-        )
-    ).first()
+    entry = entry_of(session, member.id, data.meal_session_id, data.served_on)
     old_values = entry and counts(entry)
     entry = entry or MealEntry(home_id=member.home_id, **data.model_dump())
     entry.own, entry.guests = data.own, data.guests
@@ -398,6 +394,32 @@ def save_meal_entry(
         billable=billable.get(member.id, Decimal(0)),
         billable_meals=sum(billable.values(), Decimal(0)),
     )
+
+
+def entry_of(
+    session: Session,
+    membership_id: uuid.UUID,
+    meal_session_id: uuid.UUID,
+    served_on: date,
+) -> MealEntry | None:
+    """A member's meal entry for one date and session, if they have one.
+
+    Args:
+        session: The database session.
+        membership_id: The member.
+        meal_session_id: The session.
+        served_on: The date.
+
+    Returns:
+        The entry, or None.
+    """
+    return session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == membership_id,
+            MealEntry.served_on == served_on,
+            MealEntry.meal_session_id == meal_session_id,
+        )
+    ).first()
 
 
 def is_locked(viewer: Membership, day: MealSessionDay) -> bool:
@@ -1083,6 +1105,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     shown = {
         day.meal_session_id: session_day_out(viewer, day, names, zone) for day in days
     }
+    asked = my_requests(session, viewer, today)
     return TodaysMealsOut(
         date=today,
         sessions=[
@@ -1097,6 +1120,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                 locked=is_closed(viewer, each, today, now, zone)
                 or (each.id in shown and shown[each.id].locked),
                 can_undo=can_undo(viewer, each, saved.get(each.id), now, zone),
+                my_request=asked.get(each.id),
                 cook_for=cook_for(
                     (e for e in entries if e.meal_session_id == each.id),
                     (d for d in days if d.meal_session_id == each.id),
@@ -1120,6 +1144,31 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
         ],
         my_membership_id=viewer.id if viewer in members else None,
     )
+
+
+def my_requests(
+    session: Session, viewer: Membership, day: date
+) -> dict[uuid.UUID, RequestStatus]:
+    """Where the viewer's latest change request for each session on a date is.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        day: The date.
+
+    Returns:
+        The latest request's status, by session; sessions asked about only.
+    """
+    asked = session.exec(
+        select(MealChangeRequest)
+        .where(
+            MealChangeRequest.membership_id == viewer.id,
+            MealChangeRequest.served_on == day,
+        )
+        .order_by(col(MealChangeRequest.requested_at), col(MealChangeRequest.id))
+    )
+    # Later requests overwrite earlier ones.
+    return {each.meal_session_id: each.status for each in asked}
 
 
 def sessions_on(session: Session, home_id: uuid.UUID) -> list[MealSession]:

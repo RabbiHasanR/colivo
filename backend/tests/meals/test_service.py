@@ -10,15 +10,18 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
-from app.modules.meals import service
+from app.modules.meals import requests, service
 from app.modules.meals.models import (
+    MealChangeRequest,
     MealEntry,
     MealSession,
     MealSessionDay,
     MealSessionKind,
     MealSessionWeight,
+    RequestStatus,
 )
 from app.modules.meals.schemas import (
+    ChangeRequestIn,
     ConfirmIn,
     MealDayIn,
     MealDayKeyIn,
@@ -1879,3 +1882,137 @@ def test_todays_meals_offer_undo_only_before_closing(
         [("lunch", False), ("dinner", False)],
         [("lunch", False), ("dinner", False)],
     )
+
+
+# Lunch has closed for members at 12:30 pm in Dhaka (B36).
+AFTER_LUNCH = datetime.combine(TODAY, time(6, 30), tzinfo=UTC)
+
+
+def ask(
+    flat: Flat,
+    kind: MealSessionKind = MealSessionKind.LUNCH,
+    own: str = "2",
+    guests: str = "1",
+) -> ChangeRequestIn:
+    """A change to ask for today's meals in a session."""
+    return ChangeRequestIn(
+        meal_session_id=flat.sessions[kind].id,
+        served_on=TODAY,
+        own=Decimal(own),
+        guests=Decimal(guests),
+    )
+
+
+def test_member_asks_to_change_a_closed_lunch(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today; at 12:30 pm lunch has closed for him
+    WHEN  he asks for 2 lunches and 1 guest
+    THEN  his request is pending with those counts and the ones he has now,
+          and the history has it, by him
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    assert (asked.name, asked.kind, asked.status) == ("Maruf", "lunch", "pending")
+    assert (asked.own, asked.guests, asked.was_own, asked.was_guests) == (2, 1, 1, 0)
+    rows = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_CHANGE_REQUEST)
+    ).all()
+    assert [(row.changed_by, row.action, row.new_values) for row in rows] == [
+        (
+            flat.maruf.id,
+            ChangeAction.CREATE,
+            {"own": "2.0", "guests": "1.0", "status": "pending"},
+        )
+    ]
+
+
+def test_asking_while_the_meal_is_open_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10 am: Maruf's lunch is open (it closes at 12:00)
+    WHEN  he asks to change it
+    THEN  it is refused (400): "Lunch is still open, so change it yourself."
+    """
+    with pytest.raises(HTTPException) as refused:
+        requests.ask_change(session, flat.maruf, ask(flat), clock())
+
+    assert refused.value.status_code == 400
+    assert refused.value.detail == "Lunch is still open, so change it yourself."
+
+
+def test_member_asks_to_change_a_confirmed_lunch(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10 am; Hijam (manager) confirmed lunch, so it is locked for
+          Maruf before it closes at 12:00
+    WHEN  Maruf asks to change his lunch
+    THEN  his request is pending
+    """
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), clock())
+
+    assert asked.status == "pending"
+
+
+def test_a_second_open_request_for_one_meal_is_refused(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked to change his lunch; nobody has decided
+    WHEN  he asks again
+    THEN  it is refused (400): "You already asked to change lunch on 21 Nov
+          2026. Wait for the owner or a manager."
+    """
+    requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    with pytest.raises(HTTPException) as refused:
+        requests.ask_change(session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH)
+
+    assert refused.value.status_code == 400
+    assert refused.value.detail == (
+        "You already asked to change lunch on 21 Nov 2026. "
+        "Wait for the owner or a manager."
+    )
+
+
+def test_member_asks_again_after_a_decline(session: Session, flat: Flat) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked to change his lunch, and it was declined
+    WHEN  he asks again
+    THEN  his new request is pending
+    """
+    first = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    hijam_id = flat.hijam.id
+    declined = session.get_one(MealChangeRequest, first.id)
+    declined.status = RequestStatus.DECLINED
+    declined.decided_by, declined.decided_at = hijam_id, AFTER_LUNCH
+    session.flush()
+
+    again = requests.ask_change(session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH)
+
+    assert (again.status, again.own) == ("pending", 3)
+
+
+def test_todays_meals_show_my_open_request(session: Session, flat: Flat) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked to change his lunch
+    WHEN  Maruf and Rabbi (owner) see today's meals
+    THEN  Maruf's lunch has his request pending and his dinner none; Rabbi
+          sees none, as he asked for nothing
+    """
+    requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    marufs = service.todays_meals(session, flat.maruf, AFTER_LUNCH)
+    rabbis = service.todays_meals(session, flat.rabbi, AFTER_LUNCH)
+
+    assert [each.my_request for each in marufs.sessions] == ["pending", None]
+    assert [each.my_request for each in rabbis.sessions] == [None, None]

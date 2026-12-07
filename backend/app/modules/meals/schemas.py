@@ -5,7 +5,7 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
-from app.modules.meals.models import MealSessionKind
+from app.modules.meals.models import MealSessionKind, RequestStatus
 
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
@@ -72,6 +72,8 @@ class TodaySessionOut(BaseModel):
     locked: bool
     # The owner or a manager may undo its confirmation: before it closes (B38).
     can_undo: bool
+    # The viewer's latest change request for it today, if any (B40, B41).
+    my_request: RequestStatus | None
 
 
 class TodayMemberOut(BaseModel):
@@ -298,3 +300,32 @@ class MealSessionOut(BaseModel):
     is_on: bool
     weight: Decimal
     closes_at: time
+
+
+class ChangeRequestIn(BaseModel):
+    """A member's ask to change their own meals after the lock (B40)."""
+
+    meal_session_id: uuid.UUID
+    served_on: date
+    # As in MealEntryIn.
+    own: Decimal = Field(ge=0, le=10, multiple_of=HALF_STEP)
+    guests: Decimal = Field(default=Decimal(0), ge=0, multiple_of=HALF_STEP)
+
+
+class ChangeRequestOut(BaseModel):
+    """A change request, with the counts the member has now (B40, B41)."""
+
+    id: uuid.UUID
+    membership_id: uuid.UUID
+    name: str
+    meal_session_id: uuid.UUID
+    kind: MealSessionKind
+    served_on: date
+    # What they ask for.
+    own: Decimal
+    guests: Decimal
+    # What they have now.
+    was_own: Decimal
+    was_guests: Decimal
+    status: RequestStatus
+    requested_at: datetime
