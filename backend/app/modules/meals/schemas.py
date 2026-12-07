@@ -18,8 +18,8 @@ class MealEntryIn(BaseModel):
     membership_id: uuid.UUID
     meal_session_id: uuid.UUID
     served_on: date
-    # 0, 0.5 or 1.
-    own: Decimal = Field(ge=0, le=1, multiple_of=HALF_STEP)
+    # 0 or more in half steps, up to 10 (B35).
+    own: Decimal = Field(ge=0, le=10, multiple_of=HALF_STEP)
     # 0 or more, in half steps.
     guests: Decimal = Field(default=Decimal(0), ge=0, multiple_of=HALF_STEP)
 

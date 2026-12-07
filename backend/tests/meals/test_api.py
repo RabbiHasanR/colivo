@@ -154,8 +154,9 @@ def test_saving_meals_answers_with_the_entry_and_the_days_totals(
 @pytest.mark.parametrize(
     "changes",
     [
-        pytest.param({"own": "0.3"}, id="own off half steps"),
-        pytest.param({"own": "1.5"}, id="own over 1"),
+        pytest.param({"own": "2.3"}, id="own off half steps"),
+        pytest.param({"own": "10.5"}, id="own over 10"),
+        pytest.param({"own": "-0.5"}, id="own below 0"),
         pytest.param({"guests": "-1"}, id="guests below 0"),
         pytest.param({"guests": "0.3"}, id="guests off half steps"),
     ],
@@ -169,8 +170,8 @@ def test_saving_meals_answers_422_for_counts_off_their_steps(
 ) -> None:
     """
     GIVEN Maruf is logged in
-    WHEN  he sends own meals other than 0, 0.5 or 1, or guest meals below 0
-          or off half steps
+    WHEN  he sends own meals below 0, above 10 or off half steps, or guest
+          meals below 0 or off half steps
     THEN  it answers 422
     """
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -826,7 +827,6 @@ def test_manager_sets_lunch_to_close_at_noon_thirty(
     assert lunch_today[0]["closes_at"] == "12:30:00"
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: B35 own meals up to 10")
 def test_member_logs_two_own_lunches(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

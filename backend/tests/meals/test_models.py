@@ -100,8 +100,6 @@ def test_database_allows_one_entry_per_member_date_and_session(
 @pytest.mark.parametrize(
     "changes",
     [
-        pytest.param({"own": Decimal("0.3")}, id="own off half steps"),
-        pytest.param({"own": Decimal("1.5")}, id="own over 1"),
         pytest.param({"guests": Decimal(-1)}, id="guests below 0"),
         pytest.param({"guests": Decimal("0.3")}, id="guests off half steps"),
     ],
@@ -111,11 +109,25 @@ def test_database_refuses_own_and_guests_off_their_steps(
 ) -> None:
     """
     GIVEN Maruf's lunch on 21 Nov 2026
-    WHEN  it is saved with own meals other than 0, 0.5 or 1, or guest meals
-          below 0 or off half steps, past the API
+    WHEN  it is saved with guest meals below 0 or off half steps, past the API
     THEN  the database refuses it
     """
     session.add(lunch_entry(session, **changes))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize("own", ["10.5", "2.3"], ids=["over 10", "off half steps"])
+def test_the_database_refuses_own_meals_above_10_or_off_half_steps(
+    session: Session, own: str
+) -> None:
+    """
+    GIVEN Maruf's lunch on 21 Nov 2026
+    WHEN  it is saved with 10.5 or 2.3 own meals, past the API
+    THEN  the database refuses it
+    """
+    session.add(lunch_entry(session, own=Decimal(own)))
 
     with pytest.raises(IntegrityError):
         session.flush()

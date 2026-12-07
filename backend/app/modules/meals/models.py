@@ -46,7 +46,9 @@ class MealEntry(TableBase, table=True):
     """A member's own and guest meals for one date and session (FR-08)."""
 
     __table_args__ = (
-        CheckConstraint("own IN (0, 0.5, 1)", name="own"),
+        CheckConstraint(
+            "own >= 0 AND own <= 10 AND own * 2 = floor(own * 2)", name="own"
+        ),
         CheckConstraint(
             "guests >= 0 AND guests * 2 = floor(guests * 2)", name="guests"
         ),
@@ -59,9 +61,10 @@ class MealEntry(TableBase, table=True):
     membership_id: uuid.UUID = Field(foreign_key="membership.id")
     meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
     served_on: date
+    # 0 or more in half steps, up to 10 (B35).
     own: Decimal = Field(
         default=Decimal(0),
-        sa_type=Numeric(2, 1),  # pyright: ignore[reportArgumentType]
+        sa_type=Numeric(3, 1),  # pyright: ignore[reportArgumentType]
         sa_column_kwargs={"server_default": "0"},
     )
     guests: Decimal = Field(

@@ -1611,3 +1611,25 @@ def test_a_closing_time_change_shows_in_todays_meals(
         ("lunch", time(12, 30)),
         ("dinner", time(18)),
     ]
+
+
+def test_member_logs_two_and_a_half_own_dinners(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN nobody has dinner today
+    WHEN  Maruf sets his dinner to 2.5 own meals and 1 guest
+    THEN  his total today and dinner's Cook for are both 3.5
+    """
+    saved = service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf, MealSessionKind.DINNER, own="2.5", guests="1"),
+        clock(),
+    )
+
+    assert (saved.own, saved.member_total, saved.cook_for) == (
+        Decimal("2.5"),
+        Decimal("3.5"),
+        Decimal("3.5"),
+    )
