@@ -929,9 +929,9 @@ def test_manager_confirms_a_session_and_it_records_who_and_when(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN dinner today is waiting; it is 4 pm in Dhaka
+    GIVEN dinner today is waiting; it is 10 am in Dhaka
     WHEN  Hijam (manager) confirms dinner today
-    THEN  it is confirmed by Hijam Shusil at 4 pm Dhaka time (sent with the
+    THEN  it is confirmed by Hijam Shusil at 10 am Dhaka time (sent with the
           home's offset), and the history has the confirmation, by him
     """
     confirmed = service.confirm_days(
@@ -940,15 +940,15 @@ def test_manager_confirms_a_session_and_it_records_who_and_when(
 
     [day] = confirmed.days
     assert day.confirmed_by == "Hijam Shusil"
-    # 4 pm in Dhaka, written with the home's offset.
-    assert str(day.confirmed_at) == "2026-11-21 16:00:00+06:00"
+    # 10 am in Dhaka, written with the home's offset.
+    assert str(day.confirmed_at) == "2026-11-21 10:00:00+06:00"
     [row] = session.exec(
         select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)
     ).all()
     assert (row.changed_by, row.action, row.new_values) == (
         flat.hijam.id,
         ChangeAction.CREATE,
-        {"confirmed_at": "2026-11-21T10:00:00+00:00"},
+        {"confirmed_at": "2026-11-21T04:00:00+00:00"},
     )
 
 
@@ -977,9 +977,9 @@ def test_todays_meals_show_each_sessions_confirmation(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN Hijam confirmed lunch today at 4 pm; dinner is waiting
+    GIVEN Hijam confirmed lunch today at 10 am; dinner is waiting
     WHEN  today's meals are read
-    THEN  lunch is confirmed by Hijam Shusil at 4 pm Dhaka time, and dinner
+    THEN  lunch is confirmed by Hijam Shusil at 10 am Dhaka time, and dinner
           by nobody
     """
     service.confirm_days(
@@ -991,7 +991,7 @@ def test_todays_meals_show_each_sessions_confirmation(
     assert [
         (each.kind, each.confirmed_by, each.confirmed_at) for each in today.sessions
     ] == [
-        ("lunch", "Hijam Shusil", datetime(2026, 11, 21, 16, 0, tzinfo=DHAKA)),
+        ("lunch", "Hijam Shusil", datetime(2026, 11, 21, 10, 0, tzinfo=DHAKA)),
         ("dinner", None, None),
     ]
 
@@ -1000,9 +1000,9 @@ def test_meal_month_has_each_days_confirmation(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN Hijam confirmed dinner on 20 Nov, at 4 pm on 21 Nov
+    GIVEN Hijam confirmed dinner on 20 Nov, at 10 am on 21 Nov
     WHEN  Rabbi reads November's grid
-    THEN  its day for dinner on 20 Nov is confirmed by Hijam Shusil at 4 pm
+    THEN  its day for dinner on 20 Nov is confirmed by Hijam Shusil at 10 am
           on 21 Nov, Dhaka time
     """
     service.confirm_days(
@@ -1018,7 +1018,7 @@ def test_meal_month_has_each_days_confirmation(
     assert (day.served_on, day.confirmed_by, day.confirmed_at) == (
         date(2026, 11, 20),
         "Hijam Shusil",
-        datetime(2026, 11, 21, 16, 0, tzinfo=DHAKA),
+        datetime(2026, 11, 21, 10, 0, tzinfo=DHAKA),
     )
 
 
@@ -1050,9 +1050,9 @@ def test_confirming_again_keeps_the_first_confirmation(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN Hijam confirmed dinner today at 4 pm
+    GIVEN Hijam confirmed dinner today at 10 am
     WHEN  Rabbi confirms dinner today again, an hour later
-    THEN  it stays confirmed by Hijam Shusil at 4 pm, and the history has
+    THEN  it stays confirmed by Hijam Shusil at 10 am, and the history has
           only the first confirmation
     """
     service.confirm_days(
@@ -1067,7 +1067,7 @@ def test_confirming_again_keeps_the_first_confirmation(
     [day] = again.days
     assert (day.confirmed_by, str(day.confirmed_at)) == (
         "Hijam Shusil",
-        "2026-11-21 16:00:00+06:00",
+        "2026-11-21 10:00:00+06:00",
     )
     rows = session.exec(
         select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION_DAY)

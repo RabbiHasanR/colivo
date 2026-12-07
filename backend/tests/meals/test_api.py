@@ -20,7 +20,7 @@ from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY as TODAY_DATE
 from tests.meals.conftest import Flat
 
-# TEST_NOW is 21 Nov 2026, 4 pm in Dhaka.
+# Meals tests run at 10 am in Dhaka on 21 Nov 2026 (tests/meals/conftest.py).
 TODAY = "2026-11-21"
 
 

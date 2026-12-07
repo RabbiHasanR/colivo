@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlmodel import Session, select
@@ -9,10 +9,18 @@ from app.modules.accounts.models import Membership, Role
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.models import MealSession, MealSessionKind
-from tests.conftest import new_member
+from tests.conftest import MovableClock, new_member
 
-# TEST_NOW is 21 Nov 2026, 4 pm in Dhaka.
+# Meals tests run at 10 am in Dhaka on 21 Nov 2026: breakfast has closed,
+# lunch and dinner are still open (B36).
+MEALS_NOW = datetime(2026, 11, 21, 4, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 21)
+
+
+@pytest.fixture
+def clock() -> MovableClock:
+    """The clock the app uses in a meals test, starting at ``MEALS_NOW``."""
+    return MovableClock(now=MEALS_NOW)
 
 
 @dataclass
