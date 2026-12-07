@@ -13,7 +13,12 @@ from app.modules.accounts.constants import SESSION_COOKIE
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals import requests, service
-from app.modules.meals.models import MealSession, MealSessionDay, MealSessionKind
+from app.modules.meals.models import (
+    MealChangeRequest,
+    MealSession,
+    MealSessionDay,
+    MealSessionKind,
+)
 from app.modules.meals.schemas import ChangeRequestIn, ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock
@@ -1275,3 +1280,77 @@ def test_listing_answers_200_with_open_requests(
         "requested_at",
     }
     assert (listed["name"], listed["own"], listed["was_own"]) == ("Maruf", "2.0", "0")
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+def test_member_cant_decide_a_request(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    decision: str,
+) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches; Maruf is logged in
+    WHEN  he approves or declines his own request
+    THEN  it answers 403 "Your role can't do this.", and it stays pending
+    """
+    request_id = asked_lunch(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(f"/api/v1/meal-change-requests/{request_id}/{decision}")
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Your role can't do this.",
+    )
+    assert session.get_one(MealChangeRequest, uuid.UUID(request_id)).status == (
+        "pending"
+    )
+
+
+def old_fort_request(session: Session) -> MealChangeRequest:
+    """Karim's pending ask for 2 lunches today in "Old Fort", another home."""
+    lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    karim = session.exec(
+        select(Membership).where(Membership.home_id == lunch.home_id)
+    ).one()
+    request = MealChangeRequest(
+        home_id=lunch.home_id,
+        membership_id=karim.id,
+        meal_session_id=lunch.id,
+        served_on=TODAY_DATE,
+        own=Decimal(2),
+        guests=Decimal(0),
+        requested_at=datetime(2026, 11, 21, 6, 30, tzinfo=UTC),
+    )
+    session.add(request)
+    session.flush()
+    return request
+
+
+def test_deciding_answers_404_for_another_homes_request(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim asked to change his lunch in "Old Fort"; Hijam (manager of
+          "Our Flat") is logged in
+    WHEN  Hijam approves Karim's request
+    THEN  it answers 404, nothing about Old Fort is in the answer, and the
+          request stays pending
+    """
+    karims = old_fort_request(session)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/meal-change-requests/{karims.id}/approve")
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    assert "Karim" not in response.text
+    session.refresh(karims)
+    assert karims.status == "pending"

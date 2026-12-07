@@ -453,9 +453,9 @@ sessions), so tests that check exact keys and the web fixtures
 
 ### B42 — A member can't decide (403); another home's request is 404
 
-- [x] T42.1 integration — approve and decline answer 403 for a member; the request stays pending (`test_member_cant_decide_a_request`, parameterised)
-- [x] T42.2 integration — approving another home's request answers 404 (`test_deciding_answers_404_for_another_homes_request`)
-- [x] T42.3 unit — `test_another_homes_requests_are_never_listed`
+- [x] T42.1 integration — approve and decline answer 403 for a member; the request stays pending ✅ (`test_member_cant_decide_a_request`, parameterised; passed at once: the routes take the owner or a manager; checked by letting members in)
+- [x] T42.2 integration — approving another home's request answers 404 ✅ (`test_deciding_answers_404_for_another_homes_request`; passed at once, checked by looking the request up in any home)
+- [x] T42.3 unit — `test_another_homes_requests_are_never_listed` ✅ (passed at once, checked by listing every home's requests)
 - [ ] T42.4 integration — a member asks for another member's meal → 403 _(the ask has no member: a request is always the asker's own; sketch choice 1)_
 - [ ] T42.5 web integration — members see no Change requests card _(it sits in the staff-only block, like Confirm…: T37.8's reason; the route reads requests only for staff, shown by the acceptance test)_
 

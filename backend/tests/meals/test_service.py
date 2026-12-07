@@ -31,6 +31,7 @@ from app.modules.meals.schemas import (
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
+from tests.meals.test_api import old_fort_request
 
 DHAKA = ZoneInfo("Asia/Dhaka")
 
@@ -2189,3 +2190,16 @@ def test_todays_meals_show_my_latest_answer(session: Session, flat: Flat) -> Non
 
     assert after_approval.sessions[0].my_request == "approved"
     assert after_decline.sessions[0].my_request == "declined"
+
+
+def test_another_homes_requests_are_never_listed(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Karim asked to change his lunch in "Old Fort", another home
+    WHEN  Hijam (manager of "Our Flat") lists the open requests
+    THEN  the list is empty
+    """
+    old_fort_request(session)
+
+    listed = requests.pending_requests(session, flat.hijam)
+
+    assert listed == []
