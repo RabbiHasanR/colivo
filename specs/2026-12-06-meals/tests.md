@@ -467,3 +467,78 @@ sessions), so tests that check exact keys and the web fixtures
 - [x] T43.4 unit — `test_todays_meals_show_who_is_eating` ✅
 - [x] T43.5 web integration — the "✓ I'm eating" toggle on an open session sends one save with `sure: true` and shows pressed; pressing again sends `sure: false`; a locked session has none ✅
 - [x] T43.6 web integration — Today's meals shows "1 ✓" for a member who ticked ✅
+
+## Group 10 — Default meals
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_home_default_lunch_counts_until_a_member_sets_0`
+(at 10:00 on 21 Nov Hijam sets the home's default lunch to 1 → 200; today's
+meals give Rabbi, Hijam and Maruf lunch 1 marked default and lunch Cook for 3;
+Maruf sets his lunch to 0 → his lunch is 0, not default, and Cook for is 2)
+Web acceptance: `web/tests/acceptance/meal-defaults-test.ts` › member sets a default and it shows on Home
+(as Maruf on My profile, My default meals: lunch + → Save my defaults sends one
+`PUT /meal-defaults/me` `{uses_home_default: true, defaults: [{lunch, 1}]}`;
+on Home, My meals today reads lunch "1 · default")
+
+Changed existing tests (agreed with the sketch): meal counts and grid entries
+gain `is_default`, so tests that check exact keys and the web fixtures gain it;
+the setups for Home rules and My profile answer `GET /meal-defaults`.
+
+### B44 — My own default counts where I set nothing; a count for a date replaces it
+
+- [x] T44.1 unit — `test_my_default_counts_where_i_set_nothing` (Maruf's own lunch 1: today's meals give him lunch 1, default; his total and lunch Cook for count it)
+- [x] T44.2 unit — `test_a_count_set_for_a_date_replaces_the_default` (Maruf sets 0 on 21 Nov: 0, not default; 22 Nov still 1, default)
+- [x] T44.3 unit — `test_the_grid_shows_defaults_and_counts_them` (November: Maruf's lunch 1, default, on each day he lives here; day, column and month totals count them)
+- [x] T44.4 unit — `test_a_saves_answer_counts_defaults_in_its_totals` (Rabbi saves dinner 1 while Maruf has a default lunch: `day_total`, `cook_for_total`, `month_total` count it; the web takes totals from this answer)
+- [x] T44.5 unit — `test_home_guests_answer_counts_defaults_in_cook_for` (`meal_day_out`, the other answer with Cook for)
+- [x] T44.6 unit — `test_a_change_request_shows_the_default_it_changes` (locked default lunch 1, Maruf asks for 2: `was_own` 1; sketch choice 6)
+- [x] T44.7 unit — `test_saving_my_defaults_replaces_my_whole_set` (own lunch and dinner, then a save with lunch only: dinner has no own default; sketch choice 5)
+- [x] T44.8 unit — `test_database_keeps_one_default_per_member_and_session` (two home rows for lunch, or two of Maruf's: IntegrityError, nulls included; a home row beside Maruf's is fine)
+- [x] T44.9 unit — `test_database_refuses_a_default_it_cant_keep` (parameterised: own 10.5, −1, 0.3)
+- [x] T44.10 integration — `GET /api/v1/meal-defaults` answers 200 with each session's home and own default and the switch
+- [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults
+- [x] T44.12 integration — … answers 404 for another home's session
+- [x] T44.13 integration — … answers 422 for own 10.5 or one session twice (parameterised)
+- [x] T44.14 web integration — My default meals lists a stepper per session that is on, showing my default or the home's; + then Save my defaults sends one `PUT /meal-defaults/me`
+- [x] T44.15 web unit — the defaults to send: with "Use the home's default" on, a session at the home's value is left out; with it off, every session is sent (sketch question 1a)
+- [x] T44.16 web integration — the card shows the API's refusal and keeps what was typed
+- [x] T44.17 web unit — saving defaults marks today's meals and the grid stale, so they're read again when next shown
+- [x] T44.18 web integration — My meals today shows "1 · default" for a default count, and nothing extra for a count that was set
+- [x] T44.19 web integration — Today's meals and the grid show a default count muted, labelled "1, default" (sketch question 2a)
+
+### B45 — The home's default for everyone; my own beats it; a member can't change it
+
+- [x] T45.1 unit — `test_manager_sets_the_homes_default_for_everyone` (Hijam saves lunch 1: everyone living here today has lunch 1, default)
+- [x] T45.2 unit — `test_my_own_default_beats_the_homes` (parameterised: home lunch 1, Maruf's own 2 → 2; own 0 → 0; the others 1)
+- [x] T45.3 integration — `PUT /api/v1/meal-defaults/home` answers 200 with the defaults
+- [x] T45.4 integration — … answers 403 for a member, and nothing changes
+- [x] T45.5 integration — … answers 404 for another home's session
+- [x] T45.6 integration — … answers 422 for own 10.5
+- [ ] T45.7 integration — a member changes another member's default → 403 _(`/me` takes no member id: a member's defaults are always their own, as T42.4)_
+- [x] T45.8 web integration — Meal sessions: a Default for everyone stepper per session; changing only it, Save sessions sends one `PUT /meal-defaults/home` and no `PUT /meal-sessions`
+- [ ] T45.9 web integration — changing only sessions sends no defaults _(the existing sessions tests show it: an unmocked defaults PUT would fail them)_
+- [x] T45.10 web integration — members read "· default 1" in each session's line, with no stepper
+
+### B46 — Turning the home's default off leaves only my own
+
+- [x] T46.1 unit — `test_turning_the_homes_default_off_leaves_only_mine` (home lunch 1 and dinner 1; Maruf off with his own dinner 1: lunch 0, not default; dinner 1, default)
+- [x] T46.2 web integration — the "Use the home's default" switch shows its state; turning it off and saving sends `uses_home_default: false`
+- [ ] T46.3 unit — existing members use the home's default after the migration _(the column's server default is true; `alembic` up and down are in the automated checks)_
+
+### B47 — A default counts only on dates I live here, and in sessions that are on
+
+- [x] T47.1 unit — `test_a_default_counts_only_on_dates_the_member_lives_here` (a member who moves in on 15 Nov: November's grid has their default from the 15th only)
+- [x] T47.2 unit — `test_a_default_counts_only_in_sessions_that_are_on` (home breakfast 1 while breakfast is off: no breakfast in today's meals or the grid)
+
+### B48 — Confirming writes defaults as meals; later changes never move a confirmed date
+
+- [x] T48.1 unit — `test_confirming_writes_defaults_as_meals` (home lunch 1, Rabbi has an entry of 2: confirming 21 Nov lunch writes Hijam 1 and Maruf 1, keeps Rabbi 2, billable lunch 4; each write logged, by Hijam)
+- [x] T48.2 unit — `test_changing_a_default_later_never_moves_a_confirmed_day` (then home lunch 2: 21 Nov stays 1 each and billable is unchanged; 22 Nov shows 2)
+- [x] T48.3 unit — `test_undoing_a_confirmation_keeps_the_written_meals`
+- [x] T48.4 unit — `test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set` (20 Nov confirmed, then home lunch 1: 20 Nov lunch is 0; sketch choice 1)
+- [ ] T48.5 unit — confirming writes no 0 defaults _(no entry and a 0 entry show and bill the same: nothing to see)_
+
+### B49 — Every change to defaults, and to the switch, is kept in history
+
+- [x] T49.1 unit — `test_every_default_change_is_kept_in_history` (home lunch created then changed; Maruf's dinner created then deleted by a save without it; values `{"own": "1.0"}`)
+- [x] T49.2 unit — `test_turning_the_homes_default_off_is_kept_in_history` (`membership` UPDATE, `uses_home_meal_default` true → false)
+- [x] T49.3 unit — `test_saving_unchanged_defaults_records_nothing`
