@@ -5,6 +5,8 @@ interface MealCount {
   guests: string;
   /** "✓ I'm eating" (B43): today's meals only, not the grid. */
   sure?: boolean;
+  /** Nothing set for the date: a default counts (B44). */
+  is_default?: boolean;
 }
 
 /**
@@ -112,4 +114,40 @@ export function weightText(weight: string | number): string {
   const meals = Number(weight);
   if (meals === 0.5) return 'half a meal';
   return meals === 1 ? '1 meal' : `${meals} meals`;
+}
+
+/** A session's defaults as My default meals reads them (B44-B46). */
+interface SessionDefault {
+  meal_session_id: string;
+  is_on: boolean;
+  home: string;
+  mine: string | null;
+}
+
+/**
+ * What My default meals saves (B44, B46), from the counts shown for the
+ * sessions that are on. The save replaces all my own defaults, so:
+ * - using the home's default, a session at the home's count is left out:
+ *   it has no own default and follows the home's;
+ * - not using it, every session shown is sent;
+ * - a session that is off isn't shown, and keeps my own default.
+ */
+export function myDefaultsIn(
+  sessions: SessionDefault[],
+  counts: Record<string, string>,
+  usesHome: boolean,
+): {
+  uses_home_default: boolean;
+  defaults: { meal_session_id: string; own: string }[];
+} {
+  const defaults = sessions.flatMap(
+    ({ meal_session_id, is_on, home, mine }) => {
+      const own = is_on ? counts[meal_session_id] : mine;
+      if (own === undefined || own === null) return [];
+      const followsHome =
+        is_on && usesHome && mealCount(own) === mealCount(home);
+      return followsHome ? [] : [{ meal_session_id, own: mealCount(own) }];
+    },
+  );
+  return { uses_home_default: usesHome, defaults };
 }

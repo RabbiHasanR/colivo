@@ -113,6 +113,10 @@ export const schemas = [
     weight: true,
     closes_at: true,
   }),
+  resource<Schemas['MealDefaultsOut']>('meal-defaults', {
+    uses_home_default: true,
+    sessions: true,
+  }),
   resource<Schemas['ChangeRequestOut']>('meal-change-request', {
     membership_id: true,
     name: true,

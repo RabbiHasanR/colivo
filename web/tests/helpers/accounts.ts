@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { viewUrl } from './files';
-import { onlyRabbiToday } from './meals';
+import { mealDefaults, onlyRabbiToday } from './meals';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -99,14 +99,22 @@ export function loggedInAs(
 
 /**
  * What a new home's pages read: the checklist (owner and managers) and,
- * since Phase 3, today's meals with only Rabbi living there and no open
- * change requests (Meals, owner and managers). One handler, so every test
- * that starts with it keeps working.
+ * since Phase 3, today's meals with only Rabbi living there, no open
+ * change requests (Meals, owner and managers) and no default meals (My
+ * profile, Home rules). One handler, so every test that starts with it
+ * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests)$/,
+  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
+    if (path.endsWith('/meal-defaults')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Meal defaults',
+        data: mealDefaults(),
+      });
+    }
     if (path.endsWith('/meals/today')) {
       return HttpResponse.json({
         success: true,

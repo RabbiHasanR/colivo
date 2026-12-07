@@ -666,11 +666,13 @@ module('Acceptance | WarpDrive cache', function (hooks) {
   });
 
   test('My profile reads /me by its age: not when fresh, in the background after a minute, first after four', async function (assert) {
-    // GIVEN Rabbi is logged in; each time /me is read, his phone is a new one
+    // GIVEN Rabbi is logged in; each time /me is read, his phone is a new one;
+    //       his default meals were read (My profile reads them once)
     // WHEN  he opens My profile right away, again 2 minutes later, and again
     //       5 minutes after that
     // THEN  the first makes no request; the second shows what it had while
-    //       one read runs, then the new phone; the third waits for its read
+    //       /me (and the defaults) are read, then the new phone; the third
+    //       waits for its read
     const phone = '[data-test-fact="Phone"]';
     const log = requestLog();
     let reads = 0;
@@ -688,6 +690,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
         });
       }),
     );
+    await visit('/profile');
     await visit('/');
     log.clear();
 
@@ -703,7 +706,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     void visit('/profile');
     await waitFor(phone);
     assert.dom(phone).hasText('+8801712345671', 'shown while it is read');
-    assert.deepEqual(await log.sent(), ['GET me']);
+    // The defaults are past their minute too: read in the background.
+    assert.deepEqual([...(await log.sent())], ['GET me', 'GET meal-defaults']);
     release();
     await settled();
     assert.dom(phone).hasText('+8801712345672', 'then what it answered');

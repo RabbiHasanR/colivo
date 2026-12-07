@@ -367,4 +367,37 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       .dom('[data-test-sure="dinner"]')
       .hasAttribute('aria-pressed', 'false');
   });
+
+  test('a default count shows "· default" until a count is saved', async function (assert) {
+    // GIVEN Maruf's lunch today is his default 1; his dinner 1 was set
+    // WHEN  he sees My meals today, then taps + on lunch
+    // THEN  lunch reads "1 · default" and dinner just 1; after the save,
+    //       lunch reads 1.5, no longer a default
+    worker.use(
+      saveMealsApi({
+        member_total: '2.5',
+        cook_for: '1.5',
+        cook_for_total: '2.5',
+      }),
+    );
+    const maruf = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['1.0', '0.0'],
+      ['1.0', '0.0'],
+      '2.0',
+    );
+    maruf.meals[0]!.is_default = true;
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals({ members: [maruf], my_membership_id: MARUF_ID });
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom('[data-test-count="lunch"]').hasText('1');
+    assert.dom('[data-test-my-default="lunch"]').hasText('· default');
+    assert.dom('[data-test-my-default="dinner"]').doesNotExist();
+    await click('[data-test-more="lunch"]');
+
+    assert.dom('[data-test-count="lunch"]').hasText('1.5');
+    assert.dom('[data-test-my-default="lunch"]').doesNotExist();
+  });
 });

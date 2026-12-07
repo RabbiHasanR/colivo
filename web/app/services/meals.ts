@@ -5,12 +5,14 @@ import {
   confirmMeals,
   decideRequest,
   getChangeRequests,
+  getMealDefaults,
   getMealMonth,
   getMealSessions,
   getTodaysMeals,
   saveHomeGuests,
   saveMealEntry,
   saveMealSessions,
+  saveMyDefaults,
   undoConfirm,
   type ChangeRequest,
   type ChangeRequestFields,
@@ -18,6 +20,8 @@ import {
   type RequestDecided,
   type MealDayFields,
   type MealEntryFields,
+  type MealDefaults,
+  type MyDefaultsFields,
   type Confirmed,
   type MealMonth,
   type MealSession,
@@ -40,6 +44,8 @@ export type {
   GridSession,
   MealCount,
   MealDayFields,
+  MealDefaults,
+  MyDefaultsFields,
   MealEntryFields,
   MealMonth,
   MealSession,
@@ -67,7 +73,8 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
             total: saved.member_total,
             meals: member.meals.map((meal) =>
               meal.meal_session_id === sessionId
-                ? { ...meal, own, guests, sure }
+                ? // A saved count is never a default (B44).
+                  { ...meal, own, guests, sure, is_default: false }
                 : meal,
             ),
           }
@@ -280,6 +287,28 @@ export default class MealsService extends Service {
     if (content.entry) this.showSaved(content.entry);
     this.store.removeFromList(getChangeRequests(), 'meal-change-request', id);
     this.requests = this.requests.filter((request) => request.id !== id);
+  }
+
+  /** Each session's default meals, for My profile (from the cache while fresh). */
+  async readDefaults(): Promise<MealDefaults> {
+    const { content } =
+      await this.store.request<Doc<MealDefaults>>(getMealDefaults());
+    return content.data;
+  }
+
+  /**
+   * Set all my own default meals and whether the home's count (B44, B46).
+   * The answer replaces the cached defaults; a default changes the counts
+   * of today's meals and the grids, so they are read again when next shown
+   * (B72).
+   */
+  async saveMyDefaults(fields: MyDefaultsFields): Promise<MealDefaults> {
+    const { content } = await this.store.request<Doc<MealDefaults>>(
+      saveMyDefaults(fields),
+    );
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
+    return content.data;
   }
 
   /** The home's meal sessions for Home rules (from the cache while fresh). */

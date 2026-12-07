@@ -474,14 +474,14 @@ Backend acceptance: `backend/tests/meals/test_api.py::test_home_default_lunch_co
 (at 10:00 on 21 Nov Hijam sets the home's default lunch to 1 → 200; today's
 meals give Rabbi, Hijam and Maruf lunch 1 marked default and lunch Cook for 3;
 Maruf sets his lunch to 0 → his lunch is 0, not default, and Cook for is 2)
-Web acceptance: `web/tests/acceptance/meal-defaults-test.ts` › member sets a default and it shows on Home
-(as Maruf on My profile, My default meals: lunch + → Save my defaults sends one
+Web acceptance: `web/tests/acceptance/meal-defaults-test.ts` › member sets a default and it shows on Home ✅ (passed with B44)
+(as Maruf on My profile, My default meals: lunch + twice (half steps) → Save my defaults sends one
 `PUT /meal-defaults/me` `{uses_home_default: true, defaults: [{lunch, 1}]}`;
 on Home, My meals today reads lunch "1 · default")
 
 Changed existing tests (agreed with the sketch): meal counts and grid entries
 gain `is_default`, so tests that check exact keys and the web fixtures gain it;
-the setups for Home rules and My profile answer `GET /meal-defaults`.
+the setups for Home rules and My profile answer `GET /meal-defaults`. While building (user's choice, 7 Dec): My profile now reads the defaults, so `cache-test.ts` › My profile reads /me by its age and `profile-test.ts` › what you change on your own row on Members open My profile once in their GIVEN (the defaults are cached), and the cache test's 2-minute step expects `GET me` and `GET meal-defaults` (both past their minute, read in the background).
 
 ### B44 — My own default counts where I set nothing; a count for a date replaces it
 
@@ -498,12 +498,12 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 - [x] T44.11 integration — `PUT /api/v1/meal-defaults/me` answers 200 with the defaults ✅ (`test_saving_my_defaults_answers_200_with_the_defaults`)
 - [x] T44.12 integration — … answers 404 for another home's session ✅ (`test_saving_my_defaults_answers_404_for_another_homes_session`)
 - [x] T44.13 integration — … answers 422 for own 10.5 or one session twice (parameterised) ✅ (`test_saving_my_defaults_answers_422_for_counts_it_cant_keep`; 10.5 passed at once, Pydantic's; lunch twice was red)
-- [x] T44.14 web integration — My default meals lists a stepper per session that is on, showing my default or the home's; + then Save my defaults sends one `PUT /meal-defaults/me`
-- [x] T44.15 web unit — the defaults to send: with "Use the home's default" on, a session at the home's value is left out; with it off, every session is sent (sketch question 1a)
-- [x] T44.16 web integration — the card shows the API's refusal and keeps what was typed
-- [x] T44.17 web unit — saving defaults marks today's meals and the grid stale, so they're read again when next shown
-- [x] T44.18 web integration — My meals today shows "1 · default" for a default count, and nothing extra for a count that was set
-- [x] T44.19 web integration — Today's meals and the grid show a default count muted, labelled "1, default" (sketch question 2a)
+- [x] T44.14 web integration — My default meals lists a stepper per session that is on, showing my default or the home's; + then Save my defaults sends one `PUT /meal-defaults/me` ✅
+- [x] T44.15 web unit — the defaults to send: with "Use the home's default" on, a session at the home's value is left out; with it off, every session is sent ✅ (sketch question 1a)
+- [x] T44.16 web integration — the card shows the API's refusal and keeps what was typed ✅
+- [x] T44.17 web unit — saving defaults marks today's meals and the grid stale, so they're read again when next shown ✅
+- [x] T44.18 web integration — My meals today shows "1 · default" for a default count, and nothing extra for a count that was set ✅
+- [x] T44.19 web integration — Today's meals and the grid show a default count muted, labelled "1, default" ✅ (sketch question 2a)
 
 ### B45 — The home's default for everyone; my own beats it; a member can't change it
 

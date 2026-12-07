@@ -51,6 +51,11 @@ function whyLocked(session: TodaySession): string {
     : `${name} closed at ${timeOfDay(session.closes_at)}. Ask the owner or a manager to change it.`;
 }
 
+/** My count in a session is my default: nothing set for today (B44). */
+function isDefault(me: TodayMember, session: TodaySession): boolean {
+  return mealIn(me, session).is_default ?? false;
+}
+
 /** Where my latest request about a session today is (B40, B41). */
 const REQUEST_TEXT = {
   pending: 'Asked · waiting',
@@ -212,6 +217,12 @@ export default class MyMealsToday extends Component {
                   @onMore={{fn this.step me session 1}}
                   @disabled={{session.locked}}
                 />
+                {{#if (isDefault me session)}}
+                  <span
+                    class="text-xs text-muted"
+                    data-test-my-default={{session.kind}}
+                  >· default</span>
+                {{/if}}
                 {{#unless session.locked}}
                   {{#let (mealIn me session) as |meal|}}
                     <button

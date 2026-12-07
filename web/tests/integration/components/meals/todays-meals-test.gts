@@ -146,4 +146,25 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1 ✓');
     assert.dom(`[data-test-meal="${RABBI_ID}:lunch"]`).hasText('1');
   });
+
+  test('a default count reads "1, default"', async function (assert) {
+    // GIVEN today Maruf's lunch is his default 1; his dinner 1 was set
+    // WHEN  Today's meals is rendered
+    // THEN  his lunch reads "1, default" (muted, the words for screen
+    //       readers) and his dinner just 1
+    const maruf = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['1.0', '0.0'],
+      ['1.0', '0.0'],
+      '2.0',
+    );
+    maruf.meals[0]!.is_default = true;
+    const today = todaysMeals({ members: [maruf] });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1, default');
+    assert.dom(`[data-test-meal="${MARUF_ID}:dinner"]`).hasText('1');
+  });
 });

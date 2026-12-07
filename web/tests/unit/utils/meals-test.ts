@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import {
   mealCount,
   mealText,
+  myDefaultsIn,
   stepped,
   steppedGuests,
 } from 'colivo-web/utils/meals';
@@ -55,6 +56,35 @@ module('Unit | Utils | meals', function () {
     ];
     for (const [count, step, next] of cases) {
       assert.strictEqual(steppedGuests(count, step), next, `${count} ${step}`);
+    }
+  });
+
+  test("myDefaultsIn leaves out what follows the home's default", function (assert) {
+    // GIVEN lunch (the home's 1), dinner (the home's 1, my own 2) and
+    //       breakfast, off, with my own 0.5
+    // WHEN  My default meals is saved with lunch and dinner at some counts,
+    //       using the home's default or not
+    // THEN  using it, a session at the home's count is left out (it follows
+    //       the home's); not using it, every session is sent; breakfast,
+    //       off and not shown, keeps my own
+    const sessions = [
+      { meal_session_id: 'b', is_on: false, home: '0', mine: '0.5' },
+      { meal_session_id: 'l', is_on: true, home: '1.0', mine: null },
+      { meal_session_id: 'd', is_on: true, home: '1.0', mine: '2.0' },
+    ];
+    const cases: Array<[boolean, string, string, string[]]> = [
+      [true, '1', '1', ['b 0.5']],
+      [true, '2', '2', ['b 0.5', 'l 2', 'd 2']],
+      [false, '0', '1', ['b 0.5', 'l 0', 'd 1']],
+    ];
+    for (const [usesHome, lunch, dinner, sent] of cases) {
+      const saved = myDefaultsIn(sessions, { l: lunch, d: dinner }, usesHome);
+      assert.strictEqual(saved.uses_home_default, usesHome);
+      assert.deepEqual(
+        saved.defaults.map((each) => `${each.meal_session_id} ${each.own}`),
+        sent,
+        `${usesHome ? 'using' : 'not using'} the home's, lunch ${lunch}, dinner ${dinner}`,
+      );
     }
   });
 });

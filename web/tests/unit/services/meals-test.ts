@@ -12,6 +12,7 @@ import {
   changeRequest,
   confirmMealsApi,
   decideRequestApi,
+  mealDefaultsApi,
   mealMonth,
   mealMonthApi,
   mealSessionsApi,
@@ -271,5 +272,35 @@ module('Unit | Service | meals', function (hooks) {
     const maruf = meals.today?.members[0] ?? { meals: [] };
     assert.strictEqual(mealIn(maruf, { id: LUNCH_ID }).own, '2.0');
     assert.strictEqual(meals.month?.entries[0]?.own, '2.0');
+  });
+
+  test('saving my defaults updates the cached defaults, and today and the grid are read again', async function (assert) {
+    // GIVEN my defaults, today's meals and November's grid were read
+    // WHEN  I save my defaults
+    // THEN  the defaults come from the cache, while today's meals and the
+    //       grid are read from the API again: a default changes their counts
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...mealDefaultsApi(),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readDefaults();
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.saveMyDefaults({ uses_home_default: false, defaults: [] });
+    await meals.readDefaults();
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), [
+      'PUT meal-defaults/me',
+      'GET meals/today',
+      'GET meals',
+    ]);
   });
 });

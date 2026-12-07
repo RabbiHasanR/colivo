@@ -35,6 +35,11 @@ export type ChangeRequest = Schemas['ChangeRequestOut'];
 export type ChangeRequestFields = Schemas['ChangeRequestIn'];
 export type RequestDecided = Schemas['RequestDecidedOut'];
 
+/** Each session's default meals, and what saving them sends (B44-B46). */
+export type MealDefaults = Schemas['MealDefaultsOut'];
+export type MyDefaultsFields = Schemas['MyDefaultsIn'];
+export type MealDefaultFields = Schemas['MealDefaultIn'];
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 
@@ -124,4 +129,22 @@ export function getChangeRequests() {
  */
 export function decideRequest(id: string, decision: 'approve' | 'decline') {
   return apiRequest('POST', `meal-change-requests/${id}/${decision}`);
+}
+
+const DEFAULTS: Records = { resource: 'meal-defaults' };
+
+/** Each session's default meals: the home's and mine (B44-B46), kept in the cache. */
+export function getMealDefaults() {
+  return readRequest('meal-defaults', DEFAULTS);
+}
+
+/**
+ * Set all my own default meals and whether the home's count (B44, B46).
+ * The answer replaces the cached defaults.
+ */
+export function saveMyDefaults(fields: MyDefaultsFields) {
+  return saveRequest('PUT', 'meal-defaults/me', fields, {
+    ...DEFAULTS,
+    replaces: 'meal-defaults',
+  });
 }

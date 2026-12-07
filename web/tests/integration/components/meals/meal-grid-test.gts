@@ -116,6 +116,42 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
     assert.dom('[data-test-home-guests="2026-11-20"]').hasText('0');
     assert.dom('[data-test-home-guests-total]').hasText('1');
   });
+
+  test('a default count reads "1, default"', async function (assert) {
+    // GIVEN November: Maruf's lunch on 20 Nov is his default 1
+    // WHEN  the meal grid is rendered
+    // THEN  that cell reads "1, default" (muted, the words for screen
+    //       readers); Rabbi's half dinner today reads 0.5
+    const grid = mealMonth({
+      entries: [
+        {
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: '2026-11-20',
+          own: '1.0',
+          guests: '0.0',
+          is_default: true,
+        },
+        {
+          membership_id: RABBI_ID,
+          meal_session_id: DINNER_ID,
+          served_on: '2026-11-21',
+          own: '0.5',
+          guests: '0.0',
+          is_default: false,
+        },
+      ],
+    });
+
+    await render(<template><MealGrid @grid={{grid}} /></template>);
+
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .hasText('1, default');
+    assert
+      .dom(`[data-test-cell="${RABBI_ID}:dinner:2026-11-21"]`)
+      .hasText('0.5');
+  });
 });
 
 /** November as Maruf (member) sees it on 21 Nov: his own days from today open; dinner off. */

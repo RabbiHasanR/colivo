@@ -95,9 +95,13 @@ const TodaysMeals: TOC<{
               {{#each @today.sessions as |session|}}
                 {{#let (mealIn member session) as |meal|}}
                   <td
-                    class="{{CELL}} text-right"
+                    class="{{CELL}}
+                      text-right
+                      {{if meal.is_default 'text-muted'}}"
                     data-test-meal="{{member.membership_id}}:{{session.kind}}"
-                  >{{mealText meal.own meal.guests}}{{#if meal.sure}}
+                  >{{mealText meal.own meal.guests}}{{#if meal.is_default}}<span
+                        class="sr-only"
+                      >, default</span>{{/if}}{{#if meal.sure}}
                       <span
                         class="text-primary"
                         aria-label="eating"

@@ -79,7 +79,16 @@ function mealsIn(grid: MealMonth, column: Column, day: string) {
       each.meal_session_id === column.session.id &&
       each.served_on === day,
   );
-  return { own: entry?.own ?? '0', guests: entry?.guests ?? '0' };
+  return {
+    own: entry?.own ?? '0',
+    guests: entry?.guests ?? '0',
+    isDefault: entry?.is_default ?? false,
+  };
+}
+
+/** A cell's count is a default: nothing set for that date (B44). */
+function isDefaultIn(grid: MealMonth, column: Column, day: string): boolean {
+  return mealsIn(grid, column, day).isDefault;
 }
 
 /**
@@ -233,15 +242,27 @@ export default class MealGrid extends Component<{
                           @grid
                           day.served_on
                         }}"
-                        class={{CELL_BUTTON}}
+                        class="{{CELL_BUTTON}}
+                          {{if
+                            (isDefaultIn @grid column day.served_on)
+                            'text-muted'
+                          }}"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
                         {{on "click" (fn this.open column day.served_on)}}
-                      >{{cellText @grid column day.served_on}}</button>
+                      >{{cellText @grid column day.served_on}}{{#if
+                          (isDefaultIn @grid column day.served_on)
+                        }}<span class="sr-only">, default</span>{{/if}}</button>
                     {{else}}
                       <span
-                        class="inline-flex h-8 min-w-9 items-center justify-center"
+                        class="inline-flex h-8 min-w-9 items-center justify-center
+                          {{if
+                            (isDefaultIn @grid column day.served_on)
+                            'text-muted'
+                          }}"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
-                      >{{cellText @grid column day.served_on}}</span>
+                      >{{cellText @grid column day.served_on}}{{#if
+                          (isDefaultIn @grid column day.served_on)
+                        }}<span class="sr-only">, default</span>{{/if}}</span>
                     {{/if}}
                   </td>
                 {{/each}}
