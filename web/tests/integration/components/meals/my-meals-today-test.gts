@@ -109,9 +109,39 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert
       .dom('[data-test-my-meals-note]')
       .hasText(
-        'Lunch was confirmed by Rabbi, so only the owner or a manager can change it now. You can change dinner until it is confirmed or the day ends. Bringing a guest? Add it in the meal grid.',
+        'Lunch was confirmed by Rabbi, so only the owner or a manager can change it now. You can change dinner until it closes or is confirmed. Bringing a guest? Add it in the meal grid.',
       );
     assert.dom('[data-test-my-meals-note] a').hasAttribute('href', '/meals');
+  });
+
+  test('a closed session reads closed, its stepper is off, and the sentence says when it closed', async function (assert) {
+    // GIVEN it is past 12:00, so lunch has closed for Maruf; nobody has
+    //       confirmed it; dinner is open
+    // WHEN  Maruf sees My meals today
+    // THEN  lunch reads "Lunch · closed, locked" with its − and + off, and
+    //       the sentence says when lunch closed and that dinner can change
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
+        todaySession(DINNER_ID, 'dinner', '2'),
+      ],
+    };
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert
+      .dom('[data-test-my-session="lunch"]')
+      .hasText('Lunch · closed, locked');
+    assert.dom('[data-test-more="lunch"]').isDisabled();
+    assert.dom('[data-test-less="lunch"]').isDisabled();
+    assert
+      .dom('[data-test-my-meals-note]')
+      .hasText(
+        'Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. Bringing a guest? Add it in the meal grid.',
+      );
   });
 
   test('each session shows when it closes', async function (assert) {

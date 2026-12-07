@@ -29,34 +29,39 @@ function pause(ms: number): Promise<void> {
 }
 
 /**
- * A session's name and when it closes (B34), or "· confirmed, locked" once
- * it is locked for me.
+ * A session's name and when it closes (B34); once it is locked for me,
+ * "· confirmed, locked" (B21) or, with nobody's confirmation, "· closed,
+ * locked" (B36).
  */
 function sessionLabel(session: TodaySession): string {
   const name = sessionName(session.kind);
-  return session.locked
-    ? `${name} · confirmed, locked`
-    : `${name} · closes ${timeOfDay(session.closes_at)}`;
+  if (!session.locked)
+    return `${name} · closes ${timeOfDay(session.closes_at)}`;
+  return `${name} · ${session.confirmed_by ? 'confirmed' : 'closed'}, locked`;
+}
+
+/** Why a locked session is locked: confirmed (B21), or closed (B36). */
+function whyLocked(session: TodaySession): string {
+  const name = sessionName(session.kind);
+  return session.confirmed_by
+    ? `${name} was confirmed by ${firstName(session.confirmed_by)}, so only the owner or a manager can change it now.`
+    : `${name} closed at ${timeOfDay(session.closes_at)}. Ask the owner or a manager to change it.`;
 }
 
 /**
  * Why a session is locked, and which can still change, as the design
- * writes it (B21); none while nothing is locked for me.
+ * writes it (B21, B36); none while nothing is locked for me.
  */
 function lockNote(sessions: TodaySession[]): string | null {
   const locked = sessions.filter((session) => session.locked);
   if (!locked.length) return null;
   const open = sessions.filter((session) => !session.locked);
-  const why = locked.map(
-    (session) =>
-      `${sessionName(session.kind)} was confirmed by ${firstName(session.confirmed_by ?? '')}, so only the owner or a manager can change it now.`,
-  );
   const still = open.length
     ? [
-        `You can change ${open.map((session) => session.kind).join(' and ')} until ${open.length > 1 ? 'they are' : 'it is'} confirmed or the day ends.`,
+        `You can change ${open.map((session) => session.kind).join(' and ')} until ${open.length > 1 ? 'they close or are' : 'it closes or is'} confirmed.`,
       ]
     : [];
-  return [...why, ...still].join(' ');
+  return [...locked.map(whyLocked), ...still].join(' ');
 }
 
 /**

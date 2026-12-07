@@ -357,7 +357,8 @@ Changed existing tests (agreed with the sketch): the meals tests' clock
 moves to 10:00 am Dhaka (`tests/meals/conftest.py`), so asserted times
 read 10:00; T5.1 → T36.3; T5.2 → T36.2; T19.6 gains the range's 422
 cases; T19.12 calls the new `confirmMeals(fields)`; `web/e2e/meals.spec.ts`
-also sets Breakfast and Lunch to close at 11:59 pm.
+also sets Breakfast and Lunch to close at 11:59 pm. While building: T21.4's sentence now ends "You can change dinner until it
+closes or is confirmed." (the sketch's words for B36).
 
 ### B36 — A member changes their meals until the session closes or is confirmed, whichever is first
 
@@ -366,7 +367,7 @@ also sets Breakfast and Lunch to close at 11:59 pm.
 - [x] T36.3 unit — `test_member_cant_change_a_past_day` ✅ (yesterday's dinner: "Dinner closed at 6:00 pm. …"; replaces T5.1; passed at once after T36.1: a past date is a closed session)
 - [ ] T36.4 unit — the owner and managers change meals after closing _(their path skips the lock, as on past days: B16's tests)_
 - [x] T36.5 unit — `test_todays_meals_lock_a_closed_session_for_members_only` ✅ (at 12:30: Maruf's lunch locked, dinner not; Hijam's none)
-- [x] T36.6 web integration — My meals today: a closed session reads "Lunch · closed, locked", its − and + are off, and the sentence reads "Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. …"
+- [x] T36.6 web integration — My meals today: a closed session reads "Lunch · closed, locked", its − and + are off, and the sentence reads "Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. …" ✅
 - [ ] T36.7 web integration — the grid popup shows the closed message _(T15's refused-save test shows any API message)_
 
 ### B37 — The owner or a manager confirms one date, a range or a month in one go, up to today
