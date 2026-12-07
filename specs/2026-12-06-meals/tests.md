@@ -391,8 +391,8 @@ closes or is confirmed." (the sketch's words for B36).
 - [x] T38.5 integration — `POST /api/v1/meal-days/undo-confirm` answers 200 with the waiting day and the month's billable meals ✅ (`test_undoing_answers_200_with_the_waiting_day_and_billable_meals`)
 - [x] T38.6 integration — … answers 404 for another home's session ✅ (`test_undoing_answers_404_for_another_homes_session`; checked by looking the session up in any home)
 - [x] T38.7 integration — … answers 422 without a date ✅ (`test_undoing_answers_422_without_a_date`)
-- [x] T38.8 web integration — the Today card shows Undo on a confirmed session that can be undone; pressing it sends one undo and shows "Waiting · not counted yet"
-- [x] T38.9 web integration — no Undo when `can_undo` is false
+- [x] T38.8 web integration — the Today card shows Undo on a confirmed session that can be undone; pressing it sends one undo and shows "Waiting · not counted yet" ✅
+- [x] T38.9 web integration — no Undo when `can_undo` is false ✅ (passed at once after T38.8, checked by showing Undo on any confirmed session)
 
 ### B39 — A member can't undo (403) and sees no Undo
 

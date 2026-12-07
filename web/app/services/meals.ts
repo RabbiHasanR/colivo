@@ -8,6 +8,7 @@ import {
   saveHomeGuests,
   saveMealEntry,
   saveMealSessions,
+  undoConfirm,
   type ConfirmFields,
   type MealDayFields,
   type MealEntryFields,
@@ -19,6 +20,7 @@ import {
   type SavedMeals,
   type SessionDay,
   type TodaysMeals,
+  type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
 import type Store from './store';
@@ -216,24 +218,18 @@ export default class MealsService extends Service {
     const { content } = await this.store.request<Confirmed>(
       confirmMeals(fields),
     );
-    this.showInMonth(monthOf(fields.served_on), (grid) =>
-      gridConfirmed(grid, content),
+    this.showConfirmed(fields.served_on, content);
+  }
+
+  /**
+   * Undo a session's confirmation on a date (B38). The grid and Home show
+   * it waiting at once, and the billable meals without it.
+   */
+  async undoConfirm(fields: UndoFields): Promise<void> {
+    const { content } = await this.store.request<Confirmed>(
+      undoConfirm(fields),
     );
-    const today = this.today?.date;
-    if (!this.today || !content.days.some((day) => day.served_on === today)) {
-      return;
-    }
-    this.showToday({
-      sessions: this.today.sessions.map((session) => {
-        const day = content.days.find(
-          (each) =>
-            each.meal_session_id === session.id && each.served_on === today,
-        );
-        if (!day) return session;
-        const { confirmed_by, confirmed_at, locked } = day;
-        return { ...session, confirmed_by, confirmed_at, locked };
-      }),
-    });
+    this.showConfirmed(fields.served_on, content);
   }
 
   /** The home's meal sessions for Home rules (from the cache while fresh). */
@@ -255,6 +251,31 @@ export default class MealsService extends Service {
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
     return content.data;
+  }
+
+  /**
+   * A confirm's or an undo's answer on the page, with nothing read again:
+   * the grid's days and billable meals, and today's sessions it includes.
+   */
+  private showConfirmed(servedOn: string, confirmed: Confirmed): void {
+    this.showInMonth(monthOf(servedOn), (grid) =>
+      gridConfirmed(grid, confirmed),
+    );
+    const today = this.today?.date;
+    if (!this.today || !confirmed.days.some((day) => day.served_on === today)) {
+      return;
+    }
+    this.showToday({
+      sessions: this.today.sessions.map((session) => {
+        const day = confirmed.days.find(
+          (each) =>
+            each.meal_session_id === session.id && each.served_on === today,
+        );
+        if (!day) return session;
+        const { confirmed_by, confirmed_at, locked, can_undo } = day;
+        return { ...session, confirmed_by, confirmed_at, locked, can_undo };
+      }),
+    });
   }
 
   /** Today's meals with `fields` changed, on Home and in the cache (B72). */

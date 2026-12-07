@@ -55,6 +55,13 @@ export default class TodayCard extends Component<{
     this.addingGuests = false;
   }
 
+  @action async undo(session: TodaySession): Promise<void> {
+    await this.meals.undoConfirm({
+      meal_session_id: session.id,
+      served_on: this.args.today.date,
+    });
+  }
+
   @action async confirm(session: TodaySession): Promise<void> {
     await this.meals.confirmMeals({
       served_on: this.args.today.date,
@@ -84,14 +91,21 @@ export default class TodayCard extends Component<{
             >{{statusOf session}}</span>
           </div>
           {{#if @canManage}}
-            {{#unless session.confirmed_by}}
+            {{#if session.can_undo}}
               <Button
                 @variant="outline"
                 class="shrink-0 px-3.5!"
-                data-test-today-confirm={{session.kind}}
-                {{on "click" (fn this.confirm session)}}
-              >Confirm {{session.kind}}</Button>
-            {{/unless}}
+                data-test-today-undo={{session.kind}}
+                {{on "click" (fn this.undo session)}}
+              >Undo</Button>
+            {{else}}{{#unless session.confirmed_by}}
+                <Button
+                  @variant="outline"
+                  class="shrink-0 px-3.5!"
+                  data-test-today-confirm={{session.kind}}
+                  {{on "click" (fn this.confirm session)}}
+                >Confirm {{session.kind}}</Button>
+              {{/unless}}{{/if}}
           {{/if}}
         </div>
       {{/each}}

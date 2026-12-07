@@ -23,6 +23,7 @@ export type SavedMealDay = Schemas['MealDayOut'];
 /** Sessions of a date to confirm, and what confirming answers. */
 export type ConfirmFields = Schemas['ConfirmIn'];
 export type Confirmed = Schemas['ConfirmedOut'];
+export type UndoFields = Schemas['MealDayKeyIn'];
 /** A meal session on Home rules, and what saving them sends. */
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
@@ -66,6 +67,14 @@ export function saveHomeGuests(fields: MealDayFields) {
  */
 export function confirmMeals(fields: ConfirmFields) {
   return jsonRequest('POST', 'meal-days/confirm', fields);
+}
+
+/**
+ * Undo a session's confirmation on a date (owner and managers, before it
+ * closes). Its answer updates the page by hand, so it names no records.
+ */
+export function undoConfirm(fields: UndoFields) {
+  return jsonRequest('POST', 'meal-days/undo-confirm', fields);
 }
 
 /** The home's meal sessions for Home rules, with their weights this month. */

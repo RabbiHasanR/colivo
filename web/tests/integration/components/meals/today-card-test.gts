@@ -6,11 +6,15 @@ import {
   DINNER_ID,
   LUNCH_ID,
   confirmMealsApi,
+  mealDay,
   saveHomeGuestsApi,
   todaySession,
   todaysMeals,
+  undoConfirmApi,
   type ConfirmFields,
   type MealDayFields,
+  type TodaysMeals,
+  type UndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import TodayCard from 'colivo-web/components/meals/today-card';
 
@@ -93,5 +97,77 @@ module('Integration | Component | meals/today-card', function (hooks) {
     assert.deepEqual(sent, [
       { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
     ]);
+  });
+
+  test('Undo on a session that can be undone sends one undo, and it waits again', async function (assert) {
+    // GIVEN today (21 Nov) Hijam confirmed dinner at 10 am, before it
+    //       closes, so it can be undone; lunch waits
+    // WHEN  a manager presses Undo on dinner
+    // THEN  one undo is sent for dinner today, and dinner reads "Waiting ·
+    //       not counted yet"
+    const sent: UndoFields[] = [];
+    worker.use(
+      undoConfirmApi(
+        {
+          days: [mealDay(DINNER_ID, '2026-11-21')],
+          billable: [],
+          billable_meals: '0',
+        },
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '0'),
+        todaySession(DINNER_ID, 'dinner', '1', {
+          confirmed_by: 'Hijam Shusil',
+          confirmed_at: '2026-11-21T10:00:00+06:00',
+          can_undo: true,
+        }),
+      ],
+    });
+    const page = {
+      get today(): TodaysMeals {
+        return meals.today as TodaysMeals;
+      },
+    };
+    await render(
+      <template>
+        <TodayCard @today={{page.today}} @canManage={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-today-undo="dinner"]');
+
+    assert.deepEqual(sent, [
+      { meal_session_id: DINNER_ID, served_on: '2026-11-21' },
+    ]);
+    assert
+      .dom('[data-test-today-status="dinner"]')
+      .hasText('Waiting · not counted yet');
+  });
+
+  test('a confirmed session that can no longer be undone has no Undo', async function (assert) {
+    // GIVEN today (21 Nov) Hijam confirmed lunch, and lunch has closed, so
+    //       it can't be undone
+    // WHEN  a manager sees the Today card
+    // THEN  lunch has no Undo, and no Confirm
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '2', {
+          confirmed_by: 'Hijam Shusil',
+          confirmed_at: '2026-11-21T10:00:00+06:00',
+          can_undo: false,
+        }),
+      ],
+    });
+
+    await render(
+      <template><TodayCard @today={{today}} @canManage={{true}} /></template>,
+    );
+
+    assert.dom('[data-test-today-undo="lunch"]').doesNotExist();
+    assert.dom('[data-test-today-confirm="lunch"]').doesNotExist();
   });
 });
