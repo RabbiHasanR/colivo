@@ -583,7 +583,7 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 - [x] T51.3 unit — `test_saving_sessions_must_send_each_current_session_once` ✅ (parameterised: one left out, or a removed one sent → 400 "The meal sessions changed. Reload the page.")
 - [x] T51.4 integration — `PUT /api/v1/meal-sessions` answers 404 for another home's session (`test_saving_meal_sessions_answers_404_for_another_homes_session`) ✅ (passed at once, the check came with the id rewrite in B50; checked with it taken out)
 - [x] T51.5 integration — … answers 422 for one session twice (the changed T29 case) ✅ (checked with the validator taken out)
-- [x] T51.6 web integration — Meal sessions: rename Lunch and move Dinner ↑, Save sessions sends one `PUT /meal-sessions` in the new order with the new name
+- [x] T51.6 web integration — Meal sessions: rename Lunch and move Dinner ↑, Save sessions sends one `PUT /meal-sessions` in the new order with the new name ✅
 - [ ] T51.7 web — screens list sessions by name in the API's order _(the existing Home, Meals and My profile tests read names from the rewritten fixtures; the order is the backend's, T51.2)_
 
 ### B52 — Two sessions can't share a name, ignoring case

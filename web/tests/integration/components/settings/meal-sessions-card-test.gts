@@ -310,5 +310,45 @@ module(
         .dom(`[data-test-session="${SNACK_ID}"]`)
         .hasAttribute('aria-pressed', 'true');
     });
+
+    test('renaming Lunch and moving Dinner up saves the new name and order once', async function (assert) {
+      // GIVEN the owner's card: Breakfast, Lunch, Dinner
+      // WHEN  they rename Lunch "Midday meal", press ↑ on Dinner, then Save
+      //       sessions
+      // THEN  one save is sent: Breakfast, Dinner, Midday meal, in that
+      //       order, and the rows show that order
+      const sent: MealSessionFields[][] = [];
+      worker.use(...mealSessionsApi(undefined, sent));
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await fillIn(`[data-test-session-name="${LUNCH_ID}"]`, 'Midday meal');
+      await click(`[data-test-move-up="${DINNER_ID}"]`);
+      await click('[data-test-save-sessions]');
+
+      assert.deepEqual(
+        sent.map((body) => body.map(({ id, name }) => [id, name])),
+        [
+          [
+            [BREAKFAST_ID, 'Breakfast'],
+            [DINNER_ID, 'Dinner'],
+            [LUNCH_ID, 'Midday meal'],
+          ],
+        ],
+      );
+      const rows = [...document.querySelectorAll('[data-test-session]')];
+      assert.deepEqual(
+        rows.map((row) => row.getAttribute('data-test-session')),
+        [BREAKFAST_ID, DINNER_ID, LUNCH_ID],
+      );
+    });
   },
 );

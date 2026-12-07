@@ -164,6 +164,24 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   }
 
   @action
+  setName(id: string, name: string): void {
+    this.draft = this.draft.map((each) =>
+      each.id === id ? { ...each, name } : each,
+    );
+  }
+
+  /** Swaps a session with the one above (-1) or below (1) it (B51). */
+  @action
+  move(index: number, by: 1 | -1): void {
+    const draft = [...this.draft];
+    const [session] = draft.splice(index, 1);
+    draft.splice(index + by, 0, session!);
+    this.draft = draft;
+  }
+
+  isLast = (index: number): boolean => index === this.draft.length - 1;
+
+  @action
   toggle(id: string): void {
     this.draft = this.draft.map((each) =>
       each.id === id ? { ...each, is_on: !each.is_on } : each,
@@ -206,18 +224,28 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                 Turning one off keeps its past entries. "Counts as": a change
                 applies to this whole month; closed months keep theirs.</p>
               <ul
-                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(4,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
+                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(6,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
               >
-                {{#each this.draft as |session|}}
+                {{#each this.draft as |session index|}}
                   <li class="flex flex-wrap items-center gap-3 md:contents">
+                    <TextInput
+                      class="w-40!"
+                      maxlength="30"
+                      required
+                      aria-label="Session name"
+                      @value={{session.name}}
+                      @onInput={{fn this.setName session.id}}
+                      data-test-session-name={{session.id}}
+                    />
                     <button
                       type="button"
                       class="{{choiceClasses session.is_on}}
-                        min-w-28 justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        min-w-20 justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       aria-pressed={{if session.is_on "true" "false"}}
+                      aria-label="{{session.name}} on"
                       data-test-session={{session.id}}
                       {{on "click" (fn this.toggle session.id)}}
-                    >{{if session.is_on "✓ "}}{{session.name}}</button>
+                    >{{if session.is_on "✓ On" "Off"}}</button>
                     <label
                       class="flex items-center gap-2 text-[13px] text-muted"
                     >
@@ -256,6 +284,22 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                         @onLess={{fn this.stepDefault session.id -1}}
                         @onMore={{fn this.stepDefault session.id 1}}
                       />
+                    </span>
+                    <span class="flex items-center gap-1">
+                      <Button
+                        @variant="outline"
+                        disabled={{unless index true}}
+                        aria-label="Move {{session.name}} up"
+                        data-test-move-up={{session.id}}
+                        {{on "click" (fn this.move index -1)}}
+                      >↑</Button>
+                      <Button
+                        @variant="outline"
+                        disabled={{if (this.isLast index) true}}
+                        aria-label="Move {{session.name}} down"
+                        data-test-move-down={{session.id}}
+                        {{on "click" (fn this.move index 1)}}
+                      >↓</Button>
                     </span>
                   </li>
                 {{/each}}
