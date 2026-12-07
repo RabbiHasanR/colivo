@@ -856,3 +856,37 @@ def test_member_logs_two_own_lunches(
     assert [
         Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
     ] == [2]
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: B37, B38 confirm a range and undo")
+def test_manager_confirms_a_week_and_undoes_tonights_dinner(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in at 10 am on 21 Nov; nothing is
+          confirmed; Lunch and Dinner are on
+    WHEN  he confirms 15 to 21 Nov, then undoes tonight's dinner
+    THEN  both answer 200: the week's 14 lunches and dinners, then dinner
+          waiting; today's meals give lunch confirmed by Hijam and dinner
+          waiting
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    dinner = str(flat.sessions[MealSessionKind.DINNER].id)
+
+    confirmed = client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-15", "until": TODAY},
+    )
+    undone = client.post(
+        "/api/v1/meal-days/undo-confirm",
+        json={"meal_session_id": dinner, "served_on": TODAY},
+    )
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert confirmed.status_code == 200
+    assert len(confirmed.json()["data"]["days"]) == 14
+    assert undone.status_code == 200
+    assert [(each["kind"], each["confirmed_by"]) for each in today["sessions"]] == [
+        ("lunch", "Hijam Shusil"),
+        ("dinner", None),
+    ]
