@@ -520,7 +520,7 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B46 — Turning the home's default off leaves only my own
 
-- [x] T46.1 unit — `test_turning_the_homes_default_off_leaves_only_mine` (home lunch 1 and dinner 1; Maruf off with his own dinner 1: lunch 0, not default; dinner 1, default)
+- [x] T46.1 unit — `test_turning_the_homes_default_off_leaves_only_mine` ✅ (home lunch 1 and dinner 1; Maruf off with his own dinner 1: lunch 0, not default; dinner 1, default)
 - [x] T46.2 web integration — the "Use the home's default" switch shows its state; turning it off and saving sends `uses_home_default: false`
 - [ ] T46.3 unit — existing members use the home's default after the migration _(the column's server default is true; `alembic` up and down are in the automated checks)_
 

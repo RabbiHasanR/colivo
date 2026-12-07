@@ -286,3 +286,34 @@ def test_my_own_default_beats_the_homes(
     assert [
         meal_of(today, each)[0] for each in (flat.rabbi, flat.hijam, flat.maruf)
     ] == [Decimal(1), Decimal(1), Decimal(mine)]
+
+
+def test_turning_the_homes_default_off_leaves_only_mine(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch and dinner are 1
+    WHEN  Maruf turns the home's default off, with his own default dinner 1
+    THEN  today he has no lunch, and dinner 1, a default
+    """
+    defaults.save_home_defaults(
+        session,
+        flat.hijam,
+        [
+            default_of(flat, MealSessionKind.LUNCH, "1"),
+            default_of(flat, MealSessionKind.DINNER, "1"),
+        ],
+    )
+
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=False,
+            defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+        ),
+    )
+
+    today = service.todays_meals(session, flat.maruf, clock())
+    assert meal_of(today, flat.maruf) == (Decimal(0), False)
+    assert meal_of(today, flat.maruf, at=1) == (Decimal(1), True)

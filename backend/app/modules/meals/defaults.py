@@ -81,6 +81,8 @@ def save_my_defaults(
         )
         row.own = own
         session.add(row)
+    member.uses_home_meal_default = data.uses_home_default
+    session.add(member)
     session.commit()
     return read_defaults(session, member)
 

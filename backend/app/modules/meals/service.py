@@ -1133,7 +1133,8 @@ def default_own(
 ) -> Decimal | None:
     """A member's default own meals in a session (B44, B45).
 
-    Their own default beats the home's.
+    Their own default beats the home's, which counts only while they use it
+    (B46).
 
     Args:
         defaults: The home's default rows.
@@ -1141,10 +1142,12 @@ def default_own(
         meal_session_id: The session.
 
     Returns:
-        Their own default, else the home's; None with neither.
+        Their own default, else the home's if they use it; None with neither.
     """
     mine = own_default(defaults, member.id, meal_session_id)
-    return mine if mine is not None else own_default(defaults, None, meal_session_id)
+    if mine is not None or not member.uses_home_meal_default:
+        return mine
+    return own_default(defaults, None, meal_session_id)
 
 
 def own_default(
