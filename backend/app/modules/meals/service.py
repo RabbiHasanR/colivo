@@ -18,16 +18,17 @@ from app.modules.homes.dates import (
     month_start,
     month_text,
     next_month_start,
+    time_text,
 )
 from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
-    MEAL_LOCKED,
     MONTH_NOT_OFFERED,
     NO_SESSION_ON,
     OUT_OF_RANGE,
     OUTSIDE_STAY,
+    SESSION_CLOSED,
     SESSION_CONFIRMED,
     SESSION_NOT_FOUND,
     SESSION_OFF,
@@ -431,6 +432,47 @@ def check_on(meal_session: MealSession) -> None:
         )
 
 
+def closes_at_on(
+    meal_session: MealSession, served_on: date, zone: ZoneInfo
+) -> datetime:
+    """When a session closes on a date, in the home's time zone (B36).
+
+    Args:
+        meal_session: The session.
+        served_on: The date.
+        zone: The home's time zone.
+
+    Returns:
+        The moment a member's meals for it lock.
+    """
+    return datetime.combine(served_on, meal_session.closes_at, tzinfo=zone)
+
+
+def is_closed(
+    viewer: Membership,
+    meal_session: MealSession,
+    served_on: date,
+    now: datetime,
+    zone: ZoneInfo,
+) -> bool:
+    """Whether a session has closed for ``viewer`` on a date (B36).
+
+    Args:
+        viewer: Who would change their meals.
+        meal_session: The session.
+        served_on: The date.
+        now: The current time.
+        zone: The home's time zone.
+
+    Returns:
+        True for a member from the session's closing time on that date; never
+        for the owner or a manager.
+    """
+    return viewer.role not in STAFF and now >= closes_at_on(
+        meal_session, served_on, zone
+    )
+
+
 def check_open(
     session: Session,
     editor: Membership,
@@ -448,19 +490,26 @@ def check_open(
         now: The current time.
 
     Raises:
-        HTTPException: 400 for a session that is off, a day before the
-            editor's first open day (FR-09, B16), or one after the end of
-            next month.
+        HTTPException: 400 for a session that is off; for a member, once the
+            session has closed on that date (B36); for the owner and
+            managers, a day before the home's first month (B16); or a day
+            after the end of next month.
     """
     check_on(meal_session)
     home = session.get_one(Home, meal_session.home_id)
     today = home_today(session, home.id, now)
-    first = first_open_day(editor, home, today)
-    if served_on < first:
-        # The owner and managers reach back to the home's first month.
-        locked = editor.role not in STAFF
-        message = MEAL_LOCKED if locked else BEFORE_FIRST_MONTH
-        raise HTTPException(400, message.format(first=day_text(first)))
+    if editor.role in STAFF and served_on < home.first_month:
+        raise HTTPException(
+            400, BEFORE_FIRST_MONTH.format(first=day_text(home.first_month))
+        )
+    if is_closed(editor, meal_session, served_on, now, ZoneInfo(home.time_zone)):
+        raise HTTPException(
+            400,
+            SESSION_CLOSED.format(
+                session=meal_session.kind.capitalize(),
+                time=time_text(meal_session.closes_at),
+            ),
+        )
     last = last_meal_day(today)
     if served_on > last:
         raise HTTPException(400, OUT_OF_RANGE.format(last=day_text(last)))
@@ -920,7 +969,9 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                 home_guests=guests.get(each.id, 0),
                 confirmed_by=shown[each.id].confirmed_by if each.id in shown else None,
                 confirmed_at=shown[each.id].confirmed_at if each.id in shown else None,
-                locked=shown[each.id].locked if each.id in shown else False,
+                # Closed, or confirmed, for a member (B21, B36).
+                locked=is_closed(viewer, each, today, now, zone)
+                or (each.id in shown and shown[each.id].locked),
                 cook_for=cook_for(
                     (e for e in entries if e.meal_session_id == each.id),
                     (d for d in days if d.meal_session_id == each.id),

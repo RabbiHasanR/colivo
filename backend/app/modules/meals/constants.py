@@ -12,7 +12,6 @@ STARTING_SESSIONS = (
     (MealSessionKind.DINNER, True, Decimal(1), time(18)),
 )
 
-MEAL_LOCKED = "This day has ended. Ask the owner or a manager to change it."
 OUT_OF_RANGE = "Meals can be set up to {last}."
 NOT_YOUR_MEALS = "You can change only your own meals."
 SESSION_OFF = "{session} is off in this home."
@@ -26,3 +25,4 @@ SESSION_CONFIRMED = (
     "change it now."
 )
 NO_SESSION_ON = "Keep at least one meal session on."
+SESSION_CLOSED = "{session} closed at {time}. Ask the owner or a manager to change it."

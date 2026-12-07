@@ -1,5 +1,4 @@
 import uuid
-from contextlib import nullcontext
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -161,49 +160,65 @@ def test_member_sets_guest_meals_apart_from_their_own(
     )
 
 
-def test_member_cant_change_a_day_that_has_ended(
+def test_member_cant_change_a_past_day(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN it's 21 Nov 2026 in "Our Flat"
-    WHEN  Maruf sets his lunch for 20 Nov
-    THEN  it is refused (400): "This day has ended. Ask the owner or a manager
-          to change it."
+    GIVEN it's 21 Nov 2026 in "Our Flat"; Dinner closes at 6:00 pm
+    WHEN  Maruf sets his dinner for 20 Nov
+    THEN  it is refused (400): "Dinner closed at 6:00 pm. Ask the owner or a
+          manager to change it."
     """
     with pytest.raises(HTTPException) as refused:
         service.save_meal_entry(
             session,
             flat.maruf,
-            meals(flat, flat.maruf, served_on=date(2026, 11, 20)),
+            meals(
+                flat, flat.maruf, MealSessionKind.DINNER, served_on=date(2026, 11, 20)
+            ),
             clock(),
         )
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,
-        "This day has ended. Ask the owner or a manager to change it.",
+        "Dinner closed at 6:00 pm. Ask the owner or a manager to change it.",
     )
 
 
-@pytest.mark.parametrize(
-    ("utc_time", "allowed"),
-    [
-        pytest.param(time(17, 59), True, id="23:59 in Dhaka"),
-        pytest.param(time(18, 0), False, id="midnight in Dhaka"),
-    ],
-)
-def test_the_day_ends_at_midnight_in_the_homes_time_zone(
-    session: Session, flat: Flat, utc_time: time, allowed: bool
+def test_member_cant_change_lunch_once_it_closes(
+    session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" is in Dhaka (UTC+6)
-    WHEN  Maruf sets his lunch for 21 Nov at 23:59 or at midnight Dhaka time
-          (still 21 Nov in UTC)
-    THEN  it is saved at 23:59 and refused from midnight
+    GIVEN Lunch closes at 12:00 pm; it is 12:00 pm on 21 Nov in Dhaka
+    WHEN  Maruf sets his lunch for today
+    THEN  it is refused (400): "Lunch closed at 12:00 pm. Ask the owner or a
+          manager to change it."
     """
-    now = datetime.combine(TODAY, utc_time, tzinfo=UTC)
+    clock.advance(timedelta(hours=2))
 
-    with nullcontext() if allowed else pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.",
+    )
+
+
+def test_closing_time_is_in_the_homes_time_zone(session: Session, flat: Flat) -> None:
+    """
+    GIVEN "Our Flat" is in Dhaka (UTC+6); Lunch closes at 12:00 pm
+    WHEN  Maruf sets his lunch for 21 Nov at 06:30 UTC, 12:30 pm in Dhaka
+    THEN  it is refused: lunch has closed where the home is
+    """
+    now = datetime.combine(TODAY, time(6, 30), tzinfo=UTC)
+
+    with pytest.raises(HTTPException) as refused:
         service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), now)
+
+    assert refused.value.detail == (
+        "Lunch closed at 12:00 pm. Ask the owner or a manager to change it."
+    )
 
 
 @pytest.mark.parametrize(
@@ -1442,7 +1457,8 @@ def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
     """
     GIVEN Breakfast is on at half a meal; on 21 Nov Maruf had 1 breakfast,
           confirmed; on 1 Dec Rabbi (owner) makes breakfast count as 1 meal
-    WHEN  Maruf has 1 breakfast on 1 Dec, confirmed
+    WHEN  Maruf has 1 breakfast on 1 Dec (entered by Hijam, as breakfast
+          has closed by then), confirmed
     THEN  he has 1 billable meal in December and still 0.5 in November
     """
     breakfast = MealSessionKind.BREAKFAST
@@ -1450,7 +1466,7 @@ def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
         session, flat.rabbi, sessions_in(breakfast={"is_on": True}), clock()
     )
     service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, breakfast), clock()
+        session, flat.hijam, meals(flat, flat.maruf, breakfast), clock()
     )
     service.confirm_days(session, flat.hijam, confirm(flat, breakfast), clock())
     clock.advance(timedelta(days=10))
@@ -1464,7 +1480,7 @@ def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
 
     service.save_meal_entry(
         session,
-        flat.maruf,
+        flat.hijam,
         meals(flat, flat.maruf, breakfast, served_on=first_of_december),
         clock(),
     )
@@ -1633,3 +1649,25 @@ def test_member_logs_two_and_a_half_own_dinners(
         Decimal("3.5"),
         Decimal("3.5"),
     )
+
+
+def test_todays_meals_lock_a_closed_session_for_members_only(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 12:30 pm on 21 Nov; Lunch has closed, Dinner hasn't; nothing
+          is confirmed
+    WHEN  Maruf (member) and Hijam (manager) ask for today's meals
+    THEN  lunch is locked for Maruf and dinner isn't; nothing is locked for
+          Hijam
+    """
+    clock.advance(timedelta(hours=2, minutes=30))
+
+    marufs = service.todays_meals(session, flat.maruf, clock())
+    hijams = service.todays_meals(session, flat.hijam, clock())
+
+    assert [(each.kind, each.locked) for each in marufs.sessions] == [
+        ("lunch", True),
+        ("dinner", False),
+    ]
+    assert [each.locked for each in hijams.sessions] == [False, False]

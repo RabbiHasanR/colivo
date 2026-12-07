@@ -44,8 +44,8 @@ Earlier test code changed, because Home now reads today's meals:
 
 ### B5 — A member can't change a day that has ended in the home's time zone; up to the end of next month is open
 
-- [x] T5.1 unit — `test_member_cant_change_a_day_that_has_ended` ✅
-- [x] T5.2 unit — `test_the_day_ends_at_midnight_in_the_homes_time_zone` ✅ (passed at once after T5.1; checked it fails on the UTC date)
+- [x] T5.1 unit — `test_member_cant_change_a_day_that_has_ended` ✅ _(group 8: replaced by T36.3)_
+- [x] T5.2 unit — `test_the_day_ends_at_midnight_in_the_homes_time_zone` ✅ (passed at once after T5.1; checked it fails on the UTC date) _(group 8: replaced by T36.2)_
 - [x] T5.3 unit — `test_member_sets_meals_up_to_the_end_of_next_month_and_no_later` ✅
 - [ ] T5.4 web — the message _(T2.7 shows any refusal's message)_
 
@@ -361,11 +361,11 @@ also sets Breakfast and Lunch to close at 11:59 pm.
 
 ### B36 — A member changes their meals until the session closes or is confirmed, whichever is first
 
-- [x] T36.1 unit — `test_member_cant_change_lunch_once_it_closes` (at 12:00 exactly: 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.")
-- [x] T36.2 unit — `test_closing_time_is_in_the_homes_time_zone` (12:30 in Dhaka is 06:30 UTC: lunch is closed; replaces T5.2)
-- [x] T36.3 unit — `test_member_cant_change_a_past_day` (yesterday's dinner: "Dinner closed at 6:00 pm. …"; replaces T5.1)
+- [x] T36.1 unit — `test_member_cant_change_lunch_once_it_closes` ✅ (at 12:00 exactly: 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.")
+- [x] T36.2 unit — `test_closing_time_is_in_the_homes_time_zone` ✅ (12:30 in Dhaka is 06:30 UTC: lunch is closed; replaces T5.2; passed at once after T36.1; checked it fails with the closing time read in UTC)
+- [x] T36.3 unit — `test_member_cant_change_a_past_day` ✅ (yesterday's dinner: "Dinner closed at 6:00 pm. …"; replaces T5.1; passed at once after T36.1: a past date is a closed session)
 - [ ] T36.4 unit — the owner and managers change meals after closing _(their path skips the lock, as on past days: B16's tests)_
-- [x] T36.5 unit — `test_todays_meals_lock_a_closed_session_for_members_only` (at 12:30: Maruf's lunch locked, dinner not; Hijam's none)
+- [x] T36.5 unit — `test_todays_meals_lock_a_closed_session_for_members_only` ✅ (at 12:30: Maruf's lunch locked, dinner not; Hijam's none)
 - [x] T36.6 web integration — My meals today: a closed session reads "Lunch · closed, locked", its − and + are off, and the sentence reads "Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. …"
 - [ ] T36.7 web integration — the grid popup shows the closed message _(T15's refused-save test shows any API message)_
 
