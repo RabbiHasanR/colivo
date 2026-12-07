@@ -321,4 +321,50 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
         .exists({ count: canAsk ? 1 : 0 }, my_request);
     }
   });
+
+  test("the I'm eating toggle saves the tick, and untick, on an open session", async function (assert) {
+    // GIVEN Maruf's dinner (1) is open; his lunch is locked
+    // WHEN  he presses "✓ I'm eating" on dinner, then presses it again
+    // THEN  lunch has no toggle; the first press sends one save with
+    //       sure true and shows it pressed, the second one with sure false
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '1.0', cook_for: '2.0', cook_for_total: '2.0' },
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
+        todaySession(DINNER_ID, 'dinner', '2'),
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom('[data-test-sure="lunch"]').doesNotExist();
+    await click('[data-test-sure="dinner"]');
+    assert
+      .dom('[data-test-sure="dinner"]')
+      .hasText("✓ I'm eating")
+      .hasAttribute('aria-pressed', 'true');
+    await click('[data-test-sure="dinner"]');
+
+    assert.deepEqual(
+      sent.map(({ meal_session_id, own, sure }) => [
+        meal_session_id,
+        own,
+        sure,
+      ]),
+      [
+        [DINNER_ID, '1.0', true],
+        [DINNER_ID, '1.0', false],
+      ],
+    );
+    assert
+      .dom('[data-test-sure="dinner"]')
+      .hasAttribute('aria-pressed', 'false');
+  });
 });

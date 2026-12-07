@@ -97,7 +97,12 @@ const TodaysMeals: TOC<{
                   <td
                     class="{{CELL}} text-right"
                     data-test-meal="{{member.membership_id}}:{{session.kind}}"
-                  >{{mealText meal.own meal.guests}}</td>
+                  >{{mealText meal.own meal.guests}}{{#if meal.sure}}
+                      <span
+                        class="text-primary"
+                        aria-label="eating"
+                        data-test-sure-mark
+                      >✓</span>{{/if}}</td>
                 {{/let}}
               {{/each}}
               <td

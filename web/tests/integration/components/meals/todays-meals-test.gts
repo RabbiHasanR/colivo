@@ -116,4 +116,34 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-session-closes="lunch"]').hasText('closes 12:00 pm');
     assert.dom('[data-test-session-closes="dinner"]').hasText('closes 6:00 pm');
   });
+
+  test('shows a tick next to the meals of a member who is eating', async function (assert) {
+    // GIVEN today Maruf ticked "✓ I'm eating" on his lunch (1); Rabbi
+    //       has lunch 1, not ticked
+    // WHEN  Today's meals is rendered
+    // THEN  Maruf's lunch reads "1 ✓"; Rabbi's reads "1"
+    const maruf = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['1.0', '0.0'],
+      ['0', '0'],
+      '1',
+    );
+    const today = todaysMeals({
+      members: [
+        {
+          ...maruf,
+          meals: maruf.meals.map((meal) =>
+            meal.meal_session_id === LUNCH_ID ? { ...meal, sure: true } : meal,
+          ),
+        },
+        todayMember(RABBI_ID, 'Rabbi Hasan', ['1.0', '0.0'], ['0', '0'], '1'),
+      ],
+    });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1 ✓');
+    assert.dom(`[data-test-meal="${RABBI_ID}:lunch"]`).hasText('1');
+  });
 });

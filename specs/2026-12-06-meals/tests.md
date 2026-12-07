@@ -465,5 +465,5 @@ sessions), so tests that check exact keys and the web fixtures
 - [x] T43.2 unit — `test_a_save_without_sure_keeps_the_tick` ✅ (Hijam changes Maruf's counts from the grid: the tick stays; passed at once after T43.1, checked by always applying `sure`)
 - [ ] T43.3 unit — the tick can't change after the lock _(the same lock path as counts: T36.1, T21.x)_
 - [x] T43.4 unit — `test_todays_meals_show_who_is_eating` ✅
-- [x] T43.5 web integration — the "✓ I'm eating" toggle on an open session sends one save with `sure: true` and shows pressed; pressing again sends `sure: false`; a locked session has none
-- [x] T43.6 web integration — Today's meals shows "1 ✓" for a member who ticked
+- [x] T43.5 web integration — the "✓ I'm eating" toggle on an open session sends one save with `sure: true` and shows pressed; pressing again sends `sure: false`; a locked session has none ✅
+- [x] T43.6 web integration — Today's meals shows "1 ✓" for a member who ticked ✅

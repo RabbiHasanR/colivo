@@ -51,7 +51,7 @@ export type {
 
 /** Today's meals with a saved entry in place: its counts and the totals. */
 function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
-  const { meal_session_id: sessionId, own, guests } = saved;
+  const { meal_session_id: sessionId, own, guests, sure } = saved;
   return {
     ...today,
     sessions: today.sessions.map((session) =>
@@ -67,7 +67,7 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
             total: saved.member_total,
             meals: member.meals.map((meal) =>
               meal.meal_session_id === sessionId
-                ? { ...meal, own, guests }
+                ? { ...meal, own, guests, sure }
                 : meal,
             ),
           }

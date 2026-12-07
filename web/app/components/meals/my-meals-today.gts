@@ -99,6 +99,26 @@ export default class MyMealsToday extends Component {
   /** The locked session I am asking to change, while its popup is open. */
   @tracked asking: TodaySession | null = null;
 
+  /** Tick or untick "✓ I'm eating" on an open session, saved at once (B43). */
+  @action async tick(me: TodayMember, session: TodaySession): Promise<void> {
+    const meal = mealIn(me, session);
+    this.refusal = null;
+    try {
+      await this.meals.saveMeals({
+        membership_id: me.membership_id,
+        meal_session_id: session.id,
+        served_on: this.date,
+        own: meal.own,
+        guests: meal.guests,
+        sure: !meal.sure,
+      });
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refusal = refusal.message;
+    }
+  }
+
   @action ask(session: TodaySession | null): void {
     this.asking = session;
   }
@@ -191,6 +211,22 @@ export default class MyMealsToday extends Component {
                 @onMore={{fn this.step me session 1}}
                 @disabled={{session.locked}}
               />
+              {{#unless session.locked}}
+                {{#let (mealIn me session) as |meal|}}
+                  <button
+                    type="button"
+                    aria-pressed={{if meal.sure "true" "false"}}
+                    class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                      {{if
+                        meal.sure
+                        'border-primary bg-primary-tint text-primary'
+                        'border-line text-muted'
+                      }}"
+                    data-test-sure={{session.kind}}
+                    {{on "click" (fn this.tick me session)}}
+                  >✓ I'm eating</button>
+                {{/let}}
+              {{/unless}}
               {{#if session.locked}}
                 {{#let (requestText session) as |text|}}
                   {{#if text}}

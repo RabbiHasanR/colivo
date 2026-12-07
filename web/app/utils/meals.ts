@@ -3,6 +3,8 @@ interface MealCount {
   meal_session_id: string;
   own: string;
   guests: string;
+  /** "✓ I'm eating" (B43): today's meals only, not the grid. */
+  sure?: boolean;
 }
 
 /**
