@@ -6037,7 +6037,7 @@
               {
                 "type": "number",
                 "multipleOf": 0.5,
-                "maximum": 1.0,
+                "maximum": 10.0,
                 "minimum": 0.0
               },
               {
