@@ -16,32 +16,43 @@ from sqlalchemy import (
 )
 from sqlmodel import Field
 
-from app.core.models import TableBase, check_in
+from app.core.models import TableBase, check_in, short_text_check
 
-
-class MealSessionKind(StrEnum):
-    """A meal the home may serve each day (FR-106), in the order of the day."""
-
-    BREAKFAST = "breakfast"
-    LUNCH = "lunch"
-    DINNER = "dinner"
+# The most characters in a session's name (B50).
+SESSION_NAME_MAX = 30
 
 
 class MealSession(TableBase, table=True):
-    """One of the home's meal sessions, on or off (FR-106)."""
+    """One of the home's own meal sessions, on or off (FR-106, B50)."""
 
     __table_args__ = (
-        check_in("kind", MealSessionKind),
-        UniqueConstraint("home_id", "kind"),
+        short_text_check("name", max_length=SESSION_NAME_MAX),
+        CheckConstraint("sort_order >= 1", name="sort_order"),
+        # Names unique among the home's sessions, any letter case; a removed
+        # session's name can be used again (B52, B53).
+        Index(
+            "uq_meal_session_active_name",
+            "home_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("removed_at IS NULL"),
+        ),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
-    kind: MealSessionKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    name: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Its place in the day: 1 first (B51).
+    sort_order: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
     # Off: no new meals; its past meals are kept.
     is_on: bool
     # A member's meals for it lock at this time on its date, in the home's
     # time zone (B34).
     closes_at: time
+    # Removed: off from then on and no longer listed; past meals kept (B53).
+    removed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
 
 
 class MealEntry(TableBase, table=True):

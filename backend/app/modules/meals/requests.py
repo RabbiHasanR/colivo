@@ -63,14 +63,12 @@ def ask_change(
         asker, meal_session, data.served_on, now, zone
     ) or service.is_locked(asker, day)
     if not locked:
-        raise HTTPException(
-            400, NOT_LOCKED.format(session=meal_session.kind.capitalize())
-        )
+        raise HTTPException(400, NOT_LOCKED.format(session=meal_session.name))
     if open_request(session, asker, data) is not None:
         raise HTTPException(
             400,
             REQUEST_OPEN.format(
-                session=meal_session.kind, day=day_text(data.served_on)
+                session=meal_session.name, day=day_text(data.served_on)
             ),
         )
     request = MealChangeRequest(
@@ -267,7 +265,7 @@ def request_out(
         membership_id=member.id,
         name=member.name,
         meal_session_id=meal_session.id,
-        kind=meal_session.kind,
+        session_name=meal_session.name,
         served_on=request.served_on,
         own=request.own,
         guests=request.guests,

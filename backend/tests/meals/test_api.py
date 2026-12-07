@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -18,7 +19,6 @@ from app.modules.meals.models import (
     MealDefault,
     MealSession,
     MealSessionDay,
-    MealSessionKind,
 )
 from app.modules.meals.schemas import (
     ChangeRequestIn,
@@ -57,7 +57,7 @@ def add_maruf(client: TestClient) -> str:
 
 def session_id(today: dict[str, Any], kind: str) -> str:
     """The id of a session in today's meals."""
-    return next(each["id"] for each in today["sessions"] if each["kind"] == kind)
+    return next(each["id"] for each in today["sessions"] if each["name"] == kind)
 
 
 def test_member_logs_todays_meals_and_sees_cook_for(
@@ -71,7 +71,7 @@ def test_member_logs_todays_meals_and_sees_cook_for(
     sign_up_owner(client, redis_client, clock)
     maruf_id = add_maruf(client)
     log_in_as(client, session, redis_client, clock, "+8801812345678")
-    lunch = session_id(client.get("/api/v1/meals/today").json()["data"], "lunch")
+    lunch = session_id(client.get("/api/v1/meals/today").json()["data"], "Lunch")
 
     saved = client.put(
         "/api/v1/meal-entries",
@@ -107,7 +107,7 @@ def log_in_member(
 
 
 def entry_body(
-    flat: Flat, member: Membership, kind: MealSessionKind, **changes: Any
+    flat: Flat, member: Membership, kind: str, **changes: Any
 ) -> dict[str, Any]:
     """The body of PUT /meal-entries: one own meal today, with changes."""
     return {
@@ -133,8 +133,8 @@ def test_saving_meals_answers_with_the_entry_and_the_days_totals(
           of 3 and the day's 4
     """
     for member, kind in (
-        (flat.rabbi, MealSessionKind.LUNCH),
-        (flat.hijam, MealSessionKind.DINNER),
+        (flat.rabbi, "Lunch"),
+        (flat.hijam, "Dinner"),
     ):
         service.save_meal_entry(
             session,
@@ -151,7 +151,7 @@ def test_saving_meals_answers_with_the_entry_and_the_days_totals(
 
     response = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, guests="1"),
+        json=entry_body(flat, flat.maruf, "Lunch", guests="1"),
     )
 
     assert response.status_code == 200
@@ -190,7 +190,7 @@ def test_saving_meals_answers_422_for_counts_off_their_steps(
 
     response = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, **changes),
+        json=entry_body(flat, flat.maruf, "Lunch", **changes),
     )
 
     assert response.status_code == 422
@@ -208,7 +208,7 @@ def test_saving_another_members_meals_answers_403_for_a_member(
 
     response = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.hijam, MealSessionKind.LUNCH),
+        json=entry_body(flat, flat.hijam, "Lunch"),
     )
 
     assert (response.status_code, response.json()["message"]) == (
@@ -234,7 +234,7 @@ def test_todays_meals_answer_200_with_today_in_the_homes_time_zone(
     assert response.status_code == 200
     data = response.json()["data"]
     assert data["date"] == "2026-11-22"
-    assert [each["kind"] for each in data["sessions"]] == ["lunch", "dinner"]
+    assert [each["name"] for each in data["sessions"]] == ["Lunch", "Dinner"]
     assert data["my_membership_id"] == str(flat.maruf.id)
 
 
@@ -259,7 +259,7 @@ def test_saving_meals_answers_404_for_another_homes_session(
     other_lunch = session.exec(
         select(MealSession).where(
             MealSession.home_id == old_fort.home_id,
-            MealSession.kind == MealSessionKind.LUNCH,
+            MealSession.name == "Lunch",
         )
     ).one()
     session_id = other_lunch.id if whose == "another home's" else uuid.uuid7()
@@ -267,9 +267,7 @@ def test_saving_meals_answers_404_for_another_homes_session(
 
     response = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(
-            flat, flat.maruf, MealSessionKind.LUNCH, meal_session_id=str(session_id)
-        ),
+        json=entry_body(flat, flat.maruf, "Lunch", meal_session_id=str(session_id)),
     )
 
     assert (response.status_code, response.json()["message"]) == (
@@ -293,13 +291,11 @@ def test_manager_changes_a_members_meals_on_the_grid(
           2 in all
     """
     log_in_member(client, redis_client, clock, flat.hijam)
-    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+    lunch = str(flat.sessions["Lunch"].id)
 
     saved = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(
-            flat, flat.maruf, MealSessionKind.LUNCH, served_on="2026-11-20", guests="1"
-        ),
+        json=entry_body(flat, flat.maruf, "Lunch", served_on="2026-11-20", guests="1"),
     )
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"})
 
@@ -411,14 +407,14 @@ def test_saving_meals_answers_404_for_another_homes_member(
     old_fort_lunch = session.exec(
         select(MealSession).where(
             MealSession.home_id == karim.home_id,
-            MealSession.kind == MealSessionKind.LUNCH,
+            MealSession.name == "Lunch",
         )
     ).one()
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.hijam, MealSessionKind.LUNCH)
+        json=entry_body(flat, flat.hijam, "Lunch")
         | {"membership_id": str(karim.id), "meal_session_id": str(old_fort_lunch.id)},
     )
 
@@ -441,10 +437,10 @@ def test_manager_confirms_a_session_and_its_meals_count(
           (the home guest is not billable)
     """
     log_in_member(client, redis_client, clock, flat.hijam)
-    dinner = str(flat.sessions[MealSessionKind.DINNER].id)
+    dinner = str(flat.sessions["Dinner"].id)
     client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.maruf, MealSessionKind.DINNER),
+        json=entry_body(flat, flat.maruf, "Dinner"),
     )
 
     guests = client.put(
@@ -475,7 +471,7 @@ def test_manager_confirms_a_session_and_its_meals_count(
 def home_guests_body(flat: Flat, guests: float = 1) -> dict[str, Any]:
     """The body of PUT /meal-days: home guests at dinner today."""
     return {
-        "meal_session_id": str(flat.sessions[MealSessionKind.DINNER].id),
+        "meal_session_id": str(flat.sessions["Dinner"].id),
         "served_on": TODAY,
         "home_guests": guests,
     }
@@ -499,14 +495,14 @@ def test_setting_home_guests_answers_200_for_a_manager(
     assert body["data"]["home_guests"] == 1
 
 
-def old_fort_session(session: Session, kind: MealSessionKind) -> MealSession:
+def old_fort_session(session: Session, kind: str) -> MealSession:
     """A session of "Old Fort", another home (Karim's)."""
     karim = member_of_old_fort(session)
     service.add_meal_sessions(session, session.get_one(Home, karim.home_id))
     session.flush()
     return session.exec(
         select(MealSession).where(
-            MealSession.home_id == karim.home_id, MealSession.kind == kind
+            MealSession.home_id == karim.home_id, MealSession.name == kind
         )
     ).one()
 
@@ -523,7 +519,7 @@ def test_setting_home_guests_answers_404_for_another_homes_session(
     WHEN  he sets home guests at Old Fort's dinner today
     THEN  it answers 404, and Old Fort has no session day
     """
-    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    old_fort_dinner = old_fort_session(session, "Dinner")
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.put(
@@ -567,19 +563,19 @@ def test_setting_home_guests_answers_422_for_other_than_whole_guests(
 @pytest.mark.parametrize(
     ("kinds", "until", "status"),
     [
-        ((MealSessionKind.DINNER,), None, 200),
+        (("Dinner",), None, 200),
         ((), None, 422),
-        ((MealSessionKind.DINNER,), "2026-11-20", 422),
-        ((MealSessionKind.DINNER,), "2026-12-01", 422),
+        (("Dinner",), "2026-11-20", 422),
+        (("Dinner",), "2026-12-01", 422),
     ],
-    ids=["dinner", "no sessions", "until before", "until next month"],
+    ids=["Dinner", "no sessions", "until before", "until next month"],
 )
 def test_confirming_answers_200_or_422_with_no_sessions(
     client: TestClient,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
-    kinds: tuple[MealSessionKind, ...],
+    kinds: tuple[str, ...],
     until: str | None,
     status: int,
 ) -> None:
@@ -627,7 +623,7 @@ def test_member_cant_set_home_guests_or_confirm(
     THEN  it answers 403 "Your role can't do this.", and dinner has no day
     """
     log_in_member(client, redis_client, clock, flat.maruf)
-    dinner_id = str(flat.sessions[MealSessionKind.DINNER].id)
+    dinner_id = str(flat.sessions["Dinner"].id)
 
     response = client.request(
         method,
@@ -654,7 +650,7 @@ def test_confirming_answers_404_for_another_homes_session(
     WHEN  he confirms Old Fort's dinner today
     THEN  it answers 404, and Old Fort's dinner isn't confirmed
     """
-    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    old_fort_dinner = old_fort_session(session, "Dinner")
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.post(
@@ -677,26 +673,22 @@ def test_confirming_answers_404_for_another_homes_session(
     )
 
 
-def sessions_body(**changes: dict[str, Any]) -> list[dict[str, Any]]:
+def sessions_body(flat: Flat, **changes: dict[str, Any]) -> list[dict[str, Any]]:
     """The body of PUT /meal-sessions: Lunch and Dinner on at 1, Breakfast
-    off at 0.5, closing at 07:00, 12:00 and 18:00, with changes per kind.
+    off at 0.5, closing at 07:00, 12:00 and 18:00, with changes by session
+    (``lunch={...}``).
     """
-    sessions = {
-        "breakfast": {
-            "kind": "breakfast",
-            "is_on": False,
-            "weight": "0.5",
-            "closes_at": "07:00",
-        },
-        "lunch": {"kind": "lunch", "is_on": True, "weight": "1", "closes_at": "12:00"},
-        "dinner": {
-            "kind": "dinner",
-            "is_on": True,
-            "weight": "1",
-            "closes_at": "18:00",
-        },
+    starting = {
+        "breakfast": {"is_on": False, "weight": "0.5", "closes_at": "07:00"},
+        "lunch": {"is_on": True, "weight": "1", "closes_at": "12:00"},
+        "dinner": {"is_on": True, "weight": "1", "closes_at": "18:00"},
     }
-    return [sessions[kind] | changes.get(kind, {}) for kind in sessions]
+    return [
+        {"id": str(flat.sessions[name.capitalize()].id)}
+        | fields
+        | changes.get(name, {})
+        for name, fields in starting.items()
+    ]
 
 
 def test_owner_turns_breakfast_on_at_half_a_meal(
@@ -712,23 +704,23 @@ def test_owner_turns_breakfast_on_at_half_a_meal(
 
     saved = client.put(
         "/api/v1/meal-sessions",
-        json=sessions_body(breakfast={"is_on": True}),
+        json=sessions_body(flat, breakfast={"is_on": True}),
     )
     listed = client.get("/api/v1/meal-sessions").json()["data"]
     today = client.get("/api/v1/meals/today").json()["data"]
 
     assert saved.status_code == 200
     assert [
-        (each["kind"], each["is_on"], Decimal(each["weight"])) for each in listed
+        (each["name"], each["is_on"], Decimal(each["weight"])) for each in listed
     ] == [
-        ("breakfast", True, Decimal("0.5")),
-        ("lunch", True, Decimal(1)),
-        ("dinner", True, Decimal(1)),
+        ("Breakfast", True, Decimal("0.5")),
+        ("Lunch", True, Decimal(1)),
+        ("Dinner", True, Decimal(1)),
     ]
-    assert [each["kind"] for each in today["sessions"]] == [
-        "breakfast",
-        "lunch",
-        "dinner",
+    assert [each["name"] for each in today["sessions"]] == [
+        "Breakfast",
+        "Lunch",
+        "Dinner",
     ]
 
 
@@ -753,15 +745,15 @@ def test_meal_sessions_answer_200_to_a_member(
     assert body["data"] == [
         {
             "id": str(flat.sessions[kind].id),
-            "kind": kind.value,
+            "name": kind,
             "is_on": is_on,
             "weight": weight,
             "closes_at": closes_at,
         }
         for kind, is_on, weight, closes_at in [
-            (MealSessionKind.BREAKFAST, False, "0.50", "07:00:00"),
-            (MealSessionKind.LUNCH, True, "1.00", "12:00:00"),
-            (MealSessionKind.DINNER, True, "1.00", "18:00:00"),
+            ("Breakfast", False, "0.50", "07:00:00"),
+            ("Lunch", True, "1.00", "12:00:00"),
+            ("Dinner", True, "1.00", "18:00:00"),
         ]
     ]
 
@@ -769,30 +761,29 @@ def test_meal_sessions_answer_200_to_a_member(
 @pytest.mark.parametrize(
     "body",
     [
-        sessions_body(breakfast={"weight": "0"}),
-        sessions_body(lunch={"weight": "-1"}),
-        sessions_body(dinner={"weight": "10.5"}),
-        sessions_body()[1:],
-        [*sessions_body(), sessions_body()[2]],
+        lambda flat: sessions_body(flat, breakfast={"weight": "0"}),
+        lambda flat: sessions_body(flat, lunch={"weight": "-1"}),
+        lambda flat: sessions_body(flat, dinner={"weight": "10.5"}),
+        lambda flat: [*sessions_body(flat), sessions_body(flat)[2]],
     ],
-    ids=["weight 0", "weight -1", "weight 10.5", "breakfast missing", "dinner twice"],
+    ids=["weight 0", "weight -1", "weight 10.5", "dinner twice"],
 )
 def test_saving_meal_sessions_answers_422_for_a_wrong_weight_or_set(
     client: TestClient,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
-    body: list[dict[str, Any]],
+    body: Callable[[Flat], list[dict[str, Any]]],
 ) -> None:
     """
     GIVEN Rabbi (owner) is logged in
     WHEN  he saves the meal sessions with a weight of 0 or less or above 10,
-          a session missing, or one sent twice
+          or one sent twice
     THEN  it answers 422
     """
     log_in_member(client, redis_client, clock, flat.rabbi)
 
-    response = client.put("/api/v1/meal-sessions", json=body)
+    response = client.put("/api/v1/meal-sessions", json=body(flat))
 
     assert response.status_code == 422
 
@@ -812,15 +803,99 @@ def test_a_member_cant_save_meal_sessions(
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.put(
-        "/api/v1/meal-sessions", json=sessions_body(breakfast={"is_on": True})
+        "/api/v1/meal-sessions", json=sessions_body(flat, breakfast={"is_on": True})
     )
 
     assert (response.status_code, response.json()["message"]) == (
         403,
         "Your role can't do this.",
     )
-    session.refresh(flat.sessions[MealSessionKind.BREAKFAST])
-    assert flat.sessions[MealSessionKind.BREAKFAST].is_on is False
+    session.refresh(flat.sessions["Breakfast"])
+    assert flat.sessions["Breakfast"].is_on is False
+
+
+SNACK = {"name": "Evening snack", "weight": "0.5", "closes_at": "17:00"}
+
+
+def test_adding_a_session_answers_201_with_the_sessions(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he adds "Evening snack" at half a meal, closing at 17:00
+    THEN  it answers 201 "Meal session added" with Breakfast, Lunch, Dinner
+          and the snack, in that order
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post("/api/v1/meal-sessions", json=SNACK)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["message"] == "Meal session added"
+    assert [
+        (each["name"], each["is_on"], each["weight"], each["closes_at"])
+        for each in body["data"]
+    ] == [
+        ("Breakfast", False, "0.50", "07:00:00"),
+        ("Lunch", True, "1.00", "12:00:00"),
+        ("Dinner", True, "1.00", "18:00:00"),
+        ("Evening snack", True, "0.50", "17:00:00"),
+    ]
+
+
+@pytest.mark.parametrize("method", ["POST"])
+def test_a_member_cant_add_or_remove_sessions(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he adds a session
+    THEN  it answers 403 "Your role can't do this.", and the home still has
+          its three sessions
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(method, "/api/v1/meal-sessions", json=SNACK)
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Your role can't do this.",
+    )
+    rows = session.exec(
+        select(MealSession).where(MealSession.home_id == flat.home_id)
+    ).all()
+    assert len(rows) == 3
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"name": "  "}, {"name": "x" * 31}, {"weight": "0"}],
+    ids=["blank name", "31 characters", "weight 0"],
+)
+def test_adding_a_session_answers_422_for_values_it_cant_keep(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, str],
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he adds a session with a blank name, a name of 31 characters, or a
+          weight of 0
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post("/api/v1/meal-sessions", json=SNACK | changes)
+
+    assert response.status_code == 422
 
 
 def test_manager_sets_lunch_to_close_at_noon_thirty(
@@ -835,15 +910,15 @@ def test_manager_sets_lunch_to_close_at_noon_thirty(
     log_in_member(client, redis_client, clock, flat.hijam)
 
     saved = client.put(
-        "/api/v1/meal-sessions", json=sessions_body(lunch={"closes_at": "12:30"})
+        "/api/v1/meal-sessions", json=sessions_body(flat, lunch={"closes_at": "12:30"})
     )
     listed = client.get("/api/v1/meal-sessions").json()["data"]
     today = client.get("/api/v1/meals/today").json()["data"]
 
     assert saved.status_code == 200
-    lunch = [each for each in listed if each["kind"] == "lunch"]
+    lunch = [each for each in listed if each["name"] == "Lunch"]
     assert lunch[0]["closes_at"] == "12:30:00"
-    lunch_today = [each for each in today["sessions"] if each["kind"] == "lunch"]
+    lunch_today = [each for each in today["sessions"] if each["name"] == "Lunch"]
     assert lunch_today[0]["closes_at"] == "12:30:00"
 
 
@@ -857,11 +932,11 @@ def test_member_logs_two_own_lunches(
           and lunch's Cook for 2
     """
     log_in_member(client, redis_client, clock, flat.maruf)
-    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+    lunch = str(flat.sessions["Lunch"].id)
 
     saved = client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, own="2"),
+        json=entry_body(flat, flat.maruf, "Lunch", own="2"),
     )
     today = client.get("/api/v1/meals/today").json()["data"]
 
@@ -890,7 +965,7 @@ def test_manager_confirms_a_week_and_undoes_tonights_dinner(
           waiting
     """
     log_in_member(client, redis_client, clock, flat.hijam)
-    dinner = str(flat.sessions[MealSessionKind.DINNER].id)
+    dinner = str(flat.sessions["Dinner"].id)
 
     confirmed = client.post(
         "/api/v1/meal-days/confirm",
@@ -905,13 +980,13 @@ def test_manager_confirms_a_week_and_undoes_tonights_dinner(
     assert confirmed.status_code == 200
     assert len(confirmed.json()["data"]["days"]) == 14
     assert undone.status_code == 200
-    assert [(each["kind"], each["confirmed_by"]) for each in today["sessions"]] == [
-        ("lunch", "Hijam Shusil"),
-        ("dinner", None),
+    assert [(each["name"], each["confirmed_by"]) for each in today["sessions"]] == [
+        ("Lunch", "Hijam Shusil"),
+        ("Dinner", None),
     ]
 
 
-def undo_body(flat: Flat, kind: MealSessionKind) -> dict[str, Any]:
+def undo_body(flat: Flat, kind: str) -> dict[str, Any]:
     """Undo a session's confirmation today."""
     return {"meal_session_id": str(flat.sessions[kind].id), "served_on": TODAY}
 
@@ -934,7 +1009,7 @@ def test_undoing_answers_200_with_the_waiting_day_and_billable_meals(
         flat.maruf,
         MealEntryIn(
             membership_id=flat.maruf.id,
-            meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+            meal_session_id=flat.sessions["Dinner"].id,
             served_on=TODAY_DATE,
             own=Decimal(1),
         ),
@@ -945,12 +1020,12 @@ def test_undoing_answers_200_with_the_waiting_day_and_billable_meals(
         "/api/v1/meal-days/confirm",
         json={
             "served_on": TODAY,
-            "meal_session_ids": [str(flat.sessions[MealSessionKind.DINNER].id)],
+            "meal_session_ids": [str(flat.sessions["Dinner"].id)],
         },
     )
 
     response = client.post(
-        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, MealSessionKind.DINNER)
+        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, "Dinner")
     )
 
     body = response.json()
@@ -975,7 +1050,7 @@ def test_undoing_answers_404_for_another_homes_session(
     WHEN  he undoes Old Fort's dinner today
     THEN  it answers 404, and nothing about Old Fort is in the answer
     """
-    old_fort_dinner = old_fort_session(session, MealSessionKind.DINNER)
+    old_fort_dinner = old_fort_session(session, "Dinner")
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.post(
@@ -999,7 +1074,7 @@ def test_undoing_answers_422_without_a_date(
 
     response = client.post(
         "/api/v1/meal-days/undo-confirm",
-        json={"meal_session_id": str(flat.sessions[MealSessionKind.DINNER].id)},
+        json={"meal_session_id": str(flat.sessions["Dinner"].id)},
     )
 
     assert (response.status_code, response.json()["success"]) == (422, False)
@@ -1023,14 +1098,14 @@ def test_member_cant_undo_a_confirmation(
         flat.hijam,
         ConfirmIn(
             served_on=TODAY_DATE,
-            meal_session_ids=[flat.sessions[MealSessionKind.DINNER].id],
+            meal_session_ids=[flat.sessions["Dinner"].id],
         ),
         clock(),
     )
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.post(
-        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, MealSessionKind.DINNER)
+        "/api/v1/meal-days/undo-confirm", json=undo_body(flat, "Dinner")
     )
 
     assert (response.status_code, response.json()["message"]) == (
@@ -1055,7 +1130,7 @@ def test_member_asks_to_change_a_locked_lunch_and_a_manager_approves(
           answers 200, and today's meals give Maruf lunch 2 + 1 guest and
           his request approved
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH].id
+    lunch = flat.sessions["Lunch"].id
     service.save_meal_entry(
         session,
         flat.maruf,
@@ -1100,7 +1175,7 @@ def test_member_asks_to_change_a_locked_lunch_and_a_manager_approves(
 def ask_body(flat: Flat, **changes: Any) -> dict[str, Any]:
     """The body of POST /meal-change-requests: 2 lunches today, with changes."""
     body = {
-        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "meal_session_id": str(flat.sessions["Lunch"].id),
         "served_on": TODAY,
         "own": "2",
         "guests": "0",
@@ -1142,7 +1217,7 @@ def test_asking_answers_404_for_another_homes_session(
     WHEN  he asks to change Old Fort's lunch today
     THEN  it answers 404, and nothing about Old Fort is in the answer
     """
-    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    old_fort_lunch = old_fort_session(session, "Lunch")
     clock.advance(timedelta(hours=2, minutes=30))
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -1191,7 +1266,7 @@ def asked_lunch(session: Session, flat: Flat, clock: MovableClock) -> str:
         session,
         flat.maruf,
         ChangeRequestIn(
-            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id,
+            meal_session_id=flat.sessions["Lunch"].id,
             served_on=TODAY_DATE,
             own=Decimal(2),
         ),
@@ -1277,7 +1352,7 @@ def test_listing_answers_200_with_open_requests(
         "membership_id",
         "name",
         "meal_session_id",
-        "kind",
+        "session_name",
         "served_on",
         "own",
         "guests",
@@ -1319,7 +1394,7 @@ def test_member_cant_decide_a_request(
 
 def old_fort_request(session: Session) -> MealChangeRequest:
     """Karim's pending ask for 2 lunches today in "Old Fort", another home."""
-    lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    lunch = old_fort_session(session, "Lunch")
     karim = session.exec(
         select(Membership).where(Membership.home_id == lunch.home_id)
     ).one()
@@ -1378,7 +1453,7 @@ def test_home_default_lunch_counts_until_a_member_sets_0(
           Cook for is 3; after Maruf's 0, his lunch is 0, not default, and
           Cook for is 2
     """
-    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+    lunch = str(flat.sessions["Lunch"].id)
     log_in_member(client, redis_client, clock, flat.hijam)
 
     saved = client.put(
@@ -1388,7 +1463,7 @@ def test_home_default_lunch_counts_until_a_member_sets_0(
     log_in_member(client, redis_client, clock, flat.maruf)
     client.put(
         "/api/v1/meal-entries",
-        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, own="0"),
+        json=entry_body(flat, flat.maruf, "Lunch", own="0"),
     )
     after_zero = client.get("/api/v1/meals/today").json()["data"]
 
@@ -1420,7 +1495,7 @@ def test_reading_defaults_answers_200_with_each_sessions_defaults(
     THEN  it answers 200 with breakfast, lunch and dinner, each on or off,
           with the home's default and his own, and that he uses the home's
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH]
+    lunch = flat.sessions["Lunch"]
     session.add(
         MealDefault(home_id=flat.home_id, meal_session_id=lunch.id, own=Decimal(1))
     )
@@ -1431,7 +1506,7 @@ def test_reading_defaults_answers_200_with_each_sessions_defaults(
             uses_home_default=True,
             defaults=[
                 MealDefaultIn(
-                    meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+                    meal_session_id=flat.sessions["Dinner"].id,
                     own=Decimal(2),
                 )
             ],
@@ -1446,23 +1521,23 @@ def test_reading_defaults_answers_200_with_each_sessions_defaults(
     assert data["uses_home_default"] is True
     assert [
         (
-            each["kind"],
+            each["name"],
             each["is_on"],
             Decimal(each["home"]),
             each["mine"] and Decimal(each["mine"]),
         )
         for each in data["sessions"]
     ] == [
-        ("breakfast", False, 0, None),
-        ("lunch", True, 1, None),
-        ("dinner", True, 0, 2),
+        ("Breakfast", False, 0, None),
+        ("Lunch", True, 1, None),
+        ("Dinner", True, 0, 2),
     ]
 
 
 def my_defaults_body(flat: Flat, **changes: Any) -> dict[str, Any]:
     """The body of PUT /meal-defaults/me: an own default lunch of 1, with changes."""
     lunch = {
-        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "meal_session_id": str(flat.sessions["Lunch"].id),
         "own": "1",
     }
     return {"uses_home_default": True, "defaults": [lunch | changes]}
@@ -1487,9 +1562,9 @@ def test_saving_my_defaults_answers_200_with_the_defaults(
     assert response.status_code == 200
     data = response.json()["data"]
     assert [
-        (each["kind"], each["mine"] and Decimal(each["mine"]))
+        (each["name"], each["mine"] and Decimal(each["mine"]))
         for each in data["sessions"]
-    ] == [("breakfast", None), ("lunch", 1), ("dinner", None)]
+    ] == [("Breakfast", None), ("Lunch", 1), ("Dinner", None)]
 
 
 def test_saving_my_defaults_answers_404_for_another_homes_session(
@@ -1505,7 +1580,7 @@ def test_saving_my_defaults_answers_404_for_another_homes_session(
     THEN  it answers 404, nothing about Old Fort is in the answer, and he has
           no default
     """
-    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    old_fort_lunch = old_fort_session(session, "Lunch")
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.put(
@@ -1545,7 +1620,7 @@ def test_saving_my_defaults_answers_422_for_counts_it_cant_keep(
 def home_defaults_body(flat: Flat, **changes: Any) -> list[dict[str, Any]]:
     """The body of PUT /meal-defaults/home: a default lunch of 1, with changes."""
     lunch = {
-        "meal_session_id": str(flat.sessions[MealSessionKind.LUNCH].id),
+        "meal_session_id": str(flat.sessions["Lunch"].id),
         "own": "1",
     }
     return [lunch | changes]
@@ -1569,10 +1644,10 @@ def test_saving_the_homes_defaults_answers_200_with_the_defaults(
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert [(each["kind"], Decimal(each["home"])) for each in data["sessions"]] == [
-        ("breakfast", 0),
-        ("lunch", 1),
-        ("dinner", 0),
+    assert [(each["name"], Decimal(each["home"])) for each in data["sessions"]] == [
+        ("Breakfast", 0),
+        ("Lunch", 1),
+        ("Dinner", 0),
     ]
 
 
@@ -1609,7 +1684,7 @@ def test_saving_the_homes_defaults_answers_404_for_another_homes_session(
     THEN  it answers 404, nothing about Old Fort is in the answer, and no
           default is saved
     """
-    old_fort_lunch = old_fort_session(session, MealSessionKind.LUNCH)
+    old_fort_lunch = old_fort_session(session, "Lunch")
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.put(
@@ -1644,7 +1719,6 @@ def test_saving_the_homes_defaults_answers_422_for_own_over_10(
     assert session.exec(select(MealDefault)).all() == []
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: the home's own sessions")
 def test_manager_adds_an_evening_snack_at_half_a_meal(
     client: TestClient,
     redis_client: Redis,

@@ -545,7 +545,7 @@ the setups for Home rules and My profile answer `GET /meal-defaults`. While buil
 
 ## Group 11 — The home's own sessions
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_manager_adds_an_evening_snack_at_half_a_meal`
+Backend acceptance: `backend/tests/meals/test_api.py::test_manager_adds_an_evening_snack_at_half_a_meal` ✅ (passed with B50)
 (at 10:00 on 21 Nov Hijam adds "Evening snack", 0.5, closing 17:00 → 201;
 Maruf sets the evening snack to 1 for today; today's meals list it last with
 Cook for 1; Hijam confirms it and Maruf's billable meals gain 0.5)
@@ -565,14 +565,14 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 
 ### B50 — The owner or a manager adds a session; it is on, last, and shows wherever sessions do
 
-- [x] T50.1 unit — `test_manager_adds_a_session_on_and_last` (Evening snack, 0.5, 17:00: on, `sort_order` 4, weights from this month, listed last)
+- [x] T50.1 unit — `test_manager_adds_a_session_on_and_last` ✅ (Evening snack, 0.5, 17:00: on, `sort_order` 4, listed last; its weight starts from the home's first month, not this month: a meal can be set on an earlier date, and `weight_for` needs a row there)
 - [ ] T50.2 unit — an added session shows in today's meals and the grid _(the acceptance test shows it in today's meals and billable meals; the grid reads the same sessions)_
-- [x] T50.3 unit — `test_adding_a_session_is_kept_in_history` (CREATE with name, order, on, weight, time)
-- [x] T50.4 unit — `test_database_refuses_a_session_it_cant_keep` (parameterised: blank name, 31 characters, `sort_order` 0; `meals/test_models.py`)
-- [x] T50.5 unit — `test_migration_names_and_orders_the_starting_sessions` (an existing home: Breakfast 1, Lunch 2, Dinner 3, none removed; `meals/test_migration.py`)
-- [x] T50.6 integration — `POST /api/v1/meal-sessions` answers 201 with the sessions in order (`test_adding_a_session_answers_201_with_the_sessions`)
-- [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`)
-- [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`)
+- [x] T50.3 unit — `test_adding_a_session_is_kept_in_history` ✅ (CREATE with name, order, on, weight, time)
+- [x] T50.4 unit — `test_database_refuses_a_session_it_cant_keep` ✅ (parameterised: blank name, 31 characters, `sort_order` 0; `meals/test_models.py`; passed at once, the CHECKs came with T50.5's migration; checked with them taken out)
+- [x] T50.5 unit — `test_migration_names_and_orders_the_starting_sessions` ✅ (an existing home: Breakfast 1, Lunch 2, Dinner 3, none removed; `meals/test_migration.py`)
+- [x] T50.6 integration — `POST /api/v1/meal-sessions` answers 201 with the sessions in order (`test_adding_a_session_answers_201_with_the_sessions`) ✅
+- [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`) ✅ (POST; DELETE joins it with B53)
+- [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`) ✅
 - [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last
 - [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`)
 

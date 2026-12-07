@@ -28,6 +28,7 @@ from app.modules.meals.schemas import (
     MealSessionOut,
     MealSessionsIn,
     MyDefaultsIn,
+    NewMealSessionIn,
     RequestDecidedOut,
     TodaysMealsOut,
 )
@@ -144,6 +145,19 @@ def list_meal_sessions(
     set_response_message(request, "Meal sessions")
     response.status_code = 200
     return service.list_meal_sessions(session, membership, clock())
+
+
+@router.post("/meal-sessions", status_code=201)
+def add_meal_session(
+    request: Request,
+    data: NewMealSessionIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[MealSessionOut]:
+    """Add a session, on and last (B50)."""
+    set_response_message(request, "Meal session added")
+    return service.add_meal_session(session, membership, data, clock())
 
 
 @router.put("/meal-sessions")

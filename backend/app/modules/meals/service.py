@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -43,7 +43,6 @@ from app.modules.meals.models import (
     MealEntry,
     MealSession,
     MealSessionDay,
-    MealSessionKind,
     MealSessionWeight,
     RequestStatus,
 )
@@ -65,6 +64,7 @@ from app.modules.meals.schemas import (
     MealMonthOut,
     MealSessionIn,
     MealSessionOut,
+    NewMealSessionIn,
     SessionDayOut,
     TodayMemberOut,
     TodaySessionOut,
@@ -97,9 +97,13 @@ def add_meal_sessions(session: Session, home: Home) -> None:
         session: The database session.
         home: The new home.
     """
-    for kind, is_on, weight, closes_at in STARTING_SESSIONS:
+    for order, (name, is_on, weight, closes_at) in enumerate(STARTING_SESSIONS, 1):
         meal_session = MealSession(
-            home_id=home.id, kind=kind, is_on=is_on, closes_at=closes_at
+            home_id=home.id,
+            name=name,
+            sort_order=order,
+            is_on=is_on,
+            closes_at=closes_at,
         )
         session.add(meal_session)
         session.add(
@@ -123,8 +127,8 @@ def list_meal_sessions(
         now: The current time.
 
     Returns:
-        Breakfast, Lunch and Dinner in that order, each on or off, with its
-        weight this month.
+        The sessions not removed, in the order of the day, each on or off,
+        with its weight this month.
     """
     home_id = viewer.home_id
     month = month_start(home_today(session, home_id, now))
@@ -134,12 +138,13 @@ def list_meal_sessions(
     return [
         MealSessionOut(
             id=each.id,
-            kind=each.kind,
+            name=each.name,
             is_on=each.is_on,
             weight=weight_for(weights, each.id, month),
             closes_at=each.closes_at,
         )
         for each in home_sessions(session, home_id)
+        if each.removed_at is None
     ]
 
 
@@ -154,37 +159,36 @@ def save_meal_sessions(
     Args:
         session: The database session.
         editor: The owner or a manager (B32).
-        data: Breakfast, Lunch and Dinner, each once.
+        data: The home's sessions, each once.
         now: The current time.
 
     Returns:
         The sessions as saved, with their weights this month.
 
     Raises:
-        HTTPException: 400 when every session would be off (B27).
+        HTTPException: 400 when every session would be off (B27); 404 for
+            another home's session.
     """
     if not any(each.is_on for each in data):
         raise HTTPException(400, NO_SESSION_ON)
     rows = session.exec(
         select(MealSession).where(MealSession.home_id == editor.home_id)
     ).all()
-    by_kind = {row.kind: row for row in rows}
+    by_id = {row.id: row for row in rows}
     month = month_start(home_today(session, editor.home_id, now))
     weights = session.exec(
         select(MealSessionWeight).where(MealSessionWeight.home_id == editor.home_id)
     ).all()
     for each in data:
-        meal_session = by_kind[each.kind]
-        old = rule_of(
-            meal_session.is_on,
-            weight_for(weights, meal_session.id, month),
-            meal_session.closes_at,
-        )
-        new = rule_of(each.is_on, each.weight, each.closes_at)
-        if new == old:
-            continue
+        meal_session = by_id.get(each.id)
+        if meal_session is None:
+            raise HTTPException(404, SESSION_NOT_FOUND)
+        old = rule_of(meal_session, weight_for(weights, meal_session.id, month))
         meal_session.is_on = each.is_on
         meal_session.closes_at = each.closes_at
+        new = rule_of(meal_session, each.weight)
+        if new == old:
+            continue
         if old["weight"] != new["weight"]:
             set_weight(session, weights, meal_session, month, each.weight)
         history.record_change(
@@ -201,22 +205,72 @@ def save_meal_sessions(
     return list_meal_sessions(session, editor, now)
 
 
-def rule_of(is_on: bool, weight: Decimal, closes_at: time) -> dict[str, bool | str]:
+def add_meal_session(
+    session: Session, editor: Membership, data: NewMealSessionIn, now: datetime
+) -> list[MealSessionOut]:
+    """Add a session to the home: on, and last in the day's order (B50).
+
+    It counts as ``data.weight`` from the home's first month, so a meal set
+    on any date the home offers has a weight.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: Its name, weight and closing time.
+        now: The current time.
+
+    Returns:
+        The home's sessions after, in order.
+    """
+    rows = home_sessions(session, editor.home_id)
+    meal_session = MealSession(
+        home_id=editor.home_id,
+        name=data.name,
+        sort_order=max(each.sort_order for each in rows) + 1,
+        is_on=True,
+        closes_at=data.closes_at,
+    )
+    home = session.get_one(Home, editor.home_id)
+    session.add(meal_session)
+    session.add(
+        MealSessionWeight(
+            home_id=editor.home_id,
+            meal_session_id=meal_session.id,
+            starts_on=home.first_month,
+            weight=data.weight,
+        )
+    )
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_SESSION,
+        entity_id=meal_session.id,
+        action=ChangeAction.CREATE,
+        old_values=None,
+        new_values=rule_of(meal_session, data.weight),
+    )
+    session.commit()
+    return list_meal_sessions(session, editor, now)
+
+
+def rule_of(meal_session: MealSession, weight: Decimal) -> dict[str, bool | int | str]:
     """A session's rule for the history, its weight as the database keeps it.
 
     Args:
-        is_on: Whether the session is on.
+        meal_session: The session, as it is or is about to be saved.
         weight: How many meals one serving counts as.
-        closes_at: When a member's meals for it lock.
 
     Returns:
-        On or off, the weight as text with two places (``0.50``), and the
-        closing time as ``12:00``.
+        Its name and place, on or off, the weight as text with two places
+        (``0.50``), and the closing time as ``12:00``.
     """
     return {
-        "is_on": is_on,
+        "name": meal_session.name,
+        "sort_order": meal_session.sort_order,
+        "is_on": meal_session.is_on,
         "weight": str(weight.quantize(Decimal("0.01"))),
-        "closes_at": closes_at.isoformat("minutes"),
+        "closes_at": meal_session.closes_at.isoformat("minutes"),
     }
 
 
@@ -356,7 +410,7 @@ def save_meal_entry(
         raise HTTPException(
             400,
             SESSION_CONFIRMED.format(
-                session=meal_session.kind.capitalize(),
+                session=meal_session.name,
                 name=confirmer.name.split()[0],
             ),
         )
@@ -469,9 +523,7 @@ def check_on(meal_session: MealSession) -> None:
         HTTPException: 400 when the session is off.
     """
     if not meal_session.is_on:
-        raise HTTPException(
-            400, SESSION_OFF.format(session=meal_session.kind.capitalize())
-        )
+        raise HTTPException(400, SESSION_OFF.format(session=meal_session.name))
 
 
 def closes_at_on(
@@ -576,7 +628,7 @@ def check_open(
         raise HTTPException(
             400,
             SESSION_CLOSED.format(
-                session=meal_session.kind.capitalize(),
+                session=meal_session.name,
                 time=time_text(meal_session.closes_at),
             ),
         )
@@ -670,7 +722,7 @@ def confirm_days(
         raise HTTPException(
             400,
             TOO_EARLY.format(
-                session=meal_sessions[0].kind.capitalize(),
+                session=meal_sessions[0].name,
                 day=day_text(max(data.served_on, today + timedelta(days=1))),
             ),
         )
@@ -769,7 +821,7 @@ def undo_confirm(
         raise HTTPException(
             400,
             CONFIRMATION_STAYS.format(
-                session=meal_session.kind.capitalize(),
+                session=meal_session.name,
                 time=time_text(meal_session.closes_at),
             ),
         )
@@ -1323,7 +1375,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
         sessions=[
             TodaySessionOut(
                 id=each.id,
-                kind=each.kind,
+                name=each.name,
                 closes_at=each.closes_at,
                 home_guests=guests.get(each.id, 0),
                 confirmed_by=shown[each.id].confirmed_by if each.id in shown else None,
@@ -1397,7 +1449,7 @@ def sessions_on(session: Session, home_id: uuid.UUID) -> list[MealSession]:
 
 
 def home_sessions(session: Session, home_id: uuid.UUID) -> list[MealSession]:
-    """All the home's sessions, on and off, in the order of the day.
+    """All the home's sessions, on, off and removed, in the order of the day.
 
     Args:
         session: The database session.
@@ -1406,9 +1458,13 @@ def home_sessions(session: Session, home_id: uuid.UUID) -> list[MealSession]:
     Returns:
         The sessions.
     """
-    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
-    order = list(MealSessionKind)
-    return sorted(rows, key=lambda each: order.index(each.kind))
+    return list(
+        session.exec(
+            select(MealSession)
+            .where(MealSession.home_id == home_id)
+            .order_by(col(MealSession.sort_order))
+        )
+    )
 
 
 def stay_covers(day: date) -> ColumnElement[bool]:
@@ -1589,7 +1645,7 @@ def meal_month(
         months=months,
         today=today,
         sessions=[
-            GridSessionOut(id=each.id, kind=each.kind, is_on=each.is_on)
+            GridSessionOut(id=each.id, name=each.name, is_on=each.is_on)
             for each in sessions
         ],
         members=[

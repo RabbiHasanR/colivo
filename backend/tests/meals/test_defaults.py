@@ -7,7 +7,7 @@ from sqlmodel import Session, col, select
 from app.modules.accounts.models import Membership
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
-from app.modules.meals.models import MealEntry, MealSessionKind
+from app.modules.meals.models import MealEntry
 from app.modules.meals.schemas import (
     MealDayIn,
     MealDayKeyIn,
@@ -20,7 +20,7 @@ from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_service import ask, confirm, meals
 
 
-def default_of(flat: Flat, kind: MealSessionKind, own: str) -> MealDefaultIn:
+def default_of(flat: Flat, kind: str, own: str) -> MealDefaultIn:
     """A default of ``own`` meals in one session."""
     return MealDefaultIn(meal_session_id=flat.sessions[kind].id, own=Decimal(own))
 
@@ -48,7 +48,7 @@ def test_my_default_counts_where_i_set_nothing(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
 
@@ -73,7 +73,7 @@ def test_a_count_set_for_a_date_replaces_the_default(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
 
@@ -102,13 +102,13 @@ def test_the_grid_shows_defaults_and_counts_them(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
 
-    lunch = flat.sessions[MealSessionKind.LUNCH].id
+    lunch = flat.sessions["Lunch"].id
     assert {
         (e.membership_id, e.meal_session_id, e.own, e.is_default) for e in grid.entries
     } == {(flat.maruf.id, lunch, Decimal(1), True)}
@@ -139,14 +139,14 @@ def test_a_saves_answer_counts_defaults_in_its_totals(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
 
     saved = service.save_meal_entry(
         session,
         flat.rabbi,
-        meals(flat, flat.rabbi, MealSessionKind.DINNER),
+        meals(flat, flat.rabbi, "Dinner"),
         clock(),
     )
 
@@ -166,7 +166,7 @@ def test_home_guests_answer_counts_defaults_in_cook_for(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
 
@@ -174,7 +174,7 @@ def test_home_guests_answer_counts_defaults_in_cook_for(
         session,
         flat.hijam,
         MealDayIn(
-            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id,
+            meal_session_id=flat.sessions["Lunch"].id,
             served_on=TODAY,
             home_guests=2,
         ),
@@ -197,7 +197,7 @@ def test_a_change_request_shows_the_default_it_changes(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "1")],
+            defaults=[default_of(flat, "Lunch", "1")],
         ),
     )
     clock.advance(timedelta(hours=2, minutes=30))
@@ -223,8 +223,8 @@ def test_saving_my_defaults_replaces_my_whole_set(
         MyDefaultsIn(
             uses_home_default=True,
             defaults=[
-                default_of(flat, MealSessionKind.LUNCH, "1"),
-                default_of(flat, MealSessionKind.DINNER, "1"),
+                default_of(flat, "Lunch", "1"),
+                default_of(flat, "Dinner", "1"),
             ],
         ),
     )
@@ -234,7 +234,7 @@ def test_saving_my_defaults_replaces_my_whole_set(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, "2")],
+            defaults=[default_of(flat, "Lunch", "2")],
         ),
     )
 
@@ -251,9 +251,7 @@ def test_manager_sets_the_homes_default_for_everyone(
     WHEN  Hijam (manager) sets the home's default lunch to 1
     THEN  each of them has lunch 1 today, a default
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
 
     today = service.todays_meals(session, flat.maruf, clock())
 
@@ -271,16 +269,14 @@ def test_my_own_default_beats_the_homes(
     WHEN  Maruf sets his own default lunch to 2, or to 0
     THEN  today he has lunch 2, or 0; Rabbi and Hijam have 1
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
 
     defaults.save_my_defaults(
         session,
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.LUNCH, mine)],
+            defaults=[default_of(flat, "Lunch", mine)],
         ),
     )
 
@@ -302,8 +298,8 @@ def test_turning_the_homes_default_off_leaves_only_mine(
         session,
         flat.hijam,
         [
-            default_of(flat, MealSessionKind.LUNCH, "1"),
-            default_of(flat, MealSessionKind.DINNER, "1"),
+            default_of(flat, "Lunch", "1"),
+            default_of(flat, "Dinner", "1"),
         ],
     )
 
@@ -312,7 +308,7 @@ def test_turning_the_homes_default_off_leaves_only_mine(
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=False,
-            defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+            defaults=[default_of(flat, "Dinner", "1")],
         ),
     )
 
@@ -333,9 +329,7 @@ def test_a_default_counts_only_on_dates_the_member_lives_here(
         session, flat.home_id, "Nadia", "+8801700000001", joined_on=date(2026, 11, 15)
     )
 
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     days = sorted(e.served_on.day for e in grid.entries if e.membership_id == nadia.id)
@@ -350,10 +344,10 @@ def test_a_default_counts_only_in_sessions_that_are_on(
     WHEN  the home's default breakfast is 1
     THEN  neither today's meals nor November's grid have any breakfast
     """
-    breakfast = flat.sessions[MealSessionKind.BREAKFAST].id
+    breakfast = flat.sessions["Breakfast"].id
 
     defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.BREAKFAST, "1")]
+        session, flat.hijam, [default_of(flat, "Breakfast", "1")]
     )
 
     today = service.todays_meals(session, flat.maruf, clock())
@@ -370,7 +364,7 @@ def saved_lunches(
         select(MealEntry, Membership)
         .join(Membership, col(Membership.id) == MealEntry.membership_id)
         .where(
-            MealEntry.meal_session_id == flat.sessions[MealSessionKind.LUNCH].id,
+            MealEntry.meal_session_id == flat.sessions["Lunch"].id,
             MealEntry.served_on == served_on,
         )
     ).all()
@@ -386,15 +380,13 @@ def test_confirming_writes_defaults_as_meals(
     THEN  Hijam and Maruf each have 1 lunch saved, Rabbi keeps 2, billable
           meals are 4, and both writes are in the history, by Hijam
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
     service.save_meal_entry(
         session, flat.rabbi, meals(flat, flat.rabbi, own="2"), clock()
     )
 
     confirmed = service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+        session, flat.hijam, confirm(flat, "Lunch"), clock()
     )
 
     assert saved_lunches(session, flat, TODAY) == {
@@ -422,16 +414,10 @@ def test_changing_a_default_later_never_moves_a_confirmed_day(
     THEN  today each still has 1 lunch and billable meals stay 3; tomorrow
           each has 2
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "2")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "2")])
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     lunches = {
@@ -451,19 +437,13 @@ def test_undoing_a_confirmation_keeps_the_written_meals(
     WHEN  he undoes the confirmation before lunch closes
     THEN  Rabbi, Hijam and Maruf each still have 1 lunch saved today
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     service.undo_confirm(
         session,
         flat.hijam,
-        MealDayKeyIn(
-            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id, served_on=TODAY
-        ),
+        MealDayKeyIn(meal_session_id=flat.sessions["Lunch"].id, served_on=TODAY),
         clock(),
     )
 
@@ -486,13 +466,11 @@ def test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set(
     service.confirm_days(
         session,
         flat.hijam,
-        confirm(flat, MealSessionKind.LUNCH, served_on=yesterday),
+        confirm(flat, "Lunch", served_on=yesterday),
         clock(),
     )
 
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     assert [e for e in grid.entries if e.served_on == yesterday] == []
@@ -518,18 +496,14 @@ def test_every_default_change_is_kept_in_history(
           his own default dinner to 1, then saves his defaults without it
     THEN  the history has each: created, changed, created, deleted
     """
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
-    )
-    defaults.save_home_defaults(
-        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "2")]
-    )
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "2")])
     defaults.save_my_defaults(
         session,
         flat.maruf,
         MyDefaultsIn(
             uses_home_default=True,
-            defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+            defaults=[default_of(flat, "Dinner", "1")],
         ),
     )
 
@@ -582,10 +556,10 @@ def test_saving_unchanged_defaults_records_nothing(
     WHEN  both are saved again as they are
     THEN  the history gains nothing
     """
-    home = [default_of(flat, MealSessionKind.LUNCH, "1")]
+    home = [default_of(flat, "Lunch", "1")]
     mine = MyDefaultsIn(
         uses_home_default=True,
-        defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+        defaults=[default_of(flat, "Dinner", "1")],
     )
     defaults.save_home_defaults(session, flat.hijam, home)
     defaults.save_my_defaults(session, flat.maruf, mine)

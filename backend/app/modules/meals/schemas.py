@@ -3,9 +3,15 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
-from app.modules.meals.models import MealSessionKind, RequestStatus
+from app.modules.meals.models import SESSION_NAME_MAX, RequestStatus
 
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
@@ -67,7 +73,7 @@ class TodaySessionOut(BaseModel):
     """A session served today, and how many plates to cook for it (BR-24)."""
 
     id: uuid.UUID
-    kind: MealSessionKind
+    name: str
     # A member's meals for it lock at this time today (B34).
     closes_at: time
     # Guests of the whole home (FR-107), counted in Cook for.
@@ -111,7 +117,7 @@ class GridSessionOut(BaseModel):
     """A column group of the meal grid: a session on, or with meals."""
 
     id: uuid.UUID
-    kind: MealSessionKind
+    name: str
     is_on: bool
 
 
@@ -270,19 +276,36 @@ class ConfirmedOut(BaseModel):
     billable_meals: Decimal
 
 
-class MealSessionIn(BaseModel):
-    """One meal session as the owner or a manager sets it on Home rules (FR-106)."""
+# A session's name, trimmed: "Evening snack" (B50).
+SessionName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=SESSION_NAME_MAX),
+]
+# How many meals one serving counts as: above 0, up to 10 (B33).
+SessionWeight = Annotated[Decimal, Field(gt=0, le=10, decimal_places=2)]
 
-    kind: MealSessionKind
-    is_on: bool
-    # How many meals one serving counts as: above 0, up to 10 (B33).
-    weight: Decimal = Field(gt=0, le=10, decimal_places=2)
+
+class NewMealSessionIn(BaseModel):
+    """A session the owner or a manager adds on Home rules (B50)."""
+
+    name: SessionName
+    weight: SessionWeight
     # When a member's meals for it lock on its date (B34).
     closes_at: time
 
 
-def each_kind_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:
-    """Check Breakfast, Lunch and Dinner are each sent once (B29).
+class MealSessionIn(BaseModel):
+    """One meal session as the owner or a manager sets it on Home rules (FR-106)."""
+
+    id: uuid.UUID
+    is_on: bool
+    weight: SessionWeight
+    # When a member's meals for it lock on its date (B34).
+    closes_at: time
+
+
+def each_id_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:
+    """Check no session is sent twice (B29).
 
     Args:
         sessions: The meal sessions sent.
@@ -291,22 +314,22 @@ def each_kind_once(sessions: list[MealSessionIn]) -> list[MealSessionIn]:
         The same list.
 
     Raises:
-        ValueError: When a kind is missing or sent twice.
+        ValueError: When a session is sent twice.
     """
-    if sorted(each.kind for each in sessions) != sorted(MealSessionKind):
-        raise ValueError("Send Breakfast, Lunch and Dinner, each once.")
+    if len({each.id for each in sessions}) != len(sessions):
+        raise ValueError("Send each meal session once.")
     return sessions
 
 
-# The owner's meal sessions on Home rules: every kind, each once.
-MealSessionsIn = Annotated[list[MealSessionIn], AfterValidator(each_kind_once)]
+# The home's meal sessions on Home rules, each once.
+MealSessionsIn = Annotated[list[MealSessionIn], AfterValidator(each_id_once)]
 
 
 class MealSessionOut(BaseModel):
     """A meal session, with its weight this month and its closing time."""
 
     id: uuid.UUID
-    kind: MealSessionKind
+    name: str
     is_on: bool
     weight: Decimal
     closes_at: time
@@ -329,7 +352,7 @@ class ChangeRequestOut(BaseModel):
     membership_id: uuid.UUID
     name: str
     meal_session_id: uuid.UUID
-    kind: MealSessionKind
+    session_name: str
     served_on: date
     # What they ask for.
     own: Decimal
@@ -390,7 +413,7 @@ class SessionDefaultOut(BaseModel):
     """A session's default meals: the home's, and the viewer's own (B44, B45)."""
 
     meal_session_id: uuid.UUID
-    kind: MealSessionKind
+    name: str
     is_on: bool
     # 0 when the home has none.
     home: Decimal

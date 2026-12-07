@@ -13,6 +13,8 @@ from tests.conftest import ALEMBIC_INI
 BEFORE_MEALS = "b3e8d15f40c7"
 # The revision just before closing times (f19362aee933).
 BEFORE_CLOSING_TIMES = "7c4e1a9d2b60"
+# The revision just before the home's own sessions (default meals).
+BEFORE_OWN_SESSIONS = "5f9314dc74e7"
 
 
 def test_migration_gives_existing_homes_their_three_meal_sessions(
@@ -42,16 +44,15 @@ def test_migration_gives_existing_homes_their_three_meal_sessions(
 
             sessions = connection.execute(
                 text(
-                    "SELECT kind, is_on FROM meal_session WHERE home_id = :id "
-                    "ORDER BY array_position("
-                    "ARRAY['breakfast', 'lunch', 'dinner'], kind)"
+                    "SELECT name, is_on FROM meal_session WHERE home_id = :id "
+                    "ORDER BY sort_order"
                 ),
                 {"id": home_id},
             ).all()
             assert [tuple(row) for row in sessions] == [
-                ("breakfast", False),
-                ("lunch", True),
-                ("dinner", True),
+                ("Breakfast", False),
+                ("Lunch", True),
+                ("Dinner", True),
             ]
         finally:
             # Leaves the test database as it was: schema and rows.
@@ -85,16 +86,16 @@ def test_migration_gives_existing_homes_their_weights_from_their_first_month(
 
             weights = connection.execute(
                 text(
-                    "SELECT s.kind, w.starts_on, w.weight FROM meal_session_weight w "
+                    "SELECT s.name, w.starts_on, w.weight FROM meal_session_weight w "
                     "JOIN meal_session s ON s.id = w.meal_session_id "
-                    "WHERE w.home_id = :id ORDER BY s.kind"
+                    "WHERE w.home_id = :id ORDER BY s.sort_order"
                 ),
                 {"id": home_id},
             ).all()
             assert [tuple(row) for row in weights] == [
-                ("breakfast", date(2026, 10, 1), Decimal("0.5")),
-                ("dinner", date(2026, 10, 1), Decimal("1.0")),
-                ("lunch", date(2026, 10, 1), Decimal("1.0")),
+                ("Breakfast", date(2026, 10, 1), Decimal("0.5")),
+                ("Lunch", date(2026, 10, 1), Decimal("1.0")),
+                ("Dinner", date(2026, 10, 1), Decimal("1.0")),
             ]
         finally:
             # Leaves the test database as it was: schema and rows.
@@ -134,15 +135,65 @@ def test_migration_gives_existing_homes_closing_times(engine: Engine) -> None:
 
             closing_times = connection.execute(
                 text(
-                    "SELECT closes_at, kind FROM meal_session "
+                    "SELECT closes_at, name FROM meal_session "
                     "WHERE home_id = :id ORDER BY closes_at"
                 ),
                 {"id": home_id},
             ).all()
             assert [tuple(row) for row in closing_times] == [
-                (time(7), "breakfast"),
-                (time(12), "lunch"),
-                (time(18), "dinner"),
+                (time(7), "Breakfast"),
+                (time(12), "Lunch"),
+                (time(18), "Dinner"),
+            ]
+        finally:
+            # Leaves the test database as it was: schema and rows.
+            transaction.rollback()
+
+
+def test_migration_names_and_orders_the_starting_sessions(engine: Engine) -> None:
+    """
+    GIVEN a home made before its own sessions, with Dinner, Breakfast and
+          Lunch made in that order
+    WHEN  the own sessions revision is applied
+    THEN  they are named Breakfast, Lunch and Dinner, in that order of the
+          day, and none is removed
+    """
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            config = Config(str(ALEMBIC_INI))
+            config.attributes["connection"] = connection
+            command.downgrade(config, BEFORE_OWN_SESSIONS)
+            home_id = uuid.uuid7()
+            connection.execute(
+                text(
+                    "INSERT INTO home (id, code, name, first_month) "
+                    "VALUES (:id, 'OL-0001', 'Old Home', '2026-10-01')"
+                ),
+                {"id": home_id},
+            )
+            for kind in ["dinner", "breakfast", "lunch"]:
+                connection.execute(
+                    text(
+                        "INSERT INTO meal_session (id, home_id, kind, is_on, "
+                        "closes_at) VALUES (:id, :home_id, :kind, true, '12:00')"
+                    ),
+                    {"id": uuid.uuid7(), "home_id": home_id, "kind": kind},
+                )
+
+            command.upgrade(config, "head")
+
+            sessions = connection.execute(
+                text(
+                    "SELECT name, sort_order, removed_at FROM meal_session "
+                    "WHERE home_id = :id ORDER BY sort_order"
+                ),
+                {"id": home_id},
+            ).all()
+            assert [tuple(row) for row in sessions] == [
+                ("Breakfast", 1, None),
+                ("Lunch", 2, None),
+                ("Dinner", 3, None),
             ]
         finally:
             # Leaves the test database as it was: schema and rows.

@@ -14,7 +14,6 @@ from app.modules.meals.models import (
     MealEntry,
     MealSession,
     MealSessionDay,
-    MealSessionKind,
     MealSessionWeight,
     RequestStatus,
 )
@@ -37,16 +36,45 @@ def test_database_allows_each_meal_session_once_per_home(session: Session) -> No
     home = our_flat(session)
     session.add(
         MealSession(
-            home_id=home.id, kind=MealSessionKind.LUNCH, is_on=True, closes_at=time(12)
+            home_id=home.id, name="Lunch", sort_order=1, is_on=True, closes_at=time(12)
         )
     )
     session.flush()
 
     session.add(
         MealSession(
-            home_id=home.id, kind=MealSessionKind.LUNCH, is_on=False, closes_at=time(12)
+            home_id=home.id, name="Lunch", sort_order=1, is_on=False, closes_at=time(12)
         )
     )
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"name": "   "}, {"name": "x" * 31}, {"sort_order": 0}],
+    ids=["blank name", "31 characters", "order 0"],
+)
+def test_database_refuses_a_session_it_cant_keep(
+    session: Session, changes: dict[str, Any]
+) -> None:
+    """
+    GIVEN "Our Flat"
+    WHEN  a session with a blank name, a name of 31 characters or order 0 is
+          saved, past the service
+    THEN  the database refuses it
+    """
+    home = our_flat(session)
+    fields: dict[str, Any] = {
+        "home_id": home.id,
+        "name": "Evening snack",
+        "sort_order": 4,
+        "is_on": True,
+        "closes_at": time(17),
+    }
+
+    session.add(MealSession(**(fields | changes)))
 
     with pytest.raises(IntegrityError):
         session.flush()
@@ -60,7 +88,7 @@ def lunch_entry(session: Session, **changes: Any) -> MealEntry:
     session.flush()
     maruf = Membership(home_id=home.id, person_id=person.id, name="Maruf")
     lunch = MealSession(
-        home_id=home.id, kind=MealSessionKind.LUNCH, is_on=True, closes_at=time(12)
+        home_id=home.id, name="Lunch", sort_order=1, is_on=True, closes_at=time(12)
     )
     session.add_all([maruf, lunch])
     session.flush()
@@ -140,7 +168,7 @@ def lunch_weight(session: Session, **changes: Any) -> MealSessionWeight:
     """Lunch in "Our Flat" counting as 1 meal from 1 Nov 2026, with changes."""
     home = our_flat(session)
     lunch = MealSession(
-        home_id=home.id, kind=MealSessionKind.LUNCH, is_on=True, closes_at=time(12)
+        home_id=home.id, name="Lunch", sort_order=1, is_on=True, closes_at=time(12)
     )
     session.add(lunch)
     session.flush()
@@ -209,7 +237,7 @@ def dinner_day(session: Session, **changes: Any) -> MealSessionDay:
     """Dinner on 21 Nov 2026 in "Our Flat", with no home guests, with changes."""
     home = our_flat(session)
     dinner = MealSession(
-        home_id=home.id, kind=MealSessionKind.DINNER, is_on=True, closes_at=time(18)
+        home_id=home.id, name="Dinner", sort_order=2, is_on=True, closes_at=time(18)
     )
     session.add(dinner)
     session.flush()

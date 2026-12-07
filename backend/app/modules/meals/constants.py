@@ -1,15 +1,13 @@
 from datetime import time
 from decimal import Decimal
 
-from app.modules.meals.models import MealSessionKind
-
-# The sessions a home starts with (FR-106): Lunch and Dinner on, Breakfast
-# off; breakfast counts as half a meal, lunch and dinner as 1; they close at
-# 7:00 am, 12:00 pm and 6:00 pm (B34).
+# The sessions a home starts with, in the order of the day (FR-106, B50):
+# Lunch and Dinner on, Breakfast off; breakfast counts as half a meal, lunch
+# and dinner as 1; they close at 7:00 am, 12:00 pm and 6:00 pm (B34).
 STARTING_SESSIONS = (
-    (MealSessionKind.BREAKFAST, False, Decimal("0.5"), time(7)),
-    (MealSessionKind.LUNCH, True, Decimal(1), time(12)),
-    (MealSessionKind.DINNER, True, Decimal(1), time(18)),
+    ("Breakfast", False, Decimal("0.5"), time(7)),
+    ("Lunch", True, Decimal(1), time(12)),
+    ("Dinner", True, Decimal(1), time(18)),
 )
 
 OUT_OF_RANGE = "Meals can be set up to {last}."

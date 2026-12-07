@@ -35,7 +35,7 @@ def read_defaults(session: Session, viewer: Membership) -> MealDefaultsOut:
         sessions=[
             SessionDefaultOut(
                 meal_session_id=each.id,
-                kind=each.kind,
+                name=each.name,
                 is_on=each.is_on,
                 home=service.own_default(rows, None, each.id) or Decimal(0),
                 mine=service.own_default(rows, viewer.id, each.id),

@@ -16,7 +16,6 @@ from app.modules.meals.models import (
     MealEntry,
     MealSession,
     MealSessionDay,
-    MealSessionKind,
     MealSessionWeight,
     RequestStatus,
 )
@@ -27,6 +26,7 @@ from app.modules.meals.schemas import (
     MealDayKeyIn,
     MealEntryIn,
     MealSessionIn,
+    NewMealSessionIn,
 )
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
@@ -37,12 +37,13 @@ DHAKA = ZoneInfo("Asia/Dhaka")
 
 
 def sessions_of(session: Session, home_id: uuid.UUID) -> list[tuple[str, bool]]:
-    """A home's meal sessions as (kind, on), in the order of the day."""
-    rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
-    order = ["breakfast", "lunch", "dinner"]
-    return sorted(
-        ((row.kind, row.is_on) for row in rows), key=lambda r: order.index(r[0])
+    """A home's meal sessions as (name, on), in the order of the day."""
+    rows = session.exec(
+        select(MealSession)
+        .where(MealSession.home_id == home_id)
+        .order_by(col(MealSession.sort_order))
     )
+    return [(row.name, row.is_on) for row in rows]
 
 
 def test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on(
@@ -56,9 +57,9 @@ def test_a_new_home_gets_breakfast_off_and_lunch_and_dinner_on(
     owner = sign_up_with_new_code(session, redis_client, clock)
 
     assert sessions_of(session, owner.home_id) == [
-        ("breakfast", False),
-        ("lunch", True),
-        ("dinner", True),
+        ("Breakfast", False),
+        ("Lunch", True),
+        ("Dinner", True),
     ]
 
 
@@ -77,18 +78,18 @@ def test_a_new_home_gets_weights_from_its_first_month(
         .join(MealSession, col(MealSession.id) == MealSessionWeight.meal_session_id)
         .where(MealSessionWeight.home_id == owner.home_id)
     ).all()
-    weights = [(meal.kind, row.starts_on, row.weight) for meal, row in rows]
+    weights = [(meal.name, row.starts_on, row.weight) for meal, row in rows]
     assert sorted(weights) == [
-        ("breakfast", date(2026, 11, 1), Decimal("0.5")),
-        ("dinner", date(2026, 11, 1), Decimal("1.0")),
-        ("lunch", date(2026, 11, 1), Decimal("1.0")),
+        ("Breakfast", date(2026, 11, 1), Decimal("0.5")),
+        ("Dinner", date(2026, 11, 1), Decimal("1.0")),
+        ("Lunch", date(2026, 11, 1), Decimal("1.0")),
     ]
 
 
 def meals(
     flat: Flat,
     member: Membership,
-    kind: MealSessionKind = MealSessionKind.LUNCH,
+    kind: str = "Lunch",
     served_on: date = TODAY,
     own: str = "1",
     guests: str = "0",
@@ -154,7 +155,7 @@ def test_member_sets_guest_meals_apart_from_their_own(
     saved = service.save_meal_entry(
         session,
         flat.maruf,
-        meals(flat, flat.maruf, MealSessionKind.DINNER, guests="1.5"),
+        meals(flat, flat.maruf, "Dinner", guests="1.5"),
         clock(),
     )
 
@@ -178,9 +179,7 @@ def test_member_cant_change_a_past_day(
         service.save_meal_entry(
             session,
             flat.maruf,
-            meals(
-                flat, flat.maruf, MealSessionKind.DINNER, served_on=date(2026, 11, 20)
-            ),
+            meals(flat, flat.maruf, "Dinner", served_on=date(2026, 11, 20)),
             clock(),
         )
 
@@ -273,7 +272,7 @@ def test_a_session_that_is_off_takes_no_meals(
         service.save_meal_entry(
             session,
             flat.maruf,
-            meals(flat, flat.maruf, MealSessionKind.BREAKFAST),
+            meals(flat, flat.maruf, "Breakfast"),
             clock(),
         )
 
@@ -299,20 +298,20 @@ def test_todays_meals_lists_who_lives_here_today_with_their_totals_and_cook_for(
     for data in (
         meals(flat, flat.rabbi),
         meals(flat, flat.maruf, guests="1"),
-        meals(flat, flat.hijam, MealSessionKind.DINNER, own="0.5"),
+        meals(flat, flat.hijam, "Dinner", own="0.5"),
     ):
         service.save_meal_entry(session, member_of(flat, data), data, clock())
 
     today = service.todays_meals(session, flat.maruf, clock())
 
     lunch, dinner = (
-        flat.sessions[MealSessionKind.LUNCH],
-        flat.sessions[MealSessionKind.DINNER],
+        flat.sessions["Lunch"],
+        flat.sessions["Dinner"],
     )
     assert today.date == TODAY
-    assert [(each.kind, each.cook_for) for each in today.sessions] == [
-        ("lunch", Decimal(3)),
-        ("dinner", Decimal("0.5")),
+    assert [(each.name, each.cook_for) for each in today.sessions] == [
+        ("Lunch", Decimal(3)),
+        ("Dinner", Decimal("0.5")),
     ]
     assert today.cook_for_total == Decimal("3.5")
     assert [
@@ -475,15 +474,15 @@ def test_meal_month_has_each_members_meals_with_day_and_column_totals(
           (3 today, 0.5 tomorrow, 0 the rest); a Month total for every
           member's lunch and dinner; and 3.5 in all, without weights
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH].id
-    dinner = flat.sessions[MealSessionKind.DINNER].id
+    lunch = flat.sessions["Lunch"].id
+    dinner = flat.sessions["Dinner"].id
     tomorrow = date(2026, 11, 22)
     for member, data in (
         (flat.rabbi, meals(flat, flat.rabbi)),
         (flat.maruf, meals(flat, flat.maruf, guests="1")),
         (
             flat.maruf,
-            meals(flat, flat.maruf, MealSessionKind.DINNER, tomorrow, own="0.5"),
+            meals(flat, flat.maruf, "Dinner", tomorrow, own="0.5"),
         ),
     ):
         service.save_meal_entry(session, member, data, clock())
@@ -536,7 +535,7 @@ def test_saving_meals_answers_with_the_columns_and_months_totals(
         session, flat.maruf, meals(flat, flat.maruf, served_on=tomorrow), clock()
     )
     service.save_meal_entry(
-        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+        session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()
     )
 
     saved = service.save_meal_entry(
@@ -588,16 +587,16 @@ def test_meal_month_has_sessions_on_or_with_meals_that_month(
     THEN  it has Lunch (on) and Dinner (off, for its meals), not Breakfast
     """
     service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+        session, flat.maruf, meals(flat, flat.maruf, "Dinner"), clock()
     )
-    flat.sessions[MealSessionKind.DINNER].is_on = False
+    flat.sessions["Dinner"].is_on = False
     session.flush()
 
     grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
 
-    assert [(each.kind, each.is_on) for each in grid.sessions] == [
-        ("lunch", True),
-        ("dinner", False),
+    assert [(each.name, each.is_on) for each in grid.sessions] == [
+        ("Lunch", True),
+        ("Dinner", False),
     ]
 
 
@@ -694,12 +693,12 @@ def test_saving_meals_answers_the_grids_day_total_with_a_session_now_off(
         MealEntry(
             home_id=flat.home_id,
             membership_id=flat.maruf.id,
-            meal_session_id=flat.sessions[MealSessionKind.DINNER].id,
+            meal_session_id=flat.sessions["Dinner"].id,
             served_on=first,
             own=Decimal(1),
         )
     )
-    flat.sessions[MealSessionKind.DINNER].is_on = False
+    flat.sessions["Dinner"].is_on = False
     session.flush()
 
     saved = service.save_meal_entry(
@@ -730,7 +729,7 @@ def test_grid_members_have_the_days_they_lived_in_the_home(
 def home_guests(
     flat: Flat,
     guests: int,
-    kind: MealSessionKind = MealSessionKind.DINNER,
+    kind: str = "Dinner",
     served_on: date = TODAY,
 ) -> MealDayIn:
     """The home guests of one date and session."""
@@ -751,7 +750,7 @@ def test_manager_sets_home_guests_and_they_count_in_cook_for(
     """
     service.save_meal_entry(session, flat.rabbi, meals(flat, flat.rabbi), clock())
     service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+        session, flat.maruf, meals(flat, flat.maruf, "Dinner"), clock()
     )
     service.save_home_guests(
         session, flat.hijam, home_guests(flat, 2, served_on=date(2026, 11, 20)), clock()
@@ -778,7 +777,7 @@ def test_saving_home_guests_answers_the_days_home_guests(
           month's 6
     """
     service.save_home_guests(
-        session, flat.hijam, home_guests(flat, 2, MealSessionKind.LUNCH), clock()
+        session, flat.hijam, home_guests(flat, 2, "Lunch"), clock()
     )
     service.save_home_guests(
         session, flat.hijam, home_guests(flat, 3, served_on=date(2026, 11, 20)), clock()
@@ -828,19 +827,19 @@ def test_home_guest_changes_are_kept_in_history(
     ("kind", "served_on", "message"),
     [
         pytest.param(
-            MealSessionKind.DINNER,
+            "Dinner",
             date(2026, 10, 31),
             "Meals can be set from 1 Nov 2026.",
             id="before the first month",
         ),
         pytest.param(
-            MealSessionKind.DINNER,
+            "Dinner",
             date(2027, 1, 1),
             "Meals can be set up to 31 Dec 2026.",
             id="after next month",
         ),
         pytest.param(
-            MealSessionKind.BREAKFAST,
+            "Breakfast",
             TODAY,
             "Breakfast is off in this home.",
             id="session off",
@@ -851,7 +850,7 @@ def test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off(
     session: Session,
     flat: Flat,
     clock: MovableClock,
-    kind: MealSessionKind,
+    kind: str,
     served_on: date,
     message: str,
 ) -> None:
@@ -879,17 +878,17 @@ def test_todays_meals_count_home_guests_in_cook_for(
           Cook for 3; the day's Cook for is 3 and its home guests 2
     """
     service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+        session, flat.maruf, meals(flat, flat.maruf, "Dinner"), clock()
     )
     service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
 
     today = service.todays_meals(session, flat.maruf, clock())
 
     assert [
-        (each.kind, each.home_guests, each.cook_for) for each in today.sessions
+        (each.name, each.home_guests, each.cook_for) for each in today.sessions
     ] == [
-        ("lunch", 0, 0),
-        ("dinner", 2, 3),
+        ("Lunch", 0, 0),
+        ("Dinner", 2, 3),
     ]
     assert (today.cook_for_total, today.home_guests_total) == (3, 2)
 
@@ -905,7 +904,7 @@ def test_saving_meals_answers_cook_for_with_home_guests(
     service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
 
     saved = service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, MealSessionKind.DINNER), clock()
+        session, flat.maruf, meals(flat, flat.maruf, "Dinner"), clock()
     )
 
     assert (saved.cook_for, saved.cook_for_total) == (3, 3)
@@ -924,7 +923,7 @@ def test_meal_month_has_each_days_home_guests_and_the_months_total(
         session, flat.hijam, home_guests(flat, 2, served_on=date(2026, 11, 20)), clock()
     )
     service.save_home_guests(
-        session, flat.hijam, home_guests(flat, 1, MealSessionKind.LUNCH), clock()
+        session, flat.hijam, home_guests(flat, 1, "Lunch"), clock()
     )
 
     grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
@@ -932,13 +931,13 @@ def test_meal_month_has_each_days_home_guests_and_the_months_total(
     assert sorted(
         (day.served_on, day.meal_session_id, day.home_guests) for day in grid.days
     ) == [
-        (date(2026, 11, 20), flat.sessions[MealSessionKind.DINNER].id, 2),
-        (TODAY, flat.sessions[MealSessionKind.LUNCH].id, 1),
+        (date(2026, 11, 20), flat.sessions["Dinner"].id, 2),
+        (TODAY, flat.sessions["Lunch"].id, 1),
     ]
     assert grid.home_guests_total == 3
 
 
-def confirm(flat: Flat, *kinds: MealSessionKind, served_on: date = TODAY) -> ConfirmIn:
+def confirm(flat: Flat, *kinds: str, served_on: date = TODAY) -> ConfirmIn:
     """Sessions of one date to confirm."""
     return ConfirmIn(
         served_on=served_on, meal_session_ids=[flat.sessions[kind].id for kind in kinds]
@@ -955,7 +954,7 @@ def test_manager_confirms_a_session_and_it_records_who_and_when(
           home's offset), and the history has the confirmation, by him
     """
     confirmed = service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.DINNER), clock()
+        session, flat.hijam, confirm(flat, "Dinner"), clock()
     )
 
     [day] = confirmed.days
@@ -983,13 +982,13 @@ def test_confirming_several_sessions_of_a_day_at_once(
     confirmed = service.confirm_days(
         session,
         flat.hijam,
-        confirm(flat, MealSessionKind.LUNCH, MealSessionKind.DINNER),
+        confirm(flat, "Lunch", "Dinner"),
         clock(),
     )
 
     assert [(day.meal_session_id, day.confirmed_by) for day in confirmed.days] == [
-        (flat.sessions[MealSessionKind.LUNCH].id, "Hijam Shusil"),
-        (flat.sessions[MealSessionKind.DINNER].id, "Hijam Shusil"),
+        (flat.sessions["Lunch"].id, "Hijam Shusil"),
+        (flat.sessions["Dinner"].id, "Hijam Shusil"),
     ]
 
 
@@ -1002,17 +1001,15 @@ def test_todays_meals_show_each_sessions_confirmation(
     THEN  lunch is confirmed by Hijam Shusil at 10 am Dhaka time, and dinner
           by nobody
     """
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     today = service.todays_meals(session, flat.maruf, clock())
 
     assert [
-        (each.kind, each.confirmed_by, each.confirmed_at) for each in today.sessions
+        (each.name, each.confirmed_by, each.confirmed_at) for each in today.sessions
     ] == [
-        ("lunch", "Hijam Shusil", datetime(2026, 11, 21, 10, 0, tzinfo=DHAKA)),
-        ("dinner", None, None),
+        ("Lunch", "Hijam Shusil", datetime(2026, 11, 21, 10, 0, tzinfo=DHAKA)),
+        ("Dinner", None, None),
     ]
 
 
@@ -1028,7 +1025,7 @@ def test_meal_month_has_each_days_confirmation(
     service.confirm_days(
         session,
         flat.hijam,
-        confirm(flat, MealSessionKind.DINNER, served_on=date(2026, 11, 20)),
+        confirm(flat, "Dinner", served_on=date(2026, 11, 20)),
         clock(),
     )
 
@@ -1055,7 +1052,7 @@ def test_a_session_cant_be_confirmed_before_its_date(
         service.confirm_days(
             session,
             flat.hijam,
-            confirm(flat, MealSessionKind.DINNER, served_on=date(2026, 11, 22)),
+            confirm(flat, "Dinner", served_on=date(2026, 11, 22)),
             clock(),
         )
 
@@ -1075,14 +1072,10 @@ def test_confirming_again_keeps_the_first_confirmation(
     THEN  it stays confirmed by Hijam Shusil at 10 am, and the history has
           only the first confirmation
     """
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.DINNER), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Dinner"), clock())
     clock.advance(timedelta(hours=1))
 
-    again = service.confirm_days(
-        session, flat.rabbi, confirm(flat, MealSessionKind.DINNER), clock()
-    )
+    again = service.confirm_days(session, flat.rabbi, confirm(flat, "Dinner"), clock())
 
     [day] = again.days
     assert (day.confirmed_by, str(day.confirmed_at)) == (
@@ -1104,9 +1097,7 @@ def test_member_cant_change_meals_in_a_confirmed_session(
     THEN  it is refused (400): "Lunch was confirmed by Hijam, so only the
           owner or a manager can change it now."
     """
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     with pytest.raises(HTTPException) as refused:
         service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
@@ -1130,11 +1121,9 @@ def test_manager_changes_meals_in_a_confirmed_session_and_billable_follows(
     """
     service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
     service.save_meal_entry(
-        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+        session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()
     )
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     saved = service.save_meal_entry(
         session, flat.hijam, meals(flat, flat.maruf, guests="1"), clock()
@@ -1164,17 +1153,15 @@ def test_confirmed_sessions_are_locked_for_members_only(
     WHEN  Maruf (member) or Hijam (manager) reads today's meals and the grid
     THEN  lunch is locked for Maruf and not for Hijam; dinner for neither
     """
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
     viewer = getattr(flat, who)
 
     today = service.todays_meals(session, viewer, clock())
     grid = service.meal_month(session, viewer, date(2026, 11, 1), clock())
 
-    assert [(each.kind, each.locked) for each in today.sessions] == [
-        ("lunch", locked),
-        ("dinner", False),
+    assert [(each.name, each.locked) for each in today.sessions] == [
+        ("Lunch", locked),
+        ("Dinner", False),
     ]
     assert [day.locked for day in grid.days] == [locked]
 
@@ -1191,7 +1178,7 @@ def test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests(
     """
     lunch_weight = session.exec(
         select(MealSessionWeight).where(
-            MealSessionWeight.meal_session_id == flat.sessions[MealSessionKind.LUNCH].id
+            MealSessionWeight.meal_session_id == flat.sessions["Lunch"].id
         )
     ).one()
     lunch_weight.weight = Decimal("0.5")
@@ -1199,7 +1186,7 @@ def test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests(
         session, flat.maruf, meals(flat, flat.maruf, guests="1"), clock()
     )
     service.save_meal_entry(
-        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+        session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()
     )
     service.save_home_guests(session, flat.hijam, home_guests(flat, 2), clock())
     yesterday = TODAY - timedelta(days=1)
@@ -1209,7 +1196,7 @@ def test_billable_meals_count_confirmed_sessions_by_weight_without_home_guests(
     service.confirm_days(
         session,
         flat.hijam,
-        confirm(flat, MealSessionKind.LUNCH, MealSessionKind.DINNER),
+        confirm(flat, "Lunch", "Dinner"),
         clock(),
     )
 
@@ -1263,11 +1250,9 @@ def test_meal_month_has_each_members_billable_meals_and_the_homes(
         session, flat.maruf, meals(flat, flat.maruf, guests="1"), clock()
     )
     service.save_meal_entry(
-        session, flat.rabbi, meals(flat, flat.rabbi, MealSessionKind.DINNER), clock()
+        session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()
     )
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
 
@@ -1294,7 +1279,7 @@ def test_confirming_answers_the_months_billable_meals(
     )
 
     confirmed = service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+        session, flat.hijam, confirm(flat, "Lunch"), clock()
     )
 
     assert {each.membership_id: each.billable for each in confirmed.billable} == {
@@ -1342,42 +1327,89 @@ def test_meal_month_has_no_cost_per_meal_until_groceries(
     THEN  it has no cost per meal, and the home's 1 billable meal
     """
     service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
 
     assert (grid.cost_per_meal, grid.billable_meals) == (None, 1)
 
 
-def sessions_in(**changes: dict[str, object]) -> list[MealSessionIn]:
+def sessions_in(flat: Flat, **changes: dict[str, object]) -> list[MealSessionIn]:
     """The meal sessions on Home rules: Lunch and Dinner on at 1, Breakfast
-    off at 0.5, closing at 7:00, 12:00 and 18:00, with changes per kind.
+    off at 0.5, closing at 7:00, 12:00 and 18:00, with changes by session
+    (``lunch={...}``).
     """
     starting = {
-        MealSessionKind.BREAKFAST: {
-            "is_on": False,
-            "weight": Decimal("0.5"),
-            "closes_at": time(7),
-        },
-        MealSessionKind.LUNCH: {
-            "is_on": True,
-            "weight": Decimal(1),
-            "closes_at": time(12),
-        },
-        MealSessionKind.DINNER: {
-            "is_on": True,
-            "weight": Decimal(1),
-            "closes_at": time(18),
-        },
+        "breakfast": {"is_on": False, "weight": Decimal("0.5"), "closes_at": time(7)},
+        "lunch": {"is_on": True, "weight": Decimal(1), "closes_at": time(12)},
+        "dinner": {"is_on": True, "weight": Decimal(1), "closes_at": time(18)},
     }
     return [
         MealSessionIn.model_validate(
-            {"kind": kind} | fields | changes.get(kind.value, {})
+            {"id": flat.sessions[name.capitalize()].id} | fields | changes.get(name, {})
         )
-        for kind, fields in starting.items()
+        for name, fields in starting.items()
     ]
+
+
+def evening_snack(**changes: object) -> NewMealSessionIn:
+    """A new session: "Evening snack", half a meal, closing at 17:00."""
+    fields = {"name": "Evening snack", "weight": Decimal("0.5"), "closes_at": time(17)}
+    return NewMealSessionIn.model_validate(fields | changes)
+
+
+def test_manager_adds_a_session_on_and_last(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner
+    WHEN  Hijam (manager) adds "Evening snack" at half a meal, closing at 17:00
+    THEN  the sessions list it last and on, at 0.5, closing at 17:00; it is
+          4th in the day's order and counts as 0.5 from the home's first month
+    """
+    listed = service.add_meal_session(session, flat.hijam, evening_snack(), clock())
+
+    snack = listed[-1]
+    assert (snack.name, snack.is_on, snack.weight, snack.closes_at) == (
+        "Evening snack",
+        True,
+        Decimal("0.5"),
+        time(17),
+    )
+    row = session.get_one(MealSession, snack.id)
+    weight = session.exec(
+        select(MealSessionWeight).where(MealSessionWeight.meal_session_id == row.id)
+    ).one()
+    assert (row.sort_order, weight.starts_on) == (4, date(2026, 11, 1))
+
+
+def test_adding_a_session_is_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner
+    WHEN  Hijam (manager) adds "Evening snack" at half a meal, closing at 17:00
+    THEN  the history has its creation by him, with its name, place, on,
+          weight and closing time
+    """
+    listed = service.add_meal_session(session, flat.hijam, evening_snack(), clock())
+
+    [row] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_SESSION)
+    ).all()
+    assert (row.entity_id, row.changed_by, row.action, row.old_values) == (
+        listed[-1].id,
+        flat.hijam.id,
+        ChangeAction.CREATE,
+        None,
+    )
+    assert row.new_values == {
+        "name": "Evening snack",
+        "sort_order": 4,
+        "is_on": True,
+        "weight": "0.50",
+        "closes_at": "17:00",
+    }
 
 
 def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
@@ -1389,11 +1421,11 @@ def test_owner_turns_a_session_off_and_it_leaves_todays_meals(
     THEN  today's meals list Lunch only
     """
     service.save_meal_sessions(
-        session, flat.rabbi, sessions_in(dinner={"is_on": False}), clock()
+        session, flat.rabbi, sessions_in(flat, dinner={"is_on": False}), clock()
     )
 
     today = service.todays_meals(session, flat.rabbi, clock())
-    assert [each.kind for each in today.sessions] == [MealSessionKind.LUNCH]
+    assert [each.name for each in today.sessions] == ["Lunch"]
 
 
 @pytest.mark.parametrize(
@@ -1409,14 +1441,14 @@ def test_a_session_that_is_off_cant_be_confirmed(
           is confirmed
     """
     service.save_meal_sessions(
-        session, flat.rabbi, sessions_in(dinner={"is_on": False}), clock()
+        session, flat.rabbi, sessions_in(flat, dinner={"is_on": False}), clock()
     )
 
     with pytest.raises(HTTPException) as refused:
         service.confirm_days(
             session,
             flat.hijam,
-            confirm(flat, MealSessionKind.DINNER, served_on=served_on),
+            confirm(flat, "Dinner", served_on=served_on),
             clock(),
         )
 
@@ -1440,7 +1472,7 @@ def test_at_least_one_meal_session_stays_on(
         service.save_meal_sessions(
             session,
             flat.rabbi,
-            sessions_in(lunch={"is_on": False}, dinner={"is_on": False}),
+            sessions_in(flat, lunch={"is_on": False}, dinner={"is_on": False}),
             clock(),
         )
 
@@ -1450,9 +1482,9 @@ def test_at_least_one_meal_session_stays_on(
     )
     session.expire_all()
     assert sessions_of(session, flat.home_id) == [
-        ("breakfast", False),
-        ("lunch", True),
-        ("dinner", True),
+        ("Breakfast", False),
+        ("Lunch", True),
+        ("Dinner", True),
     ]
 
 
@@ -1466,9 +1498,9 @@ def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
           has closed by then), confirmed
     THEN  he has 1 billable meal in December and still 0.5 in November
     """
-    breakfast = MealSessionKind.BREAKFAST
+    breakfast = "Breakfast"
     service.save_meal_sessions(
-        session, flat.rabbi, sessions_in(breakfast={"is_on": True}), clock()
+        session, flat.rabbi, sessions_in(flat, breakfast={"is_on": True}), clock()
     )
     service.save_meal_entry(
         session, flat.hijam, meals(flat, flat.maruf, breakfast), clock()
@@ -1479,7 +1511,7 @@ def test_a_weight_change_applies_to_this_month_and_earlier_months_keep_theirs(
     service.save_meal_sessions(
         session,
         flat.rabbi,
-        sessions_in(breakfast={"is_on": True, "weight": Decimal(1)}),
+        sessions_in(flat, breakfast={"is_on": True, "weight": Decimal(1)}),
         clock(),
     )
 
@@ -1515,14 +1547,13 @@ def test_changing_a_weight_again_in_the_month_updates_its_row(
     service.save_meal_sessions(
         session,
         flat.rabbi,
-        sessions_in(breakfast={"weight": Decimal(1)}),
+        sessions_in(flat, breakfast={"weight": Decimal(1)}),
         clock(),
     )
 
     rows = session.exec(
         select(MealSessionWeight).where(
-            MealSessionWeight.meal_session_id
-            == flat.sessions[MealSessionKind.BREAKFAST].id
+            MealSessionWeight.meal_session_id == flat.sessions["Breakfast"].id
         )
     ).all()
     assert [(row.starts_on, row.weight) for row in rows] == [
@@ -1537,13 +1568,14 @@ def test_meal_session_changes_are_kept_in_history(
     GIVEN Breakfast is off at half a meal, Lunch and Dinner on at 1
     WHEN  Rabbi (owner) turns Breakfast on at 1 meal, and Dinner off
     THEN  the history has a change for Breakfast and one for Dinner, by him,
-          with the old and new on/off, weight and closing time; Lunch has
-          none
+          with the old and new name, place, on/off, weight and closing time;
+          Lunch has none
     """
     service.save_meal_sessions(
         session,
         flat.rabbi,
         sessions_in(
+            flat,
             breakfast={"is_on": True, "weight": Decimal(1)},
             dinner={"is_on": False},
         ),
@@ -1560,18 +1592,42 @@ def test_meal_session_changes_are_kept_in_history(
         for row in rows
     ] == [
         (
-            flat.sessions[MealSessionKind.BREAKFAST].id,
+            flat.sessions["Breakfast"].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": False, "weight": "0.50", "closes_at": "07:00"},
-            {"is_on": True, "weight": "1.00", "closes_at": "07:00"},
+            {
+                "name": "Breakfast",
+                "sort_order": 1,
+                "is_on": False,
+                "weight": "0.50",
+                "closes_at": "07:00",
+            },
+            {
+                "name": "Breakfast",
+                "sort_order": 1,
+                "is_on": True,
+                "weight": "1.00",
+                "closes_at": "07:00",
+            },
         ),
         (
-            flat.sessions[MealSessionKind.DINNER].id,
+            flat.sessions["Dinner"].id,
             flat.rabbi.id,
             ChangeAction.UPDATE,
-            {"is_on": True, "weight": "1.00", "closes_at": "18:00"},
-            {"is_on": False, "weight": "1.00", "closes_at": "18:00"},
+            {
+                "name": "Dinner",
+                "sort_order": 3,
+                "is_on": True,
+                "weight": "1.00",
+                "closes_at": "18:00",
+            },
+            {
+                "name": "Dinner",
+                "sort_order": 3,
+                "is_on": False,
+                "weight": "1.00",
+                "closes_at": "18:00",
+            },
         ),
     ]
 
@@ -1585,13 +1641,13 @@ def test_breakfast_can_count_as_three_quarters_of_a_meal(
     THEN  the meal sessions list Breakfast at 0.75, not rounded
     """
     service.save_meal_sessions(
-        session, flat.hijam, sessions_in(breakfast={"weight": "0.75"}), clock()
+        session, flat.hijam, sessions_in(flat, breakfast={"weight": "0.75"}), clock()
     )
 
     listed = service.list_meal_sessions(session, flat.maruf, clock())
 
     breakfast = listed[0]
-    assert (breakfast.kind, breakfast.weight) == ("breakfast", Decimal("0.75"))
+    assert (breakfast.name, breakfast.weight) == ("Breakfast", Decimal("0.75"))
 
 
 def test_a_new_home_gets_closing_times(
@@ -1607,10 +1663,10 @@ def test_a_new_home_gets_closing_times(
     rows = session.exec(
         select(MealSession).where(MealSession.home_id == owner.home_id)
     ).all()
-    assert sorted((row.closes_at, row.kind) for row in rows) == [
-        (time(7), "breakfast"),
-        (time(12), "lunch"),
-        (time(18), "dinner"),
+    assert sorted((row.closes_at, row.name) for row in rows) == [
+        (time(7), "Breakfast"),
+        (time(12), "Lunch"),
+        (time(18), "Dinner"),
     ]
 
 
@@ -1623,14 +1679,17 @@ def test_a_closing_time_change_shows_in_todays_meals(
     THEN  today's meals give Lunch's closing time as 12:30
     """
     service.save_meal_sessions(
-        session, flat.hijam, sessions_in(lunch={"closes_at": time(12, 30)}), clock()
+        session,
+        flat.hijam,
+        sessions_in(flat, lunch={"closes_at": time(12, 30)}),
+        clock(),
     )
 
     today = service.todays_meals(session, flat.maruf, clock())
 
-    assert [(each.kind, each.closes_at) for each in today.sessions] == [
-        ("lunch", time(12, 30)),
-        ("dinner", time(18)),
+    assert [(each.name, each.closes_at) for each in today.sessions] == [
+        ("Lunch", time(12, 30)),
+        ("Dinner", time(18)),
     ]
 
 
@@ -1645,7 +1704,7 @@ def test_member_logs_two_and_a_half_own_dinners(
     saved = service.save_meal_entry(
         session,
         flat.maruf,
-        meals(flat, flat.maruf, MealSessionKind.DINNER, own="2.5", guests="1"),
+        meals(flat, flat.maruf, "Dinner", own="2.5", guests="1"),
         clock(),
     )
 
@@ -1671,9 +1730,9 @@ def test_todays_meals_lock_a_closed_session_for_members_only(
     marufs = service.todays_meals(session, flat.maruf, clock())
     hijams = service.todays_meals(session, flat.hijam, clock())
 
-    assert [(each.kind, each.locked) for each in marufs.sessions] == [
-        ("lunch", True),
-        ("dinner", False),
+    assert [(each.name, each.locked) for each in marufs.sessions] == [
+        ("Lunch", True),
+        ("Dinner", False),
     ]
     assert [each.locked for each in hijams.sessions] == [False, False]
 
@@ -1694,14 +1753,14 @@ def test_manager_confirms_every_session_on_for_a_range(
         clock(),
     )
 
-    kinds = {each.id: each.kind for each in flat.sessions.values()}
+    kinds = {each.id: each.name for each in flat.sessions.values()}
     assert sorted(
         (day.served_on.day, kinds[day.meal_session_id], day.confirmed_by)
         for day in confirmed.days
     ) == [
         (day, kind, "Hijam Shusil")
         for day in (15, 16, 17)
-        for kind in ("dinner", "lunch")
+        for kind in ("Dinner", "Lunch")
     ]
 
 
@@ -1713,11 +1772,11 @@ def test_confirming_a_range_keeps_earlier_confirmations(
     WHEN  Hijam (manager) confirms 15 to 17 Nov
     THEN  lunch on 16 Nov is still confirmed by Rabbi; the rest by Hijam
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH]
+    lunch = flat.sessions["Lunch"]
     service.confirm_days(
         session,
         flat.rabbi,
-        confirm(flat, MealSessionKind.LUNCH, served_on=date(2026, 11, 16)),
+        confirm(flat, "Lunch", served_on=date(2026, 11, 16)),
         clock(),
     )
 
@@ -1770,8 +1829,8 @@ def test_manager_undoes_lunch_before_it_closes(
           history has the confirmation and then the undo, both by Hijam
     """
     service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
-    lunch = flat.sessions[MealSessionKind.LUNCH]
-    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    lunch = flat.sessions["Lunch"]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.name), clock())
 
     undone = service.undo_confirm(
         session,
@@ -1813,8 +1872,8 @@ def test_undo_is_refused_once_the_session_closes(
     THEN  it is refused (400): "Lunch closed at 12:00 pm, so its confirmation
           stays.", and lunch is still confirmed
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH]
-    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    lunch = flat.sessions["Lunch"]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.name), clock())
     clock.advance(timedelta(hours=2))
 
     with pytest.raises(HTTPException) as refused:
@@ -1842,8 +1901,8 @@ def test_a_member_changes_an_undone_session_again(
     WHEN  Maruf sets 2 lunches today
     THEN  they are saved
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH]
-    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    lunch = flat.sessions["Lunch"]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.name), clock())
     service.undo_confirm(
         session,
         flat.hijam,
@@ -1868,20 +1927,20 @@ def test_todays_meals_offer_undo_only_before_closing(
           12:00
     THEN  only Hijam at 10 am may undo, and only lunch
     """
-    lunch = flat.sessions[MealSessionKind.LUNCH]
-    service.confirm_days(session, flat.hijam, confirm(flat, lunch.kind), clock())
+    lunch = flat.sessions["Lunch"]
+    service.confirm_days(session, flat.hijam, confirm(flat, lunch.name), clock())
 
     def undoable(member: Membership) -> list[tuple[str, bool]]:
         today = service.todays_meals(session, member, clock())
-        return [(each.kind, each.can_undo) for each in today.sessions]
+        return [(each.name, each.can_undo) for each in today.sessions]
 
     at_ten = (undoable(flat.hijam), undoable(flat.maruf))
     clock.advance(timedelta(hours=2))
 
     assert (*at_ten, undoable(flat.hijam)) == (
-        [("lunch", True), ("dinner", False)],
-        [("lunch", False), ("dinner", False)],
-        [("lunch", False), ("dinner", False)],
+        [("Lunch", True), ("Dinner", False)],
+        [("Lunch", False), ("Dinner", False)],
+        [("Lunch", False), ("Dinner", False)],
     )
 
 
@@ -1891,7 +1950,7 @@ AFTER_LUNCH = datetime.combine(TODAY, time(6, 30), tzinfo=UTC)
 
 def ask(
     flat: Flat,
-    kind: MealSessionKind = MealSessionKind.LUNCH,
+    kind: str = "Lunch",
     own: str = "2",
     guests: str = "1",
 ) -> ChangeRequestIn:
@@ -1917,7 +1976,11 @@ def test_member_asks_to_change_a_closed_lunch(
 
     asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
 
-    assert (asked.name, asked.kind, asked.status) == ("Maruf", "lunch", "pending")
+    assert (asked.name, asked.session_name, asked.status) == (
+        "Maruf",
+        "Lunch",
+        "pending",
+    )
     assert (asked.own, asked.guests, asked.was_own, asked.was_guests) == (2, 1, 1, 0)
     rows = session.exec(
         select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_CHANGE_REQUEST)
@@ -1955,9 +2018,7 @@ def test_member_asks_to_change_a_confirmed_lunch(
     WHEN  Maruf asks to change his lunch
     THEN  his request is pending
     """
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     asked = requests.ask_change(session, flat.maruf, ask(flat), clock())
 
@@ -1970,7 +2031,7 @@ def test_a_second_open_request_for_one_meal_is_refused(
     """
     GIVEN at 12:30 pm Maruf asked to change his lunch; nobody has decided
     WHEN  he asks again
-    THEN  it is refused (400): "You already asked to change lunch on 21 Nov
+    THEN  it is refused (400): "You already asked to change Lunch on 21 Nov
           2026. Wait for the owner or a manager."
     """
     requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
@@ -1980,7 +2041,7 @@ def test_a_second_open_request_for_one_meal_is_refused(
 
     assert refused.value.status_code == 400
     assert refused.value.detail == (
-        "You already asked to change lunch on 21 Nov 2026. "
+        "You already asked to change Lunch on 21 Nov 2026. "
         "Wait for the owner or a manager."
     )
 
@@ -2031,9 +2092,7 @@ def test_manager_approves_and_the_meal_changes(
           approval, both by Hijam
     """
     service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
-    service.confirm_days(
-        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
-    )
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
     asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
 
     decided = requests.decide_request(
@@ -2121,7 +2180,7 @@ def test_a_refused_approval_leaves_the_request_open(
     """
     service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
     asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
-    flat.sessions[MealSessionKind.LUNCH].is_on = False
+    flat.sessions["Lunch"].is_on = False
     session.commit()
 
     with pytest.raises(HTTPException) as refused:
@@ -2132,9 +2191,7 @@ def test_a_refused_approval_leaves_the_request_open(
 
     assert refused.value.status_code == 400
     assert session.get_one(MealChangeRequest, asked.id).status == "pending"
-    entry = service.entry_of(
-        session, flat.maruf.id, flat.sessions[MealSessionKind.LUNCH].id, TODAY
-    )
+    entry = service.entry_of(session, flat.maruf.id, flat.sessions["Lunch"].id, TODAY)
     assert entry is not None
     assert entry.own == 1
 
@@ -2225,7 +2282,7 @@ def test_asking_for_a_meal_that_cant_be_had_is_refused(
     WHEN  he asks to change lunch while it is off, or lunch on 31 Oct
     THEN  it is refused (400) with why, as saving would be
     """
-    flat.sessions[MealSessionKind.LUNCH].is_on = lunch_on
+    flat.sessions["Lunch"].is_on = lunch_on
     session.flush()
     data = ask(flat).model_copy(update={"served_on": served_on})
 

@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.modules.accounts.models import Membership, Role
 from app.modules.homes.models import Home
 from app.modules.meals import service
-from app.modules.meals.models import MealSession, MealSessionKind
+from app.modules.meals.models import MealSession
 from tests.conftest import MovableClock, new_member
 
 # Meals tests run at 10 am in Dhaka on 21 Nov 2026: breakfast has closed,
@@ -31,7 +31,7 @@ class Flat:
     rabbi: Membership
     hijam: Membership
     maruf: Membership
-    sessions: dict[MealSessionKind, MealSession]
+    sessions: dict[str, MealSession]
 
 
 @pytest.fixture
@@ -45,4 +45,4 @@ def flat(session: Session, owner: Membership) -> Flat:
     service.add_meal_sessions(session, session.get_one(Home, home_id))
     session.flush()
     rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
-    return Flat(home_id, owner, hijam, maruf, {row.kind: row for row in rows})
+    return Flat(home_id, owner, hijam, maruf, {row.name: row for row in rows})
