@@ -175,8 +175,8 @@ function mealMonth(openFrom, locked = false) {
     ['m1', 'Rabbi Hasan', '2026-12-01'],
   ];
   const sessions = [
-    { id: 's2', kind: 'lunch', is_on: true },
-    { id: 's3', kind: 'dinner', is_on: true },
+    { id: 's2', name: 'Lunch', is_on: true },
+    { id: 's3', name: 'Dinner', is_on: true },
   ];
   const counts = [
     ['1.0', '0.0'],
@@ -285,7 +285,7 @@ const API = {
     sessions: [
       {
         id: 's2',
-        kind: 'lunch',
+        name: 'Lunch',
         closes_at: '12:00:00',
         cook_for: '2.0',
         home_guests: 0,
@@ -297,7 +297,7 @@ const API = {
       },
       {
         id: 's3',
-        kind: 'dinner',
+        name: 'Dinner',
         closes_at: '18:00:00',
         cook_for: '4.0',
         home_guests: 1,
@@ -325,7 +325,7 @@ const API = {
       membership_id: 'm3',
       name: 'Maruf',
       meal_session_id: 's2',
-      kind: 'lunch',
+      session_name: 'Lunch',
       served_on: '2026-12-06',
       own: '1.0',
       guests: '1.0',
@@ -576,21 +576,21 @@ const API = {
     sessions: [
       {
         meal_session_id: 's0',
-        kind: 'breakfast',
+        name: 'Breakfast',
         is_on: false,
         home: '0.0',
         mine: null,
       },
       {
         meal_session_id: 's1',
-        kind: 'lunch',
+        name: 'Lunch',
         is_on: true,
         home: '1.0',
         mine: null,
       },
       {
         meal_session_id: 's2',
-        kind: 'dinner',
+        name: 'Dinner',
         is_on: true,
         home: '0.0',
         mine: '1.0',
@@ -600,21 +600,21 @@ const API = {
   'meal-sessions': [
     {
       id: 's0',
-      kind: 'breakfast',
+      name: 'Breakfast',
       is_on: false,
       weight: '0.50',
       closes_at: '07:00:00',
     },
     {
       id: 's1',
-      kind: 'lunch',
+      name: 'Lunch',
       is_on: true,
       weight: '1.00',
       closes_at: '12:00:00',
     },
     {
       id: 's2',
-      kind: 'dinner',
+      name: 'Dinner',
       is_on: true,
       weight: '1.00',
       closes_at: '18:00:00',
@@ -873,7 +873,7 @@ const PAGES = [
       'meals/today': {
         ...MEMBER['meals/today'],
         sessions: MEMBER['meals/today'].sessions.map((session) =>
-          session.kind === 'lunch'
+          session.name === 'Lunch'
             ? { ...session, confirmed_by: null, confirmed_at: null }
             : session,
         ),
@@ -890,7 +890,7 @@ const PAGES = [
       'meals/today': {
         ...MEMBER['meals/today'],
         sessions: MEMBER['meals/today'].sessions.map((session) =>
-          session.kind === 'lunch'
+          session.name === 'Lunch'
             ? {
                 ...session,
                 confirmed_by: null,
@@ -907,13 +907,13 @@ const PAGES = [
     name: 'member-home-ask',
     path: '/',
     loggedIn: true,
-    click: '[data-test-ask-change="lunch"]',
+    click: '[data-test-ask-change="s2"]',
     api: {
       ...MEMBER,
       'meals/today': {
         ...MEMBER['meals/today'],
         sessions: MEMBER['meals/today'].sessions.map((session) =>
-          session.kind === 'lunch'
+          session.name === 'Lunch'
             ? { ...session, confirmed_by: null, confirmed_at: null }
             : session,
         ),
@@ -983,6 +983,20 @@ const PAGES = [
     then: '[data-test-contact-send-code="phone"]',
   },
   { name: 'rules', path: '/settings/rules', loggedIn: true },
+  {
+    // The "Add a session" popup on the Meal sessions card (B50).
+    name: 'rules-add-session',
+    path: '/settings/rules',
+    loggedIn: true,
+    click: '[data-test-add-session]',
+  },
+  {
+    // Remove asks first (B53).
+    name: 'rules-remove-session',
+    path: '/settings/rules',
+    loggedIn: true,
+    click: '[data-test-remove-session="s0"]',
+  },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
   {
     name: 'rules-equal',

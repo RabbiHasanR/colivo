@@ -244,13 +244,13 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
               <p class="text-[13px] text-muted">Meals the home serves each day.
                 Turning one off keeps its past entries. "Counts as": a change
                 applies to this whole month; closed months keep theirs.</p>
-              <ul
-                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(7,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
-              >
+              <ul class="flex flex-col gap-4">
                 {{#each this.draft as |session index|}}
-                  <li class="flex flex-wrap items-center gap-3 md:contents">
+                  <li
+                    class="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 first:border-0 first:pt-0"
+                  >
                     <TextInput
-                      class="w-40!"
+                      class="w-36!"
                       maxlength="30"
                       required
                       aria-label="Session name"
@@ -309,6 +309,7 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                     <span class="flex items-center gap-1">
                       <Button
                         @variant="outline"
+                        class="px-3!"
                         disabled={{unless index true}}
                         aria-label="Move {{session.name}} up"
                         data-test-move-up={{session.id}}
@@ -316,6 +317,7 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                       >↑</Button>
                       <Button
                         @variant="outline"
+                        class="px-3!"
                         disabled={{if (this.isLast index) true}}
                         aria-label="Move {{session.name}} down"
                         data-test-move-down={{session.id}}
