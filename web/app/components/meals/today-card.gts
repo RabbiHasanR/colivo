@@ -56,7 +56,10 @@ export default class TodayCard extends Component<{
   }
 
   @action async confirm(session: TodaySession): Promise<void> {
-    await this.meals.confirmMeals(this.args.today.date, [session.id]);
+    await this.meals.confirmMeals({
+      served_on: this.args.today.date,
+      meal_session_ids: [session.id],
+    });
   }
 
   <template>

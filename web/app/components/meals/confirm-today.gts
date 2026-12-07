@@ -23,7 +23,10 @@ export default class ConfirmToday extends Component<{
   }
 
   @action async confirm(): Promise<void> {
-    await this.meals.confirmMeals(this.args.today.date, this.waiting);
+    await this.meals.confirmMeals({
+      served_on: this.args.today.date,
+      meal_session_ids: this.waiting,
+    });
   }
 
   <template>

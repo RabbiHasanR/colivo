@@ -8,6 +8,7 @@ import {
   saveHomeGuests,
   saveMealEntry,
   saveMealSessions,
+  type ConfirmFields,
   type MealDayFields,
   type MealEntryFields,
   type Confirmed,
@@ -24,6 +25,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  ConfirmFields,
   GridMember,
   GridSession,
   MealCount,
@@ -206,20 +208,26 @@ export default class MealsService extends Service {
   }
 
   /**
-   * Confirm sessions of a date (B19). The grid shows the answer's days and
-   * billable meals at once, and Home its sessions when the date is today,
-   * with nothing read again.
+   * Confirm sessions of a date or a range (B19, B37). The grid shows the
+   * answer's days and billable meals at once, and Home its sessions of
+   * today, with nothing read again.
    */
-  async confirmMeals(servedOn: string, sessionIds: string[]): Promise<void> {
+  async confirmMeals(fields: ConfirmFields): Promise<void> {
     const { content } = await this.store.request<Confirmed>(
-      confirmMeals({ served_on: servedOn, meal_session_ids: sessionIds }),
+      confirmMeals(fields),
     );
-    this.showInMonth(monthOf(servedOn), (grid) => gridConfirmed(grid, content));
-    if (this.today?.date !== servedOn) return;
+    this.showInMonth(monthOf(fields.served_on), (grid) =>
+      gridConfirmed(grid, content),
+    );
+    const today = this.today?.date;
+    if (!this.today || !content.days.some((day) => day.served_on === today)) {
+      return;
+    }
     this.showToday({
       sessions: this.today.sessions.map((session) => {
         const day = content.days.find(
-          (each) => each.meal_session_id === session.id,
+          (each) =>
+            each.meal_session_id === session.id && each.served_on === today,
         );
         if (!day) return session;
         const { confirmed_by, confirmed_at, locked } = day;

@@ -155,7 +155,10 @@ module('Unit | Service | meals', function (hooks) {
       const meals = mealsService(this.owner);
       await meals.readToday();
 
-      await meals.confirmMeals(servedOn, [DINNER_ID]);
+      await meals.confirmMeals({
+        served_on: servedOn,
+        meal_session_ids: [DINNER_ID],
+      });
 
       assert.strictEqual(meals.today?.sessions[0]?.confirmed_by, confirmedBy);
     });

@@ -3,6 +3,7 @@ import { action } from '@ember/object';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
 import ByMember from '../../components/meals/by-member';
+import ConfirmRange from '../../components/meals/confirm-range';
 import ConfirmToday from '../../components/meals/confirm-today';
 import CostCard from '../../components/meals/cost-card';
 import MealGrid from '../../components/meals/meal-grid';
@@ -53,6 +54,9 @@ export default class MealsTemplate extends Component {
           />
         {{/if}}
         {{#if this.session.isOwnerOrManager}}
+          {{#if this.meals.month}}
+            <ConfirmRange @grid={{this.meals.month}} />
+          {{/if}}
           {{#if this.meals.today}}
             <ConfirmToday @today={{this.meals.today}} />
           {{/if}}

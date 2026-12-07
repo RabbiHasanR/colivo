@@ -177,7 +177,10 @@ export default class MealGrid extends Component<{
   }
 
   @action async confirm(session: GridSession, day: string): Promise<void> {
-    await this.meals.confirmMeals(day, [session.id]);
+    await this.meals.confirmMeals({
+      served_on: day,
+      meal_session_ids: [session.id],
+    });
   }
 
   @action open(column: Column, day: string): void {
