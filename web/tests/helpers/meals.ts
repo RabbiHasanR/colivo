@@ -306,6 +306,40 @@ export function confirmMealsApi(
   });
 }
 
+/** A saved session day as confirm and undo answer: no totals, unless given. */
+export function mealDay(
+  meal_session_id: string,
+  served_on: string,
+  fields: Partial<MealDay> = {},
+): MealDay {
+  return {
+    ...sessionDay(meal_session_id, served_on),
+    cook_for: '0',
+    cook_for_total: '0',
+    day_home_guests: 0,
+    home_guests_total: 0,
+    can_undo: false,
+    ...fields,
+  };
+}
+
+export type UndoFields = Schemas['MealDayKeyIn'];
+
+/**
+ * `POST /meal-days/undo-confirm` answers with `undone`. Each body sent is
+ * added to `sent`.
+ */
+export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
+  return http.post('*/api/v1/meal-days/undo-confirm', async ({ request }) => {
+    sent.push((await request.json()) as UndoFields);
+    return HttpResponse.json({
+      success: true,
+      message: 'Confirmation undone',
+      data: undone,
+    });
+  });
+}
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 
