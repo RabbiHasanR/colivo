@@ -350,5 +350,39 @@ module(
         [BREAKFAST_ID, DINNER_ID, LUNCH_ID],
       );
     });
+
+    test("adding a name in use shows the API's message and keeps what was typed", async function (assert) {
+      // GIVEN the owner's card, and the API answers 409: Lunch exists
+      // WHEN  they add a session called "lunch"
+      // THEN  the popup stays open with the API's message, and "lunch" is
+      //       still in the name box
+      const message = "There's already a session called Lunch.";
+      worker.use(
+        http.post('*/api/v1/meal-sessions', () =>
+          HttpResponse.json(
+            { success: false, message, errors: [message] },
+            { status: 409 },
+          ),
+        ),
+      );
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await click('[data-test-add-session]');
+      await fillIn('[data-test-new-session-name]', 'lunch');
+      await fillIn('[data-test-new-session-closes-at]', '13:00');
+      await click('[data-test-new-session-save]');
+
+      assert.dom('[data-test-new-session-error]').hasText(message);
+      assert.dom('[data-test-new-session-name]').hasValue('lunch');
+    });
   },
 );
