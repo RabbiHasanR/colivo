@@ -22,6 +22,8 @@ class MealEntryIn(BaseModel):
     own: Decimal = Field(ge=0, le=10, multiple_of=HALF_STEP)
     # 0 or more, in half steps.
     guests: Decimal = Field(default=Decimal(0), ge=0, multiple_of=HALF_STEP)
+    # "✓ I'm eating" (B43); none keeps it as it is.
+    sure: bool | None = None
 
 
 class MealEntryOut(BaseModel):
@@ -32,6 +34,8 @@ class MealEntryOut(BaseModel):
     served_on: date
     own: Decimal
     guests: Decimal
+    # "✓ I'm eating" (B43).
+    sure: bool
     # The member's meals that day: own + guests, every session that is on.
     member_total: Decimal
     # Plates to cook for the session that day (BR-24), and for the whole day.
@@ -53,6 +57,8 @@ class MealCountOut(BaseModel):
     meal_session_id: uuid.UUID
     own: Decimal
     guests: Decimal
+    # "✓ I'm eating" (B43).
+    sure: bool
 
 
 class TodaySessionOut(BaseModel):

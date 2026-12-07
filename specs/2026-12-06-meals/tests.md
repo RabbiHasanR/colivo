@@ -415,7 +415,7 @@ grid cell reads 2)
 Changed existing tests (agreed with the sketch): answers gain fields
 (`sure` on meal counts and saved entries, `my_request` on today's
 sessions), so tests that check exact keys and the web fixtures
-(`todaySession`, `mealIn` data) gain them.
+(`todaySession`, `mealIn` data) gain them. While building (user's choice, 7 Dec): a meal entry's history values gain `"sure"`, so `test_every_meal_entry_change_is_kept_in_history` and `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` expect `"sure": False` too.
 
 ### B40 — After the lock a member asks for a change; one open request per meal
 
@@ -461,9 +461,9 @@ sessions), so tests that check exact keys and the web fixtures
 
 ### B43 — "✓ I'm eating" until the lock, seen by everyone, not billed
 
-- [x] T43.1 unit — `test_member_ticks_im_eating_and_unticks_it` (sure set then cleared, in the answer and the history; billable meals unchanged)
-- [x] T43.2 unit — `test_a_save_without_sure_keeps_the_tick` (Hijam changes Maruf's counts from the grid: the tick stays)
+- [x] T43.1 unit — `test_member_ticks_im_eating_and_unticks_it` ✅ (sure set then cleared, in the answer and the history; billable meals unchanged)
+- [x] T43.2 unit — `test_a_save_without_sure_keeps_the_tick` ✅ (Hijam changes Maruf's counts from the grid: the tick stays; passed at once after T43.1, checked by always applying `sure`)
 - [ ] T43.3 unit — the tick can't change after the lock _(the same lock path as counts: T36.1, T21.x)_
-- [x] T43.4 unit — `test_todays_meals_show_who_is_eating`
+- [x] T43.4 unit — `test_todays_meals_show_who_is_eating` ✅
 - [x] T43.5 web integration — the "✓ I'm eating" toggle on an open session sends one save with `sure: true` and shows pressed; pressing again sends `sure: false`; a locked session has none
 - [x] T43.6 web integration — Today's meals shows "1 ✓" for a member who ticked

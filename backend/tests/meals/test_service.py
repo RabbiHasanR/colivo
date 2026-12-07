@@ -439,14 +439,14 @@ def test_every_meal_entry_change_is_kept_in_history(
             flat.maruf.id,
             ChangeAction.CREATE,
             None,
-            {"own": "1.0", "guests": "0.0"},
+            {"own": "1.0", "guests": "0.0", "sure": False},
         ),
         (
             entry.id,
             flat.maruf.id,
             ChangeAction.UPDATE,
-            {"own": "1.0", "guests": "0.0"},
-            {"own": "0.5", "guests": "1.0"},
+            {"own": "1.0", "guests": "0.0", "sure": False},
+            {"own": "0.5", "guests": "1.0", "sure": False},
         ),
     ]
 
@@ -1149,7 +1149,7 @@ def test_manager_changes_meals_in_a_confirmed_session_and_billable_follows(
     assert last is not None
     assert (last.changed_by, last.new_values) == (
         flat.hijam.id,
-        {"own": "1.0", "guests": "1.0"},
+        {"own": "1.0", "guests": "1.0", "sure": False},
     )
 
 
@@ -2061,7 +2061,7 @@ def test_manager_approves_and_the_meal_changes(
             ChangeEntity.MEAL_CHANGE_REQUEST,
             {"own": "2.0", "guests": "1.0", "status": "approved"},
         ),
-        (ChangeEntity.MEAL_ENTRY, {"own": "2.0", "guests": "1.0"}),
+        (ChangeEntity.MEAL_ENTRY, {"own": "2.0", "guests": "1.0", "sure": False}),
     ]
 
 
@@ -2233,3 +2233,91 @@ def test_asking_for_a_meal_that_cant_be_had_is_refused(
         requests.ask_change(session, flat.maruf, data, AFTER_LUNCH)
 
     assert (refused.value.status_code, refused.value.detail) == (400, refusal)
+
+
+def test_member_ticks_im_eating_and_unticks_it(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10 am Maruf has 1 lunch today, confirmed by nobody yet
+    WHEN  he ticks "✓ I'm eating" on it, then unticks it
+    THEN  the answers say sure, then not; the history has both; his
+          billable meals don't change
+    """
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf), clock()
+    )
+    ticked = service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf).model_copy(update={"sure": True}),
+        clock(),
+    )
+    unticked = service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf).model_copy(update={"sure": False}),
+        clock(),
+    )
+
+    assert (ticked.sure, unticked.sure) == (True, False)
+    assert saved.billable == ticked.billable == unticked.billable
+    rows = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+    ).all()
+    assert [row.new_values for row in rows] == [
+        {"own": "1.0", "guests": "0.0", "sure": False},
+        {"own": "1.0", "guests": "0.0", "sure": True},
+        {"own": "1.0", "guests": "0.0", "sure": False},
+    ]
+
+
+def test_a_save_without_sure_keeps_the_tick(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10 am Maruf ticked "✓ I'm eating" on his 1 lunch
+    WHEN  Hijam (manager) changes Maruf's lunch to 2 from the grid, which
+          sends no tick
+    THEN  the lunch is 2 and still ticked
+    """
+    service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf).model_copy(update={"sure": True}),
+        clock(),
+    )
+
+    changed = service.save_meal_entry(
+        session, flat.hijam, meals(flat, flat.maruf, own="2"), clock()
+    )
+
+    assert (changed.own, changed.sure) == (2, True)
+
+
+def test_todays_meals_show_who_is_eating(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10 am Maruf ticked "✓ I'm eating" on his lunch; Hijam has 1
+          lunch, not ticked
+    WHEN  Rabbi (owner) sees today's meals
+    THEN  Maruf's lunch is ticked; Hijam's lunch and everyone's dinner are not
+    """
+    service.save_meal_entry(
+        session,
+        flat.maruf,
+        meals(flat, flat.maruf).model_copy(update={"sure": True}),
+        clock(),
+    )
+    service.save_meal_entry(session, flat.hijam, meals(flat, flat.hijam), clock())
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert {
+        member.name: [count.sure for count in member.meals] for member in today.members
+    } == {
+        "Hijam Shusil": [False, False],
+        "Maruf": [True, False],
+        "Rabbi Hasan": [False, False],
+    }

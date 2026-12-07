@@ -348,8 +348,13 @@ def save_meal_entry(
     check_lives_on(session, member, data.served_on)
     entry = entry_of(session, member.id, data.meal_session_id, data.served_on)
     old_values = entry and counts(entry)
-    entry = entry or MealEntry(home_id=member.home_id, **data.model_dump())
+    entry = entry or MealEntry(
+        home_id=member.home_id, **data.model_dump(exclude={"sure"})
+    )
     entry.own, entry.guests = data.own, data.guests
+    if data.sure is not None:
+        # A tick keeps when it was first made (B43).
+        entry.sure_at = (entry.sure_at or now) if data.sure else None
     session.add(entry)
     session.flush()
     history.record_change(
@@ -369,7 +374,8 @@ def save_meal_entry(
     month = entries_between(session, member.home_id, start, next_month_start(start))
     billable = billable_meals(session, member.home_id, start)
     return MealEntryOut(
-        **data.model_dump(),
+        **data.model_dump(exclude={"sure"}),
+        sure=entry.sure_at is not None,
         member_total=plates(each for each in day if each.membership_id == member.id),
         cook_for=cook_for(
             (each for each in day if each.meal_session_id == entry.meal_session_id),
@@ -999,19 +1005,20 @@ def meal_cost(meals: Decimal, cost: Decimal) -> Decimal:
     return (meals * cost).quantize(PAISA, rounding=ROUND_HALF_UP)
 
 
-def counts(entry: MealEntry) -> dict[str, str]:
+def counts(entry: MealEntry) -> dict[str, str | bool]:
     """An entry's counts for the history, as the database keeps them: ``1.0``.
 
     Args:
         entry: The meal entry.
 
     Returns:
-        Own and guest meals as text.
+        Own and guest meals as text, and whether "✓ I'm eating" is ticked.
     """
     tenth = Decimal("0.1")
     return {
         "own": str(entry.own.quantize(tenth)),
         "guests": str(entry.guests.quantize(tenth)),
+        "sure": entry.sure_at is not None,
     }
 
 
@@ -1286,9 +1293,14 @@ def meal_count(entry: MealEntry | None, session_id: uuid.UUID) -> MealCountOut:
     """A member's meals in one session; none logged means 0."""
     if entry is None:
         return MealCountOut(
-            meal_session_id=session_id, own=Decimal(0), guests=Decimal(0)
+            meal_session_id=session_id, own=Decimal(0), guests=Decimal(0), sure=False
         )
-    return MealCountOut(meal_session_id=session_id, own=entry.own, guests=entry.guests)
+    return MealCountOut(
+        meal_session_id=session_id,
+        own=entry.own,
+        guests=entry.guests,
+        sure=entry.sure_at is not None,
+    )
 
 
 def months_offered(first_month: date, today: date) -> list[date]:
