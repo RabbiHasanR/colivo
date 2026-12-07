@@ -1354,3 +1354,51 @@ def test_deciding_answers_404_for_another_homes_request(
     assert "Karim" not in response.text
     session.refresh(karims)
     assert karims.status == "pending"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: the home's default meals count until a member sets 0",
+)
+def test_home_default_lunch_counts_until_a_member_sets_0(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov, where nobody has set lunch today
+    WHEN  Hijam (manager) sets the home's default lunch to 1, then Maruf sets
+          his lunch today to 0
+    THEN  after the default, everyone has lunch 1 marked default and lunch's
+          Cook for is 3; after Maruf's 0, his lunch is 0, not default, and
+          Cook for is 2
+    """
+    lunch = str(flat.sessions[MealSessionKind.LUNCH].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    saved = client.put(
+        "/api/v1/meal-defaults/home", json=[{"meal_session_id": lunch, "own": "1"}]
+    )
+    with_default = client.get("/api/v1/meals/today").json()["data"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, MealSessionKind.LUNCH, own="0"),
+    )
+    after_zero = client.get("/api/v1/meals/today").json()["data"]
+
+    assert saved.status_code == 200
+    assert [
+        (each["name"], each["meals"][0]["own"], each["meals"][0]["is_default"])
+        for each in with_default["members"]
+    ] == [
+        ("Hijam Shusil", "1.0", True),
+        ("Maruf", "1.0", True),
+        ("Rabbi Hasan", "1.0", True),
+    ]
+    assert with_default["sessions"][0]["cook_for"] == "3.0"
+    maruf = next(each for each in after_zero["members"] if each["name"] == "Maruf")
+    assert (maruf["meals"][0]["own"], maruf["meals"][0]["is_default"]) == ("0.0", False)
+    assert after_zero["sessions"][0]["cook_for"] == "2.0"
