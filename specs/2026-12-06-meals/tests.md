@@ -318,3 +318,26 @@ T28.3 → T33.4, T30.2 → T32.4.
 - [x] T34.6 web integration — My meals today labels each session with its closing time ("Lunch · closes 12:00 pm") ✅ (a locked session keeps "· confirmed, locked")
 - [x] T34.7 web integration — Today's meals shows "closes 12:00 pm" under each session's heading ✅
 - [x] T34.8 web integration — changing Lunch's "closes at" to 12:30 and saving sends lunch `closes_at` "12:30" ✅
+
+## Group 7 — Own meals in any number
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_logs_two_own_lunches`
+(Maruf saves own 2 at lunch today; the answer and today's meals give his
+lunch own 2, and lunch's Cook for counts both)
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member logs two own lunches
+(on Home, + four times on lunch sends one save with own 2; Today's meals
+shows his lunch 2 from its answer)
+
+Changed existing tests (agreed with the sketch): T4.1 and T4.2 (their
+"own over 1" case, 1.5, is now valid; it becomes "own over 10", 10.5).
+
+### B35 — Own meals are 0 or more in half steps, up to 10; guests stay separate; anything else is 422
+
+- [x] T35.1 unit — `test_member_logs_two_and_a_half_own_dinners` (own 2.5 and 1 guest: his total and Cook for count 3.5)
+- [x] T35.2 integration — `PUT /api/v1/meal-entries` answers 422 for own 10.5, 2.3 or −0.5 (T4.1's own cases, parametrised)
+- [x] T35.3 unit — `test_the_database_refuses_own_meals_above_10_or_off_half_steps` (10.5 and 2.3 inserted directly; T4.2's own cases)
+- [ ] T35.4 unit — the migration keeps existing own meals _(widening the type keeps every value; `alembic` up/down is in the automated checks)_
+- [ ] T35.5 web unit — `stepped` goes past 1 with most 10 _(T2.5 already covers `stepped` with any most)_
+- [x] T35.6 web integration — My meals today: + three times on lunch from 1 saves own 2.5
+- [x] T35.7 web integration — the grid's cell popup: + on Own from 1 shows 1.5, and Save sends own 1.5
+- [x] T35.8 web integration — My meals today: + on a lunch of 10 stays 10 and sends no save
