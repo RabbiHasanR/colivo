@@ -63,63 +63,60 @@ module('Acceptance | meal requests', function (hooks) {
     assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
   });
 
-  test.todo(
-    'acceptance: manager approves a change request',
-    async function (assert) {
-      // GIVEN a manager is logged in on 21 Nov; Maruf has 1 lunch today and
-      //       asked for 2
-      // WHEN  on Meals they press Approve on his request
-      // THEN  one approve is sent, nothing read again; the request leaves the
-      //       Change requests card and Maruf's lunch today reads 2
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('manager'),
-        mealMonthApi(
-          mealMonth({
-            members: [gridMember(MARUF_ID, 'Maruf')],
-            entries: [
-              {
-                membership_id: MARUF_ID,
-                meal_session_id: LUNCH_ID,
-                served_on: TODAY,
-                own: '1.0',
-                guests: '0.0',
-              },
-            ],
-          }),
-        ),
-        changeRequestsApi([changeRequest()]),
-        decideRequestApi({
-          request: changeRequest({ status: 'approved', was_own: '2.0' }),
-          entry: {
-            membership_id: MARUF_ID,
-            meal_session_id: LUNCH_ID,
-            served_on: TODAY,
-            own: '2.0',
-            guests: '0.0',
-            sure: false,
-            member_total: '2',
-            cook_for: '2',
-            cook_for_total: '2',
-            day_total: '2',
-            column_total: '2',
-            month_total: '2',
-            billable: '0',
-            billable_meals: '0',
-          },
+  test('acceptance: manager approves a change request', async function (assert) {
+    // GIVEN a manager is logged in on 21 Nov; Maruf has 1 lunch today and
+    //       asked for 2
+    // WHEN  on Meals they press Approve on his request
+    // THEN  one approve is sent, nothing read again; the request leaves the
+    //       Change requests card and Maruf's lunch today reads 2
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      mealMonthApi(
+        mealMonth({
+          members: [gridMember(MARUF_ID, 'Maruf')],
+          entries: [
+            {
+              membership_id: MARUF_ID,
+              meal_session_id: LUNCH_ID,
+              served_on: TODAY,
+              own: '1.0',
+              guests: '0.0',
+            },
+          ],
         }),
-      );
-      await visit('/meals');
-      log.clear();
+      ),
+      changeRequestsApi([changeRequest()]),
+      decideRequestApi({
+        request: changeRequest({ status: 'approved', was_own: '2.0' }),
+        entry: {
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: TODAY,
+          own: '2.0',
+          guests: '0.0',
+          sure: false,
+          member_total: '2',
+          cook_for: '2',
+          cook_for_total: '2',
+          day_total: '2',
+          column_total: '2',
+          month_total: '2',
+          billable: '0',
+          billable_meals: '0',
+        },
+      }),
+    );
+    await visit('/meals');
+    log.clear();
 
-      await click(`[data-test-approve="${REQUEST_ID}"]`);
+    await click(`[data-test-approve="${REQUEST_ID}"]`);
 
-      assert.deepEqual(await log.sent(), [
-        `POST meal-change-requests/${REQUEST_ID}/approve`,
-      ]);
-      assert.dom(`[data-test-change-request="${REQUEST_ID}"]`).doesNotExist();
-      assert.dom(`[data-test-cell="${MARUF_ID}:lunch:${TODAY}"]`).hasText('2');
-    },
-  );
+    assert.deepEqual(await log.sent(), [
+      `POST meal-change-requests/${REQUEST_ID}/approve`,
+    ]);
+    assert.dom(`[data-test-change-request="${REQUEST_ID}"]`).doesNotExist();
+    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:${TODAY}"]`).hasText('2');
+  });
 });

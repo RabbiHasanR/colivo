@@ -51,9 +51,20 @@ function whyLocked(session: TodaySession): string {
     : `${name} closed at ${timeOfDay(session.closes_at)}. Ask the owner or a manager to change it.`;
 }
 
-/** Whether I asked to change a session and nobody has decided yet (B40). */
-function isWaiting(session: TodaySession): boolean {
-  return session.my_request === 'pending';
+/** Where my latest request about a session today is (B40, B41). */
+const REQUEST_TEXT = {
+  pending: 'Asked · waiting',
+  approved: 'Approved',
+  declined: 'Declined',
+} as const;
+
+function requestText(session: TodaySession): string | null {
+  return session.my_request ? REQUEST_TEXT[session.my_request] : null;
+}
+
+/** I may ask (again): nothing asked yet, or the last ask was declined. */
+function canAsk(session: TodaySession): boolean {
+  return !session.my_request || session.my_request === 'declined';
 }
 
 /**
@@ -181,12 +192,15 @@ export default class MyMealsToday extends Component {
                 @disabled={{session.locked}}
               />
               {{#if session.locked}}
-                {{#if (isWaiting session)}}
-                  <span
-                    class="text-xs text-muted"
-                    data-test-my-request={{session.kind}}
-                  >Asked · waiting</span>
-                {{else}}
+                {{#let (requestText session) as |text|}}
+                  {{#if text}}
+                    <span
+                      class="text-xs text-muted"
+                      data-test-my-request={{session.kind}}
+                    >{{text}}</span>
+                  {{/if}}
+                {{/let}}
+                {{#if (canAsk session)}}
                   <Button
                     @variant="link"
                     data-test-ask-change={{session.kind}}

@@ -1,4 +1,10 @@
-import { jsonRequest, readRequest, saveRequest, type Records } from './request';
+import {
+  apiRequest,
+  jsonRequest,
+  readRequest,
+  saveRequest,
+  type Records,
+} from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -27,6 +33,7 @@ export type UndoFields = Schemas['MealDayKeyIn'];
 /** A meal session on Home rules, and what saving them sends. */
 export type ChangeRequest = Schemas['ChangeRequestOut'];
 export type ChangeRequestFields = Schemas['ChangeRequestIn'];
+export type RequestDecided = Schemas['RequestDecidedOut'];
 
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
@@ -102,4 +109,19 @@ export function saveMealSessions(sessions: MealSessionFields[]) {
  */
 export function askChange(fields: ChangeRequestFields) {
   return jsonRequest('POST', 'meal-change-requests', fields);
+}
+
+/** Open change requests (owner and managers: everyone's), kept in the cache. */
+export function getChangeRequests() {
+  return readRequest('meal-change-requests', {
+    resource: 'meal-change-request',
+  });
+}
+
+/**
+ * Approve or decline a change request (owner and managers, B41). Its answer
+ * updates the page by hand, so it names no records.
+ */
+export function decideRequest(id: string, decision: 'approve' | 'decline') {
+  return apiRequest('POST', `meal-change-requests/${id}/${decision}`);
 }

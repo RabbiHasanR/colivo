@@ -293,4 +293,32 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert.dom('[data-test-ask-dialog]').exists();
     assert.dom('[data-test-ask-refusal]').hasText(ALREADY_ASKED);
   });
+
+  test('a decided request shows Approved, or Declined with Ask to change', async function (assert) {
+    // GIVEN Maruf's lunch is locked and his request about it was approved,
+    //       or declined
+    // WHEN  he sees My meals today
+    // THEN  lunch reads "Approved" with no Ask to change; or "Declined",
+    //       with Ask to change to ask again
+    const meals = this.owner.lookup('service:meals');
+    const cases = [
+      { my_request: 'approved', text: 'Approved', canAsk: false },
+      { my_request: 'declined', text: 'Declined', canAsk: true },
+    ] as const;
+    for (const { my_request, text, canAsk } of cases) {
+      meals.today = {
+        ...marufsDay,
+        sessions: [
+          todaySession(LUNCH_ID, 'lunch', '2', { locked: true, my_request }),
+          todaySession(DINNER_ID, 'dinner', '2'),
+        ],
+      };
+      await render(<template><MyMealsToday /></template>);
+
+      assert.dom('[data-test-my-request="lunch"]').hasText(text);
+      assert
+        .dom('[data-test-ask-change="lunch"]')
+        .exists({ count: canAsk ? 1 : 0 }, my_request);
+    }
+  });
 });

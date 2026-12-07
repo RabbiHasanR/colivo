@@ -98,18 +98,31 @@ export function loggedInAs(
 }
 
 /**
- * What a new home's Home page reads: the checklist (owner and managers) and,
- * since Phase 3, today's meals with only Rabbi living there. One handler, so
- * every test that starts with it keeps working.
+ * What a new home's pages read: the checklist (owner and managers) and,
+ * since Phase 3, today's meals with only Rabbi living there and no open
+ * change requests (Meals, owner and managers). One handler, so every test
+ * that starts with it keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today)$/,
-  ({ request }) =>
-    HttpResponse.json(
-      new URL(request.url).pathname.endsWith('/meals/today')
-        ? { success: true, message: "Today's meals", data: onlyRabbiToday }
-        : newHomeSetupBody,
-    ),
+  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests)$/,
+  ({ request }) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith('/meals/today')) {
+      return HttpResponse.json({
+        success: true,
+        message: "Today's meals",
+        data: onlyRabbiToday,
+      });
+    }
+    if (path.endsWith('/meal-change-requests')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Change requests',
+        data: [],
+      });
+    }
+    return HttpResponse.json(newHomeSetupBody);
+  },
 );
 
 // --- A person in two homes (Phase 1b) -------------------------------------

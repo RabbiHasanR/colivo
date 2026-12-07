@@ -8,7 +8,10 @@ import {
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
+  REQUEST_ID,
+  changeRequest,
   confirmMealsApi,
+  decideRequestApi,
   mealMonth,
   mealMonthApi,
   mealSessionsApi,
@@ -200,5 +203,72 @@ module('Unit | Service | meals', function (hooks) {
       'GET meals',
     ]);
     assert.true(sessions[0]?.is_on);
+  });
+
+  test('an approval shows its answer on Home and in the grid, with nothing read again', async function (assert) {
+    // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 1; he
+    //       asked for 2
+    // WHEN  his request is approved, and Home and the grid are shown again
+    // THEN  only the approve is sent; Home and the grid show his lunch 2,
+    //       from the answer
+    const today = '2026-11-21';
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['1', '0'], ['0', '0'], '1'),
+          ],
+        }),
+      ),
+      mealMonthApi(
+        mealMonth({
+          entries: [
+            {
+              membership_id: MARUF_ID,
+              meal_session_id: LUNCH_ID,
+              served_on: today,
+              own: '1.0',
+              guests: '0.0',
+            },
+          ],
+        }),
+      ),
+      decideRequestApi({
+        request: changeRequest({ status: 'approved' }),
+        entry: {
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: today,
+          own: '2.0',
+          guests: '0.0',
+          sure: false,
+          member_total: '2',
+          cook_for: '2',
+          cook_for_total: '2',
+          day_total: '2',
+          column_total: '2',
+          month_total: '2',
+          billable: '0',
+          billable_meals: '0',
+        },
+      }),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.decide(REQUEST_ID, 'approve');
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), [
+      `POST meal-change-requests/${REQUEST_ID}/approve`,
+    ]);
+    const maruf = meals.today?.members[0] ?? { meals: [] };
+    assert.strictEqual(mealIn(maruf, { id: LUNCH_ID }).own, '2.0');
+    assert.strictEqual(meals.month?.entries[0]?.own, '2.0');
   });
 });

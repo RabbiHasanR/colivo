@@ -3,6 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import {
   askChange,
   confirmMeals,
+  decideRequest,
+  getChangeRequests,
   getMealMonth,
   getMealSessions,
   getTodaysMeals,
@@ -13,6 +15,7 @@ import {
   type ChangeRequest,
   type ChangeRequestFields,
   type ConfirmFields,
+  type RequestDecided,
   type MealDayFields,
   type MealEntryFields,
   type Confirmed,
@@ -30,6 +33,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  ChangeRequest,
   ChangeRequestFields,
   ConfirmFields,
   GridMember,
@@ -151,6 +155,9 @@ export default class MealsService extends Service {
   /** The month the meal grid shows: a plain copy, as with `today`. */
   @tracked month: MealMonth | null = null;
 
+  /** Open change requests, for the owner and managers on Meals (B41). */
+  @tracked requests: ChangeRequest[] = [];
+
   /** Read today's meals (from the cache while fresh) for Home to show. */
   async readToday(): Promise<void> {
     await this.store.request(getTodaysMeals());
@@ -174,15 +181,7 @@ export default class MealsService extends Service {
     const { content } = await this.store.request<SavedMeals>(
       saveMealEntry(fields),
     );
-    this.showInMonth(monthOf(content.served_on), (grid) =>
-      gridWithSaved(grid, content),
-    );
-    if (this.today?.date !== content.served_on) return;
-    const { sessions, cook_for_total, members } = withSaved(
-      this.today,
-      content,
-    );
-    this.showToday({ sessions, cook_for_total, members });
+    this.showSaved(content);
   }
 
   /**
@@ -254,6 +253,27 @@ export default class MealsService extends Service {
     });
   }
 
+  /** Read the open change requests (from the cache while fresh) for Meals. */
+  async readRequests(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<ChangeRequest[]>>(getChangeRequests());
+    this.requests = content.data;
+  }
+
+  /**
+   * Approve or decline a change request (B41). It leaves the list on the
+   * page and in the cache, and an approved meal shows as a save does, with
+   * nothing read again.
+   */
+  async decide(id: string, decision: 'approve' | 'decline'): Promise<void> {
+    const { content } = await this.store.request<RequestDecided>(
+      decideRequest(id, decision),
+    );
+    if (content.entry) this.showSaved(content.entry);
+    this.store.removeFromList(getChangeRequests(), 'meal-change-request', id);
+    this.requests = this.requests.filter((request) => request.id !== id);
+  }
+
   /** The home's meal sessions for Home rules (from the cache while fresh). */
   async readSessions(): Promise<MealSession[]> {
     const { content } =
@@ -298,6 +318,19 @@ export default class MealsService extends Service {
         return { ...session, confirmed_by, confirmed_at, locked, can_undo };
       }),
     });
+  }
+
+  /**
+   * A saved meal on the page, with nothing read again (B72): in its month's
+   * grid, and on Home when the date is today.
+   */
+  private showSaved(saved: SavedMeals): void {
+    this.showInMonth(monthOf(saved.served_on), (grid) =>
+      gridWithSaved(grid, saved),
+    );
+    if (this.today?.date !== saved.served_on) return;
+    const { sessions, cook_for_total, members } = withSaved(this.today, saved);
+    this.showToday({ sessions, cook_for_total, members });
   }
 
   /** Today's meals with `fields` changed, on Home and in the cache (B72). */

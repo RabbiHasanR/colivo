@@ -415,7 +415,7 @@ grid cell reads 2)
 Changed existing tests (agreed with the sketch): answers gain fields
 (`sure` on meal counts and saved entries, `my_request` on today's
 sessions), so tests that check exact keys and the web fixtures
-(`todaySession`, `mealIn` data) gain them. While building (user's choice, 7 Dec): a meal entry's history values gain `"sure"`, so `test_every_meal_entry_change_is_kept_in_history` and `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` expect `"sure": False` too.
+(`todaySession`, `mealIn` data) gain them; the shared `newHomeSetup` handler also answers no open change requests, which Meals now reads for the owner and managers. While building (user's choice, 7 Dec): a meal entry's history values gain `"sure"`, so `test_every_meal_entry_change_is_kept_in_history` and `test_manager_changes_meals_in_a_confirmed_session_and_billable_follows` expect `"sure": False` too.
 
 ### B40 — After the lock a member asks for a change; one open request per meal
 
@@ -445,11 +445,11 @@ sessions), so tests that check exact keys and the web fixtures
 - [x] T41.7 integration — `POST …/{id}/approve` answers 200 with the request and the meal's new totals ✅ (`test_approving_answers_200_with_the_meal_totals`)
 - [x] T41.8 integration — `POST …/{id}/decline` answers 200 with no entry ✅ (`test_declining_answers_200_without_an_entry`)
 - [x] T41.9 integration — `GET /api/v1/meal-change-requests` answers 200 with the list ✅ (`test_listing_answers_200_with_open_requests`)
-- [x] T41.10 web integration — the Change requests card lists "Maruf · Lunch, 21 Nov · 1 → 2 · +1 guest"; Approve sends one approve and the row goes
-- [x] T41.11 web integration — Decline sends one decline and the row goes
-- [x] T41.12 web integration — no card while there are no open requests
-- [x] T41.13 web integration — My meals today shows "Approved", or "Declined" with "Ask to change" again
-- [x] T41.14 web unit — an approval updates the grid and today's meals from its answer (no re-read)
+- [x] T41.10 web integration — the Change requests card lists "Maruf · Lunch, 21 Nov · 1 → 2 · +1 guest"; Approve sends one approve and the row goes ✅
+- [x] T41.11 web integration — Decline sends one decline and the row goes ✅ (passed at once after T41.10, checked by sending approve from Decline)
+- [x] T41.12 web integration — no card while there are no open requests ✅
+- [x] T41.13 web integration — My meals today shows "Approved", or "Declined" with "Ask to change" again ✅
+- [x] T41.14 web unit — an approval updates the grid and today's meals from its answer (no re-read) ✅
 
 ### B42 — A member can't decide (403); another home's request is 404
 
