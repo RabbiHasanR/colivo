@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -1027,3 +1027,62 @@ def test_member_cant_undo_a_confirmation(
     )
     [day] = session.exec(select(MealSessionDay)).all()
     assert day.confirmed_by == flat.hijam.id
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a member asks after the lock, a manager approves"
+)
+def test_member_asks_to_change_a_locked_lunch_and_a_manager_approves(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today; at 12:30 pm lunch has closed for him
+    WHEN  Maruf asks for 2 lunches and 1 guest, and Hijam (manager) approves
+    THEN  the ask answers 201 pending, Hijam's list has it, the approval
+          answers 200, and today's meals give Maruf lunch 2 + 1 guest and
+          his request approved
+    """
+    lunch = flat.sessions[MealSessionKind.LUNCH].id
+    service.save_meal_entry(
+        session,
+        flat.maruf,
+        MealEntryIn(
+            membership_id=flat.maruf.id,
+            meal_session_id=lunch,
+            served_on=TODAY_DATE,
+            own=Decimal(1),
+        ),
+        clock(),
+    )
+    clock.advance(timedelta(hours=2, minutes=30))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    asked = client.post(
+        "/api/v1/meal-change-requests",
+        json={
+            "meal_session_id": str(lunch),
+            "served_on": TODAY,
+            "own": "2",
+            "guests": "1",
+        },
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    listed = client.get("/api/v1/meal-change-requests").json()["data"]
+    approved = client.post(
+        f"/api/v1/meal-change-requests/{asked.json()['data']['id']}/approve"
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert asked.status_code == 201
+    assert asked.json()["data"]["status"] == "pending"
+    assert [each["name"] for each in listed] == ["Maruf"]
+    assert approved.status_code == 200
+    maruf = next(each for each in today["members"] if each["name"] == "Maruf")
+    lunch_meals = maruf["meals"][0]
+    assert (lunch_meals["own"], lunch_meals["guests"]) == ("2.0", "1.0")
+    assert [each["my_request"] for each in today["sessions"]] == ["approved", None]
