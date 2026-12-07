@@ -272,6 +272,8 @@ const API = {
         home_guests: 0,
         ...CONFIRMED,
         locked: false,
+        // Confirmed before lunch closes: the owner may still undo it (B38).
+        can_undo: true,
       },
       {
         id: 's3',
@@ -282,6 +284,7 @@ const API = {
         confirmed_by: null,
         confirmed_at: null,
         locked: false,
+        can_undo: false,
       },
     ],
     cook_for_total: '6.0',
@@ -658,6 +661,7 @@ const MEMBER = {
     sessions: API['meals/today'].sessions.map((session) => ({
       ...session,
       locked: Boolean(session.confirmed_by),
+      can_undo: false,
     })),
     my_membership_id: 'm3',
   },
@@ -785,7 +789,31 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-home-guests="2026-12-06"]',
   },
+  {
+    name: 'meals-confirm',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-confirm-range]',
+    then: '[data-test-confirm-choice="range"]',
+  },
   { ...asMember('meals', '/meals'), height: 1400 },
+  {
+    // Lunch has closed and nobody confirmed it (B36).
+    name: 'member-home-closed',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.kind === 'lunch'
+            ? { ...session, confirmed_by: null, confirmed_at: null }
+            : session,
+        ),
+      },
+    },
+  },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
   {
     name: 'home-switcher',
