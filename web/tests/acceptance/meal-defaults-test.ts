@@ -46,9 +46,9 @@ module('Acceptance | meal defaults', function (hooks) {
         mealDefaults(),
         mealDefaults({
           sessions: [
-            sessionDefault(BREAKFAST_ID, 'breakfast'),
-            sessionDefault(LUNCH_ID, 'lunch', { mine: '1.0' }),
-            sessionDefault(DINNER_ID, 'dinner'),
+            sessionDefault(BREAKFAST_ID, 'Breakfast'),
+            sessionDefault(LUNCH_ID, 'Lunch', { mine: '1.0' }),
+            sessionDefault(DINNER_ID, 'Dinner'),
           ],
         }),
         sent,
@@ -60,8 +60,8 @@ module('Acceptance | meal defaults', function (hooks) {
     await visit('/profile');
     log.clear();
 
-    await click('[data-test-my-defaults] [data-test-more="lunch"]');
-    await click('[data-test-my-defaults] [data-test-more="lunch"]');
+    await click(`[data-test-my-defaults] [data-test-more="${LUNCH_ID}"]`);
+    await click(`[data-test-my-defaults] [data-test-more="${LUNCH_ID}"]`);
     await click('[data-test-save-my-defaults]');
     assert.deepEqual(await log.sent(), ['PUT meal-defaults/me']);
     assert.deepEqual(sent, [
@@ -73,7 +73,9 @@ module('Acceptance | meal defaults', function (hooks) {
 
     await visit('/');
 
-    assert.dom('[data-test-my-meals] [data-test-count="lunch"]').hasText('1');
-    assert.dom('[data-test-my-default="lunch"]').hasText('· default');
+    assert
+      .dom(`[data-test-my-meals] [data-test-count="${LUNCH_ID}"]`)
+      .hasText('1');
+    assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).hasText('· default');
   });
 });

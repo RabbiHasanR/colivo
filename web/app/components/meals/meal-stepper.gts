@@ -4,8 +4,10 @@ import { mealCount } from '../../utils/meals';
 
 interface MealStepperSignature {
   Args: {
-    /** What it counts, for its buttons and hooks: `lunch`. */
+    /** What it counts, for its buttons: "Lunch". */
     name: string;
+    /** Its test hook: the session's id, or a member's for guests. */
+    key: string;
     /** The count as the API sends it: "1.0". */
     value: string;
     onLess: () => void;
@@ -23,19 +25,19 @@ const MealStepper: TOC<MealStepperSignature> = <template>
       aria-label="Less {{@name}}"
       class="size-10 text-lg disabled:opacity-40"
       disabled={{@disabled}}
-      data-test-less={{@name}}
+      data-test-less={{@key}}
       {{on "click" @onLess}}
     >−</button>
     <span
       class="min-w-6 text-center font-semibold"
-      data-test-count={{@name}}
+      data-test-count={{@key}}
     >{{mealCount @value}}</span>
     <button
       type="button"
       aria-label="More {{@name}}"
       class="text-brand size-10 text-lg disabled:opacity-40"
       disabled={{@disabled}}
-      data-test-more={{@name}}
+      data-test-more={{@key}}
       {{on "click" @onMore}}
     >+</button>
   </span>

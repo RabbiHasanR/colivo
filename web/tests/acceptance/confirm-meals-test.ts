@@ -88,9 +88,11 @@ module('Acceptance | confirm meals', function (hooks) {
     log.clear();
 
     await click(`[data-test-home-guests="${TODAY}"]`);
-    await click('[data-test-home-guests-dialog] [data-test-more="dinner"]');
+    await click(
+      `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+    );
     await click('[data-test-home-guests-save]');
-    await click(`[data-test-confirm="dinner:${TODAY}"]`);
+    await click(`[data-test-confirm="${DINNER_ID}:${TODAY}"]`);
 
     assert.deepEqual(await log.sent(), [
       'PUT meal-days',
@@ -123,8 +125,8 @@ module('Acceptance | confirm meals', function (hooks) {
       todaysMealsApi(
         todaysMeals({
           sessions: [
-            todaySession(LUNCH_ID, 'lunch', '0'),
-            todaySession(DINNER_ID, 'dinner', '0'),
+            todaySession(LUNCH_ID, 'Lunch', '0'),
+            todaySession(DINNER_ID, 'Dinner', '0'),
           ],
         }),
       ),
@@ -155,7 +157,7 @@ module('Acceptance | confirm meals', function (hooks) {
     await fillIn('[data-test-confirm-from]', '2026-11-15');
     await fillIn('[data-test-confirm-to]', TODAY);
     await click('[data-test-confirm-range-submit]');
-    await click('[data-test-today-undo="dinner"]');
+    await click(`[data-test-today-undo="${DINNER_ID}"]`);
 
     assert.deepEqual(await log.sent(), [
       'POST meal-days/confirm',
@@ -164,9 +166,9 @@ module('Acceptance | confirm meals', function (hooks) {
     assert
       .dom('[data-test-confirmed="2026-11-15"]')
       .hasText('✓ Lunch · ✓ Dinner');
-    assert.dom(`[data-test-confirm="dinner:${TODAY}"]`).exists();
+    assert.dom(`[data-test-confirm="${DINNER_ID}:${TODAY}"]`).exists();
     assert
-      .dom('[data-test-today-status="dinner"]')
+      .dom(`[data-test-today-status="${DINNER_ID}"]`)
       .hasText('Waiting · not counted yet');
   });
 });

@@ -12,35 +12,35 @@ import MealsNote from 'colivo-web/components/meals/meals-note';
 type GridSessions = MealMonth['sessions'];
 
 const lunchAndDinner: GridSessions = [
-  { id: LUNCH_ID, kind: 'lunch', is_on: true },
-  { id: DINNER_ID, kind: 'dinner', is_on: true },
+  { id: LUNCH_ID, name: 'Lunch', is_on: true },
+  { id: DINNER_ID, name: 'Dinner', is_on: true },
 ];
 
 module('Integration | Component | meals/meals-note', function (hooks) {
   setupRenderingTest(hooks);
 
-  const cases: [string, GridSessions][] = [
-    ['Breakfast not in the grid', lunchAndDinner],
+  const cases: [string, GridSessions, string][] = [
+    ['Breakfast not in the grid', lunchAndDinner, 'Lunch, Dinner'],
     [
       'Breakfast off with meals this month',
       [
-        { id: BREAKFAST_ID, kind: 'breakfast', is_on: false },
+        { id: BREAKFAST_ID, name: 'Breakfast', is_on: false },
         ...lunchAndDinner,
       ],
+      'Lunch, Dinner (Breakfast off)',
     ],
   ];
-  for (const [name, sessions] of cases) {
-    test(`the note names the sessions on and off, and links to Home rules (${name})`, async function (assert) {
-      // GIVEN Lunch and Dinner are on and Breakfast is off
+  for (const [name, sessions, named] of cases) {
+    test(`the note names the grid's sessions on and off, and links to Home rules (${name})`, async function (assert) {
+      // GIVEN Lunch and Dinner are on; Breakfast is off, in the grid only
+      //       when it has meals this month
       // WHEN  the Meals note is shown
-      // THEN  it reads "Sessions: Lunch, Dinner (Breakfast off)", with
+      // THEN  it names the grid's sessions, those off in brackets, with
       //       "Home rules" linking to Home rules
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       await render(<template><MealsNote @sessions={{sessions}} /></template>);
 
-      assert
-        .dom('[data-test-meals-note]')
-        .includesText('Sessions: Lunch, Dinner (Breakfast off)');
+      assert.dom('[data-test-meals-note]').includesText(`Sessions: ${named} ·`);
       assert
         .dom('[data-test-home-rules-link]')
         .hasAttribute('href', '/settings/rules');

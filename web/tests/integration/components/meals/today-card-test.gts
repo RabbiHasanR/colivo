@@ -34,11 +34,11 @@ module('Integration | Component | meals/today-card', function (hooks) {
     );
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '2', {
+        todaySession(LUNCH_ID, 'Lunch', '2', {
           confirmed_by: 'Rabbi Hasan',
           confirmed_at: '2026-11-21T14:10:00+06:00',
         }),
-        todaySession(DINNER_ID, 'dinner', '4'),
+        todaySession(DINNER_ID, 'Dinner', '4'),
       ],
     });
     await render(
@@ -46,17 +46,17 @@ module('Integration | Component | meals/today-card', function (hooks) {
     );
 
     assert
-      .dom('[data-test-today-session="lunch"]')
+      .dom(`[data-test-today-session="${LUNCH_ID}"]`)
       .hasText('Lunch · cook for 2');
     assert
-      .dom('[data-test-today-status="lunch"]')
+      .dom(`[data-test-today-status="${LUNCH_ID}"]`)
       .hasText('Confirmed by Rabbi · 2:10 pm · locked for members');
     assert
-      .dom('[data-test-today-status="dinner"]')
+      .dom(`[data-test-today-status="${DINNER_ID}"]`)
       .hasText('Waiting · not counted yet');
-    assert.dom('[data-test-today-confirm="lunch"]').doesNotExist();
+    assert.dom(`[data-test-today-confirm="${LUNCH_ID}"]`).doesNotExist();
 
-    await click('[data-test-today-confirm="dinner"]');
+    await click(`[data-test-today-confirm="${DINNER_ID}"]`);
 
     assert.deepEqual(sent, [
       { served_on: '2026-11-21', meal_session_ids: [DINNER_ID] },
@@ -81,8 +81,8 @@ module('Integration | Component | meals/today-card', function (hooks) {
     );
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '1', { home_guests: 1 }),
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '1', { home_guests: 1 }),
       ],
     });
     await render(
@@ -92,7 +92,9 @@ module('Integration | Component | meals/today-card', function (hooks) {
     await click('[data-test-add-home-guest]');
 
     assert.dom('[data-test-home-guests-dialog]').containsText('21 Nov');
-    await click('[data-test-home-guests-dialog] [data-test-more="dinner"]');
+    await click(
+      `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+    );
     await click('[data-test-home-guests-save]');
     assert.deepEqual(sent, [
       { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
@@ -119,8 +121,8 @@ module('Integration | Component | meals/today-card', function (hooks) {
     const meals = this.owner.lookup('service:meals');
     meals.today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '1', {
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '1', {
           confirmed_by: 'Hijam Shusil',
           confirmed_at: '2026-11-21T10:00:00+06:00',
           can_undo: true,
@@ -138,13 +140,13 @@ module('Integration | Component | meals/today-card', function (hooks) {
       </template>,
     );
 
-    await click('[data-test-today-undo="dinner"]');
+    await click(`[data-test-today-undo="${DINNER_ID}"]`);
 
     assert.deepEqual(sent, [
       { meal_session_id: DINNER_ID, served_on: '2026-11-21' },
     ]);
     assert
-      .dom('[data-test-today-status="dinner"]')
+      .dom(`[data-test-today-status="${DINNER_ID}"]`)
       .hasText('Waiting · not counted yet');
   });
 
@@ -155,7 +157,7 @@ module('Integration | Component | meals/today-card', function (hooks) {
     // THEN  lunch has no Undo, and no Confirm
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '2', {
+        todaySession(LUNCH_ID, 'Lunch', '2', {
           confirmed_by: 'Hijam Shusil',
           confirmed_at: '2026-11-21T10:00:00+06:00',
           can_undo: false,
@@ -167,7 +169,7 @@ module('Integration | Component | meals/today-card', function (hooks) {
       <template><TodayCard @today={{today}} @canManage={{true}} /></template>,
     );
 
-    assert.dom('[data-test-today-undo="lunch"]').doesNotExist();
-    assert.dom('[data-test-today-confirm="lunch"]').doesNotExist();
+    assert.dom(`[data-test-today-undo="${LUNCH_ID}"]`).doesNotExist();
+    assert.dom(`[data-test-today-confirm="${LUNCH_ID}"]`).doesNotExist();
   });
 });

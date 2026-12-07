@@ -51,8 +51,8 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     await render(<template><MyMealsToday /></template>);
 
     await Promise.all([
-      click('[data-test-more="lunch"]'),
-      click('[data-test-more="lunch"]'),
+      click(`[data-test-more="${LUNCH_ID}"]`),
+      click(`[data-test-more="${LUNCH_ID}"]`),
     ]);
 
     assert.deepEqual(sent, [
@@ -64,7 +64,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
         guests: '0.0',
       },
     ]);
-    assert.dom('[data-test-count="lunch"]').hasText('1');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
   });
 
   test("a refused save shows the API's message and puts the old count back", async function (assert) {
@@ -78,10 +78,10 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = marufsDay;
     await render(<template><MyMealsToday /></template>);
 
-    await click('[data-test-more="lunch"]');
+    await click(`[data-test-more="${LUNCH_ID}"]`);
 
     assert.dom('[data-test-meals-refusal]').hasText(ended);
-    assert.dom('[data-test-count="lunch"]').hasText('0');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('0');
   });
 
   test('a session locked for me shows confirmed, its stepper is off, and the sentence says why', async function (assert) {
@@ -95,23 +95,23 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = {
       ...marufsDay,
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '1', {
+        todaySession(LUNCH_ID, 'Lunch', '1', {
           confirmed_by: 'Rabbi Hasan',
           confirmed_at: '2026-11-21T14:10:00+06:00',
           locked: true,
         }),
-        todaySession(DINNER_ID, 'dinner', '2'),
+        todaySession(DINNER_ID, 'Dinner', '2'),
       ],
     };
 
     await render(<template><MyMealsToday /></template>);
 
     assert
-      .dom('[data-test-my-session="lunch"]')
+      .dom(`[data-test-my-session="${LUNCH_ID}"]`)
       .hasText('Lunch · confirmed, locked');
-    assert.dom('[data-test-more="lunch"]').isDisabled();
-    assert.dom('[data-test-less="lunch"]').isDisabled();
-    assert.dom('[data-test-more="dinner"]').isNotDisabled();
+    assert.dom(`[data-test-more="${LUNCH_ID}"]`).isDisabled();
+    assert.dom(`[data-test-less="${LUNCH_ID}"]`).isDisabled();
+    assert.dom(`[data-test-more="${DINNER_ID}"]`).isNotDisabled();
     assert
       .dom('[data-test-my-meals-note]')
       .hasText(
@@ -131,18 +131,18 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = {
       ...marufsDay,
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
-        todaySession(DINNER_ID, 'dinner', '2'),
+        todaySession(LUNCH_ID, 'Lunch', '1', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
       ],
     };
 
     await render(<template><MyMealsToday /></template>);
 
     assert
-      .dom('[data-test-my-session="lunch"]')
+      .dom(`[data-test-my-session="${LUNCH_ID}"]`)
       .hasText('Lunch · closed, locked');
-    assert.dom('[data-test-more="lunch"]').isDisabled();
-    assert.dom('[data-test-less="lunch"]').isDisabled();
+    assert.dom(`[data-test-more="${LUNCH_ID}"]`).isDisabled();
+    assert.dom(`[data-test-less="${LUNCH_ID}"]`).isDisabled();
     assert
       .dom('[data-test-my-meals-note]')
       .hasText(
@@ -160,10 +160,10 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     await render(<template><MyMealsToday /></template>);
 
     assert
-      .dom('[data-test-my-session="lunch"]')
+      .dom(`[data-test-my-session="${LUNCH_ID}"]`)
       .hasText('Lunch · closes 12:00 pm');
     assert
-      .dom('[data-test-my-session="dinner"]')
+      .dom(`[data-test-my-session="${DINNER_ID}"]`)
       .hasText('Dinner · closes 6:00 pm');
   });
 
@@ -187,7 +187,9 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     };
     await render(<template><MyMealsToday /></template>);
 
-    await Promise.all([1, 2, 3].map(() => click('[data-test-more="lunch"]')));
+    await Promise.all(
+      [1, 2, 3].map(() => click(`[data-test-more="${LUNCH_ID}"]`)),
+    );
 
     assert.deepEqual(
       sent.map(({ own }) => own),
@@ -215,9 +217,9 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     };
     await render(<template><MyMealsToday /></template>);
 
-    await click('[data-test-more="lunch"]');
+    await click(`[data-test-more="${LUNCH_ID}"]`);
 
-    assert.dom('[data-test-count="lunch"]').hasText('10');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('10');
     assert.deepEqual(sent, []);
   });
 
@@ -233,8 +235,8 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = {
       ...marufsDay,
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '2', { locked: true }),
-        todaySession(DINNER_ID, 'dinner', '2'),
+        todaySession(LUNCH_ID, 'Lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
       ],
       members: [
         todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['1.0', '0.0'], '2.0'),
@@ -242,8 +244,8 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     };
     await render(<template><MyMealsToday /></template>);
 
-    assert.dom('[data-test-ask-change="dinner"]').doesNotExist();
-    await click('[data-test-ask-change="lunch"]');
+    assert.dom(`[data-test-ask-change="${DINNER_ID}"]`).doesNotExist();
+    await click(`[data-test-ask-change="${LUNCH_ID}"]`);
     await click('[data-test-ask-dialog] [data-test-more="own"]');
     await click('[data-test-ask-dialog] [data-test-more="own"]');
     await click('[data-test-ask-send]');
@@ -257,7 +259,9 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       },
     ]);
     assert.dom('[data-test-ask-dialog]').doesNotExist();
-    assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
+    assert
+      .dom(`[data-test-my-request="${LUNCH_ID}"]`)
+      .hasText('Asked · waiting');
   });
 
   test('a refused request shows why and keeps the popup open', async function (assert) {
@@ -281,13 +285,13 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = {
       ...marufsDay,
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '2', { locked: true }),
-        todaySession(DINNER_ID, 'dinner', '2'),
+        todaySession(LUNCH_ID, 'Lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
       ],
     };
     await render(<template><MyMealsToday /></template>);
 
-    await click('[data-test-ask-change="lunch"]');
+    await click(`[data-test-ask-change="${LUNCH_ID}"]`);
     await click('[data-test-ask-send]');
 
     assert.dom('[data-test-ask-dialog]').exists();
@@ -309,15 +313,15 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       meals.today = {
         ...marufsDay,
         sessions: [
-          todaySession(LUNCH_ID, 'lunch', '2', { locked: true, my_request }),
-          todaySession(DINNER_ID, 'dinner', '2'),
+          todaySession(LUNCH_ID, 'Lunch', '2', { locked: true, my_request }),
+          todaySession(DINNER_ID, 'Dinner', '2'),
         ],
       };
       await render(<template><MyMealsToday /></template>);
 
-      assert.dom('[data-test-my-request="lunch"]').hasText(text);
+      assert.dom(`[data-test-my-request="${LUNCH_ID}"]`).hasText(text);
       assert
-        .dom('[data-test-ask-change="lunch"]')
+        .dom(`[data-test-ask-change="${LUNCH_ID}"]`)
         .exists({ count: canAsk ? 1 : 0 }, my_request);
     }
   });
@@ -338,19 +342,19 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = {
       ...marufsDay,
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
-        todaySession(DINNER_ID, 'dinner', '2'),
+        todaySession(LUNCH_ID, 'Lunch', '1', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
       ],
     };
     await render(<template><MyMealsToday /></template>);
 
-    assert.dom('[data-test-sure="lunch"]').doesNotExist();
-    await click('[data-test-sure="dinner"]');
+    assert.dom(`[data-test-sure="${LUNCH_ID}"]`).doesNotExist();
+    await click(`[data-test-sure="${DINNER_ID}"]`);
     assert
-      .dom('[data-test-sure="dinner"]')
+      .dom(`[data-test-sure="${DINNER_ID}"]`)
       .hasText("✓ I'm eating")
       .hasAttribute('aria-pressed', 'true');
-    await click('[data-test-sure="dinner"]');
+    await click(`[data-test-sure="${DINNER_ID}"]`);
 
     assert.deepEqual(
       sent.map(({ meal_session_id, own, sure }) => [
@@ -364,7 +368,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       ],
     );
     assert
-      .dom('[data-test-sure="dinner"]')
+      .dom(`[data-test-sure="${DINNER_ID}"]`)
       .hasAttribute('aria-pressed', 'false');
   });
 
@@ -392,12 +396,12 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     meals.today = todaysMeals({ members: [maruf], my_membership_id: MARUF_ID });
     await render(<template><MyMealsToday /></template>);
 
-    assert.dom('[data-test-count="lunch"]').hasText('1');
-    assert.dom('[data-test-my-default="lunch"]').hasText('· default');
-    assert.dom('[data-test-my-default="dinner"]').doesNotExist();
-    await click('[data-test-more="lunch"]');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
+    assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).hasText('· default');
+    assert.dom(`[data-test-my-default="${DINNER_ID}"]`).doesNotExist();
+    await click(`[data-test-more="${LUNCH_ID}"]`);
 
-    assert.dom('[data-test-count="lunch"]').hasText('1.5');
-    assert.dom('[data-test-my-default="lunch"]').doesNotExist();
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1.5');
+    assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).doesNotExist();
   });
 });

@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { GridMember, GridSession } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { OWN_MOST, mealCount, sessionName, stepped } from '../../utils/meals';
+import { OWN_MOST, mealCount, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
@@ -86,9 +86,7 @@ export default class MealCellDialog extends Component<MealCellDialogSignature> {
 
   <template>
     <FormDialog
-      @title="{{@member.name}} · {{sessionName @session.kind}} · {{dayMonth
-        @day
-      }}"
+      @title="{{@member.name}} · {{@session.name}} · {{dayMonth @day}}"
       @onClose={{@onClose}}
       data-test-meal-dialog
     >
@@ -97,6 +95,7 @@ export default class MealCellDialog extends Component<MealCellDialogSignature> {
           <span class="text-[15px] font-medium">Own</span>
           <MealStepper
             @name="own"
+            @key="own"
             @value={{this.own}}
             @onLess={{fn this.stepOwn -1}}
             @onMore={{fn this.stepOwn 1}}
@@ -106,6 +105,7 @@ export default class MealCellDialog extends Component<MealCellDialogSignature> {
           <span class="text-[15px] font-medium">Guests</span>
           <MealStepper
             @name="guests"
+            @key="guests"
             @value={{this.guests}}
             @onLess={{fn this.stepGuests -1}}
             @onMore={{fn this.stepGuests 1}}

@@ -47,22 +47,35 @@ module(
       );
 
       assert.dom('[data-test-save-sessions]').isDisabled();
-      await click('[data-test-session="breakfast"]');
+      await click(`[data-test-session="${BREAKFAST_ID}"]`);
       await click('[data-test-save-sessions]');
 
       assert
-        .dom('[data-test-session="breakfast"]')
+        .dom(`[data-test-session="${BREAKFAST_ID}"]`)
         .hasAttribute('aria-pressed', 'true');
       assert.deepEqual(sent, [
         [
           {
-            kind: 'breakfast',
+            id: BREAKFAST_ID,
+            name: 'Breakfast',
             is_on: true,
             weight: '0.5',
             closes_at: '07:00:00',
           },
-          { kind: 'lunch', is_on: true, weight: '1.0', closes_at: '12:00:00' },
-          { kind: 'dinner', is_on: true, weight: '1.0', closes_at: '18:00:00' },
+          {
+            id: LUNCH_ID,
+            name: 'Lunch',
+            is_on: true,
+            weight: '1.0',
+            closes_at: '12:00:00',
+          },
+          {
+            id: DINNER_ID,
+            name: 'Dinner',
+            is_on: true,
+            weight: '1.0',
+            closes_at: '18:00:00',
+          },
         ],
       ]);
     });
@@ -91,8 +104,8 @@ module(
         </template>,
       );
 
-      await click('[data-test-session="lunch"]');
-      await click('[data-test-session="dinner"]');
+      await click(`[data-test-session="${LUNCH_ID}"]`);
+      await click(`[data-test-session="${DINNER_ID}"]`);
       await click('[data-test-save-sessions]');
 
       assert.dom('[data-test-sessions-error]').hasText(message);
@@ -116,16 +129,16 @@ module(
         </template>,
       );
 
-      assert.dom('[data-test-weight="breakfast"]').hasValue('0.5');
-      await fillIn('[data-test-weight="breakfast"]', '0.75');
+      assert.dom(`[data-test-weight="${BREAKFAST_ID}"]`).hasValue('0.5');
+      await fillIn(`[data-test-weight="${BREAKFAST_ID}"]`, '0.75');
       await click('[data-test-save-sessions]');
 
       assert.deepEqual(
-        sent[0]?.map(({ kind, weight }) => [kind, weight]),
+        sent[0]?.map(({ name, weight }) => [name, weight]),
         [
-          ['breakfast', '0.75'],
-          ['lunch', '1.0'],
-          ['dinner', '1.0'],
+          ['Breakfast', '0.75'],
+          ['Lunch', '1.0'],
+          ['Dinner', '1.0'],
         ],
       );
     });
@@ -148,16 +161,16 @@ module(
         </template>,
       );
 
-      assert.dom('[data-test-closes-at="lunch"]').hasValue('12:00');
-      await fillIn('[data-test-closes-at="lunch"]', '12:30');
+      assert.dom(`[data-test-closes-at="${LUNCH_ID}"]`).hasValue('12:00');
+      await fillIn(`[data-test-closes-at="${LUNCH_ID}"]`, '12:30');
       await click('[data-test-save-sessions]');
 
       assert.deepEqual(
-        sent[0]?.map(({ kind, closes_at }) => [kind, closes_at]),
+        sent[0]?.map(({ name, closes_at }) => [name, closes_at]),
         [
-          ['breakfast', '07:00:00'],
-          ['lunch', '12:30'],
-          ['dinner', '18:00:00'],
+          ['Breakfast', '07:00:00'],
+          ['Lunch', '12:30'],
+          ['Dinner', '18:00:00'],
         ],
       );
     });
@@ -180,13 +193,13 @@ module(
       );
 
       assert
-        .dom('[data-test-session-line="breakfast"]')
+        .dom(`[data-test-session-line="${BREAKFAST_ID}"]`)
         .hasText('Breakfast · off · counts as half a meal · closes 7:00 am');
       assert
-        .dom('[data-test-session-line="lunch"]')
+        .dom(`[data-test-session-line="${LUNCH_ID}"]`)
         .hasText('Lunch · on · counts as 1 meal · closes 12:00 pm');
       assert
-        .dom('[data-test-session-line="dinner"]')
+        .dom(`[data-test-session-line="${DINNER_ID}"]`)
         .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
       assert.dom('[data-test-session]').doesNotExist();
       assert.dom('[data-test-save-sessions]').doesNotExist();
@@ -215,8 +228,8 @@ module(
         </template>,
       );
 
-      await click('[data-test-more="lunch"]');
-      await click('[data-test-more="lunch"]');
+      await click(`[data-test-more="${LUNCH_ID}"]`);
+      await click(`[data-test-more="${LUNCH_ID}"]`);
       await click('[data-test-save-sessions]');
 
       assert.deepEqual(sentDefaults, [
@@ -232,9 +245,9 @@ module(
       //       there is no stepper
       const homeLunch = mealDefaults({
         sessions: [
-          sessionDefault(BREAKFAST_ID, 'breakfast'),
-          sessionDefault(LUNCH_ID, 'lunch', { home: '1.0' }),
-          sessionDefault(DINNER_ID, 'dinner'),
+          sessionDefault(BREAKFAST_ID, 'Breakfast'),
+          sessionDefault(LUNCH_ID, 'Lunch', { home: '1.0' }),
+          sessionDefault(DINNER_ID, 'Dinner'),
         ],
       });
       const sessions = startingSessions;
@@ -249,10 +262,10 @@ module(
       );
 
       assert
-        .dom('[data-test-session-line="lunch"]')
+        .dom(`[data-test-session-line="${LUNCH_ID}"]`)
         .hasText('Lunch · on · counts as 1 meal · closes 12:00 pm · default 1');
       assert
-        .dom('[data-test-session-line="dinner"]')
+        .dom(`[data-test-session-line="${DINNER_ID}"]`)
         .hasText('Dinner · on · counts as 1 meal · closes 6:00 pm');
       assert.dom('[data-test-more]').doesNotExist();
     });

@@ -6,12 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { MealDefaults } from '../../services/meals';
-import {
-  OWN_MOST,
-  myDefaultsIn,
-  sessionName,
-  stepped,
-} from '../../utils/meals';
+import { OWN_MOST, myDefaultsIn, stepped } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -102,9 +97,10 @@ export default class MyMealDefaults extends Component<MyMealDefaultsSignature> {
         <ul class="flex flex-col gap-2">
           {{#each this.sessions as |session|}}
             <li class="flex items-center justify-between gap-3">
-              <span class="text-sm">{{sessionName session.kind}}</span>
+              <span class="text-sm">{{session.name}}</span>
               <MealStepper
-                @name={{session.kind}}
+                @name={{session.name}}
+                @key={{session.meal_session_id}}
                 @value={{this.count session}}
                 @onLess={{fn this.step session -1}}
                 @onMore={{fn this.step session 1}}

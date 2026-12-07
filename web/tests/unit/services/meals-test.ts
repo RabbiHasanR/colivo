@@ -89,7 +89,7 @@ module('Unit | Service | meals', function (hooks) {
       worker.use(
         todaysMealsApi(
           todaysMeals({
-            sessions: [todaySession(DINNER_ID, 'dinner', '1')],
+            sessions: [todaySession(DINNER_ID, 'Dinner', '1')],
             cook_for_total: '1',
           }),
         ),
@@ -136,7 +136,7 @@ module('Unit | Service | meals', function (hooks) {
       //       the date is today; else still waiting
       worker.use(
         todaysMealsApi(
-          todaysMeals({ sessions: [todaySession(DINNER_ID, 'dinner', '1')] }),
+          todaysMeals({ sessions: [todaySession(DINNER_ID, 'Dinner', '1')] }),
         ),
         confirmMealsApi({
           days: [
@@ -187,8 +187,9 @@ module('Unit | Service | meals', function (hooks) {
     log.clear();
 
     await meals.saveSessions(
-      startingSessions.map(({ kind, weight, closes_at }) => ({
-        kind,
+      startingSessions.map(({ id, name, weight, closes_at }) => ({
+        id,
+        name,
         is_on: true,
         weight,
         closes_at,

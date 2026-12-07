@@ -7,7 +7,7 @@ import {
   mealCount,
   mealIn,
   mealText,
-  sessionName,
+  inSentence,
 } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -23,8 +23,8 @@ function statusLine(today: Today): string {
   return today.sessions
     .map((session) =>
       session.confirmed_by
-        ? `${sessionName(session.kind)} confirmed by ${firstName(session.confirmed_by)}`
-        : `${sessionName(session.kind)} waiting`,
+        ? `${session.name} confirmed by ${firstName(session.confirmed_by)}`
+        : `${session.name} waiting`,
     )
     .join(' · ');
 }
@@ -69,12 +69,12 @@ const TodaysMeals: TOC<{
             <th scope="col" class="{{HEAD}} text-left">Who</th>
             {{#each @today.sessions as |session|}}
               <th scope="col" class="{{HEAD}} text-right">
-                <span data-test-session-head={{session.kind}}>{{sessionName
-                    session.kind
-                  }}</span>
+                <span
+                  data-test-session-head={{session.id}}
+                >{{session.name}}</span>
                 <span
                   class="block text-[11px] font-normal whitespace-normal"
-                  data-test-session-closes={{session.kind}}
+                  data-test-session-closes={{session.id}}
                 >closes
                   <span class="whitespace-nowrap">{{timeOfDay
                       session.closes_at
@@ -98,7 +98,7 @@ const TodaysMeals: TOC<{
                     class="{{CELL}}
                       text-right
                       {{if meal.is_default 'text-muted'}}"
-                    data-test-meal="{{member.membership_id}}:{{session.kind}}"
+                    data-test-meal="{{member.membership_id}}:{{session.id}}"
                   >{{mealText meal.own meal.guests}}{{#if meal.is_default}}<span
                         class="sr-only"
                       >, default</span>{{/if}}{{#if meal.sure}}
@@ -120,7 +120,7 @@ const TodaysMeals: TOC<{
             {{#each @today.sessions as |session|}}
               <td
                 class="{{CELL}} text-right"
-                data-test-home-guests={{session.kind}}
+                data-test-home-guests={{session.id}}
               >{{session.home_guests}}</td>
             {{/each}}
             <td
@@ -135,7 +135,7 @@ const TodaysMeals: TOC<{
             {{#each @today.sessions as |session|}}
               <td
                 class="{{CELL}} text-right"
-                data-test-cook-for={{session.kind}}
+                data-test-cook-for={{session.id}}
               >{{mealCount session.cook_for}}</td>
             {{/each}}
             <td class="{{CELL}} text-right" data-test-cook-for-total>{{mealCount
@@ -158,7 +158,7 @@ const TodaysMeals: TOC<{
               @route="authenticated.meals"
               class="font-semibold text-primary"
               data-test-confirm-link
-            >Confirm {{waiting.kind}} ›</LinkTo>
+            >Confirm {{inSentence waiting.name}} ›</LinkTo>
           {{/if}}
         {{/let}}
       {{/if}}

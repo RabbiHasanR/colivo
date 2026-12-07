@@ -44,7 +44,7 @@ module('Acceptance | meal grid', function (hooks) {
     await click('[data-test-nav-meals]');
     log.clear();
 
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
     await click('[data-test-meal-dialog] [data-test-more="own"]');
     await click('[data-test-meal-dialog] [data-test-more="own"]');
     await click('[data-test-meal-dialog] [data-test-more="guests"]');
@@ -53,10 +53,12 @@ module('Acceptance | meal grid', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['PUT meal-entries']);
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
       .hasText('1+1');
     assert.dom('[data-test-day-total="2026-11-20"]').hasText('2');
-    assert.dom(`[data-test-column-total="${MARUF_ID}:lunch"]`).hasText('2');
+    assert
+      .dom(`[data-test-column-total="${MARUF_ID}:${LUNCH_ID}"]`)
+      .hasText('2');
     assert.dom('[data-test-month-total]').hasText('2');
   });
 
@@ -92,15 +94,19 @@ module('Acceptance | meal grid', function (hooks) {
     log.clear();
 
     await Promise.all([
-      click('[data-test-my-meals] [data-test-more="lunch"]'),
-      click('[data-test-my-meals] [data-test-more="lunch"]'),
+      click(`[data-test-my-meals] [data-test-more="${LUNCH_ID}"]`),
+      click(`[data-test-my-meals] [data-test-more="${LUNCH_ID}"]`),
     ]);
     await click('[data-test-nav-meals]');
 
     assert.deepEqual(await log.sent(), ['PUT meal-entries']);
-    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`).hasText('1');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`)
+      .hasText('1');
     assert.dom('[data-test-day-total="2026-11-21"]').hasText('1');
-    assert.dom(`[data-test-column-total="${MARUF_ID}:lunch"]`).hasText('1');
+    assert
+      .dom(`[data-test-column-total="${MARUF_ID}:${LUNCH_ID}"]`)
+      .hasText('1');
     assert.dom('[data-test-month-total]').hasText('1');
   });
 
@@ -140,6 +146,8 @@ module('Acceptance | meal grid', function (hooks) {
 
     assert.strictEqual(currentURL(), '/meals?month=2026-12-01');
     assert.dom('[data-test-day]').exists({ count: 31 });
-    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-12-02"]`).hasText('1');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-12-02"]`)
+      .hasText('1');
   });
 });

@@ -18,9 +18,9 @@ import MyMealDefaults from 'colivo-web/components/profile/my-meal-defaults';
 /** The home's default lunch is 1; my own dinner is 2; breakfast is off. */
 const defaults = mealDefaults({
   sessions: [
-    sessionDefault(BREAKFAST_ID, 'breakfast'),
-    sessionDefault(LUNCH_ID, 'lunch', { home: '1.0' }),
-    sessionDefault(DINNER_ID, 'dinner', { mine: '2.0' }),
+    sessionDefault(BREAKFAST_ID, 'Breakfast'),
+    sessionDefault(LUNCH_ID, 'Lunch', { home: '1.0' }),
+    sessionDefault(DINNER_ID, 'Dinner', { mine: '2.0' }),
   ],
 });
 
@@ -40,10 +40,10 @@ module('Integration | Component | profile/my-meal-defaults', function (hooks) {
       <template><MyMealDefaults @defaults={{defaults}} /></template>,
     );
 
-    assert.dom('[data-test-count="lunch"]').hasText('1');
-    assert.dom('[data-test-count="dinner"]').hasText('2');
-    assert.dom('[data-test-count="breakfast"]').doesNotExist();
-    await click('[data-test-more="lunch"]');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
+    assert.dom(`[data-test-count="${DINNER_ID}"]`).hasText('2');
+    assert.dom(`[data-test-count="${BREAKFAST_ID}"]`).doesNotExist();
+    await click(`[data-test-more="${LUNCH_ID}"]`);
     await click('[data-test-save-my-defaults]');
 
     assert.deepEqual(sent, [
@@ -74,11 +74,11 @@ module('Integration | Component | profile/my-meal-defaults', function (hooks) {
       <template><MyMealDefaults @defaults={{defaults}} /></template>,
     );
 
-    await click('[data-test-more="lunch"]');
+    await click(`[data-test-more="${LUNCH_ID}"]`);
     await click('[data-test-save-my-defaults]');
 
     assert.dom('[data-test-defaults-error]').hasText(message);
-    assert.dom('[data-test-count="lunch"]').hasText('1.5');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1.5');
   });
 
   test("turning off the home's default shows only mine and saves it off", async function (assert) {
@@ -96,7 +96,7 @@ module('Integration | Component | profile/my-meal-defaults', function (hooks) {
     assert.dom('[data-test-use-home-default]').isChecked();
     await click('[data-test-use-home-default]');
     assert.dom('[data-test-use-home-default]').isNotChecked();
-    assert.dom('[data-test-count="lunch"]').hasText('0');
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('0');
     await click('[data-test-save-my-defaults]');
 
     assert.deepEqual(sent, [

@@ -6,7 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { TodaySession } from '../../services/meals';
-import { OWN_MOST, stepped } from '../../utils/meals';
+import { OWN_MOST, inSentence, stepped } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
@@ -75,7 +75,7 @@ export default class AskChangeDialog extends Component<AskChangeDialogSignature>
 
   <template>
     <FormDialog
-      @title="Ask to change {{@session.kind}}"
+      @title="Ask to change {{inSentence @session.name}}"
       @onClose={{@onClose}}
       data-test-ask-dialog
     >
@@ -84,6 +84,7 @@ export default class AskChangeDialog extends Component<AskChangeDialogSignature>
           <span class="text-[15px] font-medium">Own</span>
           <MealStepper
             @name="own"
+            @key="own"
             @value={{this.own}}
             @onLess={{fn this.stepOwn -1}}
             @onMore={{fn this.stepOwn 1}}
@@ -93,6 +94,7 @@ export default class AskChangeDialog extends Component<AskChangeDialogSignature>
           <span class="text-[15px] font-medium">Guests</span>
           <MealStepper
             @name="guests"
+            @key="guests"
             @value={{this.guests}}
             @onLess={{fn this.stepGuests -1}}
             @onMore={{fn this.stepGuests 1}}

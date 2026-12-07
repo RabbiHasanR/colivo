@@ -25,9 +25,12 @@ export function mealText(own: string, guests: string): string {
     : `${mealCount(own)}+${guestCount}`;
 }
 
-/** A session's name as the design writes it: `lunch` is "Lunch". */
-export function sessionName(kind: string): string {
-  return kind.charAt(0).toUpperCase() + kind.slice(1);
+/**
+ * A session's name inside a sentence, as the design writes it: "Confirm
+ * lunch", "Ask to change lunch".
+ */
+export function inSentence(name: string): string {
+  return name.toLowerCase();
 }
 
 /** The most own meals someone has in one session (B35). */
@@ -71,8 +74,8 @@ export function firstName(name: string): string {
 }
 
 /** A grid column's heading, as the design writes it: "Rabbi L". */
-export function columnName(name: string, kind: string): string {
-  return `${firstName(name)} ${kind.charAt(0).toUpperCase()}`;
+export function columnName(name: string, session: string): string {
+  return `${firstName(name)} ${session.charAt(0).toUpperCase()}`;
 }
 
 /** The home guests in a session on a date; none saved is 0. */
@@ -88,22 +91,20 @@ export function homeGuestsIn(
   );
 }
 
-/** Every home's meal sessions, in the order of the day (FR-106). */
-const KINDS = ['breakfast', 'lunch', 'dinner'];
-
 /**
- * The sessions on, and those off, as the Meals note names them: "Lunch,
- * Dinner (Breakfast off)". A session not in the grid is off.
+ * The grid's sessions on, and those off, as the Meals note names them:
+ * "Lunch, Dinner (Breakfast off)". The grid has a session that is off only
+ * when it has meals that month.
  */
 export function sessionsText(
-  sessions: Array<{ kind: string; is_on: boolean }>,
+  sessions: Array<{ name: string; is_on: boolean }>,
 ): string {
-  const on = KINDS.filter((kind) =>
-    sessions.some((each) => each.kind === kind && each.is_on),
-  );
-  const off = KINDS.filter((kind) => !on.includes(kind));
-  const names = (kinds: string[]) => kinds.map(sessionName).join(', ');
-  return off.length ? `${names(on)} (${names(off)} off)` : names(on);
+  const names = (on: boolean) =>
+    sessions
+      .filter((each) => each.is_on === on)
+      .map((each) => each.name)
+      .join(', ');
+  return names(false) ? `${names(true)} (${names(false)} off)` : names(true);
 }
 
 /**

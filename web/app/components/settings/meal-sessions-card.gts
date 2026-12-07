@@ -11,13 +11,7 @@ import type {
   MealSessionFields,
 } from '../../services/meals';
 import { timeOfDay } from '../../utils/dates';
-import {
-  OWN_MOST,
-  mealCount,
-  sessionName,
-  stepped,
-  weightText,
-} from '../../utils/meals';
+import { OWN_MOST, mealCount, stepped, weightText } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -31,7 +25,7 @@ const FIELDSET =
   'flex min-w-0 flex-col gap-3 rounded-xl border border-line px-4 pt-1 pb-4';
 const LEGEND = 'px-1 text-[15px] font-semibold';
 
-/** The home's default for everyone by session: `{ lunch: '1' }` (B45). */
+/** The home's default for everyone by session id: `{ [id]: '1' }` (B45). */
 type HomeDefaults = Record<string, string>;
 
 /**
@@ -42,9 +36,9 @@ function sessionLine(
   session: MealSessionFields,
   defaults: HomeDefaults,
 ): string {
-  const home = defaults[session.kind] ?? '0';
+  const home = defaults[session.id] ?? '0';
   return [
-    sessionName(session.kind),
+    session.name,
     session.is_on ? 'on' : 'off',
     `counts as ${weightText(session.weight)}`,
     `closes ${timeOfDay(session.closes_at)}`,
@@ -55,7 +49,10 @@ function sessionLine(
 /** The home's defaults as the card shows them: "1.0" is "1". */
 function homeDefaultsOf(defaults: MealDefaults): HomeDefaults {
   return Object.fromEntries(
-    defaults.sessions.map(({ kind, home }) => [kind, mealCount(home)]),
+    defaults.sessions.map(({ meal_session_id, home }) => [
+      meal_session_id,
+      mealCount(home),
+    ]),
   );
 }
 
@@ -71,8 +68,9 @@ function hoursMinutes(time: string): string {
 
 /** Sessions as the card changes and saves them. */
 function fieldsOf(sessions: MealSession[]): MealSessionFields[] {
-  return sessions.map(({ kind, is_on, weight, closes_at }) => ({
-    kind,
+  return sessions.map(({ id, name, is_on, weight, closes_at }) => ({
+    id,
+    name,
     is_on,
     weight,
     closes_at,
@@ -108,9 +106,9 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
 
   /** The defaults changed, as the API takes them: only those, by id. */
   get changedDefaults(): { meal_session_id: string; own: string }[] {
-    return this.args.defaults.sessions.flatMap(({ meal_session_id, kind }) => {
-      const own = this.draftDefaults[kind] ?? '0';
-      return own === (this.savedDefaults[kind] ?? '0')
+    return this.draft.flatMap(({ id: meal_session_id }) => {
+      const own = this.defaultOf(meal_session_id);
+      return own === (this.savedDefaults[meal_session_id] ?? '0')
         ? []
         : [{ meal_session_id, own }];
     });
@@ -121,34 +119,34 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
     return this.sessionsChanged || this.changedDefaults.length > 0;
   }
 
-  defaultOf = (kind: string): string => this.draftDefaults[kind] ?? '0';
+  defaultOf = (id: string): string => this.draftDefaults[id] ?? '0';
 
   @action
-  stepDefault(kind: string, by: 1 | -1): void {
+  stepDefault(id: string, by: 1 | -1): void {
     this.draftDefaults = {
       ...this.draftDefaults,
-      [kind]: stepped(this.defaultOf(kind), by, OWN_MOST),
+      [id]: stepped(this.defaultOf(id), by, OWN_MOST),
     };
   }
 
   @action
-  setWeight(kind: MealSessionFields['kind'], weight: string): void {
+  setWeight(id: string, weight: string): void {
     this.draft = this.draft.map((each) =>
-      each.kind === kind ? { ...each, weight } : each,
+      each.id === id ? { ...each, weight } : each,
     );
   }
 
   @action
-  setClosesAt(kind: MealSessionFields['kind'], closes_at: string): void {
+  setClosesAt(id: string, closes_at: string): void {
     this.draft = this.draft.map((each) =>
-      each.kind === kind ? { ...each, closes_at } : each,
+      each.id === id ? { ...each, closes_at } : each,
     );
   }
 
   @action
-  toggle(kind: MealSessionFields['kind']): void {
+  toggle(id: string): void {
     this.draft = this.draft.map((each) =>
-      each.kind === kind ? { ...each, is_on: !each.is_on } : each,
+      each.id === id ? { ...each, is_on: !each.is_on } : each,
     );
   }
 
@@ -197,11 +195,9 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                       class="{{choiceClasses session.is_on}}
                         min-w-28 justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       aria-pressed={{if session.is_on "true" "false"}}
-                      data-test-session={{session.kind}}
-                      {{on "click" (fn this.toggle session.kind)}}
-                    >{{if session.is_on "✓ "}}{{sessionName
-                        session.kind
-                      }}</button>
+                      data-test-session={{session.id}}
+                      {{on "click" (fn this.toggle session.id)}}
+                    >{{if session.is_on "✓ "}}{{session.name}}</button>
                     <label
                       class="flex items-center gap-2 text-[13px] text-muted"
                     >
@@ -213,8 +209,8 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                         step="0.01"
                         class="w-20!"
                         @value={{plainNumber session.weight}}
-                        @onInput={{fn this.setWeight session.kind}}
-                        data-test-weight={{session.kind}}
+                        @onInput={{fn this.setWeight session.id}}
+                        data-test-weight={{session.id}}
                       />
                     </label>
                     <label
@@ -225,8 +221,8 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                         type="time"
                         class="w-32!"
                         @value={{hoursMinutes session.closes_at}}
-                        @onInput={{fn this.setClosesAt session.kind}}
-                        data-test-closes-at={{session.kind}}
+                        @onInput={{fn this.setClosesAt session.id}}
+                        data-test-closes-at={{session.id}}
                       />
                     </label>
                     <span
@@ -234,10 +230,11 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                     >
                       Default for everyone
                       <MealStepper
-                        @name={{session.kind}}
-                        @value={{this.defaultOf session.kind}}
-                        @onLess={{fn this.stepDefault session.kind -1}}
-                        @onMore={{fn this.stepDefault session.kind 1}}
+                        @name={{session.name}}
+                        @key={{session.id}}
+                        @value={{this.defaultOf session.id}}
+                        @onLess={{fn this.stepDefault session.id -1}}
+                        @onMore={{fn this.stepDefault session.id 1}}
                       />
                     </span>
                   </li>
@@ -262,7 +259,7 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
         <h2 class="text-[15px] font-semibold">Meal sessions</h2>
         <ul class="flex flex-col gap-1 text-sm">
           {{#each this.saved as |session|}}
-            <li data-test-session-line={{session.kind}}>{{sessionLine
+            <li data-test-session-line={{session.id}}>{{sessionLine
                 session
                 this.savedDefaults
               }}</li>

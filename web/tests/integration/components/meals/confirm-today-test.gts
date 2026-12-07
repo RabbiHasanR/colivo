@@ -32,8 +32,8 @@ module('Integration | Component | meals/confirm-today', function (hooks) {
     const today = todaysMeals({
       sessions: [
         todaySession('breakfast-id', 'breakfast', '0', CONFIRMED),
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '0'),
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '0'),
       ],
     });
     await render(<template><ConfirmToday @today={{today}} /></template>);
@@ -51,8 +51,8 @@ module('Integration | Component | meals/confirm-today', function (hooks) {
     // THEN  it isn't there
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0', CONFIRMED),
-        todaySession(DINNER_ID, 'dinner', '0', CONFIRMED),
+        todaySession(LUNCH_ID, 'Lunch', '0', CONFIRMED),
+        todaySession(DINNER_ID, 'Dinner', '0', CONFIRMED),
       ],
     });
     await render(<template><ConfirmToday @today={{today}} /></template>);

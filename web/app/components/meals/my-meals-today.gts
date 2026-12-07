@@ -14,7 +14,7 @@ import {
   firstName,
   mealCount,
   mealIn,
-  sessionName,
+  inSentence,
   stepped,
 } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
@@ -37,7 +37,7 @@ function pause(ms: number): Promise<void> {
  * locked" (B36).
  */
 function sessionLabel(session: TodaySession): string {
-  const name = sessionName(session.kind);
+  const { name } = session;
   if (!session.locked)
     return `${name} · closes ${timeOfDay(session.closes_at)}`;
   return `${name} · ${session.confirmed_by ? 'confirmed' : 'closed'}, locked`;
@@ -45,7 +45,7 @@ function sessionLabel(session: TodaySession): string {
 
 /** Why a locked session is locked: confirmed (B21), or closed (B36). */
 function whyLocked(session: TodaySession): string {
-  const name = sessionName(session.kind);
+  const { name } = session;
   return session.confirmed_by
     ? `${name} was confirmed by ${firstName(session.confirmed_by)}, so only the owner or a manager can change it now.`
     : `${name} closed at ${timeOfDay(session.closes_at)}. Ask the owner or a manager to change it.`;
@@ -82,7 +82,7 @@ function lockNote(sessions: TodaySession[]): string | null {
   const open = sessions.filter((session) => !session.locked);
   const still = open.length
     ? [
-        `You can change ${open.map((session) => session.kind).join(' and ')} until ${open.length > 1 ? 'they close or are' : 'it closes or is'} confirmed.`,
+        `You can change ${open.map((session) => inSentence(session.name)).join(' and ')} until ${open.length > 1 ? 'they close or are' : 'it closes or is'} confirmed.`,
       ]
     : [];
   return [...locked.map(whyLocked), ...still].join(' ');
@@ -208,10 +208,11 @@ export default class MyMealsToday extends Component {
               <span class="flex flex-wrap items-center gap-2">
                 <span
                   class="text-xs text-muted"
-                  data-test-my-session={{session.kind}}
+                  data-test-my-session={{session.id}}
                 >{{sessionLabel session}}</span>
                 <MealStepper
-                  @name={{session.kind}}
+                  @name={{session.name}}
+                  @key={{session.id}}
                   @value={{this.own me session}}
                   @onLess={{fn this.step me session -1}}
                   @onMore={{fn this.step me session 1}}
@@ -220,7 +221,7 @@ export default class MyMealsToday extends Component {
                 {{#if (isDefault me session)}}
                   <span
                     class="text-xs text-muted"
-                    data-test-my-default={{session.kind}}
+                    data-test-my-default={{session.id}}
                   >· default</span>
                 {{/if}}
                 {{#unless session.locked}}
@@ -234,7 +235,7 @@ export default class MyMealsToday extends Component {
                           'border-primary bg-primary-tint text-primary'
                           'border-line text-muted'
                         }}"
-                      data-test-sure={{session.kind}}
+                      data-test-sure={{session.id}}
                       {{on "click" (fn this.tick me session)}}
                     >✓ I'm eating</button>
                   {{/let}}
@@ -244,14 +245,14 @@ export default class MyMealsToday extends Component {
                     {{#if text}}
                       <span
                         class="text-xs text-muted"
-                        data-test-my-request={{session.kind}}
+                        data-test-my-request={{session.id}}
                       >{{text}}</span>
                     {{/if}}
                   {{/let}}
                   {{#if (canAsk session)}}
                     <Button
                       @variant="link"
-                      data-test-ask-change={{session.kind}}
+                      data-test-ask-change={{session.id}}
                       {{on "click" (fn this.ask session)}}
                     >Ask to change</Button>
                   {{/if}}

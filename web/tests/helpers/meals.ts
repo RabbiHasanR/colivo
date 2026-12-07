@@ -52,23 +52,23 @@ export function todayMember(
 }
 
 /** When each session closes in a new home (B34), as the API writes it. */
-export const CLOSES_AT = {
-  breakfast: '07:00:00',
-  lunch: '12:00:00',
-  dinner: '18:00:00',
-} as const;
+const CLOSES_AT: Record<string, string> = {
+  Breakfast: '07:00:00',
+  Lunch: '12:00:00',
+  Dinner: '18:00:00',
+};
 
 /** A session today: no home guests and waiting, unless given. */
 export function todaySession(
   id: string,
-  kind: TodaySession['kind'],
+  name: string,
   cook_for: string,
   fields: Partial<TodaySession> = {},
 ): TodaySession {
   return {
     id,
-    kind,
-    closes_at: CLOSES_AT[kind],
+    name,
+    closes_at: CLOSES_AT[name] ?? '17:00:00',
     cook_for,
     home_guests: 0,
     confirmed_by: null,
@@ -85,8 +85,8 @@ export function todaysMeals(fields: Partial<TodaysMeals> = {}): TodaysMeals {
   return {
     date: '2026-11-21',
     sessions: [
-      todaySession(LUNCH_ID, 'lunch', '0'),
-      todaySession(DINNER_ID, 'dinner', '0'),
+      todaySession(LUNCH_ID, 'Lunch', '0'),
+      todaySession(DINNER_ID, 'Dinner', '0'),
     ],
     cook_for_total: '0',
     home_guests_total: 0,
@@ -213,8 +213,8 @@ export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
     gridMember(RABBI_ID, 'Rabbi Hasan'),
   ];
   const sessions = fields.sessions ?? [
-    { id: LUNCH_ID, kind: 'lunch', is_on: true },
-    { id: DINNER_ID, kind: 'dinner', is_on: true },
+    { id: LUNCH_ID, name: 'Lunch', is_on: true },
+    { id: DINNER_ID, name: 'Dinner', is_on: true },
   ];
   return {
     month: '2026-11-01',
@@ -361,30 +361,31 @@ export type MealSessionFields = Schemas['MealSessionIn'];
 export const startingSessions: MealSession[] = [
   {
     id: BREAKFAST_ID,
-    kind: 'breakfast',
+    name: 'Breakfast',
     is_on: false,
     weight: '0.5',
-    closes_at: CLOSES_AT.breakfast,
+    closes_at: CLOSES_AT['Breakfast']!,
   },
   {
     id: LUNCH_ID,
-    kind: 'lunch',
+    name: 'Lunch',
     is_on: true,
     weight: '1.0',
-    closes_at: CLOSES_AT.lunch,
+    closes_at: CLOSES_AT['Lunch']!,
   },
   {
     id: DINNER_ID,
-    kind: 'dinner',
+    name: 'Dinner',
     is_on: true,
     weight: '1.0',
-    closes_at: CLOSES_AT.dinner,
+    closes_at: CLOSES_AT['Dinner']!,
   },
 ];
 
 /**
  * `GET` and `PUT /meal-sessions`, starting with `sessions`. A save answers
- * with what was sent, as the API does; each body sent is added to `sent`.
+ * with what was sent, in its order, as the API does; each body sent is
+ * added to `sent`.
  */
 export function mealSessionsApi(
   sessions: MealSession[] = startingSessions,
@@ -402,10 +403,12 @@ export function mealSessionsApi(
     http.put('*/api/v1/meal-sessions', async ({ request }) => {
       const fields = (await request.json()) as MealSessionFields[];
       sent.push(fields);
-      saved = saved.map((session) => {
-        const each = fields.find((field) => field.kind === session.kind)!;
-        return { ...session, is_on: each.is_on, weight: String(each.weight) };
-      });
+      saved = fields.map((each) => ({
+        ...saved.find((session) => session.id === each.id)!,
+        name: each.name,
+        is_on: each.is_on,
+        weight: String(each.weight),
+      }));
       return HttpResponse.json({
         success: true,
         message: 'Meal sessions saved',
@@ -430,7 +433,7 @@ export function changeRequest(
     membership_id: MARUF_ID,
     name: 'Maruf',
     meal_session_id: LUNCH_ID,
-    kind: 'lunch',
+    session_name: 'Lunch',
     served_on: '2026-11-21',
     own: '2.0',
     guests: '0.0',
@@ -499,13 +502,13 @@ export type MealDefaultFields = Schemas['MealDefaultIn'];
 /** A session's defaults: none from the home or the member, unless given. */
 export function sessionDefault(
   meal_session_id: string,
-  kind: SessionDefault['kind'],
+  name: string,
   fields: Partial<SessionDefault> = {},
 ): SessionDefault {
   return {
     meal_session_id,
-    kind,
-    is_on: kind !== 'breakfast',
+    name,
+    is_on: name !== 'Breakfast',
     home: '0',
     mine: null,
     ...fields,
@@ -517,9 +520,9 @@ export function mealDefaults(fields: Partial<MealDefaults> = {}): MealDefaults {
   return {
     uses_home_default: true,
     sessions: [
-      sessionDefault(BREAKFAST_ID, 'breakfast'),
-      sessionDefault(LUNCH_ID, 'lunch'),
-      sessionDefault(DINNER_ID, 'dinner'),
+      sessionDefault(BREAKFAST_ID, 'Breakfast'),
+      sessionDefault(LUNCH_ID, 'Lunch'),
+      sessionDefault(DINNER_ID, 'Dinner'),
     ],
     ...fields,
   };

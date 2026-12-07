@@ -41,11 +41,11 @@ module('Acceptance | meal sessions', function (hooks) {
       ...mealSessionsApi(undefined, sent),
       todaysMealsApi(),
       http.get('*/api/v1/meals', () => {
-        const breakfast = { id: BREAKFAST_ID, kind: 'breakfast' as const };
+        const breakfast = { id: BREAKFAST_ID, name: 'Breakfast' };
         const sessions = [
           ...(sent.length ? [{ ...breakfast, is_on: true }] : []),
-          { id: LUNCH_ID, kind: 'lunch' as const, is_on: true },
-          { id: DINNER_ID, kind: 'dinner' as const, is_on: true },
+          { id: LUNCH_ID, name: 'Lunch', is_on: true },
+          { id: DINNER_ID, name: 'Dinner', is_on: true },
         ];
         return HttpResponse.json({
           success: true,
@@ -58,7 +58,7 @@ module('Acceptance | meal sessions', function (hooks) {
     await visit('/settings/rules');
     log.clear();
 
-    await click('[data-test-session="breakfast"]');
+    await click(`[data-test-session="${BREAKFAST_ID}"]`);
     await click('[data-test-save-sessions]');
     await visit('/meals');
 
@@ -67,7 +67,7 @@ module('Acceptance | meal sessions', function (hooks) {
       'GET meals/today',
       'PUT meal-sessions',
     ]);
-    assert.dom(`[data-test-column="${RABBI_ID}:breakfast"]`).exists();
+    assert.dom(`[data-test-column="${RABBI_ID}:${BREAKFAST_ID}"]`).exists();
   });
 
   test('acceptance: manager changes a closing time and a weight', async function (assert) {
@@ -83,16 +83,16 @@ module('Acceptance | meal sessions', function (hooks) {
       ...homeRulesApi(),
       ...mealSessionsApi(undefined, sent),
       http.get('*/api/v1/meals/today', () => {
-        const lunch = sent[0]?.find((each) => each.kind === 'lunch');
+        const lunch = sent[0]?.find((each) => each.id === LUNCH_ID);
         return HttpResponse.json({
           success: true,
           message: "Today's meals",
           data: todaysMeals({
             sessions: [
-              todaySession(LUNCH_ID, 'lunch', '0', {
+              todaySession(LUNCH_ID, 'Lunch', '0', {
                 ...(lunch && { closes_at: `${lunch.closes_at}:00` }),
               }),
-              todaySession(DINNER_ID, 'dinner', '0'),
+              todaySession(DINNER_ID, 'Dinner', '0'),
             ],
             members: [
               todayMember(
@@ -110,23 +110,23 @@ module('Acceptance | meal sessions', function (hooks) {
     );
     await visit('/settings/rules');
 
-    await fillIn('[data-test-closes-at="lunch"]', '12:30');
-    await fillIn('[data-test-weight="breakfast"]', '0.75');
+    await fillIn(`[data-test-closes-at="${LUNCH_ID}"]`, '12:30');
+    await fillIn(`[data-test-weight="${BREAKFAST_ID}"]`, '0.75');
     await click('[data-test-save-sessions]');
     await visit('/');
 
     assert.strictEqual(sent.length, 1);
     const [saved] = sent;
     assert.deepEqual(
-      saved?.map(({ kind, weight, closes_at }) => [kind, weight, closes_at]),
+      saved?.map(({ name, weight, closes_at }) => [name, weight, closes_at]),
       [
-        ['breakfast', '0.75', '07:00:00'],
-        ['lunch', '1.0', '12:30'],
-        ['dinner', '1.0', '18:00:00'],
+        ['Breakfast', '0.75', '07:00:00'],
+        ['Lunch', '1.0', '12:30'],
+        ['Dinner', '1.0', '18:00:00'],
       ],
     );
     assert
-      .dom('[data-test-my-session="lunch"]')
+      .dom(`[data-test-my-session="${LUNCH_ID}"]`)
       .hasText('Lunch · closes 12:30 pm');
   });
 });

@@ -6,7 +6,7 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { ChangeRequest } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { mealCount, sessionName } from '../../utils/meals';
+import { mealCount } from '../../utils/meals';
 import Button from '../ui/button';
 import Card from '../ui/card';
 
@@ -16,7 +16,7 @@ function requestText(request: ChangeRequest): string {
   const change = `${mealCount(request.was_own)} → ${mealCount(request.own)}`;
   return [
     request.name,
-    `${sessionName(request.kind)}, ${dayMonth(request.served_on)}`,
+    `${request.session_name}, ${dayMonth(request.served_on)}`,
     change,
     ...(Number(guests) > 0
       ? [`+${guests} ${Number(guests) === 1 ? 'guest' : 'guests'}`]

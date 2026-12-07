@@ -67,18 +67,28 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
     assert.dom('[data-test-day="2026-11-20"]').hasText('20 Nov');
     assert.dom('[data-test-day="2026-11-21"]').hasText('21 Nov · today');
     assert.dom('[data-test-column]').exists({ count: 6 });
-    assert.dom(`[data-test-column="${MARUF_ID}:lunch"]`).hasText('Maruf L');
-    assert.dom(`[data-test-column="${RABBI_ID}:dinner"]`).hasText('Rabbi D');
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .dom(`[data-test-column="${MARUF_ID}:${LUNCH_ID}"]`)
+      .hasText('Maruf L');
+    assert
+      .dom(`[data-test-column="${RABBI_ID}:${DINNER_ID}"]`)
+      .hasText('Rabbi D');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
       .hasText('1+1');
     assert
-      .dom(`[data-test-cell="${RABBI_ID}:dinner:2026-11-21"]`)
+      .dom(`[data-test-cell="${RABBI_ID}:${DINNER_ID}:2026-11-21"]`)
       .hasText('0.5');
-    assert.dom(`[data-test-cell="${MARUF_ID}:dinner:2026-11-20"]`).hasText('0');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-20"]`)
+      .hasText('0');
     assert.dom('[data-test-day-total="2026-11-20"]').hasText('2');
-    assert.dom(`[data-test-column-total="${MARUF_ID}:lunch"]`).hasText('2');
-    assert.dom(`[data-test-column-total="${MARUF_ID}:dinner"]`).hasText('0');
+    assert
+      .dom(`[data-test-column-total="${MARUF_ID}:${LUNCH_ID}"]`)
+      .hasText('2');
+    assert
+      .dom(`[data-test-column-total="${MARUF_ID}:${DINNER_ID}"]`)
+      .hasText('0');
     assert.dom('[data-test-month-total]').hasText('2.5');
   });
 
@@ -92,11 +102,15 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
 
     await render(<template><MealGrid @grid={{movedIn}} /></template>);
 
-    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`).hasText('—');
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-09"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-09"]`)
+      .hasText('—');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-09"]`)
       .doesNotMatchSelector('button');
-    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-10"]`).hasText('0');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-10"]`)
+      .hasText('0');
   });
 
   test("shows the home guests of each session per day, and the month's", async function (assert) {
@@ -146,10 +160,10 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
     await render(<template><MealGrid @grid={{grid}} /></template>);
 
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
       .hasText('1, default');
     assert
-      .dom(`[data-test-cell="${RABBI_ID}:dinner:2026-11-21"]`)
+      .dom(`[data-test-cell="${RABBI_ID}:${DINNER_ID}:2026-11-21"]`)
       .hasText('0.5');
   });
 });
@@ -161,8 +175,8 @@ const marufsNovember = mealMonth({
     gridMember(RABBI_ID, 'Rabbi Hasan', []),
   ],
   sessions: [
-    { id: LUNCH_ID, kind: 'lunch', is_on: true },
-    { id: DINNER_ID, kind: 'dinner', is_on: false },
+    { id: LUNCH_ID, name: 'Lunch', is_on: true },
+    { id: DINNER_ID, name: 'Dinner', is_on: false },
   ],
 });
 
@@ -179,16 +193,16 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
 
     assert.dom('button[data-test-cell]').exists({ count: 10 });
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
       .doesNotMatchSelector('button');
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:dinner:2026-11-21"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-21"]`)
       .doesNotMatchSelector('button');
     assert
-      .dom(`[data-test-cell="${RABBI_ID}:lunch:2026-11-21"]`)
+      .dom(`[data-test-cell="${RABBI_ID}:${LUNCH_ID}:2026-11-21"]`)
       .doesNotMatchSelector('button');
 
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`);
 
     assert.dom('[data-test-meal-dialog]').exists();
   });
@@ -207,7 +221,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
     const november = mealMonth();
     await render(<template><MealGrid @grid={{november}} /></template>);
 
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
     await click('[data-test-meal-dialog] [data-test-more="own"]');
     await click('[data-test-meal-dialog] [data-test-more="guests"]');
     await click('[data-test-meal-save]');
@@ -248,7 +262,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
       ],
     });
     await render(<template><MealGrid @grid={{november}} /></template>);
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
 
     await click('[data-test-meal-dialog] [data-test-more="own"]');
     assert
@@ -279,7 +293,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
       ],
     });
     await render(<template><MealGrid @grid={{november}} /></template>);
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
 
     await click('[data-test-meal-dialog] [data-test-more="own"]');
     await click('[data-test-meal-dialog] [data-test-less="own"]');
@@ -298,7 +312,7 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
     );
     const november = mealMonth();
     await render(<template><MealGrid @grid={{november}} /></template>);
-    await click(`[data-test-cell="${MARUF_ID}:lunch:2026-11-20"]`);
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
     await click('[data-test-meal-dialog] [data-test-more="own"]');
 
     await click('[data-test-meal-save]');
@@ -328,10 +342,10 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
     await render(<template><MealGrid @grid={{lockedToday}} /></template>);
 
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-21"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`)
       .doesNotMatchSelector('button');
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:lunch:2026-11-22"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-22"]`)
       .matchesSelector('button');
   });
 });
@@ -367,7 +381,9 @@ module(
       );
 
       await click('[data-test-home-guests="2026-11-21"]');
-      await click('[data-test-home-guests-dialog] [data-test-more="dinner"]');
+      await click(
+        `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+      );
       await click('[data-test-home-guests-save]');
 
       assert.deepEqual(sent, [
@@ -426,16 +442,16 @@ module(
       );
 
       assert
-        .dom('[data-test-confirm="lunch:2026-11-20"]')
+        .dom(`[data-test-confirm="${LUNCH_ID}:2026-11-20"]`)
         .hasText('Confirm lunch');
-      assert.dom('[data-test-confirm="dinner:2026-11-20"]').exists();
-      assert.dom('[data-test-confirm="lunch:2026-11-21"]').doesNotExist();
-      assert.dom('[data-test-confirm="dinner:2026-11-21"]').exists();
+      assert.dom(`[data-test-confirm="${DINNER_ID}:2026-11-20"]`).exists();
+      assert.dom(`[data-test-confirm="${LUNCH_ID}:2026-11-21"]`).doesNotExist();
+      assert.dom(`[data-test-confirm="${DINNER_ID}:2026-11-21"]`).exists();
       assert
         .dom('[data-test-confirmed="2026-11-22"] [data-test-confirm]')
         .doesNotExist();
 
-      await click('[data-test-confirm="lunch:2026-11-20"]');
+      await click(`[data-test-confirm="${LUNCH_ID}:2026-11-20"]`);
 
       assert.deepEqual(sent, [
         { served_on: '2026-11-20', meal_session_ids: [LUNCH_ID] },

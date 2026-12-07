@@ -3922,6 +3922,70 @@
           }
         }
       },
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Add Meal Session",
+        "description": "Add a session, on and last (B50).",
+        "operationId": "add_meal_session_api_v1_meal_sessions_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMealSessionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MealSessionOut"
+                  },
+                  "title": "Response Add Meal Session Api V1 Meal Sessions Post",
+                  "$ref": "#/components/schemas/StandardResponse_list_MealSessionOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "Meals"
@@ -3973,6 +4037,72 @@
                     "$ref": "#/components/schemas/MealSessionOut"
                   },
                   "title": "Response Save Meal Sessions Api V1 Meal Sessions Put",
+                  "$ref": "#/components/schemas/StandardResponse_list_MealSessionOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-sessions/{meal_session_id}": {
+      "delete": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Remove Meal Session",
+        "description": "Remove a session from today; its past meals stay (B53).",
+        "operationId": "remove_meal_session_api_v1_meal_sessions__meal_session_id__delete",
+        "parameters": [
+          {
+            "name": "meal_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meal Session Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MealSessionOut"
+                  },
+                  "title": "Response Remove Meal Session Api V1 Meal Sessions  Meal Session Id  Delete",
                   "$ref": "#/components/schemas/StandardResponse_list_MealSessionOut__"
                 }
               }
@@ -4730,8 +4860,9 @@
             "format": "uuid",
             "title": "Meal Session Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "session_name": {
+            "type": "string",
+            "title": "Session Name"
           },
           "served_on": {
             "type": "string",
@@ -4769,7 +4900,7 @@
           "membership_id",
           "name",
           "meal_session_id",
-          "kind",
+          "session_name",
           "served_on",
           "own",
           "guests",
@@ -5610,8 +5741,9 @@
             "format": "uuid",
             "title": "Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "is_on": {
             "type": "boolean",
@@ -5621,7 +5753,7 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "name",
           "is_on"
         ],
         "title": "GridSessionOut",
@@ -6979,8 +7111,16 @@
       },
       "MealSessionIn": {
         "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Name"
           },
           "is_on": {
             "type": "boolean",
@@ -7007,23 +7147,14 @@
         },
         "type": "object",
         "required": [
-          "kind",
+          "id",
+          "name",
           "is_on",
           "weight",
           "closes_at"
         ],
         "title": "MealSessionIn",
-        "description": "One meal session as the owner or a manager sets it on Home rules (FR-106)."
-      },
-      "MealSessionKind": {
-        "type": "string",
-        "enum": [
-          "breakfast",
-          "lunch",
-          "dinner"
-        ],
-        "title": "MealSessionKind",
-        "description": "A meal the home may serve each day (FR-106), in the order of the day."
+        "description": "One meal session as the owner or a manager sets it on Home rules (FR-106).\n\nIts place in the list is its place in the day (B51)."
       },
       "MealSessionOut": {
         "properties": {
@@ -7032,8 +7163,9 @@
             "format": "uuid",
             "title": "Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "is_on": {
             "type": "boolean",
@@ -7052,7 +7184,7 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "name",
           "is_on",
           "weight",
           "closes_at"
@@ -7404,6 +7536,42 @@
         ],
         "title": "MyDefaultsIn",
         "description": "A member's own defaults, all of them, and whether the home's count (B46)."
+      },
+      "NewMealSessionIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Weight"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "time",
+            "title": "Closes At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "weight",
+          "closes_at"
+        ],
+        "title": "NewMealSessionIn",
+        "description": "A session the owner or a manager adds on Home rules (B50)."
       },
       "PhotoIn": {
         "properties": {
@@ -8181,8 +8349,9 @@
             "format": "uuid",
             "title": "Meal Session Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "is_on": {
             "type": "boolean",
@@ -8207,7 +8376,7 @@
         "type": "object",
         "required": [
           "meal_session_id",
-          "kind",
+          "name",
           "is_on",
           "home",
           "mine"
@@ -9816,8 +9985,9 @@
             "format": "uuid",
             "title": "Id"
           },
-          "kind": {
-            "$ref": "#/components/schemas/MealSessionKind"
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "closes_at": {
             "type": "string",
@@ -9877,7 +10047,7 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "name",
           "closes_at",
           "home_guests",
           "cook_for",

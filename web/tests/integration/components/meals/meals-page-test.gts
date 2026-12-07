@@ -25,8 +25,8 @@ module('Integration | Template | meals', function (hooks) {
     meals.month = mealMonth();
     meals.today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '0'),
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '0'),
       ],
     });
 

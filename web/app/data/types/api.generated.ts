@@ -1132,8 +1132,32 @@ export interface paths {
          * @description Turn the meal sessions on or off and set their weights (B26-B29, B32).
          */
         put: operations["save_meal_sessions_api_v1_meal_sessions_put"];
-        post?: never;
+        /**
+         * Add Meal Session
+         * @description Add a session, on and last (B50).
+         */
+        post: operations["add_meal_session_api_v1_meal_sessions_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-sessions/{meal_session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Meal Session
+         * @description Remove a session from today; its past meals stay (B53).
+         */
+        delete: operations["remove_meal_session_api_v1_meal_sessions__meal_session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1409,7 +1433,8 @@ export interface components {
              * Format: uuid
              */
             meal_session_id: string;
-            kind: components["schemas"]["MealSessionKind"];
+            /** Session Name */
+            session_name: string;
             /**
              * Served On
              * Format: date
@@ -1798,7 +1823,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            kind: components["schemas"]["MealSessionKind"];
+            /** Name */
+            name: string;
             /** Is On */
             is_on: boolean;
         };
@@ -2361,9 +2387,17 @@ export interface components {
         /**
          * MealSessionIn
          * @description One meal session as the owner or a manager sets it on Home rules (FR-106).
+         *
+         *     Its place in the list is its place in the day (B51).
          */
         MealSessionIn: {
-            kind: components["schemas"]["MealSessionKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
             /** Is On */
             is_on: boolean;
             /** Weight */
@@ -2375,12 +2409,6 @@ export interface components {
             closes_at: string;
         };
         /**
-         * MealSessionKind
-         * @description A meal the home may serve each day (FR-106), in the order of the day.
-         * @enum {string}
-         */
-        MealSessionKind: "breakfast" | "lunch" | "dinner";
-        /**
          * MealSessionOut
          * @description A meal session, with its weight this month and its closing time.
          */
@@ -2390,7 +2418,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            kind: components["schemas"]["MealSessionKind"];
+            /** Name */
+            name: string;
             /** Is On */
             is_on: boolean;
             /** Weight */
@@ -2513,6 +2542,21 @@ export interface components {
             uses_home_default: boolean;
             /** Defaults */
             defaults: components["schemas"]["MealDefaultIn"][];
+        };
+        /**
+         * NewMealSessionIn
+         * @description A session the owner or a manager adds on Home rules (B50).
+         */
+        NewMealSessionIn: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number | string;
+            /**
+             * Closes At
+             * Format: time
+             */
+            closes_at: string;
         };
         /**
          * PhotoIn
@@ -2867,7 +2911,8 @@ export interface components {
              * Format: uuid
              */
             meal_session_id: string;
-            kind: components["schemas"]["MealSessionKind"];
+            /** Name */
+            name: string;
             /** Is On */
             is_on: boolean;
             /** Home */
@@ -3290,7 +3335,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            kind: components["schemas"]["MealSessionKind"];
+            /** Name */
+            name: string;
             /**
              * Closes At
              * Format: time
@@ -5634,6 +5680,74 @@ export interface operations {
                 "application/json": components["schemas"]["MealSessionIn"][];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_MealSessionOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_meal_session_api_v1_meal_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMealSessionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_MealSessionOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_meal_session_api_v1_meal_sessions__meal_session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                meal_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

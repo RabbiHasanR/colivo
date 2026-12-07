@@ -43,8 +43,8 @@ module('Acceptance | today’s meals', function (hooks) {
       todaysMealsApi(
         todaysMeals({
           sessions: [
-            todaySession(LUNCH_ID, 'lunch', '1'),
-            todaySession(DINNER_ID, 'dinner', '2'),
+            todaySession(LUNCH_ID, 'Lunch', '1'),
+            todaySession(DINNER_ID, 'Dinner', '2'),
           ],
           cook_for_total: '3',
           members: [
@@ -60,14 +60,14 @@ module('Acceptance | today’s meals', function (hooks) {
     log.clear();
 
     await Promise.all([
-      click('[data-test-my-meals] [data-test-more="lunch"]'),
-      click('[data-test-my-meals] [data-test-more="lunch"]'),
+      click(`[data-test-my-meals] [data-test-more="${LUNCH_ID}"]`),
+      click(`[data-test-my-meals] [data-test-more="${LUNCH_ID}"]`),
     ]);
 
     assert.deepEqual(await log.sent(), ['PUT meal-entries']);
-    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('1');
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('2');
-    assert.dom('[data-test-cook-for="lunch"]').hasText('2');
+    assert.dom(`[data-test-cook-for="${LUNCH_ID}"]`).hasText('2');
     assert.dom('[data-test-cook-for-total]').hasText('4');
   });
 
@@ -97,7 +97,7 @@ module('Acceptance | today’s meals', function (hooks) {
 
     await Promise.all(
       [1, 2, 3, 4].map(() =>
-        click('[data-test-my-meals] [data-test-more="lunch"]'),
+        click(`[data-test-my-meals] [data-test-more="${LUNCH_ID}"]`),
       ),
     );
 
@@ -105,8 +105,8 @@ module('Acceptance | today’s meals', function (hooks) {
       sent.map(({ own }) => own),
       ['2'],
     );
-    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('2');
-    assert.dom('[data-test-cook-for="lunch"]').hasText('2');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('2');
+    assert.dom(`[data-test-cook-for="${LUNCH_ID}"]`).hasText('2');
   });
 
   test("after switching home, Home shows the second home's meals, never the first's", async function (assert) {

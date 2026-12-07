@@ -561,7 +561,7 @@ session history values gain `name` and `sort_order`; B1's starting-set tests
 check names and order; T29's "wrong set" 422 case becomes "an id twice". Web
 fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 `MealStepper`'s; the card's toggle becomes a separate On button. B52 answers
-409, as rooms do (sketch choice 3).
+409, as rooms do (sketch choice 3). While building: the web's switch to names came with the contract, as the new types broke it; mid-sentence names stay lowercase as the design writes them ("Confirm lunch", `inSentence`); the Meals note names only the grid's sessions, so its "Breakfast not in the grid" case reads "Lunch, Dinner" (with fixed kinds it could name Breakfast off).
 
 ### B50 — The owner or a manager adds a session; it is on, last, and shows wherever sessions do
 

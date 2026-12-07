@@ -6,7 +6,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { sessionName, steppedGuests } from '../../utils/meals';
+import { steppedGuests } from '../../utils/meals';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
 import MealStepper from './meal-stepper';
@@ -14,7 +14,7 @@ import MealStepper from './meal-stepper';
 interface HomeGuestsDialogSignature {
   Args: {
     /** The sessions of the day, in order. */
-    sessions: { id: string; kind: string }[];
+    sessions: { id: string; name: string }[];
     /** The date: `2026-11-21`. */
     day: string;
     /** The day's home guests now, by session id; none is 0. */
@@ -68,11 +68,10 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
       <form class="flex flex-col gap-3" {{on "submit" this.save}}>
         {{#each @sessions as |session|}}
           <div class="flex items-center justify-between gap-3">
-            <span class="text-[15px] font-medium">{{sessionName
-                session.kind
-              }}</span>
+            <span class="text-[15px] font-medium">{{session.name}}</span>
             <MealStepper
-              @name={{session.kind}}
+              @name={{session.name}}
+              @key={{session.id}}
               @value="{{this.count session.id}}"
               @onLess={{fn this.step session.id -1}}
               @onMore={{fn this.step session.id 1}}

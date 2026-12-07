@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { TodaySession, TodaysMeals } from '../../services/meals';
 import { dayMonth, timeOfDay } from '../../utils/dates';
-import { firstName, mealCount, sessionName } from '../../utils/meals';
+import { firstName, inSentence, mealCount } from '../../utils/meals';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import HomeGuestsDialog from './home-guests-dialog';
@@ -80,14 +80,14 @@ export default class TodayCard extends Component<{
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span
               class="text-sm font-semibold"
-              data-test-today-session={{session.kind}}
-            >{{sessionName session.kind}}
+              data-test-today-session={{session.id}}
+            >{{session.name}}
               · cook for
               {{mealCount session.cook_for}}</span>
             <span
               class="text-xs font-semibold
                 {{if session.confirmed_by 'text-primary' 'text-owes'}}"
-              data-test-today-status={{session.kind}}
+              data-test-today-status={{session.id}}
             >{{statusOf session}}</span>
           </div>
           {{#if @canManage}}
@@ -95,16 +95,16 @@ export default class TodayCard extends Component<{
               <Button
                 @variant="outline"
                 class="shrink-0 px-3.5!"
-                data-test-today-undo={{session.kind}}
+                data-test-today-undo={{session.id}}
                 {{on "click" (fn this.undo session)}}
               >Undo</Button>
             {{else}}{{#unless session.confirmed_by}}
                 <Button
                   @variant="outline"
                   class="shrink-0 px-3.5!"
-                  data-test-today-confirm={{session.kind}}
+                  data-test-today-confirm={{session.id}}
                   {{on "click" (fn this.confirm session)}}
-                >Confirm {{session.kind}}</Button>
+                >Confirm {{inSentence session.name}}</Button>
               {{/unless}}{{/if}}
           {{/if}}
         </div>

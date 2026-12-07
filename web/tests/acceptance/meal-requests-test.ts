@@ -41,8 +41,8 @@ module('Acceptance | meal requests', function (hooks) {
       todaysMealsApi(
         todaysMeals({
           sessions: [
-            todaySession(LUNCH_ID, 'lunch', '1', { locked: true }),
-            todaySession(DINNER_ID, 'dinner', '0'),
+            todaySession(LUNCH_ID, 'Lunch', '1', { locked: true }),
+            todaySession(DINNER_ID, 'Dinner', '0'),
           ],
           members: [
             todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['0', '0'], '1'),
@@ -55,12 +55,14 @@ module('Acceptance | meal requests', function (hooks) {
     await visit('/');
     log.clear();
 
-    await click('[data-test-ask-change="lunch"]');
+    await click(`[data-test-ask-change="${LUNCH_ID}"]`);
     await click('[data-test-ask-dialog] [data-test-more="own"]');
     await click('[data-test-ask-send]');
 
     assert.deepEqual(await log.sent(), ['POST meal-change-requests']);
-    assert.dom('[data-test-my-request="lunch"]').hasText('Asked · waiting');
+    assert
+      .dom(`[data-test-my-request="${LUNCH_ID}"]`)
+      .hasText('Asked · waiting');
   });
 
   test('acceptance: manager approves a change request', async function (assert) {
@@ -118,6 +120,8 @@ module('Acceptance | meal requests', function (hooks) {
       `POST meal-change-requests/${REQUEST_ID}/approve`,
     ]);
     assert.dom(`[data-test-change-request="${REQUEST_ID}"]`).doesNotExist();
-    assert.dom(`[data-test-cell="${MARUF_ID}:lunch:${TODAY}"]`).hasText('2');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:${TODAY}"]`)
+      .hasText('2');
   });
 });

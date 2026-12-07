@@ -13,7 +13,7 @@ import {
   homeGuestsIn,
   mealCount,
   mealText,
-  sessionName,
+  inSentence,
 } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -217,8 +217,8 @@ export default class MealGrid extends Component<{
                 <th
                   scope="col"
                   class="{{HEAD}} text-center"
-                  data-test-column="{{column.member.membership_id}}:{{column.session.kind}}"
-                >{{columnName column.member.name column.session.kind}}</th>
+                  data-test-column="{{column.member.membership_id}}:{{column.session.id}}"
+                >{{columnName column.member.name column.session.name}}</th>
               {{/each}}
               <th scope="col" class="{{HEAD}} text-right">Day total</th>
               <th scope="col" class="{{HEAD}} text-right">Home guests</th>
@@ -238,16 +238,15 @@ export default class MealGrid extends Component<{
                     {{#if (opens @grid column day.served_on)}}
                       <button
                         type="button"
-                        aria-label="Change {{column.member.name}}'s {{column.session.kind}} on {{dayLabel
-                          @grid
-                          day.served_on
-                        }}"
+                        aria-label="Change {{column.member.name}}'s {{inSentence
+                          column.session.name
+                        }} on {{dayLabel @grid day.served_on}}"
                         class="{{CELL_BUTTON}}
                           {{if
                             (isDefaultIn @grid column day.served_on)
                             'text-muted'
                           }}"
-                        data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
+                        data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
                         {{on "click" (fn this.open column day.served_on)}}
                       >{{cellText @grid column day.served_on}}{{#if
                           (isDefaultIn @grid column day.served_on)
@@ -259,7 +258,7 @@ export default class MealGrid extends Component<{
                             (isDefaultIn @grid column day.served_on)
                             'text-muted'
                           }}"
-                        data-test-cell="{{column.member.membership_id}}:{{column.session.kind}}:{{day.served_on}}"
+                        data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
                       >{{cellText @grid column day.served_on}}{{#if
                           (isDefaultIn @grid column day.served_on)
                         }}<span class="sr-only">, default</span>{{/if}}</span>
@@ -299,19 +298,19 @@ export default class MealGrid extends Component<{
                     {{#if index}} · {{/if}}
                     {{#if each.confirmed}}
                       <span class="text-primary">✓
-                        {{sessionName each.session.kind}}</span>
+                        {{each.session.name}}</span>
                     {{else if @canManage}}
                       <button
                         type="button"
                         class="text-[13px] font-semibold text-primary underline"
-                        data-test-confirm="{{each.session.kind}}:{{day.served_on}}"
+                        data-test-confirm="{{each.session.id}}:{{day.served_on}}"
                         {{on
                           "click"
                           (fn this.confirm each.session day.served_on)
                         }}
-                      >Confirm {{each.session.kind}}</button>
+                      >Confirm {{inSentence each.session.name}}</button>
                     {{else}}
-                      <span class="text-owes">{{sessionName each.session.kind}}
+                      <span class="text-owes">{{each.session.name}}
                         waiting</span>
                     {{/if}}
                   {{/each}}
@@ -325,7 +324,7 @@ export default class MealGrid extends Component<{
               {{#each (columnsOf @grid) as |column|}}
                 <td
                   class="{{CELL}} text-center"
-                  data-test-column-total="{{column.member.membership_id}}:{{column.session.kind}}"
+                  data-test-column-total="{{column.member.membership_id}}:{{column.session.id}}"
                 >{{columnTotal @grid column}}</td>
               {{/each}}
               <td class="{{CELL}} text-right" data-test-month-total>{{mealCount

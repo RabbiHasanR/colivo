@@ -23,8 +23,8 @@ module('Integration | Template | index (meals)', function (hooks) {
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     this.owner.lookup('service:meals').today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '0'),
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '0'),
       ],
       members: [
         todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),

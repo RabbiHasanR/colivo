@@ -23,8 +23,8 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     //       total, and a Cook for row, as the API counted them
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '1.0'),
-        todaySession(DINNER_ID, 'dinner', '2.5'),
+        todaySession(LUNCH_ID, 'Lunch', '1.0'),
+        todaySession(DINNER_ID, 'Dinner', '2.5'),
       ],
       cook_for_total: '3.5',
       members: [
@@ -45,17 +45,17 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
       .dom('[data-test-todays-meals-title]')
       .hasText("Today's meals · 21 Nov");
     assert.dom('[data-test-session-head]').exists({ count: 2 });
-    assert.dom('[data-test-session-head="lunch"]').hasText('Lunch');
-    assert.dom('[data-test-session-head="dinner"]').hasText('Dinner');
+    assert.dom(`[data-test-session-head="${LUNCH_ID}"]`).hasText('Lunch');
+    assert.dom(`[data-test-session-head="${DINNER_ID}"]`).hasText('Dinner');
     assert.dom(`[data-test-member-name="${MARUF_ID}"]`).hasText('Maruf');
-    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('0');
-    assert.dom(`[data-test-meal="${MARUF_ID}:dinner"]`).hasText('1+1');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('0');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1+1');
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('2');
-    assert.dom(`[data-test-meal="${RABBI_ID}:lunch"]`).hasText('1');
-    assert.dom(`[data-test-meal="${RABBI_ID}:dinner"]`).hasText('0.5');
+    assert.dom(`[data-test-meal="${RABBI_ID}:${LUNCH_ID}"]`).hasText('1');
+    assert.dom(`[data-test-meal="${RABBI_ID}:${DINNER_ID}"]`).hasText('0.5');
     assert.dom(`[data-test-member-total="${RABBI_ID}"]`).hasText('1.5');
-    assert.dom('[data-test-cook-for="lunch"]').hasText('1');
-    assert.dom('[data-test-cook-for="dinner"]').hasText('2.5');
+    assert.dom(`[data-test-cook-for="${LUNCH_ID}"]`).hasText('1');
+    assert.dom(`[data-test-cook-for="${DINNER_ID}"]`).hasText('2.5');
     assert.dom('[data-test-cook-for-total]').hasText('3.5');
   });
 
@@ -65,16 +65,16 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     // THEN  a Home guests row reads 0, 1 and 1 in all
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0'),
-        todaySession(DINNER_ID, 'dinner', '1', { home_guests: 1 }),
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '1', { home_guests: 1 }),
       ],
       home_guests_total: 1,
     });
 
     await render(<template><TodaysMeals @today={{today}} /></template>);
 
-    assert.dom('[data-test-home-guests="lunch"]').hasText('0');
-    assert.dom('[data-test-home-guests="dinner"]').hasText('1');
+    assert.dom(`[data-test-home-guests="${LUNCH_ID}"]`).hasText('0');
+    assert.dom(`[data-test-home-guests="${DINNER_ID}"]`).hasText('1');
     assert.dom('[data-test-home-guests-total]').hasText('1');
   });
 
@@ -86,11 +86,11 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     const today = todaysMeals({
       sessions: [
-        todaySession(LUNCH_ID, 'lunch', '0', {
+        todaySession(LUNCH_ID, 'Lunch', '0', {
           confirmed_by: 'Rabbi Hasan',
           confirmed_at: '2026-11-21T14:10:00+06:00',
         }),
-        todaySession(DINNER_ID, 'dinner', '0'),
+        todaySession(DINNER_ID, 'Dinner', '0'),
       ],
     });
 
@@ -113,8 +113,12 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
 
     await render(<template><TodaysMeals @today={{today}} /></template>);
 
-    assert.dom('[data-test-session-closes="lunch"]').hasText('closes 12:00 pm');
-    assert.dom('[data-test-session-closes="dinner"]').hasText('closes 6:00 pm');
+    assert
+      .dom(`[data-test-session-closes="${LUNCH_ID}"]`)
+      .hasText('closes 12:00 pm');
+    assert
+      .dom(`[data-test-session-closes="${DINNER_ID}"]`)
+      .hasText('closes 6:00 pm');
   });
 
   test('shows a tick next to the meals of a member who is eating', async function (assert) {
@@ -143,8 +147,8 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
 
     await render(<template><TodaysMeals @today={{today}} /></template>);
 
-    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1 ✓');
-    assert.dom(`[data-test-meal="${RABBI_ID}:lunch"]`).hasText('1');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('1 ✓');
+    assert.dom(`[data-test-meal="${RABBI_ID}:${LUNCH_ID}"]`).hasText('1');
   });
 
   test('a default count reads "1, default"', async function (assert) {
@@ -164,7 +168,9 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
 
     await render(<template><TodaysMeals @today={{today}} /></template>);
 
-    assert.dom(`[data-test-meal="${MARUF_ID}:lunch"]`).hasText('1, default');
-    assert.dom(`[data-test-meal="${MARUF_ID}:dinner"]`).hasText('1');
+    assert
+      .dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`)
+      .hasText('1, default');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1');
   });
 });
