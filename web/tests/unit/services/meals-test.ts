@@ -145,6 +145,7 @@ module('Unit | Service | meals', function (hooks) {
               cook_for_total: '1',
               day_home_guests: 0,
               home_guests_total: 0,
+              can_undo: false,
             },
           ],
           billable: [],

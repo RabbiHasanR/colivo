@@ -62,6 +62,7 @@ export function todaySession(
     confirmed_by: null,
     confirmed_at: null,
     locked: false,
+    can_undo: false,
     ...fields,
   };
 }
@@ -275,6 +276,7 @@ export function saveHomeGuestsApi(
         home_guests: fields.home_guests,
       }),
       ...totals,
+      can_undo: false,
     };
     return HttpResponse.json({
       success: true,

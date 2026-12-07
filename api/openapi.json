@@ -3751,7 +3751,7 @@
           "Meals"
         ],
         "summary": "Confirm Days",
-        "description": "Confirm sessions of one date; staff only (B19, B22).",
+        "description": "Confirm sessions of one date or a range; staff only (B19, B22, B37).",
         "operationId": "confirm_days_api_v1_meal_days_confirm_post",
         "parameters": [
           {
@@ -3778,6 +3778,67 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ConfirmedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-days/undo-confirm": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Undo Confirm",
+        "description": "Undo a session's confirmation before it closes; staff only (B38, B39).",
+        "operationId": "undo_confirm_api_v1_meal_days_undo_confirm_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealDayKeyIn"
               }
             }
           }
@@ -4304,23 +4365,41 @@
             "format": "date",
             "title": "Served On"
           },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
           "meal_session_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "minItems": 1,
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Meal Session Ids"
           }
         },
         "type": "object",
         "required": [
-          "served_on",
-          "meal_session_ids"
+          "served_on"
         ],
         "title": "ConfirmIn",
-        "description": "Sessions of one date to confirm (FR-108): one, or every waiting one."
+        "description": "Sessions to confirm on one date or a range of dates (FR-108, B37).\n\nWith no sessions named, every session that is on is confirmed."
       },
       "ConfirmedOut": {
         "properties": {
@@ -5939,6 +6018,27 @@
         "title": "MealDayIn",
         "description": "Home guests for one date and session (FR-107)."
       },
+      "MealDayKeyIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on"
+        ],
+        "title": "MealDayKeyIn",
+        "description": "One session on one date, to undo its confirmation (B38)."
+      },
       "MealDayOut": {
         "properties": {
           "meal_session_id": {
@@ -5997,6 +6097,10 @@
           "home_guests_total": {
             "type": "integer",
             "title": "Home Guests Total"
+          },
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo"
           }
         },
         "type": "object",
@@ -6010,7 +6114,8 @@
           "cook_for",
           "cook_for_total",
           "day_home_guests",
-          "home_guests_total"
+          "home_guests_total",
+          "can_undo"
         ],
         "title": "MealDayOut",
         "description": "A saved session day, with the totals the screens show."
@@ -8865,6 +8970,10 @@
           "locked": {
             "type": "boolean",
             "title": "Locked"
+          },
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo"
           }
         },
         "type": "object",
@@ -8876,7 +8985,8 @@
           "cook_for",
           "confirmed_by",
           "confirmed_at",
-          "locked"
+          "locked",
+          "can_undo"
         ],
         "title": "TodaySessionOut",
         "description": "A session served today, and how many plates to cook for it (BR-24)."

@@ -71,6 +71,7 @@ module('Acceptance | confirm meals', function (hooks) {
             cook_for_total: '3',
             day_home_guests: 1,
             home_guests_total: 1,
+            can_undo: true,
           },
         ],
         billable: [{ membership_id: MARUF_ID, billable: '2' }],

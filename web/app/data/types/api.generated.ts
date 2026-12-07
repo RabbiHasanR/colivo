@@ -1086,9 +1086,29 @@ export interface paths {
         put?: never;
         /**
          * Confirm Days
-         * @description Confirm sessions of one date; staff only (B19, B22).
+         * @description Confirm sessions of one date or a range; staff only (B19, B22, B37).
          */
         post: operations["confirm_days_api_v1_meal_days_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-days/undo-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Confirm
+         * @description Undo a session's confirmation before it closes; staff only (B38, B39).
+         */
+        post: operations["undo_confirm_api_v1_meal_days_undo_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1280,7 +1300,9 @@ export interface components {
         };
         /**
          * ConfirmIn
-         * @description Sessions of one date to confirm (FR-108): one, or every waiting one.
+         * @description Sessions to confirm on one date or a range of dates (FR-108, B37).
+         *
+         *     With no sessions named, every session that is on is confirmed.
          */
         ConfirmIn: {
             /**
@@ -1288,8 +1310,10 @@ export interface components {
              * Format: date
              */
             served_on: string;
+            /** Until */
+            until?: string | null;
             /** Meal Session Ids */
-            meal_session_ids: string[];
+            meal_session_ids?: string[] | null;
         };
         /**
          * ConfirmedOut
@@ -1955,6 +1979,22 @@ export interface components {
             home_guests: number;
         };
         /**
+         * MealDayKeyIn
+         * @description One session on one date, to undo its confirmation (B38).
+         */
+        MealDayKeyIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+        };
+        /**
          * MealDayOut
          * @description A saved session day, with the totals the screens show.
          */
@@ -1985,6 +2025,8 @@ export interface components {
             day_home_guests: number;
             /** Home Guests Total */
             home_guests_total: number;
+            /** Can Undo */
+            can_undo: boolean;
         };
         /**
          * MealEntryIn
@@ -2958,6 +3000,8 @@ export interface components {
             confirmed_at: string | null;
             /** Locked */
             locked: boolean;
+            /** Can Undo */
+            can_undo: boolean;
         };
         /**
          * TodaysMealsOut
@@ -5180,6 +5224,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ConfirmedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_confirm_api_v1_meal_days_undo_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDayKeyIn"];
             };
         };
         responses: {
