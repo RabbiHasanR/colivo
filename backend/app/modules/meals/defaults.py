@@ -1,8 +1,11 @@
+import uuid
 from decimal import Decimal
 
 from sqlmodel import Session, col, select
 
 from app.modules.accounts.models import Membership
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.meals import service
 from app.modules.meals.models import MealDefault
 from app.modules.meals.schemas import (
@@ -71,18 +74,33 @@ def save_my_defaults(
     wanted = {each.meal_session_id: each.own for each in data.defaults}
     for meal_session_id, row in mine.items():
         if meal_session_id not in wanted:
+            history.record_change(
+                session,
+                home_id=member.home_id,
+                changed_by=member.id,
+                entity=ChangeEntity.MEAL_DEFAULT,
+                entity_id=row.id,
+                action=ChangeAction.DELETE,
+                old_values=default_values(row.own),
+            )
             session.delete(row)
     for meal_session_id, own in wanted.items():
-        row = mine.get(meal_session_id) or MealDefault(
-            home_id=member.home_id,
-            membership_id=member.id,
-            meal_session_id=meal_session_id,
-            own=own,
+        put_default(
+            session, member, mine.get(meal_session_id), member.id, meal_session_id, own
         )
-        row.own = own
-        session.add(row)
-    member.uses_home_meal_default = data.uses_home_default
-    session.add(member)
+    if member.uses_home_meal_default != data.uses_home_default:
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=member.id,
+            entity=ChangeEntity.MEMBERSHIP,
+            entity_id=member.id,
+            action=ChangeAction.UPDATE,
+            old_values={"uses_home_meal_default": member.uses_home_meal_default},
+            new_values={"uses_home_meal_default": data.uses_home_default},
+        )
+        member.uses_home_meal_default = data.uses_home_default
+        session.add(member)
     session.commit()
     return read_defaults(session, member)
 
@@ -114,10 +132,69 @@ def save_home_defaults(
     }
     for each in data:
         service.get_meal_session(session, editor.home_id, each.meal_session_id)
-        row = homes.get(each.meal_session_id) or MealDefault(
-            home_id=editor.home_id, meal_session_id=each.meal_session_id, own=each.own
+        put_default(
+            session,
+            editor,
+            homes.get(each.meal_session_id),
+            None,
+            each.meal_session_id,
+            each.own,
         )
-        row.own = each.own
-        session.add(row)
     session.commit()
     return read_defaults(session, editor)
+
+
+def put_default(
+    session: Session,
+    editor: Membership,
+    row: MealDefault | None,
+    membership_id: uuid.UUID | None,
+    meal_session_id: uuid.UUID,
+    own: Decimal,
+) -> None:
+    """Set one default, making its row when there is none, with its history (B49).
+
+    One already at ``own`` is left as it is, with nothing recorded.
+
+    Args:
+        session: The database session.
+        editor: Who sets it.
+        row: The default's row, if it has one.
+        membership_id: Whose default; None for the home's.
+        meal_session_id: The session.
+        own: The default own meals.
+    """
+    old = row and default_values(row.own)
+    if old == default_values(own):
+        return
+    row = row or MealDefault(
+        home_id=editor.home_id,
+        membership_id=membership_id,
+        meal_session_id=meal_session_id,
+        own=own,
+    )
+    row.own = own
+    session.add(row)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_DEFAULT,
+        entity_id=row.id,
+        action=ChangeAction.UPDATE if old else ChangeAction.CREATE,
+        old_values=old,
+        new_values=default_values(own),
+    )
+
+
+def default_values(own: Decimal) -> dict[str, str]:
+    """A default's own meals for the history, as the database keeps them: ``1.0``.
+
+    Args:
+        own: The default own meals.
+
+    Returns:
+        Own meals as text.
+    """
+    return {"own": str(own.quantize(Decimal("0.1")))}

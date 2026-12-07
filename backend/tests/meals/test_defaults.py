@@ -497,3 +497,101 @@ def test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set(
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     assert [e for e in grid.entries if e.served_on == yesterday] == []
     assert len([e for e in grid.entries if e.served_on == TODAY]) == 3
+
+
+def default_history(session: Session) -> list[tuple[str, object, object]]:
+    """Every change to default meals, oldest first: action, old and new values."""
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_DEFAULT)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    return [(row.action, row.old_values, row.new_values) for row in rows]
+
+
+def test_every_default_change_is_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN no defaults
+    WHEN  Hijam sets the home's default lunch to 1, then to 2, and Maruf sets
+          his own default dinner to 1, then saves his defaults without it
+    THEN  the history has each: created, changed, created, deleted
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "2")]
+    )
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+        ),
+    )
+
+    defaults.save_my_defaults(
+        session, flat.maruf, MyDefaultsIn(uses_home_default=True, defaults=[])
+    )
+
+    assert default_history(session) == [
+        (ChangeAction.CREATE, None, {"own": "1.0"}),
+        (ChangeAction.UPDATE, {"own": "1.0"}, {"own": "2.0"}),
+        (ChangeAction.CREATE, None, {"own": "1.0"}),
+        (ChangeAction.DELETE, {"own": "1.0"}, None),
+    ]
+
+
+def test_turning_the_homes_default_off_is_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf uses the home's default meals
+    WHEN  he turns them off
+    THEN  the history has his membership changed from using them to not, by him
+    """
+    defaults.save_my_defaults(
+        session, flat.maruf, MyDefaultsIn(uses_home_default=False, defaults=[])
+    )
+
+    rows = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEMBERSHIP,
+            ChangeLog.entity_id == flat.maruf.id,
+        )
+    ).all()
+    assert [(r.action, r.changed_by, r.old_values, r.new_values) for r in rows] == [
+        (
+            ChangeAction.UPDATE,
+            flat.maruf.id,
+            {"uses_home_meal_default": True},
+            {"uses_home_meal_default": False},
+        )
+    ]
+
+
+def test_saving_unchanged_defaults_records_nothing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; Maruf's own default dinner is 1 and he
+          uses the home's
+    WHEN  both are saved again as they are
+    THEN  the history gains nothing
+    """
+    home = [default_of(flat, MealSessionKind.LUNCH, "1")]
+    mine = MyDefaultsIn(
+        uses_home_default=True,
+        defaults=[default_of(flat, MealSessionKind.DINNER, "1")],
+    )
+    defaults.save_home_defaults(session, flat.hijam, home)
+    defaults.save_my_defaults(session, flat.maruf, mine)
+    before = len(session.exec(select(ChangeLog)).all())
+
+    defaults.save_home_defaults(session, flat.hijam, home)
+    defaults.save_my_defaults(session, flat.maruf, mine)
+
+    assert len(session.exec(select(ChangeLog)).all()) == before

@@ -539,6 +539,6 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B49 — Every change to defaults, and to the switch, is kept in history
 
-- [x] T49.1 unit — `test_every_default_change_is_kept_in_history` (home lunch created then changed; Maruf's dinner created then deleted by a save without it; values `{"own": "1.0"}`)
-- [x] T49.2 unit — `test_turning_the_homes_default_off_is_kept_in_history` (`membership` UPDATE, `uses_home_meal_default` true → false)
-- [x] T49.3 unit — `test_saving_unchanged_defaults_records_nothing`
+- [x] T49.1 unit — `test_every_default_change_is_kept_in_history` ✅ (home lunch created then changed; Maruf's dinner created then deleted by a save without it; values `{"own": "1.0"}`)
+- [x] T49.2 unit — `test_turning_the_homes_default_off_is_kept_in_history` ✅ (`membership` UPDATE, `uses_home_meal_default` true → false)
+- [x] T49.3 unit — `test_saving_unchanged_defaults_records_nothing` ✅ (it also showed the switch was logged true → true on a first save: fixed with it)
