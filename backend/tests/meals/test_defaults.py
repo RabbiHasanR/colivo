@@ -2,20 +2,22 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
 from app.modules.accounts.models import Membership
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
-from app.modules.meals.models import MealSessionKind
+from app.modules.meals.models import MealEntry, MealSessionKind
 from app.modules.meals.schemas import (
     MealDayIn,
+    MealDayKeyIn,
     MealDefaultIn,
     MyDefaultsIn,
     TodaysMealsOut,
 )
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_service import ask, meals
+from tests.meals.test_service import ask, confirm, meals
 
 
 def default_of(flat: Flat, kind: MealSessionKind, own: str) -> MealDefaultIn:
@@ -358,3 +360,140 @@ def test_a_default_counts_only_in_sessions_that_are_on(
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     assert today.cook_for_total == 0
     assert [e for e in grid.entries if e.meal_session_id == breakfast] == []
+
+
+def saved_lunches(
+    session: Session, flat: Flat, served_on: date
+) -> set[tuple[str, Decimal]]:
+    """Who has a saved lunch on a date, and how many own meals."""
+    rows = session.exec(
+        select(MealEntry, Membership)
+        .join(Membership, col(Membership.id) == MealEntry.membership_id)
+        .where(
+            MealEntry.meal_session_id == flat.sessions[MealSessionKind.LUNCH].id,
+            MealEntry.served_on == served_on,
+        )
+    ).all()
+    return {(member.name, entry.own) for entry, member in rows}
+
+
+def test_confirming_writes_defaults_as_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; Rabbi set 2 lunches today
+    WHEN  Hijam (manager) confirms lunch today
+    THEN  Hijam and Maruf each have 1 lunch saved, Rabbi keeps 2, billable
+          meals are 4, and both writes are in the history, by Hijam
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, own="2"), clock()
+    )
+
+    confirmed = service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    assert saved_lunches(session, flat, TODAY) == {
+        ("Rabbi Hasan", Decimal(2)),
+        ("Hijam Shusil", Decimal(1)),
+        ("Maruf", Decimal(1)),
+    }
+    assert confirmed.billable_meals == 4
+    created = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
+            ChangeLog.action == ChangeAction.CREATE,
+            ChangeLog.changed_by == flat.hijam.id,
+        )
+    ).all()
+    assert len(created) == 2
+
+
+def test_changing_a_default_later_never_moves_a_confirmed_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch was 1 when Hijam confirmed lunch today
+    WHEN  he changes the home's default lunch to 2
+    THEN  today each still has 1 lunch and billable meals stay 3; tomorrow
+          each has 2
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "2")]
+    )
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+    lunches = {
+        (e.served_on, e.own)
+        for e in grid.entries
+        if e.served_on in (TODAY, TODAY + timedelta(days=1))
+    }
+    assert lunches == {(TODAY, Decimal(1)), (TODAY + timedelta(days=1), Decimal(2))}
+    assert grid.billable_meals == 3
+
+
+def test_undoing_a_confirmation_keeps_the_written_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1, and Hijam confirmed lunch today
+    WHEN  he undoes the confirmation before lunch closes
+    THEN  Rabbi, Hijam and Maruf each still have 1 lunch saved today
+    """
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+    service.confirm_days(
+        session, flat.hijam, confirm(flat, MealSessionKind.LUNCH), clock()
+    )
+
+    service.undo_confirm(
+        session,
+        flat.hijam,
+        MealDayKeyIn(
+            meal_session_id=flat.sessions[MealSessionKind.LUNCH].id, served_on=TODAY
+        ),
+        clock(),
+    )
+
+    assert saved_lunches(session, flat, TODAY) == {
+        ("Rabbi Hasan", Decimal(1)),
+        ("Hijam Shusil", Decimal(1)),
+        ("Maruf", Decimal(1)),
+    }
+
+
+def test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam confirmed lunch on 20 Nov, when nobody had a lunch or a default
+    WHEN  he sets the home's default lunch to 1
+    THEN  November's grid has no lunch on 20 Nov, and 1 each on 21 Nov
+    """
+    yesterday = TODAY - timedelta(days=1)
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, MealSessionKind.LUNCH, served_on=yesterday),
+        clock(),
+    )
+
+    defaults.save_home_defaults(
+        session, flat.hijam, [default_of(flat, MealSessionKind.LUNCH, "1")]
+    )
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+    assert [e for e in grid.entries if e.served_on == yesterday] == []
+    assert len([e for e in grid.entries if e.served_on == TODAY]) == 3

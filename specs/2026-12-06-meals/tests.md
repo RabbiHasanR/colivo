@@ -531,10 +531,10 @@ the setups for Home rules and My profile answer `GET /meal-defaults`.
 
 ### B48 — Confirming writes defaults as meals; later changes never move a confirmed date
 
-- [x] T48.1 unit — `test_confirming_writes_defaults_as_meals` (home lunch 1, Rabbi has an entry of 2: confirming 21 Nov lunch writes Hijam 1 and Maruf 1, keeps Rabbi 2, billable lunch 4; each write logged, by Hijam)
-- [x] T48.2 unit — `test_changing_a_default_later_never_moves_a_confirmed_day` (then home lunch 2: 21 Nov stays 1 each and billable is unchanged; 22 Nov shows 2)
-- [x] T48.3 unit — `test_undoing_a_confirmation_keeps_the_written_meals`
-- [x] T48.4 unit — `test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set` (20 Nov confirmed, then home lunch 1: 20 Nov lunch is 0; sketch choice 1)
+- [x] T48.1 unit — `test_confirming_writes_defaults_as_meals` ✅ (home lunch 1, Rabbi has an entry of 2: confirming 21 Nov lunch writes Hijam 1 and Maruf 1, keeps Rabbi 2, billable lunch 4; each write logged, by Hijam)
+- [x] T48.2 unit — `test_changing_a_default_later_never_moves_a_confirmed_day` ✅ (then home lunch 2: 21 Nov stays 1 each and billable is unchanged; 22 Nov shows 2; passed at once after T48.1; checked without writing the defaults)
+- [x] T48.3 unit — `test_undoing_a_confirmation_keeps_the_written_meals` ✅ (passed at once: undo never touched entries; checked with an undo that deletes the day's meals)
+- [x] T48.4 unit — `test_a_default_doesnt_count_on_a_day_confirmed_before_it_was_set` ✅ (20 Nov confirmed, then home lunch 1: 20 Nov lunch is 0; sketch choice 1)
 - [ ] T48.5 unit — confirming writes no 0 defaults _(no entry and a 0 entry show and bill the same: nothing to see)_
 
 ### B49 — Every change to defaults, and to the switch, is kept in history

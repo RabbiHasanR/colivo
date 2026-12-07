@@ -638,6 +638,8 @@ def confirm_days(
 ) -> ConfirmedOut:
     """Confirm sessions of one date or a range of dates (FR-108, B37).
 
+    Each default that counts is saved as that member's meals (B48).
+
     Args:
         session: The database session.
         editor: The owner or a manager.
@@ -672,6 +674,14 @@ def confirm_days(
                 day=day_text(max(data.served_on, today + timedelta(days=1))),
             ),
         )
+    # Read before any is confirmed: a confirmed day counts no default.
+    waiting = [
+        meal
+        for meal in meals_between(
+            session, editor.home_id, data.served_on, last + timedelta(days=1)
+        )
+        if meal.is_default
+    ]
     days = []
     for served_on in dates_between(data.served_on, last):
         for meal_session in meal_sessions:
@@ -680,6 +690,12 @@ def confirm_days(
             if day.confirmed_at:
                 # Confirming again keeps the first (B20).
                 continue
+            for meal in waiting:
+                if (meal.meal_session_id, meal.served_on) == (
+                    meal_session.id,
+                    served_on,
+                ):
+                    write_default(session, editor, meal)
             is_new = day not in session
             day.confirmed_by, day.confirmed_at = editor.id, now
             session.add(day)
@@ -696,6 +712,37 @@ def confirm_days(
             )
     session.commit()
     return confirmed_out(session, editor, days, now)
+
+
+def write_default(session: Session, editor: Membership, meal: Meal) -> None:
+    """Save a default as the member's meals, as the session is confirmed (B48).
+
+    A later change to the default then never changes that date.
+
+    Args:
+        session: The database session.
+        editor: Who confirms.
+        meal: The default that counts.
+    """
+    entry = MealEntry(
+        home_id=editor.home_id,
+        membership_id=meal.membership_id,
+        meal_session_id=meal.meal_session_id,
+        served_on=meal.served_on,
+        own=meal.own,
+    )
+    session.add(entry)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.CREATE,
+        old_values=None,
+        new_values=counts(entry),
+    )
 
 
 def undo_confirm(
@@ -1182,7 +1229,7 @@ def meals_between(
     """A home's meals from ``start`` up to the day before ``end`` (B44).
 
     The saved entries, and for each member living in the home, in each
-    session that is on, the default where nothing was set.
+    session that is on and not confirmed, the default where nothing was set.
 
     Args:
         session: The database session.
@@ -1195,6 +1242,12 @@ def meals_between(
     """
     saved = [meal_of(each) for each in entries_between(session, home_id, start, end)]
     keys = {(m.membership_id, m.meal_session_id, m.served_on) for m in saved}
+    # Confirming wrote the defaults that counted: none count after (B48).
+    confirmed = {
+        (day.meal_session_id, day.served_on)
+        for day in days_between(session, home_id, start, end)
+        if day.confirmed_at
+    }
     defaults = session.exec(
         select(MealDefault).where(MealDefault.home_id == home_id)
     ).all()
@@ -1219,7 +1272,8 @@ def meals_between(
         for member in members
         if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
         for each in sessions
-        if (member.id, each.id, day) not in keys
+        if (each.id, day) not in confirmed
+        and (member.id, each.id, day) not in keys
         and (own := default_own(defaults, member, each.id))
     ]
     return saved + found
