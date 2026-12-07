@@ -1139,6 +1139,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending Requests
+         * @description Open change requests: everyone's for staff, a member's own (B41).
+         */
+        get: operations["pending_requests_api_v1_meal_change_requests_get"];
+        put?: never;
+        /**
+         * Ask Change
+         * @description Ask to change one's own meals after the lock (B40).
+         */
+        post: operations["ask_change_api_v1_meal_change_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-change-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Request
+         * @description Approve a change request: the meal changes at once; staff only (B41).
+         */
+        post: operations["approve_request_api_v1_meal_change_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-change-requests/{request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Request
+         * @description Decline a change request; staff only (B41).
+         */
+        post: operations["decline_request_api_v1_meal_change_requests__request_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1239,6 +1303,72 @@ export interface components {
             membership_id: string;
             /** Billable */
             billable: string;
+        };
+        /**
+         * ChangeRequestIn
+         * @description A member's ask to change their own meals after the lock (B40).
+         */
+        ChangeRequestIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Own */
+            own: number | string;
+            /**
+             * Guests
+             * @default 0
+             */
+            guests: number | string;
+        };
+        /**
+         * ChangeRequestOut
+         * @description A change request, with the counts the member has now (B40, B41).
+         */
+        ChangeRequestOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            kind: components["schemas"]["MealSessionKind"];
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Own */
+            own: string;
+            /** Guests */
+            guests: string;
+            /** Was Own */
+            was_own: string;
+            /** Was Guests */
+            was_guests: string;
+            status: components["schemas"]["RequestStatus"];
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
         };
         /**
          * Channel
@@ -1959,6 +2089,8 @@ export interface components {
             own: string;
             /** Guests */
             guests: string;
+            /** Sure */
+            sure: boolean;
         };
         /**
          * MealDayIn
@@ -2055,6 +2187,8 @@ export interface components {
              * @default 0
              */
             guests: number | string;
+            /** Sure */
+            sure?: boolean | null;
         };
         /**
          * MealEntryOut
@@ -2080,6 +2214,8 @@ export interface components {
             own: string;
             /** Guests */
             guests: string;
+            /** Sure */
+            sure: boolean;
             /** Member Total */
             member_total: string;
             /** Cook For */
@@ -2392,6 +2528,20 @@ export interface components {
          */
         RentSplit: "equal" | "percent";
         /**
+         * RequestDecidedOut
+         * @description A decided request; an approval also answers the meal's new totals (B41).
+         */
+        RequestDecidedOut: {
+            request: components["schemas"]["ChangeRequestOut"];
+            entry: components["schemas"]["MealEntryOut"] | null;
+        };
+        /**
+         * RequestStatus
+         * @description Where a change request is: waiting, or decided (B40, B41).
+         * @enum {string}
+         */
+        RequestStatus: "pending" | "approved" | "declined";
+        /**
          * Role
          * @description A member's role in their home (specs/data-model.md → Roles).
          * @enum {string}
@@ -2661,6 +2811,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[ChangeRequestOut] */
+        StandardResponse_ChangeRequestOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["ChangeRequestOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[CodeErrorOut] */
         StandardResponse_CodeErrorOut_: {
             /** Success */
@@ -2821,6 +2981,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[RequestDecidedOut] */
+        StandardResponse_RequestDecidedOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["RequestDecidedOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[RoomOut] */
         StandardResponse_RoomOut_: {
             /** Success */
@@ -2935,6 +3105,17 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[list[ChangeRequestOut]] */
+        StandardResponse_list_ChangeRequestOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["ChangeRequestOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[list[HomeChoiceOut]] */
         StandardResponse_list_HomeChoiceOut__: {
             /** Success */
@@ -3002,6 +3183,7 @@ export interface components {
             locked: boolean;
             /** Can Undo */
             can_undo: boolean;
+            my_request: components["schemas"]["RequestStatus"] | null;
         };
         /**
          * TodaysMealsOut
@@ -5335,6 +5517,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_list_MealSessionOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_requests_api_v1_meal_change_requests_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_ChangeRequestOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_change_api_v1_meal_change_requests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ChangeRequestOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_request_api_v1_meal_change_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RequestDecidedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_request_api_v1_meal_change_requests__request_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_RequestDecidedOut_"];
                 };
             };
             /** @description Validation Error */

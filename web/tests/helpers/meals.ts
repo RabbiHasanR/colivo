@@ -32,8 +32,18 @@ export function todayMember(
     membership_id,
     name,
     meals: [
-      { meal_session_id: LUNCH_ID, own: lunch[0], guests: lunch[1] },
-      { meal_session_id: DINNER_ID, own: dinner[0], guests: dinner[1] },
+      {
+        meal_session_id: LUNCH_ID,
+        own: lunch[0],
+        guests: lunch[1],
+        sure: false,
+      },
+      {
+        meal_session_id: DINNER_ID,
+        own: dinner[0],
+        guests: dinner[1],
+        sure: false,
+      },
     ],
     total,
   };
@@ -63,6 +73,7 @@ export function todaySession(
     confirmed_at: null,
     locked: false,
     can_undo: false,
+    my_request: null,
     ...fields,
   };
 }
@@ -131,6 +142,7 @@ export function saveMealsApi(
       ...fields,
       own: String(fields.own),
       guests: String(fields.guests),
+      sure: fields.sure ?? false,
       day_total: '0',
       column_total: '0',
       month_total: '0',

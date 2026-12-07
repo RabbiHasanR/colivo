@@ -3990,6 +3990,243 @@
           }
         }
       }
+    },
+    "/api/v1/meal-change-requests": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Ask Change",
+        "description": "Ask to change one's own meals after the lock (B40).",
+        "operationId": "ask_change_api_v1_meal_change_requests_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ChangeRequestOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Pending Requests",
+        "description": "Open change requests: everyone's for staff, a member's own (B41).",
+        "operationId": "pending_requests_api_v1_meal_change_requests_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeRequestOut"
+                  },
+                  "title": "Response Pending Requests Api V1 Meal Change Requests Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_ChangeRequestOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-change-requests/{request_id}/approve": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Approve Request",
+        "description": "Approve a change request: the meal changes at once; staff only (B41).",
+        "operationId": "approve_request_api_v1_meal_change_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RequestDecidedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-change-requests/{request_id}/decline": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Decline Request",
+        "description": "Decline a change request; staff only (B41).",
+        "operationId": "decline_request_api_v1_meal_change_requests__request_id__decline_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_RequestDecidedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4244,6 +4481,128 @@
         ],
         "title": "BillableOut",
         "description": "A member's billable meals in a month (BR-2)."
+      },
+      "ChangeRequestIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Own"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Guests",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on",
+          "own"
+        ],
+        "title": "ChangeRequestIn",
+        "description": "A member's ask to change their own meals after the lock (B40)."
+      },
+      "ChangeRequestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MealSessionKind"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "own": {
+            "type": "string",
+            "title": "Own"
+          },
+          "guests": {
+            "type": "string",
+            "title": "Guests"
+          },
+          "was_own": {
+            "type": "string",
+            "title": "Was Own"
+          },
+          "was_guests": {
+            "type": "string",
+            "title": "Was Guests"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "membership_id",
+          "name",
+          "meal_session_id",
+          "kind",
+          "served_on",
+          "own",
+          "guests",
+          "was_own",
+          "was_guests",
+          "status",
+          "requested_at"
+        ],
+        "title": "ChangeRequestOut",
+        "description": "A change request, with the counts the member has now (B40, B41)."
       },
       "Channel": {
         "type": "string",
@@ -5980,13 +6339,18 @@
           "guests": {
             "type": "string",
             "title": "Guests"
+          },
+          "sure": {
+            "type": "boolean",
+            "title": "Sure"
           }
         },
         "type": "object",
         "required": [
           "meal_session_id",
           "own",
-          "guests"
+          "guests",
+          "sure"
         ],
         "title": "MealCountOut",
         "description": "A member's own and guest meals in one session."
@@ -6164,6 +6528,17 @@
             ],
             "title": "Guests",
             "default": "0"
+          },
+          "sure": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sure"
           }
         },
         "type": "object",
@@ -6200,6 +6575,10 @@
           "guests": {
             "type": "string",
             "title": "Guests"
+          },
+          "sure": {
+            "type": "boolean",
+            "title": "Sure"
           },
           "member_total": {
             "type": "string",
@@ -6241,6 +6620,7 @@
           "served_on",
           "own",
           "guests",
+          "sure",
           "member_total",
           "cook_for",
           "cook_for_total",
@@ -6976,6 +7356,40 @@
         "title": "RentSplit",
         "description": "How a landlord's rent change is shared by default (BR-19)."
       },
+      "RequestDecidedOut": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/ChangeRequestOut"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealEntryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "request",
+          "entry"
+        ],
+        "title": "RequestDecidedOut",
+        "description": "A decided request; an approval also answers the meal's new totals (B41)."
+      },
+      "RequestStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "declined"
+        ],
+        "title": "RequestStatus",
+        "description": "Where a change request is: waiting, or decided (B40, B41)."
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -7633,6 +8047,48 @@
           "message"
         ],
         "title": "StandardResponse[BillCategoryOut]"
+      },
+      "StandardResponse_ChangeRequestOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeRequestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ChangeRequestOut]"
       },
       "StandardResponse_CodeErrorOut_": {
         "properties": {
@@ -8306,6 +8762,48 @@
         ],
         "title": "StandardResponse[MemberOut]"
       },
+      "StandardResponse_RequestDecidedOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestDecidedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[RequestDecidedOut]"
+      },
       "StandardResponse_RoomOut_": {
         "properties": {
           "success": {
@@ -8796,6 +9294,52 @@
         ],
         "title": "StandardResponse[list[BillCategoryOut]]"
       },
+      "StandardResponse_list_ChangeRequestOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[ChangeRequestOut]]"
+      },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {
           "success": {
@@ -8974,6 +9518,16 @@
           "can_undo": {
             "type": "boolean",
             "title": "Can Undo"
+          },
+          "my_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8986,7 +9540,8 @@
           "confirmed_by",
           "confirmed_at",
           "locked",
-          "can_undo"
+          "can_undo",
+          "my_request"
         ],
         "title": "TodaySessionOut",
         "description": "A session served today, and how many plates to cook for it (BR-24)."
