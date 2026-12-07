@@ -1642,3 +1642,56 @@ def test_saving_the_homes_defaults_answers_422_for_own_over_10(
 
     assert response.status_code == 422
     assert session.exec(select(MealDefault)).all() == []
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: the home's own sessions")
+def test_manager_adds_an_evening_snack_at_half_a_meal(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov
+    WHEN  Hijam (manager) adds "Evening snack" at half a meal, closing at
+          17:00; Maruf sets the snack to 1 today; Hijam confirms it
+    THEN  adding answers 201 with the snack last; today's meals list it last
+          with Cook for 1; Maruf's billable meals are 0.5
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    added = client.post(
+        "/api/v1/meal-sessions",
+        json={"name": "Evening snack", "weight": "0.5", "closes_at": "17:00"},
+    )
+    snack = added.json()["data"][-1]["id"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.put(
+        "/api/v1/meal-entries",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "meal_session_id": snack,
+            "served_on": TODAY,
+            "own": "1",
+            "guests": "0",
+        },
+    )
+    today = client.get("/api/v1/meals/today").json()["data"]
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": TODAY, "meal_session_ids": [snack]},
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"})
+
+    assert added.status_code == 201
+    assert added.json()["data"][-1]["name"] == "Evening snack"
+    assert (today["sessions"][-1]["name"], today["sessions"][-1]["cook_for"]) == (
+        "Evening snack",
+        "1.0",
+    )
+    billable = {
+        each["membership_id"]: Decimal(each["billable"])
+        for each in grid.json()["data"]["members"]
+    }
+    assert billable[str(flat.maruf.id)] == Decimal("0.5")
