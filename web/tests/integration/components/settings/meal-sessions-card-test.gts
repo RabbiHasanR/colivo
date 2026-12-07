@@ -384,5 +384,67 @@ module(
       assert.dom('[data-test-new-session-error]').hasText(message);
       assert.dom('[data-test-new-session-name]').hasValue('lunch');
     });
+
+    test('Remove on a row asks first, then removes it once and the row goes', async function (assert) {
+      // GIVEN the owner's card: Breakfast, Lunch, Dinner
+      // WHEN  they press Remove on Breakfast, then confirm
+      // THEN  nothing is sent before they confirm; then one removal is sent
+      //       for Breakfast, and its row goes
+      const removed: string[] = [];
+      worker.use(...mealSessionsApi(undefined, [], [], removed));
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await click(`[data-test-remove-session="${BREAKFAST_ID}"]`);
+      assert.deepEqual(removed, []);
+      await click('[data-test-confirm]');
+
+      assert.deepEqual(removed, [BREAKFAST_ID]);
+      const rows = [...document.querySelectorAll('[data-test-session]')];
+      assert.deepEqual(
+        rows.map((row) => row.getAttribute('data-test-session')),
+        [LUNCH_ID, DINNER_ID],
+      );
+    });
+
+    test("a refused removal shows the API's message", async function (assert) {
+      // GIVEN the owner's card, and the API refuses: the last one on
+      // WHEN  they remove Lunch and confirm
+      // THEN  the popup shows "Keep at least one meal session on.", and
+      //       Lunch's row stays
+      const message = 'Keep at least one meal session on.';
+      worker.use(
+        http.delete('*/api/v1/meal-sessions/:id', () =>
+          HttpResponse.json(
+            { success: false, message, errors: [message] },
+            { status: 400 },
+          ),
+        ),
+      );
+      const sessions = startingSessions;
+      await render(
+        <template>
+          <MealSessionsCard
+            @sessions={{sessions}}
+            @defaults={{defaults}}
+            @canChange={{true}}
+          />
+        </template>,
+      );
+
+      await click(`[data-test-remove-session="${LUNCH_ID}"]`);
+      await click('[data-test-confirm]');
+
+      assert.dom('[data-test-confirm-error]').hasText(message);
+      assert.dom(`[data-test-session="${LUNCH_ID}"]`).exists();
+    });
   },
 );

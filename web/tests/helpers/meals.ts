@@ -396,6 +396,7 @@ export function mealSessionsApi(
   sessions: MealSession[] = startingSessions,
   sent: MealSessionFields[][] = [],
   added: NewMealSessionFields[] = [],
+  removed: string[] = [],
 ) {
   let saved = sessions;
   return [
@@ -438,6 +439,15 @@ export function mealSessionsApi(
         { success: true, message: 'Meal session added', data: saved },
         { status: 201 },
       );
+    }),
+    http.delete('*/api/v1/meal-sessions/:id', ({ params }) => {
+      removed.push(params['id'] as string);
+      saved = saved.filter((session) => session.id !== params['id']);
+      return HttpResponse.json({
+        success: true,
+        message: 'Meal session removed',
+        data: saved,
+      });
     }),
   ];
 }

@@ -574,7 +574,7 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 - [x] T50.7 integration — a member can't add or remove sessions: 403 (parameterised POST and DELETE; `test_a_member_cant_add_or_remove_sessions`) ✅ (POST, then DELETE with B53)
 - [x] T50.8 integration — … answers 422 for a blank name, a 31-character name or weight 0 (parameterised; `test_adding_a_session_answers_422_for_values_it_cant_keep`) ✅
 - [x] T50.9 web integration — Meal sessions: + Add a session opens a popup; Add sends one `POST /meal-sessions` with the name, weight and time, and the new row shows last ✅ (the popup is `settings/new-session-dialog.gts`; changes not saved yet stay)
-- [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`) ✅ (adding; passed at once, `addSession` was written for T50.9; checked with its marks taken out; removing joins it with B53)
+- [x] T50.10 web unit — adding or removing a session marks today's meals, the month and the defaults stale (`services/meals-test.ts`) ✅ (adding; passed at once, `addSession` was written for T50.9; checked with its marks taken out; removing: its own test, passed at once, `removeSession` was written for T53.8; checked with its marks taken out)
 
 ### B51 — Renaming and reordering; every screen follows the order
 
@@ -601,8 +601,8 @@ fixtures use `name`; data-test values use session ids (`LUNCH_ID`…), including
 - [x] T53.5 unit — `test_removing_a_session_is_kept_in_history` ✅ (DELETE with its last values)
 - [x] T53.6 integration — `DELETE /api/v1/meal-sessions/{id}` answers 200 with the sessions left (`test_removing_a_session_answers_200_with_the_sessions_left`) ✅
 - [x] T53.7 integration — … answers 404 for another home's session (`test_removing_answers_404_for_another_homes_session`) ✅ (checked by finding the session by id alone)
-- [x] T53.8 web integration — Meal sessions: Remove on a row asks first, then sends one `DELETE` and the row goes
-- [x] T53.9 web integration — a refused removal (last one on) shows the API's message
+- [x] T53.8 web integration — Meal sessions: Remove on a row asks first, then sends one `DELETE` and the row goes ✅
+- [x] T53.9 web integration — a refused removal (last one on) shows the API's message ✅ (passed at once: `ConfirmDialog` shows refusals; checked with the refusal swallowed)
 
 End-to-end (step 7): `web/e2e/meals.spec.ts` gains the from-use journey: a
 manager sets a closing time and the home's default lunch, a member asks to

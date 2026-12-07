@@ -5,6 +5,7 @@ import type MealsService from 'colivo-web/services/meals';
 import { mealIn } from 'colivo-web/utils/meals';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
+  BREAKFAST_ID,
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
@@ -245,6 +246,45 @@ module('Unit | Service | meals', function (hooks) {
       'GET meal-defaults',
     ]);
     assert.strictEqual(sessions.at(-1)?.name, 'Evening snack');
+  });
+
+  test('removing a session updates the cached sessions, and today, the grid and the defaults are read again', async function (assert) {
+    // GIVEN the sessions, today's meals, November's grid and the defaults
+    //       were read
+    // WHEN  Breakfast is removed
+    // THEN  the sessions come from the cache without it, while today's
+    //       meals, the grid and the defaults are read from the API again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...mealSessionsApi(),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+      ...mealDefaultsApi(),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+    await meals.readDefaults();
+    log.clear();
+
+    await meals.removeSession(BREAKFAST_ID);
+    const sessions = await meals.readSessions();
+    await meals.readToday();
+    await meals.readMonth();
+    await meals.readDefaults();
+
+    assert.deepEqual(await log.sent(), [
+      `DELETE meal-sessions/${BREAKFAST_ID}`,
+      'GET meals/today',
+      'GET meals',
+      'GET meal-defaults',
+    ]);
+    assert.deepEqual(
+      sessions.map(({ id }) => id),
+      [LUNCH_ID, DINNER_ID],
+    );
   });
 
   test('an approval shows its answer on Home and in the grid, with nothing read again', async function (assert) {

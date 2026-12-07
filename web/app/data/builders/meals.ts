@@ -121,6 +121,17 @@ export function addMealSession(fields: NewMealSessionFields) {
 }
 
 /**
+ * Remove a session from today (owner and managers, B53). The answer, the
+ * sessions left, replaces the cached sessions.
+ */
+export function removeMealSession(id: string) {
+  return saveRequest('DELETE', `meal-sessions/${id}`, undefined, {
+    ...SESSION,
+    replaces: 'meal-sessions',
+  });
+}
+
+/**
  * Ask to change one's own meals after the lock (B40). Its answer updates
  * Home by hand, so it names no records.
  */

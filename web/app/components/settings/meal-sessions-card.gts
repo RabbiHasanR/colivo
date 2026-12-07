@@ -15,6 +15,7 @@ import { OWN_MOST, mealCount, stepped, weightText } from '../../utils/meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import ConfirmDialog from '../ui/confirm-dialog';
 import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 import MealStepper from '../meals/meal-stepper';
@@ -102,6 +103,26 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
   @tracked refusal: Refusal | null = null;
   /** Whether the "Add a session" popup is open (B50). */
   @tracked adding = false;
+  /** The session the owner pressed Remove on, until they confirm (B53). */
+  @tracked removing: MealSessionFields | null = null;
+
+  @action askToRemove(session: MealSessionFields): void {
+    this.removing = session;
+  }
+
+  @action keep(): void {
+    this.removing = null;
+  }
+
+  /** Gone from both: changes not saved yet to the others stay (B53). */
+  @action async remove(): Promise<void> {
+    const left = new Set(
+      (await this.meals.removeSession(this.removing!.id)).map(({ id }) => id),
+    );
+    this.saved = this.saved.filter(({ id }) => left.has(id));
+    this.draft = this.draft.filter(({ id }) => left.has(id));
+    this.removing = null;
+  }
 
   @action openAdd(): void {
     this.adding = true;
@@ -224,7 +245,7 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                 Turning one off keeps its past entries. "Counts as": a change
                 applies to this whole month; closed months keep theirs.</p>
               <ul
-                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(6,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
+                class="flex flex-col gap-4 md:grid md:grid-cols-[repeat(7,max-content)] md:items-center md:gap-x-6 md:gap-y-2"
               >
                 {{#each this.draft as |session index|}}
                   <li class="flex flex-wrap items-center gap-3 md:contents">
@@ -301,6 +322,11 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
                         {{on "click" (fn this.move index 1)}}
                       >↓</Button>
                     </span>
+                    <Button
+                      @variant="danger-link"
+                      data-test-remove-session={{session.id}}
+                      {{on "click" (fn this.askToRemove session)}}
+                    >Remove</Button>
                   </li>
                 {{/each}}
               </ul>
@@ -324,6 +350,18 @@ export default class MealSessionsCard extends Component<MealSessionsCardSignatur
             >+ Add a session</Button>
           </div>
         </form>
+        {{#if this.removing}}
+          <ConfirmDialog
+            @title="Remove {{this.removing.name}}?"
+            @confirm="Remove"
+            @onConfirm={{this.remove}}
+            @onCancel={{this.keep}}
+            data-test-remove-session-dialog
+          >
+            <p class="text-sm leading-normal">From today it takes no meals. Its
+              past meals stay in the grid and in billable meals.</p>
+          </ConfirmDialog>
+        {{/if}}
         {{#if this.adding}}
           <NewSessionDialog
             @onAdded={{this.added}}

@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   addMealSession,
+  removeMealSession,
   askChange,
   confirmMeals,
   decideRequest,
@@ -360,10 +361,27 @@ export default class MealsService extends Service {
     const { content } = await this.store.request<Doc<MealSession[]>>(
       addMealSession(fields),
     );
+    this.listsOfSessionsStale();
+    return content.data;
+  }
+
+  /**
+   * Remove a session from today (B53). As with adding, the answer replaces
+   * the cached sessions and what lists them is read again (B72).
+   */
+  async removeSession(id: string): Promise<MealSession[]> {
+    const { content } = await this.store.request<Doc<MealSession[]>>(
+      removeMealSession(id),
+    );
+    this.listsOfSessionsStale();
+    return content.data;
+  }
+
+  /** Today's meals, the grids and the defaults list every session. */
+  private listsOfSessionsStale(): void {
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
     this.store.markStale('meal-defaults');
-    return content.data;
   }
 
   /**
