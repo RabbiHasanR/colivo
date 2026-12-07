@@ -9,7 +9,7 @@ and a person in two homes.
 
 ## Behaviours
 
-**Gate 1** of [testing.md](../testing.md#spec-time-feature-spec). Money
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec). Money
 against the October 2026 spreadsheet: the cost per meal is checked with
 October's grocery total passed in (B24), since groceries arrive in
 Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.

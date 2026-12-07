@@ -22,8 +22,9 @@ Read all of these before deciding anything:
 - `specs/tech-stack.md`: the stack, **Decided in Phase 0**, **Project
   conventions**, **Validation**, **Responsive design**, **Known limitations**,
   and **Deferred decisions**. Note every item still marked _(to confirm)_.
-- `specs/testing.md`: the TDD process, test levels per part, the build order
-  (one group at a time: backend → contract → web), and the commands. The
+- `specs/testing.md` and `specs/testing-workflow.md`: the TDD rules, test
+  levels per part, the build order (one group at a time: backend → contract
+  → web), and the commands. The
   spec must fit it: behaviours in `validation.md`, test cases later in
   `tests.md`.
 - `specs/data-model.md`: the domain sketch, the current schema, its
@@ -188,7 +189,7 @@ is tagged with: no Flutter tasks for a `[backend] [web]` phase.
 ### `plan.md`: numbered task groups
 
 - Short intro: the branch; that each group is built with `/tdd` as in
-  [testing.md → Build time](../testing.md#build-time-tdd-one-planmd-group-per-run)
+  [testing-workflow.md → Build time](../testing-workflow.md#build-time-tdd-one-planmd-group-per-run)
   (Gate 2 on `tests.md`, then backend → contract → web, one test at a time);
   and the per-behaviour gate (`make test-fast`, `make lint`,
   `make format-check` green, then a conventional commit with no
@@ -241,7 +242,7 @@ is tagged with: no Flutter tasks for a `[backend] [web]` phase.
   and `cd mobile && flutter pub get` if it is tagged `[mobile]`), and that
   the migrations apply to the previous phase's database.
 - `## Behaviours`: **Gate 1** of
-  [testing.md](../testing.md#spec-time-feature-spec). Numbered `B1`, `B2`, …
+  [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec). Numbered `B1`, `B2`, …
   across the whole phase, grouped under `### <feature>`. Each is one short
   plain sentence a non-developer can check, ending with the parts it touches,
   e.g. `B3 — Log-in locks after 5 wrong codes. [backend] [web]`. Include

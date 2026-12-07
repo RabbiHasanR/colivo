@@ -8,10 +8,10 @@ allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git b
 Build one `plan.md` group test-first. Extra instructions from the user, if
 any: $ARGUMENTS (usually a group number, e.g. `3`).
 
-`specs/testing.md` is the rulebook: core rules, test levels, test format,
-the `tests.md` format, mocks, reporting and "Done means". This skill is only
-the procedure around it. Never restate or override a rule from it; when this
-file and `testing.md` differ, `testing.md` wins.
+`specs/testing.md` and the files it links are the rulebook: core rules,
+test levels, test format, the `tests.md` format, mocks, reporting and "Done
+means". This skill is only the procedure around them. Never restate or
+override a rule from them; when this file and they differ, they win.
 
 **Stops.** A run stops at each **STOP** below and waits for the user. The
 next `/tdd` run (or "go on" in the same session) resumes from `tests.md`.
@@ -27,8 +27,10 @@ next `/tdd` run (or "go on" in the same session) resumes from `tests.md`.
   branch. Read in full:
   - its `requirements.md`, `plan.md`, `validation.md`, and `tests.md` if it
     exists;
-  - `specs/testing.md`, `specs/data-model.md`, and `specs/tech-stack.md →
-Project conventions`;
+  - `specs/testing.md` and `specs/testing-workflow.md`, plus
+    `specs/testing-backend.md` / `specs/testing-web.md` for the part being
+    built;
+  - `specs/data-model.md` and `specs/tech-stack.md → Project conventions`;
   - the `colivo-design/` screens and `colivo-design/requirements.md` rules
     named by the group;
   - the code the group touches (existing modules, tests, `conftest.py`, MSW
@@ -100,7 +102,7 @@ with `# Phase <N> — <Feature>: Tests` if it does not exist), run
 
 ## 6. Build
 
-Report every cycle in the four-part order of `testing.md → Reporting`, with
+Report every cycle in the four-part order of `testing-workflow.md → Reporting`, with
 the real command output (trimmed to the relevant lines).
 
 Before every commit run `make test-fast`, `make lint`, `make format-check`;
@@ -164,7 +166,7 @@ acceptance`.
   work around the API in the web.
 - **A test shows the data model is wrong:** stop and ask.
 - **Ask first** before adding a dependency, changing or deleting an existing
-  test, or when a requirement is unclear (`testing.md → Reporting`).
+  test, or when a requirement is unclear (`testing.md → Mocks, data and coverage`).
 - **Review feedback** after a STOP: fix it with its own test if it is a
   behaviour change, then a follow-up commit (`fix(...)` or
   `refactor(...)`); amend only if the user asks.

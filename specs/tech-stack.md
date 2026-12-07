@@ -112,7 +112,7 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   classes live in `components/ui/`.
 - **Web tests:** QUnit + MSW (only the HTTP boundary is mocked, typed from
   the generated API types) and Playwright for end-to-end — see
-  [testing.md → Web](testing.md#web).
+  [testing-web.md → Web](testing-web.md#web).
 - **Build order:** one `plan.md` group at a time — the group's backend with
   full TDD, then its API contract, then its web with full TDD — not the whole
   backend of a phase first. API mistakes show up while the code is fresh, and

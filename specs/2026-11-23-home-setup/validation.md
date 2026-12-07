@@ -8,7 +8,7 @@ members, a past member and a person in two homes in it.
 
 ## Behaviours
 
-**Gate 1** of [testing.md](../testing.md#spec-time-feature-spec). Money
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec). Money
 against the October 2026 spreadsheet doesn't apply yet: rent and estimates
 are stored, not charged (Phase 6). The one money figure, Each pays, is
 checked against the October sheet's rooms (Room A ৳6,670 for one person,

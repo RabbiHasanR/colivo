@@ -39,6 +39,6 @@ This applies to new code and to code a change touches. Code written before
 27 Nov 2026 is brought in line later: see
 [roadmap.md → Clean-up backlog](specs/roadmap.md#clean-up-backlog).
 
-Testing rules, levels and workflow (always follow):
+Testing rules (always follow; workflow and per-part details are linked from it):
 
 @specs/testing.md

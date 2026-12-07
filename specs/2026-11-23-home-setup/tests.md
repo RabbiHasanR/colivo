@@ -1,7 +1,7 @@
 # Phase 2 — Home Setup: Tests
 
 Written by `/tdd`, one group at a time, in the format of
-[testing.md → `tests.md` format](../testing.md#testsmd-format). Group 1 is
+[testing.md → `tests.md` format](../testing-workflow.md#testsmd-format). Group 1 is
 groundwork and has no tests.
 
 ## Group 2 — Rooms and home rules

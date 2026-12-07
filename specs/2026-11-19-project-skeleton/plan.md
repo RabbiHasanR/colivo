@@ -3,7 +3,7 @@
 Branch: `phase-0-project-skeleton`.
 
 Each group is built with `/tdd` as in
-[testing.md → Build time](../testing.md#build-time-tdd-one-planmd-group-per-run):
+[testing-workflow.md → Build time](../testing-workflow.md#build-time-tdd-one-planmd-group-per-run):
 Gate 2 on `tests.md`, then backend → contract → web, one test at a time.
 Groups 1, 2, 3 and 5 are scaffolding (no **Behaviours:** line): no tests, one
 commit each, then stop for review. Group 4 is the phase's one slice.
