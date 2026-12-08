@@ -38,7 +38,6 @@ import {
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
-  type Skipped,
   type TodaysMeals,
   type UndoFields,
 } from '../data/builders/meals';
@@ -219,11 +218,13 @@ export default class MealsService extends Service {
    * today's meals at once; the grid is read again when next shown, as a
    * plan can change many of its cells.
    */
-  async planMeals(fields: MealPlanFields): Promise<Skipped[]> {
+  async planMeals(
+    fields: MealPlanFields,
+  ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(planMeals(fields));
     this.showToday(content.today);
     this.store.markStale('meal-month');
-    return content.skipped;
+    return { saved: content.saved, skipped: content.skipped };
   }
 
   /**

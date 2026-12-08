@@ -14,6 +14,8 @@ interface MealStepperSignature {
     onMore: () => void;
     /** Both buttons off: a session locked by its confirmation (B21). */
     disabled?: boolean;
+    /** Words shown in place of the count: "default" (Plan days, B60). */
+    text?: string;
   };
 }
 
@@ -31,7 +33,7 @@ const MealStepper: TOC<MealStepperSignature> = <template>
     <span
       class="min-w-6 text-center font-semibold"
       data-test-count={{@key}}
-    >{{mealCount @value}}</span>
+    >{{if @text @text (mealCount @value)}}</span>
     <button
       type="button"
       aria-label="More {{@name}}"

@@ -79,3 +79,27 @@ export function timeOfDay(isoTime: string): string {
   const hour = hours % 12 || 12;
   return `${hour}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
 }
+
+/** How many days a plan covers (Plan days, B60). */
+export type PlanFor = 'one' | 'days' | 'month';
+
+/**
+ * The last date a Plan days choice covers, from `from` (`2026-11-21`): one
+ * day ends on it, `days` days end `days - 1` later, and the rest of the
+ * month ends on that month's last day. Worked out in UTC, so the browser's
+ * zone never moves a date.
+ */
+export function planUntil(from: string, choice: PlanFor, days: number): string {
+  const [year, month, day] = from.split('-').map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const last =
+    choice === 'one'
+      ? Date.UTC(year, month - 1, day)
+      : choice === 'days'
+        ? Date.UTC(year, month - 1, day + days - 1)
+        : Date.UTC(year, month, 0);
+  return new Date(last).toISOString().slice(0, 10);
+}

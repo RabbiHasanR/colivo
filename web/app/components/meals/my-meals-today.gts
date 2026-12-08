@@ -23,6 +23,7 @@ import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import AskChangeDialog from './ask-change-dialog';
 import MealStepper from './meal-stepper';
+import PlanDaysDialog from './plan-days-dialog';
 
 /** How long after the last press the counts are saved: taps add up first. */
 const SAVE_PAUSE_MS = 400;
@@ -123,6 +124,8 @@ export default class MyMealsToday extends Component {
   @tracked pressedGuests: Record<string, string> = {};
   /** Why the last save was refused. */
   @tracked refusal: string | null = null;
+  /** Plan days is open (B60). */
+  @tracked planning = false;
   /** The locked session I am asking to change, while its popup is open. */
   @tracked asking: TodaySession | null = null;
 
@@ -191,6 +194,10 @@ export default class MyMealsToday extends Component {
       if (!refusal) throw error;
       this.refusal = refusal.message;
     }
+  }
+
+  @action plan(open: boolean): void {
+    this.planning = open;
   }
 
   @action ask(session: TodaySession | null): void {
@@ -390,16 +397,22 @@ export default class MyMealsToday extends Component {
               </span>
             {{/each}}
           </div>
-          {{#if this.openSessions.length}}
-            <div class="basis-full">
+          <div class="flex basis-full flex-wrap gap-2">
+            {{#if this.openSessions.length}}
               <button
                 type="button"
                 class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
                 data-test-not-eating-today
                 {{on "click" this.notEatToday}}
               >Not eating today</button>
-            </div>
-          {{/if}}
+            {{/if}}
+            <button
+              type="button"
+              class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+              data-test-plan-days
+              {{on "click" (fn this.plan true)}}
+            >Plan days…</button>
+          </div>
           {{#let (lockNote this.sessions) as |note|}}
             {{#if note}}
               <p
@@ -415,6 +428,13 @@ export default class MyMealsToday extends Component {
             >{{this.refusal}}</FormError>
           {{/if}}
         </Card>
+        {{#if this.planning}}
+          <PlanDaysDialog
+            @sessions={{this.sessions}}
+            @today={{this.date}}
+            @onClose={{fn this.plan false}}
+          />
+        {{/if}}
         {{#if this.asking}}
           {{#let (mealIn me this.asking) as |meals|}}
             <AskChangeDialog

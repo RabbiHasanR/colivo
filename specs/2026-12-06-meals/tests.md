@@ -728,7 +728,7 @@ he plans eating from 26 Nov to 30 Nov with lunch 2 and dinner default →
 today's lunch and dinner skipped (closed), 8 saved; 27 Nov reads lunch 2 and
 dinner 1, marked; a plan to 1 Jan 2027 → 400 "Plan from today up to 31 Dec
 2026." — added so the test is red: group 12 already plans a range)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member plans three days away
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member plans three days away ✅ (passed with B60)
 (as Maruf on Home on 21 Nov: Plan days…, Not eating, both sessions, From 21
 Nov, Next 3 days, Save → one plan `{served_on 21 Nov, until 23 Nov, eating
 false, sessions lunch and dinner}`; nothing skipped, the popup closes and
@@ -743,12 +743,12 @@ the 400 message is "Plan from today up to {last}."; plan.md's acceptance at
 - [x] T60.1 unit — `test_planning_a_range_saves_every_date_and_session` ✅ (not eating 27–29 Nov in lunch and dinner → 6 entries, own 0, marked; `test_eating.py`) _(expected to pass at once: group 12's loop; checked by saving only the first date)_
 - [ ] T60.2 unit — a range replaces what was set and keeps guests _(T56.2 keeps guests, `put_entry` replaces; per date the same code)_
 - [ ] T60.3 unit — a range's skipped meals are listed with why _(T56.3, the same `skip_reason` per date)_
-- [x] T60.4 web unit — `planUntil`: one day → the From date; Next 3 days from 30 Nov → 2 Dec; rest of month from 21 Nov → 30 Nov (`utils/dates-test.ts`)
-- [x] T60.5 web integration — Plan days, Eating, lunch + to 2, dinner left at "default", rest of month → one plan with `[{lunch, own 2}, {dinner}]` and `until` 30 Nov (`plan-days-dialog-test.gts`)
-- [x] T60.6 web integration — an unticked session isn't sent; with none ticked Save is off
-- [x] T60.7 web integration — "default" sits where 0 would be: + gives 0.5, − at 0.5 gives "default" again
-- [x] T60.8 web integration — a plan with skips keeps the popup open with "Saved 6. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed"; the reasons read closed / off / not living here
-- [x] T60.9 web integration — Not eating hides the steppers and sends no counts
+- [x] T60.4 web unit — `planUntil`: one day → the From date; Next 3 days from 30 Nov → 2 Dec; rest of month from 21 Nov → 30 Nov (`utils/dates-test.ts`) ✅
+- [x] T60.5 web integration — Plan days, Eating, lunch + to 2, dinner left at "default", rest of month → one plan with `[{lunch, own 2}, {dinner}]` and `until` 30 Nov (`plan-days-dialog-test.gts`) ✅
+- [x] T60.6 web integration — an unticked session isn't sent; with none ticked Save is off ✅
+- [x] T60.7 web integration — "default" sits where 0 would be: + gives 0.5, − at 0.5 gives "default" again ✅ (passed at once, `steppedPlan` came with T60.5; checked without its "default" at 0)
+- [x] T60.8 web integration — a plan with skips keeps the popup open with "Saved 6. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed"; the reasons read closed / off / not living here ✅
+- [x] T60.9 web integration — Not eating hides the steppers and sends no counts ✅
 - [ ] T60.10 web — the answer's today shows on Home _(`planMeals` service: T55.8)_
 
 ### B61 — Plan days refuses a range it can't keep
@@ -757,7 +757,7 @@ the 400 message is "Plan from today up to {last}."; plan.md's acceptance at
 - [x] T61.2 integration — … answers 422 when the last date is before the first (`test_planning_answers_422_when_until_is_before_served_on`) ✅
 - [ ] T61.3 integration — 422 for no session, a session twice, a count with not eating, 0 with eating _(T55.6)_
 - [ ] T61.4 integration — 404 for another home's session _(T55.5)_
-- [x] T61.5 web integration — a refused plan shows the API's message in the popup, which stays open
+- [x] T61.5 web integration — a refused plan shows the API's message in the popup, which stays open ✅
 - [ ] T61.6 web — the From date is limited to today … next month's end _(the `min`/`max` attributes are the browser's; the API's 400 is T61.1 and its message T61.5)_
 
 End-to-end (phase step 7): `web/e2e/meals.spec.ts` gains a journey: a member

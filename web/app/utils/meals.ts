@@ -1,3 +1,5 @@
+import { dayMonth } from './dates';
+
 /** One person's meals in a session, as the API sends them. */
 interface MealCount {
   meal_session_id: string;
@@ -62,6 +64,47 @@ export function stepped(count: string, step: 1 | -1, most: number): string {
  * Home guests after pressing − (`-1`) or + (`1`): one whole guest each
  * way, never below 0 (B18).
  */
+/**
+ * A planned count after − or + (Plan days, B60): `null` is "default" and
+ * sits where 0 would be, so + from it gives 0.5 and − from 0.5 gives it.
+ */
+export function steppedPlan(count: string | null, step: 1 | -1): string | null {
+  const next = stepped(count ?? '0', step, OWN_MOST);
+  return next === '0' ? null : next;
+}
+
+/** A meal a plan left as it was, and why, as the API sends it (B60). */
+interface Skipped {
+  meal_session_id: string;
+  served_on: string;
+  reason: 'locked' | 'off' | 'outside_stay';
+}
+
+/** How a skipped meal's reason reads (Plan days, B60). */
+const SKIP_WORDS: Record<Skipped['reason'], string> = {
+  locked: 'closed',
+  off: 'off',
+  outside_stay: 'not living here',
+};
+
+/**
+ * What a plan saved and skipped, as the popup writes it: "Saved 3.
+ * Skipped: Lunch, 26 Nov, closed · Dinner, 27 Nov, off".
+ */
+export function planDoneText(
+  saved: number,
+  skipped: Skipped[],
+  sessions: Array<{ id: string; name: string }>,
+): string {
+  const skips = skipped.map((skip) => {
+    const name =
+      sessions.find((session) => session.id === skip.meal_session_id)?.name ??
+      'A meal';
+    return `${name}, ${dayMonth(skip.served_on)}, ${SKIP_WORDS[skip.reason]}`;
+  });
+  return `Saved ${saved}. Skipped: ${skips.join(' · ')}`;
+}
+
 export function steppedGuests(count: number, step: 1 | -1): number {
   return Math.max(count + step, 0);
 }

@@ -356,6 +356,7 @@ export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
 }
 
 export type MealPlanFields = Schemas['MealPlanIn'];
+export type MealPlan = Schemas['MealPlanOut'];
 
 /**
  * `POST /meal-entries/plan` answers with each of `todays` in turn as
@@ -365,6 +366,7 @@ export type MealPlanFields = Schemas['MealPlanIn'];
 export function planMealsApi(
   todays: TodaysMeals[],
   sent: MealPlanFields[] = [],
+  answer: Partial<Pick<MealPlan, 'saved' | 'skipped'>> = {},
 ) {
   let answered = 0;
   return http.post('*/api/v1/meal-entries/plan', async ({ request }) => {
@@ -375,7 +377,7 @@ export function planMealsApi(
     return HttpResponse.json({
       success: true,
       message: 'Meals planned',
-      data: { saved: fields.sessions.length, skipped: [], today },
+      data: { saved: fields.sessions.length, skipped: [], today, ...answer },
     });
   });
 }

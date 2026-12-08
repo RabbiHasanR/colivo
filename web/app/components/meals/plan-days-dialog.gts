@@ -1,0 +1,255 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { concat, fn } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type MealsService from '../../services/meals';
+import type { MealPlanFields, TodaySession } from '../../services/meals';
+import { planUntil, type PlanFor } from '../../utils/dates';
+import { planDoneText, steppedPlan } from '../../utils/meals';
+import { refusalFrom } from '../../utils/refusal';
+import { eq } from '../../utils/template';
+import Button from '../ui/button';
+import Checkbox from '../ui/checkbox';
+import DateInput from '../ui/date-input';
+import Field from '../ui/field';
+import FormDialog from '../ui/form-dialog';
+import FormError from '../ui/form-error';
+import TextInput from '../ui/text-input';
+import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
+import MealStepper from './meal-stepper';
+
+interface PlanDaysDialogSignature {
+  Args: {
+    /** The sessions that are on today. */
+    sessions: TodaySession[];
+    /** Today in the home: `2026-11-21`. */
+    today: string;
+    onClose: () => void;
+  };
+}
+
+/** The For choices, in the order shown. */
+const FOR_CHOICES: Array<{ value: PlanFor; label: string }> = [
+  { value: 'one', label: 'One day' },
+  { value: 'days', label: 'Next N days' },
+  { value: 'month', label: 'Rest of month' },
+];
+
+/**
+ * Plan days (B60): eating or not, the sessions, and the days, from a date
+ * for one day, a number of days or the rest of its month; one plan.
+ */
+export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
+  @service declare meals: MealsService;
+
+  readonly forChoices = FOR_CHOICES;
+
+  @tracked eating = true;
+  /** The From date picked; until then, today. */
+  @tracked pickedFrom: string | null = null;
+  @tracked for: PlanFor = 'one';
+  @tracked days = 3;
+  /** Sessions unticked; every session starts ticked. */
+  @tracked unticked: string[] = [];
+  /** Why the plan was refused; the popup stays open to show it. */
+  @tracked refusal: string | null = null;
+  /** What the plan saved and skipped, once it skipped some. */
+  @tracked done: string | null = null;
+  /** Counts pressed, by session id; none is "default". */
+  @tracked counts: Record<string, string | null> = {};
+
+  /** The ticked sessions, which the plan is for. */
+  get ticked(): TodaySession[] {
+    return this.args.sessions.filter(
+      (session) => !this.unticked.includes(session.id),
+    );
+  }
+
+  isTicked = (session: TodaySession): boolean =>
+    !this.unticked.includes(session.id);
+
+  @action tick(session: TodaySession, ticked: boolean): void {
+    this.unticked = ticked
+      ? this.unticked.filter((id) => id !== session.id)
+      : [...this.unticked, session.id];
+  }
+
+  get daysText(): string {
+    return String(this.days);
+  }
+
+  get from(): string {
+    return this.pickedFrom ?? this.args.today;
+  }
+
+  count = (session: TodaySession): string | null =>
+    this.counts[session.id] ?? null;
+
+  /** The count for the stepper; "default" is shown in place of 0. */
+  countShown = (session: TodaySession): string => this.count(session) ?? '0';
+
+  @action step(session: TodaySession, by: 1 | -1): void {
+    this.counts = {
+      ...this.counts,
+      [session.id]: steppedPlan(this.count(session), by),
+    };
+  }
+
+  get notEating(): boolean {
+    return !this.eating;
+  }
+
+  @action setEating(eating: boolean): void {
+    this.eating = eating;
+  }
+
+  @action pickFrom(day: string): void {
+    this.pickedFrom = day;
+  }
+
+  @action setDays(value: string): void {
+    this.days = Math.max(1, Math.round(Number(value)) || 1);
+  }
+
+  @action choose(choice: PlanFor): void {
+    this.for = choice;
+  }
+
+  /** The plan as the API takes it. */
+  get fields(): MealPlanFields {
+    return {
+      served_on: this.from,
+      until: planUntil(this.from, this.for, this.days),
+      eating: this.eating,
+      sessions: this.ticked.map((session) => {
+        const own = this.count(session);
+        // Not eating takes no count; "default" sends none either.
+        return own === null || !this.eating
+          ? { meal_session_id: session.id }
+          : { meal_session_id: session.id, own };
+      }),
+    };
+  }
+
+  @action async save(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    this.refusal = null;
+    this.done = null;
+    let answer;
+    try {
+      answer = await this.meals.planMeals(this.fields);
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refusal = refusal.message;
+      return;
+    }
+    // With skips the popup stays open to list them; else it is done.
+    if (!answer.skipped.length) return this.args.onClose();
+    this.done = planDoneText(answer.saved, answer.skipped, this.args.sessions);
+  }
+
+  <template>
+    <FormDialog
+      @title="Plan days"
+      @closeLabel={{if this.done "Close"}}
+      @onClose={{@onClose}}
+      data-test-plan-dialog
+    >
+      <form class="flex flex-col gap-3" {{on "submit" this.save}}>
+        <div
+          role="group"
+          aria-label="Eating or not"
+          class="{{SEGMENT_TRACK}} grid grid-cols-2"
+        >
+          <button
+            type="button"
+            class={{segmentClasses this.eating}}
+            aria-pressed={{if this.eating "true" "false"}}
+            data-test-plan-eating
+            {{on "click" (fn this.setEating true)}}
+          >✓ Eating</button>
+          <button
+            type="button"
+            class={{segmentClasses this.notEating}}
+            aria-pressed={{if this.eating "false" "true"}}
+            data-test-plan-not-eating
+            {{on "click" (fn this.setEating false)}}
+          >✗ Not eating</button>
+        </div>
+        {{#each @sessions as |session|}}
+          <div class="flex items-center justify-between gap-3">
+            <Checkbox
+              @checked={{this.isTicked session}}
+              @onChange={{fn this.tick session}}
+              data-test-plan-session={{session.id}}
+            >{{session.name}}</Checkbox>
+            {{#if this.eating}}
+              <MealStepper
+                @name={{session.name}}
+                @key={{concat "plan:" session.id}}
+                @value={{this.countShown session}}
+                @text={{unless (this.count session) "default"}}
+                @onLess={{fn this.step session -1}}
+                @onMore={{fn this.step session 1}}
+              />
+            {{/if}}
+          </div>
+        {{/each}}
+        <Field @label="From" as |id|>
+          <DateInput
+            id={{id}}
+            min={{@today}}
+            @value={{this.from}}
+            @onInput={{this.pickFrom}}
+            data-test-plan-from
+          />
+        </Field>
+        <div
+          role="group"
+          aria-label="For"
+          class="{{SEGMENT_TRACK}} grid grid-cols-3"
+        >
+          {{#each this.forChoices as |choice|}}
+            <button
+              type="button"
+              class={{segmentClasses (eq this.for choice.value)}}
+              aria-pressed={{if (eq this.for choice.value) "true" "false"}}
+              data-test-plan-for={{choice.value}}
+              {{on "click" (fn this.choose choice.value)}}
+            >{{choice.label}}</button>
+          {{/each}}
+        </div>
+        {{#if (eq this.for "days")}}
+          <Field @label="Number of days" as |id|>
+            <TextInput
+              id={{id}}
+              type="number"
+              min="1"
+              inputmode="numeric"
+              @value={{this.daysText}}
+              @onInput={{this.setDays}}
+              data-test-plan-days-count
+            />
+          </Field>
+        {{/if}}
+        {{#if this.refusal}}
+          <FormError data-test-plan-refusal>{{this.refusal}}</FormError>
+        {{/if}}
+        {{#if this.done}}
+          <p class="text-sm leading-normal" data-test-plan-skipped>
+            {{this.done}}
+          </p>
+        {{/if}}
+        <Button
+          type="submit"
+          class="mt-2 w-full"
+          disabled={{eq this.ticked.length 0}}
+          data-test-plan-save
+        >Save</Button>
+      </form>
+    </FormDialog>
+  </template>
+}
