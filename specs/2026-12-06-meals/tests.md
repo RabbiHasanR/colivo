@@ -726,7 +726,8 @@ Backend acceptance: `backend/tests/meals/test_api.py::test_member_plans_not_eati
 dinner → 200, 6 saved, 0 skipped; the grid shows those 0, marked; at 19:00
 he plans eating from 26 Nov to 30 Nov with lunch 2 and dinner default →
 today's lunch and dinner skipped (closed), 8 saved; 27 Nov reads lunch 2 and
-dinner 1, marked)
+dinner 1, marked; a plan to 1 Jan 2027 → 400 "Plan from today up to 31 Dec
+2026." — added so the test is red: group 12 already plans a range)
 Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member plans three days away
 (as Maruf on Home on 21 Nov: Plan days…, Not eating, both sessions, From 21
 Nov, Next 3 days, Save → one plan `{served_on 21 Nov, until 23 Nov, eating

@@ -1910,6 +1910,97 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a member plans eating or not over days"
+)
+def test_member_plans_not_eating_friday_to_sunday(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN it is Thu 26 Nov at 10:00; Maruf is logged in
+    WHEN  he plans not eating Fri 27 to Sun 29 Nov in lunch and dinner; then
+          at 19:00 he plans eating from today to 30 Nov, lunch 2 and dinner
+          his default; then he tries to plan to 1 Jan 2027
+    THEN  the first saves 6, skips none, and the grid shows those 0, marked;
+          the second skips today's lunch and dinner (closed) and saves 8, so
+          27 Nov reads lunch 2 and dinner 1, marked; the third is refused:
+          plans run from today to the end of next month
+    """
+    clock.now = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
+    lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    away = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-27",
+            "until": "2026-11-29",
+            "eating": False,
+            "sessions": [{"meal_session_id": lunch}, {"meal_session_id": dinner}],
+        },
+    )
+    away_grid = marufs_grid(client)
+    clock.now = datetime(2026, 11, 26, 19, 0, tzinfo=UTC)
+    back = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-26",
+            "until": "2026-11-30",
+            "eating": True,
+            "sessions": [
+                {"meal_session_id": lunch, "own": "2"},
+                {"meal_session_id": dinner},
+            ],
+        },
+    )
+    back_grid = marufs_grid(client)
+    too_far = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-27",
+            "until": "2027-01-01",
+            "eating": False,
+            "sessions": [{"meal_session_id": lunch}],
+        },
+    )
+
+    assert away.status_code == 200
+    assert (away.json()["data"]["saved"], away.json()["data"]["skipped"]) == (6, [])
+    assert {
+        day: away_grid[day] for day in ("2026-11-27", "2026-11-28", "2026-11-29")
+    } == {
+        day: [("0.0", True), ("0.0", True)]
+        for day in ("2026-11-27", "2026-11-28", "2026-11-29")
+    }
+    assert back.status_code == 200
+    planned = back.json()["data"]
+    assert planned["saved"] == 8
+    assert [(each["served_on"], each["reason"]) for each in planned["skipped"]] == [
+        ("2026-11-26", "locked"),
+        ("2026-11-26", "locked"),
+    ]
+    assert back_grid["2026-11-27"] == [("2.0", True), ("1.0", True)]
+    assert too_far.status_code == 400
+    assert too_far.json()["message"] == "Plan from today up to 31 Dec 2026."
+
+
+def marufs_grid(client: TestClient) -> dict[str, list[tuple[str, bool]]]:
+    """Maruf's own meals and mark per date in November's grid, lunch then dinner."""
+    data = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+    order = [each["id"] for each in data["sessions"]]
+    days: dict[str, list[tuple[int, str, bool]]] = {}
+    maruf = next(each for each in data["members"] if each["name"] == "Maruf")
+    for each in data["entries"]:
+        if each["membership_id"] == maruf["membership_id"]:
+            days.setdefault(each["served_on"], []).append(
+                (order.index(each["meal_session_id"]), each["own"], each["sure"])
+            )
+    return {
+        day: [(own, sure) for _, own, sure in sorted(meals)]
+        for day, meals in days.items()
+    }
+
+
 def plan_body(flat: Flat, *kinds: str, **changes: Any) -> dict[str, Any]:
     """The body of POST /meal-entries/plan: eating today in the sessions named."""
     return {
