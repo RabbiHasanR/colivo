@@ -608,3 +608,84 @@ End-to-end (step 7): `web/e2e/meals.spec.ts` gains the from-use journey: a
 manager sets a closing time and the home's default lunch, a member asks to
 change a locked meal and the manager approves, a week is confirmed, and
 billable meals match.
+
+## Group 12 — Eating, not eating and undo
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_is_not_eating_today_then_eats_lunch_after_all`
+(at 10:00 on 21 Nov, "Our Flat" with its starting defaults of 1: Maruf plans
+not eating in lunch and dinner → 200, 2 saved; plans eating in lunch → lunch
+1, marked; undoes dinner → 200, dinner 1, default, unmarked; today's meals
+give lunch Cook for 3 and dinner Cook for 3)
+Web acceptance: `web/tests/acceptance/eating-test.ts` › member is not eating today, then eats lunch after all
+(as Maruf on Home at 10:00, lunch and dinner "1 · default": Not eating today
+sends one plan and both read 0 with ✗ pressed; ✓ I'm eating on lunch sends
+one plan and lunch reads 1 with ✓ pressed; ✓ again sends one undo and lunch
+reads "1 · default")
+
+Changed existing tests (agreed with the sketch): `MealEntryOut` gains
+`is_default` and grid entries gain `sure`, so the web fixtures
+(`tests/helpers/meals.ts`, the grid and service fixtures) gain them;
+`withSaved`/`gridWithSaved` take both from the answer, so
+`services/meals-test.ts`'s save fixture sends `is_default: false`.
+`test_manager_adds_an_evening_snack_at_half_a_meal`: an added session gets
+the home default of 1, so the snack's Cook for is 3 (was 1). My meals
+today's "the I'm eating toggle saves the tick, and untick" (T43.5) is
+replaced by T55.10 and T57.8: the toggle now plans and undoes.
+`web/e2e/meals.spec.ts`: a signed-up home starts with defaults of 1, so
+both journeys' Cook for and billable numbers grow by Rabbi's and Hijam's
+defaults, and journey 2 sets the default lunch to 2 (1 is now the start).
+Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
+`backend/tests/meals/test_eating.py`; the plan's dates are `served_on` and
+`until`, as `ConfirmIn` (sketch choice 2).
+
+### B54 — Every session has a home default of 1 from the start
+
+- [x] T54.1 unit — `test_sign_up_gives_every_session_a_home_default_of_1` (Breakfast, Lunch, Dinner: home 1 each; `meals/test_service.py`, beside T1.1)
+- [x] T54.2 unit — `test_an_added_session_gets_a_home_default_of_1` (Evening snack: home 1; history has a `meal_default` CREATE by Hijam)
+- [x] T54.3 unit — `test_migration_gives_existing_homes_a_default_of_1` (a home with none gets 1 in each session; a home lunch of 2 stays 2; a removed session gets none; `meals/test_migration.py`)
+- [ ] T54.4 unit — a default breakfast is billed as half a meal _(plates × weight is T23.x and confirming writes defaults is T48.1; manual check 8 shows it end to end)_
+- [ ] T54.5 web — Home rules shows Default for everyone 1 _(the web shows what the API sends: T45.10)_
+
+### B55 — "✓ I'm eating" saves the count shown, else my default, else 1, with the mark
+
+- [x] T55.1 unit — `test_im_eating_saves_the_count_sent_and_marks_it` (Maruf eating in lunch with own 2 → 2, marked; billable unchanged until confirmed)
+- [x] T55.2 unit — `test_im_eating_with_no_count_uses_my_default_else_1` (parameterised: own default 1.5 → 1.5; own default 0 → 1; no default → 1)
+- [x] T55.3 unit — `test_each_planned_meal_is_kept_in_history` (CREATE, then UPDATE on a second plan, by Maruf, with `sure`)
+- [x] T55.4 integration — `POST /api/v1/meal-entries/plan` answers 200 with `saved`, `skipped` and today's meals (`test_planning_answers_200_with_todays_meals`)
+- [x] T55.5 integration — … answers 404 for another home's session (`test_planning_answers_404_for_another_homes_session`)
+- [x] T55.6 integration — … answers 422 for a plan it can't keep (parameterised: no session, a session twice, own with not eating, own 0 with eating; `test_planning_answers_422_for_a_plan_it_cant_keep`)
+- [ ] T55.7 integration — a member plans another member's meals → 403 _(the plan has no member: always the asker's own, as T42.4)_
+- [x] T55.8 web unit — `planMeals` puts the answer's today's meals on Home and in the cache, marks the month stale, and reads nothing (`services/meals-test.ts`)
+- [x] T55.9 web unit — `answerOf`: marked with own above 0 is eating, marked 0 is not eating, unmarked is none (`utils/meals-test.ts`)
+- [x] T55.10 web integration — ✓ on an open lunch showing 0 sends one plan `{served_on, eating: true, sessions: [{lunch}]}` with no own, and shows the answer's 1 with ✓ pressed
+- [x] T55.11 web integration — ✓ on a lunch showing 2 sends own 2
+- [x] T55.12 web integration — a refused plan shows the API's message
+
+### B56 — "✗ Not eating" and "Not eating today": own 0 with the mark, guests kept, locked ones left
+
+- [x] T56.1 unit — `test_not_eating_today_sets_each_open_session_to_0_and_marks_it` (lunch 1 and dinner 1 → 0 each, marked)
+- [x] T56.2 unit — `test_not_eating_keeps_guest_meals` (lunch 1 + 1 guest → 0 + 1)
+- [x] T56.3 unit — `test_a_meal_that_cant_change_is_skipped_with_why` (parameterised: breakfast on and closed at 7:00 → locked; lunch confirmed → locked; breakfast off → off; a date after Maruf's stay ends → outside_stay; nothing saved for it, the rest saved)
+- [x] T56.4 web integration — ✗ on lunch sends one plan with `eating: false` and shows 0 with ✗ pressed
+- [x] T56.5 web integration — Not eating today sends one plan with every open session (not the closed breakfast); none open → no button
+- [x] T56.6 web integration — Today's meals shows ✗ for a member not eating
+- [ ] T56.7 unit — Cook for counts a member not eating as 0 _(Cook for adds the counts: T9.x; a 0 is a count)_
+
+### B57 — Pressing the pressed ✓ or ✗ again is Undo, back to the default, until the lock
+
+- [x] T57.1 unit — `test_undo_puts_the_meal_back_to_the_default` (Maruf's lunch 0 ✗, home default 1 → lunch 1, default, unmarked; the entry is gone; history DELETE by Maruf)
+- [x] T57.2 unit — `test_undo_keeps_guest_meals` (lunch 0 + 1 guest ✗ → 1 + 1, unmarked, not removed; history UPDATE)
+- [x] T57.3 unit — `test_undo_after_the_lock_is_refused` (parameterised: lunch after 12:00 → 400 "Lunch closed at 12:00 pm…"; lunch confirmed → 400 "Lunch was confirmed by Hijam…"; the entry unchanged)
+- [x] T57.4 unit — `test_undo_with_nothing_set_changes_nothing` (answers the default; no history row: a retried undo is safe, NFR-08)
+- [x] T57.5 integration — `POST /api/v1/meal-entries/undo` answers 200 with the meal (`is_default` true) and its totals (`test_undoing_answers_200_with_the_meal_and_totals`)
+- [x] T57.6 integration — … answers 404 for another home's session (`test_undoing_answers_404_for_another_homes_session`)
+- [x] T57.7 integration — … answers 422 with no date (`test_undoing_answers_422_without_a_date`)
+- [x] T57.8 web integration — pressing the pressed ✓, then the pressed ✗, sends one undo each and shows "1 · default", nothing pressed
+- [x] T57.9 web unit — `undoMeal` shows the answer's default on Home and in the grid, nothing read again (`is_default` from the answer)
+
+### B58 — The meal grid shows ✓ or ✗ where its member answered
+
+- [x] T58.1 unit — `test_the_grid_marks_the_meals_their_member_answered` (Maruf ✓ lunch and ✗ dinner: `sure` true; Rabbi's count set by hand and the defaults: false)
+- [ ] T58.2 unit — an owner or manager change keeps the mark _(T43.2 shows it)_
+- [x] T58.3 web integration — a cell shows ✓ after "1" for eating, ✗ after "0" for not eating, nothing when unanswered, with ", eating" / ", not eating" for screen readers
+- [x] T58.4 web unit — a saved meal's mark shows in its grid cell at once (`gridWithSaved` takes `sure`)
