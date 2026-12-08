@@ -740,7 +740,7 @@ the 400 message is "Plan from today up to {last}."; plan.md's acceptance at
 
 ### B60 — Plan days over a range: each date and session saved with the mark; skips listed
 
-- [x] T60.1 unit — `test_planning_a_range_saves_every_date_and_session` (not eating 27–29 Nov in lunch and dinner → 6 entries, own 0, marked; `test_eating.py`) _(expected to pass at once: group 12's loop; checked by saving only the first date)_
+- [x] T60.1 unit — `test_planning_a_range_saves_every_date_and_session` ✅ (not eating 27–29 Nov in lunch and dinner → 6 entries, own 0, marked; `test_eating.py`) _(expected to pass at once: group 12's loop; checked by saving only the first date)_
 - [ ] T60.2 unit — a range replaces what was set and keeps guests _(T56.2 keeps guests, `put_entry` replaces; per date the same code)_
 - [ ] T60.3 unit — a range's skipped meals are listed with why _(T56.3, the same `skip_reason` per date)_
 - [x] T60.4 web unit — `planUntil`: one day → the From date; Next 3 days from 30 Nov → 2 Dec; rest of month from 21 Nov → 30 Nov (`utils/dates-test.ts`)

@@ -169,6 +169,29 @@ def test_not_eating_today_sets_each_open_session_to_0_and_marks_it(
     ]
 
 
+def test_planning_a_range_saves_every_date_and_session(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf set nothing
+    WHEN  he plans not eating from 27 to 29 Nov in lunch and dinner
+    THEN  6 meals are saved: each date and session 0, marked
+    """
+    away = plan(flat, "Lunch", "Dinner", eating=False).model_copy(
+        update={"served_on": date(2026, 11, 27), "until": date(2026, 11, 29)}
+    )
+
+    planned = eating.plan_meals(session, flat.maruf, away, clock())
+
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert planned.saved == 6
+    assert sorted(
+        (each.served_on.day, each.own, each.sure_at is not None) for each in entries
+    ) == [(day, Decimal(0), True) for day in (27, 27, 28, 28, 29, 29)]
+
+
 def test_not_eating_keeps_guest_meals(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
