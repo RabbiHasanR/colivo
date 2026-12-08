@@ -654,7 +654,7 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 
 - [x] T55.1 unit — `test_im_eating_saves_the_count_sent_and_marks_it` ✅ (Maruf eating in lunch with own 2 → 2, marked; billable unchanged until confirmed)
 - [x] T55.2 unit — `test_im_eating_with_no_count_uses_my_default_else_1` ✅ (parameterised: own default 1.5 → 1.5; own default 0 → 1; no default → 1)
-- [x] T55.3 unit — `test_each_planned_meal_is_kept_in_history` ✅ (CREATE, then UPDATE on a second plan, by Maruf, with `sure`)
+- [x] T55.3 unit — `test_each_planned_meal_is_kept_in_history` ✅ (CREATE, then UPDATE on a second plan, by Maruf, with `sure`; passed at once, `put_entry` records it; checked without the record)
 - [x] T55.4 integration — `POST /api/v1/meal-entries/plan` answers 200 with `saved`, `skipped` and today's meals (`test_planning_answers_200_with_todays_meals`) ✅
 - [x] T55.5 integration — … answers 404 for another home's session (`test_planning_answers_404_for_another_homes_session`) ✅
 - [x] T55.6 integration — … answers 422 for a plan it can't keep (parameterised: no session, a session twice, own with not eating, own 0 with eating; `test_planning_answers_422_for_a_plan_it_cant_keep`) ✅
@@ -667,9 +667,9 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 
 ### B56 — "✗ Not eating" and "Not eating today": own 0 with the mark, guests kept, locked ones left
 
-- [x] T56.1 unit — `test_not_eating_today_sets_each_open_session_to_0_and_marks_it` (lunch 1 and dinner 1 → 0 each, marked)
-- [x] T56.2 unit — `test_not_eating_keeps_guest_meals` (lunch 1 + 1 guest → 0 + 1)
-- [x] T56.3 unit — `test_a_meal_that_cant_change_is_skipped_with_why` (parameterised: breakfast on and closed at 7:00 → locked; lunch confirmed → locked; breakfast off → off; a date after Maruf's stay ends → outside_stay; nothing saved for it, the rest saved)
+- [x] T56.1 unit — `test_not_eating_today_sets_each_open_session_to_0_and_marks_it` ✅ (lunch 1 and dinner 1 → 0 each, marked)
+- [x] T56.2 unit — `test_not_eating_keeps_guest_meals` ✅ (lunch 1 + 1 guest → 0 + 1; passed at once, `put_entry` keeps guests when none are sent; checked by sending 0)
+- [x] T56.3 unit — `test_a_meal_that_cant_change_is_skipped_with_why` ✅ (parameterised: breakfast on and closed at 7:00 → locked; lunch confirmed → locked; breakfast off → off; a date after Maruf's stay ends → outside_stay; nothing saved for it, the rest saved)
 - [x] T56.4 web integration — ✗ on lunch sends one plan with `eating: false` and shows 0 with ✗ pressed
 - [x] T56.5 web integration — Not eating today sends one plan with every open session (not the closed breakfast); none open → no button
 - [x] T56.6 web integration — Today's meals shows ✗ for a member not eating
