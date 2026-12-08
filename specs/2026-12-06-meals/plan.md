@@ -317,22 +317,88 @@ the same build order; each web half keeps the screens agreed at Gate 1.
 - **Web:** names instead of kinds everywhere (`sessionName` goes, data-test
   values use the id); add, rename, reorder and remove on the sessions card.
 
-## 12. Verify and document
+## 12. Eating, not eating and undo
+
+Added on 8 Dec 2026 after a manual check of groups 6–11 (see
+requirements.md → From use (groups 12–14)).
+
+- **Behaviours:** B54–B58 (changes B43, B45).
+- **Acceptance:** backend `test_member_is_not_eating_today_then_eats_lunch_after_all`
+  (at 10:00 on 21 Nov, the home's default 1 for lunch and dinner from the
+  start: Maruf says not eating today → lunch and dinner 0, marked; ✓ lunch
+  → 1, marked; undo dinner → 1, default; lunch Cook for counts him);
+  web `web/tests/acceptance/eating-test.ts` › member is not eating today,
+  then eats lunch after all.
+- **Tables:** no column change. Data migration `<rev>_home_default_one.py`:
+  a home default of 1 for every session of every home that has none.
+- **Backend:** `service.py`: `add_meal_sessions` and `add_meal_session`
+  write the home's default of 1; `plan_meals(session, member, data, now)`
+  saves the member's own meals with the mark for every date and session
+  asked (one date here, ranges in group 14), skipping locked, off and
+  outside-stay ones, each with `record_change`; `undo_meal(...)` removes
+  the entry (or, with guest meals, keeps them and puts own back to the
+  default), logged as DELETE or UPDATE. `schemas.py`: `MealPlanIn`
+  (`from`, `until`, `eating`, `sessions` [`meal_session_id`, `own?`]),
+  `MealPlanOut` (`saved`, `skipped`, `today`). `router.py`:
+  `POST /meal-entries/plan`, `POST /meal-entries/undo`.
+- **Contract:** `make api-export api-types`.
+- **Web:** My meals today: **✗ Not eating** beside ✓ I'm eating; ✓ sends
+  the count shown if above 0, else no count (the backend fills the
+  default); the pressed one again is Undo; **Not eating today** under the
+  sessions. `MealsService.planMeals` and `undoMeal` apply today's answer
+  and mark the month stale. Today's meals and the grid cells show ✓ or ✗.
+
+## 13. Guest meals on Home
+
+- **Behaviours:** B59.
+- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` › member
+  adds a guest to dinner on Home. No backend acceptance: `PUT
+/meal-entries` already takes guests (B3).
+- **Tables:** none.
+- **Web:** My meals today gains a **Guests** − / + per open session,
+  saved with own meals after the same pause (one save per session, both
+  counts). Web half only.
+
+## 14. Plan days
+
+- **Behaviours:** B60–B61.
+- **Acceptance:** backend `test_member_plans_not_eating_friday_to_sunday`
+  (on Thu 26 Nov at 10:00 Maruf plans not eating 27–29 Nov in every
+  session → 6 saved, 0 skipped; the grid shows them 0, marked; at 19:00 he
+  plans eating from today to the end of the month with lunch 2 and dinner
+  default → today's dinner skipped (closed), the rest saved);
+  web `web/tests/acceptance/plan-days-test.ts` › member plans three days
+  away.
+- **Tables:** none.
+- **End-to-end:** `web/e2e/meals.spec.ts` gains: a member is not eating
+  today, plans three days away, and the manager sees ✗ on the grid.
+- **Backend:** `plan_meals` over a range: `until` up to the end of next
+  month (400 `out_of_range`), from today; validation in `MealPlanIn`.
+- **Web:** `meals/plan-days-dialog.gts` (Eating or Not eating; a checkbox
+  and stepper per session; For: Today, Next N days, Rest of month); the
+  answer's skipped list shown in the popup.
+
+## 15. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
-  matched to the real migrations; the change log row.
+  matched to the real migrations; the change log row; the home default of
+  1 from the start and a member's undo removing an entry (group 12).
 - `specs/tech-stack.md`: **Decided in Phase 3** (the home's own sessions,
   weights by month, the lock at the closing time, undo before it, change
-  requests, defaults read live and written at confirm, billable meals and
-  cost per meal, totals from PostgreSQL); **Known limitations** (no bulk
-  day edit; no defaults by day of the week; cost per meal waits for Phase
-  4; no month close yet, so any month can be changed).
+  requests, defaults read live and written at confirm, the eating mark
+  read from the counts, Plan days as one entry per date and session,
+  billable meals and cost per meal, totals from PostgreSQL); **Known
+  limitations** (no bulk day edit for the owner and managers; Plan days
+  is for one's own meals, not guests; no defaults by day of the week;
+  cost per meal waits for Phase 4; no month close yet, so any month can
+  be changed).
 - `colivo-design/requirements.md`: change lines on FR-08 (own meals to
-  10, the lock at the closing time, change requests), FR-106 (owner and
-  managers, closing times, any weight, own sessions) and FR-108 (undo
-  before the closing time, confirming a range); the Default meal pattern
-  row moves from P2 to built.
+  10, the lock at the closing time, change requests, eating or not
+  eating, undo, Plan days), FR-106 (owner and managers, closing times,
+  any weight, own sessions, a default of 1 plate) and FR-108 (undo before
+  the closing time, confirming a range); the Default meal pattern row
+  moves from P2 to built.
 - `README.md` if setup changed; `specs/roadmap.md`: Phase 3 `✅ Complete`.
 - Tell the user to run `/changelog` before merging.

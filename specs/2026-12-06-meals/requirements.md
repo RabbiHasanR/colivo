@@ -65,6 +65,12 @@ Technical rules: [tech-stack.md](../tech-stack.md); schema:
   lock, and "✓ I'm eating"; default meals for the home and for each member;
   the home's own sessions (name, order, remove)
   ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **From use (groups 12–14, agreed 8 Dec 2026):** a default of 1 plate in
+  every session from the start; "✓ I'm eating" fills the count; "✗ Not
+  eating" for a session or all of today; undo back to the default; ✓ and ✗
+  on the grid; guest meals on Home; Plan days (eating or not eating for a
+  range of days)
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
 
 **Out of scope**
 
@@ -73,6 +79,9 @@ Technical rules: [tech-stack.md](../tech-stack.md); schema:
 - ~~Session names and order; default meal patterns and a meal cut-off
   time~~: moved in scope on 7 Dec 2026 (groups 6, 10, 11).
 - Default meals by day of the week: a default is the same every day.
+- Planning guest meals over a range, or Plan days for another member:
+  guests are set per day, and the owner and managers change others' meals
+  on the grid.
 - Month close: confirming waiting sessions at close and the checklist's
   unconfirmed sessions (FR-78): Phase 6. Until then no month is closed, so
   the owner and managers can change any month.
@@ -172,6 +181,43 @@ FR-08, FR-106 and FR-108 as written in `colivo-design/requirements.md`.
   and session; setting 0 is "don't cook for me". Confirming writes the
   defaults as meals, so a later change never moves a confirmed date.
 
+### From use (groups 12–14)
+
+Agreed with the user on 8 Dec 2026, after a manual check of groups 6–11.
+They change B43 and B45. Every action here is a member's own, on their own
+meals, until the lock (closing time or confirmation, whichever comes
+first); after it they ask, as before.
+
+- **A default of 1 plate from the start:** every session has a home
+  default of 1, in every existing home, every new home and every session
+  added later. The owner and managers change it on Home rules as before.
+  The default is a count of plates, never the weight: a breakfast plate is
+  billed as half a meal by its weight, so its default is 1, not 0.5.
+- **"✓ I'm eating"** on an open session saves the member's own meals with
+  the mark: the count shown if above 0, else their default if above 0,
+  else 1.
+- **"✗ Not eating"** on an open session saves own 0 with the mark; guest
+  meals stay. **Not eating today** does it for every session of today
+  that is still open; locked ones are left as they are.
+- **Undo:** pressing the pressed ✓ or ✗ again puts the meal back to the
+  default and clears the mark. The entry is removed, so the default is
+  read live again; with guest meals the entry stays with its guests and
+  own goes back to the default. Kept in history.
+- **The mark is read from the counts:** marked with own above 0 is ✓
+  eating; marked with own 0 is ✗ not eating; unmarked means no answer, and
+  the default (or the count set) counts. An owner or manager change keeps
+  the mark, so their 0 shows ✗; history shows who changed it.
+- **Guest meals on Home:** My meals today has a Guests stepper per open
+  session, saved with own meals.
+- **Plan days:** a member chooses eating or not eating, the sessions, and
+  the days: from a date (today or later) for a number of days, or to the
+  end of that month, at most to the end of next month. Eating takes a count
+  per session or "default" (their default when saved, else 1); not eating
+  is 0. Each date and session is saved as the member's meal with the mark,
+  replacing what was set; guest meals stay. Sessions that are locked, off,
+  or on a date the member doesn't live in the home are skipped and listed.
+  One request; every entry is kept in history.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -188,6 +234,8 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | Home (groups 6–10)            | `web/WebDashboard.html` and the other Home designs                                                     | _Proposed:_ My meals today shows "closes 12:00 pm" per session, a "✓ I'm eating" toggle, a default count as "1 · default"; after the lock the stepper is off and **Ask to change** opens a popup with Own and Guests steppers; an open request shows "Asked · waiting". Today's meals shows ✓ next to members who are sure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Meal grid (groups 8, 9)       | `web/WebMeals.html`                                                                                    | _Proposed:_ **Confirm…** next to Confirm today's meals opens a popup: one date, from–to, or the whole month. A confirmed session before its closing time shows **Undo** (owner and managers). A **Change requests** card above By member lists open requests with Approve and Decline (owner and managers).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | My profile (group 10)         | `web/WebProfile.html`                                                                                  | _Proposed:_ a **My default meals** card: a stepper per session and a "Use the home's default" switch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Home (groups 12–14)           | `web/WebDashboard.html` and the other Home designs                                                     | _Agreed 8 Dec 2026, the design has none of it:_ per open session My meals today shows Own and **Guests** − / +, **✓ I'm eating** and **✗ Not eating**; pressing the pressed one again is Undo (back to the default). Under the sessions: **Not eating today** and **Plan days…**. Plan days opens a popup: Eating or Not eating; a checkbox per session that is on, each with a stepper starting at "default" when eating; From (today) and For: Today, Next N days, Rest of month; Save. After saving it lists what was skipped ("Skipped: Breakfast, 8 Dec, closed"). Today's meals shows ✗ next to members not eating. At narrow widths a session's controls wrap under its name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Meal grid (group 12)          | `web/WebMeals.html`                                                                                    | _Agreed 8 Dec 2026:_ a cell its member answered shows a small ✓ (eating) or ✗ (not eating) after the count.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## API
 
@@ -244,25 +292,35 @@ input is 422; a broken rule is 400 with a code.
 | PUT    | `/api/v1/meal-defaults/home`                            | Owner, manager | `list[{ meal_session_id, own }]`                                                                                 | 200. 403. 422. **New** (group 10)                                                                                      |
 | PUT    | `/api/v1/meal-defaults/me`                              | Logged in      | `{ uses_home_default, defaults: list[{ meal_session_id, own }] }`                                                | 200. 422. **New** (group 10)                                                                                           |
 
+### Groups 12–14 — From use (agreed 8 Dec 2026)
+
+| Method | Path                        | Role      | Request                                                                                        | Response                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------ | --------------------------- | --------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/meal-entries/plan` | Logged in | `MealPlanIn` (`from`, `until`, `eating`, `sessions` [`meal_session_id`, `own?`]); my own meals | 200 `MealPlanOut` (`saved` count, `skipped` [`meal_session_id`, `served_on`, `reason`: locked, off, outside_stay], `today` as `GET /meals/today`). Used by ✓, ✗, Not eating today and Plan days. 400 `out_of_range` (`from` before today, `until` after next month). 404 another home's session. 422 `until` before `from`, a session twice, no session, `own` with not eating, `own` 0 with eating. **New** (groups 12, 14) |
+| POST   | `/api/v1/meal-entries/undo` | Logged in | `{ meal_session_id, served_on }`; my own meal                                                  | 200 as `PUT /meal-entries`: the meal after (the default, `is_default` true) and the totals. 400 `meal_locked`. 404 another home's session. **New** (group 12)                                                                                                                                                                                                                                                                |
+| PUT    | `/api/v1/meal-entries`      | Logged in | —                                                                                              | Unchanged; My meals today's Guests stepper uses it (group 13).                                                                                                                                                                                                                                                                                                                                                               |
+
 ## Data model changes
 
 The full schema and ER diagram are in [data-model.md](../data-model.md);
 this is the delta agreed at Gate 0 on 6 Dec 2026.
 
-| Table                 | Change                                                                                                       | Group and migration                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| `meal_session`        | New: `kind` (breakfast, lunch, dinner), `is_on`; three rows for every home, Lunch and Dinner on              | 2 · `<rev>_meal_entries.py`          |
-| `meal_entry`          | New: `own` and `guests` per member, date and session                                                         | 2                                    |
-| `change_log`          | Entity CHECK gains `meal_session`, `meal_entry` (group 2) and `meal_session_day` (group 4)                   | 2, 4                                 |
-| `meal_session_day`    | New: home guests and the confirmation per session and date                                                   | 4 · `<rev>_meal_confirmation.py`     |
-| `meal_session_weight` | New: a session's weight from a month; every home gets breakfast 0.5, lunch and dinner 1 from its first month | 4                                    |
-| `meal_session`        | `closes_at` (Breakfast 07:00, Lunch 12:00, Dinner 18:00)                                                     | 6 · `<rev>_session_closing_times.py` |
-| `meal_session_weight` | `weight` numeric(4,2), above 0 up to 10                                                                      | 6                                    |
-| `meal_entry`          | `own` numeric(3,1), 0 to 10 in half steps                                                                    | 7 · `<rev>_own_meals.py`             |
-| `meal_session_day`    | No column change; a confirmation can be cleared (undo)                                                       | 8 · none                             |
-| `meal_change_request` | New; `meal_entry.sure_at`; `change_log` gains `meal_change_request`                                          | 9 · `<rev>_meal_change_requests.py`  |
-| `meal_default`        | New; `membership.uses_home_meal_default`; `change_log` gains `meal_default`                                  | 10 · `<rev>_meal_defaults.py`        |
-| `meal_session`        | `name`, `sort_order`, `removed_at` replace `kind`                                                            | 11 · `<rev>_own_sessions.py`         |
+| Table                 | Change                                                                                                                         | Group and migration                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| `meal_session`        | New: `kind` (breakfast, lunch, dinner), `is_on`; three rows for every home, Lunch and Dinner on                                | 2 · `<rev>_meal_entries.py`          |
+| `meal_entry`          | New: `own` and `guests` per member, date and session                                                                           | 2                                    |
+| `change_log`          | Entity CHECK gains `meal_session`, `meal_entry` (group 2) and `meal_session_day` (group 4)                                     | 2, 4                                 |
+| `meal_session_day`    | New: home guests and the confirmation per session and date                                                                     | 4 · `<rev>_meal_confirmation.py`     |
+| `meal_session_weight` | New: a session's weight from a month; every home gets breakfast 0.5, lunch and dinner 1 from its first month                   | 4                                    |
+| `meal_session`        | `closes_at` (Breakfast 07:00, Lunch 12:00, Dinner 18:00)                                                                       | 6 · `<rev>_session_closing_times.py` |
+| `meal_session_weight` | `weight` numeric(4,2), above 0 up to 10                                                                                        | 6                                    |
+| `meal_entry`          | `own` numeric(3,1), 0 to 10 in half steps                                                                                      | 7 · `<rev>_own_meals.py`             |
+| `meal_session_day`    | No column change; a confirmation can be cleared (undo)                                                                         | 8 · none                             |
+| `meal_change_request` | New; `meal_entry.sure_at`; `change_log` gains `meal_change_request`                                                            | 9 · `<rev>_meal_change_requests.py`  |
+| `meal_default`        | New; `membership.uses_home_meal_default`; `change_log` gains `meal_default`                                                    | 10 · `<rev>_meal_defaults.py`        |
+| `meal_session`        | `name`, `sort_order`, `removed_at` replace `kind`                                                                              | 11 · `<rev>_own_sessions.py`         |
+| `meal_default`        | No column change; a home default of 1 for every session that has none (existing homes); sign-up and adding a session write one | 12 · `<rev>_home_default_one.py`     |
+| `meal_entry`          | No column change; a member's undo removes their entry (DELETE in `change_log`)                                                 | 12 · none                            |
 
 Groups 3 and 5 change no tables. Phase 2's data stays valid: existing homes
 get their three sessions and their weights, and no meals.
@@ -296,32 +354,56 @@ Second Gate 0 (7 Dec 2026, groups 6–11), with the user:
    confirmation.
 8. **Caps of 10** on own meals and weights catch typing mistakes.
 
+Third Gate 0 (8 Dec 2026, groups 12–14), with the user:
+
+9. **The answer is the mark plus the count:** `meal_entry.sure_at` with own
+   above 0 is eating, with own 0 is not eating. Rejected: an `answer`
+   column (eating, not eating), a migration for what the counts already
+   say.
+10. **Plan days writes one `meal_entry` per date and session**, as setting
+    each cell by hand; the lock, history and confirming work unchanged.
+    Rejected: a plan row read live, like defaults (the pattern rejected in
+    choice 5).
+11. **Undo removes the entry**, so the default is read live again.
+    Rejected: keeping a row with the default's count (a later default
+    change would miss that date). Meal entries are no longer never
+    deleted; `change_log` keeps them.
+12. **The starting default is rows of 1**, written by a data migration,
+    sign-up and adding a session. Rejected: a rule in code that reads "no
+    home default" as 1 (Home rules would show nothing for a count that
+    counts).
+
 ## Decisions
 
-| Decision                | Choice                                                                                                                                                                                           | Why                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| Scope                   | Meal sessions, logging meals, Today's meals and Cook for, the meal grid, home guests, confirmation, billable meals and the cost per meal maths                                                   | User's choice (6 Dec 2026): core meals and what the roadmap phase needs                |
-| Bulk edit a day         | Out of scope; hidden                                                                                                                                                                             | Not in the roadmap item; cells change one at a time                                    |
-| Groups                  | Groundwork → log my meals today → meal grid → home guests, confirmation and billable meals → meal sessions on Home rules → verify                                                                | User's choice: thinnest slice first, demoable after group 2                            |
-| Merge bar               | The usual gate and CI green                                                                                                                                                                      | User's choice; no files or private data in this phase                                  |
-| Changing a grid cell    | A popup with Own and Guests steppers and Save                                                                                                                                                    | User's choice; keyboard-friendly, works at 320px, reuses My meals today's stepper      |
-| Data model              | The four contested choices above                                                                                                                                                                 | Agreed at Gate 0 (6 Dec 2026)                                                          |
-| Who has meals           | Members with a stay on the date; an owner who doesn't live there has none                                                                                                                        | Settled at Gate 0; the same stays rent uses                                            |
-| Date limits             | Members: today to the end of next month. Owner and managers: the home's first month to the end of next month                                                                                     | Settled at Gate 0; no month is closed before Phase 6                                   |
-| Sessions turned off     | No new meals or confirmations; past meals kept; at least one session on                                                                                                                          | Settled at Gate 0 (FR-106); a home with no session can't log meals                     |
-| No entry                | Means 0 meals; setting both counts to 0 keeps the row                                                                                                                                            | Settled at Gate 0; default patterns are Later, nothing is deleted                      |
-| Guest steps             | Guest meals in half steps (FR-08); home guests whole numbers                                                                                                                                     | Settled at Gate 0; a home guest is a person                                            |
-| Totals                  | Computed from PostgreSQL on each read; no Redis cache                                                                                                                                            | Settled at Gate 0; NFR-05 allows a cache, a 15-member month doesn't need one           |
-| Cost per meal           | Built and unit-tested now; the API sends `null` and the web "—" until Phase 4                                                                                                                    | Settled at Gate 0; there are no groceries yet                                          |
-| Confirming twice        | Keeps the first confirmation, no error                                                                                                                                                           | Settled at the spec; "Confirm today's meals" can include a confirmed session           |
-| Rule refusals           | 400 with a code (`meal_locked`, `outside_stay`, `out_of_range`, `session_off`, `too_early`, `no_session_on`); 403 only for a role                                                                | Settled at the spec; as Phase 2's "room full"                                          |
-| Grid totals             | Day totals and the month row count logged meals without weights; By member and the cost card count billable meals                                                                                | Settled at the spec; matches the design, where October is all confirmed at weight 1    |
-| Saving a stepper        | Each popup or My meals today change is one request on Save or after a short pause, never one per tap                                                                                             | Settled at the spec; the user's "no request unless the value really changed" rule      |
-| Module                  | New `meals` backend module; web `components/meals/`                                                                                                                                              | Settled at the spec; follows the module list in tech-stack.md                          |
-| From use (groups 6–11)  | Sessions by owner and managers with closing times and any weight; own meals to 10; confirm a range, undo before closing; change requests; "✓ I'm eating"; default meals; the home's own sessions | User's choice (7 Dec 2026), after using groups 1–5; built on this branch before verify |
-| Undo a confirmation     | Owner and managers, before the session's closing time on its date; after that counts are changed, the confirmation stays                                                                         | User's choice (7 Dec 2026)                                                             |
-| Default meals           | Count only where nothing was set; a member's own beats the home's; a member can turn the home's off                                                                                              | User's choice (7 Dec 2026)                                                             |
-| Screens for groups 6–11 | The proposed rows under Screens                                                                                                                                                                  | To approve at Gate 1; the design has none of them                                      |
+| Decision                 | Choice                                                                                                                                                                                           | Why                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Scope                    | Meal sessions, logging meals, Today's meals and Cook for, the meal grid, home guests, confirmation, billable meals and the cost per meal maths                                                   | User's choice (6 Dec 2026): core meals and what the roadmap phase needs                |
+| Bulk edit a day          | Out of scope; hidden                                                                                                                                                                             | Not in the roadmap item; cells change one at a time                                    |
+| Groups                   | Groundwork → log my meals today → meal grid → home guests, confirmation and billable meals → meal sessions on Home rules → verify                                                                | User's choice: thinnest slice first, demoable after group 2                            |
+| Merge bar                | The usual gate and CI green                                                                                                                                                                      | User's choice; no files or private data in this phase                                  |
+| Changing a grid cell     | A popup with Own and Guests steppers and Save                                                                                                                                                    | User's choice; keyboard-friendly, works at 320px, reuses My meals today's stepper      |
+| Data model               | The four contested choices above                                                                                                                                                                 | Agreed at Gate 0 (6 Dec 2026)                                                          |
+| Who has meals            | Members with a stay on the date; an owner who doesn't live there has none                                                                                                                        | Settled at Gate 0; the same stays rent uses                                            |
+| Date limits              | Members: today to the end of next month. Owner and managers: the home's first month to the end of next month                                                                                     | Settled at Gate 0; no month is closed before Phase 6                                   |
+| Sessions turned off      | No new meals or confirmations; past meals kept; at least one session on                                                                                                                          | Settled at Gate 0 (FR-106); a home with no session can't log meals                     |
+| No entry                 | Means 0 meals, or the default where one counts; setting both counts to 0 keeps the row; a member's undo removes it (group 12)                                                                    | Settled at Gate 0; changed on 8 Dec 2026 (choice 11)                                   |
+| Guest steps              | Guest meals in half steps (FR-08); home guests whole numbers                                                                                                                                     | Settled at Gate 0; a home guest is a person                                            |
+| Totals                   | Computed from PostgreSQL on each read; no Redis cache                                                                                                                                            | Settled at Gate 0; NFR-05 allows a cache, a 15-member month doesn't need one           |
+| Cost per meal            | Built and unit-tested now; the API sends `null` and the web "—" until Phase 4                                                                                                                    | Settled at Gate 0; there are no groceries yet                                          |
+| Confirming twice         | Keeps the first confirmation, no error                                                                                                                                                           | Settled at the spec; "Confirm today's meals" can include a confirmed session           |
+| Rule refusals            | 400 with a code (`meal_locked`, `outside_stay`, `out_of_range`, `session_off`, `too_early`, `no_session_on`); 403 only for a role                                                                | Settled at the spec; as Phase 2's "room full"                                          |
+| Grid totals              | Day totals and the month row count logged meals without weights; By member and the cost card count billable meals                                                                                | Settled at the spec; matches the design, where October is all confirmed at weight 1    |
+| Saving a stepper         | Each popup or My meals today change is one request on Save or after a short pause, never one per tap                                                                                             | Settled at the spec; the user's "no request unless the value really changed" rule      |
+| Module                   | New `meals` backend module; web `components/meals/`                                                                                                                                              | Settled at the spec; follows the module list in tech-stack.md                          |
+| From use (groups 6–11)   | Sessions by owner and managers with closing times and any weight; own meals to 10; confirm a range, undo before closing; change requests; "✓ I'm eating"; default meals; the home's own sessions | User's choice (7 Dec 2026), after using groups 1–5; built on this branch before verify |
+| Undo a confirmation      | Owner and managers, before the session's closing time on its date; after that counts are changed, the confirmation stays                                                                         | User's choice (7 Dec 2026)                                                             |
+| Default meals            | Count only where nothing was set; a member's own beats the home's; a member can turn the home's off                                                                                              | User's choice (7 Dec 2026)                                                             |
+| Screens for groups 6–11  | The proposed rows under Screens                                                                                                                                                                  | To approve at Gate 1; the design has none of them                                      |
+| From use (groups 12–14)  | A default of 1 plate; ✓ fills the count; ✗ and Not eating today; undo back to the default; ✓ and ✗ on the grid; guest meals on Home; Plan days                                                   | User's choice (8 Dec 2026), after a manual check of groups 6–11                        |
+| Default vs weight        | The default is plates (1); the weight turns plates into billable meals (breakfast 0.5)                                                                                                           | User's choice (8 Dec 2026): a default of 0.5 would bill breakfast as 0.25              |
+| Plan days over set days  | Replaces what was set; guest meals stay                                                                                                                                                          | User's choice (8 Dec 2026): the latest choice wins                                     |
+| Plan days reach          | From today to the end of next month; "Rest of month" is the start date's month                                                                                                                   | User's choice (8 Dec 2026); the members' date limit                                    |
+| Screens for groups 12–14 | The rows agreed on 8 Dec 2026 under Screens                                                                                                                                                      | User's choice (8 Dec 2026); the design has none of them                                |
 
 ## Constraints
 
@@ -345,7 +427,8 @@ Second Gate 0 (7 Dec 2026, groups 6–11), with the user:
 - Every query is scoped to the current home, and roles are checked in the
   router.
 - Nothing is erased: meals set to 0 keep their row, sessions turned off
-  keep their meals, and every change is in `change_log`.
+  keep their meals, and every change is in `change_log`. The one removal
+  is a member's undo (group 12), kept in `change_log`.
 - `api/openapi.json` is exported and the web types regenerated
   (`make api-types`) after any endpoint change; the mobile client comes
   with the first `[mobile]` phase.

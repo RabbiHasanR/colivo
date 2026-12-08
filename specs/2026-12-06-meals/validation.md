@@ -202,6 +202,48 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
   billable meals, and its name can be used again. The last session that is
   on can't be removed (B27). [backend] [web]
 
+### Eating, not eating and undo (group 12)
+
+- B54 — Every session has a home default of 1 plate from the start: every
+  existing home, a new home, and a session added later. Breakfast's default
+  is 1 plate, billed as half a meal by its weight. [backend] [web]
+- B55 — On an open session a member presses "✓ I'm eating": their own meals
+  are saved with the mark, at the count shown if above 0, else their
+  default if above 0, else 1. Today's meals shows ✓. Changes B43.
+  [backend] [web]
+- B56 — On an open session a member presses "✗ Not eating": own 0 is saved
+  with the mark and guest meals stay. "Not eating today" does it for every
+  open session of today; locked ones are left as they are. Today's meals
+  shows ✗. [backend] [web]
+- B57 — Pressing the pressed ✓ or ✗ again is Undo: the meal goes back to
+  the default and the mark is cleared (the entry is removed; with guest
+  meals they stay and own goes back to the default). Kept in history. Only
+  until the lock: after it, refused as any change is (400 `meal_locked`).
+  [backend] [web]
+- B58 — The meal grid shows ✓ or ✗ in each cell whose member answered,
+  and nothing where they didn't; an owner or manager change keeps the mark.
+  [backend] [web]
+
+### Guest meals on Home (group 13)
+
+- B59 — On My meals today a member changes their guest meals for an open
+  session with a Guests − / +, saved with their own meals after a short
+  pause, one save per session. A locked session has no Guests stepper (Ask
+  to change, B40). [web]
+
+### Plan days (group 14)
+
+- B60 — A member plans their own meals from Home: eating (a count or
+  "default" per chosen session) or not eating, from today or a later date
+  for a number of days or to the end of that month. Each date and session
+  is saved with the mark, replacing what was set, guest meals kept;
+  locked, off and outside-stay ones are skipped and listed. One request;
+  every entry kept in history. [backend] [web]
+- B61 — Plan days refuses a range it can't keep: a start before today or
+  an end after next month (400 `out_of_range`), an end before the start, no
+  session or one twice, a count with not eating or 0 with eating (422);
+  another home's session is 404. [backend] [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -220,7 +262,7 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–5) is complete: each selected
+Every group's section in `tests.md` (groups 2–14) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
@@ -275,6 +317,19 @@ is groundwork and has no tests.
    opts out of the home's; confirm and check the written meals, then change
    the default and see the confirmed day unchanged. Add "Evening snack",
    rename it, move it first, remove it: its past meals stay.
+
+8. **Groups 12–14.** A new home's Home rules shows Default for everyone 1
+   in every session, and so does an added session. As Maruf on Home at
+   10:00: My meals today reads "1 · default" for lunch and dinner. Press
+   **Not eating today**: both read 0 with ✗, and Today's meals shows ✗.
+   Press **✓ I'm eating** on lunch: 1 with ✓. Press ✓ again: back to "1 ·
+   default". Add a guest to dinner on Home; the grid shows it. **Plan
+   days…**: not eating Friday to Sunday in every session; the grid shows 0
+   ✗ on those days. Plan eating to the end of the month with lunch 2 after
+   lunch has closed: today's lunch is listed as skipped. As Hijam the grid
+   shows Maruf's ✓ and ✗; Hijam sets one of Maruf's ✓ lunches to 0 and it
+   shows ✗. Turn Breakfast on, confirm a day with a default breakfast:
+   Maruf's billable meals rise by 0.5, not 0.25.
 
 ## Done means
 
