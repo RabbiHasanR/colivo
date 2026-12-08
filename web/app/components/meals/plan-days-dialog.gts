@@ -210,7 +210,7 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
         <div
           role="group"
           aria-label="For"
-          class="{{SEGMENT_TRACK}} grid grid-cols-3"
+          class="{{SEGMENT_TRACK}} grid sm:grid-cols-3"
         >
           {{#each this.forChoices as |choice|}}
             <button

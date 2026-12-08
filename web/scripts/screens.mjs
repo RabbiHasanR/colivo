@@ -837,6 +837,12 @@ const PAGES = [
   },
   { name: 'home', path: '/', loggedIn: true },
   {
+    name: 'home-plan-days',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-plan-days]',
+  },
+  {
     name: 'home-alone',
     path: '/',
     loggedIn: true,
