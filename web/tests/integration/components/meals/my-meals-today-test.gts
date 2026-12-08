@@ -11,6 +11,8 @@ import {
   RABBI_ID,
   askChangeApi,
   planMealsApi,
+  savedMeal,
+  undoMealApi,
   refuseMealsApi,
   saveMealsApi,
   todaySession,
@@ -21,6 +23,7 @@ import {
   type MealPlanFields,
   type TodaySession,
   type TodaysMeals,
+  type UndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
 
@@ -522,6 +525,61 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     await settled();
     assert.dom('[data-test-not-eating-today]').doesNotExist();
   });
+
+  const answered: Array<[string, string]> = [
+    // [the button pressed, Maruf's lunch]
+    ['sure', '1.0'],
+    ['not-eating', '0.0'],
+  ];
+  for (const [button, own] of answered) {
+    test(`pressing the pressed ${button} button undoes it, back to the default`, async function (assert) {
+      // GIVEN Maruf's lunch today is marked: eating (1) or not eating (0)
+      // WHEN  he presses that pressed button again
+      // THEN  one undo is sent for lunch today, and lunch shows the
+      //       answer's "1 · default" with nothing pressed
+      const sent: UndoFields[] = [];
+      worker.use(
+        undoMealApi(
+          savedMeal({
+            membership_id: MARUF_ID,
+            meal_session_id: LUNCH_ID,
+            own: '1.0',
+            is_default: true,
+          }),
+          sent,
+        ),
+      );
+      const maruf = todayMember(
+        MARUF_ID,
+        'Maruf',
+        [own, '0.0'],
+        ['0', '0'],
+        own,
+      );
+      maruf.meals[0]!.sure = true;
+      const meals = this.owner.lookup('service:meals');
+      meals.today = todaysMeals({
+        members: [maruf],
+        my_membership_id: MARUF_ID,
+      });
+      await render(<template><MyMealsToday /></template>);
+      assert
+        .dom(`[data-test-${button}="${LUNCH_ID}"]`)
+        .hasAria('pressed', 'true');
+
+      await click(`[data-test-${button}="${LUNCH_ID}"]`);
+
+      assert.deepEqual(sent, [
+        { meal_session_id: LUNCH_ID, served_on: '2026-11-21' },
+      ]);
+      assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
+      assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).hasText('· default');
+      assert.dom(`[data-test-sure="${LUNCH_ID}"]`).hasAria('pressed', 'false');
+      assert
+        .dom(`[data-test-not-eating="${LUNCH_ID}"]`)
+        .hasAria('pressed', 'false');
+    });
+  }
 
   test('a default count shows "· default" until a count is saved', async function (assert) {
     // GIVEN Maruf's lunch today is his default 1; his dinner 1 was set

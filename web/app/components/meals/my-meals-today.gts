@@ -117,9 +117,11 @@ export default class MyMealsToday extends Component {
 
   /**
    * "✓ I'm eating" on an open session, saved at once (B55): the count shown
-   * when above 0, else none, and the API fills my default.
+   * when above 0, else none, and the API fills my default. Pressed again,
+   * it is Undo (B57).
    */
   @action async eat(me: TodayMember, session: TodaySession): Promise<void> {
+    if (isEating(me, session)) return this.undo(session);
     const own = this.own(me, session);
     await this.send(() =>
       this.meals.planMeals({
@@ -134,9 +136,20 @@ export default class MyMealsToday extends Component {
     );
   }
 
-  /** "✗ Not eating" on an open session, saved at once (B56). */
-  @action async notEat(session: TodaySession): Promise<void> {
+  /** "✗ Not eating" on an open session, saved at once (B56); pressed again, Undo (B57). */
+  @action async notEat(me: TodayMember, session: TodaySession): Promise<void> {
+    if (isNotEating(me, session)) return this.undo(session);
     await this.send(() => this.notEating([session]));
+  }
+
+  /** Put my meal back to the default, clearing the mark (B57). */
+  async undo(session: TodaySession): Promise<void> {
+    await this.send(() =>
+      this.meals.undoMeal({
+        meal_session_id: session.id,
+        served_on: this.date,
+      }),
+    );
   }
 
   /** "Not eating today": every session still open, in one plan (B56). */
@@ -295,7 +308,7 @@ export default class MyMealsToday extends Component {
                           'border-line text-muted'
                         }}"
                       data-test-not-eating={{session.id}}
-                      {{on "click" (fn this.notEat session)}}
+                      {{on "click" (fn this.notEat me session)}}
                     >✗ Not eating</button>
                   {{/let}}
                 {{/unless}}

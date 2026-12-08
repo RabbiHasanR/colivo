@@ -18,6 +18,8 @@ import {
   mealMonthApi,
   mealSessionsApi,
   planMealsApi,
+  savedMeal,
+  undoMealApi,
   saveHomeGuestsApi,
   saveMealsApi,
   sessionDay,
@@ -431,5 +433,67 @@ module('Unit | Service | meals', function (hooks) {
     const maruf = meals.today?.members[0] ?? { meals: [] };
     const lunch = mealIn(maruf, { id: LUNCH_ID });
     assert.deepEqual([lunch.own, lunch.sure], ['1.0', true]);
+  });
+
+  test('an undo shows the default on Home and in the grid, with nothing read again', async function (assert) {
+    // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 0,
+    //       marked (not eating)
+    // WHEN  he undoes it, and Home and the grid are shown again
+    // THEN  only the undo is sent; Home and the grid show his lunch 1 from
+    //       the answer, a default, unmarked
+    const today = '2026-11-21';
+    const log = requestLog();
+    const notEating = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['0', '0'],
+      ['0', '0'],
+      '0',
+    );
+    notEating.meals[0]!.sure = true;
+    worker.use(
+      log.handler,
+      todaysMealsApi(todaysMeals({ members: [notEating] })),
+      mealMonthApi(
+        mealMonth({
+          entries: [
+            {
+              membership_id: MARUF_ID,
+              meal_session_id: LUNCH_ID,
+              served_on: today,
+              own: '0.0',
+              guests: '0.0',
+              sure: true,
+              is_default: false,
+            },
+          ],
+        }),
+      ),
+      undoMealApi(
+        savedMeal({
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          own: '1.0',
+          is_default: true,
+        }),
+      ),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.undoMeal({ meal_session_id: LUNCH_ID, served_on: today });
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), ['POST meal-entries/undo']);
+    const maruf = meals.today?.members[0] ?? { meals: [] };
+    const lunch = mealIn(maruf, { id: LUNCH_ID });
+    assert.deepEqual(
+      [lunch.own, lunch.sure, lunch.is_default],
+      ['1.0', false, true],
+    );
+    assert.true(meals.month?.entries[0]?.is_default);
   });
 });

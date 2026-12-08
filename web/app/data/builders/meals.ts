@@ -105,6 +105,14 @@ export function planMeals(fields: MealPlanFields) {
   return jsonRequest('POST', 'meal-entries/plan', fields);
 }
 
+/**
+ * Put my meal back to the default (B57). Its answer updates the page by
+ * hand, so it names no records.
+ */
+export function undoMeal(fields: UndoFields) {
+  return jsonRequest('POST', 'meal-entries/undo', fields);
+}
+
 /** The home's meal sessions for Home rules, with their weights this month. */
 export function getMealSessions() {
   return readRequest('meal-sessions', SESSION);

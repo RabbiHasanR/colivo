@@ -18,6 +18,7 @@ import {
   saveHomeDefaults,
   saveMyDefaults,
   undoConfirm,
+  undoMeal,
   type ChangeRequest,
   type ChangeRequestFields,
   type ConfirmFields,
@@ -69,7 +70,7 @@ export type {
 
 /** Today's meals with a saved entry in place: its counts and the totals. */
 function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
-  const { meal_session_id: sessionId, own, guests, sure } = saved;
+  const { meal_session_id: sessionId, own, guests, sure, is_default } = saved;
   return {
     ...today,
     sessions: today.sessions.map((session) =>
@@ -85,8 +86,8 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
             total: saved.member_total,
             meals: member.meals.map((meal) =>
               meal.meal_session_id === sessionId
-                ? // A saved count is never a default (B44).
-                  { ...meal, own, guests, sure, is_default: false }
+                ? // After an undo it is the default again (B57).
+                  { ...meal, own, guests, sure, is_default }
                 : meal,
             ),
           }
@@ -97,7 +98,8 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
 
 /** The grid's fields with a saved entry in place: its cell and the totals. */
 function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
-  const { membership_id, meal_session_id, served_on, own, guests } = saved;
+  const { membership_id, meal_session_id, served_on, own, guests, is_default } =
+    saved;
   const inColumn = (each: { membership_id: string; meal_session_id: string }) =>
     each.membership_id === membership_id &&
     each.meal_session_id === meal_session_id;
@@ -106,7 +108,6 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
       ...grid.entries.filter(
         (each) => !(inColumn(each) && each.served_on === served_on),
       ),
-      // A saved count is never a default (B44).
       {
         membership_id,
         meal_session_id,
@@ -114,7 +115,8 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
         own,
         guests,
         sure: false,
-        is_default: false,
+        // After an undo it is the default again (B57).
+        is_default,
       },
     ],
     day_totals: grid.day_totals.map((day) =>
@@ -222,6 +224,15 @@ export default class MealsService extends Service {
     this.showToday(content.today);
     this.store.markStale('meal-month');
     return content.skipped;
+  }
+
+  /**
+   * Put my meal back to the default (B57). Home and the grid show the
+   * answer at once, as a save does, with nothing read again.
+   */
+  async undoMeal(fields: UndoFields): Promise<void> {
+    const { content } = await this.store.request<SavedMeals>(undoMeal(fields));
+    this.showSaved(content);
   }
 
   /**

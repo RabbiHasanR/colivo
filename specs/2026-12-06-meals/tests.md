@@ -616,7 +616,7 @@ Backend acceptance: `backend/tests/meals/test_api.py::test_member_is_not_eating_
 not eating in lunch and dinner → 200, 2 saved; plans eating in lunch → lunch
 1, marked; undoes dinner → 200, dinner 1, default, unmarked; today's meals
 give lunch Cook for 3 and dinner Cook for 3)
-Web acceptance: `web/tests/acceptance/eating-test.ts` › member is not eating today, then eats lunch after all
+Web acceptance: `web/tests/acceptance/eating-test.ts` › member is not eating today, then eats lunch after all ✅ (passed with B57)
 (as Maruf on Home at 10:00, lunch and dinner "1 · default": Not eating today
 sends one plan and both read 0 with ✗ pressed; ✓ I'm eating on lunch sends
 one plan and lunch reads 1 with ✓ pressed; ✓ again sends one undo and lunch
@@ -684,8 +684,8 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 - [x] T57.5 integration — `POST /api/v1/meal-entries/undo` answers 200 with the meal (`is_default` true) and its totals (`test_undoing_a_meal_answers_200_with_the_meal_and_totals`) ✅
 - [x] T57.6 integration — … answers 404 for another home's session (`test_undoing_a_meal_answers_404_for_another_homes_session`) ✅ (passed at once, written with T57.3's lookup; checked by finding the session in any home)
 - [x] T57.7 integration — … answers 422 with no date (`test_undoing_a_meal_answers_422_without_a_date`) ✅ (Pydantic's, passed at once)
-- [x] T57.8 web integration — pressing the pressed ✓, then the pressed ✗, sends one undo each and shows "1 · default", nothing pressed
-- [x] T57.9 web unit — `undoMeal` shows the answer's default on Home and in the grid, nothing read again (`is_default` from the answer)
+- [x] T57.8 web integration — pressing the pressed ✓, then the pressed ✗, sends one undo each and shows "1 · default", nothing pressed ✅
+- [x] T57.9 web unit — `undoMeal` shows the answer's default on Home and in the grid, nothing read again (`is_default` from the answer) ✅
 
 ### B58 — The meal grid shows ✓ or ✗ where its member answered
 
