@@ -105,6 +105,21 @@ def plan_meals(
     return eating.plan_meals(session, membership, data, clock())
 
 
+@router.post("/meal-entries/undo")
+def undo_meal(
+    request: Request,
+    response: Response,
+    data: MealDayKeyIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MealEntryOut:
+    """Put my meal back to the default, clearing the mark (B57)."""
+    set_response_message(request, "Meal back to the default")
+    response.status_code = 200
+    return eating.undo_meal(session, membership, data, clock())
+
+
 @router.put("/meal-days")
 def save_home_guests(
     request: Request,

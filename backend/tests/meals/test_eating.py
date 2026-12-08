@@ -4,11 +4,14 @@ from decimal import Decimal
 
 import pytest
 from sqlmodel import Session, col, select
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, eating, service
+from app.modules.meals.models import MealEntry
 from app.modules.meals.schemas import (
+    MealDayKeyIn,
     MealDefaultIn,
     MealPlanIn,
     MyDefaultsIn,
@@ -256,3 +259,152 @@ def test_a_meal_that_cant_change_is_skipped_with_why(
     assert planned.skipped[0] == skipped
     assert service.entry_of(session, flat.maruf.id, flat.sessions[kind].id, day) is None
     assert planned.saved == (0 if reason == SkipReason.OUTSIDE_STAY else 1)
+
+
+def home_default_lunch(session: Session, flat: Flat) -> None:
+    """Hijam (manager) set the home's default lunch to 1."""
+    defaults.save_home_defaults(
+        session,
+        flat.hijam,
+        [MealDefaultIn(meal_session_id=flat.sessions["Lunch"].id, own=Decimal(1))],
+    )
+
+
+def lunch_today(flat: Flat) -> MealDayKeyIn:
+    """Lunch today."""
+    return MealDayKeyIn(meal_session_id=flat.sessions["Lunch"].id, served_on=TODAY)
+
+
+def test_undo_puts_the_meal_back_to_the_default(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 the home's default lunch is 1, and Maruf said he is not
+          eating lunch (0, marked)
+    WHEN  he undoes it
+    THEN  his lunch is 1, the default, unmarked; his entry is gone, and the
+          history has its removal by Maruf
+    """
+    home_default_lunch(session, flat)
+    eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
+
+    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+
+    assert (meal.own, meal.guests, meal.sure, meal.is_default) == (
+        Decimal(1),
+        Decimal(0),
+        False,
+        True,
+    )
+    assert session.exec(select(MealEntry)).all() == []
+    row = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        .order_by(col(ChangeLog.id).desc())
+    ).first()
+    assert row is not None
+    assert (row.changed_by, row.action, row.old_values, row.new_values) == (
+        flat.maruf.id,
+        ChangeAction.DELETE,
+        {"own": "0.0", "guests": "0.0", "sure": True},
+        None,
+    )
+
+
+def test_undo_keeps_guest_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 the home's default lunch is 1, and Maruf has 1 guest at
+          lunch and said he is not eating it (0 + 1, marked)
+    WHEN  he undoes it
+    THEN  his lunch is 1 + 1, unmarked, kept as an entry, and the history
+          has its change by Maruf
+    """
+    home_default_lunch(session, flat)
+    service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="0", guests="1"), clock()
+    )
+    eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
+
+    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+
+    assert (meal.own, meal.guests, meal.sure) == (Decimal(1), Decimal(1), False)
+    row = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        .order_by(col(ChangeLog.id).desc())
+    ).first()
+    assert row is not None
+    assert (row.changed_by, row.action, row.new_values) == (
+        flat.maruf.id,
+        ChangeAction.UPDATE,
+        {"own": "1.0", "guests": "1.0", "sure": False},
+    )
+
+
+def lunch_closes(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """It is 12:30 pm: lunch closed at 12:00 pm."""
+    clock.advance(timedelta(hours=2, minutes=30))
+
+
+@pytest.mark.parametrize(
+    ("given", "message"),
+    [
+        pytest.param(
+            lunch_closes,
+            "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.",
+            id="closed",
+        ),
+        pytest.param(
+            lunch_confirmed,
+            "Lunch was confirmed by Hijam, so only the owner or a manager can "
+            "change it now.",
+            id="confirmed",
+        ),
+    ],
+)
+def test_undo_after_the_lock_is_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    given: Callable[[Session, Flat, MovableClock], None],
+    message: str,
+) -> None:
+    """
+    GIVEN at 10:00 Maruf said he is not eating lunch (0, marked); then lunch
+          closes, or Hijam confirms it
+    WHEN  Maruf undoes it
+    THEN  it is refused (400) with why, and his lunch stays 0, marked
+    """
+    eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
+    given(session, flat, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    entry = service.entry_of(session, flat.maruf.id, flat.sessions["Lunch"].id, TODAY)
+    assert entry is not None
+    assert (entry.own, entry.sure_at is not None) == (Decimal(0), True)
+
+
+def test_undo_with_nothing_set_changes_nothing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 the home's default lunch is 1, and Maruf set nothing
+    WHEN  he undoes lunch (a retried undo, NFR-08)
+    THEN  his lunch is 1, the default, and the history has no meal change
+    """
+    home_default_lunch(session, flat)
+
+    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+
+    assert (meal.own, meal.is_default) == (Decimal(1), True)
+    assert (
+        session.exec(
+            select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        ).all()
+        == []
+    )

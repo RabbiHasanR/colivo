@@ -555,17 +555,7 @@ def save_meal_entry(
     # Two saves for one member wait for each other on the member's row.
     member = get_member(session, editor.home_id, data.membership_id, lock=True)
     meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
-    check_open(session, editor, meal_session, data.served_on, now)
-    day = session_day(session, meal_session, data.served_on)
-    if is_locked(editor, day):
-        confirmer = session.get_one(Membership, day.confirmed_by)
-        raise HTTPException(
-            400,
-            SESSION_CONFIRMED.format(
-                session=meal_session.name,
-                name=confirmer.name.split()[0],
-            ),
-        )
+    check_can_change(session, editor, meal_session, data.served_on, now)
     check_lives_on(session, member, data.served_on)
     entry = put_entry(
         session,
@@ -579,35 +569,90 @@ def save_meal_entry(
         now=now,
     )
     session.commit()
-    day = meals_on(session, member.home_id, entry.served_on)
-    day_guests = days_on(session, member.home_id, entry.served_on)
-    start = month_start(entry.served_on)
+    return entry_out(session, member, entry.meal_session_id, entry.served_on)
+
+
+def entry_out(
+    session: Session, member: Membership, meal_session_id: uuid.UUID, served_on: date
+) -> MealEntryOut:
+    """A member's meals in one session on one date, with the day's totals.
+
+    Args:
+        session: The database session.
+        member: The member.
+        meal_session_id: The session.
+        served_on: The date.
+
+    Returns:
+        Their meals as they count now, a default included, and the totals
+        the screens show.
+    """
+    meal = meal_count(
+        meal_on(session, member, meal_session_id, served_on), meal_session_id
+    )
+    day = meals_on(session, member.home_id, served_on)
+    day_guests = days_on(session, member.home_id, served_on)
+    start = month_start(served_on)
     month = meals_between(session, member.home_id, start, next_month_start(start))
     billable = billable_meals(session, member.home_id, start)
     return MealEntryOut(
-        **data.model_dump(exclude={"sure"}),
-        sure=entry.sure_at is not None,
+        membership_id=member.id,
+        meal_session_id=meal_session_id,
+        served_on=served_on,
+        own=meal.own,
+        guests=meal.guests,
+        sure=meal.sure,
+        is_default=meal.is_default,
         member_total=plates(each for each in day if each.membership_id == member.id),
         cook_for=cook_for(
-            (each for each in day if each.meal_session_id == entry.meal_session_id),
-            (
-                each
-                for each in day_guests
-                if each.meal_session_id == entry.meal_session_id
-            ),
+            (each for each in day if each.meal_session_id == meal_session_id),
+            (each for each in day_guests if each.meal_session_id == meal_session_id),
         ),
         cook_for_total=cook_for(day, day_guests),
-        day_total=plates(each for each in month if each.served_on == entry.served_on),
+        day_total=plates(each for each in month if each.served_on == served_on),
         column_total=plates(
             each
             for each in month
             if each.membership_id == member.id
-            and each.meal_session_id == entry.meal_session_id
+            and each.meal_session_id == meal_session_id
         ),
         month_total=plates(month),
         billable=billable.get(member.id, Decimal(0)),
         billable_meals=sum(billable.values(), Decimal(0)),
     )
+
+
+def check_can_change(
+    session: Session,
+    editor: Membership,
+    meal_session: MealSession,
+    served_on: date,
+    now: datetime,
+) -> None:
+    """Check ``editor`` may change meals in a session on a date (B21, B36).
+
+    Args:
+        session: The database session.
+        editor: Who changes them.
+        meal_session: The session.
+        served_on: The date.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 as ``check_open`` does, and for a member once the
+            session is confirmed.
+    """
+    check_open(session, editor, meal_session, served_on, now)
+    day = session_day(session, meal_session, served_on)
+    if is_locked(editor, day):
+        confirmer = session.get_one(Membership, day.confirmed_by)
+        raise HTTPException(
+            400,
+            SESSION_CONFIRMED.format(
+                session=meal_session.name,
+                name=confirmer.name.split()[0],
+            ),
+        )
 
 
 def put_entry(
@@ -1429,6 +1474,19 @@ def meal_of(entry: MealEntry) -> Meal:
     )
 
 
+def default_rows(session: Session, home_id: uuid.UUID) -> Sequence[MealDefault]:
+    """A home's default rows: the home's and each member's own (B44, B45).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The rows.
+    """
+    return session.exec(select(MealDefault).where(MealDefault.home_id == home_id)).all()
+
+
 def default_own(
     defaults: Iterable[MealDefault], member: Membership, meal_session_id: uuid.UUID
 ) -> Decimal | None:
@@ -1502,9 +1560,7 @@ def meals_between(
         for day in days_between(session, home_id, start, end)
         if day.confirmed_at
     }
-    defaults = session.exec(
-        select(MealDefault).where(MealDefault.home_id == home_id)
-    ).all()
+    defaults = default_rows(session, home_id)
     members = living_between(session, home_id, start, end)
     stays = session.exec(
         select(MembershipPeriod).where(

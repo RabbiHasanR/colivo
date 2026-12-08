@@ -26,9 +26,7 @@ def read_defaults(session: Session, viewer: Membership) -> MealDefaultsOut:
         Every session of the home, in the order of the day, with its defaults,
         and whether the home's count for the viewer.
     """
-    rows = session.exec(
-        select(MealDefault).where(MealDefault.home_id == viewer.home_id)
-    ).all()
+    rows = service.default_rows(session, viewer.home_id)
     return MealDefaultsOut(
         uses_home_default=viewer.uses_home_meal_default,
         sessions=[

@@ -43,6 +43,8 @@ class MealEntryOut(BaseModel):
     guests: Decimal
     # "✓ I'm eating" (B43).
     sure: bool
+    # Nothing set for this date: a default counts (after an undo, B57).
+    is_default: bool
     # The member's meals that day: own + guests, every session that is on.
     member_total: Decimal
     # Plates to cook for the session that day (BR-24), and for the whole day.

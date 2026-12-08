@@ -2,14 +2,23 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.models import Home
 from app.modules.meals import service
-from app.modules.meals.models import MealDefault, MealSession
-from app.modules.meals.schemas import MealPlanIn, MealPlanOut, SkippedOut, SkipReason
+from app.modules.meals.models import MealSession
+from app.modules.meals.schemas import (
+    MealDayKeyIn,
+    MealEntryOut,
+    MealPlanIn,
+    MealPlanOut,
+    SkippedOut,
+    SkipReason,
+)
 
 
 def plan_meals(
@@ -40,9 +49,7 @@ def plan_meals(
         for wanted in data.sessions
     ]
     zone = ZoneInfo(session.get_one(Home, member.home_id).time_zone)
-    defaults = session.exec(
-        select(MealDefault).where(MealDefault.home_id == member.home_id)
-    ).all()
+    defaults = service.default_rows(session, member.home_id)
     saved = 0
     skipped: list[SkippedOut] = []
     for day in service.dates_between(data.served_on, data.until or data.served_on):
@@ -128,3 +135,60 @@ def planned_own(eating: bool, sent: Decimal | None, default: Decimal | None) -> 
     if not eating:
         return Decimal(0)
     return sent or default or Decimal(1)
+
+
+def undo_meal(
+    session: Session, member: Membership, data: MealDayKeyIn, now: datetime
+) -> MealEntryOut:
+    """Put my meal back to the default, clearing the mark (B57).
+
+    My entry is removed, so the default is read live again; with guest
+    meals it stays, with own meals back at the default.
+
+    Args:
+        session: The database session.
+        member: Whose meal: the one asking.
+        data: The session and date.
+        now: The current time.
+
+    Returns:
+        My meal after, with the day's totals.
+
+    Raises:
+        HTTPException: 400 once the meal is locked (closed or confirmed);
+            404 for another home's session.
+    """
+    member = get_member(session, member.home_id, member.id, lock=True)
+    meal_session = service.get_meal_session(
+        session, member.home_id, data.meal_session_id
+    )
+    service.check_can_change(session, member, meal_session, data.served_on, now)
+    entry = service.entry_of(session, member.id, data.meal_session_id, data.served_on)
+    if entry and entry.guests:
+        # Guest meals stay: own goes back to the default (0 with none).
+        default = service.default_own(
+            service.default_rows(session, member.home_id), member, entry.meal_session_id
+        )
+        service.put_entry(
+            session,
+            member,
+            member,
+            entry.meal_session_id,
+            entry.served_on,
+            own=default or Decimal(0),
+            sure=False,
+            now=now,
+        )
+    elif entry:
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=member.id,
+            entity=ChangeEntity.MEAL_ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.DELETE,
+            old_values=service.counts(entry),
+        )
+        session.delete(entry)
+    session.commit()
+    return service.entry_out(session, member, data.meal_session_id, data.served_on)

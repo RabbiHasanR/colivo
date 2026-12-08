@@ -1851,9 +1851,6 @@ def marufs_meals(today: dict[str, Any]) -> list[tuple[str, bool]]:
     return [(each["own"], each["sure"]) for each in maruf["meals"]]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: not eating today, eating lunch, undo dinner"
-)
 def test_member_is_not_eating_today_then_eats_lunch_after_all(
     client: TestClient,
     redis_client: Redis,
@@ -1998,5 +1995,82 @@ def test_planning_answers_422_for_a_plan_it_cant_keep(
         body["sessions"][0]["own"] = changes["own"]
 
     response = client.post("/api/v1/meal-entries/plan", json=body)
+
+    assert response.status_code == 422
+
+
+def test_undoing_a_meal_answers_200_with_the_meal_and_totals(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN at 10:00 the home's default lunch is 1, and Maruf said he is not
+          eating lunch
+    WHEN  he undoes it
+    THEN  it answers 200 with his lunch 1, the default, unmarked, and lunch's
+          Cook for 3
+    """
+    lunch = str(flat.sessions["Lunch"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home", json=[{"meal_session_id": lunch, "own": "1"}]
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(
+        "/api/v1/meal-entries/plan", json=plan_body(flat, "Lunch", eating=False)
+    )
+
+    response = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"meal_session_id": lunch, "served_on": TODAY},
+    )
+
+    assert response.status_code == 200
+    meal = response.json()["data"]
+    assert (meal["own"], meal["sure"], meal["is_default"], meal["cook_for"]) == (
+        "1.0",
+        False,
+        True,
+        "3.0",
+    )
+
+
+def test_undoing_a_meal_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 10:00 Maruf (a member of "Our Flat") is logged in
+    WHEN  he undoes Old Fort's lunch today
+    THEN  it answers 404, and nothing about Old Fort is in the answer
+    """
+    old_fort_lunch = old_fort_session(session, "Lunch")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"meal_session_id": str(old_fort_lunch.id), "served_on": TODAY},
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+
+
+def test_undoing_a_meal_answers_422_without_a_date(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN at 10:00 Maruf is logged in
+    WHEN  he undoes lunch with no date
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"meal_session_id": str(flat.sessions["Lunch"].id)},
+    )
 
     assert response.status_code == 422
