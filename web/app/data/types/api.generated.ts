@@ -1055,6 +1055,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-entries/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Meals
+         * @description Set my own meals, eating or not, with the mark (B55, B56).
+         */
+        post: operations["plan_meals_api_v1_meal_entries_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meal-entries/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Meal
+         * @description Put my meal back to the default, clearing the mark (B57).
+         */
+        post: operations["undo_meal_api_v1_meal_entries_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meal-days": {
         parameters: {
             query?: never;
@@ -1791,6 +1831,8 @@ export interface components {
             own: string;
             /** Guests */
             guests: string;
+            /** Sure */
+            sure: boolean;
             /** Is Default */
             is_default: boolean;
         };
@@ -2329,6 +2371,8 @@ export interface components {
             guests: string;
             /** Sure */
             sure: boolean;
+            /** Is Default */
+            is_default: boolean;
             /** Member Total */
             member_total: string;
             /** Cook For */
@@ -2383,6 +2427,34 @@ export interface components {
             billable_meals: string;
             /** Cost Per Meal */
             cost_per_meal: string | null;
+        };
+        /**
+         * MealPlanIn
+         * @description My own meals, eating or not, in some sessions from a date (B55, B56).
+         */
+        MealPlanIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Until */
+            until?: string | null;
+            /** Eating */
+            eating: boolean;
+            /** Sessions */
+            sessions: components["schemas"]["PlanSessionIn"][];
+        };
+        /**
+         * MealPlanOut
+         * @description What a plan saved and skipped, and today's meals after (B55, B56).
+         */
+        MealPlanOut: {
+            /** Saved */
+            saved: number;
+            /** Skipped */
+            skipped: components["schemas"]["SkippedOut"][];
+            today: components["schemas"]["TodaysMealsOut"];
         };
         /**
          * MealSessionIn
@@ -2578,6 +2650,19 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+        };
+        /**
+         * PlanSessionIn
+         * @description A session to plan, and how many own meals when eating (B55).
+         */
+        PlanSessionIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Own */
+            own?: number | string | null;
         };
         /**
          * ReactivateIn
@@ -2961,6 +3046,29 @@ export interface components {
             /** Lives Here */
             lives_here: boolean;
         };
+        /**
+         * SkipReason
+         * @description Why a planned meal was left as it is (B56).
+         * @enum {string}
+         */
+        SkipReason: "locked" | "off" | "outside_stay";
+        /**
+         * SkippedOut
+         * @description A planned meal left as it is, and why (B56).
+         */
+        SkippedOut: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            reason: components["schemas"]["SkipReason"];
+        };
         /** StandardResponse[BillCategoryOut] */
         StandardResponse_BillCategoryOut_: {
             /** Success */
@@ -3138,6 +3246,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["MealMonthOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[MealPlanOut] */
+        StandardResponse_MealPlanOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["MealPlanOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5507,6 +5625,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MealEntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_meals_api_v1_meal_entries_plan_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealPlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MealPlanOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_meal_api_v1_meal_entries_undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealDayKeyIn"];
             };
         };
         responses: {

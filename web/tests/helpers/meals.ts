@@ -145,6 +145,7 @@ export function saveMealsApi(
       own: String(fields.own),
       guests: String(fields.guests),
       sure: fields.sure ?? false,
+      is_default: false,
       day_total: '0',
       column_total: '0',
       month_total: '0',

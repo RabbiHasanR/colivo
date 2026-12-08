@@ -107,6 +107,7 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
         served_on,
         own,
         guests,
+        sure: false,
         is_default: false,
       },
     ],

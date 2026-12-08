@@ -133,6 +133,7 @@ module('Acceptance | meal grid', function (hooks) {
               served_on: '2026-12-02',
               own: '1.0',
               guests: '0.0',
+              sure: false,
               is_default: false,
             },
           ],

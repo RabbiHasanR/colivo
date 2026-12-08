@@ -3684,6 +3684,128 @@
         }
       }
     },
+    "/api/v1/meal-entries/plan": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Plan Meals",
+        "description": "Set my own meals, eating or not, with the mark (B55, B56).",
+        "operationId": "plan_meals_api_v1_meal_entries_plan_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealPlanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealPlanOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meal-entries/undo": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Undo Meal",
+        "description": "Put my meal back to the default, clearing the mark (B57).",
+        "operationId": "undo_meal_api_v1_meal_entries_undo_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealDayKeyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MealEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meal-days": {
       "put": {
         "tags": [
@@ -5674,6 +5796,10 @@
             "type": "string",
             "title": "Guests"
           },
+          "sure": {
+            "type": "boolean",
+            "title": "Sure"
+          },
           "is_default": {
             "type": "boolean",
             "title": "Is Default"
@@ -5686,6 +5812,7 @@
           "served_on",
           "own",
           "guests",
+          "sure",
           "is_default"
         ],
         "title": "GridEntryOut",
@@ -6951,6 +7078,10 @@
             "type": "boolean",
             "title": "Sure"
           },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
           "member_total": {
             "type": "string",
             "title": "Member Total"
@@ -6992,6 +7123,7 @@
           "own",
           "guests",
           "sure",
+          "is_default",
           "member_total",
           "cook_for",
           "cook_for_total",
@@ -7108,6 +7240,73 @@
         ],
         "title": "MealMonthOut",
         "description": "The meal grid for a month (B12): logged meals, without weights."
+      },
+      "MealPlanIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "eating": {
+            "type": "boolean",
+            "title": "Eating"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSessionIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "eating",
+          "sessions"
+        ],
+        "title": "MealPlanIn",
+        "description": "My own meals, eating or not, in some sessions from a date (B55, B56)."
+      },
+      "MealPlanOut": {
+        "properties": {
+          "saved": {
+            "type": "integer",
+            "title": "Saved"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedOut"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "today": {
+            "$ref": "#/components/schemas/TodaysMealsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved",
+          "skipped",
+          "today"
+        ],
+        "title": "MealPlanOut",
+        "description": "What a plan saved and skipped, and today's meals after (B55, B56)."
       },
       "MealSessionIn": {
         "properties": {
@@ -7614,6 +7813,38 @@
         ],
         "title": "PhotoOut",
         "description": "One of several photos, and a 5-minute link that shows it."
+      },
+      "PlanSessionIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 10.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id"
+        ],
+        "title": "PlanSessionIn",
+        "description": "A session to plan, and how many own meals when eating (B55)."
       },
       "ReactivateIn": {
         "properties": {
@@ -8477,6 +8708,41 @@
         "title": "SignUpIn",
         "description": "The owner's sign-up: who they are, their code and their new home."
       },
+      "SkipReason": {
+        "type": "string",
+        "enum": [
+          "locked",
+          "off",
+          "outside_stay"
+        ],
+        "title": "SkipReason",
+        "description": "Why a planned meal was left as it is (B56)."
+      },
+      "SkippedOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "served_on",
+          "reason"
+        ],
+        "title": "SkippedOut",
+        "description": "A planned meal left as it is, and why (B56)."
+      },
       "StandardResponse_BillCategoryOut_": {
         "properties": {
           "success": {
@@ -9232,6 +9498,48 @@
           "message"
         ],
         "title": "StandardResponse[MealMonthOut]"
+      },
+      "StandardResponse_MealPlanOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MealPlanOut]"
       },
       "StandardResponse_MemberOut_": {
         "properties": {
