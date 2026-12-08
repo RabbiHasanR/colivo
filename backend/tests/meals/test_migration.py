@@ -15,6 +15,8 @@ BEFORE_MEALS = "b3e8d15f40c7"
 BEFORE_CLOSING_TIMES = "7c4e1a9d2b60"
 # The revision just before the home's own sessions (default meals).
 BEFORE_OWN_SESSIONS = "5f9314dc74e7"
+# The revision just before the starting default of 1 (the home's own sessions).
+BEFORE_HOME_DEFAULT = "2209e1080a39"
 
 
 def test_migration_gives_existing_homes_their_three_meal_sessions(
@@ -194,6 +196,68 @@ def test_migration_names_and_orders_the_starting_sessions(engine: Engine) -> Non
                 ("Breakfast", 1, None),
                 ("Lunch", 2, None),
                 ("Dinner", 3, None),
+            ]
+        finally:
+            # Leaves the test database as it was: schema and rows.
+            transaction.rollback()
+
+
+def test_migration_gives_existing_homes_a_default_of_1(engine: Engine) -> None:
+    """
+    GIVEN a home made before the starting default, with a home default lunch
+          of 2, no default for dinner, and a removed breakfast
+    WHEN  the starting default revision is applied
+    THEN  dinner gets a home default of 1, lunch keeps 2, and the removed
+          breakfast gets none
+    """
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            config = Config(str(ALEMBIC_INI))
+            config.attributes["connection"] = connection
+            command.downgrade(config, BEFORE_HOME_DEFAULT)
+            home_id = uuid.uuid7()
+            connection.execute(
+                text(
+                    "INSERT INTO home (id, code, name, first_month) "
+                    "VALUES (:id, 'OL-0001', 'Old Home', '2026-10-01')"
+                ),
+                {"id": home_id},
+            )
+            ids = {}
+            for order, (name, removed) in enumerate(
+                [("Breakfast", "now()"), ("Lunch", "NULL"), ("Dinner", "NULL")], 1
+            ):
+                ids[name] = uuid.uuid7()
+                connection.execute(
+                    text(
+                        "INSERT INTO meal_session (id, home_id, name, sort_order, "
+                        "is_on, closes_at, removed_at) VALUES (:id, :home_id, "
+                        f":name, :order, true, '12:00', {removed})"
+                    ),
+                    {"id": ids[name], "home_id": home_id, "name": name, "order": order},
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO meal_default (id, home_id, meal_session_id, own) "
+                    "VALUES (:id, :home_id, :session_id, 2)"
+                ),
+                {"id": uuid.uuid7(), "home_id": home_id, "session_id": ids["Lunch"]},
+            )
+
+            command.upgrade(config, "head")
+
+            defaults = connection.execute(
+                text(
+                    "SELECT s.name, d.membership_id, d.own FROM meal_default d "
+                    "JOIN meal_session s ON s.id = d.meal_session_id "
+                    "WHERE d.home_id = :id ORDER BY s.sort_order"
+                ),
+                {"id": home_id},
+            ).all()
+            assert [tuple(row) for row in defaults] == [
+                ("Lunch", None, Decimal("2.0")),
+                ("Dinner", None, Decimal("1.0")),
             ]
         finally:
             # Leaves the test database as it was: schema and rows.

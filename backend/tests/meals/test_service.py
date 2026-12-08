@@ -13,6 +13,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
     MealChangeRequest,
+    MealDefault,
     MealEntry,
     MealSession,
     MealSessionDay,
@@ -83,6 +84,28 @@ def test_a_new_home_gets_weights_from_its_first_month(
         ("Breakfast", date(2026, 11, 1), Decimal("0.5")),
         ("Dinner", date(2026, 11, 1), Decimal("1.0")),
         ("Lunch", date(2026, 11, 1), Decimal("1.0")),
+    ]
+
+
+def test_sign_up_gives_every_session_a_home_default_of_1(
+    session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN nobody has signed up
+    WHEN  Rabbi Hasan signs up and creates "Our Flat"
+    THEN  Breakfast, Lunch and Dinner each have a home default of 1 plate
+    """
+    owner = sign_up_with_new_code(session, redis_client, clock)
+
+    rows = session.exec(
+        select(MealSession.name, col(MealDefault.membership_id), col(MealDefault.own))
+        .join(MealSession, col(MealSession.id) == MealDefault.meal_session_id)
+        .where(MealDefault.home_id == owner.home_id)
+    ).all()
+    assert sorted(rows) == [
+        ("Breakfast", None, Decimal("1.0")),
+        ("Dinner", None, Decimal("1.0")),
+        ("Lunch", None, Decimal("1.0")),
     ]
 
 
@@ -1412,6 +1435,33 @@ def test_adding_a_session_is_kept_in_history(
         "weight": "0.50",
         "closes_at": "17:00",
     }
+
+
+def test_an_added_session_gets_a_home_default_of_1(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Breakfast, Lunch and Dinner
+    WHEN  Hijam (manager) adds "Evening snack"
+    THEN  the snack has a home default of 1 plate, and the history has its
+          creation by Hijam
+    """
+    listed = service.add_meal_session(session, flat.hijam, evening_snack(), clock())
+
+    snack = listed[-1].id
+    [default] = session.exec(
+        select(MealDefault).where(MealDefault.meal_session_id == snack)
+    ).all()
+    assert (default.membership_id, default.own) == (None, Decimal("1.0"))
+    [row] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_DEFAULT)
+    ).all()
+    assert (row.entity_id, row.changed_by, row.action, row.new_values) == (
+        default.id,
+        flat.hijam.id,
+        ChangeAction.CREATE,
+        {"own": "1.0"},
+    )
 
 
 def test_manager_renames_and_reorders_sessions(

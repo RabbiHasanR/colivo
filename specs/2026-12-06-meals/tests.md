@@ -628,7 +628,11 @@ Changed existing tests (agreed with the sketch): `MealEntryOut` gains
 `withSaved`/`gridWithSaved` take both from the answer, so
 `services/meals-test.ts`'s save fixture sends `is_default: false`.
 `test_manager_adds_an_evening_snack_at_half_a_meal`: an added session gets
-the home default of 1, so the snack's Cook for is 3 (was 1). My meals
+the home default of 1, so the snack's Cook for is 3 (was 1). While building
+(B54): `test_member_logs_todays_meals_and_sees_cook_for` signs up, so Rabbi's
+starting default lunch of 1 counts: lunch's Cook for is 2 (was 1);
+`put_default` and `default_values` moved from `defaults.py` to `service.py`,
+so adding a session can write its default without a circular import. My meals
 today's "the I'm eating toggle saves the tick, and untick" (T43.5) is
 replaced by T55.10 and T57.8: the toggle now plans and undoes.
 `web/e2e/meals.spec.ts`: a signed-up home starts with defaults of 1, so
@@ -640,9 +644,9 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 
 ### B54 — Every session has a home default of 1 from the start
 
-- [x] T54.1 unit — `test_sign_up_gives_every_session_a_home_default_of_1` (Breakfast, Lunch, Dinner: home 1 each; `meals/test_service.py`, beside T1.1)
-- [x] T54.2 unit — `test_an_added_session_gets_a_home_default_of_1` (Evening snack: home 1; history has a `meal_default` CREATE by Hijam)
-- [x] T54.3 unit — `test_migration_gives_existing_homes_a_default_of_1` (a home with none gets 1 in each session; a home lunch of 2 stays 2; a removed session gets none; `meals/test_migration.py`)
+- [x] T54.1 unit — `test_sign_up_gives_every_session_a_home_default_of_1` (Breakfast, Lunch, Dinner: home 1 each; `meals/test_service.py`, beside T1.1) ✅
+- [x] T54.2 unit — `test_an_added_session_gets_a_home_default_of_1` (Evening snack: home 1; history has a `meal_default` CREATE by Hijam) ✅
+- [x] T54.3 unit — `test_migration_gives_existing_homes_a_default_of_1` (a home with none gets 1 in each session; a home lunch of 2 stays 2; a removed session gets none; `meals/test_migration.py`) ✅
 - [ ] T54.4 unit — a default breakfast is billed as half a meal _(plates × weight is T23.x and confirming writes defaults is T48.1; manual check 8 shows it end to end)_
 - [ ] T54.5 web — Home rules shows Default for everyone 1 _(the web shows what the API sends: T45.10)_
 

@@ -36,6 +36,7 @@ from app.modules.meals.constants import (
     SESSION_NOT_FOUND,
     SESSION_OFF,
     SESSIONS_CHANGED,
+    STARTING_DEFAULT,
     STARTING_SESSIONS,
     TOO_EARLY,
 )
@@ -214,6 +215,21 @@ def save_meal_sessions(
     return list_meal_sessions(session, editor, now)
 
 
+def add_starting_defaults(session: Session, home: Home) -> None:
+    """Give each of a new home's sessions a home default of 1 plate (B54).
+
+    Not committed; the sessions must be flushed first.
+
+    Args:
+        session: The database session.
+        home: The new home.
+    """
+    for each in home_sessions(session, home.id):
+        session.add(
+            MealDefault(home_id=home.id, meal_session_id=each.id, own=STARTING_DEFAULT)
+        )
+
+
 def add_meal_session(
     session: Session, editor: Membership, data: NewMealSessionIn, now: datetime
 ) -> list[MealSessionOut]:
@@ -263,8 +279,67 @@ def add_meal_session(
         old_values=None,
         new_values=rule_of(meal_session, data.weight),
     )
+    # Its default needs the session's row first (B54).
+    session.flush()
+    put_default(session, editor, None, None, meal_session.id, STARTING_DEFAULT)
     session.commit()
     return list_meal_sessions(session, editor, now)
+
+
+def put_default(
+    session: Session,
+    editor: Membership,
+    row: MealDefault | None,
+    membership_id: uuid.UUID | None,
+    meal_session_id: uuid.UUID,
+    own: Decimal,
+) -> None:
+    """Set one default, making its row when there is none, with its history (B49).
+
+    One already at ``own`` is left as it is, with nothing recorded.
+
+    Args:
+        session: The database session.
+        editor: Who sets it.
+        row: The default's row, if it has one.
+        membership_id: Whose default; None for the home's.
+        meal_session_id: The session.
+        own: The default own meals.
+    """
+    old = row and default_values(row.own)
+    if old == default_values(own):
+        return
+    row = row or MealDefault(
+        home_id=editor.home_id,
+        membership_id=membership_id,
+        meal_session_id=meal_session_id,
+        own=own,
+    )
+    row.own = own
+    session.add(row)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=editor.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_DEFAULT,
+        entity_id=row.id,
+        action=ChangeAction.UPDATE if old else ChangeAction.CREATE,
+        old_values=old,
+        new_values=default_values(own),
+    )
+
+
+def default_values(own: Decimal) -> dict[str, str]:
+    """A default's own meals for the history, as the database keeps them: ``1.0``.
+
+    Args:
+        own: The default own meals.
+
+    Returns:
+        Own meals as text.
+    """
+    return {"own": str(own.quantize(Decimal("0.1")))}
 
 
 def remove_meal_session(

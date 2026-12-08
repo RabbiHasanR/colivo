@@ -64,9 +64,11 @@ def test_member_logs_todays_meals_and_sees_cook_for(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat", where Rabbi (the owner) and Maruf live from today
+    GIVEN "Our Flat", where Rabbi (the owner) and Maruf live from today, with
+          the starting default of 1 for lunch (B54)
     WHEN  Maruf sets his own lunch to 1 for today
-    THEN  today's meals list Maruf with lunch 1, and lunch's Cook for is 1
+    THEN  today's meals list Maruf with lunch 1, and lunch's Cook for is 2:
+          his 1 and Rabbi's default 1
     """
     sign_up_owner(client, redis_client, clock)
     maruf_id = add_maruf(client)
@@ -93,7 +95,7 @@ def test_member_logs_todays_meals_and_sees_cook_for(
     ] == Decimal(1)
     assert next(
         Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
-    ) == Decimal(1)
+    ) == Decimal(2)
     assert today["my_membership_id"] == maruf_id
 
 
@@ -1801,7 +1803,8 @@ def test_manager_adds_an_evening_snack_at_half_a_meal(
     WHEN  Hijam (manager) adds "Evening snack" at half a meal, closing at
           17:00; Maruf sets the snack to 1 today; Hijam confirms it
     THEN  adding answers 201 with the snack last; today's meals list it last
-          with Cook for 1; Maruf's billable meals are 0.5
+          with Cook for 3 (Maruf's 1, and Rabbi's and Hijam's default 1,
+          B54); Maruf's billable meals are 0.5
     """
     log_in_member(client, redis_client, clock, flat.hijam)
 
@@ -1833,7 +1836,7 @@ def test_manager_adds_an_evening_snack_at_half_a_meal(
     assert added.json()["data"][-1]["name"] == "Evening snack"
     assert (today["sessions"][-1]["name"], today["sessions"][-1]["cook_for"]) == (
         "Evening snack",
-        "1.0",
+        "3.0",
     )
     billable = {
         each["membership_id"]: Decimal(each["billable"])

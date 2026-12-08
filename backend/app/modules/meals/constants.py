@@ -10,6 +10,10 @@ STARTING_SESSIONS = (
     ("Dinner", True, Decimal(1), time(18)),
 )
 
+# Every session starts with a home default of 1 plate: plates, never the
+# weight, which turns them into billable meals (B54).
+STARTING_DEFAULT = Decimal(1)
+
 OUT_OF_RANGE = "Meals can be set up to {last}."
 NOT_YOUR_MEALS = "You can change only your own meals."
 SESSION_OFF = "{session} is off in this home."

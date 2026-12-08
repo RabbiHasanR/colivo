@@ -259,6 +259,7 @@ def sign_up(
     # key: flush the parents first.
     session.add(person)
     session.flush()
+    meals_service.add_starting_defaults(session, home)
     # The owner signed up themselves: no first log-in check to show.
     membership = Membership(
         home_id=home.id,
