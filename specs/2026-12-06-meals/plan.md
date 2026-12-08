@@ -366,7 +366,7 @@ requirements.md → From use (groups 12–14)).
   (on Thu 26 Nov at 10:00 Maruf plans not eating 27–29 Nov in every
   session → 6 saved, 0 skipped; the grid shows them 0, marked; at 19:00 he
   plans eating from today to the end of the month with lunch 2 and dinner
-  default → today's dinner skipped (closed), the rest saved);
+  default → today's lunch and dinner skipped (closed), the rest saved);
   web `web/tests/acceptance/plan-days-test.ts` › member plans three days
   away.
 - **Tables:** none.
