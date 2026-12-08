@@ -199,9 +199,8 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert
       .dom('[data-test-my-meals-note]')
       .hasText(
-        'Lunch was confirmed by Rabbi, so only the owner or a manager can change it now. You can change dinner until it closes or is confirmed. Bringing a guest? Add it in the meal grid.',
+        'Lunch was confirmed by Rabbi, so only the owner or a manager can change it now. You can change dinner until it closes or is confirmed. Bringing a guest? Ask to change.',
       );
-    assert.dom('[data-test-my-meals-note] a').hasAttribute('href', '/meals');
   });
 
   test('a closed session reads closed, its stepper is off, and the sentence says when it closed', async function (assert) {
@@ -230,7 +229,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert
       .dom('[data-test-my-meals-note]')
       .hasText(
-        'Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. Bringing a guest? Add it in the meal grid.',
+        'Lunch closed at 12:00 pm. Ask the owner or a manager to change it. You can change dinner until it closes or is confirmed. Bringing a guest? Ask to change.',
       );
   });
 

@@ -700,6 +700,11 @@ No backend acceptance and no backend tests: `PUT /meal-entries` already
 takes `own` and `guests` (B3), and a save of counts keeps the mark
 (`put_entry`). Web half only.
 
+Changed existing tests (agreed after the group): My meals today's lock note
+ends "Bringing a guest? Ask to change." (was a link to the meal grid), so
+"a session locked for me shows confirmed…" and "a closed session reads
+closed…" expect the new sentence, and the first no longer checks the link.
+
 Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member adds a guest to dinner on Home ✅ (passed with B59; its GIVEN gained Rabbi, as Today's meals shows only in a shared home)
 (as Maruf on Home at 10:00, living with Rabbi, dinner 1, guests 0: Guests + twice on
 dinner sends one save with own 1 and guests 1, and dinner's Guests reads 1;

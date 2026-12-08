@@ -3,7 +3,6 @@ import { tracked } from '@glimmer/tracking';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
-import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
@@ -406,12 +405,7 @@ export default class MyMealsToday extends Component {
               <p
                 class="basis-full text-xs leading-normal text-muted"
                 data-test-my-meals-note
-              >{{note}}
-                Bringing a guest? Add it in the
-                <LinkTo
-                  @route="authenticated.meals"
-                  class="text-primary underline"
-                >meal grid</LinkTo>.</p>
+              >{{note}} Bringing a guest? Ask to change.</p>
             {{/if}}
           {{/let}}
           {{#if this.refusal}}
