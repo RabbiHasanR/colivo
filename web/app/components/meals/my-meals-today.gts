@@ -62,6 +62,11 @@ function isEating(me: TodayMember, session: TodaySession): boolean {
   return answerOf(mealIn(me, session)) === 'eating';
 }
 
+/** I said I'm not eating in a session (B56). */
+function isNotEating(me: TodayMember, session: TodaySession): boolean {
+  return answerOf(mealIn(me, session)) === 'not-eating';
+}
+
 /** Where my latest request about a session today is (B40, B41). */
 const REQUEST_TEXT = {
   pending: 'Asked · waiting',
@@ -127,6 +132,29 @@ export default class MyMealsToday extends Component {
         ],
       }),
     );
+  }
+
+  /** "✗ Not eating" on an open session, saved at once (B56). */
+  @action async notEat(session: TodaySession): Promise<void> {
+    await this.send(() => this.notEating([session]));
+  }
+
+  /** "Not eating today": every session still open, in one plan (B56). */
+  @action async notEatToday(): Promise<void> {
+    await this.send(() => this.notEating(this.openSessions));
+  }
+
+  notEating(sessions: TodaySession[]): Promise<unknown> {
+    return this.meals.planMeals({
+      served_on: this.date,
+      eating: false,
+      sessions: sessions.map((session) => ({ meal_session_id: session.id })),
+    });
+  }
+
+  /** The sessions I can still change today. */
+  get openSessions(): TodaySession[] {
+    return this.sessions.filter((session) => !session.locked);
   }
 
   /** Send a change; a refusal shows the API's message. */
@@ -256,6 +284,20 @@ export default class MyMealsToday extends Component {
                       {{on "click" (fn this.eat me session)}}
                     >✓ I'm eating</button>
                   {{/let}}
+                  {{#let (isNotEating me session) as |notEating|}}
+                    <button
+                      type="button"
+                      aria-pressed={{if notEating "true" "false"}}
+                      class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                        {{if
+                          notEating
+                          'border-ink-soft bg-divider text-ink'
+                          'border-line text-muted'
+                        }}"
+                      data-test-not-eating={{session.id}}
+                      {{on "click" (fn this.notEat session)}}
+                    >✗ Not eating</button>
+                  {{/let}}
                 {{/unless}}
                 {{#if session.locked}}
                   {{#let (requestText session) as |text|}}
@@ -277,6 +319,16 @@ export default class MyMealsToday extends Component {
               </span>
             {{/each}}
           </div>
+          {{#if this.openSessions.length}}
+            <div class="basis-full">
+              <button
+                type="button"
+                class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+                data-test-not-eating-today
+                {{on "click" this.notEatToday}}
+              >Not eating today</button>
+            </div>
+          {{/if}}
           {{#let (lockNote this.sessions) as |note|}}
             {{#if note}}
               <p

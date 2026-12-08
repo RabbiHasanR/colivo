@@ -670,9 +670,9 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 - [x] T56.1 unit — `test_not_eating_today_sets_each_open_session_to_0_and_marks_it` ✅ (lunch 1 and dinner 1 → 0 each, marked)
 - [x] T56.2 unit — `test_not_eating_keeps_guest_meals` ✅ (lunch 1 + 1 guest → 0 + 1; passed at once, `put_entry` keeps guests when none are sent; checked by sending 0)
 - [x] T56.3 unit — `test_a_meal_that_cant_change_is_skipped_with_why` ✅ (parameterised: breakfast on and closed at 7:00 → locked; lunch confirmed → locked; breakfast off → off; a date after Maruf's stay ends → outside_stay; nothing saved for it, the rest saved)
-- [x] T56.4 web integration — ✗ on lunch sends one plan with `eating: false` and shows 0 with ✗ pressed
-- [x] T56.5 web integration — Not eating today sends one plan with every open session (not the closed breakfast); none open → no button
-- [x] T56.6 web integration — Today's meals shows ✗ for a member not eating
+- [x] T56.4 web integration — ✗ on lunch sends one plan with `eating: false` and shows 0 with ✗ pressed ✅
+- [x] T56.5 web integration — Not eating today sends one plan with every open session (not the closed breakfast); none open → no button ✅
+- [x] T56.6 web integration — Today's meals shows ✗ for a member not eating ✅
 - [ ] T56.7 unit — Cook for counts a member not eating as 0 _(Cook for adds the counts: T9.x; a 0 is a count)_
 
 ### B57 — Pressing the pressed ✓ or ✗ again is Undo, back to the default, until the lock

@@ -151,6 +151,38 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom(`[data-test-meal="${RABBI_ID}:${LUNCH_ID}"]`).hasText('1');
   });
 
+  test('shows a cross next to the meals of a member who is not eating', async function (assert) {
+    // GIVEN today Maruf said he is not eating lunch (0, marked); Rabbi has
+    //       lunch 0, unmarked
+    // WHEN  Today's meals is rendered
+    // THEN  Maruf's lunch reads "0 ✗", for screen readers "not eating";
+    //       Rabbi's reads "0"
+    const maruf = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['0.0', '0.0'],
+      ['0', '0'],
+      '0',
+    );
+    maruf.meals[0]!.sure = true;
+    const today = todaysMeals({
+      members: [
+        maruf,
+        todayMember(RABBI_ID, 'Rabbi Hasan', ['0.0', '0.0'], ['0', '0'], '0'),
+      ],
+    });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('0 ✗');
+    assert
+      .dom(
+        `[data-test-meal="${MARUF_ID}:${LUNCH_ID}"] [data-test-not-eating-mark]`,
+      )
+      .hasAria('label', 'not eating');
+    assert.dom(`[data-test-meal="${RABBI_ID}:${LUNCH_ID}"]`).hasText('0');
+  });
+
   test('a default count reads "1, default"', async function (assert) {
     // GIVEN today Maruf's lunch is his default 1; his dinner 1 was set
     // WHEN  Today's meals is rendered

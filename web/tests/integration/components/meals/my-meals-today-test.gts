@@ -1,9 +1,10 @@
 import { module, test } from 'qunit';
-import { click, render } from '@ember/test-helpers';
+import { click, render, settled } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
+  BREAKFAST_ID,
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
@@ -18,11 +19,30 @@ import {
   type ChangeRequestFields,
   type MealEntryFields,
   type MealPlanFields,
+  type TodaySession,
+  type TodaysMeals,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
 
 const ALREADY_ASKED =
   'You already asked to change lunch on 21 Nov 2026. Wait for the owner or a manager.';
+
+/** Maruf's day with these sessions, and no meals. */
+function marufDay(sessions: TodaySession[]): TodaysMeals {
+  const maruf = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
+  maruf.meals = sessions.map((session) => ({
+    meal_session_id: session.id,
+    own: '0.0',
+    guests: '0.0',
+    sure: false,
+    is_default: false,
+  }));
+  return todaysMeals({
+    sessions,
+    members: [maruf],
+    my_membership_id: MARUF_ID,
+  });
+}
 
 /** Today (21 Nov) as Maruf sees it: no lunch, dinner 1. */
 const marufsDay = todaysMeals({
@@ -425,6 +445,82 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     await click(`[data-test-sure="${LUNCH_ID}"]`);
 
     assert.dom('[data-test-meals-refusal]').hasText(message);
+  });
+
+  test('Not eating on lunch plans 0 and shows it with ✗ pressed', async function (assert) {
+    // GIVEN Maruf's lunch today is 1, open
+    // WHEN  he presses "✗ Not eating" on lunch
+    // THEN  one plan is sent for lunch today, not eating; lunch shows the
+    //       answer's 0 with ✗ pressed
+    const sent: MealPlanFields[] = [];
+    const notEating = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['0.0', '0.0'],
+      ['1.0', '0.0'],
+      '1.0',
+    );
+    notEating.meals[0]!.sure = true;
+    worker.use(
+      planMealsApi(
+        [todaysMeals({ members: [notEating], my_membership_id: MARUF_ID })],
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click(`[data-test-not-eating="${LUNCH_ID}"]`);
+
+    assert.deepEqual(sent, [
+      {
+        served_on: '2026-11-21',
+        eating: false,
+        sessions: [{ meal_session_id: LUNCH_ID }],
+      },
+    ]);
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('0');
+    assert
+      .dom(`[data-test-not-eating="${LUNCH_ID}"]`)
+      .hasText('✗ Not eating')
+      .hasAria('pressed', 'true');
+    assert.dom(`[data-test-sure="${LUNCH_ID}"]`).hasAria('pressed', 'false');
+  });
+
+  test('Not eating today plans every open session; with none open there is no button', async function (assert) {
+    // GIVEN breakfast has closed; lunch and dinner are open
+    // WHEN  Maruf presses "Not eating today"; then every session is locked
+    // THEN  one plan is sent, not eating, in lunch and dinner only; with
+    //       nothing open the button is gone
+    const sent: MealPlanFields[] = [];
+    const sessions = [
+      todaySession(BREAKFAST_ID, 'Breakfast', '0', { locked: true }),
+      todaySession(LUNCH_ID, 'Lunch', '1'),
+      todaySession(DINNER_ID, 'Dinner', '2'),
+    ];
+    worker.use(planMealsApi([{ ...marufDay(sessions) }], sent));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufDay(sessions);
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-not-eating-today]');
+
+    assert.deepEqual(sent, [
+      {
+        served_on: '2026-11-21',
+        eating: false,
+        sessions: [
+          { meal_session_id: LUNCH_ID },
+          { meal_session_id: DINNER_ID },
+        ],
+      },
+    ]);
+    meals.today = marufDay(
+      sessions.map((session) => ({ ...session, locked: true })),
+    );
+    await settled();
+    assert.dom('[data-test-not-eating-today]').doesNotExist();
   });
 
   test('a default count shows "· default" until a count is saved', async function (assert) {

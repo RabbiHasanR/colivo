@@ -10,6 +10,7 @@ import {
   inSentence,
 } from '../../utils/meals';
 import Card from '../ui/card';
+import AnswerMark from './answer-mark';
 import ScrollBox from '../ui/scroll-box';
 
 const HEAD = 'px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
@@ -101,12 +102,8 @@ const TodaysMeals: TOC<{
                     data-test-meal="{{member.membership_id}}:{{session.id}}"
                   >{{mealText meal.own meal.guests}}{{#if meal.is_default}}<span
                         class="sr-only"
-                      >, default</span>{{/if}}{{#if meal.sure}}
-                      <span
-                        class="text-primary"
-                        aria-label="eating"
-                        data-test-sure-mark
-                      >✓</span>{{/if}}</td>
+                      >, default</span>{{/if}}
+                    <AnswerMark @meal={{meal}} /></td>
                 {{/let}}
               {{/each}}
               <td
