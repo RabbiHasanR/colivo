@@ -689,7 +689,7 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 
 ### B58 — The meal grid shows ✓ or ✗ where its member answered
 
-- [x] T58.1 unit — `test_the_grid_marks_the_meals_their_member_answered` (Maruf ✓ lunch and ✗ dinner: `sure` true; Rabbi's count set by hand and the defaults: false)
+- [x] T58.1 unit — `test_the_grid_marks_the_meals_their_member_answered` ✅ (Maruf ✓ lunch and ✗ dinner: `sure` true; Rabbi's count set by hand and the defaults: false)
 - [ ] T58.2 unit — an owner or manager change keeps the mark _(T43.2 shows it)_
 - [x] T58.3 web integration — a cell shows ✓ after "1" for eating, ✗ after "0" for not eating, nothing when unanswered, with ", eating" / ", not eating" for screen readers
 - [x] T58.4 web unit — a saved meal's mark shows in its grid cell at once (`gridWithSaved` takes `sure`)

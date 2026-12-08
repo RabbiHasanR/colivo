@@ -408,3 +408,42 @@ def test_undo_with_nothing_set_changes_nothing(
         ).all()
         == []
     )
+
+
+def test_the_grid_marks_the_meals_their_member_answered(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 the home's default lunch is 1; Maruf said he is eating
+          lunch and not eating dinner; Rabbi set his dinner to 1 by hand
+    WHEN  anyone reads November's grid
+    THEN  today's cells: Maruf's lunch and dinner are marked; Rabbi's dinner
+          and the defaults (Rabbi's and Hijam's lunch) are not
+    """
+    home_default_lunch(session, flat)
+    eating.plan_meals(session, flat.maruf, plan(flat, "Lunch"), clock())
+    eating.plan_meals(session, flat.maruf, plan(flat, "Dinner", eating=False), clock())
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()
+    )
+
+    grid = service.meal_month(session, flat.hijam, TODAY.replace(day=1), clock())
+
+    names = {
+        flat.rabbi.id: "Rabbi",
+        flat.hijam.id: "Hijam",
+        flat.maruf.id: "Maruf",
+    }
+    kinds = {each.id: name for name, each in flat.sessions.items()}
+    marks = sorted(
+        (names[each.membership_id], kinds[each.meal_session_id], each.sure)
+        for each in grid.entries
+        if each.served_on == TODAY
+    )
+    assert marks == [
+        ("Hijam", "Lunch", False),
+        ("Maruf", "Dinner", True),
+        ("Maruf", "Lunch", True),
+        ("Rabbi", "Dinner", False),
+        ("Rabbi", "Lunch", False),
+    ]

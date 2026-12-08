@@ -145,6 +145,8 @@ class GridEntryOut(BaseModel):
     served_on: date
     own: Decimal
     guests: Decimal
+    # Its member said they are eating (own above 0) or not (own 0) (B58).
+    sure: bool
     # Not set for this date: a default counts (B44).
     is_default: bool
 
