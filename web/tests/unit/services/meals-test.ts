@@ -496,4 +496,33 @@ module('Unit | Service | meals', function (hooks) {
     );
     assert.true(meals.month?.entries[0]?.is_default);
   });
+
+  test("a saved meal's mark shows in its grid cell, with nothing read again", async function (assert) {
+    // GIVEN the grid read November: Maruf has no lunch today
+    // WHEN  his lunch is saved marked (the answer says sure), and the grid
+    //       is shown again
+    // THEN  only the save is sent, and his lunch cell is marked
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      mealMonthApi(mealMonth()),
+      saveMealsApi({ member_total: '1', cook_for: '1', cook_for_total: '1' }),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readMonth();
+    log.clear();
+
+    await meals.saveMeals({
+      membership_id: MARUF_ID,
+      meal_session_id: LUNCH_ID,
+      served_on: '2026-11-21',
+      own: '1',
+      guests: '0',
+      sure: true,
+    });
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), ['PUT meal-entries']);
+    assert.true(meals.month?.entries[0]?.sure);
+  });
 });

@@ -98,8 +98,8 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
 
 /** The grid's fields with a saved entry in place: its cell and the totals. */
 function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
-  const { membership_id, meal_session_id, served_on, own, guests, is_default } =
-    saved;
+  const { membership_id, meal_session_id, served_on, own, guests } = saved;
+  const { sure, is_default } = saved;
   const inColumn = (each: { membership_id: string; meal_session_id: string }) =>
     each.membership_id === membership_id &&
     each.meal_session_id === meal_session_id;
@@ -114,8 +114,8 @@ function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
         served_on,
         own,
         guests,
-        sure: false,
-        // After an undo it is the default again (B57).
+        // Its member's mark (B58); after an undo, the default again (B57).
+        sure,
         is_default,
       },
     ],

@@ -170,6 +170,52 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
       .dom(`[data-test-cell="${RABBI_ID}:${DINNER_ID}:2026-11-21"]`)
       .hasText('0.5');
   });
+
+  test('a cell its member answered shows ✓ for eating and ✗ for not eating', async function (assert) {
+    // GIVEN November: on 20 Nov Maruf said he is eating lunch (1) and not
+    //       eating dinner (0); Rabbi's half dinner today has no answer
+    // WHEN  the meal grid is rendered
+    // THEN  Maruf's lunch reads "1 ✓" (eating) and his dinner "0 ✗" (not
+    //       eating); Rabbi's dinner reads 0.5 with no mark
+    const answer = (meal_session_id: string, own: string) => ({
+      membership_id: MARUF_ID,
+      meal_session_id,
+      served_on: '2026-11-20',
+      own,
+      guests: '0.0',
+      sure: true,
+      is_default: false,
+    });
+    const grid = mealMonth({
+      entries: [
+        answer(LUNCH_ID, '1.0'),
+        answer(DINNER_ID, '0.0'),
+        {
+          membership_id: RABBI_ID,
+          meal_session_id: DINNER_ID,
+          served_on: '2026-11-21',
+          own: '0.5',
+          guests: '0.0',
+          sure: false,
+          is_default: false,
+        },
+      ],
+    });
+
+    await render(<template><MealGrid @grid={{grid}} /></template>);
+
+    const lunch = `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`;
+    const dinner = `[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-20"]`;
+    assert.dom(lunch).hasText('1 ✓');
+    assert.dom(`${lunch} [data-test-sure-mark]`).hasAria('label', 'eating');
+    assert.dom(dinner).hasText('0 ✗');
+    assert
+      .dom(`${dinner} [data-test-not-eating-mark]`)
+      .hasAria('label', 'not eating');
+    assert
+      .dom(`[data-test-cell="${RABBI_ID}:${DINNER_ID}:2026-11-21"]`)
+      .hasText('0.5');
+  });
 });
 
 /** November as Maruf (member) sees it on 21 Nov: his own days from today open; dinner off. */

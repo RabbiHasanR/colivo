@@ -17,6 +17,7 @@ import {
 } from '../../utils/meals';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
+import AnswerMark from './answer-mark';
 import HomeGuestsDialog from './home-guests-dialog';
 import MealCellDialog from './meal-cell-dialog';
 
@@ -71,14 +72,19 @@ function opens(grid: MealMonth, column: Column, day: string): boolean {
   );
 }
 
-/** A cell's meals as the API sent them; none logged is 0 and 0. */
-function mealsIn(grid: MealMonth, column: Column, day: string) {
-  const entry = grid.entries.find(
+/** A cell's entry as the API sent it; none with nothing logged. */
+function entryIn(grid: MealMonth, column: Column, day: string) {
+  return grid.entries.find(
     (each) =>
       each.membership_id === column.member.membership_id &&
       each.meal_session_id === column.session.id &&
       each.served_on === day,
   );
+}
+
+/** A cell's meals as the API sent them; none logged is 0 and 0. */
+function mealsIn(grid: MealMonth, column: Column, day: string) {
+  const entry = entryIn(grid, column, day);
   return {
     own: entry?.own ?? '0',
     guests: entry?.guests ?? '0',
@@ -250,7 +256,13 @@ export default class MealGrid extends Component<{
                         {{on "click" (fn this.open column day.served_on)}}
                       >{{cellText @grid column day.served_on}}{{#if
                           (isDefaultIn @grid column day.served_on)
-                        }}<span class="sr-only">, default</span>{{/if}}</button>
+                        }}<span class="sr-only">, default</span>{{/if}}{{#let
+                          (entryIn @grid column day.served_on)
+                          as |entry|
+                        }}{{#if entry}}
+                            <AnswerMark
+                              @meal={{entry}}
+                            />{{/if}}{{/let}}</button>
                     {{else}}
                       <span
                         class="inline-flex h-8 min-w-9 items-center justify-center
@@ -261,7 +273,11 @@ export default class MealGrid extends Component<{
                         data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
                       >{{cellText @grid column day.served_on}}{{#if
                           (isDefaultIn @grid column day.served_on)
-                        }}<span class="sr-only">, default</span>{{/if}}</span>
+                        }}<span class="sr-only">, default</span>{{/if}}{{#let
+                          (entryIn @grid column day.served_on)
+                          as |entry|
+                        }}{{#if entry}}
+                            <AnswerMark @meal={{entry}} />{{/if}}{{/let}}</span>
                     {{/if}}
                   </td>
                 {{/each}}
