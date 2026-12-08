@@ -659,11 +659,11 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 - [x] T55.5 integration — … answers 404 for another home's session (`test_planning_answers_404_for_another_homes_session`) ✅
 - [x] T55.6 integration — … answers 422 for a plan it can't keep (parameterised: no session, a session twice, own with not eating, own 0 with eating; `test_planning_answers_422_for_a_plan_it_cant_keep`) ✅
 - [ ] T55.7 integration — a member plans another member's meals → 403 _(the plan has no member: always the asker's own, as T42.4)_
-- [x] T55.8 web unit — `planMeals` puts the answer's today's meals on Home and in the cache, marks the month stale, and reads nothing (`services/meals-test.ts`)
-- [x] T55.9 web unit — `answerOf`: marked with own above 0 is eating, marked 0 is not eating, unmarked is none (`utils/meals-test.ts`)
-- [x] T55.10 web integration — ✓ on an open lunch showing 0 sends one plan `{served_on, eating: true, sessions: [{lunch}]}` with no own, and shows the answer's 1 with ✓ pressed
-- [x] T55.11 web integration — ✓ on a lunch showing 2 sends own 2
-- [x] T55.12 web integration — a refused plan shows the API's message
+- [x] T55.8 web unit — `planMeals` puts the answer's today's meals on Home and in the cache, marks the month stale, and reads nothing (`services/meals-test.ts`) ✅
+- [x] T55.9 web unit — `answerOf`: marked with own above 0 is eating, marked 0 is not eating, unmarked is none (`utils/meals-test.ts`) ✅
+- [x] T55.10 web integration — ✓ on an open lunch showing 0 sends one plan `{served_on, eating: true, sessions: [{lunch}]}` with no own, and shows the answer's 1 with ✓ pressed ✅
+- [x] T55.11 web integration — ✓ on a lunch showing 2 sends own 2 ✅
+- [x] T55.12 web integration — a refused plan shows the API's message ✅
 
 ### B56 — "✗ Not eating" and "Not eating today": own 0 with the mark, guests kept, locked ones left
 

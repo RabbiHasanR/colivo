@@ -9,6 +9,7 @@ import {
   MARUF_ID,
   RABBI_ID,
   askChangeApi,
+  planMealsApi,
   refuseMealsApi,
   saveMealsApi,
   todaySession,
@@ -16,6 +17,7 @@ import {
   todaysMeals,
   type ChangeRequestFields,
   type MealEntryFields,
+  type MealPlanFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
 
@@ -326,50 +328,103 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     }
   });
 
-  test("the I'm eating toggle saves the tick, and untick, on an open session", async function (assert) {
-    // GIVEN Maruf's dinner (1) is open; his lunch is locked
-    // WHEN  he presses "✓ I'm eating" on dinner, then presses it again
-    // THEN  lunch has no toggle; the first press sends one save with
-    //       sure true and shows it pressed, the second one with sure false
-    const sent: MealEntryFields[] = [];
+  test("I'm eating on an open lunch of 0 plans it with no count and shows the answer", async function (assert) {
+    // GIVEN Maruf's lunch (0) is open; his dinner is locked
+    // WHEN  he presses "✓ I'm eating" on lunch
+    // THEN  dinner has none; one plan is sent for lunch today with no
+    //       count (the API fills his default), and lunch shows the answer's
+    //       1 with ✓ pressed
+    const sent: MealPlanFields[] = [];
+    const eating = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['1.0', '0.0'],
+      ['1.0', '0.0'],
+      '2.0',
+    );
+    eating.meals[0]!.sure = true;
+    const sessions = [
+      todaySession(LUNCH_ID, 'Lunch', '1'),
+      todaySession(DINNER_ID, 'Dinner', '2', { locked: true }),
+    ];
     worker.use(
-      saveMealsApi(
-        { member_total: '1.0', cook_for: '2.0', cook_for_total: '2.0' },
+      planMealsApi(
+        [
+          todaysMeals({
+            sessions,
+            members: [eating],
+            my_membership_id: MARUF_ID,
+          }),
+        ],
         sent,
       ),
     );
     const meals = this.owner.lookup('service:meals');
-    meals.today = {
-      ...marufsDay,
-      sessions: [
-        todaySession(LUNCH_ID, 'Lunch', '1', { locked: true }),
-        todaySession(DINNER_ID, 'Dinner', '2'),
-      ],
-    };
+    meals.today = { ...marufsDay, sessions };
     await render(<template><MyMealsToday /></template>);
 
-    assert.dom(`[data-test-sure="${LUNCH_ID}"]`).doesNotExist();
-    await click(`[data-test-sure="${DINNER_ID}"]`);
-    assert
-      .dom(`[data-test-sure="${DINNER_ID}"]`)
-      .hasText("✓ I'm eating")
-      .hasAttribute('aria-pressed', 'true');
-    await click(`[data-test-sure="${DINNER_ID}"]`);
+    assert.dom(`[data-test-sure="${DINNER_ID}"]`).doesNotExist();
+    await click(`[data-test-sure="${LUNCH_ID}"]`);
 
-    assert.deepEqual(
-      sent.map(({ meal_session_id, own, sure }) => [
-        meal_session_id,
-        own,
-        sure,
-      ]),
-      [
-        [DINNER_ID, '1.0', true],
-        [DINNER_ID, '1.0', false],
-      ],
-    );
+    assert.deepEqual(sent, [
+      {
+        served_on: '2026-11-21',
+        eating: true,
+        sessions: [{ meal_session_id: LUNCH_ID }],
+      },
+    ]);
+    assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
     assert
-      .dom(`[data-test-sure="${DINNER_ID}"]`)
-      .hasAttribute('aria-pressed', 'false');
+      .dom(`[data-test-sure="${LUNCH_ID}"]`)
+      .hasText("✓ I'm eating")
+      .hasAria('pressed', 'true');
+  });
+
+  test("I'm eating on a lunch of 2 sends its count", async function (assert) {
+    // GIVEN Maruf's lunch today is 2, unmarked
+    // WHEN  he presses "✓ I'm eating" on lunch
+    // THEN  the plan sends own 2.0, the count shown
+    const sent: MealPlanFields[] = [];
+    const maruf = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['2.0', '0.0'],
+      ['0.0', '0.0'],
+      '2.0',
+    );
+    const day = todaysMeals({ members: [maruf], my_membership_id: MARUF_ID });
+    worker.use(planMealsApi([day], sent));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = day;
+    await render(<template><MyMealsToday /></template>);
+
+    await click(`[data-test-sure="${LUNCH_ID}"]`);
+
+    assert.deepEqual(sent[0]?.sessions, [
+      { meal_session_id: LUNCH_ID, own: '2.0' },
+    ]);
+  });
+
+  test("a refused plan shows the API's message", async function (assert) {
+    // GIVEN Maruf's lunch is open; the API refuses the plan
+    // WHEN  he presses "✓ I'm eating" on lunch
+    // THEN  the API's message shows
+    const message = 'Meal session not found.';
+    worker.use(
+      http.post('*/api/v1/meal-entries/plan', () =>
+        HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 404 },
+        ),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click(`[data-test-sure="${LUNCH_ID}"]`);
+
+    assert.dom('[data-test-meals-refusal]').hasText(message);
   });
 
   test('a default count shows "· default" until a count is saved', async function (assert) {

@@ -11,6 +11,7 @@ import type { TodayMember, TodaySession } from '../../services/meals';
 import { dayMonth, timeOfDay } from '../../utils/dates';
 import {
   OWN_MOST,
+  answerOf,
   firstName,
   mealCount,
   mealIn,
@@ -54,6 +55,11 @@ function whyLocked(session: TodaySession): string {
 /** My count in a session is my default: nothing set for today (B44). */
 function isDefault(me: TodayMember, session: TodaySession): boolean {
   return mealIn(me, session).is_default ?? false;
+}
+
+/** I said I'm eating in a session (B55). */
+function isEating(me: TodayMember, session: TodaySession): boolean {
+  return answerOf(mealIn(me, session)) === 'eating';
 }
 
 /** Where my latest request about a session today is (B40, B41). */
@@ -104,19 +110,30 @@ export default class MyMealsToday extends Component {
   /** The locked session I am asking to change, while its popup is open. */
   @tracked asking: TodaySession | null = null;
 
-  /** Tick or untick "✓ I'm eating" on an open session, saved at once (B43). */
-  @action async tick(me: TodayMember, session: TodaySession): Promise<void> {
-    const meal = mealIn(me, session);
+  /**
+   * "✓ I'm eating" on an open session, saved at once (B55): the count shown
+   * when above 0, else none, and the API fills my default.
+   */
+  @action async eat(me: TodayMember, session: TodaySession): Promise<void> {
+    const own = this.own(me, session);
+    await this.send(() =>
+      this.meals.planMeals({
+        served_on: this.date,
+        eating: true,
+        sessions: [
+          mealCount(own) === '0'
+            ? { meal_session_id: session.id }
+            : { meal_session_id: session.id, own },
+        ],
+      }),
+    );
+  }
+
+  /** Send a change; a refusal shows the API's message. */
+  async send(change: () => Promise<unknown>): Promise<void> {
     this.refusal = null;
     try {
-      await this.meals.saveMeals({
-        membership_id: me.membership_id,
-        meal_session_id: session.id,
-        served_on: this.date,
-        own: meal.own,
-        guests: meal.guests,
-        sure: !meal.sure,
-      });
+      await change();
     } catch (error) {
       const refusal = refusalFrom(error);
       if (!refusal) throw error;
@@ -225,18 +242,18 @@ export default class MyMealsToday extends Component {
                   >· default</span>
                 {{/if}}
                 {{#unless session.locked}}
-                  {{#let (mealIn me session) as |meal|}}
+                  {{#let (isEating me session) as |eating|}}
                     <button
                       type="button"
-                      aria-pressed={{if meal.sure "true" "false"}}
+                      aria-pressed={{if eating "true" "false"}}
                       class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
                         {{if
-                          meal.sure
+                          eating
                           'border-primary bg-primary-tint text-primary'
                           'border-line text-muted'
                         }}"
                       data-test-sure={{session.id}}
-                      {{on "click" (fn this.tick me session)}}
+                      {{on "click" (fn this.eat me session)}}
                     >✓ I'm eating</button>
                   {{/let}}
                 {{/unless}}

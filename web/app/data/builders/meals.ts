@@ -30,6 +30,10 @@ export type SavedMealDay = Schemas['MealDayOut'];
 export type ConfirmFields = Schemas['ConfirmIn'];
 export type Confirmed = Schemas['ConfirmedOut'];
 export type UndoFields = Schemas['MealDayKeyIn'];
+/** My own meals, eating or not, and what a plan answers (B55, B56). */
+export type MealPlanFields = Schemas['MealPlanIn'];
+export type MealPlan = Schemas['MealPlanOut'];
+export type Skipped = Schemas['SkippedOut'];
 /** A meal session on Home rules, and what saving them sends. */
 export type ChangeRequest = Schemas['ChangeRequestOut'];
 export type ChangeRequestFields = Schemas['ChangeRequestIn'];
@@ -91,6 +95,14 @@ export function confirmMeals(fields: ConfirmFields) {
  */
 export function undoConfirm(fields: UndoFields) {
   return jsonRequest('POST', 'meal-days/undo-confirm', fields);
+}
+
+/**
+ * Set my own meals, eating or not (B55, B56). Its answer updates the page
+ * by hand, so it names no records.
+ */
+export function planMeals(fields: MealPlanFields) {
+  return jsonRequest('POST', 'meal-entries/plan', fields);
 }
 
 /** The home's meal sessions for Home rules, with their weights this month. */

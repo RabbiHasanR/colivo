@@ -3,10 +3,22 @@ interface MealCount {
   meal_session_id: string;
   own: string;
   guests: string;
-  /** "✓ I'm eating" (B43): today's meals only, not the grid. */
+  /** Marked by its member: eating or not eating (B55, B56, B58). */
   sure?: boolean;
   /** Nothing set for the date: a default counts (B44). */
   is_default?: boolean;
+}
+
+/** A member's answer for a meal: eating, not eating, or none yet (B58). */
+export type Answer = 'eating' | 'not-eating' | null;
+
+/**
+ * A member's answer for a meal, read from its mark and count (B55, B56):
+ * marked with own above 0 is eating, marked with own 0 is not eating.
+ */
+export function answerOf(meal: MealCount): Answer {
+  if (!meal.sure) return null;
+  return mealCount(meal.own) === '0' ? 'not-eating' : 'eating';
 }
 
 /**

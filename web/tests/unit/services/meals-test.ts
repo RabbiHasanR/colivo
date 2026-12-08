@@ -17,6 +17,7 @@ import {
   mealMonth,
   mealMonthApi,
   mealSessionsApi,
+  planMealsApi,
   saveHomeGuestsApi,
   saveMealsApi,
   sessionDay,
@@ -385,5 +386,50 @@ module('Unit | Service | meals', function (hooks) {
       'GET meals/today',
       'GET meals',
     ]);
+  });
+
+  test('a plan shows its answer on Home, and the grid is read again', async function (assert) {
+    // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 0
+    // WHEN  he says he is eating lunch, and Home and the grid are shown again
+    // THEN  the plan is sent, then only the grid is read again; Home shows
+    //       the answer's lunch 1, marked
+    const log = requestLog();
+    const marked = todayMember(
+      MARUF_ID,
+      'Maruf',
+      ['1.0', '0'],
+      ['0', '0'],
+      '1',
+    );
+    marked.meals[0]!.sure = true;
+    worker.use(
+      log.handler,
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          ],
+        }),
+      ),
+      mealMonthApi(mealMonth()),
+      planMealsApi([todaysMeals({ members: [marked] })]),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.planMeals({
+      served_on: '2026-11-21',
+      eating: true,
+      sessions: [{ meal_session_id: LUNCH_ID }],
+    });
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan', 'GET meals']);
+    const maruf = meals.today?.members[0] ?? { meals: [] };
+    const lunch = mealIn(maruf, { id: LUNCH_ID });
+    assert.deepEqual([lunch.own, lunch.sure], ['1.0', true]);
   });
 });

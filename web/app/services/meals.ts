@@ -11,6 +11,7 @@ import {
   getMealMonth,
   getMealSessions,
   getTodaysMeals,
+  planMeals,
   saveHomeGuests,
   saveMealEntry,
   saveMealSessions,
@@ -25,6 +26,8 @@ import {
   type MealEntryFields,
   type MealDefaultFields,
   type MealDefaults,
+  type MealPlan,
+  type MealPlanFields,
   type MyDefaultsFields,
   type Confirmed,
   type MealMonth,
@@ -34,6 +37,7 @@ import {
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
+  type Skipped,
   type TodaysMeals,
   type UndoFields,
 } from '../data/builders/meals';
@@ -43,6 +47,8 @@ import type Store from './store';
 // For components, which don't import the data layer.
 export type {
   ChangeRequest,
+  MealPlanFields,
+  Skipped,
   ChangeRequestFields,
   ConfirmFields,
   GridMember,
@@ -204,6 +210,18 @@ export default class MealsService extends Service {
       saveMealEntry(fields),
     );
     this.showSaved(content);
+  }
+
+  /**
+   * Set my own meals, eating or not (B55, B56). Home shows the answer's
+   * today's meals at once; the grid is read again when next shown, as a
+   * plan can change many of its cells.
+   */
+  async planMeals(fields: MealPlanFields): Promise<Skipped[]> {
+    const { content } = await this.store.request<MealPlan>(planMeals(fields));
+    this.showToday(content.today);
+    this.store.markStale('meal-month');
+    return content.skipped;
   }
 
   /**

@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import {
+  answerOf,
   mealCount,
   mealText,
   myDefaultsIn,
@@ -8,6 +9,27 @@ import {
 } from 'colivo-web/utils/meals';
 
 module('Unit | Utils | meals', function () {
+  test('answerOf reads eating or not eating from the mark and the count', function (assert) {
+    // GIVEN a meal marked with own 1 or 0.5, marked with own 0, or unmarked
+    // WHEN  its answer is read
+    // THEN  marked above 0 is eating, marked 0 is not eating, and unmarked
+    //       is no answer, whatever its count
+    const cases: Array<[boolean, string, 'eating' | 'not-eating' | null]> = [
+      [true, '1.0', 'eating'],
+      [true, '0.5', 'eating'],
+      [true, '0.0', 'not-eating'],
+      [false, '1.0', null],
+      [false, '0.0', null],
+    ];
+    for (const [sure, own, answer] of cases) {
+      assert.strictEqual(
+        answerOf({ meal_session_id: 'x', own, guests: '0.0', sure }),
+        answer,
+        `marked ${sure}, own ${own}`,
+      );
+    }
+  });
+
   test('mealText writes meals as the design does: "1", "0.5" and "1+1"', function (assert) {
     // GIVEN own and guest meals as the API sends them ("1.0", "0.5")
     // WHEN  each is written for showing
