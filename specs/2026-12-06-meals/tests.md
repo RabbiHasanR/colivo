@@ -693,3 +693,23 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 - [ ] T58.2 unit — an owner or manager change keeps the mark _(T43.2 shows it)_
 - [x] T58.3 web integration — a cell shows ✓ after "1" for eating, ✗ after "0" for not eating, nothing when unanswered, labelled "eating" / "not eating" for screen readers, as Today's meals' ✓ (the shared `AnswerMark`) ✅
 - [x] T58.4 web unit — a saved meal's mark shows in its grid cell at once (`gridWithSaved` takes `sure`) ✅
+
+## Group 13 — Guest meals on Home
+
+No backend acceptance and no backend tests: `PUT /meal-entries` already
+takes `own` and `guests` (B3), and a save of counts keeps the mark
+(`put_entry`). Web half only.
+
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member adds a guest to dinner on Home
+(as Maruf on Home at 10:00, dinner "1 · default", guests 0: Guests + twice on
+dinner sends one save with own 1 and guests 1, and dinner's Guests reads 1;
+Today's meals shows Maruf's dinner as 1+1)
+
+### B59 — Guests − / + on My meals today, saved with own meals
+
+- [ ] T59.1 integration — tapping Guests + twice on dinner saves once, with own kept and guests 1 _(the acceptance test covers it: same press, pause and save, one level up; one behaviour, one test)_
+- [x] T59.2 integration — `tapping own + and Guests + on one lunch saves once, with both counts` (lunch own 1, guests 0: + own, + Guests within the pause → one PUT with own 1.5 and guests 0.5)
+- [x] T59.3 integration — `a locked session has no Guests stepper` (lunch confirmed, dinner open: Guests stepper on dinner only)
+- [ ] T59.4 integration — Guests − at 0 stays 0 and sends nothing _(the floor is `stepped`, T2.5; "nothing changed sends nothing" is T35.8, the same `saveAll` check)_
+- [ ] T59.5 integration — a refused guest save shows the API's message _(the same refusal path as own: "a refused save shows the API's message and puts the old count back")_
+- [ ] T59.6 backend — a member's guest save keeps the ✓ mark _(`put_entry` keeps `sure` when none is sent: T55.x and T58.x)_
