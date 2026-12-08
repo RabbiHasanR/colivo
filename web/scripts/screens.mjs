@@ -124,7 +124,14 @@ function paidTo(id, name, phone) {
  * Someone's meals today, lunch and dinner, as the API sends them; dinner
  * may be their default, with nothing set (B44).
  */
-function todayMember(id, name, lunch, dinner, sureDinner = false) {
+function todayMember(
+  id,
+  name,
+  lunch,
+  dinner,
+  sureDinner = false,
+  sureLunch = false,
+) {
   const defaultDinner = sureDinner === 'default';
   return {
     membership_id: id,
@@ -134,7 +141,7 @@ function todayMember(id, name, lunch, dinner, sureDinner = false) {
         meal_session_id: 's2',
         own: lunch,
         guests: '0.0',
-        sure: false,
+        sure: sureLunch,
         is_default: false,
       },
       {
@@ -196,6 +203,8 @@ function mealMonth(openFrom, locked = false) {
             served_on: day,
             own,
             guests,
+            // Maruf answers every meal: ✓ eating, or ✗ with 0 (B58).
+            sure: id === 'm3',
             // Rabbi's dinner today is his default: nothing set (B44).
             is_default:
               id === 'm1' && session.id === 's3' && day === '2026-12-06',
@@ -312,9 +321,10 @@ const API = {
     home_guests_total: 1,
     members: [
       todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
-      // Maruf ticked "✓ I'm eating" on dinner (B43).
-      todayMember('m3', 'Maruf', '0.0', '1.0', true),
-      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default'),
+      // Maruf isn't eating lunch, and is eating dinner (B55, B56).
+      todayMember('m3', 'Maruf', '0.0', '1.0', true, true),
+      // Rabbi said he is eating lunch; his dinner is his default (B44).
+      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default', true),
     ],
     my_membership_id: 'm1',
   },
@@ -847,7 +857,7 @@ const PAGES = [
     name: 'meals-cell',
     path: '/meals',
     loggedIn: true,
-    click: '[data-test-cell="m3:lunch:2026-12-04"]',
+    click: '[data-test-cell="m3:s2:2026-12-04"]',
   },
   {
     name: 'meals-guests',

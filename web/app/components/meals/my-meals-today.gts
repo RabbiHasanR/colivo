@@ -261,11 +261,11 @@ export default class MyMealsToday extends Component {
         >
           <span class="text-[15px] font-semibold">My meals today ·
             {{dayMonth this.date}}</span>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex w-full flex-col gap-2">
             {{#each this.sessions as |session|}}
               <span class="flex flex-wrap items-center gap-2">
                 <span
-                  class="text-xs text-muted"
+                  class="w-36 text-xs text-muted"
                   data-test-my-session={{session.id}}
                 >{{sessionLabel session}}</span>
                 <MealStepper
@@ -276,12 +276,12 @@ export default class MyMealsToday extends Component {
                   @onMore={{fn this.step me session 1}}
                   @disabled={{session.locked}}
                 />
-                {{#if (isDefault me session)}}
-                  <span
-                    class="text-xs text-muted"
-                    data-test-my-default={{session.id}}
-                  >· default</span>
-                {{/if}}
+                {{! A fixed slot, so each row's buttons line up. }}
+                <span class="w-14 text-xs text-muted">
+                  {{#if (isDefault me session)}}
+                    <span data-test-my-default={{session.id}}>· default</span>
+                  {{/if}}
+                </span>
                 {{#unless session.locked}}
                   {{#let (isEating me session) as |eating|}}
                     <button
