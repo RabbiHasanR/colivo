@@ -300,64 +300,76 @@ export default class MyMealsToday extends Component {
         >
           <span class="text-[15px] font-semibold">My meals today ·
             {{dayMonth this.date}}</span>
-          <div class="flex w-full flex-col gap-2">
+          <div class="flex w-full flex-col gap-4 sm:gap-2">
             {{#each this.sessions as |session|}}
-              <span class="flex flex-wrap items-center gap-2">
+              {{! On a phone the name sits above; each group wraps whole. }}
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span
-                  class="w-36 text-xs text-muted"
-                  data-test-my-session={{session.id}}
-                >{{sessionLabel session}}</span>
-                <MealStepper
-                  @name={{session.name}}
-                  @key={{session.id}}
-                  @value={{this.own me session}}
-                  @onLess={{fn this.step me session -1}}
-                  @onMore={{fn this.step me session 1}}
-                  @disabled={{session.locked}}
-                />
-                {{! A fixed slot, so each row's buttons line up. }}
-                <span class="w-14 text-xs text-muted">
-                  {{#if (isDefault me session)}}
-                    <span data-test-my-default={{session.id}}>· default</span>
-                  {{/if}}
+                  class="flex basis-full gap-1 text-xs text-muted sm:basis-auto"
+                >
+                  <span
+                    class="sm:w-36"
+                    data-test-my-session={{session.id}}
+                  >{{sessionLabel session}}</span>
+                  {{! A fixed slot on wide screens, so the rows line up. }}
+                  <span class="sm:w-14">
+                    {{#if (isDefault me session)}}
+                      <span data-test-my-default={{session.id}}>· default</span>
+                    {{/if}}
+                  </span>
+                </span>
+                <span class="flex items-center gap-2">
+                  <span class="text-xs text-muted">Own</span>
+                  <MealStepper
+                    @name={{session.name}}
+                    @key={{session.id}}
+                    @value={{this.own me session}}
+                    @onLess={{fn this.step me session -1}}
+                    @onMore={{fn this.step me session 1}}
+                    @disabled={{session.locked}}
+                  />
                 </span>
                 {{#unless session.locked}}
-                  <span class="text-xs text-muted">Guests</span>
-                  <MealStepper
-                    @name={{concat session.name " guests"}}
-                    @key={{concat "guests:" session.id}}
-                    @value={{this.guests me session}}
-                    @onLess={{fn this.stepGuests me session -1}}
-                    @onMore={{fn this.stepGuests me session 1}}
-                  />
-                  {{#let (isEating me session) as |eating|}}
-                    <button
-                      type="button"
-                      aria-pressed={{if eating "true" "false"}}
-                      class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
-                        {{if
-                          eating
-                          'border-primary bg-primary-tint text-primary'
-                          'border-line text-muted'
-                        }}"
-                      data-test-sure={{session.id}}
-                      {{on "click" (fn this.eat me session)}}
-                    >✓ I'm eating</button>
-                  {{/let}}
-                  {{#let (isNotEating me session) as |notEating|}}
-                    <button
-                      type="button"
-                      aria-pressed={{if notEating "true" "false"}}
-                      class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
-                        {{if
-                          notEating
-                          'border-ink-soft bg-divider text-ink'
-                          'border-line text-muted'
-                        }}"
-                      data-test-not-eating={{session.id}}
-                      {{on "click" (fn this.notEat me session)}}
-                    >✗ Not eating</button>
-                  {{/let}}
+                  <span class="flex items-center gap-2">
+                    <span class="text-xs text-muted">Guests</span>
+                    <MealStepper
+                      @name={{concat session.name " guests"}}
+                      @key={{concat "guests:" session.id}}
+                      @value={{this.guests me session}}
+                      @onLess={{fn this.stepGuests me session -1}}
+                      @onMore={{fn this.stepGuests me session 1}}
+                    />
+                  </span>
+                  <span class="flex items-center gap-2">
+                    {{#let (isEating me session) as |eating|}}
+                      <button
+                        type="button"
+                        aria-pressed={{if eating "true" "false"}}
+                        class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                          {{if
+                            eating
+                            'border-primary bg-primary-tint text-primary'
+                            'border-line text-muted'
+                          }}"
+                        data-test-sure={{session.id}}
+                        {{on "click" (fn this.eat me session)}}
+                      >✓ I'm eating</button>
+                    {{/let}}
+                    {{#let (isNotEating me session) as |notEating|}}
+                      <button
+                        type="button"
+                        aria-pressed={{if notEating "true" "false"}}
+                        class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                          {{if
+                            notEating
+                            'border-ink-soft bg-divider text-ink'
+                            'border-line text-muted'
+                          }}"
+                        data-test-not-eating={{session.id}}
+                        {{on "click" (fn this.notEat me session)}}
+                      >✗ Not eating</button>
+                    {{/let}}
+                  </span>
                 {{/unless}}
                 {{#if session.locked}}
                   {{#let (requestText session) as |text|}}
