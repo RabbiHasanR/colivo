@@ -567,26 +567,16 @@ def save_meal_entry(
             ),
         )
     check_lives_on(session, member, data.served_on)
-    entry = entry_of(session, member.id, data.meal_session_id, data.served_on)
-    old_values = entry and counts(entry)
-    entry = entry or MealEntry(
-        home_id=member.home_id, **data.model_dump(exclude={"sure"})
-    )
-    entry.own, entry.guests = data.own, data.guests
-    if data.sure is not None:
-        # A tick keeps when it was first made (B43).
-        entry.sure_at = (entry.sure_at or now) if data.sure else None
-    session.add(entry)
-    session.flush()
-    history.record_change(
+    entry = put_entry(
         session,
-        home_id=member.home_id,
-        changed_by=editor.id,
-        entity=ChangeEntity.MEAL_ENTRY,
-        entity_id=entry.id,
-        action=ChangeAction.UPDATE if old_values else ChangeAction.CREATE,
-        old_values=old_values,
-        new_values=counts(entry),
+        editor,
+        member,
+        data.meal_session_id,
+        data.served_on,
+        own=data.own,
+        guests=data.guests,
+        sure=data.sure,
+        now=now,
     )
     session.commit()
     day = meals_on(session, member.home_id, entry.served_on)
@@ -618,6 +608,66 @@ def save_meal_entry(
         billable=billable.get(member.id, Decimal(0)),
         billable_meals=sum(billable.values(), Decimal(0)),
     )
+
+
+def put_entry(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    meal_session_id: uuid.UUID,
+    served_on: date,
+    *,
+    own: Decimal,
+    guests: Decimal | None = None,
+    sure: bool | None = None,
+    now: datetime,
+) -> MealEntry:
+    """Set a member's meals for one date and session, with its history.
+
+    Not committed; the checks are the caller's.
+
+    Args:
+        session: The database session.
+        editor: Who sets them.
+        member: Whose meals.
+        meal_session_id: The session.
+        served_on: The date.
+        own: Their own meals.
+        guests: Their guest meals; none keeps them (0 for a new entry).
+        sure: "✓ I'm eating" (B43); none keeps it.
+        now: The current time.
+
+    Returns:
+        The saved entry.
+    """
+    entry = entry_of(session, member.id, meal_session_id, served_on)
+    old_values = entry and counts(entry)
+    entry = entry or MealEntry(
+        home_id=member.home_id,
+        membership_id=member.id,
+        meal_session_id=meal_session_id,
+        served_on=served_on,
+        own=own,
+    )
+    entry.own = own
+    if guests is not None:
+        entry.guests = guests
+    if sure is not None:
+        # A mark keeps when it was first made (B43).
+        entry.sure_at = (entry.sure_at or now) if sure else None
+    session.add(entry)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEAL_ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE if old_values else ChangeAction.CREATE,
+        old_values=old_values,
+        new_values=counts(entry),
+    )
+    return entry
 
 
 def entry_of(

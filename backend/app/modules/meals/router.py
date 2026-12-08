@@ -10,7 +10,7 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
-from app.modules.meals import defaults, requests, service
+from app.modules.meals import defaults, eating, requests, service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
     ChangeRequestIn,
@@ -25,6 +25,8 @@ from app.modules.meals.schemas import (
     MealEntryIn,
     MealEntryOut,
     MealMonthOut,
+    MealPlanIn,
+    MealPlanOut,
     MealSessionOut,
     MealSessionsIn,
     MyDefaultsIn,
@@ -86,6 +88,21 @@ def save_meal_entry(
     set_response_message(request, "Meals saved")
     response.status_code = 200
     return service.save_meal_entry(session, membership, data, clock())
+
+
+@router.post("/meal-entries/plan")
+def plan_meals(
+    request: Request,
+    response: Response,
+    data: MealPlanIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> MealPlanOut:
+    """Set my own meals, eating or not, with the mark (B55, B56)."""
+    set_response_message(request, "Meals planned")
+    response.status_code = 200
+    return eating.plan_meals(session, membership, data, clock())
 
 
 @router.put("/meal-days")

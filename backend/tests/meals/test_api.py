@@ -1911,3 +1911,92 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     meal = undone.json()["data"]
     assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
     assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]
+
+
+def plan_body(flat: Flat, *kinds: str, **changes: Any) -> dict[str, Any]:
+    """The body of POST /meal-entries/plan: eating today in the sessions named."""
+    return {
+        "served_on": TODAY,
+        "eating": True,
+        "sessions": [{"meal_session_id": str(flat.sessions[k].id)} for k in kinds],
+    } | changes
+
+
+def test_planning_answers_200_with_todays_meals(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN at 10:00 Maruf is logged in and set nothing today
+    WHEN  he says he is eating lunch
+    THEN  it answers 200: 1 saved, none skipped, and today's meals with his
+          lunch 1, marked
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post("/api/v1/meal-entries/plan", json=plan_body(flat, "Lunch"))
+
+    assert response.status_code == 200
+    planned = response.json()["data"]
+    assert (planned["saved"], planned["skipped"]) == (1, [])
+    assert marufs_meals(planned["today"])[0] == ("1.0", True)
+
+
+def test_planning_answers_404_for_another_homes_session(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN at 10:00 Maruf (a member of "Our Flat") is logged in
+    WHEN  he says he is eating Old Fort's lunch today
+    THEN  it answers 404, nothing is saved, and nothing about Old Fort is in
+          the answer
+    """
+    old_fort_lunch = old_fort_session(session, "Lunch")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, sessions=[{"meal_session_id": str(old_fort_lunch.id)}]),
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    assert (
+        service.entry_of(session, flat.maruf.id, old_fort_lunch.id, TODAY_DATE) is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("kinds", "changes"),
+    [
+        pytest.param((), {}, id="no session"),
+        pytest.param(("Lunch", "Lunch"), {}, id="a session twice"),
+        pytest.param(("Lunch",), {"eating": False, "own": "1"}, id="own not eating"),
+        pytest.param(("Lunch",), {"own": "0"}, id="own 0 eating"),
+    ],
+)
+def test_planning_answers_422_for_a_plan_it_cant_keep(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    kinds: tuple[str, ...],
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN at 10:00 Maruf is logged in
+    WHEN  he plans no session, lunch twice, 1 own meal while not eating, or
+          0 own meals while eating
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = plan_body(flat, *kinds, eating=changes.get("eating", True))
+    if "own" in changes:
+        body["sessions"][0]["own"] = changes["own"]
+
+    response = client.post("/api/v1/meal-entries/plan", json=body)
+
+    assert response.status_code == 422

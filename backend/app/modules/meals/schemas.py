@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import (
@@ -430,3 +431,79 @@ class MealDefaultsOut(BaseModel):
 
     uses_home_default: bool
     sessions: list[SessionDefaultOut]
+
+
+class PlanSessionIn(BaseModel):
+    """A session to plan, and how many own meals when eating (B55)."""
+
+    meal_session_id: uuid.UUID
+    # Eating: above 0, up to 10, in half steps; none takes my default, else 1.
+    own: Decimal | None = Field(default=None, gt=0, le=10, multiple_of=HALF_STEP)
+
+
+def each_planned_once(sessions: list[PlanSessionIn]) -> list[PlanSessionIn]:
+    """Check no session is planned twice.
+
+    Args:
+        sessions: The sessions sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a session is sent twice.
+    """
+    ids = [each.meal_session_id for each in sessions]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Send each meal session once.")
+    return sessions
+
+
+class MealPlanIn(BaseModel):
+    """My own meals, eating or not, in some sessions from a date (B55, B56)."""
+
+    served_on: date
+    # The last date; none for one date.
+    until: date | None = None
+    eating: bool
+    sessions: Annotated[
+        list[PlanSessionIn], Field(min_length=1), AfterValidator(each_planned_once)
+    ]
+
+    @model_validator(mode="after")
+    def no_count_when_not_eating(self) -> Self:
+        """Check a count comes only with eating (B56).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When a session has a count while not eating.
+        """
+        if not self.eating and any(each.own is not None for each in self.sessions):
+            raise ValueError("Not eating takes no count.")
+        return self
+
+
+class SkipReason(StrEnum):
+    """Why a planned meal was left as it is (B56)."""
+
+    LOCKED = "locked"
+    OFF = "off"
+    OUTSIDE_STAY = "outside_stay"
+
+
+class SkippedOut(BaseModel):
+    """A planned meal left as it is, and why (B56)."""
+
+    meal_session_id: uuid.UUID
+    served_on: date
+    reason: SkipReason
+
+
+class MealPlanOut(BaseModel):
+    """What a plan saved and skipped, and today's meals after (B55, B56)."""
+
+    saved: int
+    skipped: list[SkippedOut]
+    today: TodaysMealsOut

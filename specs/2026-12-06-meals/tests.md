@@ -652,12 +652,12 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 
 ### B55 — "✓ I'm eating" saves the count shown, else my default, else 1, with the mark
 
-- [x] T55.1 unit — `test_im_eating_saves_the_count_sent_and_marks_it` (Maruf eating in lunch with own 2 → 2, marked; billable unchanged until confirmed)
-- [x] T55.2 unit — `test_im_eating_with_no_count_uses_my_default_else_1` (parameterised: own default 1.5 → 1.5; own default 0 → 1; no default → 1)
-- [x] T55.3 unit — `test_each_planned_meal_is_kept_in_history` (CREATE, then UPDATE on a second plan, by Maruf, with `sure`)
-- [x] T55.4 integration — `POST /api/v1/meal-entries/plan` answers 200 with `saved`, `skipped` and today's meals (`test_planning_answers_200_with_todays_meals`)
-- [x] T55.5 integration — … answers 404 for another home's session (`test_planning_answers_404_for_another_homes_session`)
-- [x] T55.6 integration — … answers 422 for a plan it can't keep (parameterised: no session, a session twice, own with not eating, own 0 with eating; `test_planning_answers_422_for_a_plan_it_cant_keep`)
+- [x] T55.1 unit — `test_im_eating_saves_the_count_sent_and_marks_it` ✅ (Maruf eating in lunch with own 2 → 2, marked; billable unchanged until confirmed)
+- [x] T55.2 unit — `test_im_eating_with_no_count_uses_my_default_else_1` ✅ (parameterised: own default 1.5 → 1.5; own default 0 → 1; no default → 1)
+- [x] T55.3 unit — `test_each_planned_meal_is_kept_in_history` ✅ (CREATE, then UPDATE on a second plan, by Maruf, with `sure`)
+- [x] T55.4 integration — `POST /api/v1/meal-entries/plan` answers 200 with `saved`, `skipped` and today's meals (`test_planning_answers_200_with_todays_meals`) ✅
+- [x] T55.5 integration — … answers 404 for another home's session (`test_planning_answers_404_for_another_homes_session`) ✅
+- [x] T55.6 integration — … answers 422 for a plan it can't keep (parameterised: no session, a session twice, own with not eating, own 0 with eating; `test_planning_answers_422_for_a_plan_it_cant_keep`) ✅
 - [ ] T55.7 integration — a member plans another member's meals → 403 _(the plan has no member: always the asker's own, as T42.4)_
 - [x] T55.8 web unit — `planMeals` puts the answer's today's meals on Home and in the cache, marks the month stale, and reads nothing (`services/meals-test.ts`)
 - [x] T55.9 web unit — `answerOf`: marked with own above 0 is eating, marked 0 is not eating, unmarked is none (`utils/meals-test.ts`)
