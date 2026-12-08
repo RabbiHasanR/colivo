@@ -355,6 +355,68 @@ export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
   });
 }
 
+export type MealPlanFields = Schemas['MealPlanIn'];
+
+/**
+ * `POST /meal-entries/plan` answers with each of `todays` in turn as
+ * today's meals (the last one again after), every session sent saved
+ * (B55, B56). Each body sent is added to `sent`.
+ */
+export function planMealsApi(
+  todays: TodaysMeals[],
+  sent: MealPlanFields[] = [],
+) {
+  let answered = 0;
+  return http.post('*/api/v1/meal-entries/plan', async ({ request }) => {
+    const fields = (await request.json()) as MealPlanFields;
+    sent.push(fields);
+    const today = todays[Math.min(answered, todays.length - 1)]!;
+    answered += 1;
+    return HttpResponse.json({
+      success: true,
+      message: 'Meals planned',
+      data: { saved: fields.sessions.length, skipped: [], today },
+    });
+  });
+}
+
+/**
+ * `POST /meal-entries/undo` answers with `meal` (B57). Each body sent is
+ * added to `sent`.
+ */
+export function undoMealApi(meal: MealEntry, sent: UndoFields[] = []) {
+  return http.post('*/api/v1/meal-entries/undo', async ({ request }) => {
+    sent.push((await request.json()) as UndoFields);
+    return HttpResponse.json({
+      success: true,
+      message: 'Meal back to the default',
+      data: meal,
+    });
+  });
+}
+
+/** A meal as a save or an undo answers it: the totals 0 unless given. */
+export function savedMeal(
+  fields: Pick<MealEntry, 'membership_id' | 'meal_session_id' | 'own'> &
+    Partial<MealEntry>,
+): MealEntry {
+  return {
+    served_on: '2026-11-21',
+    guests: '0.0',
+    sure: false,
+    is_default: false,
+    member_total: '0',
+    cook_for: '0',
+    cook_for_total: '0',
+    day_total: '0',
+    column_total: '0',
+    month_total: '0',
+    billable: '0',
+    billable_meals: '0',
+    ...fields,
+  };
+}
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 export type NewMealSessionFields = Schemas['NewMealSessionIn'];
