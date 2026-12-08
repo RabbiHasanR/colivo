@@ -1840,3 +1840,71 @@ def test_manager_adds_an_evening_snack_at_half_a_meal(
         for each in grid.json()["data"]["members"]
     }
     assert billable[str(flat.maruf.id)] == Decimal("0.5")
+
+
+def marufs_meals(today: dict[str, Any]) -> list[tuple[str, bool]]:
+    """Maruf's own meals and mark in each session of today's meals."""
+    maruf = next(each for each in today["members"] if each["name"] == "Maruf")
+    return [(each["own"], each["sure"]) for each in maruf["meals"]]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: not eating today, eating lunch, undo dinner"
+)
+def test_member_is_not_eating_today_then_eats_lunch_after_all(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov, with the home's default of 1 for
+          lunch and dinner
+    WHEN  Maruf says he is not eating today, then that he is eating lunch
+          after all, then undoes dinner
+    THEN  lunch and dinner read 0, marked; then lunch reads 1, marked; dinner
+          goes back to 1, its default, unmarked; lunch and dinner Cook for
+          are 3 each
+    """
+    lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home",
+        json=[
+            {"meal_session_id": lunch, "own": "1"},
+            {"meal_session_id": dinner, "own": "1"},
+        ],
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    not_eating = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": TODAY,
+            "eating": False,
+            "sessions": [{"meal_session_id": lunch}, {"meal_session_id": dinner}],
+        },
+    )
+    eating = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": TODAY,
+            "eating": True,
+            "sessions": [{"meal_session_id": lunch}],
+        },
+    )
+    undone = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"meal_session_id": dinner, "served_on": TODAY},
+    )
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert not_eating.status_code == 200
+    planned = not_eating.json()["data"]
+    assert (planned["saved"], planned["skipped"]) == (2, [])
+    assert marufs_meals(planned["today"]) == [("0.0", True), ("0.0", True)]
+    assert marufs_meals(eating.json()["data"]["today"])[0] == ("1.0", True)
+    assert undone.status_code == 200
+    meal = undone.json()["data"]
+    assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
+    assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]

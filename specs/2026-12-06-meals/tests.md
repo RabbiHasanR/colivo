@@ -677,9 +677,9 @@ Plan and undo live in `app/modules/meals/eating.py`, their unit tests in
 - [x] T57.2 unit — `test_undo_keeps_guest_meals` (lunch 0 + 1 guest ✗ → 1 + 1, unmarked, not removed; history UPDATE)
 - [x] T57.3 unit — `test_undo_after_the_lock_is_refused` (parameterised: lunch after 12:00 → 400 "Lunch closed at 12:00 pm…"; lunch confirmed → 400 "Lunch was confirmed by Hijam…"; the entry unchanged)
 - [x] T57.4 unit — `test_undo_with_nothing_set_changes_nothing` (answers the default; no history row: a retried undo is safe, NFR-08)
-- [x] T57.5 integration — `POST /api/v1/meal-entries/undo` answers 200 with the meal (`is_default` true) and its totals (`test_undoing_answers_200_with_the_meal_and_totals`)
-- [x] T57.6 integration — … answers 404 for another home's session (`test_undoing_answers_404_for_another_homes_session`)
-- [x] T57.7 integration — … answers 422 with no date (`test_undoing_answers_422_without_a_date`)
+- [x] T57.5 integration — `POST /api/v1/meal-entries/undo` answers 200 with the meal (`is_default` true) and its totals (`test_undoing_a_meal_answers_200_with_the_meal_and_totals`)
+- [x] T57.6 integration — … answers 404 for another home's session (`test_undoing_a_meal_answers_404_for_another_homes_session`)
+- [x] T57.7 integration — … answers 422 with no date (`test_undoing_a_meal_answers_422_without_a_date`)
 - [x] T57.8 web integration — pressing the pressed ✓, then the pressed ✗, sends one undo each and shows "1 · default", nothing pressed
 - [x] T57.9 web unit — `undoMeal` shows the answer's default on Home and in the grid, nothing read again (`is_default` from the answer)
 
