@@ -71,46 +71,45 @@ module('Acceptance | today’s meals', function (hooks) {
     assert.dom('[data-test-cook-for-total]').hasText('4');
   });
 
-  test.todo(
-    'acceptance: member adds a guest to dinner on Home',
-    async function (assert) {
-      // GIVEN Maruf (member) is logged in; his dinner today is 1, no guests
-      // WHEN  he presses Guests + twice on dinner in My meals today
-      // THEN  one save is sent with own 1 and guests 1; his Guests reads 1
-      //       and Today's meals shows his dinner as 1+1, from its answer
-      const sent: MealEntryFields[] = [];
-      worker.use(
-        loggedInAs('member', { id: MARUF_ID }),
-        todaysMealsApi(
-          todaysMeals({
-            members: [
-              todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1'),
-            ],
-            my_membership_id: MARUF_ID,
-          }),
-        ),
-        saveMealsApi(
-          { member_total: '2', cook_for: '2', cook_for_total: '2' },
-          sent,
-        ),
-      );
-      await visit('/');
+  test('acceptance: member adds a guest to dinner on Home', async function (assert) {
+    // GIVEN Maruf (member) is logged in, living with Rabbi; his dinner
+    //       today is 1, no guests
+    // WHEN  he presses Guests + twice on dinner in My meals today
+    // THEN  one save is sent with own 1 and guests 1; his Guests reads 1
+    //       and Today's meals shows his dinner as 1+1, from its answer
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      loggedInAs('member', { id: MARUF_ID }),
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1'),
+            todayMember(RABBI_ID, 'Rabbi Hasan', ['0', '0'], ['1', '0'], '1'),
+          ],
+          my_membership_id: MARUF_ID,
+        }),
+      ),
+      saveMealsApi(
+        { member_total: '2', cook_for: '2', cook_for_total: '2' },
+        sent,
+      ),
+    );
+    await visit('/');
 
-      await Promise.all([
-        click(`[data-test-my-meals] [data-test-more="guests:${DINNER_ID}"]`),
-        click(`[data-test-my-meals] [data-test-more="guests:${DINNER_ID}"]`),
-      ]);
+    await Promise.all([
+      click(`[data-test-my-meals] [data-test-more="guests:${DINNER_ID}"]`),
+      click(`[data-test-my-meals] [data-test-more="guests:${DINNER_ID}"]`),
+    ]);
 
-      assert.deepEqual(
-        sent.map(({ own, guests }) => [own, guests]),
-        [['1', '1']],
-      );
-      assert
-        .dom(`[data-test-my-meals] [data-test-count="guests:${DINNER_ID}"]`)
-        .hasText('1');
-      assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1+1');
-    },
-  );
+    assert.deepEqual(
+      sent.map(({ own, guests }) => [own, guests]),
+      [['1', '1']],
+    );
+    assert
+      .dom(`[data-test-my-meals] [data-test-count="guests:${DINNER_ID}"]`)
+      .hasText('1');
+    assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1+1');
+  });
 
   test('acceptance: member logs two own lunches', async function (assert) {
     // GIVEN Maruf (member) is logged in; his lunch today is 0

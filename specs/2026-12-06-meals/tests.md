@@ -700,16 +700,16 @@ No backend acceptance and no backend tests: `PUT /meal-entries` already
 takes `own` and `guests` (B3), and a save of counts keeps the mark
 (`put_entry`). Web half only.
 
-Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member adds a guest to dinner on Home
-(as Maruf on Home at 10:00, dinner "1 · default", guests 0: Guests + twice on
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › member adds a guest to dinner on Home ✅ (passed with B59; its GIVEN gained Rabbi, as Today's meals shows only in a shared home)
+(as Maruf on Home at 10:00, living with Rabbi, dinner 1, guests 0: Guests + twice on
 dinner sends one save with own 1 and guests 1, and dinner's Guests reads 1;
 Today's meals shows Maruf's dinner as 1+1)
 
 ### B59 — Guests − / + on My meals today, saved with own meals
 
 - [ ] T59.1 integration — tapping Guests + twice on dinner saves once, with own kept and guests 1 _(the acceptance test covers it: same press, pause and save, one level up; one behaviour, one test)_
-- [x] T59.2 integration — `tapping own + and Guests + on one lunch saves once, with both counts` (lunch own 1, guests 0: + own, + Guests within the pause → one PUT with own 1.5 and guests 0.5)
-- [x] T59.3 integration — `a locked session has no Guests stepper` (lunch confirmed, dinner open: Guests stepper on dinner only)
+- [x] T59.2 integration — `tapping own + and Guests + on one lunch saves once, with both counts` ✅ (lunch own 1, guests 0: + own, + Guests within the pause → one PUT with own 1.5 and guests 0.5)
+- [x] T59.3 integration — `a locked session has no Guests stepper` ✅ (lunch confirmed, dinner open: Guests stepper on dinner only; passed at once, the stepper came inside the open block with T59.2; checked by showing it on locked sessions)
 - [ ] T59.4 integration — Guests − at 0 stays 0 and sends nothing _(the floor is `stepped`, T2.5; "nothing changed sends nothing" is T35.8, the same `saveAll` check)_
 - [ ] T59.5 integration — a refused guest save shows the API's message _(the same refusal path as own: "a refused save shows the API's message and puts the old count back")_
 - [ ] T59.6 backend — a member's guest save keeps the ✓ mark _(`put_entry` keeps `sure` when none is sent: T55.x and T58.x)_

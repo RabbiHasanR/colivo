@@ -92,6 +92,65 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
   });
 
+  test('tapping own + and Guests + on one lunch saves once, with both counts', async function (assert) {
+    // GIVEN Maruf's lunch today is 1, with no guests
+    // WHEN  he taps + on his own lunch, then + on lunch's Guests, quickly
+    // THEN  one save is sent, with own 1.5 and guests 0.5
+    const sent: MealEntryFields[] = [];
+    worker.use(
+      saveMealsApi(
+        { member_total: '2.0', cook_for: '2.0', cook_for_total: '3.0' },
+        sent,
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals({
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0.0'], ['0.0', '0.0'], '1.0'),
+      ],
+      my_membership_id: MARUF_ID,
+    });
+    await render(<template><MyMealsToday /></template>);
+
+    await Promise.all([
+      click(`[data-test-more="${LUNCH_ID}"]`),
+      click(`[data-test-more="guests:${LUNCH_ID}"]`),
+    ]);
+
+    assert.deepEqual(
+      sent.map(({ meal_session_id, own, guests }) => [
+        meal_session_id,
+        own,
+        guests,
+      ]),
+      [[LUNCH_ID, '1.5', '0.5']],
+    );
+  });
+
+  test('a locked session has no Guests stepper', async function (assert) {
+    // GIVEN Rabbi confirmed lunch today, so it is locked for Maruf; dinner
+    //       is open
+    // WHEN  Maruf sees My meals today
+    // THEN  only dinner has a Guests stepper
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '1', {
+          confirmed_by: 'Rabbi Hasan',
+          locked: true,
+        }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
+      ],
+    };
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom(`[data-test-count="guests:${LUNCH_ID}"]`).doesNotExist();
+    assert.dom(`[data-test-count="guests:${DINNER_ID}"]`).exists();
+  });
+
   test("a refused save shows the API's message and puts the old count back", async function (assert) {
     // GIVEN Maruf's lunch today is 0; the API refuses the save
     // WHEN  he taps + on lunch

@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
@@ -30,6 +30,16 @@ const SAVE_PAUSE_MS = 400;
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** The pressed counts without one session's. */
+function without(
+  pressed: Record<string, string>,
+  id: string,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(pressed).filter(([each]) => each !== id),
+  );
 }
 
 /**
@@ -108,8 +118,10 @@ export default class MyMealsToday extends Component {
 
   /** Presses so far: only the last one's pause ends in a save. */
   presses = 0;
-  /** Counts pressed but not saved yet, by session id. */
+  /** Own counts pressed but not saved yet, by session id. */
   @tracked pressed: Record<string, string> = {};
+  /** Guest counts pressed but not saved yet, by session id (B59). */
+  @tracked pressedGuests: Record<string, string> = {};
   /** Why the last save was refused. */
   @tracked refusal: string | null = null;
   /** The locked session I am asking to change, while its popup is open. */
@@ -205,6 +217,9 @@ export default class MyMealsToday extends Component {
   own = (me: TodayMember, session: TodaySession): string =>
     this.pressed[session.id] ?? mealIn(me, session).own;
 
+  guests = (me: TodayMember, session: TodaySession): string =>
+    this.pressedGuests[session.id] ?? mealIn(me, session).guests;
+
   @action async step(
     me: TodayMember,
     session: TodaySession,
@@ -212,6 +227,22 @@ export default class MyMealsToday extends Component {
   ): Promise<void> {
     const own = stepped(this.own(me, session), by, OWN_MOST);
     this.pressed = { ...this.pressed, [session.id]: own };
+    await this.later(me);
+  }
+
+  /** Guests − / +, in half steps, saved with my own meals (B59). */
+  @action async stepGuests(
+    me: TodayMember,
+    session: TodaySession,
+    by: 1 | -1,
+  ): Promise<void> {
+    const guests = stepped(this.guests(me, session), by, Infinity);
+    this.pressedGuests = { ...this.pressedGuests, [session.id]: guests };
+    await this.later(me);
+  }
+
+  /** Save after a short pause, once the last press's pause has ended. */
+  async later(me: TodayMember): Promise<void> {
     this.refusal = null;
     this.presses += 1;
     const press = this.presses;
@@ -221,21 +252,28 @@ export default class MyMealsToday extends Component {
   }
 
   /**
-   * Save each session pressed, once, with its last count; one that ends
-   * where it was saved sends nothing.
+   * Save each session pressed, once, with both its last counts; one that
+   * ends where it was saved sends nothing.
    */
   async saveAll(me: TodayMember): Promise<void> {
     for (const session of this.sessions) {
-      const own = this.pressed[session.id];
-      if (own === undefined) continue;
-      if (mealCount(own) !== mealCount(mealIn(me, session).own)) {
+      const pressedOwn = this.pressed[session.id];
+      const pressedGuests = this.pressedGuests[session.id];
+      if (pressedOwn === undefined && pressedGuests === undefined) continue;
+      const saved = mealIn(me, session);
+      const own = pressedOwn ?? saved.own;
+      const guests = pressedGuests ?? saved.guests;
+      if (
+        mealCount(own) !== mealCount(saved.own) ||
+        mealCount(guests) !== mealCount(saved.guests)
+      ) {
         try {
           await this.meals.saveMeals({
             membership_id: me.membership_id,
             meal_session_id: session.id,
             served_on: this.date,
             own,
-            guests: mealIn(me, session).guests,
+            guests,
           });
         } catch (error) {
           const refusal = refusalFrom(error);
@@ -244,10 +282,11 @@ export default class MyMealsToday extends Component {
         }
       }
       // Saved, or put back: a press made meanwhile stays to be saved.
-      if (this.pressed[session.id] === own) {
-        this.pressed = Object.fromEntries(
-          Object.entries(this.pressed).filter(([id]) => id !== session.id),
-        );
+      if (this.pressed[session.id] === pressedOwn) {
+        this.pressed = without(this.pressed, session.id);
+      }
+      if (this.pressedGuests[session.id] === pressedGuests) {
+        this.pressedGuests = without(this.pressedGuests, session.id);
       }
     }
   }
@@ -283,6 +322,14 @@ export default class MyMealsToday extends Component {
                   {{/if}}
                 </span>
                 {{#unless session.locked}}
+                  <span class="text-xs text-muted">Guests</span>
+                  <MealStepper
+                    @name={{concat session.name " guests"}}
+                    @key={{concat "guests:" session.id}}
+                    @value={{this.guests me session}}
+                    @onLess={{fn this.stepGuests me session -1}}
+                    @onMore={{fn this.stepGuests me session 1}}
+                  />
                   {{#let (isEating me session) as |eating|}}
                     <button
                       type="button"
