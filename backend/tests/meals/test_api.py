@@ -1910,14 +1910,11 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a member plans eating or not over days"
-)
 def test_member_plans_not_eating_friday_to_sunday(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
     """
-    GIVEN it is Thu 26 Nov at 10:00; Maruf is logged in
+    GIVEN it is Thu 26 Nov at 10:00 in Dhaka; Maruf is logged in
     WHEN  he plans not eating Fri 27 to Sun 29 Nov in lunch and dinner; then
           at 19:00 he plans eating from today to 30 Nov, lunch 2 and dinner
           his default; then he tries to plan to 1 Jan 2027
@@ -1926,7 +1923,7 @@ def test_member_plans_not_eating_friday_to_sunday(
           27 Nov reads lunch 2 and dinner 1, marked; the third is refused:
           plans run from today to the end of next month
     """
-    clock.now = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)  # 10:00 in Dhaka
     lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -1940,7 +1937,7 @@ def test_member_plans_not_eating_friday_to_sunday(
         },
     )
     away_grid = marufs_grid(client)
-    clock.now = datetime(2026, 11, 26, 19, 0, tzinfo=UTC)
+    clock.now = datetime(2026, 11, 26, 13, 0, tzinfo=UTC)  # 19:00 in Dhaka
     back = client.post(
         "/api/v1/meal-entries/plan",
         json={
@@ -2027,6 +2024,55 @@ def test_planning_answers_200_with_todays_meals(
     planned = response.json()["data"]
     assert (planned["saved"], planned["skipped"]) == (1, [])
     assert marufs_meals(planned["today"])[0] == ("1.0", True)
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"served_on": "2026-11-25"},
+        {"served_on": "2026-11-27", "until": "2027-01-01"},
+    ],
+    ids=["from yesterday", "until after next month"],
+)
+def test_planning_answers_400_out_of_range(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    dates: dict[str, str],
+) -> None:
+    """
+    GIVEN it is 26 Nov at 10:00 in Dhaka; Maruf is logged in
+    WHEN  he plans lunch from 25 Nov, or until 1 Jan 2027
+    THEN  it answers 400: plans run from today to the end of next month
+    """
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/plan", json=plan_body(flat, "Lunch", **dates)
+    )
+
+    assert response.status_code == 400
+    assert response.json()["message"] == "Plan from today up to 31 Dec 2026."
+
+
+def test_planning_answers_422_when_until_is_before_served_on(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf is logged in on 21 Nov
+    WHEN  he plans lunch from 23 Nov until 22 Nov
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-23", until="2026-11-22"),
+    )
+
+    assert response.status_code == 422
 
 
 def test_planning_answers_404_for_another_homes_session(

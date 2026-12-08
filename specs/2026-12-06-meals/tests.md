@@ -721,7 +721,7 @@ Today's meals shows Maruf's dinner as 1+1)
 
 ## Group 14 — Plan days
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_member_plans_not_eating_friday_to_sunday`
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_plans_not_eating_friday_to_sunday` ✅ (passed with B61; times are Dhaka's, the test home's zone)
 (on Thu 26 Nov at 10:00 Maruf plans not eating 27–29 Nov in lunch and
 dinner → 200, 6 saved, 0 skipped; the grid shows those 0, marked; at 19:00
 he plans eating from 26 Nov to 30 Nov with lunch 2 and dinner default →
@@ -753,8 +753,8 @@ the 400 message is "Plan from today up to {last}."; plan.md's acceptance at
 
 ### B61 — Plan days refuses a range it can't keep
 
-- [x] T61.1 integration — `POST /meal-entries/plan` answers 400 for dates outside today to next month's end (parameterised: from 25 Nov on 26 Nov; until 1 Jan 2027 on 26 Nov; message "Plan from today up to 31 Dec 2026."; `test_planning_answers_400_out_of_range`)
-- [x] T61.2 integration — … answers 422 when the last date is before the first (`test_planning_answers_422_when_until_is_before_served_on`)
+- [x] T61.1 integration — `POST /meal-entries/plan` answers 400 for dates outside today to next month's end (parameterised: from 25 Nov on 26 Nov; until 1 Jan 2027 on 26 Nov; message "Plan from today up to 31 Dec 2026."; `test_planning_answers_400_out_of_range`) ✅
+- [x] T61.2 integration — … answers 422 when the last date is before the first (`test_planning_answers_422_when_until_is_before_served_on`) ✅
 - [ ] T61.3 integration — 422 for no session, a session twice, a count with not eating, 0 with eating _(T55.6)_
 - [ ] T61.4 integration — 404 for another home's session _(T55.5)_
 - [x] T61.5 web integration — a refused plan shows the API's message in the popup, which stays open

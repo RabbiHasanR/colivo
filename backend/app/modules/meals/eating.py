@@ -3,13 +3,16 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
+from app.modules.homes.dates import day_text, home_today
 from app.modules.homes.models import Home
 from app.modules.meals import service
+from app.modules.meals.constants import PLAN_OUT_OF_RANGE
 from app.modules.meals.models import MealSession
 from app.modules.meals.schemas import (
     MealDayKeyIn,
@@ -39,10 +42,12 @@ def plan_meals(
         after.
 
     Raises:
-        HTTPException: 404 for another home's session.
+        HTTPException: 400 for dates before today or after the end of next
+            month; 404 for another home's session.
     """
     # Two saves for one member wait for each other on the member's row.
     member = get_member(session, member.home_id, member.id, lock=True)
+    check_plan_dates(home_today(session, member.home_id, now), data)
     # Every session is the home's before anything is saved.
     sessions = [
         service.get_meal_session(session, member.home_id, wanted.meal_session_id)
@@ -84,6 +89,21 @@ def plan_meals(
         skipped=skipped,
         today=service.todays_meals(session, member, now),
     )
+
+
+def check_plan_dates(today: date, data: MealPlanIn) -> None:
+    """Check a plan runs from today to the end of next month at most (B61).
+
+    Args:
+        today: Today in the home.
+        data: The plan.
+
+    Raises:
+        HTTPException: 400 for a date before today or after next month.
+    """
+    last = service.last_meal_day(today)
+    if data.served_on < today or (data.until or data.served_on) > last:
+        raise HTTPException(400, PLAN_OUT_OF_RANGE.format(last=day_text(last)))
 
 
 def skip_reason(

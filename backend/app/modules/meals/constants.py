@@ -15,6 +15,7 @@ STARTING_SESSIONS = (
 STARTING_DEFAULT = Decimal(1)
 
 OUT_OF_RANGE = "Meals can be set up to {last}."
+PLAN_OUT_OF_RANGE = "Plan from today up to {last}."
 NOT_YOUR_MEALS = "You can change only your own meals."
 SESSION_OFF = "{session} is off in this home."
 SESSION_NOT_FOUND = "Meal session not found."

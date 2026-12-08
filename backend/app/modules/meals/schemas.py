@@ -488,6 +488,20 @@ class MealPlanIn(BaseModel):
             raise ValueError("Not eating takes no count.")
         return self
 
+    @model_validator(mode="after")
+    def until_not_before_served_on(self) -> Self:
+        """Check the last date isn't before the first (B61).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When ``until`` is before ``served_on``.
+        """
+        if self.until and self.until < self.served_on:
+            raise ValueError("The last date can't be before the first.")
+        return self
+
 
 class SkipReason(StrEnum):
     """Why a planned meal was left as it is (B56)."""
