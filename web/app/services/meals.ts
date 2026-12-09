@@ -46,6 +46,11 @@ import {
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
+
+/** What a plan or an undo changed in a month's grid (B82). */
+type MonthChange = NonNullable<MealPlan['month']>;
+/** One cell of the grid. */
+type Cell = MealMonth['entries'][number];
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -137,33 +142,54 @@ function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
 /** The grid's fields with a saved entry in place: its cell and the totals. */
 function gridWithSaved(grid: MealMonth, saved: SavedMeals) {
   const { membership_id, meal_session_id, served_on, own, guests } = saved;
+  // Its member's mark (B58); after an undo, the default again (B57).
   const { sure, is_default } = saved;
-  const inColumn = (each: { membership_id: string; meal_session_id: string }) =>
-    each.membership_id === membership_id &&
-    each.meal_session_id === meal_session_id;
-  return {
-    entries: [
-      ...grid.entries.filter(
-        (each) => !(inColumn(each) && each.served_on === served_on),
-      ),
+  return gridWithChange(grid, {
+    month: monthOf(served_on),
+    cells: [
       {
         membership_id,
         meal_session_id,
         served_on,
         own,
         guests,
-        // Its member's mark (B58); after an undo, the default again (B57).
         sure,
         is_default,
       },
     ],
-    day_totals: grid.day_totals.map((day) =>
-      day.served_on === served_on ? { ...day, total: saved.day_total } : day,
-    ),
-    column_totals: grid.column_totals.map((column) =>
-      inColumn(column) ? { ...column, total: saved.column_total } : column,
-    ),
+    day_totals: [{ served_on, total: saved.day_total }],
+    column_totals: [
+      { membership_id, meal_session_id, total: saved.column_total },
+    ],
     total: saved.month_total,
+  });
+}
+
+/**
+ * The grid's fields with a change in place (B82): each changed cell, the
+ * changed days' and columns' totals, and the month's total.
+ */
+function gridWithChange(grid: MealMonth, change: MonthChange) {
+  const key = (each: Pick<Cell, 'membership_id' | 'meal_session_id'>) =>
+    `${each.membership_id}:${each.meal_session_id}`;
+  const cellKey = (each: Cell) => `${key(each)}:${each.served_on}`;
+  const changed = new Set(change.cells.map(cellKey));
+  const days = new Map(change.day_totals.map((d) => [d.served_on, d.total]));
+  const columns = new Map(change.column_totals.map((c) => [key(c), c.total]));
+  return {
+    entries: [
+      ...grid.entries.filter((each) => !changed.has(cellKey(each))),
+      ...change.cells,
+    ],
+    day_totals: grid.day_totals.map((day) => ({
+      ...day,
+      total: days.get(day.served_on) ?? day.total,
+    })),
+    column_totals: grid.column_totals.map((column) => ({
+      ...column,
+      total: columns.get(key(column)) ?? column.total,
+    })),
+    total: change.total,
   };
 }
 
@@ -245,8 +271,6 @@ export default class MealsService extends Service {
 
   /** The month the meal grid shows: a plain copy, as with `today`. */
   @tracked month: MealMonth | null = null;
-  /** The month asked for when the grid was last read; none is this month. */
-  private monthAsked?: string;
 
   /** Open change requests, for the owner and managers on Meals (B41). */
   @tracked requests: ChangeRequest[] = [];
@@ -259,7 +283,6 @@ export default class MealsService extends Service {
 
   /** Read a month's meal grid (from the cache while fresh), this month's with none given. */
   async readMonth(month?: string): Promise<void> {
-    this.monthAsked = month;
     const { content } = await this.store.request<Doc<{ id: string }>>(
       getMealMonth(month),
     );
@@ -291,15 +314,15 @@ export default class MealsService extends Service {
   }
 
   /**
-   * Set my own meals, eating or not (B55, B56). Home shows the answer's
-   * change of today at once; the grids of its months are read again when
-   * next shown, as a plan can change many of their cells (B62).
+   * Set meals, eating or not (B55, B56, B78). Home shows the answer's
+   * change of today and the cached grid its month's change, with nothing
+   * read again (B62, B82).
    */
   async planMeals(
     fields: MealPlanFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(planMeals(fields));
-    return await this.showPlanned(fields, content);
+    return this.showPlanned(content);
   }
 
   /** Put my meals back to the default (B57, B63), shown as a plan is. */
@@ -307,7 +330,7 @@ export default class MealsService extends Service {
     fields: MealUndoFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(undoMeals(fields));
-    return await this.showPlanned(fields, content);
+    return this.showPlanned(content);
   }
 
   /**
@@ -487,15 +510,11 @@ export default class MealsService extends Service {
   }
 
   /**
-   * A plan's or an undo's answer on the page (B62, B80): each changed
-   * member's today on Home and in the cache, and the grids of its months
-   * stale, the one on screen read again at once (the answer has today
-   * only); what it saved and skipped.
+   * A plan's or an undo's answer on the page, with nothing read again (B62,
+   * B80, B82): each changed member's today on Home, and its month's change
+   * in the cached grid; what it saved and skipped.
    */
-  private async showPlanned(
-    fields: { served_on: string; until?: string | null },
-    answer: MealPlan,
-  ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
+  private showPlanned(answer: MealPlan): Pick<MealPlan, 'saved' | 'skipped'> {
     if (this.today && answer.today) {
       const { sessions, cook_for_total, members } = withChange(
         this.today,
@@ -503,27 +522,12 @@ export default class MealsService extends Service {
       );
       this.showToday({ sessions, cook_for_total, members });
     }
-    const until = fields.until ?? fields.served_on;
-    this.gridsStale(fields.served_on, until);
+    const change = answer.month;
+    if (change) {
+      this.showInMonth(change.month, (grid) => gridWithChange(grid, change));
+    }
     this.store.markStale('meal-plan');
-    const shown = this.month?.month;
-    if (shown && [monthOf(fields.served_on), monthOf(until)].includes(shown)) {
-      await this.readMonth(this.monthAsked);
-    }
     return { saved: answer.saved, skipped: answer.skipped };
-  }
-
-  /**
-   * The grids of the months from `from` to `until` are read again when next
-   * shown (B62); this month's under both its reads. A plan reaches the end
-   * of next month at most, so these are `from`'s month and `until`'s.
-   */
-  private gridsStale(from: string, until: string): void {
-    const thisMonth = this.today ? monthOf(this.today.date) : null;
-    for (const month of new Set([monthOf(from), monthOf(until)])) {
-      this.store.markRequestStale(getMealMonth(month));
-      if (month === thisMonth) this.store.markRequestStale(getMealMonth());
-    }
   }
 
   /** Today's meals, the grids and the defaults list every session. */

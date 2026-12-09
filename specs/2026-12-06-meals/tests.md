@@ -1206,7 +1206,7 @@ lunch on 22–23 Nov → `month` is November with both cells 2, marked; day
 totals 22 and 23 Nov 2; Maruf's lunch column 25; the month's total 67; then
 Maruf undoes 23 Nov → that cell 0, unmarked, not a default; 23 Nov's total
 0, his column 23, the month 65)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan updates the grid with nothing read again
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan updates the grid with nothing read again ✅ (passed with T82.5)
 (as Hijam on Meals: Plan days, Chosen members, Maruf, Not eating, Next 2
 days, Save → Maruf's lunch cells show ✗ and the answer's day totals and
 Month row; the requests after the grid's read are the one POST)
@@ -1247,11 +1247,11 @@ expecting no GET of the grid after a plan or an undo:
   None)
 - [ ] T82.4 unit — skipped meals are not among the cells _(T82.3 has no
   cells at all when every meal is skipped)_
-- [x] T82.5 web unit — `a plan's answer shows in the cached grid, with nothing read again`
+- [x] T82.5 web unit — `a plan's answer shows in the cached grid, with nothing read again` ✅
   (`meals-test.ts`; November read as this month and by name, October too;
   a plan for 28–30 Nov → re-showing every month sends only the POST; the
   cells, day totals, Month row and total are the answer's)
-- [x] T82.6 web unit — `an undo shows the default on Home and in its grid, with nothing read again`
+- [x] T82.6 web unit — `an undo shows the default on Home and in its grid, with nothing read again` ✅
   (`meals-test.ts`)
 - [ ] T82.7 web — an answer with no `month` leaves the grid _("a plan that
   changed nothing today leaves Home's meals and reads nothing" answers

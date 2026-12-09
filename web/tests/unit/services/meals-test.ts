@@ -580,22 +580,47 @@ module('Unit | Service | meals', function (hooks) {
     assert.deepEqual(meals.today?.sessions, today.sessions);
   });
 
-  test("a plan marks stale only its months' grids", async function (assert) {
+  test("a plan's answer shows in the cached grid, with nothing read again", async function (assert) {
     // GIVEN Home read today (21 Nov), and the grid read October and
     //       November (as this month and by name)
-    // WHEN  Maruf plans 28 to 30 Nov, and each month is shown again
-    // THEN  November (both reads) is read again, the one on screen (by name,
-    //       read last) at once (B80); October is not
+    // WHEN  Maruf plans not eating lunch 28 to 30 Nov, and each month is
+    //       shown again
+    // THEN  only the plan is sent; November shows the answer's cells, day
+    //       totals, Month row and total
     const log = requestLog();
     const today = todaysMeals({
       members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
       my_membership_id: MARUF_ID,
     });
+    const days = ['2026-11-28', '2026-11-29', '2026-11-30'];
+    const cells = days.map((served_on) => ({
+      membership_id: MARUF_ID,
+      meal_session_id: LUNCH_ID,
+      served_on,
+      own: '0.0',
+      guests: '0.0',
+      sure: true,
+      is_default: false,
+    }));
     worker.use(
       log.handler,
       todaysMealsApi(today),
       mealMonthApi(mealMonth(), mealMonth({ month: '2026-10-01' })),
-      planMealsApi([today]),
+      planMealsApi([today], [], {
+        month: {
+          month: '2026-11-01',
+          cells,
+          day_totals: days.map((served_on) => ({ served_on, total: '1.0' })),
+          column_totals: [
+            {
+              membership_id: MARUF_ID,
+              meal_session_id: LUNCH_ID,
+              total: '20.0',
+            },
+          ],
+          total: '60.0',
+        },
+      }),
     );
     const meals = mealsService(this.owner);
     await meals.readToday();
@@ -611,18 +636,32 @@ module('Unit | Service | meals', function (hooks) {
     });
     for (const month of months) await meals.readMonth(month);
 
-    assert.deepEqual(await log.sent(), [
-      'POST meal-entries/plan',
-      'GET meals?month=2026-11-01',
-      'GET meals',
-    ]);
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan']);
+    const grid = meals.month;
+    assert.deepEqual(
+      grid?.entries.filter((each) => days.includes(each.served_on)),
+      cells,
+    );
+    assert.deepEqual(
+      grid?.day_totals
+        .filter((each) => days.includes(each.served_on))
+        .map((each) => each.total),
+      ['1.0', '1.0', '1.0'],
+    );
+    assert.strictEqual(
+      grid?.column_totals.find(
+        (each) =>
+          each.membership_id === MARUF_ID && each.meal_session_id === LUNCH_ID,
+      )?.total,
+      '20.0',
+    );
+    assert.strictEqual(grid?.total, '60.0');
   });
 
-  test('a plan shows its answer on Home, and the grid is read again', async function (assert) {
+  test('a plan shows its answer on Home, with nothing read again', async function (assert) {
     // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 0
     // WHEN  he says he is eating lunch, and Home and the grid are shown again
-    // THEN  the plan is sent, then only the grid is read again; Home shows
-    //       the answer's lunch 1, marked
+    // THEN  only the plan is sent; Home shows the answer's lunch 1, marked
     const log = requestLog();
     const marked = todayMember(
       MARUF_ID,
@@ -660,18 +699,17 @@ module('Unit | Service | meals', function (hooks) {
     await meals.readToday();
     await meals.readMonth();
 
-    assert.deepEqual(await log.sent(), ['POST meal-entries/plan', 'GET meals']);
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan']);
     const maruf = meals.today?.members[0] ?? { meals: [] };
     const lunch = mealIn(maruf, { id: LUNCH_ID });
     assert.deepEqual([lunch.own, lunch.sure], ['1.0', true]);
   });
 
-  test("a plan for others shows each changed member's today on Home, and reads only the grid on screen again", async function (assert) {
+  test("a plan for others shows each changed member's today on Home, with nothing read again", async function (assert) {
     // GIVEN Hijam (manager) read Home and the grid today (21 Nov): Maruf's
     //       and Rabbi's dinner is 1
     // WHEN  he plans Maruf and Rabbi not eating dinner today
-    // THEN  the plan is sent and the grid read again at once, nothing else;
-    //       Home shows Maruf's and Rabbi's dinner 0, marked, and Hijam's as
+    // THEN  only the plan is sent; Home shows Maruf's and Rabbi's dinner 0, marked, and Hijam's as
     //       it was
     const log = requestLog();
     const member = (id: string, name: string, dinner: string) =>
@@ -717,7 +755,7 @@ module('Unit | Service | meals', function (hooks) {
       membership_ids: [MARUF_ID, RABBI_ID],
     });
 
-    assert.deepEqual(await log.sent(), ['POST meal-entries/plan', 'GET meals']);
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan']);
     assert.deepEqual(
       meals.today?.members.map((each) => {
         const dinner = mealIn(each, { id: DINNER_ID });
@@ -731,12 +769,12 @@ module('Unit | Service | meals', function (hooks) {
     );
   });
 
-  test("an undo shows the default on Home, and only its month's grid is read again", async function (assert) {
+  test('an undo shows the default on Home and in its grid, with nothing read again', async function (assert) {
     // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 0,
     //       marked (not eating)
     // WHEN  he undoes it, and Home and the grid are shown again
-    // THEN  the undo is sent, then only the grid is read again; Home shows
-    //       his lunch 1 from the answer, a default, unmarked
+    // THEN  only the undo is sent; Home and the grid show his lunch 1 from
+    //       the answer, a default, unmarked, and the grid the answer's totals
     const today = '2026-11-21';
     const log = requestLog();
     const notEating = todayMember(
@@ -749,15 +787,40 @@ module('Unit | Service | meals', function (hooks) {
     notEating.meals[0]!.sure = true;
     const back = todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['0', '0'], '1');
     back.meals[0]!.is_default = true;
+    const cell = {
+      membership_id: MARUF_ID,
+      meal_session_id: LUNCH_ID,
+      served_on: today,
+      own: '1.0',
+      guests: '0',
+      sure: false,
+      is_default: true,
+    };
     worker.use(
       log.handler,
       todaysMealsApi(
         todaysMeals({ members: [notEating], my_membership_id: MARUF_ID }),
       ),
       mealMonthApi(mealMonth()),
-      undoMealsApi([
-        todaysMeals({ members: [back], my_membership_id: MARUF_ID }),
-      ]),
+      undoMealsApi(
+        [todaysMeals({ members: [back], my_membership_id: MARUF_ID })],
+        [],
+        {
+          month: {
+            month: '2026-11-01',
+            cells: [cell],
+            day_totals: [{ served_on: today, total: '3.0' }],
+            column_totals: [
+              {
+                membership_id: MARUF_ID,
+                meal_session_id: LUNCH_ID,
+                total: '21.0',
+              },
+            ],
+            total: '63.0',
+          },
+        },
+      ),
     );
     const meals = mealsService(this.owner);
     await meals.readToday();
@@ -768,13 +831,18 @@ module('Unit | Service | meals', function (hooks) {
     await meals.readToday();
     await meals.readMonth();
 
-    assert.deepEqual(await log.sent(), ['POST meal-entries/undo', 'GET meals']);
+    assert.deepEqual(await log.sent(), ['POST meal-entries/undo']);
     const maruf = meals.today?.members[0] ?? { meals: [] };
     const lunch = mealIn(maruf, { id: LUNCH_ID });
     assert.deepEqual(
       [lunch.own, lunch.sure, lunch.is_default],
       ['1.0', false, true],
     );
+    assert.deepEqual(
+      meals.month?.entries.filter((each) => each.served_on === today),
+      [cell],
+    );
+    assert.strictEqual(meals.month?.total, '63.0');
   });
 
   test("a saved meal's mark shows in its grid cell, with nothing read again", async function (assert) {
