@@ -84,6 +84,7 @@ export function todaySession(
 export function todaysMeals(fields: Partial<TodaysMeals> = {}): TodaysMeals {
   return {
     date: '2026-11-21',
+    last_day: '2026-11-30',
     sessions: [
       todaySession(LUNCH_ID, 'Lunch', '0'),
       todaySession(DINNER_ID, 'Dinner', '0'),

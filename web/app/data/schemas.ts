@@ -100,6 +100,7 @@ export const schemas = [
   resource<Schemas['SetupOut']>('setup', { steps: true }),
   resource<Schemas['TodaysMealsOut']>('todays-meals', {
     date: true,
+    last_day: true,
     sessions: true,
     cook_for_total: true,
     home_guests_total: true,

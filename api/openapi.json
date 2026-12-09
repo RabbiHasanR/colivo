@@ -3751,7 +3751,7 @@
           "Meals"
         ],
         "summary": "Planned Meals",
-        "description": "My answered meals from today to the end of next month, as runs (B65).",
+        "description": "My answered meals from today to the end of this month, as runs (B65, B74).",
         "operationId": "planned_meals_api_v1_meal_entries_planned_get",
         "parameters": [
           {
@@ -10670,6 +10670,11 @@
             "format": "date",
             "title": "Date"
           },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
           "sessions": {
             "items": {
               "$ref": "#/components/schemas/TodaySessionOut"
@@ -10708,6 +10713,7 @@
         "type": "object",
         "required": [
           "date",
+          "last_day",
           "sessions",
           "cook_for_total",
           "home_guests_total",

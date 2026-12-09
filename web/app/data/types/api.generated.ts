@@ -1084,7 +1084,7 @@ export interface paths {
         };
         /**
          * Planned Meals
-         * @description My answered meals from today to the end of next month, as runs (B65).
+         * @description My answered meals from today to the end of this month, as runs (B65, B74).
          */
         get: operations["planned_meals_api_v1_meal_entries_planned_get"];
         put?: never;
@@ -3603,6 +3603,11 @@ export interface components {
              * Format: date
              */
             date: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
             /** Sessions */
             sessions: components["schemas"]["TodaySessionOut"][];
             /** Cook For Total */
