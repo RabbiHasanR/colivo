@@ -2784,3 +2784,68 @@ def test_later_days_count_only_planned_meals(
     }
     assert (totals.get("2026-11-22", 0), totals["2026-11-23"]) == (0, 1)
     assert marufs_lunches(next_day, flat)["2026-11-22"] == ("1.0", True)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a plan and an undo answer the grid change"
+)
+def test_plan_and_undo_answer_the_grid_change(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; it's 10:00 on
+          21 Nov
+    WHEN  Hijam (manager) plans Maruf eating 2 at lunch on 22-23 Nov, then
+          Maruf undoes 23 Nov
+    THEN  the plan's `month` is November with both cells 2, marked; 22 and
+          23 Nov total 2; Maruf's lunch column 25; the month 67; the undo's
+          has 23 Nov at 0, unmarked, not a default; 23 Nov total 0; his
+          column 23; the month 65
+    """
+    lunch = str(flat.sessions["Lunch"].id)
+    maruf = str(flat.maruf.id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home", json=[{"meal_session_id": lunch, "own": "1"}]
+    )
+
+    planned = client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-22",
+            "until": "2026-11-23",
+            "eating": True,
+            "sessions": [{"meal_session_id": lunch, "own": "2"}],
+            "membership_ids": [maruf],
+        },
+    ).json()["data"]["month"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    undone = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"served_on": "2026-11-23", "meal_session_ids": [lunch]},
+    ).json()["data"]["month"]
+
+    def cells(change: dict[str, Any]) -> list[tuple[str, Decimal, bool, bool]]:
+        return sorted(
+            (c["served_on"], Decimal(c["own"]), c["sure"], c["is_default"])
+            for c in change["cells"]
+            if c["membership_id"] == maruf and c["meal_session_id"] == lunch
+        )
+
+    def totals(change: dict[str, Any]) -> tuple[dict[str, Decimal], Decimal, Decimal]:
+        days = {d["served_on"]: Decimal(d["total"]) for d in change["day_totals"]}
+        [column] = [
+            Decimal(c["total"])
+            for c in change["column_totals"]
+            if c["membership_id"] == maruf and c["meal_session_id"] == lunch
+        ]
+        return days, column, Decimal(change["total"])
+
+    assert planned["month"] == "2026-11-01"
+    assert cells(planned) == [
+        ("2026-11-22", 2, True, False),
+        ("2026-11-23", 2, True, False),
+    ]
+    assert totals(planned) == ({"2026-11-22": 2, "2026-11-23": 2}, 25, 67)
+    assert cells(undone) == [("2026-11-23", 0, False, False)]
+    assert totals(undone) == ({"2026-11-23": 0}, 23, 65)
