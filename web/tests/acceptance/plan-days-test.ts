@@ -1,13 +1,17 @@
 import { module, test } from 'qunit';
 import { click, fillIn, visit } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
   DINNER_ID,
+  HIJAM_ID,
   LUNCH_ID,
   MARUF_ID,
+  RABBI_ID,
+  mealMonth,
   planMealsApi,
   plannedMealsApi,
   plannedRun,
@@ -208,4 +212,116 @@ module('Acceptance | plan days', function (hooks) {
       [['2026-11-26', '2026-11-30']],
     );
   });
+
+  test.todo(
+    'acceptance: manager plans for chosen members from Meals',
+    async function (assert) {
+      // GIVEN Hijam (manager) is on Meals on 26 Nov; today's lunch is
+      //       confirmed
+      // WHEN  he opens Plan days, chooses Chosen members, ticks Maruf and
+      //       Rabbi, Not eating, Next 3 days, and saves
+      // THEN  one plan is sent with both ids; the popup stays open with the
+      //       confirmed lunch skipped for each, by name, and no Planned list;
+      //       the grid is read again once and shows ✗ for both at dinner; today
+      //       is not read again
+      const plans: MealPlanFields[] = [];
+      const log = requestLog();
+      const today = todaysMeals({
+        date: '2026-11-26',
+        members: [
+          todayMember(
+            HIJAM_ID,
+            'Hijam Shusil',
+            ['1.0', '0'],
+            ['1.0', '0'],
+            '2',
+          ),
+          todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+          todayMember(RABBI_ID, 'Rabbi Hasan', ['1.0', '0'], ['1.0', '0'], '2'),
+        ],
+        my_membership_id: HIJAM_ID,
+      });
+      const notEating = (membership_id: string) => ({
+        membership_id,
+        meal_session_id: DINNER_ID,
+        served_on: '2026-11-26',
+        own: '0.0',
+        guests: '0.0',
+        sure: true,
+        is_default: false,
+      });
+      const grids = [
+        mealMonth({ today: '2026-11-26' }),
+        mealMonth({
+          today: '2026-11-26',
+          entries: [notEating(MARUF_ID), notEating(RABBI_ID)],
+        }),
+      ];
+      let reads = 0;
+      worker.use(
+        log.handler,
+        loggedInAs('manager'),
+        todaysMealsApi(today),
+        http.get('*/api/v1/meals', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Meals',
+            data: grids[Math.min(reads++, 1)],
+          }),
+        ),
+        planMealsApi([today], plans, {
+          saved: 10,
+          skipped: [MARUF_ID, RABBI_ID].map((membership_id) => ({
+            membership_id,
+            meal_session_id: LUNCH_ID,
+            served_on: '2026-11-26',
+            reason: 'confirmed' as const,
+          })),
+        }),
+        plannedMealsApi(),
+      );
+      await visit('/meals');
+      log.clear();
+
+      await click('[data-test-plan-days]');
+      await click('[data-test-plan-whose="chosen"]');
+      await click(`[data-test-plan-member="${MARUF_ID}"]`);
+      await click(`[data-test-plan-member="${RABBI_ID}"]`);
+      await click('[data-test-plan-not-eating]');
+      await click('[data-test-plan-for="days"]');
+      await click('[data-test-plan-save]');
+
+      assert.deepEqual(plans, [
+        {
+          served_on: '2026-11-26',
+          until: '2026-11-28',
+          eating: false,
+          sessions: [
+            { meal_session_id: LUNCH_ID },
+            { meal_session_id: DINNER_ID },
+          ],
+          membership_ids: [MARUF_ID, RABBI_ID],
+        },
+      ]);
+      assert
+        .dom('[data-test-plan-skipped]')
+        .hasText(
+          'Saved 10. Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan, Lunch, 26 Nov, confirmed',
+        );
+      assert.dom('[data-test-planned-none]').doesNotExist();
+      assert.dom('[data-test-planned-run]').doesNotExist();
+      for (const id of [MARUF_ID, RABBI_ID]) {
+        assert
+          .dom(
+            `[data-test-cell="${id}:${DINNER_ID}:2026-11-26"] [data-test-not-eating-mark]`,
+          )
+          .exists();
+      }
+      assert.deepEqual(await log.sent(), [
+        'GET meal-entries/planned',
+        'POST meal-entries/plan',
+        'GET meals',
+      ]);
+    },
+  );
 });
