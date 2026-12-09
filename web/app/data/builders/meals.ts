@@ -24,7 +24,7 @@ export type GridSession = Schemas['GridSessionOut'];
 /** A session on a date: its home guests and confirmation. */
 export type SessionDay = Schemas['SessionDayOut'];
 /** Home guests for a date and session, and the saved answer. */
-export type MealDayFields = Schemas['MealDayIn'];
+export type MealDayFields = Schemas['HomeGuestsIn'];
 export type SavedMealDay = Schemas['MealDayOut'];
 /** Sessions of a date to confirm, and what confirming answers. */
 export type ConfirmFields = Schemas['ConfirmIn'];
@@ -80,8 +80,9 @@ export function saveMealEntry(fields: MealEntryFields) {
 }
 
 /**
- * Set the home guests of a date and session (owner and managers). Its
- * answer updates the page by hand, so it names no records.
+ * Set a day's home guests in one or more sessions (owner and managers). Its
+ * answer, a day per session, updates the page by hand, so it names no
+ * records.
  */
 export function saveHomeGuests(fields: MealDayFields) {
   return jsonRequest('PUT', 'meal-days', fields);

@@ -97,7 +97,10 @@ module('Integration | Component | meals/today-card', function (hooks) {
     );
     await click('[data-test-home-guests-save]');
     assert.deepEqual(sent, [
-      { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 2 },
+      {
+        served_on: '2026-11-21',
+        sessions: [{ meal_session_id: DINNER_ID, home_guests: 2 }],
+      },
     ]);
   });
 

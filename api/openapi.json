@@ -3868,7 +3868,7 @@
           "Meals"
         ],
         "summary": "Save Home Guests",
-        "description": "Set the home guests of one date and session; staff only (B17, B22).",
+        "description": "Set a day's home guests in one or more sessions; staff only (B17, B71).",
         "operationId": "save_home_guests_api_v1_meal_days_put",
         "parameters": [
           {
@@ -3894,7 +3894,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MealDayIn"
+                "$ref": "#/components/schemas/HomeGuestsIn"
               }
             }
           }
@@ -3905,7 +3905,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_MealDayOut_"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MealDayOut"
+                  },
+                  "title": "Response Save Home Guests Api V1 Meal Days Put",
+                  "$ref": "#/components/schemas/StandardResponse_list_MealDayOut__"
                 }
               }
             }
@@ -6308,6 +6313,51 @@
         "title": "HomeDetailsPublicOut",
         "description": "The home as every member sees it (B81): the landlord by name only."
       },
+      "HomeGuestsIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/HomeGuestsSessionIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "sessions"
+        ],
+        "title": "HomeGuestsIn",
+        "description": "A day's home guests in one or more sessions, saved together (B71)."
+      },
+      "HomeGuestsSessionIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "home_guests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Home Guests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "home_guests"
+        ],
+        "title": "HomeGuestsSessionIn",
+        "description": "Home guests for one session of the day (FR-107)."
+      },
       "HomePhotosIn": {
         "properties": {
           "attachment_ids": {
@@ -6884,33 +6934,6 @@
         ],
         "title": "MealCountOut",
         "description": "A member's own and guest meals in one session."
-      },
-      "MealDayIn": {
-        "properties": {
-          "meal_session_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Meal Session Id"
-          },
-          "served_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Served On"
-          },
-          "home_guests": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Home Guests"
-          }
-        },
-        "type": "object",
-        "required": [
-          "meal_session_id",
-          "served_on",
-          "home_guests"
-        ],
-        "title": "MealDayIn",
-        "description": "Home guests for one date and session (FR-107)."
       },
       "MealDayKeyIn": {
         "properties": {
@@ -9518,48 +9541,6 @@
         ],
         "title": "StandardResponse[MePersonOut]"
       },
-      "StandardResponse_MealDayOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MealDayOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[MealDayOut]"
-      },
       "StandardResponse_MealDefaultsOut_": {
         "properties": {
           "success": {
@@ -10393,6 +10374,52 @@
           "message"
         ],
         "title": "StandardResponse[list[HomeChoiceOut]]"
+      },
+      "StandardResponse_list_MealDayOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MealDayOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[MealDayOut]]"
       },
       "StandardResponse_list_MealSessionOut__": {
         "properties": {

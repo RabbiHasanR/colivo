@@ -51,9 +51,8 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
       const home_guests = this.count(session.id);
       if (home_guests === this.saved(session.id)) continue;
       await this.meals.saveHomeGuests({
-        meal_session_id: session.id,
         served_on: this.args.day,
-        home_guests,
+        sessions: [{ meal_session_id: session.id, home_guests }],
       });
     }
     this.args.onClose();

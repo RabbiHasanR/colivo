@@ -276,7 +276,10 @@ module('Acceptance | today’s meals', function (hooks) {
       },
     ]);
     assert.deepEqual(guests, [
-      { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 1 },
+      {
+        served_on: '2026-11-21',
+        sessions: [{ meal_session_id: DINNER_ID, home_guests: 1 }],
+      },
     ]);
     assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('0.5');
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('1.5');

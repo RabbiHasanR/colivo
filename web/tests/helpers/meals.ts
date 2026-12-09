@@ -252,7 +252,7 @@ export function mealMonthApi(...months: MealMonth[]) {
 
 export type SessionDay = Schemas['SessionDayOut'];
 export type MealDay = Schemas['MealDayOut'];
-export type MealDayFields = Schemas['MealDayIn'];
+export type MealDayFields = Schemas['HomeGuestsIn'];
 export type Confirmed = Schemas['ConfirmedOut'];
 
 /** A session on a date: no home guests and waiting, unless given. */
@@ -273,8 +273,9 @@ export function sessionDay(
 }
 
 /**
- * `PUT /meal-days` answers with the home guests sent, waiting, and the
- * totals given (the API works them out). Each body sent is added to `sent`.
+ * `PUT /meal-days` answers a day per session sent, with its home guests,
+ * waiting, and the totals given (the API works them out). Each body sent is
+ * added to `sent`.
  */
 export function saveHomeGuestsApi(
   totals: Pick<
@@ -286,13 +287,13 @@ export function saveHomeGuestsApi(
   return http.put('*/api/v1/meal-days', async ({ request }) => {
     const fields = (await request.json()) as MealDayFields;
     sent.push(fields);
-    const saved: MealDay = {
-      ...sessionDay(fields.meal_session_id, fields.served_on, {
-        home_guests: fields.home_guests,
+    const saved: MealDay[] = fields.sessions.map((each) => ({
+      ...sessionDay(each.meal_session_id, fields.served_on, {
+        home_guests: each.home_guests,
       }),
       ...totals,
       can_undo: false,
-    };
+    }));
     return HttpResponse.json({
       success: true,
       message: 'Home guests saved',

@@ -308,9 +308,10 @@ export default class MealsService extends Service {
    * answer's Cook for and home guests at once when the date is today.
    */
   async saveHomeGuests(fields: MealDayFields): Promise<void> {
-    const { content } = await this.store.request<SavedMealDay>(
-      saveHomeGuests(fields),
-    );
+    const {
+      content: [content],
+    } = await this.store.request<SavedMealDay[]>(saveHomeGuests(fields));
+    if (!content) return;
     this.showInMonth(monthOf(content.served_on), (grid) => ({
       days: withDay(grid.days, content),
       home_guests_total: content.home_guests_total,

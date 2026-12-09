@@ -110,9 +110,8 @@ module('Unit | Service | meals', function (hooks) {
       await meals.readToday();
 
       await meals.saveHomeGuests({
-        meal_session_id: DINNER_ID,
         served_on: servedOn,
-        home_guests: 1,
+        sessions: [{ meal_session_id: DINNER_ID, home_guests: 1 }],
       });
 
       const today = meals.today;

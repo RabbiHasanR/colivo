@@ -1125,7 +1125,7 @@ export interface paths {
         get?: never;
         /**
          * Save Home Guests
-         * @description Set the home guests of one date and session; staff only (B17, B22).
+         * @description Set a day's home guests in one or more sessions; staff only (B17, B71).
          */
         put: operations["save_home_guests_api_v1_meal_days_put"];
         post?: never;
@@ -2009,6 +2009,32 @@ export interface components {
             photos: components["schemas"]["PhotoOut"][];
         };
         /**
+         * HomeGuestsIn
+         * @description A day's home guests in one or more sessions, saved together (B71).
+         */
+        HomeGuestsIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Sessions */
+            sessions: components["schemas"]["HomeGuestsSessionIn"][];
+        };
+        /**
+         * HomeGuestsSessionIn
+         * @description Home guests for one session of the day (FR-107).
+         */
+        HomeGuestsSessionIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Home Guests */
+            home_guests: number;
+        };
+        /**
          * HomePhotosIn
          * @description Photos to add to the home, saved together: finished uploads (B108).
          */
@@ -2258,24 +2284,6 @@ export interface components {
             sure: boolean;
             /** Is Default */
             is_default: boolean;
-        };
-        /**
-         * MealDayIn
-         * @description Home guests for one date and session (FR-107).
-         */
-        MealDayIn: {
-            /**
-             * Meal Session Id
-             * Format: uuid
-             */
-            meal_session_id: string;
-            /**
-             * Served On
-             * Format: date
-             */
-            served_on: string;
-            /** Home Guests */
-            home_guests: number;
         };
         /**
          * MealDayKeyIn
@@ -3294,16 +3302,6 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
-        /** StandardResponse[MealDayOut] */
-        StandardResponse_MealDayOut_: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            data?: components["schemas"]["MealDayOut"] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
         /** StandardResponse[MealDefaultsOut] */
         StandardResponse_MealDefaultsOut_: {
             /** Success */
@@ -3497,6 +3495,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["HomeChoiceOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[MealDayOut]] */
+        StandardResponse_list_MealDayOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["MealDayOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5891,7 +5900,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MealDayIn"];
+                "application/json": components["schemas"]["HomeGuestsIn"];
             };
         };
         responses: {
@@ -5901,7 +5910,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_MealDayOut_"];
+                    "application/json": components["schemas"]["StandardResponse_list_MealDayOut__"];
                 };
             };
             /** @description Validation Error */
