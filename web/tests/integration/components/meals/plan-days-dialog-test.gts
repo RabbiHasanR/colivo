@@ -663,4 +663,34 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       [[MARUF_ID, RABBI_ID], [RABBI_ID]],
     );
   });
+
+  test('with Everyone or Chosen members the Planned list hides', async function (assert) {
+    // GIVEN a manager's Plan days on 21 Nov, with one planned run of theirs
+    // WHEN  they choose Everyone, Chosen members, then Me again
+    // THEN  the Planned list hides for Everyone and Chosen members, and
+    //       shows again for Me
+    const run = plannedRun('2026-11-27', '2026-11-27', [[LUNCH_ID, '0.0']]);
+    worker.use(plannedMealsApi([run]));
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @canManage={{true}}
+          @members={{MEMBERS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    const shown: boolean[] = [];
+    for (const whose of ['everyone', 'chosen', 'me']) {
+      await click(`[data-test-plan-whose="${whose}"]`);
+      shown.push(document.querySelector('[data-test-planned]') !== null);
+    }
+
+    assert.deepEqual(shown, [false, false, true]);
+  });
 });

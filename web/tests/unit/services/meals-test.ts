@@ -7,6 +7,7 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   BREAKFAST_ID,
   DINNER_ID,
+  HIJAM_ID,
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
@@ -583,7 +584,8 @@ module('Unit | Service | meals', function (hooks) {
     // GIVEN Home read today (21 Nov), and the grid read October and
     //       November (as this month and by name)
     // WHEN  Maruf plans 28 to 30 Nov, and each month is shown again
-    // THEN  November (both reads) is read again; October is not
+    // THEN  November (both reads) is read again, the one on screen (by name,
+    //       read last) at once (B80); October is not
     const log = requestLog();
     const today = todaysMeals({
       members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
@@ -611,8 +613,8 @@ module('Unit | Service | meals', function (hooks) {
 
     assert.deepEqual(await log.sent(), [
       'POST meal-entries/plan',
-      'GET meals',
       'GET meals?month=2026-11-01',
+      'GET meals',
     ]);
   });
 
@@ -662,6 +664,71 @@ module('Unit | Service | meals', function (hooks) {
     const maruf = meals.today?.members[0] ?? { meals: [] };
     const lunch = mealIn(maruf, { id: LUNCH_ID });
     assert.deepEqual([lunch.own, lunch.sure], ['1.0', true]);
+  });
+
+  test("a plan for others shows each changed member's today on Home, and reads only the grid on screen again", async function (assert) {
+    // GIVEN Hijam (manager) read Home and the grid today (21 Nov): Maruf's
+    //       and Rabbi's dinner is 1
+    // WHEN  he plans Maruf and Rabbi not eating dinner today
+    // THEN  the plan is sent and the grid read again at once, nothing else;
+    //       Home shows Maruf's and Rabbi's dinner 0, marked, and Hijam's as
+    //       it was
+    const log = requestLog();
+    const member = (id: string, name: string, dinner: string) =>
+      todayMember(id, name, ['0', '0'], [dinner, '0'], dinner);
+    const away = (id: string, name: string) => {
+      const marked = member(id, name, '0.0');
+      marked.meals[1]!.sure = true;
+      return marked;
+    };
+    worker.use(
+      log.handler,
+      todaysMealsApi(
+        todaysMeals({
+          members: [
+            member(HIJAM_ID, 'Hijam Shusil', '1.0'),
+            member(MARUF_ID, 'Maruf', '1.0'),
+            member(RABBI_ID, 'Rabbi Hasan', '1.0'),
+          ],
+          my_membership_id: HIJAM_ID,
+        }),
+      ),
+      mealMonthApi(mealMonth()),
+      planMealsApi([
+        todaysMeals({
+          members: [
+            member(HIJAM_ID, 'Hijam Shusil', '1.0'),
+            away(MARUF_ID, 'Maruf'),
+            away(RABBI_ID, 'Rabbi Hasan'),
+          ],
+          my_membership_id: HIJAM_ID,
+        }),
+      ]),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.planMeals({
+      served_on: '2026-11-21',
+      eating: false,
+      sessions: [{ meal_session_id: DINNER_ID }],
+      membership_ids: [MARUF_ID, RABBI_ID],
+    });
+
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan', 'GET meals']);
+    assert.deepEqual(
+      meals.today?.members.map((each) => {
+        const dinner = mealIn(each, { id: DINNER_ID });
+        return [each.name, dinner.own, dinner.sure];
+      }),
+      [
+        ['Hijam Shusil', '1.0', false],
+        ['Maruf', '0.0', true],
+        ['Rabbi Hasan', '0.0', true],
+      ],
+    );
   });
 
   test("an undo shows the default on Home, and only its month's grid is read again", async function (assert) {

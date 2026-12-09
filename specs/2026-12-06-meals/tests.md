@@ -1087,7 +1087,7 @@ not eating 26–28 Nov, lunch and dinner, for Maruf and Rabbi → 200, 10
 saved, today's lunch skipped twice as `confirmed` with each member's id;
 `today` has both members' dinner 0 and totals, dinner's Cook for and the
 day's; then Maruf with `membership_ids` [Rabbi] → 403)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › manager plans for chosen members from Meals
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › manager plans for chosen members from Meals ✅ (passed with T80.2 and the Planned re-read only with Me)
 (as Hijam on Meals on 26 Nov: Plan days, Chosen members, tick Maruf and
 Rabbi, Not eating, Next 3 days, Save → one plan with both ids; the popup
 stays open with "Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan,
@@ -1110,7 +1110,9 @@ Confirm today's meals plus the grid's per-session Confirm (run in group
 or `member_total`, and the web `todayChange` helper behind `planMealsApi`
 and `undoMealsApi`; `LOCKED` → `CONFIRMED` in
 `test_a_meal_that_cant_change_is_skipped_with_why[confirmed]` and the undo
-twin's confirmed case.
+twin's confirmed case. While building: "a plan marks stale only its months' grids"
+expects the grid on screen read at once (choice 3), and the plan test
+helper `todayChange` answers each named member.
 
 ### B77 — Meals has Plan days at the top right; Confirm… is gone
 
@@ -1138,5 +1140,5 @@ twin's confirmed case.
 
 ### B80 — With Everyone or Chosen members the Planned list hides; the answer updates Home for every member changed
 
-- [x] T80.1 web integration — `with Everyone or Chosen members the Planned list hides` (`plan-days-dialog-test.gts`)
-- [x] T80.2 web unit — `a plan for others shows each changed member's today on Home, and reads only the grid on screen again` (`services/meals-test.ts`)
+- [x] T80.1 web integration — `with Everyone or Chosen members the Planned list hides` (`plan-days-dialog-test.gts`) ✅
+- [x] T80.2 web unit — `a plan for others shows each changed member's today on Home, and reads only the grid on screen again` (`services/meals-test.ts`) ✅

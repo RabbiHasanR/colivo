@@ -377,30 +377,30 @@ export type TodayChange = Schemas['TodayChangeOut'];
 export type MealUndoFields = Schemas['MealUndoIn'];
 
 /**
- * What a plan or an undo answers for today (B62), from today's meals after
- * it: my meals in the sessions sent and my total, as the one member changed;
- * their Cook for and the day's; null when the dates don't start today, or I
- * don't live here today.
+ * What a plan or an undo answers for today (B62, B78), from today's meals
+ * after it: each named member's meals in the sessions sent and their total
+ * (mine with none named), their Cook for and the day's; null when the dates
+ * don't start today, or none of them lives here today.
  */
 export function todayChange(
   today: TodaysMeals,
   servedOn: string,
   sessionIds: string[],
+  membershipIds?: string[] | null,
 ): TodayChange | null {
-  const me = today.members.find(
-    (each) => each.membership_id === today.my_membership_id,
+  const ids = membershipIds ?? [today.my_membership_id];
+  const changed = today.members.filter((each) =>
+    ids.includes(each.membership_id),
   );
-  if (servedOn !== today.date || !me) return null;
+  if (servedOn !== today.date || !changed.length) return null;
   return {
-    members: [
-      {
-        membership_id: me.membership_id,
-        meals: me.meals.filter((meal) =>
-          sessionIds.includes(meal.meal_session_id),
-        ),
-        member_total: me.total,
-      },
-    ],
+    members: changed.map((member) => ({
+      membership_id: member.membership_id,
+      meals: member.meals.filter((meal) =>
+        sessionIds.includes(meal.meal_session_id),
+      ),
+      member_total: member.total,
+    })),
     sessions: today.sessions
       .filter((session) => sessionIds.includes(session.id))
       .map(({ id, cook_for }) => ({ id, cook_for })),
@@ -431,7 +431,7 @@ export function planMealsApi(
       data: {
         saved: ids.length,
         skipped: [],
-        today: todayChange(today, fields.served_on, ids),
+        today: todayChange(today, fields.served_on, ids, fields.membership_ids),
         ...answer,
       },
     });

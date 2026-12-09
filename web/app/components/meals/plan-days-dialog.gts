@@ -146,9 +146,12 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
     if (answer) await this.readPlanned();
   }
 
-  /** My planned days have been read (none planned is a list too). */
-  get readDone(): boolean {
-    return this.planned !== null;
+  /**
+   * The Planned list shows: my planned days have been read (none planned is
+   * a list too), and the plan is mine; it is the planner's own (B80).
+   */
+  get showsPlanned(): boolean {
+    return this.planned !== null && this.whose === 'me';
   }
 
   /** The ticked sessions, which the plan is for. */
@@ -268,7 +271,8 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
     // With skips the popup stays open to list them, and the new runs (B67);
     // else it is done.
     if (!answer.skipped.length) return this.args.onClose();
-    await this.readPlanned();
+    // The Planned list is mine: read again only when it shows (B80).
+    if (this.whose === 'me') await this.readPlanned();
   }
 
   /**
@@ -339,8 +343,12 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
             </div>
           {{/if}}
         {{/if}}
-        {{#if this.readDone}}
-          <section class="flex flex-col gap-1" aria-label="Planned">
+        {{#if this.showsPlanned}}
+          <section
+            class="flex flex-col gap-1"
+            aria-label="Planned"
+            data-test-planned
+          >
             <h3 class="text-xs font-semibold text-muted">Planned</h3>
             {{#each this.planned as |run|}}
               <div

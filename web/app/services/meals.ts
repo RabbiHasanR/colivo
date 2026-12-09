@@ -106,11 +106,8 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
  */
 function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
   const cookFor = new Map(change.sessions.map((each) => [each.id, each]));
-  const myChange = change.members.find(
-    (each) => each.membership_id === today.my_membership_id,
-  );
-  const mine = new Map(
-    (myChange?.meals ?? []).map((meal) => [meal.meal_session_id, meal]),
+  const changes = new Map(
+    change.members.map((each) => [each.membership_id, each]),
   );
   return {
     ...today,
@@ -119,17 +116,21 @@ function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
       cook_for: cookFor.get(session.id)?.cook_for ?? session.cook_for,
     })),
     cook_for_total: change.cook_for_total,
-    members: today.members.map((member) =>
-      myChange && member.membership_id === myChange.membership_id
-        ? {
-            ...member,
-            total: myChange.member_total,
-            meals: member.meals.map(
-              (meal) => mine.get(meal.meal_session_id) ?? meal,
-            ),
-          }
-        : member,
-    ),
+    // Each member the plan changed: their meals and total (B62, B80).
+    members: today.members.map((member) => {
+      const changed = changes.get(member.membership_id);
+      if (!changed) return member;
+      const meals = new Map(
+        changed.meals.map((meal) => [meal.meal_session_id, meal]),
+      );
+      return {
+        ...member,
+        total: changed.member_total,
+        meals: member.meals.map(
+          (meal) => meals.get(meal.meal_session_id) ?? meal,
+        ),
+      };
+    }),
   };
 }
 
@@ -244,6 +245,8 @@ export default class MealsService extends Service {
 
   /** The month the meal grid shows: a plain copy, as with `today`. */
   @tracked month: MealMonth | null = null;
+  /** The month asked for when the grid was last read; none is this month. */
+  private monthAsked?: string;
 
   /** Open change requests, for the owner and managers on Meals (B41). */
   @tracked requests: ChangeRequest[] = [];
@@ -256,6 +259,7 @@ export default class MealsService extends Service {
 
   /** Read a month's meal grid (from the cache while fresh), this month's with none given. */
   async readMonth(month?: string): Promise<void> {
+    this.monthAsked = month;
     const { content } = await this.store.request<Doc<{ id: string }>>(
       getMealMonth(month),
     );
@@ -295,7 +299,7 @@ export default class MealsService extends Service {
     fields: MealPlanFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(planMeals(fields));
-    return this.showPlanned(fields, content);
+    return await this.showPlanned(fields, content);
   }
 
   /** Put my meals back to the default (B57, B63), shown as a plan is. */
@@ -303,7 +307,7 @@ export default class MealsService extends Service {
     fields: MealUndoFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(undoMeals(fields));
-    return this.showPlanned(fields, content);
+    return await this.showPlanned(fields, content);
   }
 
   /**
@@ -483,14 +487,15 @@ export default class MealsService extends Service {
   }
 
   /**
-   * A plan's or an undo's answer on the page (B62): today's change on Home
-   * and in the cache, and the grids of its months stale; what it saved and
-   * skipped.
+   * A plan's or an undo's answer on the page (B62, B80): each changed
+   * member's today on Home and in the cache, and the grids of its months
+   * stale, the one on screen read again at once (the answer has today
+   * only); what it saved and skipped.
    */
-  private showPlanned(
+  private async showPlanned(
     fields: { served_on: string; until?: string | null },
     answer: MealPlan,
-  ): Pick<MealPlan, 'saved' | 'skipped'> {
+  ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     if (this.today && answer.today) {
       const { sessions, cook_for_total, members } = withChange(
         this.today,
@@ -498,8 +503,13 @@ export default class MealsService extends Service {
       );
       this.showToday({ sessions, cook_for_total, members });
     }
-    this.gridsStale(fields.served_on, fields.until ?? fields.served_on);
+    const until = fields.until ?? fields.served_on;
+    this.gridsStale(fields.served_on, until);
     this.store.markStale('meal-plan');
+    const shown = this.month?.month;
+    if (shown && [monthOf(fields.served_on), monthOf(until)].includes(shown)) {
+      await this.readMonth(this.monthAsked);
+    }
     return { saved: answer.saved, skipped: answer.skipped };
   }
 
