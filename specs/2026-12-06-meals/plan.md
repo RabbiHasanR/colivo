@@ -378,7 +378,74 @@ requirements.md → From use (groups 12–14)).
   and stepper per session; For: Today, Next N days, Rest of month); the
   answer's skipped list shown in the popup.
 
-## 15. Verify and document
+## 15. Today toggles and small answers
+
+Added on 9 Dec 2026 after a manual check of groups 12–14 (see
+requirements.md → From use (groups 15–16)).
+
+- **Behaviours:** B62–B64 (changes B56, B57).
+- **Acceptance:** backend `test_member_is_eating_all_today_then_undoes_it`
+  (at 10:00 on 21 Nov, lunch and dinner "1 · default", Rabbi eating lunch
+  too: Maruf plans eating in lunch and dinner → `today` has only his lunch
+  and dinner, his total 2 and their Cook for, no other member; one undo
+  for both → 2 saved, both default; a plan for 23 Nov alone → `today`
+  null); web `web/tests/acceptance/eating-test.ts` › member is eating all
+  day, then undoes it (Eating today sends one plan and shows both ✓ with
+  the button pressed; pressed again sends one undo for both; a third
+  press after Not eating today on one already-✗ session sends only the
+  other).
+- **Tables:** none.
+- **Backend:** `schemas.py`: `TodayChangeOut` (`meals`, `member_total`,
+  `sessions` [`id`, `cook_for`], `cook_for_total`), `MealPlanOut.today`
+  becomes `TodayChangeOut | None`; `MealUndoIn` (`served_on`, `until?`,
+  `meal_session_ids`, the plan's checks). `eating.py`: `plan_meals` builds
+  the today change from the meals it saved today, not `todays_meals`;
+  `undo_meal` becomes `undo_meals` over the dates and sessions, skipping
+  with `skip_reason` as a plan does, answering `MealPlanOut`. `router.py`:
+  `POST /meal-entries/undo` takes `MealUndoIn`.
+- **Contract:** `make api-export api-types`.
+- **Web:** `MealsService.planMeals` and `undoMeals` put the today change
+  into `meals.today` and the cache, and mark stale only the cached grid
+  months the plan's dates fall in (no other read). My meals today:
+  **✓ Eating today** before **Not eating today**, both pressed when every
+  open session has their answer, sending only the sessions that change;
+  pressed again, one undo for every open session. Skips from either show
+  as the refusal line does ("Skipped: Lunch, 21 Nov, closed").
+- **Requests:** ✓, ✗, Eating today, Not eating today and Undo are one POST
+  each, none when nothing changes; no GET follows.
+
+## 16. Planned days
+
+- **Behaviours:** B65–B67.
+- **Acceptance:** backend `test_member_sees_and_clears_planned_days`
+  (on Thu 26 Nov at 10:00 Maruf plans not eating 27–29 Nov in lunch and
+  dinner and eating 1–3 Dec with lunch 2 → planned is two runs, 27–29 Nov
+  not eating and 1–3 Dec eating lunch 2, dinner 1; one undo of 27–29 Nov
+  → planned is the December run only); web
+  `web/tests/acceptance/plan-days-test.ts` › member changes a planned run
+  (Plan days… lists "✗ Not eating · 27–29 Nov · Lunch, Dinner"; Edit fills
+  Not eating, both sessions, From 27 Nov, Next 3 days; untick dinner,
+  Eating, Save sends one plan; Clear on the run sends one undo and the
+  list reads "Nothing planned yet.").
+- **Tables:** none: the unique (`membership_id`, `served_on`,
+  `meal_session_id`) index finds a member's meals by date.
+- **Backend:** `schemas.py`: `PlannedOut`. `eating.py`:
+  `planned_meals(session, member, now)`: my marked entries from today to
+  the end of next month, grouped into runs. `router.py`:
+  `GET /meal-entries/planned`.
+- **Contract:** `make api-export api-types`.
+- **Web:** `getPlannedMeals()` a cached read of `meal-plan` records (by
+  their `id`); read when Plan days opens, not with Home. Plan, undo and a
+  save on Home mark `meal-plan` stale; the open popup reads it again after
+  its own Save or Clear. `meals/plan-days-dialog.gts`: the Planned list,
+  Edit (fills the form) and Clear.
+- **Requests:** opening Plan days is one GET (none while fresh); Clear is
+  one POST and one GET; Save one POST, and one GET while the popup stays
+  open.
+- **End-to-end:** `web/e2e/meals.spec.ts`: the plan-days journey also
+  opens Plan days again, sees the run and clears it.
+
+## 17. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
@@ -389,6 +456,7 @@ requirements.md → From use (groups 12–14)).
   weights by month, the lock at the closing time, undo before it, change
   requests, defaults read live and written at confirm, the eating mark
   read from the counts, Plan days as one entry per date and session,
+  small plan and undo answers, planned runs grouped by the API,
   billable meals and cost per meal, totals from PostgreSQL); **Known
   limitations** (no bulk day edit for the owner and managers; Plan days
   is for one's own meals, not guests; no defaults by day of the week;

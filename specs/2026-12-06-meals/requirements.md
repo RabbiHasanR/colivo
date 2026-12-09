@@ -71,6 +71,9 @@ Technical rules: [tech-stack.md](../tech-stack.md); schema:
   on the grid; guest meals on Home; Plan days (eating or not eating for a
   range of days)
   ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **From use (groups 15–16, agreed 9 Dec 2026):** small plan and undo
+  answers; undo many meals in one request; "✓ Eating today"; the today
+  buttons as toggles; a Planned list in Plan days with Edit and Clear.
 
 **Out of scope**
 
@@ -218,6 +221,40 @@ first); after it they ask, as before.
   or on a date the member doesn't live in the home are skipped and listed.
   One request; every entry is kept in history.
 
+### From use (groups 15–16)
+
+Agreed with the user on 9 Dec 2026, after a manual check of groups 12–14.
+They change B56, B57 and B60. As before, every action is a member's own, on
+their own meals, until the lock.
+
+- **Small answers:** planning and undoing answer only what changed today:
+  my meals in the sessions that changed, my day's total, those sessions'
+  Cook for and the day's Cook for. A plan that doesn't touch today answers
+  nothing for today. The grid is read again only for the months a plan
+  touched. (Until now a plan answered all of today's meals for every
+  member.)
+- **Undo many in one request:** undo takes a date, an optional last date
+  and the sessions, as a plan does. A meal that can't change (locked, off,
+  outside the stay) is skipped and listed, as in a plan, instead of
+  refusing the whole undo.
+- **✓ Eating today** sits beside **Not eating today** under the sessions.
+  It does for every open session what ✓ I'm eating does for one: the count
+  shown if above 0, else the default, else 1.
+- **The today buttons are toggles:** Eating today shows pressed when every
+  open session is ✓, Not eating today when every open one is ✗. Pressing
+  one sends only the open sessions not already in that answer. Pressing the
+  pressed one again is Undo for every open session, back to the default
+  (as B57 for one session). Nothing to change sends nothing.
+- **Planned days in Plan days:** the popup opens with a **Planned** list:
+  my answered meals (✓ or ✗) from today to the end of next month, as runs
+  of consecutive days with the same answer, sessions and counts, such as
+  "✗ Not eating · 27–29 Nov · Lunch, Dinner". Each run has **Edit**, which
+  fills the form with it (saving replaces those days, the latest choice
+  wins), and **Clear**, which puts every meal of the run back to the
+  default in one undo. Nothing planned: "Nothing planned yet." The list is
+  read when the popup opens, kept in the cache, and read again after any
+  change to my meals.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -236,6 +273,7 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | My profile (group 10)         | `web/WebProfile.html`                                                                                  | _Proposed:_ a **My default meals** card: a stepper per session and a "Use the home's default" switch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Home (groups 12–14)           | `web/WebDashboard.html` and the other Home designs                                                     | _Agreed 8 Dec 2026, the design has none of it:_ per open session My meals today shows Own and **Guests** − / +, **✓ I'm eating** and **✗ Not eating**; pressing the pressed one again is Undo (back to the default). Under the sessions: **Not eating today** and **Plan days…**. Plan days opens a popup: Eating or Not eating; a checkbox per session that is on, each with a stepper starting at "default" when eating; From (today) and For: Today, Next N days, Rest of month; Save. After saving it lists what was skipped ("Skipped: Breakfast, 8 Dec, closed"). Today's meals shows ✗ next to members not eating. At narrow widths a session's controls wrap under its name. The lock note ends "Bringing a guest? Ask to change." instead of the design's "Add it in the meal grid" link: open sessions take guests on Home, locked ones need a request (agreed 8 Dec 2026, group 13).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Meal grid (group 12)          | `web/WebMeals.html`                                                                                    | _Agreed 8 Dec 2026:_ a cell its member answered shows a small ✓ (eating) or ✗ (not eating) after the count.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Home (groups 15–16)           | `web/WebDashboard.html` and the other Home designs                                                     | _Agreed 9 Dec 2026, the design has none of it:_ under the sessions, **✓ Eating today** before **Not eating today**, each pressed (as ✓ and ✗ are) when every open session has that answer. Plan days opens with **Planned**: one line per run, "✗ Not eating · 27–29 Nov · Lunch, Dinner" or "✓ Eating · 1–5 Dec · Lunch 2, Dinner", each with **Edit** and **Clear**; "Nothing planned yet." when empty. Edit fills the form below; Clear lists anything skipped, as Save does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## API
 
@@ -299,6 +337,14 @@ input is 422; a broken rule is 400 with a code.
 | POST   | `/api/v1/meal-entries/plan` | Logged in | `MealPlanIn` (`served_on`, `until?`, `eating`, `sessions` [`meal_session_id`, `own?`]); my own meals | 200 `MealPlanOut` (`saved` count, `skipped` [`meal_session_id`, `served_on`, `reason`: locked, off, outside_stay], `today` as `GET /meals/today`). Used by ✓, ✗, Not eating today and Plan days. 400 `out_of_range` (`served_on` before today, `until` after next month). 404 another home's session. 422 `until` before `served_on`, a session twice, no session, `own` with not eating, `own` 0 with eating. **New** (groups 12, 14) |
 | POST   | `/api/v1/meal-entries/undo` | Logged in | `{ meal_session_id, served_on }`; my own meal                                                        | 200 as `PUT /meal-entries`: the meal after (the default, `is_default` true) and the totals. 400 `meal_locked`. 404 another home's session. **New** (group 12)                                                                                                                                                                                                                                                                          |
 | PUT    | `/api/v1/meal-entries`      | Logged in | —                                                                                                    | Unchanged; My meals today's Guests stepper uses it (group 13).                                                                                                                                                                                                                                                                                                                                                                         |
+
+### Groups 15–16 — From use (agreed 9 Dec 2026)
+
+| Method | Path                           | Role      | Request                                                                                                | Response                                                                                                                                                                                                                                                                                                                                       |
+| ------ | ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/meal-entries/plan`    | Logged in | Unchanged                                                                                              | 200 `MealPlanOut`: `saved`, `skipped` as before; `today` is now `TodayChangeOut` or null when no meal of today changed: `meals` (my `MealCountOut` in the sessions that changed), `member_total`, `sessions` [`id`, `cook_for`] for those sessions, `cook_for_total`. **Changed** (group 15)                                                  |
+| POST   | `/api/v1/meal-entries/undo`    | Logged in | `MealUndoIn` (`served_on`, `until?`, `meal_session_ids`); my own meals                                 | 200 `MealPlanOut` as a plan: `saved` is how many went back to the default; locked, off and outside-stay meals are skipped and listed (no more 400 `meal_locked`). 400 `out_of_range`, 404, 422 (`until` before `served_on`, no session, a session twice) as a plan. **Changed** (group 15)                                                    |
+| GET    | `/api/v1/meal-entries/planned` | Logged in | —                                                                                                      | 200 list of `PlannedOut` (`id`, `from`, `until`, `eating`, `sessions` [`meal_session_id`, `own`]): my answered meals from today to the end of next month, as runs of consecutive days with the same answer, sessions and counts, by `from`, eating first. `id` is `from` and the answer (`2026-11-27:not-eating`). **New** (group 16) |
 
 ## Data model changes
 
@@ -404,6 +450,11 @@ Third Gate 0 (8 Dec 2026, groups 12–14), with the user:
 | Plan days over set days  | Replaces what was set; guest meals stay                                                                                                                                                          | User's choice (8 Dec 2026): the latest choice wins                                     |
 | Plan days reach          | From today to the end of next month; "Rest of month" is the start date's month                                                                                                                   | User's choice (8 Dec 2026); the members' date limit                                    |
 | Screens for groups 12–14 | The rows agreed on 8 Dec 2026 under Screens                                                                                                                                                      | User's choice (8 Dec 2026); the design has none of them                                |
+| From use (groups 15–16)  | Small plan and undo answers; undo many in one request; ✓ Eating today; the today buttons as toggles; the Planned list with Edit and Clear | User's choice (9 Dec 2026), after a manual check of groups 12–14 |
+| Today buttons            | Toggles: pressed when every open session has the answer; pressed again is Undo for all; only changed sessions are sent | User's choice (9 Dec 2026); rejected: off once applied, or pressable but sending nothing |
+| Planned days             | A Planned list in the Plan days popup with Edit and Clear; runs grouped by the API so the mobile app gets the same | User's choice (9 Dec 2026); rejected: a calendar (more design work), a line on Home (a bigger Home read) |
+| Undo after the lock      | Skipped and listed, as a plan, so undoing a range never fails for one closed meal | Agreed 9 Dec 2026 with undo many; changes B57's 400 |
+| Cache shape              | One cached record per screen (today's meals, a month's grid), changed in place by each answer; no record per meal entry | Agreed 9 Dec 2026: totals and Cook for are the API's calculations, so the web never works them out |
 
 ## Constraints
 

@@ -244,6 +244,36 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
   session or one twice, a count with not eating or 0 with eating (422);
   another home's session is 404. [backend] [web]
 
+### Today toggles and small answers (group 15)
+
+- B62 — A plan or an undo answers only what changed today: the member's
+  meals in the sessions that changed, their day's total, those sessions'
+  Cook for and the day's Cook for; nothing for today when no meal of today
+  changed. The web shows it with nothing read again, and only the grid
+  months the dates fall in are read again when next shown. [backend] [web]
+- B63 — Undo takes a date, an optional last date and several sessions, in
+  one request; every meal goes back to the default (B57). Locked, off and
+  outside-stay meals are skipped and listed, as in a plan; dates and
+  sessions are checked as a plan's (400, 404, 422). Changes B57's 400.
+  [backend] [web]
+- B64 — My meals today has "✓ Eating today" beside "Not eating today". Each
+  shows pressed when every open session has its answer; pressing it sends
+  one request with only the open sessions that change (Eating today: the
+  count shown if above 0, else the default, else 1); pressing the pressed
+  one again is one undo for every open session; nothing to change sends
+  nothing. Skips show under the sessions. [web]
+
+### Planned days (group 16)
+
+- B65 — `GET /meal-entries/planned` lists a member's answered meals from
+  today to the end of next month as runs of consecutive days with the same
+  answer, sessions and counts. [backend]
+- B66 — Plan days opens with the Planned list ("✗ Not eating · 27–29 Nov ·
+  Lunch, Dinner"), or "Nothing planned yet."; it is read once and kept in
+  the cache, and read again after a change to the member's meals. [web]
+- B67 — Edit fills the form with a run; Save replaces those days. Clear
+  puts the run back to the default in one undo and lists any skips. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -262,7 +292,7 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–14) is complete: each selected
+Every group's section in `tests.md` (groups 2–16) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
@@ -330,6 +360,17 @@ is groundwork and has no tests.
    shows Maruf's ✓ and ✗; Hijam sets one of Maruf's ✓ lunches to 0 and it
    shows ✗. Turn Breakfast on, confirm a day with a default breakfast:
    Maruf's billable meals rise by 0.5, not 0.25.
+
+9. **Groups 15–16.** With the browser's network tab open, as Maruf on Home
+   at 10:00: **✓ Eating today** is one POST whose answer holds only
+   Maruf's meals and Cook for, and the button shows pressed; pressing it
+   again is one undo and both read "1 · default". Press ✗ on lunch, then
+   **Not eating today**: one POST with dinner only; pressing it again is
+   one undo. No GET follows any of them. **Plan days…** not eating 27–29
+   Nov: one POST with `today` null. Open Plan days again: one GET and the
+   run is listed; close and reopen within a minute: no GET. **Edit** the
+   run to lunch only and Save; **Clear** it: "Nothing planned yet." and
+   the grid shows those days at the default.
 
 ## Done means
 
