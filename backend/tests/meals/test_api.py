@@ -2587,3 +2587,64 @@ def test_member_changes_only_todays_meals_directly(
         "Dinner": False,
     }
     assert planned.status_code == 200
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: plan days for others")
+def test_manager_plans_not_eating_for_chosen_members(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Thu 26 Nov at 10:00 in Dhaka; Hijam (manager) confirmed today's
+          lunch
+    WHEN  Hijam plans not eating 26 to 28 Nov in lunch and dinner for Maruf
+          and Rabbi; then Maruf plans for Rabbi
+    THEN  10 are saved and today's lunch is skipped for both as confirmed,
+          with each member; today has both members' dinner 0 and totals,
+          dinner's Cook for and the day's; Maruf's plan is 403
+    """
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
+    lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
+    chosen = [str(flat.maruf.id), str(flat.rabbi.id)]
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-26", "meal_session_ids": [lunch]},
+    )
+
+    planned = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(
+            flat,
+            "Lunch",
+            "Dinner",
+            served_on="2026-11-26",
+            until="2026-11-28",
+            eating=False,
+            membership_ids=chosen,
+        ),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    for_rabbi = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", membership_ids=[str(flat.rabbi.id)]),
+    )
+
+    assert planned.status_code == 200
+    data = planned.json()["data"]
+    assert data["saved"] == 10
+    assert [
+        (each["membership_id"], each["meal_session_id"], each["reason"])
+        for each in data["skipped"]
+    ] == [(member, lunch, "confirmed") for member in chosen]
+    today = data["today"]
+    assert sorted(
+        (
+            each["membership_id"],
+            [(meal["meal_session_id"], meal["own"]) for meal in each["meals"]],
+            each["member_total"],
+        )
+        for each in today["members"]
+    ) == sorted((member, [(dinner, "0.0")], "0.0") for member in chosen)
+    assert [each["id"] for each in today["sessions"]] == [dinner]
+    assert "cook_for_total" in today
+    assert for_rabbi.status_code == 403
