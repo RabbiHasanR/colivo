@@ -879,7 +879,7 @@ and expects that GET before the plan, as opening Plan days reads the list.
 - [ ] T67.6 web — Save after Edit replaces those days _(the plan's rule: T60.x and B60 in the backend)_
 
 End-to-end: `web/e2e/meals.spec.ts`'s plan-days journey also opens Plan
-days again, sees the run and clears it (run in group 19 with
+days again, sees the run and clears it (run in group 23 with
 `docker compose up`).
 
 ## Group 17 — Confirm on Home

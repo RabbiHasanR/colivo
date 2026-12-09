@@ -484,7 +484,108 @@ requirements.md → From use (groups 15–16)).
 - **Requests:** each Save is one PUT; Home and the cached grid show the
   answer (`showSaved`, `saveHomeGuests`); no GET.
 
-## 19. Verify and document
+## 19. Home guests in one request
+
+Added on 9 Dec 2026 after using groups 17–18 (see requirements.md → From
+use (groups 19–22)). Groups 19–22 change no tables.
+
+- **Behaviours:** B71–B72 (changes B17).
+- **Acceptance:** backend
+  `test_manager_sets_lunch_and_dinner_home_guests_in_one_request` (as Hijam
+  on 21 Nov, lunch 1 and dinner 2 in one PUT → both saved, the day's Cook
+  for rises by 3 and the month's home guests are 3; with dinner turned
+  off, lunch 2 and dinner 1 → 400 and lunch stays 1); web
+  `web/tests/acceptance/meal-grid-test.ts` › manager sets two sessions'
+  home guests in one save (on Meals, 21 Nov's Home guests cell, plus on
+  lunch and dinner, Save: one `PUT meal-days` with both; the grid's Home
+  guests and Month row show them; no GET follows).
+- **Backend:** `schemas.py`: `HomeGuestsIn` (`served_on`, `sessions`
+  [`meal_session_id`, `home_guests`], at least one, each once) and
+  `HomeGuestsOut`. `service.py`: `save_home_guests` checks every session
+  before saving any, saves each with its history, one commit. `router.py`:
+  `PUT /meal-days` takes `HomeGuestsIn`.
+- **Contract:** `make api-export api-types`.
+- **Web:** `meals/home-guests-dialog.gts` sends the changed sessions in
+  one save; `MealsService.saveHomeGuests` puts the answer into the cached
+  grid and Home's today.
+- **Requests:** one PUT per Save, none when nothing changed; no GET.
+- **Tests that change** (approved 9 Dec 2026): the `PUT /meal-days` API
+  tests (the request's shape) and the popup's one-save-per-session test.
+
+## 20. This month is the last
+
+- **Behaviours:** B73–B74 (changes B5, B14, B16, B36, B61, B65).
+- **Acceptance:** backend `test_nothing_is_set_or_planned_after_this_month`
+  (on 26 Nov: the grid offers the home's first month to November and
+  refuses December; Hijam's save for Maruf on 1 Dec and Maruf's plan to
+  1 Dec are 400 `out_of_range`; a plan to 30 Nov saves; planned lists
+  nothing after 30 Nov); web `web/tests/acceptance/plan-days-test.ts` ›
+  a plan stops at the month's end (on 26 Nov the month choice ends at
+  November, and Plan days' From and Next days can't pass 30 Nov).
+- **Backend:** `service.py`: `last_meal_day` is the end of this month and
+  `months_offered` ends at this month; the save, plan, undo, planned list
+  and the grid's `last_day` follow from them.
+- **Contract:** `make api-export api-types` (docstrings only, if any).
+- **Web:** the month choice already reads `months`. Plan days caps From
+  and Next days at the month's end. The limit is the API's: check at the
+  sketch whether Home's `GET /meals/today` needs a `last_day` for it.
+- **Tests that change** (approved 9 Dec 2026 with "this month is the
+  last"): those that expect next month in the month choice, a save or
+  plan up to the end of next month, or a planned run in next month.
+
+## 21. A member changes today only
+
+- **Behaviours:** B75–B76 (changes B5, B15, B36).
+- **Acceptance:** backend `test_member_changes_only_todays_meals_directly`
+  (on 26 Nov at 12:30 Maruf saves today's dinner: saved; today's lunch:
+  400, closed; tomorrow's lunch: 400; the grid gives Maruf today as his
+  only open day, with lunch closed for him; a plan for tomorrow still
+  saves); web `web/tests/acceptance/meal-grid-test.ts` › member opens only
+  today's open cells (at 12:30 Maruf's 26 Nov dinner cell opens; his
+  26 Nov lunch and 27 Nov cells don't).
+- **Backend:** `service.py`: a member's save for another day is refused
+  with its own message ("Plan later days with Plan days."), before the
+  closing-time check; a member's open days are today alone; the grid says
+  which of today's sessions have closed for the one looking. Plans, undo
+  and change requests are unchanged.
+- **Contract:** `make api-export api-types`.
+- **Web:** `opens()` in `meals/meal-grid.gts` leaves closed sessions
+  shut, as it does confirmed ones.
+- **Tests that change** (approved 9 Dec 2026): those where a member
+  changes a later day from the grid or through `PUT /meal-entries`.
+
+## 22. Plan days on Meals, for others too
+
+- **Behaviours:** B77–B80 (changes B37 on the web, B60).
+- **Acceptance:** backend `test_manager_plans_not_eating_for_chosen_members`
+  (on 26 Nov at 10:00, lunch confirmed by Hijam: Hijam plans not eating
+  26–28 Nov in lunch and dinner for Maruf and Rabbi → 10 saved, today's
+  lunch skipped for both as confirmed; `today` has both members' dinner
+  and day totals; Maruf naming Rabbi → 403); web
+  `web/tests/acceptance/plan-days-test.ts` › manager plans for chosen
+  members from Meals (Plan days on Meals, Chosen members, tick Maruf and
+  Rabbi, Not eating, Next 3 days, Save: one plan with both ids; "Skipped:
+  Maruf, Lunch, 26 Nov, confirmed"; no Planned list; the grid shows ✗ for
+  both, with no GET of today).
+- **Backend:** `schemas.py`: `MealPlanIn.membership_ids` (optional, at
+  least one, each once); `SkippedOut.membership_id` and the `confirmed`
+  reason; `TodayChangeOut` per changed member. `router.py`: a member
+  naming anyone but themselves → 403. `eating.py`: `plan_meals` finds
+  each member in the home (404 otherwise, locked as now) and plans each;
+  the closing time is the planner's, the stay the member's; a confirmed
+  session is skipped for everyone.
+- **Contract:** `make api-export api-types`.
+- **Web:** `templates/authenticated/meals.gts`: **Plan days** at the top
+  right; `meals/confirm-range.gts` and its tests removed.
+  `meals/plan-days-dialog.gts`: **Whose meals** for `canManage`, the
+  checkboxes from this month's grid members still living there; the
+  Planned list only with Me. `MealsService.planMeals` puts each changed
+  member's today into Home and the cache.
+- **Requests:** Save is one POST; Planned is read with Me only, as before.
+- **Tests that change** (approved 9 Dec 2026): the Confirm… tests go with
+  the popup; the plan answer's `today` tests follow its new shape.
+
+## 23. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
@@ -497,15 +598,20 @@ requirements.md → From use (groups 15–16)).
   read from the counts, Plan days as one entry per date and session,
   small plan and undo answers, planned runs grouped by the API, the
   closing time as a member's lock only, confirming and changing today on
-  Home,
+  Home, home guests per day in one request, this month as the last, a
+  member's direct changes today only (kept by the API), plans for others,
   billable meals and cost per meal, totals from PostgreSQL); **Known
   limitations** (no bulk day edit for the owner and managers; Plan days
-  is for one's own meals, not guests; no defaults by day of the week;
-  cost per meal waits for Phase 4; no month close yet, so any month can
-  be changed).
-- `colivo-design/requirements.md`: change lines on FR-08 (own meals to
-  10, the lock at the closing time, change requests, eating or not
-  eating, undo, Plan days), FR-106 (owner and managers, closing times,
+  sets own meals, not guests, so a member logs a guest on the day;
+  planning stops at the end of this month; past days are confirmed per
+  session on the web, a range only through the API; the Planned list
+  shows the planner's own meals; no defaults by day of the week; cost per
+  meal waits for Phase 4; no month close yet, so any month can be
+  changed).
+- `colivo-design/requirements.md`: change lines on FR-09 (a member
+  changes today directly and later days through Plan days, to the end of
+  this month), FR-08 (own meals to 10, the lock at the closing time,
+  change requests, eating or not eating, undo, Plan days), FR-106 (owner and managers, closing times,
   any weight, own sessions, a default of 1 plate) and FR-108 (undo before
   the closing time, confirming a range); the Default meal pattern row
   moves from P2 to built.

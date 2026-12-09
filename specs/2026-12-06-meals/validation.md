@@ -293,6 +293,58 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
   to change today's home guests in the home guests popup; Save is one
   request, and Home and the cached grid show the answer. [web]
 
+### Home guests in one request (group 19)
+
+- B71 — The owner or a manager saves a day's home guests in several
+  sessions in one request; the answer has each session's day, the day's
+  Cook for, and the day's and month's home guests. All or nothing: a
+  session that is off refuses the whole save (400) and nothing changes;
+  no session or one twice is 422. Each change is kept in history. Changes
+  B17's one session per request. [backend]
+- B72 — The home guests popup, on Meals and on Home, sends one request
+  with only the sessions whose count changed, none when nothing changed;
+  the grid and Home show the answer with nothing read again. [web]
+
+### This month is the last (group 20)
+
+- B73 — The month choice offers the home's first month to this month, for
+  everyone; a later month is refused (400). Changes B14. [backend] [web]
+- B74 — Meals are set, planned, undone and listed as planned only up to
+  the end of this month, for everyone: a later date is 400 `out_of_range`,
+  and Plan days' From and Next days stop at the month's end. Meals already
+  saved in a later month stay. Changes B5, B16, B36, B61, B65.
+  [backend] [web]
+
+### A member changes today only (group 21)
+
+- B75 — A member's save of their own meals for any day but today is
+  refused (400), whatever the client: later days change through Plan days
+  (B60), closed ones through a request (B40). The owner and managers are
+  unchanged (B16). Changes B5, B36. [backend]
+- B76 — On the grid a member's own cells open only for today, in a session
+  that hasn't closed or been confirmed for them; every other cell is text.
+  Changes B15. [backend] [web]
+
+### Plan days on Meals, for others too (group 22)
+
+- B77 — Meals has **Plan days** at the top right, opening Home's popup;
+  **Confirm today's meals** stays beside it for the owner and managers,
+  and **Confirm…** is gone: past days are confirmed per session (B19).
+  Changes B37 on the web. [web]
+- B78 — The owner or a manager plans meals for themselves, everyone, or
+  chosen members in one request; each member's meals are saved as their
+  own plan would be (B60), except that the closing time never stops the
+  owner and managers. Meals of a member not living there that day, of a
+  session that is off, or of a confirmed session are skipped and listed
+  with the member. No plan changes a confirmed session, whoever plans.
+  [backend] [web]
+- B79 — A member who plans for anyone but themselves is refused (403);
+  another home's member is 404; an empty list or a member twice is 422.
+  [backend]
+- B80 — With Everyone or Chosen members the popup hides the Planned list;
+  the answer updates Home and the cached grid for every member it changed,
+  with nothing read again. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -311,7 +363,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–18) is complete: each selected
+Every group's section in `tests.md` (groups 2–22) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
@@ -325,8 +377,8 @@ is groundwork and has no tests.
    (`WebDashboard.html`) set your lunch to 1 and dinner to 1 with My meals
    today; Today's meals and Cook for update. Log in as Maruf
    (`WebMemberHome.html`): set lunch 0, dinner 1; open the meal grid
-   (`WebMeals.html`) and add a guest to tomorrow's dinner from the popup
-   ("1+1"); yesterday's cell doesn't open. As Hijam (`WebManagerHome.html`)
+   (`WebMeals.html`) and add a guest to today's dinner from the popup
+   ("1+1"); yesterday's and tomorrow's cells don't open. As Hijam (`WebManagerHome.html`)
    add a home guest to today's dinner: Cook for rises by 1 and By member
    doesn't. Confirm lunch: "Confirmed by Hijam · …"; as Maruf, lunch is
    locked with the design's sentence. As Hijam change Maruf's confirmed
@@ -340,9 +392,9 @@ is groundwork and has no tests.
    meals change, last month's don't. Turn Breakfast off: its past meals
    stay in this month's grid. Try to turn every session off: refused. As
    Hijam and Maruf the card is text.
-3. **Dates.** Choose last month and next month on the grid; the month after
-   next isn't offered. As Maruf, a date after his stay ends or after next
-   month can't be changed.
+3. **Dates.** Choose last month on the grid; next month isn't offered.
+   As Maruf, a date after his stay ends or after this month can't be
+   changed.
 4. **Widths.** Home (each role), the meal grid with its popup, and Home
    rules at **320px, 768px and 1280px**, in the light scheme (the design's
    only one): no horizontal page scroll, the grid scrolls in its own box
@@ -401,6 +453,16 @@ is groundwork and has no tests.
     grid show it. Click dinner's Home guests: Save is one PUT and Cook for
     follows. No GET follows any of them. As Maruf the table's cells don't
     open.
+
+11. **Groups 19–22.** With the network tab open, as Hijam on Meals: open a
+    day's Home guests, change lunch and dinner, Save: one PUT with both;
+    on Home the same. The month choice ends at this month. As Maruf at
+    12:30 on the grid: today's dinner opens, today's lunch and tomorrow
+    don't; Plan days on Meals plans tomorrow. As Hijam, Plan days on Meals
+    with Chosen members (Maruf, Rabbi), not eating for three days from
+    today after lunch is confirmed: one POST; lunch today is skipped for
+    both and named; the grid shows ✗ for both. No Confirm… button; a past
+    day's Confirm lunch works. As Maruf, Whose meals isn't shown.
 
 ## Done means
 
