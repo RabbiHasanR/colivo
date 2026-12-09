@@ -860,6 +860,18 @@ const PAGES = [
   },
   { name: 'home', path: '/', loggedIn: true },
   {
+    name: 'home-meal-cell',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-meal-open]',
+  },
+  {
+    name: 'home-home-guests',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-home-guests-open]',
+  },
+  {
     name: 'home-plan-days',
     path: '/',
     loggedIn: true,
