@@ -1066,7 +1066,10 @@ export interface paths {
         put?: never;
         /**
          * Plan Meals
-         * @description Set my own meals, eating or not, with the mark (B55, B56).
+         * @description Set own meals, eating or not, with the mark, mine or others' (B55, B78).
+         *
+         *     Raises:
+         *         HTTPException: 403 for a member naming anyone but themselves (B79).
          */
         post: operations["plan_meals_api_v1_meal_entries_plan_post"];
         delete?: never;
@@ -2475,7 +2478,7 @@ export interface components {
         };
         /**
          * MealPlanIn
-         * @description My own meals, eating or not, in some sessions from a date (B55, B56).
+         * @description Own meals, eating or not, in some sessions from a date (B55, B56, B78).
          */
         MealPlanIn: {
             /**
@@ -2489,6 +2492,8 @@ export interface components {
             eating: boolean;
             /** Sessions */
             sessions: components["schemas"]["PlanSessionIn"][];
+            /** Membership Ids */
+            membership_ids?: string[] | null;
         };
         /**
          * MealPlanOut
@@ -2561,6 +2566,21 @@ export interface components {
             until?: string | null;
             /** Meal Session Ids */
             meal_session_ids: string[];
+        };
+        /**
+         * MemberChangeOut
+         * @description A member's meals that a plan or an undo changed today (B62, B78).
+         */
+        MemberChangeOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Meals */
+            meals: components["schemas"]["MealCountOut"][];
+            /** Member Total */
+            member_total: string;
         };
         /**
          * MemberIn
@@ -3143,15 +3163,20 @@ export interface components {
         };
         /**
          * SkipReason
-         * @description Why a planned meal was left as it is (B56).
+         * @description Why a planned meal was left as it is (B56, B78).
          * @enum {string}
          */
-        SkipReason: "locked" | "off" | "outside_stay";
+        SkipReason: "locked" | "confirmed" | "off" | "outside_stay";
         /**
          * SkippedOut
-         * @description A planned meal left as it is, and why (B56).
+         * @description A planned meal left as it is, whose, and why (B56, B78).
          */
         SkippedOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
             /**
              * Meal Session Id
              * Format: uuid
@@ -3535,13 +3560,11 @@ export interface components {
         };
         /**
          * TodayChangeOut
-         * @description What a plan or an undo changed today, for Home (B62).
+         * @description What a plan or an undo changed today, for Home (B62, B78).
          */
         TodayChangeOut: {
-            /** Meals */
-            meals: components["schemas"]["MealCountOut"][];
-            /** Member Total */
-            member_total: string;
+            /** Members */
+            members: components["schemas"]["MemberChangeOut"][];
             /** Sessions */
             sessions: components["schemas"]["CookForOut"][];
             /** Cook For Total */

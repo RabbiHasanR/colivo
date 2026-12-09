@@ -378,8 +378,9 @@ export type MealUndoFields = Schemas['MealUndoIn'];
 
 /**
  * What a plan or an undo answers for today (B62), from today's meals after
- * it: my meals in the sessions sent, my total, their Cook for and the day's;
- * null when the dates don't start today, or I don't live here today.
+ * it: my meals in the sessions sent and my total, as the one member changed;
+ * their Cook for and the day's; null when the dates don't start today, or I
+ * don't live here today.
  */
 export function todayChange(
   today: TodaysMeals,
@@ -391,8 +392,15 @@ export function todayChange(
   );
   if (servedOn !== today.date || !me) return null;
   return {
-    meals: me.meals.filter((meal) => sessionIds.includes(meal.meal_session_id)),
-    member_total: me.total,
+    members: [
+      {
+        membership_id: me.membership_id,
+        meals: me.meals.filter((meal) =>
+          sessionIds.includes(meal.meal_session_id),
+        ),
+        member_total: me.total,
+      },
+    ],
     sessions: today.sessions
       .filter((session) => sessionIds.includes(session.id))
       .map(({ id, cook_for }) => ({ id, cook_for })),

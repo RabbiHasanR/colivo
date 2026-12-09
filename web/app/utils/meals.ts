@@ -77,12 +77,13 @@ export function steppedPlan(count: string | null, step: 1 | -1): string | null {
 interface Skipped {
   meal_session_id: string;
   served_on: string;
-  reason: 'locked' | 'off' | 'outside_stay';
+  reason: 'locked' | 'confirmed' | 'off' | 'outside_stay';
 }
 
 /** How a skipped meal's reason reads (Plan days, B60). */
 const SKIP_WORDS: Record<Skipped['reason'], string> = {
   locked: 'closed',
+  confirmed: 'closed',
   off: 'off',
   outside_stay: 'not living here',
 };

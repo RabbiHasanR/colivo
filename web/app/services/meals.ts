@@ -106,8 +106,11 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
  */
 function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
   const cookFor = new Map(change.sessions.map((each) => [each.id, each]));
+  const myChange = change.members.find(
+    (each) => each.membership_id === today.my_membership_id,
+  );
   const mine = new Map(
-    change.meals.map((meal) => [meal.meal_session_id, meal]),
+    (myChange?.meals ?? []).map((meal) => [meal.meal_session_id, meal]),
   );
   return {
     ...today,
@@ -117,10 +120,10 @@ function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
     })),
     cook_for_total: change.cook_for_total,
     members: today.members.map((member) =>
-      member.membership_id === today.my_membership_id
+      myChange && member.membership_id === myChange.membership_id
         ? {
             ...member,
-            total: change.member_total,
+            total: myChange.member_total,
             meals: member.meals.map(
               (meal) => mine.get(meal.meal_session_id) ?? meal,
             ),

@@ -693,6 +693,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
         saved: 1,
         skipped: [
           {
+            membership_id: MARUF_ID,
             meal_session_id: LUNCH_ID,
             served_on: '2026-11-21',
             reason: 'locked',

@@ -7,6 +7,7 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   DINNER_ID,
   LUNCH_ID,
+  MARUF_ID,
   planMealsApi,
   plannedMealsApi,
   plannedRun,
@@ -206,6 +207,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       undoMealsApi([todaysMeals()], [], {
         saved: 2,
         skipped: [LUNCH_ID, DINNER_ID].map((meal_session_id) => ({
+          membership_id: MARUF_ID,
           meal_session_id,
           served_on: '2026-11-26',
           reason: 'locked' as const,
@@ -282,6 +284,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         saved: 1,
         skipped: [
           {
+            membership_id: MARUF_ID,
             meal_session_id: LUNCH_ID,
             served_on: '2026-11-21',
             reason: 'locked',
@@ -422,16 +425,19 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         saved: 3,
         skipped: [
           {
+            membership_id: MARUF_ID,
             meal_session_id: LUNCH_ID,
             served_on: '2026-11-26',
             reason: 'locked',
           },
           {
+            membership_id: MARUF_ID,
             meal_session_id: DINNER_ID,
             served_on: '2026-11-27',
             reason: 'off',
           },
           {
+            membership_id: MARUF_ID,
             meal_session_id: LUNCH_ID,
             served_on: '2026-11-30',
             reason: 'outside_stay',
