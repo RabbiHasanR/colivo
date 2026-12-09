@@ -4,6 +4,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   DINNER_ID,
+  BREAKFAST_ID,
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
@@ -11,6 +12,7 @@ import {
   gridMember,
   mealMonth,
   novemberDays,
+  refuseHomeGuestsApi,
   refuseMealsApi,
   saveHomeGuestsApi,
   saveMealsApi,
@@ -408,19 +410,93 @@ module(
     setupRenderingTest(hooks);
     setupMsw(hooks);
 
-    test("a manager's + on dinner, then Save, sends one save for dinner and closes the popup", async function (assert) {
-      // GIVEN a manager's November grid; 1 home guest at dinner today
-      // WHEN  they open today's Home guests, press + on dinner, and save
-      // THEN  one save is sent, dinner today with 2 home guests (lunch didn't
-      //       change, so none for it), and the popup closes
+    test('the home guests popup sends one save with only the sessions changed, and closes', async function (assert) {
+      // GIVEN a manager's November grid with Breakfast, Lunch and Dinner;
+      //       1 home guest at dinner today
+      // WHEN  they open today's Home guests, press + on lunch and on dinner,
+      //       and save
+      // THEN  one save is sent with lunch 1 and dinner 2 (breakfast didn't
+      //       change, so it isn't sent), and the popup closes
       const sent: MealDayFields[] = [];
       worker.use(
         saveHomeGuestsApi(
           {
             cook_for: '2',
-            cook_for_total: '2',
-            day_home_guests: 2,
-            home_guests_total: 2,
+            cook_for_total: '3',
+            day_home_guests: 3,
+            home_guests_total: 3,
+          },
+          sent,
+        ),
+      );
+      const grid = mealMonth({
+        sessions: [
+          { id: BREAKFAST_ID, name: 'Breakfast', is_on: true },
+          { id: LUNCH_ID, name: 'Lunch', is_on: true },
+          { id: DINNER_ID, name: 'Dinner', is_on: true },
+        ],
+        days: [sessionDay(DINNER_ID, '2026-11-21', { home_guests: 1 })],
+      });
+      await render(
+        <template><MealGrid @grid={{grid}} @canManage={{true}} /></template>,
+      );
+
+      await click('[data-test-home-guests="2026-11-21"]');
+      await click(
+        `[data-test-home-guests-dialog] [data-test-more="${LUNCH_ID}"]`,
+      );
+      await click(
+        `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+      );
+      await click('[data-test-home-guests-save]');
+
+      assert.deepEqual(sent, [
+        {
+          served_on: '2026-11-21',
+          sessions: [
+            { meal_session_id: LUNCH_ID, home_guests: 1 },
+            { meal_session_id: DINNER_ID, home_guests: 2 },
+          ],
+        },
+      ]);
+      assert.dom('[data-test-home-guests-dialog]').doesNotExist();
+    });
+
+    test("a refused home guests save shows the API's message and stays open", async function (assert) {
+      // GIVEN a manager's November grid; the API refuses the save because
+      //       dinner is off
+      // WHEN  they open today's Home guests, press + on dinner, and save
+      // THEN  the popup stays open and shows the API's message
+      worker.use(refuseHomeGuestsApi(400, 'Dinner is off in this home.'));
+      const grid = mealMonth();
+      await render(
+        <template><MealGrid @grid={{grid}} @canManage={{true}} /></template>,
+      );
+      await click('[data-test-home-guests="2026-11-21"]');
+      await click(
+        `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+      );
+
+      await click('[data-test-home-guests-save]');
+
+      assert.dom('[data-test-home-guests-dialog]').exists();
+      assert
+        .dom('[data-test-home-guests-refusal]')
+        .hasText('Dinner is off in this home.');
+    });
+
+    test('Save with nothing changed sends nothing and closes', async function (assert) {
+      // GIVEN a manager's November grid; 1 home guest at dinner today
+      // WHEN  they open today's Home guests and save without a change
+      // THEN  nothing is sent, and the popup closes
+      const sent: MealDayFields[] = [];
+      worker.use(
+        saveHomeGuestsApi(
+          {
+            cook_for: '1',
+            cook_for_total: '1',
+            day_home_guests: 1,
+            home_guests_total: 1,
           },
           sent,
         ),
@@ -433,17 +509,9 @@ module(
       );
 
       await click('[data-test-home-guests="2026-11-21"]');
-      await click(
-        `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
-      );
       await click('[data-test-home-guests-save]');
 
-      assert.deepEqual(sent, [
-        {
-          served_on: '2026-11-21',
-          sessions: [{ meal_session_id: DINNER_ID, home_guests: 2 }],
-        },
-      ]);
+      assert.deepEqual(sent, []);
       assert.dom('[data-test-home-guests-dialog]').doesNotExist();
     });
   },

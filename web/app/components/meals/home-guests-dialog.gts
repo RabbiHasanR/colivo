@@ -7,8 +7,10 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { steppedGuests } from '../../utils/meals';
+import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormDialog from '../ui/form-dialog';
+import FormError from '../ui/form-error';
 import MealStepper from './meal-stepper';
 
 interface HomeGuestsDialogSignature {
@@ -25,13 +27,16 @@ interface HomeGuestsDialogSignature {
 
 /**
  * A day's home guests, opened from the grid (B17): a stepper per session;
- * Save sends one save per session that changed.
+ * Save sends the sessions that changed in one save (B72).
  */
 export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignature> {
   @service declare meals: MealsService;
 
   /** Counts pressed so far, by session id; until then, the day's. */
   @tracked pressed: Record<string, number> = {};
+
+  /** Why the save was refused; the popup stays open to show it. */
+  @tracked refusal: string | null = null;
 
   saved = (sessionId: string): number => this.args.saved[sessionId] ?? 0;
 
@@ -47,13 +52,25 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
 
   @action async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    for (const session of this.args.sessions) {
-      const home_guests = this.count(session.id);
-      if (home_guests === this.saved(session.id)) continue;
-      await this.meals.saveHomeGuests({
-        served_on: this.args.day,
-        sessions: [{ meal_session_id: session.id, home_guests }],
-      });
+    const changed = this.args.sessions
+      .filter((session) => this.count(session.id) !== this.saved(session.id))
+      .map((session) => ({
+        meal_session_id: session.id,
+        home_guests: this.count(session.id),
+      }));
+    this.refusal = null;
+    try {
+      if (changed.length > 0) {
+        await this.meals.saveHomeGuests({
+          served_on: this.args.day,
+          sessions: changed,
+        });
+      }
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refusal = refusal.message;
+      return;
     }
     this.args.onClose();
   }
@@ -77,6 +94,9 @@ export default class HomeGuestsDialog extends Component<HomeGuestsDialogSignatur
             />
           </div>
         {{/each}}
+        {{#if this.refusal}}
+          <FormError data-test-home-guests-refusal>{{this.refusal}}</FormError>
+        {{/if}}
         <Button
           type="submit"
           class="mt-2 w-full"

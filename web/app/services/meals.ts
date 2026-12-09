@@ -304,31 +304,34 @@ export default class MealsService extends Service {
   }
 
   /**
-   * Set the home guests of a date and session (B17). Home shows the
-   * answer's Cook for and home guests at once when the date is today.
+   * Set a day's home guests in one or more sessions, in one request (B17,
+   * B72). The grid shows each answered day at once, and Home its Cook for
+   * and home guests when the date is today; nothing is read again.
    */
   async saveHomeGuests(fields: MealDayFields): Promise<void> {
-    const {
-      content: [content],
-    } = await this.store.request<SavedMealDay[]>(saveHomeGuests(fields));
-    if (!content) return;
-    this.showInMonth(monthOf(content.served_on), (grid) => ({
-      days: withDay(grid.days, content),
-      home_guests_total: content.home_guests_total,
+    const { content } = await this.store.request<SavedMealDay[]>(
+      saveHomeGuests(fields),
+    );
+    const last = content.at(-1);
+    if (!last) return;
+    this.showInMonth(monthOf(fields.served_on), (grid) => ({
+      days: content.reduce(withDay, grid.days),
+      home_guests_total: last.home_guests_total,
     }));
-    if (this.today?.date !== content.served_on) return;
+    if (this.today?.date !== fields.served_on) return;
     this.showToday({
-      sessions: this.today.sessions.map((session) =>
-        session.id === content.meal_session_id
+      sessions: this.today.sessions.map((session) => {
+        const saved = content.find((day) => day.meal_session_id === session.id);
+        return saved
           ? {
               ...session,
-              cook_for: content.cook_for,
-              home_guests: content.home_guests,
+              cook_for: saved.cook_for,
+              home_guests: saved.home_guests,
             }
-          : session,
-      ),
-      cook_for_total: content.cook_for_total,
-      home_guests_total: content.day_home_guests,
+          : session;
+      }),
+      cook_for_total: last.cook_for_total,
+      home_guests_total: last.day_home_guests,
     });
   }
 

@@ -302,6 +302,16 @@ export function saveHomeGuestsApi(
   });
 }
 
+/** `PUT /meal-days` refuses with a status and message, as the API does. */
+export function refuseHomeGuestsApi(status: number, message: string) {
+  return http.put('*/api/v1/meal-days', () =>
+    HttpResponse.json(
+      { success: false, message, errors: [message] },
+      { status },
+    ),
+  );
+}
+
 export type ConfirmFields = Schemas['ConfirmIn'];
 
 /**

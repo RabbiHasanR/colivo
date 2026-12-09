@@ -81,48 +81,68 @@ module('Unit | Service | meals', function (hooks) {
   }
 
   const guestDays: [string, string, string[]][] = [
-    // [case, the date saved, dinner's Cook for and home guests, the day's after]
+    // [case, the date saved, lunch's and dinner's Cook for and home guests
+    //  on Home after]
     ['today', '2026-11-21', ['2', '1', '2', '1']],
     ['another day', '2026-11-20', ['1', '0', '1', '0']],
   ];
   for (const [name, servedOn, after] of guestDays) {
-    test(`saving home guests changes Home's Cook for only for today (${name})`, async function (assert) {
-      // GIVEN Home read today's meals (21 Nov): dinner's Cook for 1, no
-      //       home guests
-      // WHEN  1 home guest at dinner is saved for a date
-      // THEN  Home shows the answer's Cook for 2 and 1 home guest, in
-      //       dinner and the day, when the date is today; else as before
+    test(`saving home guests shows every answered session in the grid, and on Home only for today (${name})`, async function (assert) {
+      // GIVEN Home read today's meals (21 Nov): lunch's and dinner's Cook
+      //       for 1, no home guests; the November grid is read
+      // WHEN  1 home guest at lunch and 1 at dinner are saved for a date
+      // THEN  the grid has both sessions' days for that date; Home shows
+      //       each answered Cook for 2 and 1 home guest when the date is
+      //       today, else as before
+      const log = requestLog();
       worker.use(
+        log.handler,
         todaysMealsApi(
           todaysMeals({
-            sessions: [todaySession(DINNER_ID, 'Dinner', '1')],
-            cook_for_total: '1',
+            sessions: [
+              todaySession(LUNCH_ID, 'Lunch', '1'),
+              todaySession(DINNER_ID, 'Dinner', '1'),
+            ],
+            cook_for_total: '2',
           }),
         ),
+        mealMonthApi(mealMonth()),
         saveHomeGuestsApi({
           cook_for: '2',
-          cook_for_total: '2',
-          day_home_guests: 1,
-          home_guests_total: 1,
+          cook_for_total: '4',
+          day_home_guests: 2,
+          home_guests_total: 2,
         }),
       );
       const meals = mealsService(this.owner);
       await meals.readToday();
+      await meals.readMonth();
+      log.clear();
 
       await meals.saveHomeGuests({
         served_on: servedOn,
-        sessions: [{ meal_session_id: DINNER_ID, home_guests: 1 }],
+        sessions: [
+          { meal_session_id: LUNCH_ID, home_guests: 1 },
+          { meal_session_id: DINNER_ID, home_guests: 1 },
+        ],
       });
 
-      const today = meals.today;
-      const dinner = today?.sessions[0];
+      assert.deepEqual(await log.sent(), ['PUT meal-days']);
       assert.deepEqual(
+        meals.month?.days
+          .filter((day) => day.served_on === servedOn)
+          .map((day) => [day.meal_session_id, day.home_guests]),
         [
-          dinner?.cook_for,
-          String(dinner?.home_guests),
-          today?.cook_for_total,
-          String(today?.home_guests_total),
+          [LUNCH_ID, 1],
+          [DINNER_ID, 1],
         ],
+      );
+      assert.strictEqual(meals.month?.home_guests_total, 2);
+      assert.deepEqual(
+        meals.today?.sessions.flatMap((session) => [
+          session.cook_for,
+          String(session.home_guests),
+        ]),
         after,
       );
     });

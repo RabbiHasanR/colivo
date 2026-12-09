@@ -955,7 +955,7 @@ Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_sets_lun
 both days in the answer in the order sent, the day's Cook for up by 3 and
 the month's home guests 3; then dinner turned off, lunch 2 and dinner 1 →
 400, and the grid still shows lunch 1)
-Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager sets two sessions' home guests in one save
+Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › manager sets two sessions' home guests in one save ✅ (passed with T72.3)
 (as Hijam on Meals, 21 Nov's Home guests cell, plus on lunch and dinner,
 Save: one `PUT meal-days` {21 Nov, [lunch 1, dinner 1]}; the grid's Home
 guests cell and Month row show the answer; no GET follows)
@@ -973,7 +973,10 @@ the answer (T17.1–T17.6, T17.8, T17.9, T22.1); T17.11 (the popup) becomes
 T72.1; "saving home guests changes Home's Cook for only for today"
 (services/meals-test) becomes T72.3; `saveHomeGuestsApi` takes the new body
 and answers a list, so the `sent` checks in todays-meals-test.ts and
-confirm-meals-test.ts change shape.
+confirm-meals-test.ts change shape. While building: the contract commit
+adapted the web without a behaviour change (one save per session, in the
+new body) so the types stayed green; `refuseHomeGuestsApi` is new in
+`tests/helpers/meals.ts`.
 
 ### B71 — Several sessions' home guests in one request, all or nothing
 
@@ -985,7 +988,7 @@ confirm-meals-test.ts change shape.
 
 ### B72 — The home guests popup sends one request with the changed sessions
 
-- [x] T72.1 web integration — `the home guests popup sends one save with only the sessions changed, and closes` (lunch 0 → 1, dinner unchanged → one save with lunch only; `meal-grid-test.gts`, was T17.11)
-- [x] T72.2 web integration — `Save with nothing changed sends nothing and closes` (`meal-grid-test.gts`)
-- [x] T72.3 web unit — `saving home guests shows every answered session in the grid, and on Home only for today` (`services/meals-test.ts`, the changed test)
-- [x] T72.4 web integration — `a refused home guests save shows the API's message and stays open` (400 session off; `meal-grid-test.gts`)
+- [x] T72.1 web integration — `the home guests popup sends one save with only the sessions changed, and closes` (Breakfast, Lunch, Dinner; + on lunch and dinner → one save with lunch 1 and dinner 2, breakfast not sent; `meal-grid-test.gts`, was T17.11) ✅ (changing one session already passed with the contract's adapter, so the test changes two)
+- [x] T72.2 web integration — `Save with nothing changed sends nothing and closes` (`meal-grid-test.gts`) ✅
+- [x] T72.3 web unit — `saving home guests shows every answered session in the grid, and on Home only for today` (`services/meals-test.ts`, the changed test) ✅
+- [x] T72.4 web integration — `a refused home guests save shows the API's message and stays open` (400 session off; `meal-grid-test.gts`) ✅
