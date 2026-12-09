@@ -995,7 +995,7 @@ new body) so the types stayed green; `refuseHomeGuestsApi` is new in
 
 ## Group 20 — This month is the last
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_nothing_is_set_or_planned_after_this_month`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_nothing_is_set_or_planned_after_this_month` ✅ (passed with T74.5)
 (on 26 Nov: the grid's `months` is [Nov] and December is 400; Hijam's save
 for Maruf on 1 Dec is 400 "Meals can be set up to 30 Nov 2026."; Maruf's
 plan to 1 Dec is 400 "Plan from today up to 30 Nov 2026."; a plan to 30 Nov
@@ -1030,11 +1030,11 @@ the `todaysMeals` fixture has `last_day`.
 
 ### B74 — Meals are set, planned, undone and listed only up to the end of this month
 
-- [x] T74.1 unit — `test_member_sets_meals_up_to_the_end_of_this_month_and_no_later` (30 Nov saved; 1 Dec → 400 "Meals can be set up to 30 Nov 2026."; changed)
-- [x] T74.2 integration — `test_planning_answers_400_out_of_range` (from 25 Nov, or until 1 Dec → 400 "Plan from today up to 30 Nov 2026."; changed)
-- [x] T74.3 integration — `test_undoing_answers_400_out_of_range` (the same for undo; changed)
-- [x] T74.4 unit — `test_planned_days_stop_at_the_end_of_this_month` (Maruf's eating lunch on 2 Dec, saved before the change, stays and isn't listed; his 30 Nov lunch is)
-- [x] T74.5 unit — `test_todays_meals_have_the_last_day_meals_can_be_set` (21 Nov → `last_day` 30 Nov)
+- [x] T74.1 unit — `test_member_sets_meals_up_to_the_end_of_this_month_and_no_later` (30 Nov saved; 1 Dec → 400 "Meals can be set up to 30 Nov 2026."; changed) ✅
+- [x] T74.2 integration — `test_planning_answers_400_out_of_range` (from 25 Nov, or until 1 Dec → 400 "Plan from today up to 30 Nov 2026."; changed) ✅
+- [x] T74.3 integration — `test_undoing_answers_400_out_of_range` (the same for undo; changed) ✅
+- [x] T74.4 unit — `test_planned_days_stop_at_the_end_of_this_month` (Maruf's eating lunch on 2 Dec, saved before the change, stays and isn't listed; his 30 Nov lunch is) ✅
+- [x] T74.5 unit — `test_todays_meals_have_the_last_day_meals_can_be_set` (21 Nov → `last_day` 30 Nov) ✅
 - [ ] T74.6 unit — the grid closes cells after the last day _(an offered month has no day after it; the save refusal is T74.1)_
 - [x] T74.7 web integration — `Plan days' From stops at the last day` (`max` is `@lastDay`; `plan-days-dialog-test.gts`)
 - [x] T74.8 web integration — `Next N days stop at the last day` (From 28 Nov, last day 30 Nov: 5 typed shows 3, the plan is sent until 30 Nov)

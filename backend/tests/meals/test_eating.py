@@ -733,3 +733,23 @@ def test_planned_meals_leave_out_sessions_that_are_off(
     assert [[s.meal_session_id for s in run.sessions] for run in planned] == [
         [flat.sessions["Lunch"].id]
     ]
+
+
+def test_planned_days_stop_at_the_end_of_this_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov Maruf has eating lunch on 30 Nov, and on 2 Dec (saved
+          before plans stopped at this month)
+    WHEN  his planned meals are read
+    THEN  they are one run, 30 Nov only; the 2 Dec meal stays
+    """
+    for served_on in (day(30), date(2026, 12, 2)):
+        answer(session, flat, clock, flat.maruf, "Lunch", served_on, own=1)
+
+    planned = eating.planned_meals(session, flat.maruf, clock())
+
+    assert [(run.served_on, run.until) for run in planned] == [(day(30), day(30))]
+    assert session.exec(
+        select(MealEntry).where(MealEntry.served_on == date(2026, 12, 2))
+    ).one()

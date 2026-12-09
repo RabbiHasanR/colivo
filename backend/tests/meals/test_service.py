@@ -252,15 +252,15 @@ def test_closing_time_is_in_the_homes_time_zone(session: Session, flat: Flat) ->
 @pytest.mark.parametrize(
     ("served_on", "refusal"),
     [
-        pytest.param(date(2026, 12, 31), None, id="last day of next month"),
+        pytest.param(date(2026, 11, 30), None, id="last day of this month"),
         pytest.param(
-            date(2027, 1, 1),
-            "Meals can be set up to 31 Dec 2026.",
-            id="the month after next",
+            date(2026, 12, 1),
+            "Meals can be set up to 30 Nov 2026.",
+            id="next month",
         ),
     ],
 )
-def test_member_sets_meals_up_to_the_end_of_next_month_and_no_later(
+def test_member_sets_meals_up_to_the_end_of_this_month_and_no_later(
     session: Session,
     flat: Flat,
     clock: MovableClock,
@@ -269,9 +269,9 @@ def test_member_sets_meals_up_to_the_end_of_next_month_and_no_later(
 ) -> None:
     """
     GIVEN it's 21 Nov 2026 in "Our Flat"
-    WHEN  Maruf sets his lunch for 31 Dec 2026, or for 1 Jan 2027
-    THEN  31 Dec is saved; 1 Jan is refused (400): "Meals can be set up to
-          31 Dec 2026."
+    WHEN  Maruf sets his lunch for 30 Nov 2026, or for 1 Dec 2026
+    THEN  30 Nov is saved; 1 Dec is refused (400): "Meals can be set up to
+          30 Nov 2026."
     """
     refused: str | None = None
     try:
@@ -430,6 +430,19 @@ def test_todays_meals_has_no_row_of_mine_when_i_dont_live_here(
 
     assert [member.name for member in today.members] == ["Hijam Shusil", "Maruf"]
     assert today.my_membership_id is None
+
+
+def test_todays_meals_have_the_last_day_meals_can_be_set(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026 in "Our Flat"
+    WHEN  Maruf asks for today's meals
+    THEN  the last day meals can be set or planned is 30 Nov 2026
+    """
+    today = service.todays_meals(session, flat.maruf, clock())
+
+    assert today.last_day == date(2026, 11, 30)
 
 
 def test_every_meal_entry_change_is_kept_in_history(
@@ -931,9 +944,9 @@ def test_home_guest_changes_are_kept_in_history(
         ),
         pytest.param(
             "Dinner",
-            date(2027, 1, 1),
-            "Meals can be set up to 31 Dec 2026.",
-            id="after next month",
+            date(2026, 12, 1),
+            "Meals can be set up to 30 Nov 2026.",
+            id="after this month",
         ),
         pytest.param(
             "Breakfast",
@@ -953,7 +966,7 @@ def test_home_guests_refused_outside_the_meal_days_or_in_a_session_that_is_off(
 ) -> None:
     """
     GIVEN "Our Flat" starts in November; it is 21 Nov; Breakfast is off
-    WHEN  Hijam sets home guests before November, after December, or at
+    WHEN  Hijam sets home guests before November, after November, or at
           breakfast
     THEN  it is refused (400) with the same message as for meals
     """

@@ -145,14 +145,14 @@ def today_change(
 
 
 def check_plan_dates(today: date, data: MealPlanIn | MealUndoIn) -> None:
-    """Check a plan or an undo runs from today to the end of next month at most (B61).
+    """Check a plan or an undo runs from today to the end of this month at most (B74).
 
     Args:
         today: Today in the home.
         data: The plan or the undo.
 
     Raises:
-        HTTPException: 400 for a date before today or after next month.
+        HTTPException: 400 for a date before today or after this month.
     """
     last = service.last_meal_day(today)
     if data.served_on < today or (data.until or data.served_on) > last:
@@ -313,7 +313,7 @@ def put_back(
 def planned_meals(
     session: Session, member: Membership, now: datetime
 ) -> list[PlannedOut]:
-    """My answered meals from today to the end of next month, as runs (B65).
+    """My answered meals from today to the end of this month, as runs (B65, B74).
 
     Args:
         session: The database session.

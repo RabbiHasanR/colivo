@@ -106,6 +106,8 @@ class TodaysMealsOut(BaseModel):
     """Today's meals on Home: who eats what, and Cook for (B9)."""
 
     date: date
+    # The last day meals can be set or planned: the end of this month (B74).
+    last_day: date
     # The sessions that are on, in the order of the day.
     sessions: list[TodaySessionOut]
     cook_for_total: Decimal

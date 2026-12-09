@@ -1984,7 +1984,7 @@ def test_member_plans_not_eating_friday_to_sunday(
     GIVEN it is Thu 26 Nov at 10:00 in Dhaka; Maruf is logged in
     WHEN  he plans not eating Fri 27 to Sun 29 Nov in lunch and dinner; then
           at 19:00 he plans eating from today to 30 Nov, lunch 2 and dinner
-          his default; then he tries to plan to 1 Jan 2027
+          his default; then he tries to plan to 1 Dec 2026
     THEN  the first saves 6, skips none, and the grid shows those 0, marked;
           the second skips today's lunch and dinner (closed) and saves 8, so
           27 Nov reads lunch 2 and dinner 1, marked; the third is refused:
@@ -2022,7 +2022,7 @@ def test_member_plans_not_eating_friday_to_sunday(
         "/api/v1/meal-entries/plan",
         json={
             "served_on": "2026-11-27",
-            "until": "2027-01-01",
+            "until": "2026-12-01",
             "eating": False,
             "sessions": [{"meal_session_id": lunch}],
         },
@@ -2045,7 +2045,7 @@ def test_member_plans_not_eating_friday_to_sunday(
     ]
     assert back_grid["2026-11-27"] == [("2.0", True), ("1.0", True)]
     assert too_far.status_code == 400
-    assert too_far.json()["message"] == "Plan from today up to 31 Dec 2026."
+    assert too_far.json()["message"] == "Plan from today up to 30 Nov 2026."
 
 
 def marufs_grid(client: TestClient) -> dict[str, list[tuple[str, bool]]]:
@@ -2097,9 +2097,9 @@ def test_planning_answers_200_with_todays_meals(
     "dates",
     [
         {"served_on": "2026-11-25"},
-        {"served_on": "2026-11-27", "until": "2027-01-01"},
+        {"served_on": "2026-11-27", "until": "2026-12-01"},
     ],
-    ids=["from yesterday", "until after next month"],
+    ids=["from yesterday", "until after this month"],
 )
 def test_planning_answers_400_out_of_range(
     client: TestClient,
@@ -2110,8 +2110,8 @@ def test_planning_answers_400_out_of_range(
 ) -> None:
     """
     GIVEN it is 26 Nov at 10:00 in Dhaka; Maruf is logged in
-    WHEN  he plans lunch from 25 Nov, or until 1 Jan 2027
-    THEN  it answers 400: plans run from today to the end of next month
+    WHEN  he plans lunch from 25 Nov, or until 1 Dec 2026
+    THEN  it answers 400: plans run from today to the end of this month
     """
     clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -2121,7 +2121,7 @@ def test_planning_answers_400_out_of_range(
     )
 
     assert response.status_code == 400
-    assert response.json()["message"] == "Plan from today up to 31 Dec 2026."
+    assert response.json()["message"] == "Plan from today up to 30 Nov 2026."
 
 
 def test_planning_answers_422_when_until_is_before_served_on(
@@ -2271,9 +2271,9 @@ def undo_meals_body(flat: Flat, *kinds: str, **changes: Any) -> dict[str, Any]:
     "dates",
     [
         {"served_on": "2026-11-25"},
-        {"served_on": "2026-11-27", "until": "2027-01-01"},
+        {"served_on": "2026-11-27", "until": "2026-12-01"},
     ],
-    ids=["from yesterday", "until after next month"],
+    ids=["from yesterday", "until after this month"],
 )
 def test_undoing_answers_400_out_of_range(
     client: TestClient,
@@ -2284,8 +2284,8 @@ def test_undoing_answers_400_out_of_range(
 ) -> None:
     """
     GIVEN it is 26 Nov at 10:00 in Dhaka; Maruf is logged in
-    WHEN  he undoes lunch from 25 Nov, or until 1 Jan 2027
-    THEN  it answers 400: undo runs from today to the end of next month
+    WHEN  he undoes lunch from 25 Nov, or until 1 Dec 2026
+    THEN  it answers 400: undo runs from today to the end of this month
     """
     clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -2295,7 +2295,7 @@ def test_undoing_answers_400_out_of_range(
     )
 
     assert response.status_code == 400
-    assert response.json()["message"] == "Plan from today up to 31 Dec 2026."
+    assert response.json()["message"] == "Plan from today up to 30 Nov 2026."
 
 
 @pytest.mark.parametrize(
@@ -2415,12 +2415,12 @@ def test_member_sees_and_clears_planned_days(
     """
     GIVEN Thu 26 Nov at 10:00 in Dhaka, with the home's default of 1 for
           lunch and dinner
-    WHEN  Maruf plans not eating 27 to 29 Nov in lunch and dinner, and eating
-          1 to 3 Dec with lunch 2 and dinner at the default; then undoes lunch
-          and dinner 27 to 29 Nov
-    THEN  his planned days are two runs: not eating 27 to 29 Nov (lunch 0,
-          dinner 0) and eating 1 to 3 Dec (lunch 2, dinner 1); after the undo,
-          only the December run
+    WHEN  Maruf plans not eating 27 to 28 Nov in lunch and dinner, and eating
+          29 to 30 Nov with lunch 2 and dinner at the default; then undoes
+          lunch and dinner 27 to 28 Nov
+    THEN  his planned days are two runs: not eating 27 to 28 Nov (lunch 0,
+          dinner 0) and eating 29 to 30 Nov (lunch 2, dinner 1); after the
+          undo, only the eating run
     """
     clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
     lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
@@ -2440,15 +2440,15 @@ def test_member_sees_and_clears_planned_days(
             "Lunch",
             "Dinner",
             served_on="2026-11-27",
-            until="2026-11-29",
+            until="2026-11-28",
             eating=False,
         ),
     )
     client.post(
         "/api/v1/meal-entries/plan",
         json={
-            "served_on": "2026-12-01",
-            "until": "2026-12-03",
+            "served_on": "2026-11-29",
+            "until": "2026-11-30",
             "eating": True,
             "sessions": [
                 {"meal_session_id": lunch, "own": "2"},
@@ -2462,16 +2462,16 @@ def test_member_sees_and_clears_planned_days(
         "/api/v1/meal-entries/undo",
         json={
             "served_on": "2026-11-27",
-            "until": "2026-11-29",
+            "until": "2026-11-28",
             "meal_session_ids": [lunch, dinner],
         },
     )
     after = planned_runs(client)
 
-    december = (
-        "2026-12-01:eating",
-        "2026-12-01",
-        "2026-12-03",
+    eating = (
+        "2026-11-29:eating",
+        "2026-11-29",
+        "2026-11-30",
         True,
         [(lunch, 2), (dinner, 1)],
     )
@@ -2479,16 +2479,15 @@ def test_member_sees_and_clears_planned_days(
         (
             "2026-11-27:not-eating",
             "2026-11-27",
-            "2026-11-29",
+            "2026-11-28",
             False,
             [(lunch, 0), (dinner, 0)],
         ),
-        december,
+        eating,
     ]
-    assert after == [december]
+    assert after == [eating]
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: this month is the last")
 def test_nothing_is_set_or_planned_after_this_month(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

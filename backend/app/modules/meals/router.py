@@ -115,7 +115,7 @@ def planned_meals(
     session: SessionDep,
     clock: ClockDep,
 ) -> list[PlannedOut]:
-    """My answered meals from today to the end of next month, as runs (B65)."""
+    """My answered meals from today to the end of this month, as runs (B65, B74)."""
     set_response_message(request, "Planned meals")
     response.status_code = 200
     return eating.planned_meals(session, membership, clock())

@@ -467,15 +467,15 @@ def set_weight(
 
 
 def last_meal_day(today: date) -> date:
-    """The last day meals can be set for: the end of next month.
+    """The last day meals can be set for: the end of this month (B74).
 
     Args:
         today: Today in the home.
 
     Returns:
-        The last day of the month after today's.
+        The last day of today's month.
     """
-    return next_month_start(next_month_start(today)) - timedelta(days=1)
+    return next_month_start(today) - timedelta(days=1)
 
 
 def may_change_meals_of(editor: Membership, membership_id: uuid.UUID) -> bool:
@@ -550,7 +550,7 @@ def save_meal_entry(
 
     Raises:
         HTTPException: 400 for a day that has ended in the home's time zone,
-            or one after the end of next month, a day the member doesn't
+            or one after the end of this month, a day the member doesn't
             live in the home, or a session that is off;
             404 for another home's member or session.
     """
@@ -864,7 +864,7 @@ def check_open(
         HTTPException: 400 for a session that is off; for a member, once the
             session has closed on that date (B36); for the owner and
             managers, a day before the home's first month (B16); or a day
-            after the end of next month.
+            after the end of this month.
     """
     check_on(meal_session)
     home = session.get_one(Home, meal_session.home_id)
@@ -1678,6 +1678,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     asked = my_requests(session, viewer, today)
     return TodaysMealsOut(
         date=today,
+        last_day=last_meal_day(today),
         sessions=[
             TodaySessionOut(
                 id=each.id,
