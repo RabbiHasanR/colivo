@@ -5,12 +5,15 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
+  DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
   gridMember,
   mealMonth,
   mealMonthApi,
+  saveHomeGuestsApi,
   saveMealsApi,
+  type MealDayFields,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -60,6 +63,54 @@ module('Acceptance | meal grid', function (hooks) {
       .dom(`[data-test-column-total="${MARUF_ID}:${LUNCH_ID}"]`)
       .hasText('2');
     assert.dom('[data-test-month-total]').hasText('2');
+  });
+
+  test.todo("acceptance: manager sets two sessions' home guests in one save", async function (assert) {
+    // GIVEN a manager is on Meals on 21 Nov; no home guests yet
+    // WHEN  they open 21 Nov's Home guests, add one at lunch and one at
+    //       dinner, and save
+    // THEN  one save is sent with both sessions and nothing read after it;
+    //       the day's Home guests read "1 · 1" and the Month row 2
+    const log = requestLog();
+    const sent: MealDayFields[] = [];
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      mealMonthApi(mealMonth()),
+      saveHomeGuestsApi(
+        {
+          cook_for: '1',
+          cook_for_total: '2',
+          day_home_guests: 2,
+          home_guests_total: 2,
+        },
+        sent,
+      ),
+    );
+    await visit('/meals');
+    log.clear();
+
+    await click('[data-test-home-guests="2026-11-21"]');
+    await click(
+      `[data-test-home-guests-dialog] [data-test-more="${LUNCH_ID}"]`,
+    );
+    await click(
+      `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+    );
+    await click('[data-test-home-guests-save]');
+
+    assert.deepEqual(await log.sent(), ['PUT meal-days']);
+    assert.deepEqual(sent, [
+      {
+        served_on: '2026-11-21',
+        sessions: [
+          { meal_session_id: LUNCH_ID, home_guests: 1 },
+          { meal_session_id: DINNER_ID, home_guests: 1 },
+        ],
+      },
+    ]);
+    assert.dom('[data-test-home-guests="2026-11-21"]').hasText('1 · 1');
+    assert.dom('[data-test-home-guests-total]').hasText('2');
   });
 
   test('after changing my lunch on Home, the grid shows it', async function (assert) {
