@@ -351,13 +351,9 @@ requirements.md → From use (groups 12–14)).
 ## 13. Guest meals on Home
 
 - **Behaviours:** B59.
-- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` ›
-  manager changes Maruf's lunch and the home guests from Home (as Hijam
-  on Home, click Maruf's lunch cell: the popup shows Own 0 and Guests 0;
-  pressing Own's plus, then Save, sends one `PUT meal-entries` for today;
-  Maruf's lunch, his total and lunch's Cook for show the answer; click
-  dinner's Home guests cell, plus, Save: one `PUT meal-days`, and Cook
-  for rises by 1; no GET follows either).
+- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` › member
+  adds a guest to dinner on Home. No backend acceptance: `PUT
+/meal-entries` already takes guests (B3).
 - **Tables:** none.
 - **Web:** My meals today gains a **Guests** − / + per open session,
   saved with own meals after the same pause (one save per session, both
@@ -473,11 +469,11 @@ requirements.md → From use (groups 15–16)).
   built (groups 3 and 4).
 - **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` ›
   manager changes Maruf's lunch and the home guests from Home (as Hijam
-  on Home, click Maruf's lunch cell: the popup shows Own 0, Guests 0; Own
-  - then Save sends one `PUT meal-entries` for today; Maruf's lunch, his
-    total and lunch's Cook for show the answer; click dinner's Home guests
-    cell, + then Save sends one `PUT meal-days`; Cook for rises by 1; no GET
-    follows either).
+  on Home, click Maruf's lunch cell: the popup shows Own 0 and Guests 0;
+  pressing Own's plus, then Save, sends one `PUT meal-entries` for today;
+  Maruf's lunch, his total and lunch's Cook for show the answer; click
+  dinner's Home guests cell, plus, Save: one `PUT meal-days`, and Cook
+  for rises by 1; no GET follows either).
 - **Tables:** none.
 - **Web:** `meals/todays-meals.gts`: for `canManage`, each member's cell
   and each Home guests cell is a button opening `meals/meal-cell-dialog.gts`
