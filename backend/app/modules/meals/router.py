@@ -29,6 +29,7 @@ from app.modules.meals.schemas import (
     MealPlanOut,
     MealSessionOut,
     MealSessionsIn,
+    MealUndoIn,
     MyDefaultsIn,
     NewMealSessionIn,
     RequestDecidedOut,
@@ -106,18 +107,18 @@ def plan_meals(
 
 
 @router.post("/meal-entries/undo")
-def undo_meal(
+def undo_meals(
     request: Request,
     response: Response,
-    data: MealDayKeyIn,
+    data: MealUndoIn,
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> MealEntryOut:
-    """Put my meal back to the default, clearing the mark (B57)."""
+) -> MealPlanOut:
+    """Put my meals back to the default, clearing the mark (B57, B63)."""
     set_response_message(request, "Meal back to the default")
     response.status_code = 200
-    return eating.undo_meal(session, membership, data, clock())
+    return eating.undo_meals(session, membership, data, clock())
 
 
 @router.put("/meal-days")

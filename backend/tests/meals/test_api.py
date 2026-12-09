@@ -1894,7 +1894,7 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     )
     undone = client.post(
         "/api/v1/meal-entries/undo",
-        json={"meal_session_id": dinner, "served_on": TODAY},
+        json={"served_on": TODAY, "meal_session_ids": [dinner]},
     )
     today = client.get("/api/v1/meals/today").json()["data"]
 
@@ -1904,7 +1904,7 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     assert marufs_meals(planned["today"]) == [("0.0", True), ("0.0", True)]
     assert marufs_meals(eating.json()["data"]["today"])[0] == ("1.0", True)
     assert undone.status_code == 200
-    meal = undone.json()["data"]
+    meal = undone.json()["data"]["today"]["meals"][0]
     assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
     assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]
 
@@ -2142,8 +2142,8 @@ def test_undoing_a_meal_answers_200_with_the_meal_and_totals(
     GIVEN at 10:00 the home's default lunch is 1, and Maruf said he is not
           eating lunch
     WHEN  he undoes it
-    THEN  it answers 200 with his lunch 1, the default, unmarked, and lunch's
-          Cook for 3
+    THEN  it answers 200 with today's change: his lunch 1, the default,
+          unmarked, and lunch's Cook for 3
     """
     lunch = str(flat.sessions["Lunch"].id)
     log_in_member(client, redis_client, clock, flat.hijam)
@@ -2157,17 +2157,14 @@ def test_undoing_a_meal_answers_200_with_the_meal_and_totals(
 
     response = client.post(
         "/api/v1/meal-entries/undo",
-        json={"meal_session_id": lunch, "served_on": TODAY},
+        json={"served_on": TODAY, "meal_session_ids": [lunch]},
     )
 
     assert response.status_code == 200
-    meal = response.json()["data"]
-    assert (meal["own"], meal["sure"], meal["is_default"], meal["cook_for"]) == (
-        "1.0",
-        False,
-        True,
-        "3.0",
-    )
+    change = response.json()["data"]["today"]
+    meal = change["meals"][0]
+    assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
+    assert change["sessions"][0]["cook_for"] == "3.0"
 
 
 def test_undoing_a_meal_answers_404_for_another_homes_session(
@@ -2187,34 +2184,84 @@ def test_undoing_a_meal_answers_404_for_another_homes_session(
 
     response = client.post(
         "/api/v1/meal-entries/undo",
-        json={"meal_session_id": str(old_fort_lunch.id), "served_on": TODAY},
+        json={"served_on": TODAY, "meal_session_ids": [str(old_fort_lunch.id)]},
     )
 
     assert response.status_code == 404
     assert "Old Fort" not in response.text
 
 
-def test_undoing_a_meal_answers_422_without_a_date(
-    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+def undo_meals_body(flat: Flat, *kinds: str, **changes: Any) -> dict[str, Any]:
+    """The body of POST /meal-entries/undo: today, in the sessions named."""
+    return {
+        "served_on": TODAY,
+        "meal_session_ids": [str(flat.sessions[kind].id) for kind in kinds],
+    } | changes
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"served_on": "2026-11-25"},
+        {"served_on": "2026-11-27", "until": "2027-01-01"},
+    ],
+    ids=["from yesterday", "until after next month"],
+)
+def test_undoing_answers_400_out_of_range(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    dates: dict[str, str],
 ) -> None:
     """
-    GIVEN at 10:00 Maruf is logged in
-    WHEN  he undoes lunch with no date
+    GIVEN it is 26 Nov at 10:00 in Dhaka; Maruf is logged in
+    WHEN  he undoes lunch from 25 Nov, or until 1 Jan 2027
+    THEN  it answers 400: undo runs from today to the end of next month
+    """
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/undo", json=undo_meals_body(flat, "Lunch", **dates)
+    )
+
+    assert response.status_code == 400
+    assert response.json()["message"] == "Plan from today up to 31 Dec 2026."
+
+
+@pytest.mark.parametrize(
+    ("kinds", "changes"),
+    [
+        pytest.param((), {}, id="no session"),
+        pytest.param(("Lunch", "Lunch"), {}, id="a session twice"),
+        pytest.param(("Lunch",), {"until": "2026-11-20"}, id="until before"),
+        pytest.param(("Lunch",), {"served_on": None}, id="no date"),
+    ],
+)
+def test_undoing_answers_422_for_an_undo_it_cant_read(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    kinds: tuple[str, ...],
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf is logged in
+    WHEN  he undoes no session, lunch twice, lunch until 20 Nov, or lunch
+          with no date
     THEN  it answers 422
     """
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.post(
-        "/api/v1/meal-entries/undo",
-        json={"meal_session_id": str(flat.sessions["Lunch"].id)},
+        "/api/v1/meal-entries/undo", json=undo_meals_body(flat, *kinds, **changes)
     )
 
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: plan and undo answer only what changed today"
-)
 def test_member_is_eating_all_today_then_undoes_it(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

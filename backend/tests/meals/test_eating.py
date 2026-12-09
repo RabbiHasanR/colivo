@@ -4,16 +4,16 @@ from decimal import Decimal
 
 import pytest
 from sqlmodel import Session, col, select
-from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, eating, service
 from app.modules.meals.models import MealEntry
 from app.modules.meals.schemas import (
-    MealDayKeyIn,
+    MealCountOut,
     MealDefaultIn,
     MealPlanIn,
+    MealUndoIn,
     MyDefaultsIn,
     PlanSessionIn,
     SkippedOut,
@@ -361,9 +361,16 @@ def home_default_lunch(session: Session, flat: Flat) -> None:
     )
 
 
-def lunch_today(flat: Flat) -> MealDayKeyIn:
-    """Lunch today."""
-    return MealDayKeyIn(meal_session_id=flat.sessions["Lunch"].id, served_on=TODAY)
+def undo_lunch(session: Session, flat: Flat, clock: MovableClock) -> MealCountOut:
+    """Maruf undoes his lunch today; his lunch after, as the answer has it."""
+    undone = eating.undo_meals(
+        session,
+        flat.maruf,
+        MealUndoIn(served_on=TODAY, meal_session_ids=[flat.sessions["Lunch"].id]),
+        clock(),
+    )
+    assert undone.today is not None
+    return undone.today.meals[0]
 
 
 def test_undo_puts_the_meal_back_to_the_default(
@@ -379,7 +386,7 @@ def test_undo_puts_the_meal_back_to_the_default(
     home_default_lunch(session, flat)
     eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
 
-    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+    meal = undo_lunch(session, flat, clock)
 
     assert (meal.own, meal.guests, meal.sure, meal.is_default) == (
         Decimal(1),
@@ -418,7 +425,7 @@ def test_undo_keeps_guest_meals(
     )
     eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
 
-    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+    meal = undo_lunch(session, flat, clock)
 
     assert (meal.own, meal.guests, meal.sure) == (Decimal(1), Decimal(1), False)
     row = session.exec(
@@ -440,44 +447,45 @@ def lunch_closes(session: Session, flat: Flat, clock: MovableClock) -> None:
 
 
 @pytest.mark.parametrize(
-    ("given", "message"),
+    "given",
     [
-        pytest.param(
-            lunch_closes,
-            "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.",
-            id="closed",
-        ),
-        pytest.param(
-            lunch_confirmed,
-            "Lunch was confirmed by Hijam, so only the owner or a manager can "
-            "change it now.",
-            id="confirmed",
-        ),
+        pytest.param(lunch_closes, id="closed"),
+        pytest.param(lunch_confirmed, id="confirmed"),
     ],
 )
-def test_undo_after_the_lock_is_refused(
+def test_undo_skips_a_meal_that_cant_change(
     session: Session,
     flat: Flat,
     clock: MovableClock,
     given: Callable[[Session, Flat, MovableClock], None],
-    message: str,
 ) -> None:
     """
-    GIVEN at 10:00 Maruf said he is not eating lunch (0, marked); then lunch
-          closes, or Hijam confirms it
-    WHEN  Maruf undoes it
-    THEN  it is refused (400) with why, and his lunch stays 0, marked
+    GIVEN at 10:00 Maruf said he is not eating lunch and dinner (0, marked);
+          then lunch closes, or Hijam confirms it
+    WHEN  Maruf undoes lunch and dinner
+    THEN  lunch is skipped as locked and stays 0, marked; dinner is undone
     """
-    eating.plan_meals(session, flat.maruf, plan(flat, "Lunch", eating=False), clock())
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    eating.plan_meals(
+        session, flat.maruf, plan(flat, "Lunch", "Dinner", eating=False), clock()
+    )
     given(session, flat, clock)
 
-    with pytest.raises(HTTPException) as refused:
-        eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+    undone = eating.undo_meals(
+        session,
+        flat.maruf,
+        MealUndoIn(served_on=TODAY, meal_session_ids=[lunch, dinner]),
+        clock(),
+    )
 
-    assert (refused.value.status_code, refused.value.detail) == (400, message)
-    entry = service.entry_of(session, flat.maruf.id, flat.sessions["Lunch"].id, TODAY)
+    assert undone.skipped == [
+        SkippedOut(meal_session_id=lunch, served_on=TODAY, reason=SkipReason.LOCKED)
+    ]
+    assert undone.saved == 1
+    entry = service.entry_of(session, flat.maruf.id, lunch, TODAY)
     assert entry is not None
     assert (entry.own, entry.sure_at is not None) == (Decimal(0), True)
+    assert service.entry_of(session, flat.maruf.id, dinner, TODAY) is None
 
 
 def test_undo_with_nothing_set_changes_nothing(
@@ -490,7 +498,7 @@ def test_undo_with_nothing_set_changes_nothing(
     """
     home_default_lunch(session, flat)
 
-    meal = eating.undo_meal(session, flat.maruf, lunch_today(flat), clock())
+    meal = undo_lunch(session, flat, clock)
 
     assert (meal.own, meal.is_default) == (Decimal(1), True)
     assert (
@@ -499,6 +507,47 @@ def test_undo_with_nothing_set_changes_nothing(
         ).all()
         == []
     )
+
+
+def test_undo_puts_every_meal_asked_back_to_the_default(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov the home's default is 1 for lunch and dinner,
+          and Maruf said he is not eating either on 21 and 22 Nov
+    WHEN  he undoes lunch and dinner on both days in one undo
+    THEN  4 meals are back: each 1, the default, unmarked
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    defaults.save_home_defaults(
+        session,
+        flat.hijam,
+        [
+            MealDefaultIn(meal_session_id=lunch, own=Decimal(1)),
+            MealDefaultIn(meal_session_id=dinner, own=Decimal(1)),
+        ],
+    )
+    away = plan(flat, "Lunch", "Dinner", eating=False).model_copy(
+        update={"until": TOMORROW}
+    )
+    eating.plan_meals(session, flat.maruf, away, clock())
+
+    undone = eating.undo_meals(
+        session,
+        flat.maruf,
+        MealUndoIn(served_on=TODAY, until=TOMORROW, meal_session_ids=[lunch, dinner]),
+        clock(),
+    )
+
+    assert undone.saved == 4
+    assert [
+        (meal.own, meal.sure, meal.is_default)
+        for day in (TODAY, TOMORROW)
+        for each in (lunch, dinner)
+        for meal in [
+            service.meal_count(service.meal_on(session, flat.maruf, each, day), each)
+        ]
+    ] == [(Decimal(1), False, True)] * 4
 
 
 def test_the_grid_marks_the_meals_their_member_answered(

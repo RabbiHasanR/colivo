@@ -767,7 +767,7 @@ group 12). Run after backing up the dev DB and migrating it to head.
 
 ## Group 15 — Today toggles and small answers
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_member_is_eating_all_today_then_undoes_it`
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_is_eating_all_today_then_undoes_it` ✅ (passed with B63)
 (at 10:00 on 21 Nov, "Our Flat" with its starting defaults of 1, so Rabbi,
 Hijam and Maruf each count 1 in lunch and dinner: Maruf plans eating in
 lunch and dinner → 200, 2 saved; `today` has only Maruf's lunch and dinner
@@ -807,10 +807,10 @@ instead of the grid changed in place.
 
 ### B63 — Undo takes several sessions and dates in one request; locked ones are skipped
 
-- [x] T63.1 unit — `test_undo_puts_every_meal_asked_back_to_the_default` (Maruf not eating lunch and dinner 21–22 Nov → one undo of both sessions over both days: 4 saved, every meal 1, default, unmarked)
-- [x] T63.2 unit — T57.3 rewritten: `test_undo_skips_a_meal_that_cant_change` (parameterised: lunch after 12:00 → skipped `locked`; lunch confirmed → skipped `locked`; dinner still undone; lunch unchanged)
-- [x] T63.3 integration — `POST /api/v1/meal-entries/undo` answers 400 for dates outside today to next month's end (`test_undoing_answers_400_out_of_range`)
-- [x] T63.4 integration — … answers 422 for an undo it can't read (parameterised: no session, a session twice, `until` before `served_on`; replaces T57.7)
+- [x] T63.1 unit — `test_undo_puts_every_meal_asked_back_to_the_default` ✅ (Maruf not eating lunch and dinner 21–22 Nov → one undo of both sessions over both days: 4 saved, every meal 1, default, unmarked)
+- [x] T63.2 unit — T57.3 rewritten: `test_undo_skips_a_meal_that_cant_change` ✅ (parameterised: lunch after 12:00 → skipped `locked`; lunch confirmed → skipped `locked`; dinner still undone; lunch unchanged)
+- [x] T63.3 integration — `POST /api/v1/meal-entries/undo` answers 400 for dates outside today to next month's end (`test_undoing_answers_400_out_of_range`) ✅ (passed at once, `check_plan_dates` came with T63.1; checked without it)
+- [x] T63.4 integration — … answers 422 for an undo it can't read (parameterised: no session, a session twice, `until` before `served_on`, no date; `test_undoing_answers_422_for_an_undo_it_cant_read`, replaces T57.7) ✅ (passed at once, `MealUndoIn` came with T63.1; checked without its `until` check)
 - [ ] T63.5 integration — 404 for another home's session _(T57.6, body updated)_
 - [ ] T63.6 unit — each undo is kept in history _(T57.1 and T57.2, the same code per meal)_
 - [x] T63.7 web unit — `undoMeals` puts the answer's today change on Home and in the cache and marks the month stale, reading nothing (T57.9 updated)

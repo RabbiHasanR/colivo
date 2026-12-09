@@ -457,10 +457,39 @@ def each_planned_once(sessions: list[PlanSessionIn]) -> list[PlanSessionIn]:
     Raises:
         ValueError: When a session is sent twice.
     """
-    ids = [each.meal_session_id for each in sessions]
+    each_once([each.meal_session_id for each in sessions])
+    return sessions
+
+
+def each_once(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Check no meal session is sent twice.
+
+    Args:
+        ids: The meal session ids sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a session is sent twice.
+    """
     if len(set(ids)) != len(ids):
         raise ValueError("Send each meal session once.")
-    return sessions
+    return ids
+
+
+def check_until(served_on: date, until: date | None) -> None:
+    """Check a range's last date isn't before its first (B61, B63).
+
+    Args:
+        served_on: The first date.
+        until: The last date; none for one date.
+
+    Raises:
+        ValueError: When ``until`` is before ``served_on``.
+    """
+    if until and until < served_on:
+        raise ValueError("The last date can't be before the first.")
 
 
 class MealPlanIn(BaseModel):
@@ -498,8 +527,31 @@ class MealPlanIn(BaseModel):
         Raises:
             ValueError: When ``until`` is before ``served_on``.
         """
-        if self.until and self.until < self.served_on:
-            raise ValueError("The last date can't be before the first.")
+        check_until(self.served_on, self.until)
+        return self
+
+
+class MealUndoIn(BaseModel):
+    """My own meals to put back to the default, from a date (B57, B63)."""
+
+    served_on: date
+    # The last date; none for one date.
+    until: date | None = None
+    meal_session_ids: Annotated[
+        list[uuid.UUID], Field(min_length=1), AfterValidator(each_once)
+    ]
+
+    @model_validator(mode="after")
+    def until_not_before_served_on(self) -> Self:
+        """Check the last date isn't before the first (B63).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When ``until`` is before ``served_on``.
+        """
+        check_until(self.served_on, self.until)
         return self
 
 
