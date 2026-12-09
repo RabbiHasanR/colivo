@@ -497,6 +497,63 @@ def test_setting_home_guests_answers_200_for_a_manager(
     assert body["data"]["home_guests"] == 1
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: home guests of several sessions in one request (B71)",
+)
+def test_manager_sets_lunch_and_dinner_home_guests_in_one_request(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in on 21 Nov, no home guests yet
+    WHEN  he sets lunch 1 and dinner 2 in one request; then, with dinner
+          turned off, lunch 2 and dinner 1
+    THEN  the first answers 200 with lunch then dinner, the day's Cook for
+          3 and the month's home guests 3; the second answers 400, and the
+          grid still shows lunch 1
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    lunch = str(flat.sessions["Lunch"].id)
+    dinner = str(flat.sessions["Dinner"].id)
+
+    def guests(at_lunch: int, at_dinner: int) -> dict[str, Any]:
+        return {
+            "served_on": TODAY,
+            "sessions": [
+                {"meal_session_id": lunch, "home_guests": at_lunch},
+                {"meal_session_id": dinner, "home_guests": at_dinner},
+            ],
+        }
+
+    saved = client.put("/api/v1/meal-days", json=guests(1, 2))
+    flat.sessions["Dinner"].is_on = False
+    session.add(flat.sessions["Dinner"])
+    session.flush()
+    refused = client.put("/api/v1/meal-days", json=guests(2, 1))
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"})
+
+    assert saved.status_code == 200
+    days = saved.json()["data"]
+    assert [(d["meal_session_id"], d["home_guests"]) for d in days] == [
+        (lunch, 1),
+        (dinner, 2),
+    ]
+    assert {(Decimal(d["cook_for_total"]), d["home_guests_total"]) for d in days} == {
+        (Decimal(3), 3)
+    }
+    assert refused.status_code == 400
+    [lunch_day] = [
+        d
+        for d in grid.json()["data"]["days"]
+        if d["meal_session_id"] == lunch and d["served_on"] == TODAY
+    ]
+    assert lunch_day["home_guests"] == 1
+
+
 def old_fort_session(session: Session, kind: str) -> MealSession:
     """A session of "Old Fort", another home (Karim's)."""
     karim = member_of_old_fort(session)
