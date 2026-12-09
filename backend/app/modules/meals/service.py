@@ -72,6 +72,7 @@ from app.modules.meals.schemas import (
     TodayMemberOut,
     TodaySessionOut,
     TodaysMealsOut,
+    WrittenMealOut,
 )
 
 
@@ -982,6 +983,7 @@ def confirm_days(
         if meal.is_default
     ]
     days = []
+    written = []
     for served_on in dates_between(data.served_on, last):
         for meal_session in meal_sessions:
             day = session_day(session, meal_session, served_on)
@@ -995,6 +997,13 @@ def confirm_days(
                     served_on,
                 ):
                     write_default(session, editor, meal)
+                    written.append(
+                        WrittenMealOut(
+                            membership_id=meal.membership_id,
+                            meal_session_id=meal.meal_session_id,
+                            served_on=meal.served_on,
+                        )
+                    )
             is_new = day not in session
             day.confirmed_by, day.confirmed_at = editor.id, now
             session.add(day)
@@ -1010,7 +1019,7 @@ def confirm_days(
                 new_values={"confirmed_at": now.isoformat()},
             )
     session.commit()
-    return confirmed_out(session, editor, days, now)
+    return confirmed_out(session, editor, days, now, written)
 
 
 def write_default(session: Session, editor: Membership, meal: Meal) -> None:
@@ -1089,11 +1098,15 @@ def undo_confirm(
             new_values={"confirmed_at": None},
         )
     session.commit()
-    return confirmed_out(session, editor, [day], now)
+    return confirmed_out(session, editor, [day], now, [])
 
 
 def confirmed_out(
-    session: Session, editor: Membership, days: list[MealSessionDay], now: datetime
+    session: Session,
+    editor: Membership,
+    days: list[MealSessionDay],
+    now: datetime,
+    written: list[WrittenMealOut],
 ) -> ConfirmedOut:
     """The answer to a confirm or an undo: the days and the month's billable meals.
 
@@ -1102,13 +1115,16 @@ def confirmed_out(
         editor: Who confirmed or undid.
         days: The session days, all in one month.
         now: The current time.
+        written: The defaults a confirm saved as members' meals (B48).
 
     Returns:
-        The session days, and the month's billable meals after.
+        The session days, the defaults written, and the month's billable
+        meals after.
     """
     billable = billable_meals(session, editor.home_id, month_start(days[0].served_on))
     return ConfirmedOut(
         days=[meal_day_out(session, editor, day, now) for day in days],
+        written=written,
         billable=[
             BillableOut(membership_id=member_id, billable=meals)
             for member_id, meals in billable.items()

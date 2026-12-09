@@ -405,6 +405,31 @@ def test_confirming_writes_defaults_as_meals(
     assert len(created) == 2
 
 
+def test_confirming_answers_the_defaults_it_wrote(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; Rabbi set 2 lunches today
+    WHEN  Hijam (manager) confirms lunch today
+    THEN  the answer lists Hijam's and Maruf's lunches today as written, and
+          not Rabbi's, which was already set
+    """
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+    service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.rabbi, own="2"), clock()
+    )
+
+    confirmed = service.confirm_days(
+        session, flat.hijam, confirm(flat, "Lunch"), clock()
+    )
+
+    lunch = flat.sessions["Lunch"].id
+    assert {
+        (each.membership_id, each.meal_session_id, each.served_on)
+        for each in confirmed.written
+    } == {(flat.hijam.id, lunch, TODAY), (flat.maruf.id, lunch, TODAY)}
+
+
 def test_changing_a_default_later_never_moves_a_confirmed_day(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:

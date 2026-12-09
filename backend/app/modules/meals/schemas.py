@@ -272,10 +272,20 @@ class BillableOut(BaseModel):
     billable: Decimal
 
 
+class WrittenMealOut(BaseModel):
+    """A default saved as a member's meals as its session was confirmed (B48)."""
+
+    membership_id: uuid.UUID
+    meal_session_id: uuid.UUID
+    served_on: date
+
+
 class ConfirmedOut(BaseModel):
     """The confirmed session days, and the month's billable meals after."""
 
     days: list[MealDayOut]
+    # The defaults this confirm wrote, so they show as set (B68).
+    written: list[WrittenMealOut]
     # Members with billable meals that month, and the home's in all (BR-2).
     billable: list[BillableOut]
     billable_meals: Decimal

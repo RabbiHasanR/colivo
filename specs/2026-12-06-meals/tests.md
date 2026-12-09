@@ -904,7 +904,7 @@ Changed existing tests (approved at the sketch):
 
 ### B68 — Confirm today's meals on Home; the defaults it wrote show as set
 
-- [x] T68.1 unit — `test_confirming_answers_the_defaults_it_wrote` (Maruf has nothing set for lunch on 21 Nov, home default 1; Rabbi set lunch 2 → confirming lunch answers `written` = [Maruf, lunch, 21 Nov] only)
+- [x] T68.1 unit — `test_confirming_answers_the_defaults_it_wrote` ✅ (Maruf has nothing set for lunch on 21 Nov, home default 1; Rabbi set lunch 2 → confirming lunch answers `written` = [Maruf, lunch, 21 Nov] only)
 - [x] T68.2 web integration — `the owner and managers confirm today in Today's meals; members see only the status line` (`todays-meals-test.gts`, the changed test)
 - [x] T68.3 web unit — `a confirm shows the meals it wrote as set, on Home and in the grid` (`services/meals-test.ts`)
 - [x] T68.4 web integration — `Confirm today's meals is off while its request is out` (two clicks → one POST; `confirm-today-test.gts`)
