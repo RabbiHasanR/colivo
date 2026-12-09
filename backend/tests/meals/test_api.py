@@ -2734,3 +2734,54 @@ def test_manager_plans_not_eating_for_chosen_members(
     assert [each["id"] for each in today["sessions"]] == [dinner]
     assert "cook_for_total" in today
     assert for_rabbi.status_code == 403
+
+
+def marufs_lunches(grid: dict[str, Any], flat: Flat) -> dict[str, tuple[str, bool]]:
+    """Maruf's lunch cells in a grid answer: date → (own, is_default)."""
+    lunch = str(flat.sessions["Lunch"].id)
+    return {
+        each["served_on"]: (each["own"], each["is_default"])
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["meal_session_id"] == lunch
+    }
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: later days count only what was planned"
+)
+def test_later_days_count_only_planned_meals(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; it's 10:00 on 21 Nov
+    WHEN  Maruf reads November's grid, plans eating lunch on 23 Nov, reads it
+          again, and again the next day
+    THEN  20 and 21 Nov lunch are 1 · default and 22 Nov has no entry; after
+          the plan 23 Nov is 1, 22 Nov's day total 0 and 23 Nov's 1; on
+          22 Nov its lunch is 1 · default
+    """
+    lunch = str(flat.sessions["Lunch"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home", json=[{"meal_session_id": lunch, "own": "1"}]
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    before = client.get("/api/v1/meals").json()["data"]
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-23"),
+    )
+    planned = client.get("/api/v1/meals").json()["data"]
+    clock.advance(timedelta(days=1))
+    log_in_member(client, redis_client, clock, flat.maruf)
+    next_day = client.get("/api/v1/meals").json()["data"]
+
+    cells = marufs_lunches(before, flat)
+    assert cells["2026-11-20"] == cells["2026-11-21"] == ("1.0", True)
+    assert "2026-11-22" not in cells
+    assert marufs_lunches(planned, flat)["2026-11-23"] == ("1.0", False)
+    totals = {each["served_on"]: each["total"] for each in planned["day_totals"]}
+    assert (totals.get("2026-11-22", "0.0"), totals["2026-11-23"]) == ("0.0", "1.0")
+    assert marufs_lunches(next_day, flat)["2026-11-22"] == ("1.0", True)
