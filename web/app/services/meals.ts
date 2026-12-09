@@ -18,7 +18,7 @@ import {
   saveHomeDefaults,
   saveMyDefaults,
   undoConfirm,
-  undoMeal,
+  undoMeals,
   type ChangeRequest,
   type ChangeRequestFields,
   type ConfirmFields,
@@ -40,6 +40,7 @@ import {
   type SessionDay,
   type TodayChange,
   type TodaysMeals,
+  type MealUndoFields,
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
@@ -246,31 +247,22 @@ export default class MealsService extends Service {
 
   /**
    * Set my own meals, eating or not (B55, B56). Home shows the answer's
-   * today's meals at once; the grid is read again when next shown, as a
-   * plan can change many of its cells.
+   * change of today at once; the grids of its months are read again when
+   * next shown, as a plan can change many of their cells (B62).
    */
   async planMeals(
     fields: MealPlanFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(planMeals(fields));
-    if (this.today && content.today) {
-      const { sessions, cook_for_total, members } = withChange(
-        this.today,
-        content.today,
-      );
-      this.showToday({ sessions, cook_for_total, members });
-    }
-    this.gridsStale(fields.served_on, fields.until ?? fields.served_on);
-    return { saved: content.saved, skipped: content.skipped };
+    return this.showPlanned(fields, content);
   }
 
-  /**
-   * Put my meal back to the default (B57). Home and the grid show the
-   * answer at once, as a save does, with nothing read again.
-   */
-  async undoMeal(fields: UndoFields): Promise<void> {
-    const { content } = await this.store.request<SavedMeals>(undoMeal(fields));
-    this.showSaved(content);
+  /** Put my meals back to the default (B57, B63), shown as a plan is. */
+  async undoMeals(
+    fields: MealUndoFields,
+  ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
+    const { content } = await this.store.request<MealPlan>(undoMeals(fields));
+    return this.showPlanned(fields, content);
   }
 
   /**
@@ -443,6 +435,26 @@ export default class MealsService extends Service {
     );
     this.listsOfSessionsStale();
     return content.data;
+  }
+
+  /**
+   * A plan's or an undo's answer on the page (B62): today's change on Home
+   * and in the cache, and the grids of its months stale; what it saved and
+   * skipped.
+   */
+  private showPlanned(
+    fields: { served_on: string; until?: string | null },
+    answer: MealPlan,
+  ): Pick<MealPlan, 'saved' | 'skipped'> {
+    if (this.today && answer.today) {
+      const { sessions, cook_for_total, members } = withChange(
+        this.today,
+        answer.today,
+      );
+      this.showToday({ sessions, cook_for_total, members });
+    }
+    this.gridsStale(fields.served_on, fields.until ?? fields.served_on);
+    return { saved: answer.saved, skipped: answer.skipped };
   }
 
   /**

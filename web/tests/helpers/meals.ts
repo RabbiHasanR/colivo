@@ -443,21 +443,6 @@ export function undoMealsApi(
   });
 }
 
-/**
- * `POST /meal-entries/undo` answers with `meal` (B57). Each body sent is
- * added to `sent`.
- */
-export function undoMealApi(meal: MealEntry, sent: UndoFields[] = []) {
-  return http.post('*/api/v1/meal-entries/undo', async ({ request }) => {
-    sent.push((await request.json()) as UndoFields);
-    return HttpResponse.json({
-      success: true,
-      message: 'Meal back to the default',
-      data: meal,
-    });
-  });
-}
-
 /** A meal as a save or an undo answers it: the totals 0 unless given. */
 export function savedMeal(
   fields: Pick<MealEntry, 'membership_id' | 'meal_session_id' | 'own'> &

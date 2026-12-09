@@ -110,10 +110,10 @@ export function planMeals(fields: MealPlanFields) {
 }
 
 /**
- * Put my meal back to the default (B57). Its answer updates the page by
- * hand, so it names no records.
+ * Put my meals back to the default (B57, B63). Its answer updates the page
+ * by hand, so it names no records.
  */
-export function undoMeal(fields: UndoFields) {
+export function undoMeals(fields: MealUndoFields) {
   return jsonRequest('POST', 'meal-entries/undo', fields);
 }
 

@@ -159,9 +159,9 @@ export default class MyMealsToday extends Component {
   /** Put my meal back to the default, clearing the mark (B57). */
   async undo(session: TodaySession): Promise<void> {
     await this.send(() =>
-      this.meals.undoMeal({
-        meal_session_id: session.id,
+      this.meals.undoMeals({
         served_on: this.date,
+        meal_session_ids: [session.id],
       }),
     );
   }

@@ -813,7 +813,7 @@ instead of the grid changed in place.
 - [x] T63.4 integration — … answers 422 for an undo it can't read (parameterised: no session, a session twice, `until` before `served_on`, no date; `test_undoing_answers_422_for_an_undo_it_cant_read`, replaces T57.7) ✅ (passed at once, `MealUndoIn` came with T63.1; checked without its `until` check)
 - [ ] T63.5 integration — 404 for another home's session _(T57.6, body updated)_
 - [ ] T63.6 unit — each undo is kept in history _(T57.1 and T57.2, the same code per meal)_
-- [x] T63.7 web unit — `undoMeals` puts the answer's today change on Home and in the cache and marks the month stale, reading nothing (T57.9 updated)
+- [x] T63.7 web unit — `undoMeals` puts the answer's today change on Home and in the cache and marks the month stale, reading nothing (T57.9 updated) ✅
 
 ### B64 — ✓ Eating today and Not eating today: toggles that send only what changes
 
@@ -823,5 +823,5 @@ instead of the grid changed in place.
 - [x] T64.4 web integration — `pressing a pressed today button sends one undo for every open session` (the closed breakfast not included)
 - [ ] T64.5 web integration — nothing to change sends nothing _(can't happen: a button whose every open session already has its answer is pressed, so pressing it is an undo (T64.4); with no open session there is no button (T56.5))_
 - [x] T64.6 web integration — `skips from a today button show under the sessions` ("Saved 1. Skipped: Lunch, 21 Nov, closed")
-- [x] T64.7 web integration — ✓ or ✗ pressed again sends `undoMeals` with that one session (T57.8 updated to the new body)
+- [x] T64.7 web integration — ✓ or ✗ pressed again sends `undoMeals` with that one session (T57.8 updated to the new body) ✅ (switched with B63's `undoMeals`, as the old `undoMeal` went)
 - [ ] T64.8 web — a refused today button shows the API's message _(the same `send` path as T55.12)_

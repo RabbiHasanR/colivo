@@ -9,16 +9,13 @@ import {
   LUNCH_ID,
   MARUF_ID,
   planMealsApi,
-  savedMeal,
   todayMember,
   todaysMeals,
   todaysMealsApi,
-  undoMealApi,
   undoMealsApi,
   type MealPlanFields,
   type MealUndoFields,
   type TodaysMeals,
-  type UndoFields,
 } from 'colivo-web/tests/helpers/meals';
 
 /** Today's meals with Maruf's lunch and dinner as given: `[own, marked]`. */
@@ -59,7 +56,7 @@ module('Acceptance | eating', function (hooks) {
     // THEN  one plan each time and one undo; lunch and dinner read 0 with ✗
     //       pressed, then lunch reads 1 with ✓ pressed, then "1 · default"
     const plans: MealPlanFields[] = [];
-    const undos: UndoFields[] = [];
+    const undos: MealUndoFields[] = [];
     const log = requestLog();
     worker.use(
       log.handler,
@@ -72,15 +69,7 @@ module('Acceptance | eating', function (hooks) {
         ],
         plans,
       ),
-      undoMealApi(
-        savedMeal({
-          membership_id: MARUF_ID,
-          meal_session_id: LUNCH_ID,
-          own: '1.0',
-          is_default: true,
-        }),
-        undos,
-      ),
+      undoMealsApi([marufToday(['1.0', false], ['0.0', true], true)], undos),
     );
     await visit('/');
     log.clear();
@@ -109,7 +98,7 @@ module('Acceptance | eating', function (hooks) {
     await click(`[data-test-sure="${LUNCH_ID}"]`);
     assert.deepEqual(await log.sent(), ['POST meal-entries/undo']);
     assert.deepEqual(undos, [
-      { meal_session_id: LUNCH_ID, served_on: '2026-11-21' },
+      { served_on: '2026-11-21', meal_session_ids: [LUNCH_ID] },
     ]);
     assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).hasText('· default');
     assert.dom(`[data-test-sure="${LUNCH_ID}"]`).hasAria('pressed', 'false');

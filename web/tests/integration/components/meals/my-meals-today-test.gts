@@ -11,8 +11,7 @@ import {
   RABBI_ID,
   askChangeApi,
   planMealsApi,
-  savedMeal,
-  undoMealApi,
+  undoMealsApi,
   refuseMealsApi,
   saveMealsApi,
   todaySession,
@@ -23,7 +22,7 @@ import {
   type MealPlanFields,
   type TodaySession,
   type TodaysMeals,
-  type UndoFields,
+  type MealUndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
 
@@ -595,15 +594,18 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       // WHEN  he presses that pressed button again
       // THEN  one undo is sent for lunch today, and lunch shows the
       //       answer's "1 · default" with nothing pressed
-      const sent: UndoFields[] = [];
+      const sent: MealUndoFields[] = [];
+      const back = todayMember(
+        MARUF_ID,
+        'Maruf',
+        ['1.0', '0'],
+        ['0', '0'],
+        '1',
+      );
+      back.meals[0]!.is_default = true;
       worker.use(
-        undoMealApi(
-          savedMeal({
-            membership_id: MARUF_ID,
-            meal_session_id: LUNCH_ID,
-            own: '1.0',
-            is_default: true,
-          }),
+        undoMealsApi(
+          [todaysMeals({ members: [back], my_membership_id: MARUF_ID })],
           sent,
         ),
       );
@@ -628,7 +630,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       await click(`[data-test-${button}="${LUNCH_ID}"]`);
 
       assert.deepEqual(sent, [
-        { meal_session_id: LUNCH_ID, served_on: '2026-11-21' },
+        { served_on: '2026-11-21', meal_session_ids: [LUNCH_ID] },
       ]);
       assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1');
       assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).hasText('· default');
