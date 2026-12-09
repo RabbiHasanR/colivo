@@ -244,4 +244,22 @@ module('Acceptance | meal grid', function (hooks) {
     await click(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-26"]`);
     assert.dom('[data-test-meal-dialog]').exists();
   });
+
+  for (const role of ['member', 'manager'] as const) {
+    test(`Meals shows Plan days to everyone and Confirm today's meals to the owner and managers, with no Confirm… (${role})`, async function (assert) {
+      // GIVEN someone is logged in as a member, or as a manager
+      // WHEN  they open Meals
+      // THEN  Plan days is at the top right; Confirm today's meals only for
+      //       the manager; Confirm… for no one
+      worker.use(loggedInAs(role), mealMonthApi(mealMonth()));
+
+      await visit('/meals');
+
+      assert.dom('[data-test-plan-days]').hasText('Plan days');
+      assert.dom('[data-test-confirm-all]').exists({
+        count: role === 'manager' ? 1 : 0,
+      });
+      assert.dom('[data-test-confirm-range]').doesNotExist();
+    });
+  }
 });

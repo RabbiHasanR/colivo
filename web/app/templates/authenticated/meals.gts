@@ -1,15 +1,19 @@
 import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
 import ByMember from '../../components/meals/by-member';
 import ChangeRequests from '../../components/meals/change-requests';
-import ConfirmRange from '../../components/meals/confirm-range';
 import ConfirmToday from '../../components/meals/confirm-today';
 import CostCard from '../../components/meals/cost-card';
 import MealGrid from '../../components/meals/meal-grid';
 import MealsNote from '../../components/meals/meals-note';
+import PlanDaysDialog from '../../components/meals/plan-days-dialog';
 import TodayCard from '../../components/meals/today-card';
+import Button from '../../components/ui/button';
 import Select, { type SelectOption } from '../../components/ui/select';
 import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
@@ -21,12 +25,19 @@ export default class MealsTemplate extends Component {
   @service declare router: RouterService;
   @service declare session: SessionService;
 
-  /** The home's first month to next month (B14), as people read them. */
+  /** Plan days is open (B77). */
+  @tracked planning = false;
+
+  /** The home's first month to this month (B14, B73), as people read them. */
   get monthOptions(): SelectOption[] {
     return (this.meals.month?.months ?? []).map((value) => ({
       value,
       label: formatMonth(value),
     }));
+  }
+
+  @action plan(open: boolean): void {
+    this.planning = open;
   }
 
   @action
@@ -54,16 +65,28 @@ export default class MealsTemplate extends Component {
             data-test-meal-month
           />
         {{/if}}
-        {{#if this.session.isOwnerOrManager}}
-          {{#if this.meals.month}}
-            <ConfirmRange @grid={{this.meals.month}} />
-          {{/if}}
-          {{#if this.meals.today}}
+        {{#if this.meals.today}}
+          <Button
+            @variant="outline"
+            data-test-plan-days
+            {{on "click" (fn this.plan true)}}
+          >Plan days</Button>
+          {{#if this.session.isOwnerOrManager}}
             <ConfirmToday @today={{this.meals.today}} />
           {{/if}}
         {{/if}}
       </div>
     </header>
+    {{#if this.planning}}
+      {{#if this.meals.today}}
+        <PlanDaysDialog
+          @sessions={{this.meals.today.sessions}}
+          @today={{this.meals.today.date}}
+          @lastDay={{this.meals.today.last_day}}
+          @onClose={{fn this.plan false}}
+        />
+      {{/if}}
+    {{/if}}
     <div class="flex flex-wrap items-start gap-4">
       {{#if this.meals.month}}
         <div class="flex min-w-0 flex-[999_1_720px] flex-col gap-4">

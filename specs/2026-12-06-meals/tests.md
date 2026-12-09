@@ -1114,7 +1114,7 @@ twin's confirmed case.
 
 ### B77 — Meals has Plan days at the top right; Confirm… is gone
 
-- [x] T77.1 web acceptance level — `Meals shows Plan days to everyone and Confirm today's meals to the owner and managers, with no Confirm…` (`meal-grid-test.ts`; as a member and as a manager)
+- [x] T77.1 web acceptance level — `Meals shows Plan days to everyone and Confirm today's meals to the owner and managers, with no Confirm…` (`meal-grid-test.ts`; as a member and as a manager) ✅
 - [ ] T77.2 web — Plan days on Meals opens Home's popup _(the web acceptance opens it and plans from Meals)_
 
 ### B78 — The owner or a manager plans for themselves, everyone or chosen members; skips listed with the member

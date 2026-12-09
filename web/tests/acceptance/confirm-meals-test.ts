@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, fillIn, visit } from '@ember/test-helpers';
+import { click, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -21,7 +21,6 @@ import {
   todaySession,
   todaysMeals,
   todaysMealsApi,
-  undoConfirmApi,
 } from 'colivo-web/tests/helpers/meals';
 
 const TODAY = '2026-11-21';
@@ -110,71 +109,6 @@ module('Acceptance | confirm meals', function (hooks) {
     assert.dom('[data-test-billable-all]').hasText('2');
   });
 
-  test('acceptance: manager confirms a range and undoes dinner', async function (assert) {
-    // GIVEN a manager is logged in at 10 am on 21 Nov; nothing is confirmed
-    // WHEN  on Meals they press Confirm…, choose From – to, 15 to 21 Nov
-    //       and Confirm, then press Undo on dinner in the Today card
-    // THEN  one confirm and one undo are sent, nothing read again; the grid
-    //       shows 15 Nov confirmed and dinner on 21 Nov to confirm again,
-    //       and the Today card reads dinner "Waiting · not counted yet"
-    const confirmedAt = '2026-11-21T10:00:00+06:00';
-    const week = ['15', '16', '17', '18', '19', '20', '21'].map(
-      (day) => `2026-11-${day}`,
-    );
-    const log = requestLog();
-    worker.use(
-      log.handler,
-      loggedInAs('manager'),
-      mealMonthApi(mealMonth()),
-      todaysMealsApi(
-        todaysMeals({
-          sessions: [
-            todaySession(LUNCH_ID, 'Lunch', '0'),
-            todaySession(DINNER_ID, 'Dinner', '0'),
-          ],
-        }),
-      ),
-      confirmMealsApi({
-        days: week.flatMap((served_on) =>
-          [LUNCH_ID, DINNER_ID].map((id) =>
-            mealDay(id, served_on, {
-              confirmed_by: 'Hijam Shusil',
-              confirmed_at: confirmedAt,
-              can_undo: served_on === TODAY,
-            }),
-          ),
-        ),
-        billable: [],
-        billable_meals: '0',
-      }),
-      undoConfirmApi({
-        days: [mealDay(DINNER_ID, TODAY)],
-        billable: [],
-        billable_meals: '0',
-      }),
-    );
-    await visit('/meals');
-    log.clear();
-
-    await click('[data-test-confirm-range]');
-    await click('[data-test-confirm-choice="range"]');
-    await fillIn('[data-test-confirm-from]', '2026-11-15');
-    await fillIn('[data-test-confirm-to]', TODAY);
-    await click('[data-test-confirm-range-submit]');
-    await click(`[data-test-today-undo="${DINNER_ID}"]`);
-
-    assert.deepEqual(await log.sent(), [
-      'POST meal-days/confirm',
-      'POST meal-days/undo-confirm',
-    ]);
-    assert
-      .dom('[data-test-confirmed="2026-11-15"]')
-      .hasText('✓ Lunch · ✓ Dinner');
-    assert.dom(`[data-test-confirm="${DINNER_ID}:${TODAY}"]`).exists();
-    assert
-      .dom(`[data-test-today-status="${DINNER_ID}"]`)
-      .hasText('Waiting · not counted yet');
-  });
   test('acceptance: manager confirms today from Home', async function (assert) {
     // GIVEN Hijam (manager) is on Home on 21 Nov at 14:35: lunch has
     //       closed, dinner hasn't, both are waiting; Maruf's dinner is his

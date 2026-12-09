@@ -155,7 +155,7 @@ test('the owner turns breakfast on, a member logs meals, a manager confirms toda
   await expect(hijam.locator('[data-test-billable-all]')).toHaveText('5.5');
 });
 
-test("a manager sets the home's default lunch, a member asks to change a confirmed lunch, the manager approves and confirms the week", async ({
+test("a manager sets the home's default lunch, a member asks to change a confirmed lunch, the manager approves and confirms today's meals", async ({
   browser,
 }) => {
   // GIVEN Rabbi signs up and creates "Defaults Flat", with Hijam (manager)
@@ -163,12 +163,11 @@ test("a manager sets the home's default lunch, a member asks to change a confirm
   // WHEN  Hijam sets Lunch to close at 11:59 pm and its default for
   //       everyone to 2 on Home rules (from the starting 1), then confirms
   //       today's lunch; Maruf, whose lunch is 2 by default, asks to change
-  //       it to 1; Hijam approves, then confirms the week up to today
+  //       it to 1; Hijam approves, then confirms today's meals
   // THEN  Maruf sees "2 · default" before, and "Approved" after; Meals
   //       shows Maruf's 2 billable meals (lunch 1, and dinner's starting
-  //       default of 1, written when the week is confirmed)
+  //       default of 1, written when today's meals are confirmed)
   test.setTimeout(120_000);
-  const today = todayInDhaka();
   const hijamPhone = randomPhone('0161');
   const marufPhone = randomPhone('0181');
   const rabbi = await (await browser.newContext()).newPage();
@@ -216,16 +215,12 @@ test("a manager sets the home's default lunch, a member asks to change a confirm
 
   await hijam.goto('/meals');
   await hijam.locator('[data-test-approve]').click();
-  await hijam.locator('[data-test-confirm-range]').click();
-  await hijam.locator('[data-test-confirm-choice="range"]').click();
-  await hijam.locator('[data-test-confirm-from]').fill(daysBefore(today, 6));
-  await hijam.locator('[data-test-confirm-to]').fill(today);
   const confirmed = hijam.waitForResponse(
     (response) =>
       response.url().includes('/api/v1/meal-days/confirm') &&
       response.request().method() === 'POST',
   );
-  await hijam.locator('[data-test-confirm-range-submit]').click();
+  await hijam.locator('[data-test-confirm-all]').click();
   expect((await confirmed).ok()).toBe(true);
 
   const marufId = await hijam
