@@ -914,3 +914,36 @@ unless a test gives it, so earlier tests' answers stay as they were.
 - [ ] T68.6 unit — confirming again writes nothing _(a confirmed day is skipped before any default is written; B20 and B48's tests)_
 - [ ] T68.7 integration — 403, 404, 422 for the confirm _(the endpoint is unchanged: test_member_cant_set_home_guests_or_confirm, test_confirming_answers_404_…, test_confirming_answers_200_or_422_…)_
 - [ ] T68.8 web — closed and open sessions are both confirmed _(the button sends every waiting session, as confirm-today-test already checks; the rule is the API's, B37)_
+
+## Group 18 — Edit today's meals on Home
+
+Backend acceptance: none (web only: saving a cell and home guests is built,
+groups 3 and 4; no API change).
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › manager changes Maruf's lunch and the home guests from Home
+(as Hijam on Home on 21 Nov, click Maruf's lunch: the popup shows Own 0 and
+Guests 0; Own's plus, then Save, sends one `PUT meal-entries` {Maruf, lunch,
+21 Nov, own 0.5, guests 0}; Maruf's lunch, his total and lunch's Cook for
+show the answer; click dinner's Home guests, plus, Save: one `PUT meal-days`
+{dinner, 21 Nov, 1}, and dinner's Cook for rises by 1; no GET follows
+either)
+
+Choices from the sketch: `meals/todays-meals.gts` becomes a class (it keeps
+which popup is open); `MealCellDialog` takes `{membership_id, name}` and
+`{id, name}`, so both pages use it; a cell keeps its look, as a button with
+a focus ring and a 44px target; any session's Home guests opens the whole
+day's popup; the owner's and managers' own row opens too; new selectors
+`data-test-meal-open` and `data-test-home-guests-open`. The home guests
+popup still shows no refusal (as on the grid; left as it is).
+
+### B69 — The owner and managers change today's member meals on Home
+
+- [x] T69.1 web integration — `a manager's member cell opens the meal popup for today with its counts` (Maruf's dinner 1+1 → "Maruf · Dinner · 21 Nov", Own 1, Guests 1; `todays-meals-test.gts`)
+- [x] T69.2 web integration — `a member's Today's meals opens nothing` (no `data-test-meal-open`, no `data-test-home-guests-open`; `todays-meals-test.gts`)
+- [ ] T69.3 web — Save sends one PUT and Home shows the answer _(the acceptance test; and "a save from the grid changes Home's meals only for today" in services/meals-test)_
+- [ ] T69.4 web — a refused save shows the API's message _(the same popup: meal-grid-test's "a refused save shows the API's message in the popup")_
+- [ ] T69.5 backend — the owner and managers may change any meal today, closed or confirmed _(unchanged rules, B21, B36 and their tests)_
+
+### B70 — The owner and managers change today's home guests on Home
+
+- [x] T70.1 web integration — `a manager's Home guests cell opens today's home guests popup with each session's count` (lunch 0, dinner 1; `todays-meals-test.gts`)
+- [ ] T70.2 web — Save sends one PUT per changed session and Home shows it _(the acceptance test; "saving home guests changes Home's Cook for only for today" in services/meals-test)_
