@@ -1142,3 +1142,58 @@ helper `todayChange` answers each named member.
 
 - [x] T80.1 web integration — `with Everyone or Chosen members the Planned list hides` (`plan-days-dialog-test.gts`) ✅
 - [x] T80.2 web unit — `a plan for others shows each changed member's today on Home, and reads only the grid on screen again` (`services/meals-test.ts`) ✅
+
+## Group 23 — Later days count only what was planned
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_later_days_count_only_planned_meals`
+(home default lunch 1; at 10:00 on 21 Nov the grid has Maruf's 20 and 21 Nov
+lunch as 1 · default and no entry for 22 Nov; Maruf plans eating 23 Nov → 1;
+day totals 22 Nov 0 and 23 Nov 1; the next day, 22 Nov, the grid has 22 Nov
+lunch as 1 · default)
+Web acceptance: none (the grid already shows a cell with no entry as 0).
+
+Dates follow the meals tests' clock (21 Nov), not the 26 Nov of `plan.md`.
+
+Choices from the sketch: `meals_between`, `meals_on` and `meal_on` take the
+home's `today` (required, no default); `entry_out`, `pending_requests` and
+`request_out` take `now`; undo on a later day with guest meals puts own back
+to 0, not the default.
+
+Changed existing tests (approved 9 Dec 2026):
+
+- `test_defaults.py` › `test_the_grid_shows_defaults_and_counts_them`: 30
+  default lunches → 21 (1–21 Nov); column and month 21.
+- `test_defaults.py` › `test_a_saves_answer_counts_defaults_in_its_totals`:
+  November total 31 → 22.
+- `test_defaults.py` › `test_a_default_counts_only_on_dates_the_member_lives_here`:
+  Nadia's defaults 15–21 Nov, not 15–30.
+- `test_defaults.py` › `test_changing_a_default_later_never_moves_a_confirmed_day`:
+  the clock moves to 22 Nov before the grid is read (today's confirmed 1
+  stays, 22 Nov is 2).
+- `test_eating.py` › `test_undo_puts_every_meal_asked_back_to_the_default`:
+  21 Nov's two meals back to the default 1; 22 Nov's two have no meal (0).
+- Signature only: `test_eating.py` (`meal_on` gets today), `test_service.py`
+  › `test_staff_see_every_open_request_and_a_member_only_theirs` and
+  `test_another_homes_requests_are_never_listed` (`pending_requests` gets now).
+
+### B81 — A default counts only on today and earlier unconfirmed days
+
+- [x] T81.1 unit — `test_the_grid_counts_no_default_on_a_later_day` (21 Nov,
+  home default lunch 1: no entry on 22–30 Nov; 22 Nov's day total 0; Maruf's
+  lunch column and the month count 1–21 only)
+- [x] T81.2 unit — `test_a_later_days_save_counts_only_planned_meals` (Rabbi
+  sets dinner 1 on 25 Nov → the answer's day total 1, month total counts no
+  default after 21 Nov)
+- [x] T81.3 unit — `test_a_later_days_default_counts_once_it_is_today`
+  (clock moved to 22 Nov → 22 Nov lunch 1 · default, in the totals)
+- [x] T81.4 unit — `test_home_guests_on_a_later_day_cook_for_counts_no_default`
+  (Hijam sets 2 home guests for lunch on 25 Nov → Cook for 2, not 2 + defaults)
+- [x] T81.5 unit — `test_undo_on_a_later_day_with_guest_meals_puts_own_to_0`
+  (Maruf has own 1 + 1 guest on 23 Nov, undoes it → own 0, guests 1)
+- [ ] T81.6 unit — clearing a later day's plan leaves 0 _(the changed undo
+  test above shows 22 Nov with no meal)_
+- [ ] T81.7 unit — change requests and confirm _(never for a later day: they
+  only get the argument)_
+- [ ] T81.8 web — _(no web change; the grid already shows a missing cell as 0;
+  no calculation is tested on the web)_
+- [ ] 403 / 404 / 422 — _(no new endpoint or input)_
