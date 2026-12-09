@@ -287,6 +287,29 @@ function mealMonth(openFrom, locked = false) {
 }
 
 const API = {
+  // Plan days lists these (B66): away for a weekend, and a few big lunches.
+  'meal-entries/planned': [
+    {
+      id: '2026-12-08:not-eating',
+      served_on: '2026-12-08',
+      until: '2026-12-10',
+      eating: false,
+      sessions: [
+        { meal_session_id: 's2', own: '0.0' },
+        { meal_session_id: 's3', own: '0.0' },
+      ],
+    },
+    {
+      id: '2026-12-13:eating',
+      served_on: '2026-12-13',
+      until: '2026-12-14',
+      eating: true,
+      sessions: [
+        { meal_session_id: 's2', own: '2.0' },
+        { meal_session_id: 's3', own: '1.0' },
+      ],
+    },
+  ],
   // The owner: every day of everyone's, from the home's first month.
   meals: mealMonth({ m1: '2026-12-01', m2: '2026-12-01', m3: '2026-12-01' }),
   'meals/today': {
