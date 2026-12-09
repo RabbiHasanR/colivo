@@ -203,13 +203,41 @@ class MealMonthOut(BaseModel):
     cost_per_meal: Decimal | None
 
 
-class MealDayIn(BaseModel):
-    """Home guests for one date and session (FR-107)."""
+class HomeGuestsSessionIn(BaseModel):
+    """Home guests for one session of the day (FR-107)."""
 
     meal_session_id: uuid.UUID
-    served_on: date
     # Whole guests of the home, 0 or more.
     home_guests: int = Field(ge=0)
+
+
+def each_home_guests_once(
+    sessions: list[HomeGuestsSessionIn],
+) -> list[HomeGuestsSessionIn]:
+    """Check no session's home guests are sent twice (B71).
+
+    Args:
+        sessions: The sessions sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a session is sent twice.
+    """
+    each_once([each.meal_session_id for each in sessions])
+    return sessions
+
+
+class HomeGuestsIn(BaseModel):
+    """A day's home guests in one or more sessions, saved together (B71)."""
+
+    served_on: date
+    sessions: Annotated[
+        list[HomeGuestsSessionIn],
+        Field(min_length=1),
+        AfterValidator(each_home_guests_once),
+    ]
 
 
 class MealDayKeyIn(BaseModel):

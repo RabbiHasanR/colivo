@@ -445,10 +445,7 @@ def test_manager_confirms_a_session_and_its_meals_count(
         json=entry_body(flat, flat.maruf, "Dinner"),
     )
 
-    guests = client.put(
-        "/api/v1/meal-days",
-        json={"meal_session_id": dinner, "served_on": TODAY, "home_guests": 1},
-    )
+    guests = client.put("/api/v1/meal-days", json=home_guests_body(flat))
     confirmed = client.post(
         "/api/v1/meal-days/confirm",
         json={"served_on": TODAY, "meal_session_ids": [dinner]},
@@ -470,12 +467,18 @@ def test_manager_confirms_a_session_and_its_meals_count(
     assert Decimal(data["billable_meals"]) == 1
 
 
-def home_guests_body(flat: Flat, guests: float = 1) -> dict[str, Any]:
-    """The body of PUT /meal-days: home guests at dinner today."""
+def home_guests_body(
+    flat: Flat, guests: float = 1, session_id: uuid.UUID | None = None
+) -> dict[str, Any]:
+    """The body of PUT /meal-days: home guests at dinner today, or in a session."""
     return {
-        "meal_session_id": str(flat.sessions["Dinner"].id),
         "served_on": TODAY,
-        "home_guests": guests,
+        "sessions": [
+            {
+                "meal_session_id": str(session_id or flat.sessions["Dinner"].id),
+                "home_guests": guests,
+            }
+        ],
     }
 
 
@@ -494,13 +497,9 @@ def test_setting_home_guests_answers_200_for_a_manager(
     assert response.status_code == 200
     body = response.json()
     assert (body["success"], body["message"]) == (True, "Home guests saved")
-    assert body["data"]["home_guests"] == 1
+    assert [day["home_guests"] for day in body["data"]] == [1]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: home guests of several sessions in one request (B71)",
-)
 def test_manager_sets_lunch_and_dinner_home_guests_in_one_request(
     client: TestClient,
     session: Session,
@@ -583,7 +582,7 @@ def test_setting_home_guests_answers_404_for_another_homes_session(
 
     response = client.put(
         "/api/v1/meal-days",
-        json=home_guests_body(flat) | {"meal_session_id": str(old_fort_dinner.id)},
+        json=home_guests_body(flat, session_id=old_fort_dinner.id),
     )
 
     assert response.status_code == 404
@@ -598,22 +597,33 @@ def test_setting_home_guests_answers_404_for_another_homes_session(
     )
 
 
-@pytest.mark.parametrize("guests", [1.5, -1], ids=["half a guest", "below 0"])
-def test_setting_home_guests_answers_422_for_other_than_whole_guests(
+@pytest.mark.parametrize(
+    "case",
+    ["half a guest", "below 0", "no session", "a session twice"],
+)
+def test_setting_home_guests_answers_422_for_bad_sessions(
     client: TestClient,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
-    guests: float,
+    case: str,
 ) -> None:
     """
     GIVEN Hijam (manager) is logged in
-    WHEN  he sets 1.5 or minus 1 home guests at dinner today
+    WHEN  he sets 1.5 or minus 1 home guests at dinner today, sends no
+          session, or sends dinner twice
     THEN  it answers 422, and nothing is saved
     """
     log_in_member(client, redis_client, clock, flat.hijam)
+    dinner = home_guests_body(flat)["sessions"]
+    body = {
+        "half a guest": home_guests_body(flat, 1.5),
+        "below 0": home_guests_body(flat, -1),
+        "no session": home_guests_body(flat) | {"sessions": []},
+        "a session twice": home_guests_body(flat) | {"sessions": dinner * 2},
+    }[case]
 
-    response = client.put("/api/v1/meal-days", json=home_guests_body(flat, guests))
+    response = client.put("/api/v1/meal-days", json=body)
 
     assert response.status_code == 422
     assert response.json()["success"] is False

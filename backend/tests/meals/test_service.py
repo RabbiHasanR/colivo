@@ -23,7 +23,8 @@ from app.modules.meals.models import (
 from app.modules.meals.schemas import (
     ChangeRequestIn,
     ConfirmIn,
-    MealDayIn,
+    HomeGuestsIn,
+    HomeGuestsSessionIn,
     MealDayKeyIn,
     MealEntryIn,
     MealSessionIn,
@@ -754,10 +755,15 @@ def home_guests(
     guests: int,
     kind: str = "Dinner",
     served_on: date = TODAY,
-) -> MealDayIn:
+) -> HomeGuestsIn:
     """The home guests of one date and session."""
-    return MealDayIn(
-        meal_session_id=flat.sessions[kind].id, served_on=served_on, home_guests=guests
+    return HomeGuestsIn(
+        served_on=served_on,
+        sessions=[
+            HomeGuestsSessionIn(
+                meal_session_id=flat.sessions[kind].id, home_guests=guests
+            )
+        ],
     )
 
 
@@ -779,7 +785,9 @@ def test_manager_sets_home_guests_and_they_count_in_cook_for(
         session, flat.hijam, home_guests(flat, 2, served_on=date(2026, 11, 20)), clock()
     )
 
-    saved = service.save_home_guests(session, flat.hijam, home_guests(flat, 1), clock())
+    [saved] = service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 1), clock()
+    )
 
     assert (saved.home_guests, saved.cook_for, saved.cook_for_total) == (1, 2, 3)
     assert saved.home_guests_total == 3
@@ -806,9 +814,75 @@ def test_saving_home_guests_answers_the_days_home_guests(
         session, flat.hijam, home_guests(flat, 3, served_on=date(2026, 11, 20)), clock()
     )
 
-    saved = service.save_home_guests(session, flat.hijam, home_guests(flat, 1), clock())
+    [saved] = service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 1), clock()
+    )
 
     assert (saved.day_home_guests, saved.home_guests_total) == (3, 6)
+
+
+def test_manager_sets_home_guests_in_several_sessions_in_one_save(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN no home guests yet, and nobody's meals set on 21 Nov
+    WHEN  Hijam (manager) sets lunch 1 and dinner 2 in one save
+    THEN  both are saved, and the answer has lunch then dinner, each with
+          the day's 3 home guests in Cook for and the month's 3
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    data = HomeGuestsIn(
+        served_on=TODAY,
+        sessions=[
+            HomeGuestsSessionIn(meal_session_id=lunch, home_guests=1),
+            HomeGuestsSessionIn(meal_session_id=dinner, home_guests=2),
+        ],
+    )
+    before = service.todays_meals(session, flat.hijam, clock()).cook_for_total
+
+    saved = service.save_home_guests(session, flat.hijam, data, clock())
+
+    assert [(day.meal_session_id, day.home_guests) for day in saved] == [
+        (lunch, 1),
+        (dinner, 2),
+    ]
+    assert {
+        (day.cook_for_total - before, day.day_home_guests, day.home_guests_total)
+        for day in saved
+    } == {(3, 3, 3)}
+
+
+def test_a_refused_session_saves_no_home_guests(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN lunch has 1 home guest today; Breakfast is off
+    WHEN  Hijam (manager) sets lunch 2 and breakfast 1 in one save
+    THEN  it is refused (400), lunch still has 1, and no history is added
+    """
+    service.save_home_guests(
+        session, flat.hijam, home_guests(flat, 1, "Lunch"), clock()
+    )
+    history_before = len(session.exec(select(ChangeLog)).all())
+    data = HomeGuestsIn(
+        served_on=TODAY,
+        sessions=[
+            HomeGuestsSessionIn(
+                meal_session_id=flat.sessions["Lunch"].id, home_guests=2
+            ),
+            HomeGuestsSessionIn(
+                meal_session_id=flat.sessions["Breakfast"].id, home_guests=1
+            ),
+        ],
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_home_guests(session, flat.hijam, data, clock())
+
+    assert refused.value.status_code == 400
+    lunch = service.todays_meals(session, flat.hijam, clock()).sessions
+    assert [s.home_guests for s in lunch if s.id == flat.sessions["Lunch"].id] == [1]
+    assert len(session.exec(select(ChangeLog)).all()) == history_before
 
 
 def test_home_guest_changes_are_kept_in_history(

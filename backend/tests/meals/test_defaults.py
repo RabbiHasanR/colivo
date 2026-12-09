@@ -9,7 +9,8 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import MealEntry
 from app.modules.meals.schemas import (
-    MealDayIn,
+    HomeGuestsIn,
+    HomeGuestsSessionIn,
     MealDayKeyIn,
     MealDefaultIn,
     MyDefaultsIn,
@@ -170,13 +171,16 @@ def test_home_guests_answer_counts_defaults_in_cook_for(
         ),
     )
 
-    saved = service.save_home_guests(
+    [saved] = service.save_home_guests(
         session,
         flat.hijam,
-        MealDayIn(
-            meal_session_id=flat.sessions["Lunch"].id,
+        HomeGuestsIn(
             served_on=TODAY,
-            home_guests=2,
+            sessions=[
+                HomeGuestsSessionIn(
+                    meal_session_id=flat.sessions["Lunch"].id, home_guests=2
+                )
+            ],
         ),
         clock(),
     )

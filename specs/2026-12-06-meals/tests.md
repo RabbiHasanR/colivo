@@ -950,7 +950,7 @@ popup still shows no refusal (as on the grid; left as it is).
 
 ## Group 19 — Home guests in one request
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_sets_lunch_and_dinner_home_guests_in_one_request`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_sets_lunch_and_dinner_home_guests_in_one_request` ✅ (passed with B71)
 (as Hijam on 21 Nov, one `PUT meal-days` with lunch 1 and dinner 2 → 200,
 both days in the answer in the order sent, the day's Cook for up by 3 and
 the month's home guests 3; then dinner turned off, lunch 2 and dinner 1 →
@@ -977,9 +977,9 @@ confirm-meals-test.ts change shape.
 
 ### B71 — Several sessions' home guests in one request, all or nothing
 
-- [x] T71.1 unit — `test_manager_sets_home_guests_in_several_sessions_in_one_save` (21 Nov, lunch 1 and dinner 2 → both saved; two days in the order sent, each with `cook_for_total` up by 3, `day_home_guests` 3, `home_guests_total` 3)
-- [x] T71.2 unit — `test_a_refused_session_saves_no_home_guests` (lunch already 1; lunch 2 with dinner off → 400 `session_off`, lunch still 1, no new `change_log` row)
-- [x] T71.3 integration — `test_setting_home_guests_answers_422_for_bad_sessions` (the existing 422 test, parametrised: guests −1 or 1.5, no session, a session twice)
+- [x] T71.1 unit — `test_manager_sets_home_guests_in_several_sessions_in_one_save` (21 Nov, lunch 1 and dinner 2 → both saved; two days in the order sent, each with `cook_for_total` up by 3, `day_home_guests` 3, `home_guests_total` 3) ✅
+- [x] T71.2 unit — `test_a_refused_session_saves_no_home_guests` (lunch already 1; lunch 2 with dinner off → 400 `session_off`, lunch still 1, no new `change_log` row) ✅ (passed at once: the checks before any save came with T71.1; seen failing with the check moved into the save loop; breakfast (off) stands in for dinner off)
+- [x] T71.3 integration — `test_setting_home_guests_answers_422_for_bad_sessions` (the existing 422 test, parametrised: guests −1 or 1.5, no session, a session twice) ✅
 - [ ] T71.4 unit — each session changed gets its own `change_log` row _(the loop saves each with the same code T17.2 tests)_
 - [ ] T71.5 integration — 403 for a member, 404 for another home's session _(the existing T22.1 and T17.9, changed to the new body)_
 

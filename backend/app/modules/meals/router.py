@@ -17,7 +17,7 @@ from app.modules.meals.schemas import (
     ChangeRequestOut,
     ConfirmedOut,
     ConfirmIn,
-    MealDayIn,
+    HomeGuestsIn,
     MealDayKeyIn,
     MealDayOut,
     MealDefaultsIn,
@@ -140,12 +140,12 @@ def undo_meals(
 def save_home_guests(
     request: Request,
     response: Response,
-    data: MealDayIn,
+    data: HomeGuestsIn,
     membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
-) -> MealDayOut:
-    """Set the home guests of one date and session; staff only (B17, B22)."""
+) -> list[MealDayOut]:
+    """Set a day's home guests in one or more sessions; staff only (B17, B71)."""
     set_response_message(request, "Home guests saved")
     response.status_code = 200
     return service.save_home_guests(session, membership, data, clock())

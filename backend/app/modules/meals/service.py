@@ -58,8 +58,9 @@ from app.modules.meals.schemas import (
     GridEntryOut,
     GridMemberOut,
     GridSessionOut,
+    HomeGuestsIn,
+    HomeGuestsSessionIn,
     MealCountOut,
-    MealDayIn,
     MealDayKeyIn,
     MealDayOut,
     MealEntryIn,
@@ -886,24 +887,56 @@ def check_open(
 
 
 def save_home_guests(
-    session: Session, editor: Membership, data: MealDayIn, now: datetime
-) -> MealDayOut:
-    """Set the home guests of one date and session (FR-107).
+    session: Session, editor: Membership, data: HomeGuestsIn, now: datetime
+) -> list[MealDayOut]:
+    """Set a day's home guests in one or more sessions, all or none (FR-107, B71).
 
     Args:
         session: The database session.
         editor: The owner or a manager.
-        data: The session, date and home guests.
+        data: The date, and each session's home guests.
         now: The current time.
 
     Returns:
-        The session's day, with its Cook for and the month's home guests.
+        Each session's day, in the order sent, with the day's Cook for and the
+        month's home guests after the save.
     """
-    meal_session = get_meal_session(session, editor.home_id, data.meal_session_id)
-    check_open(session, editor, meal_session, data.served_on, now)
-    day = session_day(session, meal_session, data.served_on)
+    # Every session is checked before any is saved.
+    meal_sessions = [
+        get_meal_session(session, editor.home_id, each.meal_session_id)
+        for each in data.sessions
+    ]
+    for meal_session in meal_sessions:
+        check_open(session, editor, meal_session, data.served_on, now)
+    days = [
+        set_home_guests(
+            session, editor, session_day(session, meal_session, data.served_on), each
+        )
+        for meal_session, each in zip(meal_sessions, data.sessions, strict=True)
+    ]
+    session.commit()
+    return [meal_day_out(session, editor, day, now) for day in days]
+
+
+def set_home_guests(
+    session: Session,
+    editor: Membership,
+    day: MealSessionDay,
+    wanted: HomeGuestsSessionIn,
+) -> MealSessionDay:
+    """Set one session day's home guests, with its history; not committed.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        day: The session day, saved or new.
+        wanted: Its home guests.
+
+    Returns:
+        The saved session day.
+    """
     old_values = {"home_guests": day.home_guests} if day in session else None
-    day.home_guests = data.home_guests
+    day.home_guests = wanted.home_guests
     session.add(day)
     session.flush()
     history.record_change(
@@ -916,8 +949,7 @@ def save_home_guests(
         old_values=old_values,
         new_values={"home_guests": day.home_guests},
     )
-    session.commit()
-    return meal_day_out(session, editor, day, now)
+    return day
 
 
 def dates_between(first: date, last: date) -> list[date]:
