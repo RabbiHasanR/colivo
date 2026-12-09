@@ -351,9 +351,13 @@ requirements.md → From use (groups 12–14)).
 ## 13. Guest meals on Home
 
 - **Behaviours:** B59.
-- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` › member
-  adds a guest to dinner on Home. No backend acceptance: `PUT
-/meal-entries` already takes guests (B3).
+- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` ›
+  manager changes Maruf's lunch and the home guests from Home (as Hijam
+  on Home, click Maruf's lunch cell: the popup shows Own 0 and Guests 0;
+  pressing Own's plus, then Save, sends one `PUT meal-entries` for today;
+  Maruf's lunch, his total and lunch's Cook for show the answer; click
+  dinner's Home guests cell, plus, Save: one `PUT meal-days`, and Cook
+  for rises by 1; no GET follows either).
 - **Tables:** none.
 - **Web:** My meals today gains a **Guests** − / + per open session,
   saved with own meals after the same pause (one save per session, both
@@ -445,7 +449,46 @@ requirements.md → From use (groups 15–16)).
 - **End-to-end:** `web/e2e/meals.spec.ts`: the plan-days journey also
   opens Plan days again, sees the run and clears it.
 
-## 17. Verify and document
+## 17. Confirm on Home
+
+- **Behaviours:** B68. Web only: confirming is built (groups 4 and 8).
+- **Acceptance:** web `web/tests/acceptance/confirm-meals-test.ts` ›
+  manager confirms today from Home (on Home at 14:35, after lunch closed
+  and before dinner closes, Today's meals reads "Lunch waiting · Dinner
+  waiting"; Confirm today's meals sends one confirm of today with both
+  sessions; the line reads "Lunch confirmed by Hijam · Dinner confirmed by
+  Hijam", the button is gone and nothing is read again).
+- **Tables:** none.
+- **Web:** `meals/todays-meals.gts`: the footer's link becomes the
+  `meals/confirm-today.gts` button already on Meals (reused, not copied),
+  for `canManage`. The confirm answer already updates Home's sessions and
+  the cached grid (`showConfirmed`). Check at the sketch: a cell showing
+  the default keeps its "default" look after confirming, as the confirm
+  answer has no meals; decide then whether that needs an API change.
+- **Requests:** one POST; no GET.
+
+## 18. Edit today's meals on Home
+
+- **Behaviours:** B69–B70. Web only: saving a cell and home guests is
+  built (groups 3 and 4).
+- **Acceptance:** web `web/tests/acceptance/todays-meals-test.ts` ›
+  manager changes Maruf's lunch and the home guests from Home (as Hijam
+  on Home, click Maruf's lunch cell: the popup shows Own 0, Guests 0; Own
+  - then Save sends one `PUT meal-entries` for today; Maruf's lunch, his
+    total and lunch's Cook for show the answer; click dinner's Home guests
+    cell, + then Save sends one `PUT meal-days`; Cook for rises by 1; no GET
+    follows either).
+- **Tables:** none.
+- **Web:** `meals/todays-meals.gts`: for `canManage`, each member's cell
+  and each Home guests cell is a button opening `meals/meal-cell-dialog.gts`
+  or `meals/home-guests-dialog.gts` for today; their arguments are widened
+  from the grid's types to what both pages have (a member's id and name, a
+  session's id and name), not copied. Refusals (a session off) show in the
+  popup, as on Meals.
+- **Requests:** each Save is one PUT; Home and the cached grid show the
+  answer (`showSaved`, `saveHomeGuests`); no GET.
+
+## 19. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
@@ -456,7 +499,9 @@ requirements.md → From use (groups 15–16)).
   weights by month, the lock at the closing time, undo before it, change
   requests, defaults read live and written at confirm, the eating mark
   read from the counts, Plan days as one entry per date and session,
-  small plan and undo answers, planned runs grouped by the API,
+  small plan and undo answers, planned runs grouped by the API, the
+  closing time as a member's lock only, confirming and changing today on
+  Home,
   billable meals and cost per meal, totals from PostgreSQL); **Known
   limitations** (no bulk day edit for the owner and managers; Plan days
   is for one's own meals, not guests; no defaults by day of the week;

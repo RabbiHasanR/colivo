@@ -274,6 +274,24 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 - B67 — Edit fills the form with a run; Save replaces those days. Clear
   puts the run back to the default in one undo and lists any skips. [web]
 
+### Confirm and edit today on Home (groups 17–18)
+
+The closing time stays a member's lock (B36): the owner and managers change
+any meal at any time until the month closes (agreed 9 Dec 2026).
+
+- B68 — The owner and managers see a **Confirm today's meals** button in
+  Today's meals on Home while a session of today is waiting; one request
+  confirms every waiting session of today, closed or not, and the status
+  line shows who confirmed each, with nothing read again. Members see only
+  the status line. [web]
+- B69 — The owner and managers click a member's cell in Today's meals to
+  change today's own and guest meals in the grid's cell popup; Save is one
+  request, and Home (the cell, the member's total, Cook for) and the
+  cached grid show the answer. A member's cells don't open. [web]
+- B70 — The owner and managers click a Home guests cell in Today's meals
+  to change today's home guests in the home guests popup; Save is one
+  request, and Home and the cached grid show the answer. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -292,7 +310,7 @@ Phase 4. Phase 1, 1b, 1c and 2 behaviours still hold.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–16) is complete: each selected
+Every group's section in `tests.md` (groups 2–18) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
@@ -371,6 +389,17 @@ is groundwork and has no tests.
    run is listed; close and reopen within a minute: no GET. **Edit** the
    run to lunch only and Save; **Clear** it: "Nothing planned yet." and
    the grid shows those days at the default.
+10. **Groups 17–18.** As Rabbi (owner) on Home at 2:35 pm, after lunch
+    closed: My meals today still changes lunch (the owner isn't locked by
+    the closing time); as Maruf it reads "Lunch · closed, locked". With the
+    network tab open, as Hijam on Home: **Confirm today's meals** is one
+    POST; the status line reads "Lunch confirmed by Hijam · Dinner
+    confirmed by Hijam" and the button is gone. On the grid, a past day's
+    **Confirm lunch** still works after 12:00 pm. On Home click Maruf's
+    lunch: the cell popup opens for today; Save is one PUT and Home and the
+    grid show it. Click dinner's Home guests: Save is one PUT and Cook for
+    follows. No GET follows any of them. As Maruf the table's cells don't
+    open.
 
 ## Done means
 
