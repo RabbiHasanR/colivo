@@ -937,8 +937,8 @@ popup still shows no refusal (as on the grid; left as it is).
 
 ### B69 — The owner and managers change today's member meals on Home
 
-- [x] T69.1 web integration — `a manager's member cell opens the meal popup for today with its counts` (Maruf's dinner 1+1 → "Maruf · Dinner · 21 Nov", Own 1, Guests 1; `todays-meals-test.gts`)
-- [x] T69.2 web integration — `a member's Today's meals opens nothing` (no `data-test-meal-open`, no `data-test-home-guests-open`; `todays-meals-test.gts`)
+- [x] T69.1 web integration — `a manager's member cell opens the meal popup for today with its counts` (Maruf's dinner 1+1 → "Maruf · Dinner · 21 Nov", Own 1, Guests 1; `todays-meals-test.gts`) ✅
+- [x] T69.2 web integration — `a member's Today's meals opens nothing` (no `data-test-meal-open`, no `data-test-home-guests-open`; `todays-meals-test.gts`) ✅ (passed at once, the guard came with T69.1; seen failing without it)
 - [ ] T69.3 web — Save sends one PUT and Home shows the answer _(the acceptance test; and "a save from the grid changes Home's meals only for today" in services/meals-test)_
 - [ ] T69.4 web — a refused save shows the API's message _(the same popup: meal-grid-test's "a refused save shows the API's message in the popup")_
 - [ ] T69.5 backend — the owner and managers may change any meal today, closed or confirmed _(unchanged rules, B21, B36 and their tests)_

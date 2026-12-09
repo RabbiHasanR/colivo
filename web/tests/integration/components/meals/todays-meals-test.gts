@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { render } from '@ember/test-helpers';
+import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import {
   DINNER_ID,
@@ -205,5 +205,45 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
       .dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`)
       .hasText('1, default');
     assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1');
+  });
+  test("a manager's member cell opens the meal popup for today with its counts", async function (assert) {
+    // GIVEN today (21 Nov) Maruf has dinner 1 with a guest
+    // WHEN  a manager clicks his dinner in Today's meals
+    // THEN  the meal popup opens for Maruf's dinner today, at Own 1 and
+    //       Guests 1
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const today = todaysMeals({
+      members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '1'], '2')],
+    });
+    await render(
+      <template><TodaysMeals @today={{today}} @canManage={{true}} /></template>,
+    );
+
+    await click(`[data-test-meal-open="${MARUF_ID}:${DINNER_ID}"]`);
+
+    assert
+      .dom('[data-test-meal-dialog]')
+      .containsText('Maruf · Dinner · 21 Nov');
+    assert.dom('[data-test-meal-dialog] [data-test-count="own"]').hasText('1');
+    assert
+      .dom('[data-test-meal-dialog] [data-test-count="guests"]')
+      .hasText('1');
+  });
+  test("a member's Today's meals opens nothing", async function (assert) {
+    // GIVEN today Maruf has dinner 1 and dinner has a home guest
+    // WHEN  a member sees Today's meals
+    // THEN  no meal and no home guests cell opens: they use My meals today
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '2', { home_guests: 1 }),
+      ],
+      members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1')],
+    });
+
+    await render(<template><TodaysMeals @today={{today}} /></template>);
+
+    assert.dom('[data-test-meal-open]').doesNotExist();
+    assert.dom('[data-test-home-guests-open]').doesNotExist();
   });
 });

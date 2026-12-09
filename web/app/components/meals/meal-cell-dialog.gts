@@ -16,8 +16,9 @@ import MealStepper from './meal-stepper';
 
 interface MealCellDialogSignature {
   Args: {
-    member: GridMember;
-    session: GridSession;
+    /** A member of the grid or of today's meals on Home (B69). */
+    member: Pick<GridMember, 'membership_id' | 'name'>;
+    session: Pick<GridSession, 'id' | 'name'>;
     /** The cell's date: `2026-11-20`. */
     day: string;
     /** The cell's meals now, as the API sends them. */
@@ -28,7 +29,8 @@ interface MealCellDialogSignature {
 }
 
 /**
- * One cell of the meal grid, opened to change its meals (B15): own meals
+ * One cell of the meal grid, or of today's meals on Home for the owner and
+ * managers (B69), opened to change its meals (B15): own meals
  * in half steps up to 10 (B35), guests in half steps, saved together.
  */
 export default class MealCellDialog extends Component<MealCellDialogSignature> {
