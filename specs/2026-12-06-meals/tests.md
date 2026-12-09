@@ -886,7 +886,7 @@ days again, sees the run and clears it (run in group 19 with
 
 Backend acceptance: none (web only in plan.md; the `written` list is an API
 change made while building, with its own backend test).
-Web acceptance: `web/tests/acceptance/confirm-meals-test.ts` › manager confirms today from Home
+Web acceptance: `web/tests/acceptance/confirm-meals-test.ts` › manager confirms today from Home ✅ (passed with B68)
 (as Hijam on Home on 21 Nov at 14:35, lunch closed and dinner open, both
 waiting, Maruf's dinner showing "1, default": Confirm today's meals sends one
 `POST meal-days/confirm` {21 Nov, [lunch, dinner]}; the status line reads
@@ -901,14 +901,16 @@ the button is off while its request is out and shows a refusal.
 Changed existing tests (approved at the sketch):
 `todays-meals-test.gts` (the "Confirm dinner ›" link → the button) and
 `home-page-meals-test.gts` (a member sees no `[data-test-confirm-all]`).
+While building: `confirmMealsApi` and `undoConfirmApi` answer `written: []`
+unless a test gives it, so earlier tests' answers stay as they were.
 
 ### B68 — Confirm today's meals on Home; the defaults it wrote show as set
 
 - [x] T68.1 unit — `test_confirming_answers_the_defaults_it_wrote` ✅ (Maruf has nothing set for lunch on 21 Nov, home default 1; Rabbi set lunch 2 → confirming lunch answers `written` = [Maruf, lunch, 21 Nov] only)
-- [x] T68.2 web integration — `the owner and managers confirm today in Today's meals; members see only the status line` (`todays-meals-test.gts`, the changed test)
-- [x] T68.3 web unit — `a confirm shows the meals it wrote as set, on Home and in the grid` (`services/meals-test.ts`)
-- [x] T68.4 web integration — `Confirm today's meals is off while its request is out` (two clicks → one POST; `confirm-today-test.gts`)
-- [x] T68.5 web integration — `a refused confirm shows the API's message` (400 session off; `confirm-today-test.gts`)
+- [x] T68.2 web integration — `the owner and managers confirm today in Today's meals; members see only the status line` (`todays-meals-test.gts`, the changed test) ✅
+- [x] T68.3 web unit — `a confirm shows the meals it wrote as set, on Home and in the grid` (`services/meals-test.ts`) ✅
+- [x] T68.4 web integration — `Confirm today's meals is off while its request is out` (two clicks → one POST; `confirm-today-test.gts`) ✅
+- [x] T68.5 web integration — `a refused confirm shows the API's message` (400 session off; `confirm-today-test.gts`) ✅
 - [ ] T68.6 unit — confirming again writes nothing _(a confirmed day is skipped before any default is written; B20 and B48's tests)_
 - [ ] T68.7 integration — 403, 404, 422 for the confirm _(the endpoint is unchanged: test_member_cant_set_home_guests_or_confirm, test_confirming_answers_404_…, test_confirming_answers_200_or_422_…)_
 - [ ] T68.8 web — closed and open sessions are both confirmed _(the button sends every waiting session, as confirm-today-test already checks; the rule is the API's, B37)_

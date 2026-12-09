@@ -14,6 +14,7 @@ import {
   changeRequest,
   confirmMealsApi,
   decideRequestApi,
+  mealDay,
   mealDefaultsApi,
   mealMonth,
   mealMonthApi,
@@ -359,6 +360,71 @@ module('Unit | Service | meals', function (hooks) {
     const maruf = meals.today?.members[0] ?? { meals: [] };
     assert.strictEqual(mealIn(maruf, { id: LUNCH_ID }).own, '2.0');
     assert.strictEqual(meals.month?.entries[0]?.own, '2.0');
+  });
+
+  test('a confirm shows the meals it wrote as set, on Home and in the grid', async function (assert) {
+    // GIVEN Home and the grid read today (21 Nov): Maruf's dinner is his
+    //       default 1
+    // WHEN  dinner is confirmed, which writes his default (B48), and Home
+    //       and the grid are shown again
+    // THEN  only the confirm is sent; Home and the grid show his dinner 1
+    //       as set, no longer a default (B68)
+    const today = '2026-11-21';
+    const maruf = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1');
+    maruf.meals[1] = { ...maruf.meals[1]!, is_default: true };
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      todaysMealsApi(todaysMeals({ members: [maruf] })),
+      mealMonthApi(
+        mealMonth({
+          entries: [
+            {
+              membership_id: MARUF_ID,
+              meal_session_id: DINNER_ID,
+              served_on: today,
+              own: '1.0',
+              guests: '0.0',
+              sure: false,
+              is_default: true,
+            },
+          ],
+        }),
+      ),
+      confirmMealsApi({
+        days: [
+          mealDay(DINNER_ID, today, {
+            confirmed_by: 'Hijam Shusil',
+            confirmed_at: '2026-11-21T20:10:00+06:00',
+          }),
+        ],
+        written: [
+          {
+            membership_id: MARUF_ID,
+            meal_session_id: DINNER_ID,
+            served_on: today,
+          },
+        ],
+        billable: [],
+        billable_meals: '1',
+      }),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    await meals.readMonth();
+    log.clear();
+
+    await meals.confirmMeals({
+      served_on: today,
+      meal_session_ids: [DINNER_ID],
+    });
+    await meals.readToday();
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), ['POST meal-days/confirm']);
+    const shown = meals.today?.members[0] ?? { meals: [] };
+    assert.false(mealIn(shown, { id: DINNER_ID }).is_default);
+    assert.false(meals.month?.entries[0]?.is_default);
   });
 
   test('saving my defaults updates the cached defaults, and today and the grid are read again', async function (assert) {

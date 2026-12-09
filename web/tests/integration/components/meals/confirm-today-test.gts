@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { http, HttpResponse } from 'msw';
 import {
   DINNER_ID,
   LUNCH_ID,
@@ -58,5 +59,44 @@ module('Integration | Component | meals/confirm-today', function (hooks) {
     await render(<template><ConfirmToday @today={{today}} /></template>);
 
     assert.dom('[data-test-confirm-all]').doesNotExist();
+  });
+  test("Confirm today's meals is off while its request is out", async function (assert) {
+    // GIVEN today's lunch and dinner wait
+    // WHEN  a manager presses Confirm today's meals twice, quickly
+    // THEN  one confirmation is sent
+    const sent: ConfirmFields[] = [];
+    worker.use(
+      confirmMealsApi({ days: [], billable: [], billable_meals: '0' }, sent),
+    );
+    const today = todaysMeals();
+    await render(<template><ConfirmToday @today={{today}} /></template>);
+
+    await Promise.all([
+      click('[data-test-confirm-all]'),
+      click('[data-test-confirm-all]'),
+    ]);
+
+    assert.strictEqual(sent.length, 1);
+  });
+  test("a refused confirm shows the API's message", async function (assert) {
+    // GIVEN today's lunch and dinner wait; the API refuses: lunch was
+    //       turned off meanwhile
+    // WHEN  a manager presses Confirm today's meals
+    // THEN  the API's message shows under the button
+    const message = 'Lunch is off.';
+    worker.use(
+      http.post('*/api/v1/meal-days/confirm', () =>
+        HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 400 },
+        ),
+      ),
+    );
+    const today = todaysMeals();
+    await render(<template><ConfirmToday @today={{today}} /></template>);
+
+    await click('[data-test-confirm-all]');
+
+    assert.dom('[data-test-confirm-refusal]').hasText(message);
   });
 });

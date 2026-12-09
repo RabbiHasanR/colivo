@@ -191,10 +191,33 @@ function withDay(days: SessionDay[], saved: SessionDay): SessionDay[] {
   ];
 }
 
-/** The grid's fields after confirming: its days and billable meals (B23). */
+/** A meal's keys: whose, which session, which date. */
+interface MealKey {
+  membership_id: string;
+  meal_session_id: string;
+  served_on: string;
+}
+
+/** Whether a confirm wrote this default as the member's meals (B48, B68). */
+function wasWritten(confirmed: Confirmed, meal: MealKey): boolean {
+  return confirmed.written.some(
+    (each) =>
+      each.membership_id === meal.membership_id &&
+      each.meal_session_id === meal.meal_session_id &&
+      each.served_on === meal.served_on,
+  );
+}
+
+/**
+ * The grid's fields after confirming: its days, the defaults written as
+ * set (B68), and billable meals (B23).
+ */
 function gridConfirmed(grid: MealMonth, confirmed: Confirmed) {
   return {
     days: confirmed.days.reduce(withDay, grid.days),
+    entries: grid.entries.map((entry) =>
+      wasWritten(confirmed, entry) ? { ...entry, is_default: false } : entry,
+    ),
     members: grid.members.map((member) => ({
       ...member,
       billable:
@@ -501,10 +524,9 @@ export default class MealsService extends Service {
     this.showInMonth(monthOf(servedOn), (grid) =>
       gridConfirmed(grid, confirmed),
     );
-    const today = this.today?.date;
-    if (!this.today || !confirmed.days.some((day) => day.served_on === today)) {
-      return;
-    }
+    if (!this.today) return;
+    const today = this.today.date;
+    if (!confirmed.days.some((day) => day.served_on === today)) return;
     this.showToday({
       sessions: this.today.sessions.map((session) => {
         const day = confirmed.days.find(
@@ -515,6 +537,18 @@ export default class MealsService extends Service {
         const { confirmed_by, confirmed_at, locked, can_undo } = day;
         return { ...session, confirmed_by, confirmed_at, locked, can_undo };
       }),
+      members: this.today.members.map((member) => ({
+        ...member,
+        meals: member.meals.map((meal) =>
+          wasWritten(confirmed, {
+            ...meal,
+            membership_id: member.membership_id,
+            served_on: today,
+          })
+            ? { ...meal, is_default: false }
+            : meal,
+        ),
+      })),
     });
   }
 

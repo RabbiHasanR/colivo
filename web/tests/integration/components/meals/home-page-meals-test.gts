@@ -41,6 +41,6 @@ module('Integration | Template | index (meals)', function (hooks) {
     await render(<template><HomePage @model={{model}} /></template>);
 
     assert.dom('[data-test-meals-status]').containsText('Dinner waiting');
-    assert.dom('[data-test-confirm-link]').doesNotExist();
+    assert.dom('[data-test-confirm-all]').doesNotExist();
   });
 });

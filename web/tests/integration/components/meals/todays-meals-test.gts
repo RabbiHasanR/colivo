@@ -78,11 +78,11 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-home-guests-total]').hasText('1');
   });
 
-  test("shows which sessions are confirmed, and a manager's link to confirm the waiting one", async function (assert) {
+  test("shows which sessions are confirmed, and a manager's button to confirm today", async function (assert) {
     // GIVEN today Rabbi confirmed lunch; dinner waits
     // WHEN  a manager sees Today's meals on Home
     // THEN  it reads "Lunch confirmed by Rabbi · Dinner waiting", with
-    //       "Confirm dinner ›" opening Meals
+    //       Confirm today's meals beside it (B68)
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     const today = todaysMeals({
       sessions: [
@@ -101,8 +101,9 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert
       .dom('[data-test-meals-status]')
       .hasText('Lunch confirmed by Rabbi · Dinner waiting');
-    assert.dom('[data-test-confirm-link]').hasText('Confirm dinner ›');
-    assert.dom('[data-test-confirm-link]').hasAttribute('href', '/meals');
+    assert
+      .dom('[data-test-todays-meals] [data-test-confirm-all]')
+      .hasText("Confirm today's meals");
   });
 
   test('shows when each session closes under its heading', async function (assert) {

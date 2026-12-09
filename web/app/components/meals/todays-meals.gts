@@ -2,15 +2,10 @@ import type { TOC } from '@ember/component/template-only';
 import { LinkTo } from '@ember/routing';
 import type { TodaysMeals as Today } from '../../services/meals';
 import { dayMonth, timeOfDay } from '../../utils/dates';
-import {
-  firstName,
-  mealCount,
-  mealIn,
-  mealText,
-  inSentence,
-} from '../../utils/meals';
+import { firstName, mealCount, mealIn, mealText } from '../../utils/meals';
 import Card from '../ui/card';
 import AnswerMark from './answer-mark';
+import ConfirmToday from './confirm-today';
 import ScrollBox from '../ui/scroll-box';
 
 const HEAD = 'px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted';
@@ -30,11 +25,6 @@ function statusLine(today: Today): string {
     .join(' · ');
 }
 
-/** The first session of today still waiting, for "Confirm dinner ›". */
-function firstWaiting(today: Today) {
-  return today.sessions.find((session) => !session.confirmed_by);
-}
-
 /**
  * Today's meals on Home (colivo-design/web/WebDashboard.html): everyone
  * living in the home today, their meals per session and in total, and how
@@ -44,7 +34,7 @@ function firstWaiting(today: Today) {
 const TodaysMeals: TOC<{
   Args: {
     today: Today;
-    /** The owner or a manager: links to Meals to confirm (B19). */
+    /** The owner or a manager: confirms today here (B68). */
     canManage?: boolean;
   };
 }> = <template>
@@ -149,15 +139,7 @@ const TodaysMeals: TOC<{
           @today
         }}</span>
       {{#if @canManage}}
-        {{#let (firstWaiting @today) as |waiting|}}
-          {{#if waiting}}
-            <LinkTo
-              @route="authenticated.meals"
-              class="font-semibold text-primary"
-              data-test-confirm-link
-            >Confirm {{inSentence waiting.name}} ›</LinkTo>
-          {{/if}}
-        {{/let}}
+        <ConfirmToday @today={{@today}} />
       {{/if}}
     </div>
   </Card>
