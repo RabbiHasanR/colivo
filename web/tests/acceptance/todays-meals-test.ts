@@ -212,85 +212,76 @@ module('Acceptance | today’s meals', function (hooks) {
     assert.dom('[data-test-todays-meals]').exists();
     assert.dom('[data-test-my-meals]').doesNotExist();
   });
-  test.todo(
-    "acceptance: manager changes Maruf's lunch and the home guests from Home",
-    async function (assert) {
-      // GIVEN Hijam (manager) is on Home on 21 Nov; Maruf has no lunch and
-      //       dinner 1; Hijam lunch 1 and dinner 1; no home guests
-      // WHEN  he clicks Maruf's lunch, presses Own's + and Saves, then clicks
-      //       dinner's Home guests, presses + and Saves
-      // THEN  one save of Maruf's lunch and one of dinner's home guests are
-      //       sent, nothing read after; Home shows each answer
-      const meals: MealEntryFields[] = [];
-      const guests: MealDayFields[] = [];
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('manager', { id: HIJAM_ID }),
-        todaysMealsApi(
-          todaysMeals({
-            sessions: [
-              todaySession(LUNCH_ID, 'Lunch', '1'),
-              todaySession(DINNER_ID, 'Dinner', '2'),
-            ],
-            cook_for_total: '3',
-            members: [
-              todayMember(
-                HIJAM_ID,
-                'Hijam Shusil',
-                ['1', '0'],
-                ['1', '0'],
-                '2',
-              ),
-              todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1'),
-            ],
-            my_membership_id: HIJAM_ID,
-          }),
-        ),
-        saveMealsApi(
-          { member_total: '1.5', cook_for: '1.5', cook_for_total: '3.5' },
-          meals,
-        ),
-        saveHomeGuestsApi(
-          {
-            cook_for: '3',
-            cook_for_total: '4.5',
-            day_home_guests: 1,
-            home_guests_total: 1,
-          },
-          guests,
-        ),
-      );
-      await visit('/');
-      log.clear();
-
-      await click(`[data-test-meal-open="${MARUF_ID}:${LUNCH_ID}"]`);
-      await click('[data-test-meal-dialog] [data-test-more="own"]');
-      await click('[data-test-meal-save]');
-      await click(`[data-test-home-guests-open="${DINNER_ID}"]`);
-      await click(
-        `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
-      );
-      await click('[data-test-home-guests-save]');
-
-      assert.deepEqual(await log.sent(), ['PUT meal-entries', 'PUT meal-days']);
-      assert.deepEqual(meals, [
+  test("acceptance: manager changes Maruf's lunch and the home guests from Home", async function (assert) {
+    // GIVEN Hijam (manager) is on Home on 21 Nov; Maruf has no lunch and
+    //       dinner 1; Hijam lunch 1 and dinner 1; no home guests
+    // WHEN  he clicks Maruf's lunch, presses Own's + and Saves, then clicks
+    //       dinner's Home guests, presses + and Saves
+    // THEN  one save of Maruf's lunch and one of dinner's home guests are
+    //       sent, nothing read after; Home shows each answer
+    const meals: MealEntryFields[] = [];
+    const guests: MealDayFields[] = [];
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('manager', { id: HIJAM_ID }),
+      todaysMealsApi(
+        todaysMeals({
+          sessions: [
+            todaySession(LUNCH_ID, 'Lunch', '1'),
+            todaySession(DINNER_ID, 'Dinner', '2'),
+          ],
+          cook_for_total: '3',
+          members: [
+            todayMember(HIJAM_ID, 'Hijam Shusil', ['1', '0'], ['1', '0'], '2'),
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['1', '0'], '1'),
+          ],
+          my_membership_id: HIJAM_ID,
+        }),
+      ),
+      saveMealsApi(
+        { member_total: '1.5', cook_for: '1.5', cook_for_total: '3.5' },
+        meals,
+      ),
+      saveHomeGuestsApi(
         {
-          membership_id: MARUF_ID,
-          meal_session_id: LUNCH_ID,
-          served_on: '2026-11-21',
-          own: '0.5',
-          guests: '0',
+          cook_for: '3',
+          cook_for_total: '4.5',
+          day_home_guests: 1,
+          home_guests_total: 1,
         },
-      ]);
-      assert.deepEqual(guests, [
-        { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 1 },
-      ]);
-      assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('0.5');
-      assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('1.5');
-      assert.dom(`[data-test-cook-for="${LUNCH_ID}"]`).hasText('1.5');
-      assert.dom(`[data-test-home-guests="${DINNER_ID}"]`).hasText('1');
-      assert.dom(`[data-test-cook-for="${DINNER_ID}"]`).hasText('3');
-    },
-  );
+        guests,
+      ),
+    );
+    await visit('/');
+    log.clear();
+
+    await click(`[data-test-meal-open="${MARUF_ID}:${LUNCH_ID}"]`);
+    await click('[data-test-meal-dialog] [data-test-more="own"]');
+    await click('[data-test-meal-save]');
+    await click(`[data-test-home-guests-open="${DINNER_ID}"]`);
+    await click(
+      `[data-test-home-guests-dialog] [data-test-more="${DINNER_ID}"]`,
+    );
+    await click('[data-test-home-guests-save]');
+
+    assert.deepEqual(await log.sent(), ['PUT meal-entries', 'PUT meal-days']);
+    assert.deepEqual(meals, [
+      {
+        membership_id: MARUF_ID,
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-21',
+        own: '0.5',
+        guests: '0',
+      },
+    ]);
+    assert.deepEqual(guests, [
+      { meal_session_id: DINNER_ID, served_on: '2026-11-21', home_guests: 1 },
+    ]);
+    assert.dom(`[data-test-meal="${MARUF_ID}:${LUNCH_ID}"]`).hasText('0.5');
+    assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('1.5');
+    assert.dom(`[data-test-cook-for="${LUNCH_ID}"]`).hasText('1.5');
+    assert.dom(`[data-test-home-guests="${DINNER_ID}"]`).hasText('1');
+    assert.dom(`[data-test-cook-for="${DINNER_ID}"]`).hasText('3');
+  });
 });

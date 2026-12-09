@@ -919,7 +919,7 @@ unless a test gives it, so earlier tests' answers stay as they were.
 
 Backend acceptance: none (web only: saving a cell and home guests is built,
 groups 3 and 4; no API change).
-Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › manager changes Maruf's lunch and the home guests from Home
+Web acceptance: `web/tests/acceptance/todays-meals-test.ts` › manager changes Maruf's lunch and the home guests from Home ✅ (passed with B70)
 (as Hijam on Home on 21 Nov, click Maruf's lunch: the popup shows Own 0 and
 Guests 0; Own's plus, then Save, sends one `PUT meal-entries` {Maruf, lunch,
 21 Nov, own 0.5, guests 0}; Maruf's lunch, his total and lunch's Cook for
@@ -945,5 +945,5 @@ popup still shows no refusal (as on the grid; left as it is).
 
 ### B70 — The owner and managers change today's home guests on Home
 
-- [x] T70.1 web integration — `a manager's Home guests cell opens today's home guests popup with each session's count` (lunch 0, dinner 1; `todays-meals-test.gts`)
+- [x] T70.1 web integration — `a manager's Home guests cell opens today's home guests popup with each session's count` (lunch 0, dinner 1; `todays-meals-test.gts`) ✅
 - [ ] T70.2 web — Save sends one PUT per changed session and Home shows it _(the acceptance test; "saving home guests changes Home's Cook for only for today" in services/meals-test)_

@@ -246,4 +246,32 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
     assert.dom('[data-test-meal-open]').doesNotExist();
     assert.dom('[data-test-home-guests-open]').doesNotExist();
   });
+  test("a manager's Home guests cell opens today's home guests popup with each session's count", async function (assert) {
+    // GIVEN today (21 Nov) lunch has no home guests and dinner has 1
+    // WHEN  a manager clicks dinner's Home guests in Today's meals
+    // THEN  the home guests popup opens for today, at lunch 0 and dinner 1
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const today = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '0'),
+        todaySession(DINNER_ID, 'Dinner', '1', { home_guests: 1 }),
+      ],
+      members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
+    });
+    await render(
+      <template><TodaysMeals @today={{today}} @canManage={{true}} /></template>,
+    );
+
+    await click(`[data-test-home-guests-open="${DINNER_ID}"]`);
+
+    assert
+      .dom('[data-test-home-guests-dialog]')
+      .containsText('Home guests · 21 Nov');
+    assert
+      .dom(`[data-test-home-guests-dialog] [data-test-count="${LUNCH_ID}"]`)
+      .hasText('0');
+    assert
+      .dom(`[data-test-home-guests-dialog] [data-test-count="${DINNER_ID}"]`)
+      .hasText('1');
+  });
 });

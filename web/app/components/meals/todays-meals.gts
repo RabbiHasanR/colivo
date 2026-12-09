@@ -20,6 +20,7 @@ import {
 import Card from '../ui/card';
 import AnswerMark from './answer-mark';
 import ConfirmToday from './confirm-today';
+import HomeGuestsDialog from './home-guests-dialog';
 import MealCellDialog from './meal-cell-dialog';
 import ScrollBox from '../ui/scroll-box';
 
@@ -44,6 +45,13 @@ function statusLine(today: Today): string {
         : `${session.name} waiting`,
     )
     .join(' · ');
+}
+
+/** Today's home guests by session id, as the home guests popup takes them. */
+function homeGuestsOf(today: Today): Record<string, number> {
+  return Object.fromEntries(
+    today.sessions.map((session) => [session.id, session.home_guests]),
+  );
 }
 
 /**
@@ -71,6 +79,17 @@ export default class TodaysMeals extends Component<{
 
   @action close(): void {
     this.opened = null;
+  }
+
+  /** Whether today's home guests popup is open (B70). */
+  @tracked guestsOpen = false;
+
+  @action openGuests(): void {
+    this.guestsOpen = true;
+  }
+
+  @action closeGuests(): void {
+    this.guestsOpen = false;
   }
 
   <template>
@@ -158,7 +177,13 @@ export default class TodaysMeals extends Component<{
                 <td
                   class="{{CELL}} text-right"
                   data-test-home-guests={{session.id}}
-                >{{session.home_guests}}</td>
+                >{{#if @canManage}}<button
+                      type="button"
+                      aria-label="Change today's home guests"
+                      class={{CELL_BUTTON}}
+                      data-test-home-guests-open={{session.id}}
+                      {{on "click" this.openGuests}}
+                    >{{session.home_guests}}</button>{{else}}{{session.home_guests}}{{/if}}</td>
               {{/each}}
               <td
                 class="{{CELL}} text-right"
@@ -194,6 +219,14 @@ export default class TodaysMeals extends Component<{
         {{/if}}
       </div>
     </Card>
+    {{#if this.guestsOpen}}
+      <HomeGuestsDialog
+        @sessions={{@today.sessions}}
+        @day={{@today.date}}
+        @saved={{homeGuestsOf @today}}
+        @onClose={{this.closeGuests}}
+      />
+    {{/if}}
     {{#if this.opened}}
       {{#let (mealIn this.opened.member this.opened.session) as |meal|}}
         <MealCellDialog
