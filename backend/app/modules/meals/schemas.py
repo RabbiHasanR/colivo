@@ -667,13 +667,27 @@ class TodayChangeOut(BaseModel):
     cook_for_total: Decimal
 
 
+class MonthChangeOut(BaseModel):
+    """What a plan or an undo changed in a month's grid (B82)."""
+
+    month: date
+    # Each changed cell as it now counts; one with nothing to count is 0.
+    cells: list[GridEntryOut]
+    # Only the changed days and columns; the month's total in all.
+    day_totals: list[DayTotalOut]
+    column_totals: list[ColumnTotalOut]
+    total: Decimal
+
+
 class MealPlanOut(BaseModel):
-    """What a plan saved and skipped, and what changed today (B55, B56, B62)."""
+    """What a plan saved and skipped, and what changed (B55, B56, B62, B82)."""
 
     saved: int
     skipped: list[SkippedOut]
     # None when no meal of today changed.
     today: TodayChangeOut | None
+    # The grid change; None when nothing was saved.
+    month: MonthChangeOut | None
 
 
 class PlannedSessionOut(BaseModel):

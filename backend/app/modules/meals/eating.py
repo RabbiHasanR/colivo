@@ -11,23 +11,35 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.dates import day_text, home_today
+from app.modules.homes.dates import (
+    day_text,
+    home_today,
+    month_start,
+    next_month_start,
+)
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.constants import PLAN_OUT_OF_RANGE
 from app.modules.meals.models import MealEntry, MealSession
 from app.modules.meals.schemas import (
+    ColumnTotalOut,
     CookForOut,
+    DayTotalOut,
+    GridEntryOut,
     MealPlanIn,
     MealPlanOut,
     MealUndoIn,
     MemberChangeOut,
+    MonthChangeOut,
     PlannedOut,
     PlannedSessionOut,
     SkippedOut,
     SkipReason,
     TodayChangeOut,
 )
+
+# Whose meal, in which session, on which date.
+type MealKey = tuple[uuid.UUID, uuid.UUID, date]
 
 
 def plan_meals(
@@ -72,6 +84,7 @@ def plan_meals(
     saved = 0
     skipped: list[SkippedOut] = []
     changed_today: dict[uuid.UUID, set[uuid.UUID]] = {}
+    changed: set[MealKey] = set()
     for member in members:
         for day in service.dates_between(data.served_on, data.until or data.served_on):
             for meal_session, wanted in zip(sessions, data.sessions, strict=True):
@@ -104,6 +117,7 @@ def plan_meals(
                     now=now,
                 )
                 saved += 1
+                changed.add((member.id, meal_session.id, day))
                 if day == today:
                     changed_today.setdefault(member.id, set()).add(meal_session.id)
     session.commit()
@@ -111,6 +125,82 @@ def plan_meals(
         saved=saved,
         skipped=skipped,
         today=today_change(session, planner.home_id, changed_today, today),
+        month=month_change(session, planner.home_id, changed, today),
+    )
+
+
+def month_change(
+    session: Session, home_id: uuid.UUID, changed: set[MealKey], today: date
+) -> MonthChangeOut | None:
+    """The grid change of the meals a plan or an undo saved (B82).
+
+    A plan stays inside this month (B74), so every meal is in one month.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        changed: Whose meal, in which session, on which date, for each one
+            saved.
+        today: Today in the home.
+
+    Returns:
+        Each changed cell as it now counts, the changed days' and columns'
+        totals, and the month's total; None when nothing was saved.
+    """
+    if not changed:
+        return None
+    start = month_start(min(day for _, _, day in changed))
+    meals = service.meals_between(
+        session, home_id, start, next_month_start(start), today
+    )
+    found = {(m.membership_id, m.meal_session_id, m.served_on): m for m in meals}
+    return MonthChangeOut(
+        month=start,
+        cells=[cell_out(found.get(key), key) for key in sorted(changed)],
+        day_totals=[
+            DayTotalOut(
+                served_on=day,
+                total=service.plates(m for m in meals if m.served_on == day),
+            )
+            for day in sorted({day for _, _, day in changed})
+        ],
+        column_totals=[
+            ColumnTotalOut(
+                membership_id=member_id,
+                meal_session_id=session_id,
+                total=service.plates(
+                    m
+                    for m in meals
+                    if (m.membership_id, m.meal_session_id) == (member_id, session_id)
+                ),
+            )
+            for member_id, session_id in sorted({(m, s) for m, s, _ in changed})
+        ],
+        total=service.plates(meals),
+    )
+
+
+def cell_out(meal: service.Meal | None, key: MealKey) -> GridEntryOut:
+    """A grid cell as it now counts; 0 with nothing to count (B82).
+
+    Args:
+        meal: The meal that counts there, if any.
+        key: Whose meal, in which session, on which date.
+
+    Returns:
+        The cell.
+    """
+    if meal:
+        return GridEntryOut.model_validate(meal, from_attributes=True)
+    membership_id, meal_session_id, served_on = key
+    return GridEntryOut(
+        membership_id=membership_id,
+        meal_session_id=meal_session_id,
+        served_on=served_on,
+        own=Decimal(0),
+        guests=Decimal(0),
+        sure=False,
+        is_default=False,
     )
 
 
@@ -292,6 +382,7 @@ def undo_meals(
     saved = 0
     skipped: list[SkippedOut] = []
     changed_today: dict[uuid.UUID, set[uuid.UUID]] = {}
+    changed: set[MealKey] = set()
     for day in service.dates_between(data.served_on, data.until or data.served_on):
         for meal_session in sessions:
             reason = skip_reason(session, member, member, meal_session, day, now, zone)
@@ -307,6 +398,7 @@ def undo_meals(
                 continue
             put_back(session, member, meal_session.id, day, today, now)
             saved += 1
+            changed.add((member.id, meal_session.id, day))
             if day == today:
                 changed_today.setdefault(member.id, set()).add(meal_session.id)
     session.commit()
@@ -314,6 +406,7 @@ def undo_meals(
         saved=saved,
         skipped=skipped,
         today=today_change(session, member.home_id, changed_today, today),
+        month=month_change(session, member.home_id, changed, today),
     )
 
 

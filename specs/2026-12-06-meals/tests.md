@@ -1200,7 +1200,7 @@ Changed existing tests (approved 9 Dec 2026):
 
 ## Group 24 — The grid after a plan, with nothing read again
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_plan_and_undo_answer_the_grid_change`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_plan_and_undo_answer_the_grid_change` ✅ (passed with T82.2)
 (home default lunch 1; at 10:00 on 21 Nov Hijam plans Maruf eating 2 at
 lunch on 22–23 Nov → `month` is November with both cells 2, marked; day
 totals 22 and 23 Nov 2; Maruf's lunch column 25; the month's total 67; then
@@ -1235,14 +1235,14 @@ expecting no GET of the grid after a plan or an undo:
 
 ### B82 — A plan's and an undo's answer give the grid change; the web applies it
 
-- [x] T82.1 unit — `test_a_plans_answer_gives_the_grid_cells_it_changed_with_totals`
+- [x] T82.1 unit — `test_a_plans_answer_gives_the_grid_cells_it_changed_with_totals` ✅
   (home default lunch 1; Maruf says not eating lunch on 21 and 22 Nov →
   cells 0 marked on both; day totals 21 Nov 2 and 22 Nov 0; his lunch column
   20; the month 62)
-- [x] T82.2 unit — `test_an_undos_answer_gives_each_cell_as_it_now_counts`
+- [x] T82.2 unit — `test_an_undos_answer_gives_each_cell_as_it_now_counts` ✅
   (then he undoes both → 21 Nov 1, a default; 22 Nov 0, not a default; day
   totals 3 and 0; column 21; the month 63)
-- [x] T82.3 unit — `test_a_plan_that_saves_nothing_answers_no_grid_change`
+- [x] T82.3 unit — `test_a_plan_that_saves_nothing_answers_no_grid_change` ✅
   (lunch confirmed today, Maruf plans not eating today → skipped, `month`
   None)
 - [ ] T82.4 unit — skipped meals are not among the cells _(T82.3 has no

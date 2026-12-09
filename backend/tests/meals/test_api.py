@@ -2786,9 +2786,6 @@ def test_later_days_count_only_planned_meals(
     assert marufs_lunches(next_day, flat)["2026-11-22"] == ("1.0", True)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a plan and an undo answer the grid change"
-)
 def test_plan_and_undo_answer_the_grid_change(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

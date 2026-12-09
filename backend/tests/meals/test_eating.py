@@ -16,6 +16,7 @@ from app.modules.meals.schemas import (
     MealDefaultIn,
     MealPlanIn,
     MealUndoIn,
+    MonthChangeOut,
     MyDefaultsIn,
     PlanSessionIn,
     SkippedOut,
@@ -974,3 +975,114 @@ def test_a_plan_for_others_answers_each_changed_members_today(
         (dinner, Decimal(2))
     ]
     assert planned.today.cook_for_total == Decimal(2)
+
+
+def lunch_cells(
+    change: MonthChangeOut | None, flat: Flat
+) -> list[tuple[date, Decimal, bool, bool]]:
+    """Maruf's lunch cells in a grid change: date, own, marked, default."""
+    assert change is not None
+    lunch = flat.sessions["Lunch"].id
+    return sorted(
+        (c.served_on, c.own, c.sure, c.is_default)
+        for c in change.cells
+        if c.membership_id == flat.maruf.id and c.meal_session_id == lunch
+    )
+
+
+def lunch_totals(
+    change: MonthChangeOut | None, flat: Flat
+) -> tuple[dict[date, Decimal], Decimal, Decimal]:
+    """A grid change's day totals, Maruf's lunch column and the month's total."""
+    assert change is not None
+    lunch = flat.sessions["Lunch"].id
+    [column] = [
+        c.total
+        for c in change.column_totals
+        if c.membership_id == flat.maruf.id and c.meal_session_id == lunch
+    ]
+    return {d.served_on: d.total for d in change.day_totals}, column, change.total
+
+
+def test_a_plans_answer_gives_the_grid_cells_it_changed_with_totals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; it's 10:00 on
+          21 Nov
+    WHEN  Maruf says he is not eating lunch on 21 and 22 Nov
+    THEN  the answer's `month` is November: both cells 0, marked; 21 Nov
+          total 2, 22 Nov 0; his lunch column 20; the month 62
+    """
+    lunch = flat.sessions["Lunch"].id
+    defaults.save_home_defaults(
+        session, flat.hijam, [MealDefaultIn(meal_session_id=lunch, own=Decimal(1))]
+    )
+
+    planned = eating.plan_meals(
+        session,
+        flat.maruf,
+        plan(flat, "Lunch", eating=False).model_copy(update={"until": TOMORROW}),
+        clock(),
+    )
+
+    assert planned.month is not None
+    assert planned.month.month == date(2026, 11, 1)
+    assert lunch_cells(planned.month, flat) == [
+        (TODAY, 0, True, False),
+        (TOMORROW, 0, True, False),
+    ]
+    assert lunch_totals(planned.month, flat) == ({TODAY: 2, TOMORROW: 0}, 20, 62)
+
+
+def test_an_undos_answer_gives_each_cell_as_it_now_counts(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; at 10:00 on
+          21 Nov Maruf said he is not eating lunch on 21 and 22 Nov
+    WHEN  he undoes both
+    THEN  the answer's 21 Nov cell is 1, a default, and 22 Nov's 0, not a
+          default; 21 Nov total 3, 22 Nov 0; his lunch column 21; the
+          month 63
+    """
+    lunch = flat.sessions["Lunch"].id
+    defaults.save_home_defaults(
+        session, flat.hijam, [MealDefaultIn(meal_session_id=lunch, own=Decimal(1))]
+    )
+    eating.plan_meals(
+        session,
+        flat.maruf,
+        plan(flat, "Lunch", eating=False).model_copy(update={"until": TOMORROW}),
+        clock(),
+    )
+
+    undone = eating.undo_meals(
+        session,
+        flat.maruf,
+        MealUndoIn(served_on=TODAY, until=TOMORROW, meal_session_ids=[lunch]),
+        clock(),
+    )
+
+    assert lunch_cells(undone.month, flat) == [
+        (TODAY, 1, False, True),
+        (TOMORROW, 0, False, False),
+    ]
+    assert lunch_totals(undone.month, flat) == ({TODAY: 3, TOMORROW: 0}, 21, 63)
+
+
+def test_a_plan_that_saves_nothing_answers_no_grid_change(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam (manager) confirmed lunch today
+    WHEN  Maruf says he is not eating lunch today
+    THEN  it is skipped, and the answer has no grid change
+    """
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
+
+    planned = eating.plan_meals(
+        session, flat.maruf, plan(flat, "Lunch", eating=False), clock()
+    )
+
+    assert (planned.saved, planned.month) == (0, None)
