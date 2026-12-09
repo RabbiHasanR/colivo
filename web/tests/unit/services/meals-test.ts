@@ -580,11 +580,10 @@ module('Unit | Service | meals', function (hooks) {
   });
 
   test("a plan marks stale only its months' grids", async function (assert) {
-    // GIVEN Home read today (21 Nov), and the grid read October, November
-    //       (as this month and by name) and December
-    // WHEN  Maruf plans 30 Nov to 2 Dec, and each month is shown again
-    // THEN  November (both reads) and December are read again; October is
-    //       not
+    // GIVEN Home read today (21 Nov), and the grid read October and
+    //       November (as this month and by name)
+    // WHEN  Maruf plans 28 to 30 Nov, and each month is shown again
+    // THEN  November (both reads) is read again; October is not
     const log = requestLog();
     const today = todaysMeals({
       members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
@@ -593,22 +592,18 @@ module('Unit | Service | meals', function (hooks) {
     worker.use(
       log.handler,
       todaysMealsApi(today),
-      mealMonthApi(
-        mealMonth(),
-        mealMonth({ month: '2026-10-01' }),
-        mealMonth({ month: '2026-12-01' }),
-      ),
+      mealMonthApi(mealMonth(), mealMonth({ month: '2026-10-01' })),
       planMealsApi([today]),
     );
     const meals = mealsService(this.owner);
     await meals.readToday();
-    const months = [undefined, '2026-10-01', '2026-11-01', '2026-12-01'];
+    const months = [undefined, '2026-10-01', '2026-11-01'];
     for (const month of months) await meals.readMonth(month);
     log.clear();
 
     await meals.planMeals({
-      served_on: '2026-11-30',
-      until: '2026-12-02',
+      served_on: '2026-11-28',
+      until: '2026-11-30',
       eating: false,
       sessions: [{ meal_session_id: LUNCH_ID }],
     });
@@ -618,7 +613,6 @@ module('Unit | Service | meals', function (hooks) {
       'POST meal-entries/plan',
       'GET meals',
       'GET meals?month=2026-11-01',
-      'GET meals?month=2026-12-01',
     ]);
   });
 

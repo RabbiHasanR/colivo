@@ -161,45 +161,48 @@ module('Acceptance | meal grid', function (hooks) {
     assert.dom('[data-test-month-total]').hasText('1');
   });
 
-  test("choosing December on the grid shows December's meals", async function (assert) {
-    // GIVEN a manager sees November's grid; Maruf had lunch on 2 Dec
-    // WHEN  they choose December 2026
-    // THEN  the grid shows December's days and Maruf's lunch, and the URL
+  test("choosing October on the grid shows October's meals", async function (assert) {
+    // GIVEN the home started in October; a manager sees November's grid;
+    //       Maruf had lunch on 2 Oct
+    // WHEN  they choose October 2026
+    // THEN  the grid shows October's days and Maruf's lunch, and the URL
     //       names the month
-    const december = Array.from(
+    const october = Array.from(
       { length: 31 },
-      (_, n) => `2026-12-${String(n + 1).padStart(2, '0')}`,
+      (_, n) => `2026-10-${String(n + 1).padStart(2, '0')}`,
     );
+    const months = ['2026-10-01', '2026-11-01'];
     worker.use(
       loggedInAs('manager'),
       mealMonthApi(
-        mealMonth(),
+        mealMonth({ months }),
         mealMonth({
-          month: '2026-12-01',
-          members: [gridMember(MARUF_ID, 'Maruf', undefined, december)],
+          month: '2026-10-01',
+          months,
+          members: [gridMember(MARUF_ID, 'Maruf', undefined, october)],
           entries: [
             {
               membership_id: MARUF_ID,
               meal_session_id: LUNCH_ID,
-              served_on: '2026-12-02',
+              served_on: '2026-10-02',
               own: '1.0',
               guests: '0.0',
               sure: false,
               is_default: false,
             },
           ],
-          day_totals: december.map((served_on) => ({ served_on, total: '0' })),
+          day_totals: october.map((served_on) => ({ served_on, total: '0' })),
         }),
       ),
     );
     await visit('/meals');
 
-    await select('[data-test-meal-month]', '2026-12-01');
+    await select('[data-test-meal-month]', '2026-10-01');
 
-    assert.strictEqual(currentURL(), '/meals?month=2026-12-01');
+    assert.strictEqual(currentURL(), '/meals?month=2026-10-01');
     assert.dom('[data-test-day]').exists({ count: 31 });
     assert
-      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-12-02"]`)
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-10-02"]`)
       .hasText('1');
   });
 });

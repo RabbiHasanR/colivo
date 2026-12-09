@@ -220,7 +220,7 @@ export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
   ];
   return {
     month: '2026-11-01',
-    months: ['2026-11-01', '2026-12-01'],
+    months: ['2026-11-01'],
     today: '2026-11-21',
     sessions,
     members,
