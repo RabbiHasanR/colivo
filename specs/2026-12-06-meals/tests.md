@@ -764,3 +764,64 @@ End-to-end (phase step 7): `web/e2e/meals.spec.ts` gains a journey: a member
 is not eating today, plans three days away, and the manager sees ✗ on the
 grid. Journeys 1 and 2 change for the starting defaults of 1 (agreed in
 group 12). Run after backing up the dev DB and migrating it to head.
+
+## Group 15 — Today toggles and small answers
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_is_eating_all_today_then_undoes_it`
+(at 10:00 on 21 Nov, "Our Flat" with its starting defaults of 1, so Rabbi,
+Hijam and Maruf each count 1 in lunch and dinner: Maruf plans eating in
+lunch and dinner → 200, 2 saved; `today` has only Maruf's lunch and dinner
+(1 each, marked), his total 2, lunch and dinner Cook for 3 each, the day's
+Cook for 6, and no other member; one undo for lunch and dinner → 200,
+2 saved, both 1, default, unmarked; a plan for 23 Nov alone → `today` null)
+Web acceptance: `web/tests/acceptance/eating-test.ts` › member is eating all day, then undoes it
+(as Maruf on Home at 10:00, lunch and dinner "1 · default": ✓ Eating today
+sends one plan with lunch and dinner and no counts; both read 1 with ✓, and
+the button is pressed; pressed again sends one undo
+`{served_on, meal_session_ids: [lunch, dinner]}` and both read "1 · default";
+✗ on lunch, then Not eating today sends one plan with dinner only; no GET
+follows any of them)
+
+Changed existing tests (agreed with the sketch): `MealPlanOut.today` is now
+`TodayChangeOut`, so `test_eating.py`'s `meal_in` reads `today.meals`, and
+the group 12 and 14 acceptance tests and T55.4 read `today.meals`. Undo is
+now `undo_meals` with a `MealUndoIn` answering `MealPlanOut`: T57.1, T57.2
+and T57.4 call it and read the meal from `today.meals`; **T57.3 is
+rewritten**: a locked lunch is skipped with `locked` and left unchanged (was
+400); the T57.5–T57.7 bodies send `meal_session_ids`, and T57.5 expects the
+plan answer. Web: `planMealsApi` and `undoMealApi` answer a `TodayChange`;
+the group 12 acceptance test's undo body is `{served_on, meal_session_ids}`;
+T55.8 expects only the touched month stale; T57.9 expects the month stale
+instead of the grid changed in place.
+
+### B62 — A plan or an undo answers only what changed today
+
+- [x] T62.1 unit — `test_a_plan_answers_only_my_changed_meals_today` (Maruf eating lunch → `today.meals` is lunch only, 1 marked; `member_total` 2; `sessions` [lunch, Cook for 3]; `cook_for_total` 6)
+- [x] T62.2 unit — `test_a_plan_with_no_meal_today_answers_no_today` (not eating 23–24 Nov → `today` None, 4 saved)
+- [x] T62.3 unit — `test_a_plan_whose_today_was_skipped_answers_no_today` (at 19:00 lunch and dinner today are closed: eating today and tomorrow → today's two skipped, `today` None)
+- [ ] T62.4 integration — `POST /meal-entries/plan` answers the today change _(the backend acceptance test covers it at the API, and T55.4 checks the 200 shape)_
+- [x] T62.5 web unit — `withChange`: my meals in the changed sessions, my total, those sessions' Cook for and the day's Cook for replaced; other members and sessions untouched (`services/meals-test.ts`, through `planMeals`)
+- [x] T62.6 web unit — `planMeals` with `today` null leaves Home's today as it was and reads nothing
+- [x] T62.7 web unit — `planMeals` over 30 Nov – 2 Dec marks the November and December grids stale (both its keys for this month), not October's: reading each again sends a GET only for those
+- [ ] T62.8 web — Cook for and totals are right _(the API's calculation, tested in the backend; the web shows what it sends)_
+
+### B63 — Undo takes several sessions and dates in one request; locked ones are skipped
+
+- [x] T63.1 unit — `test_undo_puts_every_meal_asked_back_to_the_default` (Maruf not eating lunch and dinner 21–22 Nov → one undo of both sessions over both days: 4 saved, every meal 1, default, unmarked)
+- [x] T63.2 unit — T57.3 rewritten: `test_undo_skips_a_meal_that_cant_change` (parameterised: lunch after 12:00 → skipped `locked`; lunch confirmed → skipped `locked`; dinner still undone; lunch unchanged)
+- [x] T63.3 integration — `POST /api/v1/meal-entries/undo` answers 400 for dates outside today to next month's end (`test_undoing_answers_400_out_of_range`)
+- [x] T63.4 integration — … answers 422 for an undo it can't read (parameterised: no session, a session twice, `until` before `served_on`; replaces T57.7)
+- [ ] T63.5 integration — 404 for another home's session _(T57.6, body updated)_
+- [ ] T63.6 unit — each undo is kept in history _(T57.1 and T57.2, the same code per meal)_
+- [x] T63.7 web unit — `undoMeals` puts the answer's today change on Home and in the cache and marks the month stale, reading nothing (T57.9 updated)
+
+### B64 — ✓ Eating today and Not eating today: toggles that send only what changes
+
+- [x] T64.1 web integration — `Eating today on lunch 2 and dinner 0 sends lunch with own 2 and dinner with no count` (`my-meals-today-test.gts`)
+- [x] T64.2 web integration — `a today button shows pressed only when every open session has its answer` (lunch ✓ and dinner default → Eating today not pressed; both ✓ → pressed; Not eating today not pressed)
+- [x] T64.3 web integration — `Not eating today with lunch already ✗ sends only dinner`
+- [x] T64.4 web integration — `pressing a pressed today button sends one undo for every open session` (the closed breakfast not included)
+- [ ] T64.5 web integration — nothing to change sends nothing _(can't happen: a button whose every open session already has its answer is pressed, so pressing it is an undo (T64.4); with no open session there is no button (T56.5))_
+- [x] T64.6 web integration — `skips from a today button show under the sessions` ("Saved 1. Skipped: Lunch, 21 Nov, closed")
+- [x] T64.7 web integration — ✓ or ✗ pressed again sends `undoMeals` with that one session (T57.8 updated to the new body)
+- [ ] T64.8 web — a refused today button shows the API's message _(the same `send` path as T55.12)_
