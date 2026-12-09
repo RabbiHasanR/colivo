@@ -282,8 +282,9 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 - B68 — The owner and managers see a **Confirm today's meals** button in
   Today's meals on Home while a session of today is waiting; one request
   confirms every waiting session of today, closed or not, and the status
-  line shows who confirmed each, with nothing read again. Members see only
-  the status line. [web]
+  line shows who confirmed each, with nothing read again; the confirm
+  answer lists the defaults it wrote, so they show as set. Members see only
+  the status line. [backend] [web]
 - B69 — The owner and managers click a member's cell in Today's meals to
   change today's own and guest meals in the grid's cell popup; Save is one
   request, and Home (the cell, the member's total, Cook for) and the
