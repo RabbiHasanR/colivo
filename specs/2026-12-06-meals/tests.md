@@ -1197,3 +1197,63 @@ Changed existing tests (approved 9 Dec 2026):
 - [ ] T81.8 web — _(no web change; the grid already shows a missing cell as 0;
   no calculation is tested on the web)_
 - [ ] 403 / 404 / 422 — _(no new endpoint or input)_
+
+## Group 24 — The grid after a plan, with nothing read again
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_plan_and_undo_answer_the_grid_change`
+(home default lunch 1; at 10:00 on 21 Nov Hijam plans Maruf eating 2 at
+lunch on 22–23 Nov → `month` is November with both cells 2, marked; day
+totals 22 and 23 Nov 2; Maruf's lunch column 25; the month's total 67; then
+Maruf undoes 23 Nov → that cell 0, unmarked, not a default; 23 Nov's total
+0, his column 23, the month 65)
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan updates the grid with nothing read again
+(as Hijam on Meals: Plan days, Chosen members, Maruf, Not eating, Next 2
+days, Save → Maruf's lunch cells show ✗ and the answer's day totals and
+Month row; the requests after the grid's read are the one POST)
+
+Dates follow the meals tests' clock (21 Nov), not the 26 Nov of `plan.md`;
+the acceptance plans eating 2, not "not eating", so the totals are not all 0.
+
+Choices from the sketch: a cell left with nothing to count is sent as a zero
+cell (own 0, not marked, not a default); only the changed day and column
+totals are sent, and the month's total; `gridWithSaved` is built on
+`gridWithChange`.
+
+Changed existing tests (approved 9 Dec 2026 and at the sketch), each now
+expecting no GET of the grid after a plan or an undo:
+
+- `meals-test.ts` › "a plan marks stale only its months' grids" → T82.5.
+- `meals-test.ts` › "a plan shows its answer on Home, and the grid is read
+  again".
+- `meals-test.ts` › "a plan for others shows each changed member's today on
+  Home, and reads only the grid on screen again".
+- `meals-test.ts` › "an undo shows the default on Home, and only its month's
+  grid is read again" → T82.6.
+- `plan-days-test.ts` › "manager plans for chosen members from Meals" (no
+  read again).
+- MSW `planMealsApi` / `undoMealsApi` answer `month` (null unless given).
+
+### B82 — A plan's and an undo's answer give the grid change; the web applies it
+
+- [x] T82.1 unit — `test_a_plans_answer_gives_the_grid_cells_it_changed_with_totals`
+  (home default lunch 1; Maruf says not eating lunch on 21 and 22 Nov →
+  cells 0 marked on both; day totals 21 Nov 2 and 22 Nov 0; his lunch column
+  20; the month 62)
+- [x] T82.2 unit — `test_an_undos_answer_gives_each_cell_as_it_now_counts`
+  (then he undoes both → 21 Nov 1, a default; 22 Nov 0, not a default; day
+  totals 3 and 0; column 21; the month 63)
+- [x] T82.3 unit — `test_a_plan_that_saves_nothing_answers_no_grid_change`
+  (lunch confirmed today, Maruf plans not eating today → skipped, `month`
+  None)
+- [ ] T82.4 unit — skipped meals are not among the cells _(T82.3 has no
+  cells at all when every meal is skipped)_
+- [x] T82.5 web unit — `a plan's answer shows in the cached grid, with nothing read again`
+  (`meals-test.ts`; November read as this month and by name, October too;
+  a plan for 28–30 Nov → re-showing every month sends only the POST; the
+  cells, day totals, Month row and total are the answer's)
+- [x] T82.6 web unit — `an undo shows the default on Home and in its grid, with nothing read again`
+  (`meals-test.ts`)
+- [ ] T82.7 web — an answer with no `month` leaves the grid _("a plan that
+  changed nothing today leaves Home's meals and reads nothing" answers
+  `month` null)_
+- [ ] 403 / 404 / 422 — _(no new input; plan and undo keep their errors)_
