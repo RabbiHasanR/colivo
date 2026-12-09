@@ -585,10 +585,89 @@ use (groups 19–22)). Groups 19–22 change no tables.
 - **Tests that change** (approved 9 Dec 2026): the Confirm… tests go with
   the popup; the plan answer's `today` tests follow its new shape.
 
-## 23. Verify and document
+## 23. Later days count only what was planned
+
+- **Behaviours:** B81 (changes B44, B47, B67).
+- **Acceptance:** backend `test_later_days_count_only_planned_meals` (home
+  default lunch 1; on 26 Nov the grid has Maruf's 25 and 26 Nov lunch as
+  1 · default and no entry for 27 Nov; Maruf plans eating 28 Nov → 1; day
+  totals 27 Nov 0 and 28 Nov 1; on 27 Nov the grid has 27 Nov lunch as
+  1 · default). No web acceptance: the grid already shows a cell with no
+  entry as 0.
+- **Backend:** `service.meals_between` takes the home's today and fills
+  defaults only up to it; every caller passes it (the grid, today's meals,
+  confirm, a cell save's column totals). The answers' shape is unchanged.
+- **Contract:** none.
+- **Web:** none.
+- **Tests that change:** those that expect a default on a later day; each
+  is listed at Gate 2 for the user's OK.
+
+## 24. The grid after a plan, with nothing read again
+
+- **Behaviours:** B82 (changes B80).
+- **Acceptance:** backend `test_plan_and_undo_answer_the_grid_change` (on
+  26 Nov Hijam plans not eating 27–28 Nov lunch for Maruf → `month` has
+  both cells at 0 marked as answers, the two day totals, Maruf's lunch
+  column total and the month's total; undo of 28 Nov → that cell with no
+  entry and the totals again); web `web/tests/acceptance/plan-days-test.ts`
+  › a plan updates the grid with nothing read again (plan from Meals → the
+  grid shows ✗ and the new totals; the requests are the one POST).
+- **Backend:** `schemas.py`: `MonthChangeOut` (`month`, `cells` as
+  `GridEntryOut`, `day_totals`, `column_totals`, `total`);
+  `MealPlanOut.month`, null when nothing changed. `eating.py`: plan and
+  undo build it from the cells they changed, reading the month's meals
+  once (`meals_between`), as a cell save does for its column.
+- **Contract:** `make api-export api-types`.
+- **Web:** `MealsService`: plan and undo apply `month` to the cached grid
+  of that month (both of its cache keys), as a cell save does; the re-read
+  after a plan (group 22) is removed.
+- **Tests that change** (approved 9 Dec 2026): "a plan marks stale only
+  its months' grids" and group 22's web acceptance, which expect a GET of
+  the grid after a plan.
+
+## 25. Plans of others in Plan days
+
+- **Behaviours:** B83–B84 (changes B65, B66, B80).
+- **Acceptance:** backend `test_manager_sees_and_clears_a_members_plan`
+  (Maruf plans not eating 27–28 Nov; Hijam's `GET /meal-entries/planned`
+  has the run with Maruf's `membership_id`; Hijam undoes it with
+  `membership_ids` [Maruf] → both days back to no entry; Maruf's own list
+  has only his runs; Maruf undoing Rabbi's → 403); web
+  `web/tests/acceptance/plan-days-test.ts` › manager clears a member's plan
+  from Meals (Plan days, Everyone: "Maruf" heads his ✗ run; Clear → one
+  undo naming Maruf, and the run leaves the list).
+- **Backend:** `PlannedOut.membership_id`, with the run's `id` starting with
+  it (two members' runs never share an id); `planned_meals` gives the
+  owner and managers every member living there, a member their own.
+  `MealUndoIn.membership_ids` with plan's rules (403 in the router, 404,
+  422); `undo_meals` loops the members as `plan_meals` does.
+- **Contract:** `make api-export api-types`.
+- **Web:** `meals/plan-days-dialog.gts`: the Planned list shows with every
+  Whose choice, filtered by it, under each member's name with Everyone and
+  Chosen members; Edit on a member's run picks Chosen members with that
+  member ticked; Clear sends their id. Still one read of Planned per
+  opening, kept in the cache.
+- **Tests that change** (approved 9 Dec 2026): the planned list tests
+  whose run ids now start with the member; group 22's "no Planned list"
+  for Chosen members.
+
+## 26. Smaller answers
+
+- **Behaviours:** B85.
+- **Acceptance:** backend `test_large_answers_are_compressed` (the grid of
+  a month asked with `Accept-Encoding: gzip` answers
+  `Content-Encoding: gzip`; `GET /health` doesn't).
+- **Backend:** FastAPI's `GZipMiddleware` (minimum size about 1 KB) in the
+  app setup.
+- **Contract:** none. **Web:** none: the browser unpacks it.
+
+## 27. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
+- Record what group 22 built in the spec: Chosen members lists the members
+  living there today (not to the month's end), and the `GET /meals` API
+  row loses `last_day` (it is on `/meals/today`).
 - `specs/data-model.md`: this phase's tables from _planned_ to _built_,
   matched to the real migrations; the change log row; the home default of
   1 from the start and a member's undo removing an entry (group 12).
@@ -600,12 +679,13 @@ use (groups 19–22)). Groups 19–22 change no tables.
   closing time as a member's lock only, confirming and changing today on
   Home, home guests per day in one request, this month as the last, a
   member's direct changes today only (kept by the API), plans for others,
+  defaults only up to today, plan and undo answers carrying the grid
+  change, everyone's planned runs for the owner and managers, gzip,
   billable meals and cost per meal, totals from PostgreSQL); **Known
   limitations** (no bulk day edit for the owner and managers; Plan days
   sets own meals, not guests, so a member logs a guest on the day;
   planning stops at the end of this month; past days are confirmed per
-  session on the web, a range only through the API; the Planned list
-  shows the planner's own meals; no defaults by day of the week; cost per
+  session on the web, a range only through the API; no defaults by day of the week; cost per
   meal waits for Phase 4; no month close yet, so any month can be
   changed).
 - `colivo-design/requirements.md`: change lines on FR-09 (a member

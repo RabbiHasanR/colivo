@@ -317,6 +317,32 @@ B60, B61 and B65. No table change.
   never stops the owner and managers. The Planned list (Edit, Clear) stays
   the planner's own and shows only with Me.
 
+### From use (groups 23–26)
+
+Agreed with the user on 9 Dec 2026, after using group 22. They change B44,
+B47, B65–B67 and B80. No table change.
+
+- **Later days count only what was planned:** a default counts on today
+  and earlier days that aren't confirmed, never on a later day. On the
+  grid a later day shows 0 in every cell nobody planned, and its Day total
+  and the Month row count only planned meals. From the day it becomes
+  today, the default counts as before. Clearing a plan on a later day puts
+  the cell back to 0. A planned "not eating" keeps its ✗, so it reads
+  apart from a day nobody planned.
+- **No read after a plan:** the answer to Plan days and to Clear says how
+  each changed cell of the grid now counts, with the changed day and
+  column totals and the month's total, so the grid on screen updates with
+  nothing read again (as a cell save does).
+- **Plans of others in Plan days:** the Planned list shows with every
+  choice of Whose meals: Me lists my plans, Everyone lists every member's
+  under their name, Chosen members lists the ticked members'. The owner
+  and managers can Edit a member's plan (the form fills in, with Chosen
+  members and that member ticked) and Clear it. A member still sees and
+  clears only their own; naming anyone else is refused (403).
+- **Smaller answers:** the API compresses any answer over about 1 KB
+  (gzip). The meal grid of a month goes from about 41 KB to under 2 KB.
+  Nothing changes in the answers' shape.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -339,6 +365,8 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | Home (groups 17–18)           | `web/WebDashboard.html`, `web/WebManagerHome.html`                                                     | _Agreed 9 Dec 2026, the design has none of it:_ the Today's meals footer keeps its status line ("Lunch confirmed by Rabbi · Dinner waiting"); its "Confirm dinner ›" link is a **Confirm today's meals** button (the Meals page's words), for the owner and managers while a session of today is waiting. For the owner and managers each member's meal cell and each Home guests cell is a button that opens the Meal grid's popup for it, for today (Own and Guests steppers; a stepper per session for home guests). Meal grid › stays for other days. Members see the table as text.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Meal grid (groups 19–22)      | `web/WebMeals.html`                                                                                    | _Agreed 9 Dec 2026:_ the top right has **Plan days** and **Confirm today's meals** (owner and managers); **Confirm…** (group 8) is gone, and members see Plan days alone. The design has no Plan days button. The month choice ends at this month, for everyone (was next month). A member's own cells open for today only, in a session not closed or confirmed for them (was from today on). The home guests popup saves in one request.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Plan days popup (group 22)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ for the owner and managers, **Whose meals: Me · Everyone · Chosen members** above the form; Chosen members shows a checkbox per member living in the home from today to the month's end. The Planned list shows only with Me. Skipped lines name the member ("Skipped: Maruf, Lunch, 9 Dec, confirmed"). From and For can't go past the end of this month. Members see the popup as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Meals grid (group 23)         | `WebMeals.html`                                                                                         | _Agreed 9 Dec 2026:_ a later day shows 0 in every cell nobody planned; the default shows from the day it becomes today. |
+| Plan days popup (group 25)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ the Planned list shows with Me, Everyone and Chosen members. With Everyone and Chosen members each member's plans sit under their name, with Edit and Clear. |
 
 ## API
 
@@ -426,6 +454,17 @@ No API change. Home uses `POST /api/v1/meal-days/confirm`,
 | POST   | `/api/v1/meal-entries/plan`    | Logged in      | `membership_ids?`: whose meals; none is mine. Owner and managers only for anyone else               | 400 `out_of_range` after the end of this month (group 20). 403 a member naming another; 404 another home's member; 422 an empty list or one twice. `skipped` gains `membership_id` and the reason `confirmed`; `today` holds each changed member's meals and day total. **Changed** (groups 20, 22) |
 | POST   | `/api/v1/meal-entries/undo`    | Logged in      | —                                                                                                   | 400 `out_of_range` after the end of this month. **Changed** (group 20)                                                                                                                                                                                                                              |
 | GET    | `/api/v1/meal-entries/planned` | Logged in      | —                                                                                                   | My runs to the end of this month. **Changed** (group 20)                                                                                                                                                                                                                                            |
+
+### Groups 23–26 — From use (agreed 9 Dec 2026)
+
+| Method | Path                           | Role      | Request                                                                                  | Response                                                                                                                                                                                                                       |
+| ------ | ------------------------------ | --------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/v1/meals?month=YYYY-MM`  | Logged in | —                                                                                        | Shape unchanged. A later day has no default entries: only planned ones (group 23). **Changed**                                                                                                                                 |
+| GET    | `/api/v1/meals/today`          | Logged in | —                                                                                        | Unchanged: today keeps its defaults.                                                                                                                                                                                           |
+| POST   | `/api/v1/meal-entries/plan`    | Logged in | Unchanged                                                                                | `MealPlanOut` gains `month`: `MonthChangeOut` (`month`, `cells` [each changed cell as it now counts, as `GridEntryOut`], `day_totals`, `column_totals`, `total`) or null when nothing changed (group 24). **Changed**          |
+| POST   | `/api/v1/meal-entries/undo`    | Logged in | `membership_ids?`: whose meals; none is mine. Owner and managers only for anyone else    | `month` as a plan (group 24). 403 a member naming another; 404 another home's member; 422 an empty list or one twice (group 25). **Changed**                                                                                    |
+| GET    | `/api/v1/meal-entries/planned` | Logged in | —                                                                                        | Each `PlannedOut` gains `membership_id`, and its `id` starts with it. The owner and managers get every member's runs; a member gets their own (group 25). **Changed**                                                           |
+| Any    | Every answer over about 1 KB   | Any       | `Accept-Encoding: gzip`                                                                  | Compressed: `Content-Encoding: gzip` (group 26).                                                                                                                                                                               |
 
 ## Data model changes
 
@@ -546,6 +585,11 @@ Third Gate 0 (8 Dec 2026, groups 12–14), with the user:
 | A member's direct changes | Today only, before the lock, kept by the API as well as the web                                                                                                                                  | User's choice (9 Dec 2026): a rule only the web keeps is a rule another client breaks                                          |
 | Plan for others           | `membership_ids` on the plan endpoint; a member naming another is 403; a plan skips confirmed sessions for everyone; the Planned list only with Me                                               | User's choice (9 Dec 2026); rejected: one request per member, a separate endpoint for the owner and managers                   |
 | Confirm…                  | Removed from Meals: Plan days and Confirm today's meals stay; past days are confirmed per session on the grid; the confirm API keeps its range                                                   | User's choice (9 Dec 2026)                                                                                                     |
+| From use (groups 23–26)   | Later days count only what was planned; no read after a plan; plans of others in Plan days; compressed answers |
+| Later-day defaults        | A default counts on today and earlier unconfirmed days only; a later day shows 0 until planned, and its default counts from the day it becomes today |
+| Grid after a plan         | The plan and undo answers carry every changed cell and the changed totals of this month's grid; the web applies them, nothing read again |
+| Planned for others        | One `GET /meal-entries/planned` gives the owner and managers everyone's runs; the popup filters them by Whose meals; undo takes `membership_ids` as plan does |
+| Compression               | FastAPI's gzip middleware for answers over about 1 KB, rather than a smaller grid shape that would move the default rule into the web |
 
 ## Constraints
 

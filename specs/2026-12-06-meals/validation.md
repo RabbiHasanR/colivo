@@ -345,6 +345,29 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
   the answer updates Home and the cached grid for every member it changed,
   with nothing read again. [web]
 
+### Later days, the grid after a plan, others' plans, smaller answers (groups 23–26)
+
+- B81 — A default counts only on today and earlier days that aren't
+  confirmed: on a later day a cell nobody planned counts 0 (no entry in the
+  grid), in the day total, the column total and the month's total too. When
+  that day becomes today the default counts. Clearing a later day's plan
+  leaves it at 0. Changes B44, B47, B67. [backend]
+- B82 — A plan's answer and an undo's answer give every grid cell they
+  changed as it now counts, with the changed day totals, column totals and
+  the month's total; the web applies them to the cached grid, with nothing
+  read again. Changes B80. [backend] [web]
+- B83 — The owner and managers get every member's planned runs, each with
+  its member, in one request; a member gets their own. Plan days lists
+  them by Whose meals: Me, Everyone (under each member's name) or the
+  ticked Chosen members. Changes B65, B66, B80. [backend] [web]
+- B84 — The owner or a manager edits and clears a member's planned run
+  from the list: Edit fills the form with Chosen members and that member
+  ticked; Clear undoes it for that member. A member who undoes anyone but
+  themselves is refused (403); another home's member is 404; an empty list
+  or a member twice is 422. [backend] [web]
+- B85 — Every answer over about 1 KB is compressed (gzip) for a client
+  that accepts it; smaller ones are sent as they are. [backend]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
