@@ -835,7 +835,7 @@ lunch 2 and dinner default → `GET /meal-entries/planned` answers two runs:
 `2026-11-27:not-eating` 27–29 Nov lunch 0, dinner 0; `2026-12-01:eating`
 1–3 Dec lunch 2, dinner 1; one undo of lunch and dinner 27–29 Nov → only the
 December run is left)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member changes a planned run
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member changes a planned run ✅ (passed with B67)
 (as Maruf on Home on 21 Nov with "✗ Not eating · 27–29 Nov · Lunch, Dinner"
 planned: Plan days… sends one GET and lists it; Edit fills Not eating, lunch
 and dinner ticked, From 27 Nov, Next 3 days with 3; untick dinner, Eating,
@@ -871,11 +871,11 @@ and expects that GET before the plan, as opening Plan days reads the list.
 
 ### B67 — Edit fills the form with a run; Clear puts it back to the default
 
-- [x] T67.1 web integration — `Edit fills the form with the run` (loop: not eating 27–29 Nov lunch and dinner → Not eating, both ticked, From 27 Nov, Next N days 3; eating 1 Dec lunch 2 only → Eating, lunch ticked at 2, dinner unticked, From 1 Dec, One day)
-- [x] T67.2 web integration — `Clear sends one undo for the run and reads the list again`
-- [x] T67.3 web integration — `Clear's skips show as Save's do` ("Saved 4. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed")
-- [x] T67.4 web integration — `a refused Clear shows the API's message`
-- [x] T67.5 web integration — `after a Save that keeps the popup open, the list is read again`
+- [x] T67.1 web integration — `Edit fills the form with the run` ✅ (loop: not eating 27–29 Nov lunch and dinner → Not eating, both ticked, From 27 Nov, Next N days 3; eating 1 Dec lunch 2 only → Eating, lunch ticked at 2, dinner unticked, From 1 Dec, One day)
+- [x] T67.2 web integration — `Clear sends one undo for the run and reads the list again` ✅
+- [x] T67.3 web integration — `Clear's skips show as Save's do` ✅ ("Saved 4. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed")
+- [x] T67.4 web integration — `a refused Clear shows the API's message` ✅ (written with T67.3, both red, then one `send` for Save and Clear)
+- [x] T67.5 web integration — `after a Save that keeps the popup open, the list is read again` ✅
 - [ ] T67.6 web — Save after Edit replaces those days _(the plan's rule: T60.x and B60 in the backend)_
 
 End-to-end: `web/e2e/meals.spec.ts`'s plan-days journey also opens Plan

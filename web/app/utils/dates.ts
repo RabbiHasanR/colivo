@@ -103,3 +103,8 @@ export function planUntil(from: string, choice: PlanFor, days: number): string {
         : Date.UTC(year, month, 0);
   return new Date(last).toISOString().slice(0, 10);
 }
+
+/** How many days from `from` to `until`, both counted: 27 to 29 Nov is 3. */
+export function daysIn(from: string, until: string): number {
+  return (Date.parse(until) - Date.parse(from)) / 86_400_000 + 1;
+}

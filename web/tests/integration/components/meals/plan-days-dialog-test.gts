@@ -3,6 +3,7 @@ import { click, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   DINNER_ID,
   LUNCH_ID,
@@ -11,7 +12,9 @@ import {
   plannedRun,
   todaySession,
   todaysMeals,
+  undoMealsApi,
   type MealPlanFields,
+  type MealUndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import PlanDaysDialog from 'colivo-web/components/meals/plan-days-dialog';
 
@@ -74,6 +77,234 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
     );
     assert.dom('[data-test-planned-run]').doesNotExist();
     assert.dom('[data-test-planned-none]').hasText('Nothing planned yet.');
+  });
+
+  const edits = [
+    {
+      name: 'not eating 27–29 Nov in lunch and dinner',
+      run: plannedRun('2026-11-27', '2026-11-29', [
+        [LUNCH_ID, '0.0'],
+        [DINNER_ID, '0.0'],
+      ]),
+      answer: 'not-eating',
+      ticked: [true, true],
+      from: '2026-11-27',
+      for: 'days',
+    },
+    {
+      name: 'eating lunch 2 on 1 Dec',
+      run: plannedRun('2026-12-01', '2026-12-01', [[LUNCH_ID, '2.0']]),
+      answer: 'eating',
+      ticked: [true, false],
+      from: '2026-12-01',
+      for: 'one',
+    },
+  ];
+  for (const edit of edits) {
+    test(`Edit fills the form with the run (${edit.name})`, async function (assert) {
+      // GIVEN Plan days is open on 21 Nov with one planned run
+      // WHEN  Maruf presses Edit on it
+      // THEN  the form has its answer, its sessions ticked (with their
+      //       counts when eating), its first day and its days
+      worker.use(plannedMealsApi([edit.run]));
+      const close = () => {};
+      await render(
+        <template>
+          <PlanDaysDialog
+            @sessions={{SESSIONS}}
+            @today="2026-11-21"
+            @onClose={{close}}
+          />
+        </template>,
+      );
+
+      await click(`[data-test-planned-edit="${edit.run.id}"]`);
+
+      assert.dom(`[data-test-plan-${edit.answer}]`).hasAria('pressed', 'true');
+      assert.deepEqual(
+        [LUNCH_ID, DINNER_ID].map(
+          (id) =>
+            document.querySelector<HTMLInputElement>(
+              `[data-test-plan-session="${id}"]`,
+            )?.checked,
+        ),
+        edit.ticked,
+      );
+      assert.dom('[data-test-plan-from]').hasValue(edit.from);
+      assert
+        .dom(`[data-test-plan-for="${edit.for}"]`)
+        .hasAria('pressed', 'true');
+      if (edit.for === 'days') {
+        assert.dom('[data-test-plan-days-count]').hasValue('3');
+      } else {
+        assert.dom(`[data-test-count="plan:${LUNCH_ID}"]`).hasText('2');
+      }
+    });
+  }
+
+  test('Clear sends one undo for the run and reads the list again', async function (assert) {
+    // GIVEN Plan days is open with not eating lunch and dinner 27–29 Nov
+    // WHEN  Maruf presses Clear on it
+    // THEN  one undo is sent for lunch and dinner over 27–29 Nov, the list
+    //       is read again, and nothing is planned
+    const undos: MealUndoFields[] = [];
+    const log = requestLog();
+    const away = plannedRun('2026-11-27', '2026-11-29', [
+      [LUNCH_ID, '0.0'],
+      [DINNER_ID, '0.0'],
+    ]);
+    worker.use(
+      log.handler,
+      plannedMealsApi([away], []),
+      undoMealsApi([todaysMeals()], undos),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click(`[data-test-planned-clear="${away.id}"]`);
+
+    assert.deepEqual(undos, [
+      {
+        served_on: '2026-11-27',
+        until: '2026-11-29',
+        meal_session_ids: [LUNCH_ID, DINNER_ID],
+      },
+    ]);
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/undo',
+      'GET meal-entries/planned',
+    ]);
+    assert.dom('[data-test-planned-none]').hasText('Nothing planned yet.');
+  });
+
+  test("Clear's skips show as Save's do", async function (assert) {
+    // GIVEN Plan days is open on 26 Nov with not eating lunch and dinner
+    //       26–27 Nov, and today's lunch and dinner have closed
+    // WHEN  Maruf presses Clear on it, and the answer puts 27 Nov back and
+    //       skips 26 Nov
+    // THEN  "Saved 2. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov,
+    //       closed" shows in the popup
+    const away = plannedRun('2026-11-26', '2026-11-27', [
+      [LUNCH_ID, '0.0'],
+      [DINNER_ID, '0.0'],
+    ]);
+    worker.use(
+      plannedMealsApi([away]),
+      undoMealsApi([todaysMeals()], [], {
+        saved: 2,
+        skipped: [LUNCH_ID, DINNER_ID].map((meal_session_id) => ({
+          meal_session_id,
+          served_on: '2026-11-26',
+          reason: 'locked' as const,
+        })),
+      }),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-26"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click(`[data-test-planned-clear="${away.id}"]`);
+
+    assert
+      .dom('[data-test-plan-skipped]')
+      .hasText(
+        'Saved 2. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed',
+      );
+  });
+
+  test("a refused Clear shows the API's message", async function (assert) {
+    // GIVEN Plan days is open with a planned run; the API refuses the undo
+    // WHEN  Maruf presses Clear on it
+    // THEN  the API's message shows in the popup
+    const message = 'Plan from today up to 31 Dec 2026.';
+    const away = plannedRun('2026-11-27', '2026-11-27', [[LUNCH_ID, '0.0']]);
+    worker.use(
+      plannedMealsApi([away]),
+      http.post('*/api/v1/meal-entries/undo', () =>
+        HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 400 },
+        ),
+      ),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click(`[data-test-planned-clear="${away.id}"]`);
+
+    assert.dom('[data-test-plan-refusal]').hasText(message);
+  });
+
+  test('after a Save that keeps the popup open, the list is read again', async function (assert) {
+    // GIVEN Plan days is open on 21 Nov with nothing planned
+    // WHEN  Maruf saves not eating today and tomorrow in lunch, and the
+    //       answer skips today's lunch (closed)
+    // THEN  the plan is sent, the list is read again, and it shows the new
+    //       run
+    const log = requestLog();
+    const tomorrow = plannedRun('2026-11-22', '2026-11-22', [
+      [LUNCH_ID, '0.0'],
+    ]);
+    worker.use(
+      log.handler,
+      plannedMealsApi([], [tomorrow]),
+      planMealsApi([todaysMeals()], [], {
+        saved: 1,
+        skipped: [
+          {
+            meal_session_id: LUNCH_ID,
+            served_on: '2026-11-21',
+            reason: 'locked',
+          },
+        ],
+      }),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-plan-not-eating]');
+    await click(`[data-test-plan-session="${DINNER_ID}"]`);
+    await click('[data-test-plan-for="days"]');
+    await click('[data-test-plan-save]');
+
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/plan',
+      'GET meal-entries/planned',
+    ]);
+    assert.dom(`[data-test-planned-run="${tomorrow.id}"]`).exists();
   });
 
   test('eating with lunch 2 and dinner left at default, for the rest of the month, sends one plan', async function (assert) {

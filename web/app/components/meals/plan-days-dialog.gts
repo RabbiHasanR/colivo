@@ -12,8 +12,13 @@ import type {
   Planned,
   TodaySession,
 } from '../../services/meals';
-import { planUntil, type PlanFor } from '../../utils/dates';
-import { planDoneText, plannedText, steppedPlan } from '../../utils/meals';
+import { daysIn, planUntil, type PlanFor } from '../../utils/dates';
+import {
+  mealCount,
+  planDoneText,
+  plannedText,
+  steppedPlan,
+} from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -35,6 +40,9 @@ interface PlanDaysDialogSignature {
     onClose: () => void;
   };
 }
+
+/** What a plan or an undo saved and skipped. */
+type PlanAnswer = Awaited<ReturnType<MealsService['planMeals']>>;
 
 /** The For choices, in the order shown. */
 const FOR_CHOICES: Array<{ value: PlanFor; label: string }> = [
@@ -80,6 +88,42 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   }
 
   runText = (run: Planned): string => plannedText(run, this.args.sessions);
+
+  /**
+   * Fill the form with a planned run (B67): its answer, its sessions (with
+   * their counts when eating), its first day and its days. Saving replaces
+   * those days.
+   */
+  @action edit(run: Planned): void {
+    const ids = run.sessions.map((each) => each.meal_session_id);
+    this.eating = run.eating;
+    this.unticked = this.args.sessions
+      .filter((session) => !ids.includes(session.id))
+      .map((session) => session.id);
+    this.counts = run.eating
+      ? Object.fromEntries(
+          run.sessions.map((each) => [
+            each.meal_session_id,
+            mealCount(each.own),
+          ]),
+        )
+      : {};
+    this.pickedFrom = run.served_on;
+    this.days = daysIn(run.served_on, run.until);
+    this.for = this.days === 1 ? 'one' : 'days';
+  }
+
+  /** Put a planned run back to the default in one undo (B67). */
+  @action async clear(run: Planned): Promise<void> {
+    const answer = await this.send(() =>
+      this.meals.undoMeals({
+        served_on: run.served_on,
+        until: run.until,
+        meal_session_ids: run.sessions.map((each) => each.meal_session_id),
+      }),
+    );
+    if (answer) await this.readPlanned();
+  }
 
   /** My planned days have been read (none planned is a list too). */
   get readDone(): boolean {
@@ -161,20 +205,38 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
 
   @action async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    const answer = await this.send(() => this.meals.planMeals(this.fields));
+    if (!answer) return;
+    // With skips the popup stays open to list them, and the new runs (B67);
+    // else it is done.
+    if (!answer.skipped.length) return this.args.onClose();
+    await this.readPlanned();
+  }
+
+  /**
+   * Send a plan or an undo: a refusal shows the API's message, and what it
+   * skipped is listed (B60, B67). The answer, or null when refused.
+   */
+  async send(change: () => Promise<PlanAnswer>): Promise<PlanAnswer | null> {
     this.refusal = null;
     this.done = null;
     let answer;
     try {
-      answer = await this.meals.planMeals(this.fields);
+      answer = await change();
     } catch (error) {
       const refusal = refusalFrom(error);
       if (!refusal) throw error;
       this.refusal = refusal.message;
-      return;
+      return null;
     }
-    // With skips the popup stays open to list them; else it is done.
-    if (!answer.skipped.length) return this.args.onClose();
-    this.done = planDoneText(answer.saved, answer.skipped, this.args.sessions);
+    if (answer.skipped.length) {
+      this.done = planDoneText(
+        answer.saved,
+        answer.skipped,
+        this.args.sessions,
+      );
+    }
+    return answer;
   }
 
   <template>
@@ -198,10 +260,12 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
                   <Button
                     @variant="link"
                     data-test-planned-edit={{run.id}}
+                    {{on "click" (fn this.edit run)}}
                   >Edit</Button>
                   <Button
                     @variant="link"
                     data-test-planned-clear={{run.id}}
+                    {{on "click" (fn this.clear run)}}
                   >Clear</Button>
                 </span>
               </div>
