@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.accounts.models import MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, eating, service
 from app.modules.meals.models import MealEntry
@@ -18,7 +18,7 @@ from app.modules.meals.schemas import (
     PlanSessionIn,
     SkippedOut,
     SkipReason,
-    TodaysMealsOut,
+    TodayChangeOut,
 )
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
@@ -42,13 +42,11 @@ def plan(
     )
 
 
-def meal_in(
-    today: TodaysMealsOut, member: Membership, at: int = 0
-) -> tuple[Decimal, Decimal, bool]:
-    """A member's own and guest meals and mark in today's ``at``-th session
-    (lunch is the first while breakfast is off)."""
-    row = next(each for each in today.members if each.membership_id == member.id)
-    meal = row.meals[at]
+def meal_in(today: TodayChangeOut | None, at: int = 0) -> tuple[Decimal, Decimal, bool]:
+    """My own and guest meals and mark in the ``at``-th session that changed
+    today (lunch is the first while breakfast is off)."""
+    assert today is not None
+    meal = today.meals[at]
     return meal.own, meal.guests, meal.sure
 
 
@@ -66,7 +64,7 @@ def test_im_eating_saves_the_count_sent_and_marks_it(
     )
 
     assert (planned.saved, planned.skipped) == (1, [])
-    assert meal_in(planned.today, flat.maruf) == (Decimal(2), Decimal(0), True)
+    assert meal_in(planned.today) == (Decimal(2), Decimal(0), True)
     assert flat.maruf.id not in service.billable_meals(
         session, flat.home_id, TODAY.replace(day=1)
     )
@@ -107,7 +105,7 @@ def test_im_eating_with_no_count_uses_my_default_else_1(
 
     planned = eating.plan_meals(session, flat.maruf, plan(flat, "Lunch"), clock())
 
-    assert meal_in(planned.today, flat.maruf) == (own, Decimal(0), True)
+    assert meal_in(planned.today) == (own, Decimal(0), True)
 
 
 def test_each_planned_meal_is_kept_in_history(
@@ -163,7 +161,7 @@ def test_not_eating_today_sets_each_open_session_to_0_and_marks_it(
     )
 
     assert planned.saved == 2
-    assert [meal_in(planned.today, flat.maruf, at) for at in (0, 1)] == [
+    assert [meal_in(planned.today, at) for at in (0, 1)] == [
         (Decimal(0), Decimal(0), True),
         (Decimal(0), Decimal(0), True),
     ]
@@ -192,6 +190,76 @@ def test_planning_a_range_saves_every_date_and_session(
     ) == [(day, Decimal(0), True) for day in (27, 27, 28, 28, 29, 29)]
 
 
+def test_a_plan_answers_only_my_changed_meals_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 the home's default is 1 for lunch and dinner, so Rabbi,
+          Hijam and Maruf count 1 in each
+    WHEN  Maruf says he is eating lunch
+    THEN  today's answer has only his lunch (1, marked), his total 2, lunch's
+          Cook for 3 and the day's Cook for 6
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    defaults.save_home_defaults(
+        session,
+        flat.hijam,
+        [
+            MealDefaultIn(meal_session_id=lunch, own=Decimal(1)),
+            MealDefaultIn(meal_session_id=dinner, own=Decimal(1)),
+        ],
+    )
+
+    planned = eating.plan_meals(session, flat.maruf, plan(flat, "Lunch"), clock())
+
+    assert planned.today is not None
+    assert [(m.meal_session_id, m.own, m.sure) for m in planned.today.meals] == [
+        (lunch, Decimal(1), True)
+    ]
+    assert planned.today.member_total == 2
+    assert [(s.id, s.cook_for) for s in planned.today.sessions] == [(lunch, 3)]
+    assert planned.today.cook_for_total == 6
+
+
+def test_a_plan_with_no_meal_today_answers_no_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf set nothing
+    WHEN  he plans not eating on 23 and 24 Nov in lunch and dinner
+    THEN  4 meals are saved, and nothing is answered for today
+    """
+    away = plan(flat, "Lunch", "Dinner", eating=False).model_copy(
+        update={"served_on": date(2026, 11, 23), "until": date(2026, 11, 24)}
+    )
+
+    planned = eating.plan_meals(session, flat.maruf, away, clock())
+
+    assert (planned.saved, planned.today) == (4, None)
+
+
+def test_a_plan_whose_today_was_skipped_answers_no_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 19:00 on 21 Nov: today's lunch (12:00) and dinner (18:00)
+          have closed
+    WHEN  Maruf plans eating today and tomorrow in lunch and dinner
+    THEN  today's two are skipped, tomorrow's two saved, and nothing is
+          answered for today
+    """
+    clock.advance(timedelta(hours=9))
+    data = plan(flat, "Lunch", "Dinner").model_copy(update={"until": TOMORROW})
+
+    planned = eating.plan_meals(session, flat.maruf, data, clock())
+
+    assert [(each.served_on, each.reason) for each in planned.skipped] == [
+        (TODAY, SkipReason.LOCKED),
+        (TODAY, SkipReason.LOCKED),
+    ]
+    assert (planned.saved, planned.today) == (2, None)
+
+
 def test_not_eating_keeps_guest_meals(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
@@ -208,7 +276,7 @@ def test_not_eating_keeps_guest_meals(
         session, flat.maruf, plan(flat, "Lunch", eating=False), clock()
     )
 
-    assert meal_in(planned.today, flat.maruf) == (Decimal(0), Decimal(1), True)
+    assert meal_in(planned.today) == (Decimal(0), Decimal(1), True)
 
 
 def breakfast_on(session: Session, flat: Flat, clock: MovableClock) -> None:

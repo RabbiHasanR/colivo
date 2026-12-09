@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -15,12 +16,14 @@ from app.modules.meals import service
 from app.modules.meals.constants import PLAN_OUT_OF_RANGE
 from app.modules.meals.models import MealSession
 from app.modules.meals.schemas import (
+    CookForOut,
     MealDayKeyIn,
     MealEntryOut,
     MealPlanIn,
     MealPlanOut,
     SkippedOut,
     SkipReason,
+    TodayChangeOut,
 )
 
 
@@ -47,7 +50,8 @@ def plan_meals(
     """
     # Two saves for one member wait for each other on the member's row.
     member = get_member(session, member.home_id, member.id, lock=True)
-    check_plan_dates(home_today(session, member.home_id, now), data)
+    today = home_today(session, member.home_id, now)
+    check_plan_dates(today, data)
     # Every session is the home's before anything is saved.
     sessions = [
         service.get_meal_session(session, member.home_id, wanted.meal_session_id)
@@ -57,6 +61,7 @@ def plan_meals(
     defaults = service.default_rows(session, member.home_id)
     saved = 0
     skipped: list[SkippedOut] = []
+    changed_today: set[uuid.UUID] = set()
     for day in service.dates_between(data.served_on, data.until or data.served_on):
         for meal_session, wanted in zip(sessions, data.sessions, strict=True):
             reason = skip_reason(session, member, meal_session, day, now, zone)
@@ -83,11 +88,57 @@ def plan_meals(
                 now=now,
             )
             saved += 1
+            if day == today:
+                changed_today.add(meal_session.id)
     session.commit()
     return MealPlanOut(
         saved=saved,
         skipped=skipped,
-        today=service.todays_meals(session, member, now),
+        today=today_change(session, member, changed_today, today),
+    )
+
+
+def today_change(
+    session: Session, member: Membership, changed: set[uuid.UUID], today: date
+) -> TodayChangeOut | None:
+    """What changed today for Home: my meals and Cook for in those sessions (B62).
+
+    Args:
+        session: The database session.
+        member: Whose meals changed.
+        changed: The sessions whose meal changed today.
+        today: Today in the home.
+
+    Returns:
+        My meals in the changed sessions, in the order of the day, my total,
+        their Cook for and the day's; None when nothing changed today.
+    """
+    if not changed:
+        return None
+    day = service.meals_on(session, member.home_id, today)
+    day_guests = service.days_on(session, member.home_id, today)
+    mine = {
+        each.meal_session_id: each for each in day if each.membership_id == member.id
+    }
+    ids = [
+        each.id
+        for each in service.sessions_on(session, member.home_id)
+        if each.id in changed
+    ]
+    return TodayChangeOut(
+        meals=[service.meal_count(mine.get(each), each) for each in ids],
+        member_total=service.plates(mine.values()),
+        sessions=[
+            CookForOut(
+                id=each,
+                cook_for=service.cook_for(
+                    (meal for meal in day if meal.meal_session_id == each),
+                    (row for row in day_guests if row.meal_session_id == each),
+                ),
+            )
+            for each in ids
+        ],
+        cook_for_total=service.cook_for(day, day_guests),
     )
 
 

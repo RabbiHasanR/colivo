@@ -796,9 +796,9 @@ instead of the grid changed in place.
 
 ### B62 — A plan or an undo answers only what changed today
 
-- [x] T62.1 unit — `test_a_plan_answers_only_my_changed_meals_today` (Maruf eating lunch → `today.meals` is lunch only, 1 marked; `member_total` 2; `sessions` [lunch, Cook for 3]; `cook_for_total` 6)
-- [x] T62.2 unit — `test_a_plan_with_no_meal_today_answers_no_today` (not eating 23–24 Nov → `today` None, 4 saved)
-- [x] T62.3 unit — `test_a_plan_whose_today_was_skipped_answers_no_today` (at 19:00 lunch and dinner today are closed: eating today and tomorrow → today's two skipped, `today` None)
+- [x] T62.1 unit — `test_a_plan_answers_only_my_changed_meals_today` ✅ (Maruf eating lunch → `today.meals` is lunch only, 1 marked; `member_total` 2; `sessions` [lunch, Cook for 3]; `cook_for_total` 6)
+- [x] T62.2 unit — `test_a_plan_with_no_meal_today_answers_no_today` ✅ (not eating 23–24 Nov → `today` None, 4 saved; passed at once with T62.1's empty-set guard; checked without it)
+- [x] T62.3 unit — `test_a_plan_whose_today_was_skipped_answers_no_today` ✅ (at 19:00 lunch and dinner today are closed: eating today and tomorrow → today's two skipped, `today` None; passed at once, as T62.2)
 - [ ] T62.4 integration — `POST /meal-entries/plan` answers the today change _(the backend acceptance test covers it at the API, and T55.4 checks the 200 shape)_
 - [x] T62.5 web unit — `withChange`: my meals in the changed sessions, my total, those sessions' Cook for and the day's Cook for replaced; other members and sessions untouched (`services/meals-test.ts`, through `planMeals`)
 - [x] T62.6 web unit — `planMeals` with `today` null leaves Home's today as it was and reads nothing

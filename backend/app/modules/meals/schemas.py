@@ -519,9 +519,28 @@ class SkippedOut(BaseModel):
     reason: SkipReason
 
 
+class CookForOut(BaseModel):
+    """A session's plates to cook today (BR-24)."""
+
+    id: uuid.UUID
+    cook_for: Decimal
+
+
+class TodayChangeOut(BaseModel):
+    """What a plan or an undo changed today, for Home (B62)."""
+
+    # My meals in the sessions that changed, in the order of the day.
+    meals: list[MealCountOut]
+    member_total: Decimal
+    # Those sessions' Cook for, and the whole day's.
+    sessions: list[CookForOut]
+    cook_for_total: Decimal
+
+
 class MealPlanOut(BaseModel):
-    """What a plan saved and skipped, and today's meals after (B55, B56)."""
+    """What a plan saved and skipped, and what changed today (B55, B56, B62)."""
 
     saved: int
     skipped: list[SkippedOut]
-    today: TodaysMealsOut
+    # None when no meal of today changed.
+    today: TodayChangeOut | None

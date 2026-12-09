@@ -1846,9 +1846,8 @@ def test_manager_adds_an_evening_snack_at_half_a_meal(
 
 
 def marufs_meals(today: dict[str, Any]) -> list[tuple[str, bool]]:
-    """Maruf's own meals and mark in each session of today's meals."""
-    maruf = next(each for each in today["members"] if each["name"] == "Maruf")
-    return [(each["own"], each["sure"]) for each in maruf["meals"]]
+    """Maruf's own meals and mark in each session a plan changed today."""
+    return [(each["own"], each["sure"]) for each in today["meals"]]
 
 
 def test_member_is_not_eating_today_then_eats_lunch_after_all(
