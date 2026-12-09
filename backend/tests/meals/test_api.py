@@ -2321,3 +2321,101 @@ def test_member_is_eating_all_today_then_undoes_it(
         ("1.0", False, True),
     ]
     assert later.json()["data"]["today"] is None
+
+
+def planned_runs(client: TestClient) -> list[tuple[Any, ...]]:
+    """My planned runs, as `GET /meal-entries/planned` answers them."""
+    runs = client.get("/api/v1/meal-entries/planned").json()["data"]
+    return [
+        (
+            run["id"],
+            run["served_on"],
+            run["until"],
+            run["eating"],
+            [
+                (each["meal_session_id"], Decimal(each["own"]))
+                for each in run["sessions"]
+            ],
+        )
+        for run in runs
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: see and clear planned days")
+def test_member_sees_and_clears_planned_days(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Thu 26 Nov at 10:00 in Dhaka, with the home's default of 1 for
+          lunch and dinner
+    WHEN  Maruf plans not eating 27–29 Nov in lunch and dinner, and eating
+          1–3 Dec with lunch 2 and dinner at the default; then undoes lunch
+          and dinner 27–29 Nov
+    THEN  his planned days are two runs: not eating 27–29 Nov (lunch 0,
+          dinner 0) and eating 1–3 Dec (lunch 2, dinner 1); after the undo,
+          only the December run
+    """
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
+    lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home",
+        json=[
+            {"meal_session_id": lunch, "own": "1"},
+            {"meal_session_id": dinner, "own": "1"},
+        ],
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(
+            flat,
+            "Lunch",
+            "Dinner",
+            served_on="2026-11-27",
+            until="2026-11-29",
+            eating=False,
+        ),
+    )
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-12-01",
+            "until": "2026-12-03",
+            "eating": True,
+            "sessions": [
+                {"meal_session_id": lunch, "own": "2"},
+                {"meal_session_id": dinner},
+            ],
+        },
+    )
+
+    planned = planned_runs(client)
+    client.post(
+        "/api/v1/meal-entries/undo",
+        json={
+            "served_on": "2026-11-27",
+            "until": "2026-11-29",
+            "meal_session_ids": [lunch, dinner],
+        },
+    )
+    after = planned_runs(client)
+
+    december = (
+        "2026-12-01:eating",
+        "2026-12-01",
+        "2026-12-03",
+        True,
+        [(lunch, 2), (dinner, 1)],
+    )
+    assert planned == [
+        (
+            "2026-11-27:not-eating",
+            "2026-11-27",
+            "2026-11-29",
+            False,
+            [(lunch, 0), (dinner, 0)],
+        ),
+        december,
+    ]
+    assert after == [december]
