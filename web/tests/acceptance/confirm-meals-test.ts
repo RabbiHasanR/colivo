@@ -6,15 +6,18 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
   DINNER_ID,
+  HIJAM_ID,
   LUNCH_ID,
   MARUF_ID,
   confirmMealsApi,
+  type ConfirmFields,
   gridMember,
   mealDay,
   mealMonth,
   mealMonthApi,
   saveHomeGuestsApi,
   sessionDay,
+  todayMember,
   todaySession,
   todaysMeals,
   todaysMealsApi,
@@ -172,4 +175,82 @@ module('Acceptance | confirm meals', function (hooks) {
       .dom(`[data-test-today-status="${DINNER_ID}"]`)
       .hasText('Waiting · not counted yet');
   });
+  test.todo(
+    'acceptance: manager confirms today from Home',
+    async function (assert) {
+      // GIVEN Hijam (manager) is on Home on 21 Nov at 14:35: lunch has
+      //       closed, dinner hasn't, both are waiting; Maruf's dinner is his
+      //       default 1
+      // WHEN  he presses Confirm today's meals in Today's meals
+      // THEN  one confirm of today with lunch and dinner is sent and nothing
+      //       read again; the status line names Hijam for both, the button
+      //       is gone and Maruf's dinner reads 1, no longer a default
+      const sent: ConfirmFields[] = [];
+      const maruf = todayMember(MARUF_ID, 'Maruf', ['1', '0'], ['1', '0'], '2');
+      maruf.meals[1] = { ...maruf.meals[1]!, is_default: true };
+      const confirmed = {
+        confirmed_by: 'Hijam Shusil',
+        confirmed_at: '2026-11-21T14:35:00+06:00',
+      };
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('manager', { id: HIJAM_ID }),
+        todaysMealsApi(
+          todaysMeals({
+            sessions: [
+              todaySession(LUNCH_ID, 'Lunch', '2'),
+              todaySession(DINNER_ID, 'Dinner', '2'),
+            ],
+            cook_for_total: '4',
+            members: [
+              todayMember(
+                HIJAM_ID,
+                'Hijam Shusil',
+                ['1', '0'],
+                ['1', '0'],
+                '2',
+              ),
+              maruf,
+            ],
+            my_membership_id: HIJAM_ID,
+          }),
+        ),
+        confirmMealsApi(
+          {
+            days: [
+              mealDay(LUNCH_ID, TODAY, confirmed),
+              mealDay(DINNER_ID, TODAY, { ...confirmed, can_undo: true }),
+            ],
+            written: [
+              {
+                membership_id: MARUF_ID,
+                meal_session_id: DINNER_ID,
+                served_on: TODAY,
+              },
+            ],
+            billable: [],
+            billable_meals: '4',
+          },
+          sent,
+        ),
+      );
+      await visit('/');
+      log.clear();
+
+      await click('[data-test-todays-meals] [data-test-confirm-all]');
+
+      assert.deepEqual(await log.sent(), ['POST meal-days/confirm']);
+      assert.deepEqual(sent, [
+        { served_on: TODAY, meal_session_ids: [LUNCH_ID, DINNER_ID] },
+      ]);
+      assert
+        .dom('[data-test-meals-status]')
+        .hasText('Lunch confirmed by Hijam · Dinner confirmed by Hijam');
+      assert
+        .dom('[data-test-todays-meals] [data-test-confirm-all]')
+        .doesNotExist();
+      assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1');
+    },
+  );
 });
