@@ -58,7 +58,8 @@ interface Cell extends Column {
 
 /**
  * Whether a cell opens: a day the one looking may change, in a session
- * that is on (B15) and not locked for them by its confirmation (B21).
+ * that is on (B15), hasn't closed today for them (B76) and isn't locked for
+ * them by its confirmation (B21).
  */
 function opens(grid: MealMonth, column: Column, day: string): boolean {
   const locked = grid.days.some(
@@ -68,7 +69,10 @@ function opens(grid: MealMonth, column: Column, day: string): boolean {
       each.locked,
   );
   return (
-    column.session.is_on && column.member.open_days.includes(day) && !locked
+    column.session.is_on &&
+    !column.session.closed_today &&
+    column.member.open_days.includes(day) &&
+    !locked
   );
 }
 

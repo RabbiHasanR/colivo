@@ -1048,7 +1048,7 @@ dinner 200; today's lunch 400 "Lunch closed at 12:00 pm. Ask the owner or a
 manager to change it."; tomorrow's lunch 400 "Plan later days with Plan
 days."; November's grid: his `open_days` [26 Nov], Lunch `closed_today`
 true, Dinner false; a plan for tomorrow's lunch 200)
-Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › member opens only today's open cells
+Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › member opens only today's open cells ✅ (passed with T76.3)
 (as Maruf on Meals, his open day 26 Nov and Lunch closed today: his 26 Nov
 dinner cell opens the popup; his 26 Nov lunch and 27 Nov cells are text)
 
@@ -1076,5 +1076,5 @@ becomes T76.1; web `GridSession` fixtures get `closed_today: false`.
 
 - [x] T76.1 unit — `test_a_members_open_days_are_their_own_today_only` (21 Nov: Maruf's open days [21 Nov], nobody else's open to him; changed) ✅
 - [x] T76.2 unit — `test_grid_sessions_say_which_have_closed_today_for_the_viewer` (12:30: Maruf sees Lunch closed, Dinner not; Hijam neither) ✅
-- [x] T76.3 web integration — `a session closed today for the viewer doesn't open` (`meal-grid-test.gts`: open day today, Lunch `closed_today` → the Lunch cell is text, Dinner opens)
+- [x] T76.3 web integration — `a session closed today for the viewer doesn't open` (`meal-grid-test.gts`: open day today, Lunch `closed_today` → the Lunch cell is text, Dinner opens) ✅
 - [ ] T76.4 web — a member's other days stay shut _(from `open_days`, covered by T15's tests)_

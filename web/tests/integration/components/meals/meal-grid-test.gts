@@ -402,6 +402,29 @@ module('Integration | Component | meals/meal-grid | popup', function (hooks) {
       .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-22"]`)
       .matchesSelector('button');
   });
+
+  test("a session closed today for the viewer doesn't open", async function (assert) {
+    // GIVEN Maruf (member) sees November at 12:30 on 21 Nov; his open day is
+    //       today, and Lunch has closed today for him
+    // WHEN  the grid is rendered
+    // THEN  his lunch today is text; his dinner today opens
+    const lunchClosed = mealMonth({
+      sessions: [
+        { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: true },
+        { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
+      ],
+      members: [gridMember(MARUF_ID, 'Maruf', ['2026-11-21'])],
+    });
+
+    await render(<template><MealGrid @grid={{lunchClosed}} /></template>);
+
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`)
+      .doesNotMatchSelector('button');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-21"]`)
+      .matchesSelector('button');
+  });
 });
 
 module(

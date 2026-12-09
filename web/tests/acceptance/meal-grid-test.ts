@@ -207,44 +207,41 @@ module('Acceptance | meal grid', function (hooks) {
       .hasText('1');
   });
 
-  test.todo(
-    "acceptance: member opens only today's open cells",
-    async function (assert) {
-      // GIVEN Maruf (a member) is on Meals at 12:30 on 26 Nov; the grid says
-      //       his open day is 26 Nov and Lunch has closed today for him
-      // WHEN  he presses his 26 Nov dinner cell
-      // THEN  its popup opens; his 26 Nov lunch and 27 Nov cells are text
-      worker.use(
-        loggedInAs('member'),
-        mealMonthApi(
-          mealMonth({
-            today: '2026-11-26',
-            sessions: [
-              { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: true },
-              {
-                id: DINNER_ID,
-                name: 'Dinner',
-                is_on: true,
-                closed_today: false,
-              },
-            ],
-            members: [
-              gridMember(HIJAM_ID, 'Hijam Shusil', []),
-              gridMember(MARUF_ID, 'Maruf', ['2026-11-26']),
-            ],
-          }),
-        ),
-      );
-      await visit('/meals');
+  test("acceptance: member opens only today's open cells", async function (assert) {
+    // GIVEN Maruf (a member) is on Meals at 12:30 on 26 Nov; the grid says
+    //       his open day is 26 Nov and Lunch has closed today for him
+    // WHEN  he presses his 26 Nov dinner cell
+    // THEN  its popup opens; his 26 Nov lunch and 27 Nov cells are text
+    worker.use(
+      loggedInAs('member'),
+      mealMonthApi(
+        mealMonth({
+          today: '2026-11-26',
+          sessions: [
+            { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: true },
+            {
+              id: DINNER_ID,
+              name: 'Dinner',
+              is_on: true,
+              closed_today: false,
+            },
+          ],
+          members: [
+            gridMember(HIJAM_ID, 'Hijam Shusil', []),
+            gridMember(MARUF_ID, 'Maruf', ['2026-11-26']),
+          ],
+        }),
+      ),
+    );
+    await visit('/meals');
 
-      for (const cell of [
-        `${MARUF_ID}:${LUNCH_ID}:2026-11-26`,
-        `${MARUF_ID}:${DINNER_ID}:2026-11-27`,
-      ]) {
-        assert.dom(`button[data-test-cell="${cell}"]`).doesNotExist();
-      }
-      await click(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-26"]`);
-      assert.dom('[data-test-meal-dialog]').exists();
-    },
-  );
+    for (const cell of [
+      `${MARUF_ID}:${LUNCH_ID}:2026-11-26`,
+      `${MARUF_ID}:${DINNER_ID}:2026-11-27`,
+    ]) {
+      assert.dom(`button[data-test-cell="${cell}"]`).doesNotExist();
+    }
+    await click(`[data-test-cell="${MARUF_ID}:${DINNER_ID}:2026-11-26"]`);
+    assert.dom('[data-test-meal-dialog]').exists();
+  });
 });
