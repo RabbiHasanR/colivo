@@ -3750,9 +3750,9 @@
         "tags": [
           "Meals"
         ],
-        "summary": "Undo Meal",
-        "description": "Put my meal back to the default, clearing the mark (B57).",
-        "operationId": "undo_meal_api_v1_meal_entries_undo_post",
+        "summary": "Undo Meals",
+        "description": "Put my meals back to the default, clearing the mark (B57, B63).",
+        "operationId": "undo_meals_api_v1_meal_entries_undo_post",
         "parameters": [
           {
             "name": "X-Colivo-Home",
@@ -3777,7 +3777,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MealDayKeyIn"
+                "$ref": "#/components/schemas/MealUndoIn"
               }
             }
           }
@@ -3788,7 +3788,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_MealEntryOut_"
+                  "$ref": "#/components/schemas/StandardResponse_MealPlanOut_"
                 }
               }
             }
@@ -5676,6 +5676,26 @@
         "title": "ContactStatus",
         "description": "Which contacts to list: current ones, or past ones (FR-110)."
       },
+      "CookForOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "cook_for": {
+            "type": "string",
+            "title": "Cook For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cook_for"
+        ],
+        "title": "CookForOut",
+        "description": "A session's plates to cook today (BR-24)."
+      },
       "DayTotalOut": {
         "properties": {
           "served_on": {
@@ -7296,7 +7316,14 @@
             "title": "Skipped"
           },
           "today": {
-            "$ref": "#/components/schemas/TodaysMealsOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7306,7 +7333,7 @@
           "today"
         ],
         "title": "MealPlanOut",
-        "description": "What a plan saved and skipped, and today's meals after (B55, B56)."
+        "description": "What a plan saved and skipped, and what changed today (B55, B56, B62)."
       },
       "MealSessionIn": {
         "properties": {
@@ -7390,6 +7417,43 @@
         ],
         "title": "MealSessionOut",
         "description": "A meal session, with its weight this month and its closing time."
+      },
+      "MealUndoIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "meal_session_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Meal Session Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "meal_session_ids"
+        ],
+        "title": "MealUndoIn",
+        "description": "My own meals to put back to the default, from a date (B57, B63)."
       },
       "MemberIn": {
         "properties": {
@@ -10252,6 +10316,41 @@
           "message"
         ],
         "title": "StandardResponse[list[MealSessionOut]]"
+      },
+      "TodayChangeOut": {
+        "properties": {
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/MealCountOut"
+            },
+            "type": "array",
+            "title": "Meals"
+          },
+          "member_total": {
+            "type": "string",
+            "title": "Member Total"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/CookForOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "cook_for_total": {
+            "type": "string",
+            "title": "Cook For Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meals",
+          "member_total",
+          "sessions",
+          "cook_for_total"
+        ],
+        "title": "TodayChangeOut",
+        "description": "What a plan or an undo changed today, for Home (B62)."
       },
       "TodayMemberOut": {
         "properties": {

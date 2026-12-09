@@ -1085,10 +1085,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Undo Meal
-         * @description Put my meal back to the default, clearing the mark (B57).
+         * Undo Meals
+         * @description Put my meals back to the default, clearing the mark (B57, B63).
          */
-        post: operations["undo_meal_api_v1_meal_entries_undo_post"];
+        post: operations["undo_meals_api_v1_meal_entries_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1756,6 +1756,19 @@ export interface components {
          * @enum {string}
          */
         ContactStatus: "current" | "past";
+        /**
+         * CookForOut
+         * @description A session's plates to cook today (BR-24).
+         */
+        CookForOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Cook For */
+            cook_for: string;
+        };
         /**
          * DayTotalOut
          * @description A date's meals in the grid: own + guests, without weights.
@@ -2447,14 +2460,14 @@ export interface components {
         };
         /**
          * MealPlanOut
-         * @description What a plan saved and skipped, and today's meals after (B55, B56).
+         * @description What a plan saved and skipped, and what changed today (B55, B56, B62).
          */
         MealPlanOut: {
             /** Saved */
             saved: number;
             /** Skipped */
             skipped: components["schemas"]["SkippedOut"][];
-            today: components["schemas"]["TodaysMealsOut"];
+            today: components["schemas"]["TodayChangeOut"] | null;
         };
         /**
          * MealSessionIn
@@ -2501,6 +2514,21 @@ export interface components {
              * Format: time
              */
             closes_at: string;
+        };
+        /**
+         * MealUndoIn
+         * @description My own meals to put back to the default, from a date (B57, B63).
+         */
+        MealUndoIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /** Until */
+            until?: string | null;
+            /** Meal Session Ids */
+            meal_session_ids: string[];
         };
         /**
          * MemberIn
@@ -3425,6 +3453,20 @@ export interface components {
             data?: components["schemas"]["MealSessionOut"][] | null;
             /** Errors */
             errors?: string[] | null;
+        };
+        /**
+         * TodayChangeOut
+         * @description What a plan or an undo changed today, for Home (B62).
+         */
+        TodayChangeOut: {
+            /** Meals */
+            meals: components["schemas"]["MealCountOut"][];
+            /** Member Total */
+            member_total: string;
+            /** Sessions */
+            sessions: components["schemas"]["CookForOut"][];
+            /** Cook For Total */
+            cook_for_total: string;
         };
         /**
          * TodayMemberOut
@@ -5683,7 +5725,7 @@ export interface operations {
             };
         };
     };
-    undo_meal_api_v1_meal_entries_undo_post: {
+    undo_meals_api_v1_meal_entries_undo_post: {
         parameters: {
             query?: never;
             header?: {
@@ -5694,7 +5736,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MealDayKeyIn"];
+                "application/json": components["schemas"]["MealUndoIn"];
             };
         };
         responses: {
@@ -5704,7 +5746,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_MealEntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_MealPlanOut_"];
                 };
             };
             /** @description Validation Error */
