@@ -363,17 +363,17 @@ export type MealUndoFields = Schemas['MealUndoIn'];
 /**
  * What a plan or an undo answers for today (B62), from today's meals after
  * it: my meals in the sessions sent, my total, their Cook for and the day's;
- * null when the dates don't start today.
+ * null when the dates don't start today, or I don't live here today.
  */
 export function todayChange(
   today: TodaysMeals,
   servedOn: string,
   sessionIds: string[],
 ): TodayChange | null {
-  if (servedOn !== today.date) return null;
   const me = today.members.find(
     (each) => each.membership_id === today.my_membership_id,
-  )!;
+  );
+  if (servedOn !== today.date || !me) return null;
   return {
     meals: me.meals.filter((meal) => sessionIds.includes(meal.meal_session_id)),
     member_total: me.total,
@@ -385,9 +385,9 @@ export function todayChange(
 }
 
 /**
- * `POST /meal-entries/plan` answers with each of `todays` in turn as
- * today's meals (the last one again after), every session sent saved
- * (B55, B56). Each body sent is added to `sent`.
+ * `POST /meal-entries/plan` answers each of `todays` in turn (the last one
+ * again after) as today's meals after it, cut to what changed today (B62),
+ * every session sent saved (B55, B56). Each body sent is added to `sent`.
  */
 export function planMealsApi(
   todays: TodaysMeals[],
@@ -400,10 +400,16 @@ export function planMealsApi(
     sent.push(fields);
     const today = todays[Math.min(answered, todays.length - 1)]!;
     answered += 1;
+    const ids = fields.sessions.map((each) => each.meal_session_id);
     return HttpResponse.json({
       success: true,
       message: 'Meals planned',
-      data: { saved: fields.sessions.length, skipped: [], today, ...answer },
+      data: {
+        saved: ids.length,
+        skipped: [],
+        today: todayChange(today, fields.served_on, ids),
+        ...answer,
+      },
     });
   });
 }

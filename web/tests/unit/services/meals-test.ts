@@ -9,6 +9,7 @@ import {
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
+  RABBI_ID,
   REQUEST_ID,
   changeRequest,
   confirmMealsApi,
@@ -390,6 +391,152 @@ module('Unit | Service | meals', function (hooks) {
     ]);
   });
 
+  test("a plan's answer changes only my meals in its sessions, my total and Cook for", async function (assert) {
+    // GIVEN Home read today (21 Nov): Rabbi and Maruf have lunch 1 and
+    //       dinner 1; Cook for is 2 in each, 4 for the day
+    // WHEN  Maruf plans lunch 2, and the answer has his lunch 2, marked,
+    //       his total 3, lunch's Cook for 3 and the day's 5
+    // THEN  Home shows those; his dinner, Rabbi's row and dinner's Cook for
+    //       stay as they were
+    const before = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '2'),
+        todaySession(DINNER_ID, 'Dinner', '2'),
+      ],
+      cook_for_total: '4',
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1', '0'], ['1', '0'], '2'),
+        todayMember(RABBI_ID, 'Rabbi Hasan', ['1', '0'], ['1', '0'], '2'),
+      ],
+      my_membership_id: MARUF_ID,
+    });
+    const maruf = todayMember(MARUF_ID, 'Maruf', ['2', '0'], ['1', '0'], '3');
+    maruf.meals[0]!.sure = true;
+    const after = todaysMeals({
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '3'),
+        todaySession(DINNER_ID, 'Dinner', '2'),
+      ],
+      cook_for_total: '5',
+      members: [maruf],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(todaysMealsApi(before), planMealsApi([after]));
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+
+    await meals.planMeals({
+      served_on: '2026-11-21',
+      eating: true,
+      sessions: [{ meal_session_id: LUNCH_ID, own: '2' }],
+    });
+
+    const today = meals.today!;
+    assert.deepEqual(
+      today.members.map((member) => [
+        member.name,
+        member.total,
+        member.meals.map((meal) => [meal.own, meal.sure]),
+      ]),
+      [
+        [
+          'Maruf',
+          '3',
+          [
+            ['2', true],
+            ['1', false],
+          ],
+        ],
+        [
+          'Rabbi Hasan',
+          '2',
+          [
+            ['1', false],
+            ['1', false],
+          ],
+        ],
+      ],
+    );
+    assert.deepEqual(
+      today.sessions.map((session) => [session.name, session.cook_for]),
+      [
+        ['Lunch', '3'],
+        ['Dinner', '2'],
+      ],
+    );
+    assert.strictEqual(today.cook_for_total, '5');
+  });
+
+  test("a plan that changed nothing today leaves Home's meals and reads nothing", async function (assert) {
+    // GIVEN Home read today (21 Nov): Maruf's lunch is 0
+    // WHEN  he plans not eating on 23 Nov, and the answer has nothing for
+    //       today
+    // THEN  only the plan is sent, and Home still shows his lunch 0
+    const log = requestLog();
+    const today = todaysMeals({
+      members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(log.handler, todaysMealsApi(today), planMealsApi([today]));
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    log.clear();
+
+    await meals.planMeals({
+      served_on: '2026-11-23',
+      eating: false,
+      sessions: [{ meal_session_id: LUNCH_ID }],
+    });
+    await meals.readToday();
+
+    assert.deepEqual(await log.sent(), ['POST meal-entries/plan']);
+    assert.deepEqual(meals.today?.members, today.members);
+    assert.deepEqual(meals.today?.sessions, today.sessions);
+  });
+
+  test("a plan marks stale only its months' grids", async function (assert) {
+    // GIVEN Home read today (21 Nov), and the grid read October, November
+    //       (as this month and by name) and December
+    // WHEN  Maruf plans 30 Nov to 2 Dec, and each month is shown again
+    // THEN  November (both reads) and December are read again; October is
+    //       not
+    const log = requestLog();
+    const today = todaysMeals({
+      members: [todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0')],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(
+      log.handler,
+      todaysMealsApi(today),
+      mealMonthApi(
+        mealMonth(),
+        mealMonth({ month: '2026-10-01' }),
+        mealMonth({ month: '2026-12-01' }),
+      ),
+      planMealsApi([today]),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readToday();
+    const months = [undefined, '2026-10-01', '2026-11-01', '2026-12-01'];
+    for (const month of months) await meals.readMonth(month);
+    log.clear();
+
+    await meals.planMeals({
+      served_on: '2026-11-30',
+      until: '2026-12-02',
+      eating: false,
+      sessions: [{ meal_session_id: LUNCH_ID }],
+    });
+    for (const month of months) await meals.readMonth(month);
+
+    assert.deepEqual(await log.sent(), [
+      'POST meal-entries/plan',
+      'GET meals',
+      'GET meals?month=2026-11-01',
+      'GET meals?month=2026-12-01',
+    ]);
+  });
+
   test('a plan shows its answer on Home, and the grid is read again', async function (assert) {
     // GIVEN Home and the grid read today (21 Nov): Maruf's lunch is 0
     // WHEN  he says he is eating lunch, and Home and the grid are shown again
@@ -411,10 +558,13 @@ module('Unit | Service | meals', function (hooks) {
           members: [
             todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
           ],
+          my_membership_id: MARUF_ID,
         }),
       ),
       mealMonthApi(mealMonth()),
-      planMealsApi([todaysMeals({ members: [marked] })]),
+      planMealsApi([
+        todaysMeals({ members: [marked], my_membership_id: MARUF_ID }),
+      ]),
     );
     const meals = mealsService(this.owner);
     await meals.readToday();

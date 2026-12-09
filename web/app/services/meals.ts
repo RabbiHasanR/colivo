@@ -38,6 +38,7 @@ import {
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
+  type TodayChange,
   type TodaysMeals,
   type UndoFields,
 } from '../data/builders/meals';
@@ -88,6 +89,36 @@ function withSaved(today: TodaysMeals, saved: SavedMeals): TodaysMeals {
                 ? // After an undo it is the default again (B57).
                   { ...meal, own, guests, sure, is_default }
                 : meal,
+            ),
+          }
+        : member,
+    ),
+  };
+}
+
+/**
+ * Today's meals with a plan's or an undo's change in place (B62): my meals
+ * in its sessions, my total, their Cook for and the day's.
+ */
+function withChange(today: TodaysMeals, change: TodayChange): TodaysMeals {
+  const cookFor = new Map(change.sessions.map((each) => [each.id, each]));
+  const mine = new Map(
+    change.meals.map((meal) => [meal.meal_session_id, meal]),
+  );
+  return {
+    ...today,
+    sessions: today.sessions.map((session) => ({
+      ...session,
+      cook_for: cookFor.get(session.id)?.cook_for ?? session.cook_for,
+    })),
+    cook_for_total: change.cook_for_total,
+    members: today.members.map((member) =>
+      member.membership_id === today.my_membership_id
+        ? {
+            ...member,
+            total: change.member_total,
+            meals: member.meals.map(
+              (meal) => mine.get(meal.meal_session_id) ?? meal,
             ),
           }
         : member,
@@ -222,8 +253,14 @@ export default class MealsService extends Service {
     fields: MealPlanFields,
   ): Promise<Pick<MealPlan, 'saved' | 'skipped'>> {
     const { content } = await this.store.request<MealPlan>(planMeals(fields));
-    this.showToday(content.today);
-    this.store.markStale('meal-month');
+    if (this.today && content.today) {
+      const { sessions, cook_for_total, members } = withChange(
+        this.today,
+        content.today,
+      );
+      this.showToday({ sessions, cook_for_total, members });
+    }
+    this.gridsStale(fields.served_on, fields.until ?? fields.served_on);
     return { saved: content.saved, skipped: content.skipped };
   }
 
@@ -406,6 +443,19 @@ export default class MealsService extends Service {
     );
     this.listsOfSessionsStale();
     return content.data;
+  }
+
+  /**
+   * The grids of the months from `from` to `until` are read again when next
+   * shown (B62); this month's under both its reads. A plan reaches the end
+   * of next month at most, so these are `from`'s month and `until`'s.
+   */
+  private gridsStale(from: string, until: string): void {
+    const thisMonth = this.today ? monthOf(this.today.date) : null;
+    for (const month of new Set([monthOf(from), monthOf(until)])) {
+      this.store.markRequestStale(getMealMonth(month));
+      if (month === thisMonth) this.store.markRequestStale(getMealMonth());
+    }
   }
 
   /** Today's meals, the grids and the defaults list every session. */
