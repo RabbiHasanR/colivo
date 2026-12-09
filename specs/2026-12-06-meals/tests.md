@@ -1039,3 +1039,42 @@ the `todaysMeals` fixture has `last_day`.
 - [x] T74.7 web integration — `Plan days' From stops at the last day` (`max` is `@lastDay`; `plan-days-dialog-test.gts`) ✅
 - [x] T74.8 web integration — `Next N days stop at the last day` (From 28 Nov, last day 30 Nov: 5 typed shows 3, the plan is sent until 30 Nov) ✅
 - [ ] T74.9 web — Home passes `last_day` to Plan days _(the web acceptance covers the wiring)_
+
+## Group 21 — A member changes today only
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_member_changes_only_todays_meals_directly`
+(Thu 26 Nov at 12:30 in Dhaka, lunch closes at 12:00, as Maruf: today's
+dinner 200; today's lunch 400 "Lunch closed at 12:00 pm. Ask the owner or a
+manager to change it."; tomorrow's lunch 400 "Plan later days with Plan
+days."; November's grid: his `open_days` [26 Nov], Lunch `closed_today`
+true, Dinner false; a plan for tomorrow's lunch 200)
+Web acceptance: `web/tests/acceptance/meal-grid-test.ts` › member opens only today's open cells
+(as Maruf on Meals, his open day 26 Nov and Lunch closed today: his 26 Nov
+dinner cell opens the popup; his 26 Nov lunch and 27 Nov cells are text)
+
+Choices from the sketch: "Plan later days with Plan days." only for a day
+after today, before the closing-time and range checks; a past day keeps the
+closed message; `GridSessionOut.closed_today` from `is_closed` (never for
+the owner and managers); `open_between(viewer, home, today)` replaces
+`first_open_day`, a member's is (today, today).
+
+Changed existing tests (approved 9 Dec 2026): Hijam (manager) saves
+Maruf's later day in "lives in the home" (before joining, from leaving),
+the meal month's entries and totals (tomorrow's dinner), and the save's
+column and month totals (tomorrow's lunch); the month-end limit (T74.1) is
+Hijam saving for Maruf; "a member's open days are their own from today"
+becomes T76.1; web `GridSession` fixtures get `closed_today: false`.
+
+### B75 — A member's save for any day but today is refused
+
+- [x] T75.1 unit — `test_member_cant_set_meals_for_a_later_day` (21 Nov: Maruf's lunch on 22 Nov → 400 "Plan later days with Plan days.")
+- [x] T75.2 unit — `test_a_members_past_day_still_says_the_session_closed` (Maruf's lunch on 20 Nov → 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.")
+- [ ] T75.3 unit — the owner and managers still set later days _(the changed tests save Maruf's later days as Hijam, T74.1 too)_
+- [ ] T75.4 integration — `PUT /meal-entries` 400 for tomorrow _(the acceptance test covers it through the API)_
+
+### B76 — On the grid a member's own cells open only for today, in a session not closed or confirmed for them
+
+- [x] T76.1 unit — `test_a_members_open_days_are_their_own_today_only` (21 Nov: Maruf's open days [21 Nov], nobody else's open to him; changed)
+- [x] T76.2 unit — `test_grid_sessions_say_which_have_closed_today_for_the_viewer` (12:30: Maruf sees Lunch closed, Dinner not; Hijam neither)
+- [x] T76.3 web integration — `a session closed today for the viewer doesn't open` (`meal-grid-test.gts`: open day today, Lunch `closed_today` → the Lunch cell is text, Dinner opens)
+- [ ] T76.4 web — a member's other days stay shut _(from `open_days`, covered by T15's tests)_
