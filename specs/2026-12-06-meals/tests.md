@@ -1078,3 +1078,65 @@ becomes T76.1; web `GridSession` fixtures get `closed_today: false`.
 - [x] T76.2 unit — `test_grid_sessions_say_which_have_closed_today_for_the_viewer` (12:30: Maruf sees Lunch closed, Dinner not; Hijam neither) ✅
 - [x] T76.3 web integration — `a session closed today for the viewer doesn't open` (`meal-grid-test.gts`: open day today, Lunch `closed_today` → the Lunch cell is text, Dinner opens) ✅
 - [ ] T76.4 web — a member's other days stay shut _(from `open_days`, covered by T15's tests)_
+
+## Group 22 — Plan days on Meals, for others too
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_plans_not_eating_for_chosen_members`
+(Thu 26 Nov 10:00 in Dhaka, today's lunch confirmed by Hijam: Hijam plans
+not eating 26–28 Nov, lunch and dinner, for Maruf and Rabbi → 200, 10
+saved, today's lunch skipped twice as `confirmed` with each member's id;
+`today` has both members' dinner 0 and totals, dinner's Cook for and the
+day's; then Maruf with `membership_ids` [Rabbi] → 403)
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › manager plans for chosen members from Meals
+(as Hijam on Meals on 26 Nov: Plan days, Chosen members, tick Maruf and
+Rabbi, Not eating, Next 3 days, Save → one plan with both ids; the popup
+stays open with "Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan,
+Lunch, 26 Nov, confirmed"; no Planned list; the grid shows ✗ for both,
+read again once; no GET of today)
+
+Choices from the sketch: the `confirmed` reason for everyone (`locked` now
+means closed for the planner); Chosen members are the members living there
+today (today's meals), not "today to the month's end"; the grid on screen
+is read again once after a plan (B80's "nothing read again" is reworded in
+group 23); members are locked in sorted id order; `TodayChangeOut` holds
+`members` and the day's Cook for once; Home's popup gets Whose meals too.
+
+Changed existing tests (approved 9 Dec 2026 and at the sketch): Confirm…
+goes: `confirm-range-test.gts` deleted, `confirm-meals-test.ts` › "manager
+confirms a range and undoes dinner" deleted (the Today card's Undo stays
+tested in `today-card-test.gts`), the e2e journey's Confirm… step becomes
+Confirm today's meals plus the grid's per-session Confirm (run in group
+23); the plan answer's `today` shape: backend tests reading `today.meals`
+or `member_total`, and the web `todayChange` helper behind `planMealsApi`
+and `undoMealsApi`; `LOCKED` → `CONFIRMED` in
+`test_a_meal_that_cant_change_is_skipped_with_why[confirmed]` and the undo
+twin's confirmed case.
+
+### B77 — Meals has Plan days at the top right; Confirm… is gone
+
+- [x] T77.1 web acceptance level — `Meals shows Plan days to everyone and Confirm today's meals to the owner and managers, with no Confirm…` (`meal-grid-test.ts`; as a member and as a manager)
+- [ ] T77.2 web — Plan days on Meals opens Home's popup _(the web acceptance opens it and plans from Meals)_
+
+### B78 — The owner or a manager plans for themselves, everyone or chosen members; skips listed with the member
+
+- [x] T78.1 unit — `test_manager_plans_for_chosen_members_as_their_own_plans` (21 Nov: Hijam plans eating lunch 22 Nov for Maruf and Rabbi → each a marked entry of their own default; history's editor is Hijam)
+- [x] T78.2 unit — `test_the_closing_time_never_stops_the_owner_and_managers_plans` (12:30: Hijam plans today's lunch for Maruf → saved)
+- [x] T78.3 unit — `test_a_plan_skips_a_confirmed_session_for_everyone` (lunch confirmed; Hijam plans today's lunch for himself and Maruf → both skipped `confirmed`, each with its member)
+- [x] T78.4 unit — `test_a_plan_for_others_skips_days_the_member_doesnt_live_there` (Maruf's stay ends 22 Nov; Hijam plans 21–22 Nov lunch for him → 22 Nov skipped `outside_stay` with Maruf's id)
+- [x] T78.5 unit — `test_a_plan_for_others_answers_each_changed_members_today` (Hijam plans today's dinner for Maruf and Rabbi → `today.members` both, each with dinner and total; Cook for once)
+- [ ] T78.6 unit — no `membership_ids` plans mine _(every existing plan test sends none)_
+- [ ] T78.7 — two plans lock members in the same order _(concurrency isn't reliably testable in a rolled-back transaction; noted in code)_
+- [x] T78.8 web integration — `Whose meals shows only for the owner and managers` (`plan-days-dialog-test.gts`)
+- [x] T78.9 web integration — `Everyone sends every member's id; Chosen members sends the ticked ones, Save off until one is ticked`
+- [x] T78.10 web unit — `planDoneText names the member of a plan for others, and a confirmed skip reads "confirmed"` (`utils/meals-test.ts`)
+
+### B79 — A member naming anyone but themselves is 403; another home's member 404; an empty or repeated list 422
+
+- [x] T79.1 integration — `test_planning_for_another_member_answers_403_for_a_member` (Maruf names [Rabbi] or [Maruf, Rabbi] → 403; [Maruf] → 200)
+- [x] T79.2 integration — `test_planning_answers_404_for_another_homes_member`
+- [x] T79.3 integration — `test_planning_answers_422_for_an_empty_or_repeated_member_list`
+
+### B80 — With Everyone or Chosen members the Planned list hides; the answer updates Home for every member changed
+
+- [x] T80.1 web integration — `with Everyone or Chosen members the Planned list hides` (`plan-days-dialog-test.gts`)
+- [x] T80.2 web unit — `a plan for others shows each changed member's today on Home, and reads only the grid on screen again` (`services/meals-test.ts`)
