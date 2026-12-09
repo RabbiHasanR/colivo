@@ -325,8 +325,8 @@ def test_manager_changes_a_members_meals_on_the_grid(
 
 @pytest.mark.parametrize(
     ("params", "month"),
-    [({"month": "2026-12-01"}, "2026-12-01"), ({}, "2026-11-01")],
-    ids=["December", "no month: this month"],
+    [({"month": "2026-11-01"}, "2026-11-01"), ({}, "2026-12-01")],
+    ids=["November", "no month: this month"],
 )
 def test_meal_grid_answers_200_with_the_month(
     client: TestClient,
@@ -337,10 +337,11 @@ def test_meal_grid_answers_200_with_the_month(
     month: str,
 ) -> None:
     """
-    GIVEN Maruf (member) is logged in; it's 21 Nov 2026 in the home
-    WHEN  he reads the meal grid for December, or with no month
+    GIVEN Maruf (member) is logged in; it's 1 Dec 2026 in the home
+    WHEN  he reads the meal grid for November, or with no month
     THEN  it answers 200 with that month, or this month
     """
+    clock.advance(timedelta(days=10))
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.get("/api/v1/meals", params=params)
@@ -351,8 +352,8 @@ def test_meal_grid_answers_200_with_the_month(
 
 @pytest.mark.parametrize(
     "month",
-    ["2027-01-01", "2026-10-01", "2026-11-15"],
-    ids=["after next month", "before the first month", "not a 1st"],
+    ["2026-12-01", "2026-10-01", "2026-11-15"],
+    ids=["after this month", "before the first month", "not a 1st"],
 )
 def test_meal_grid_answers_400_for_a_month_not_offered(
     client: TestClient,
@@ -363,8 +364,8 @@ def test_meal_grid_answers_400_for_a_month_not_offered(
 ) -> None:
     """
     GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026 there
-    WHEN  Maruf asks for January 2027, October 2026, or 15 Nov 2026
-    THEN  it answers 400: "Choose a month from November 2026 to December 2026."
+    WHEN  Maruf asks for December 2026, October 2026, or 15 Nov 2026
+    THEN  it answers 400: "Choose a month from November 2026 to November 2026."
     """
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -372,7 +373,7 @@ def test_meal_grid_answers_400_for_a_month_not_offered(
 
     assert (response.status_code, response.json()["message"]) == (
         400,
-        "Choose a month from November 2026 to December 2026.",
+        "Choose a month from November 2026 to November 2026.",
     )
 
 

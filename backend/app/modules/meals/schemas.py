@@ -183,7 +183,7 @@ class MealMonthOut(BaseModel):
     """The meal grid for a month (B12): logged meals, without weights."""
 
     month: date
-    # The months the choice offers: the home's first month to next month.
+    # The months the choice offers: the home's first month to this month.
     months: list[date]
     today: date
     sessions: list[GridSessionOut]

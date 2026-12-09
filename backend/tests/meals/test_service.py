@@ -474,16 +474,15 @@ def test_every_meal_entry_change_is_kept_in_history(
     ]
 
 
-def test_months_offered_run_from_the_first_month_to_next_month() -> None:
+def test_months_offered_run_from_the_first_month_to_this_month() -> None:
     """
     GIVEN a home whose first month is October 2026; today is 21 Nov 2026
     WHEN  the grid's months are offered
-    THEN  they are October, November and December 2026
+    THEN  they are October and November 2026
     """
     assert service.months_offered(date(2026, 10, 1), TODAY) == [
         date(2026, 10, 1),
         date(2026, 11, 1),
-        date(2026, 12, 1),
     ]
 
 
@@ -576,10 +575,11 @@ def test_meal_month_has_who_lived_in_the_home_that_month(
     GIVEN in "Our Flat" Hijam left at the end of November; Maruf leaves on
           10 Dec and comes back on 20 Dec; Shafin joins on 24 Dec and Tanvir
           in January
-    WHEN  Rabbi reads December's grid
+    WHEN  Rabbi reads December's grid on 1 Dec
     THEN  it has Maruf (once), Rabbi Hasan and Shafin, A to Z, and not Hijam
           or Tanvir
     """
+    clock.advance(timedelta(days=10))
     stay_of(session, flat.hijam).ends_on = date(2026, 12, 1)
     stay_of(session, flat.maruf).ends_on = date(2026, 12, 10)
     session.add(

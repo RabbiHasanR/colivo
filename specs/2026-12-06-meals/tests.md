@@ -1024,8 +1024,8 @@ the `todaysMeals` fixture has `last_day`.
 
 ### B73 — The month choice ends at this month
 
-- [x] T73.1 unit — `test_months_offered_run_from_the_first_month_to_this_month` (first month Oct, 21 Nov → [Oct, Nov]; changed)
-- [x] T73.2 integration — `test_meal_grid_answers_400_for_a_month_not_offered` (December, October or 15 Nov → 400 "Choose a month from November 2026 to November 2026."; changed)
+- [x] T73.1 unit — `test_months_offered_run_from_the_first_month_to_this_month` (first month Oct, 21 Nov → [Oct, Nov]; changed) ✅
+- [x] T73.2 integration — `test_meal_grid_answers_400_for_a_month_not_offered` (December, October or 15 Nov → 400 "Choose a month from November 2026 to November 2026."; changed) ✅
 - [ ] T73.3 web — the month choice shows only this month _(the grid renders the API's `months`, tested in T14; a check here tests the mock)_
 
 ### B74 — Meals are set, planned, undone and listed only up to the end of this month

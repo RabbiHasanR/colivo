@@ -1888,7 +1888,7 @@ def meal_count(meal: Meal | None, session_id: uuid.UUID) -> MealCountOut:
 
 
 def months_offered(first_month: date, today: date) -> list[date]:
-    """The months the grid offers: the home's first month to next month.
+    """The months the grid offers: the home's first month to this month (B73).
 
     Args:
         first_month: The 1st of the home's first month.
@@ -1897,7 +1897,7 @@ def months_offered(first_month: date, today: date) -> list[date]:
     Returns:
         Each month's 1st, oldest first.
     """
-    last = next_month_start(today)
+    last = today.replace(day=1)
     months = [first_month]
     while months[-1] < last:
         months.append(next_month_start(months[-1]))
