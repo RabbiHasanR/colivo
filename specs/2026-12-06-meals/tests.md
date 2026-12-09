@@ -825,3 +825,56 @@ instead of the grid changed in place.
 - [x] T64.6 web integration — `skips from a today button show under the sessions` ✅ ("Saved 1. Skipped: Lunch, 21 Nov, closed")
 - [x] T64.7 web integration — ✓ or ✗ pressed again sends `undoMeals` with that one session (T57.8 updated to the new body) ✅ (switched with B63's `undoMeals`, as the old `undoMeal` went)
 - [ ] T64.8 web — a refused today button shows the API's message _(the same `send` path as T55.12)_
+
+## Group 16 — Planned days
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_sees_and_clears_planned_days`
+(on Thu 26 Nov at 10:00, the home's default 1 for lunch and dinner: Maruf
+plans not eating 27–29 Nov in lunch and dinner, and eating 1–3 Dec with
+lunch 2 and dinner default → `GET /meal-entries/planned` answers two runs:
+`2026-11-27:not-eating` 27–29 Nov lunch 0, dinner 0; `2026-12-01:eating`
+1–3 Dec lunch 2, dinner 1; one undo of lunch and dinner 27–29 Nov → only the
+December run is left)
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › member changes a planned run
+(as Maruf on Home on 21 Nov with "✗ Not eating · 27–29 Nov · Lunch, Dinner"
+planned: Plan days… sends one GET and lists it; Edit fills Not eating, lunch
+and dinner ticked, From 27 Nov, Next 3 days with 3; untick dinner, Eating,
+Save sends one plan `{served_on 27 Nov, until 29 Nov, eating, [lunch]}` and
+closes; Plan days… again reads the list again (one GET) and lists
+"✓ Eating · 27–29 Nov · Lunch" and "✗ Not eating · 27–29 Nov · Dinner";
+Clear on the second sends one undo `{27 Nov, 29 Nov, [dinner]}` and one GET)
+
+Choices from the sketch: the run's dates are `served_on` and `until`, as a
+plan's (requirements.md's API row said `from`); only sessions that are on;
+a count shows when it isn't 1. The Plan days dialog tests answer
+`GET /meal-entries/planned` with an empty list by default (an added mock,
+no test changed).
+
+### B65 — My answered meals from today to next month's end, as runs
+
+- [x] T65.1 unit — `test_runs_join_consecutive_days_with_the_same_answer` (parameterised over `runs_of`: 27–29 Nov not eating lunch and dinner → one run; 27 and 29 Nov → two runs; lunch 2 on 27 Nov and 1 on 28 Nov → two runs; eating lunch and not eating dinner 27–28 Nov → two runs, eating first)
+- [x] T65.2 unit — `test_planned_meals_are_mine_answered_from_today` (Maruf ✗ on 20, 21 and 22 Nov, lunch 1 set without a mark on 23 Nov, Rabbi ✓ on 22 Nov → one run, 21–22 Nov, Maruf's)
+- [x] T65.3 unit — `test_planned_meals_leave_out_sessions_that_are_off` (Maruf ✗ in breakfast and lunch on 22 Nov, then breakfast turned off → the run has lunch only)
+- [ ] T65.4 integration — `GET /meal-entries/planned` answers 200 with the runs _(the backend acceptance test does it at the API)_
+- [ ] T65.5 integration — 403, 404 and 422 _(none apply: no input and no member; always the asker's own meals, as T55.7)_
+- [ ] T65.6 unit — someone not living here gets an empty list _(they have no meals: T65.2's "mine" covers it)_
+
+### B66 — Plan days opens with the Planned list, read once and kept
+
+- [x] T66.1 web unit — `plannedText` (parameterised: not eating 27–29 Nov → "✗ Not eating · 27–29 Nov · Lunch, Dinner"; eating 1–5 Dec, lunch 2, dinner 1 → "✓ Eating · 1–5 Dec · Lunch 2, Dinner"; 30 Nov – 2 Dec → "… · 30 Nov – 2 Dec · …"; one day → "… · 27 Nov · …"; `utils/meals-test.ts`)
+- [x] T66.2 web integration — `Plan days lists each planned run with Edit and Clear, or Nothing planned yet` (`plan-days-dialog-test.gts`)
+- [x] T66.3 web unit — `readPlanned` reads once while fresh, and again after a plan, an undo or a save (loop over the three; `services/meals-test.ts`)
+- [ ] T66.4 web — the runs are grouped right _(the API's work, T65.1; the web shows what it sends)_
+
+### B67 — Edit fills the form with a run; Clear puts it back to the default
+
+- [x] T67.1 web integration — `Edit fills the form with the run` (loop: not eating 27–29 Nov lunch and dinner → Not eating, both ticked, From 27 Nov, Next N days 3; eating 1 Dec lunch 2 only → Eating, lunch ticked at 2, dinner unticked, From 1 Dec, One day)
+- [x] T67.2 web integration — `Clear sends one undo for the run and reads the list again`
+- [x] T67.3 web integration — `Clear's skips show as Save's do` ("Saved 4. Skipped: Lunch, 26 Nov, closed · Dinner, 26 Nov, closed")
+- [x] T67.4 web integration — `a refused Clear shows the API's message`
+- [x] T67.5 web integration — `after a Save that keeps the popup open, the list is read again`
+- [ ] T67.6 web — Save after Edit replaces those days _(the plan's rule: T60.x and B60 in the backend)_
+
+End-to-end: `web/e2e/meals.spec.ts`'s plan-days journey also opens Plan
+days again, sees the run and clears it (run in group 17 with
+`docker compose up`).
