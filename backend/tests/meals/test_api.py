@@ -2846,3 +2846,66 @@ def test_plan_and_undo_answer_the_grid_change(
     assert totals(planned) == ({"2026-11-22": 2, "2026-11-23": 2}, 25, 67)
     assert cells(undone) == [("2026-11-23", 0, False, False)]
     assert totals(undone) == ({"2026-11-23": 0}, 23, 65)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: staff see and clear a member's planned days"
+)
+def test_manager_sees_and_clears_a_members_plan(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf planned not eating lunch 22-23 Nov and
+          Hijam (manager) eating lunch 22 Nov
+    WHEN  Hijam reads the planned days and undoes Maruf's run for him; Maruf
+          reads his, then undoes Rabbi's lunch
+    THEN  Hijam's list has both runs, each with its member and an id
+          starting with it; the undo saved 2; Maruf's list is empty; his
+          undo for Rabbi is refused (403)
+    """
+    lunch = str(flat.sessions["Lunch"].id)
+    maruf, hijam = str(flat.maruf.id), str(flat.hijam.id)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(
+            flat, "Lunch", served_on="2026-11-22", until="2026-11-23", eating=False
+        ),
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-22"),
+    )
+
+    listed = client.get("/api/v1/meal-entries/planned").json()["data"]
+    undone = client.post(
+        "/api/v1/meal-entries/undo",
+        json={
+            "served_on": "2026-11-22",
+            "until": "2026-11-23",
+            "meal_session_ids": [lunch],
+            "membership_ids": [maruf],
+        },
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    marufs = client.get("/api/v1/meal-entries/planned").json()["data"]
+    for_rabbi = client.post(
+        "/api/v1/meal-entries/undo",
+        json={
+            "served_on": "2026-11-22",
+            "meal_session_ids": [lunch],
+            "membership_ids": [str(flat.rabbi.id)],
+        },
+    )
+
+    assert sorted((run["membership_id"], run["id"]) for run in listed) == sorted(
+        [
+            (hijam, f"{hijam}:2026-11-22:eating"),
+            (maruf, f"{maruf}:2026-11-22:not-eating"),
+        ]
+    )
+    assert undone.status_code == 200
+    assert undone.json()["data"]["saved"] == 2
+    assert marufs == []
+    assert for_rabbi.status_code == 403
