@@ -443,6 +443,47 @@ export function undoMealsApi(
   });
 }
 
+export type Planned = Schemas['PlannedOut'];
+
+/**
+ * A planned run as `GET /meal-entries/planned` answers it (B65): eating with
+ * any count above 0 in `sessions`, else not eating; `[session id, own]`.
+ */
+export function plannedRun(
+  served_on: string,
+  until: string,
+  sessions: Array<[string, string]>,
+): Planned {
+  const eating = sessions.some(([, own]) => Number(own) > 0);
+  return {
+    id: `${served_on}:${eating ? 'eating' : 'not-eating'}`,
+    served_on,
+    until,
+    eating,
+    sessions: sessions.map(([meal_session_id, own]) => ({
+      meal_session_id,
+      own,
+    })),
+  };
+}
+
+/**
+ * `GET /meal-entries/planned` answers each of `answers` in turn (the last
+ * one again after); with none, nothing planned.
+ */
+export function plannedMealsApi(...answers: Planned[][]) {
+  let answered = 0;
+  return http.get('*/api/v1/meal-entries/planned', () => {
+    const runs = answers[Math.min(answered, answers.length - 1)] ?? [];
+    answered += 1;
+    return HttpResponse.json({
+      success: true,
+      message: 'Planned meals',
+      data: runs,
+    });
+  });
+}
+
 /** A meal as a save or an undo answers it: the totals 0 unless given. */
 export function savedMeal(
   fields: Pick<MealEntry, 'membership_id' | 'meal_session_id' | 'own'> &

@@ -9,10 +9,14 @@ import {
   LUNCH_ID,
   MARUF_ID,
   planMealsApi,
+  plannedMealsApi,
+  plannedRun,
   todayMember,
   todaysMeals,
   todaysMealsApi,
+  undoMealsApi,
   type MealPlanFields,
+  type MealUndoFields,
 } from 'colivo-web/tests/helpers/meals';
 
 module('Acceptance | plan days', function (hooks) {
@@ -78,4 +82,94 @@ module('Acceptance | plan days', function (hooks) {
       assert.dom(`[data-test-not-eating="${id}"]`).hasAria('pressed', 'true');
     }
   });
+
+  test.todo(
+    'acceptance: member changes a planned run',
+    async function (assert) {
+      // GIVEN Maruf (a member) is on Home on 21 Nov, not eating lunch and
+      //       dinner planned for 27–29 Nov
+      // WHEN  he opens Plan days…, edits that run to eating lunch only and
+      //       saves; then opens Plan days… again and clears the dinner run
+      // THEN  the list is read when the popup opens and after each change;
+      //       Edit fills the form with the run; Save sends one plan for lunch;
+      //       Clear sends one undo for dinner over the run's days
+      const plans: MealPlanFields[] = [];
+      const undos: MealUndoFields[] = [];
+      const log = requestLog();
+      const away = plannedRun('2026-11-27', '2026-11-29', [
+        [LUNCH_ID, '0.0'],
+        [DINNER_ID, '0.0'],
+      ]);
+      const lunchOnly = plannedRun('2026-11-27', '2026-11-29', [
+        [LUNCH_ID, '1.0'],
+      ]);
+      const dinnerAway = plannedRun('2026-11-27', '2026-11-29', [
+        [DINNER_ID, '0.0'],
+      ]);
+      const today = todaysMeals({
+        members: [
+          todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+        ],
+        my_membership_id: MARUF_ID,
+      });
+      worker.use(
+        log.handler,
+        loggedInAs('member'),
+        todaysMealsApi(today),
+        plannedMealsApi([away], [lunchOnly, dinnerAway], [lunchOnly]),
+        planMealsApi([today], plans),
+        undoMealsApi([today], undos),
+      );
+      await visit('/');
+      log.clear();
+
+      await click('[data-test-plan-days]');
+      assert
+        .dom(`[data-test-planned-run="${away.id}"]`)
+        .hasText('✗ Not eating · 27–29 Nov · Lunch, Dinner Edit Clear');
+      await click(`[data-test-planned-edit="${away.id}"]`);
+      assert.dom('[data-test-plan-not-eating]').hasAria('pressed', 'true');
+      assert.dom(`[data-test-plan-session="${LUNCH_ID}"]`).isChecked();
+      assert.dom(`[data-test-plan-session="${DINNER_ID}"]`).isChecked();
+      assert.dom('[data-test-plan-from]').hasValue('2026-11-27');
+      assert.dom('[data-test-plan-for="days"]').hasAria('pressed', 'true');
+      assert.dom('[data-test-plan-days-count]').hasValue('3');
+      await click(`[data-test-plan-session="${DINNER_ID}"]`);
+      await click('[data-test-plan-eating]');
+      await click('[data-test-plan-save]');
+      assert.deepEqual(plans, [
+        {
+          served_on: '2026-11-27',
+          until: '2026-11-29',
+          eating: true,
+          sessions: [{ meal_session_id: LUNCH_ID }],
+        },
+      ]);
+      assert.dom('[data-test-plan-dialog]').doesNotExist();
+
+      await click('[data-test-plan-days]');
+      assert
+        .dom(`[data-test-planned-run="${lunchOnly.id}"]`)
+        .includesText('✓ Eating · 27–29 Nov · Lunch');
+      assert
+        .dom(`[data-test-planned-run="${dinnerAway.id}"]`)
+        .includesText('✗ Not eating · 27–29 Nov · Dinner');
+      await click(`[data-test-planned-clear="${dinnerAway.id}"]`);
+      assert.deepEqual(undos, [
+        {
+          served_on: '2026-11-27',
+          until: '2026-11-29',
+          meal_session_ids: [DINNER_ID],
+        },
+      ]);
+      assert.dom(`[data-test-planned-run="${dinnerAway.id}"]`).doesNotExist();
+      assert.deepEqual(await log.sent(), [
+        'GET meal-entries/planned',
+        'POST meal-entries/plan',
+        'GET meal-entries/planned',
+        'POST meal-entries/undo',
+        'GET meal-entries/planned',
+      ]);
+    },
+  );
 });
