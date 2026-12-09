@@ -227,8 +227,8 @@ const marufsNovember = mealMonth({
     gridMember(RABBI_ID, 'Rabbi Hasan', []),
   ],
   sessions: [
-    { id: LUNCH_ID, name: 'Lunch', is_on: true },
-    { id: DINNER_ID, name: 'Dinner', is_on: false },
+    { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+    { id: DINNER_ID, name: 'Dinner', is_on: false, closed_today: false },
   ],
 });
 
@@ -431,9 +431,14 @@ module(
       );
       const grid = mealMonth({
         sessions: [
-          { id: BREAKFAST_ID, name: 'Breakfast', is_on: true },
-          { id: LUNCH_ID, name: 'Lunch', is_on: true },
-          { id: DINNER_ID, name: 'Dinner', is_on: true },
+          {
+            id: BREAKFAST_ID,
+            name: 'Breakfast',
+            is_on: true,
+            closed_today: false,
+          },
+          { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+          { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
         ],
         days: [sessionDay(DINNER_ID, '2026-11-21', { home_guests: 1 })],
       });

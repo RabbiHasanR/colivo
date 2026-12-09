@@ -12,8 +12,8 @@ import MealsNote from 'colivo-web/components/meals/meals-note';
 type GridSessions = MealMonth['sessions'];
 
 const lunchAndDinner: GridSessions = [
-  { id: LUNCH_ID, name: 'Lunch', is_on: true },
-  { id: DINNER_ID, name: 'Dinner', is_on: true },
+  { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+  { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
 ];
 
 module('Integration | Component | meals/meals-note', function (hooks) {
@@ -24,7 +24,12 @@ module('Integration | Component | meals/meals-note', function (hooks) {
     [
       'Breakfast off with meals this month',
       [
-        { id: BREAKFAST_ID, name: 'Breakfast', is_on: false },
+        {
+          id: BREAKFAST_ID,
+          name: 'Breakfast',
+          is_on: false,
+          closed_today: false,
+        },
         ...lunchAndDinner,
       ],
       'Lunch, Dinner (Breakfast off)',

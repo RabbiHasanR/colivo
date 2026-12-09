@@ -1904,6 +1904,8 @@ export interface components {
             name: string;
             /** Is On */
             is_on: boolean;
+            /** Closed Today */
+            closed_today: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

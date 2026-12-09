@@ -215,8 +215,8 @@ export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
     gridMember(RABBI_ID, 'Rabbi Hasan'),
   ];
   const sessions = fields.sessions ?? [
-    { id: LUNCH_ID, name: 'Lunch', is_on: true },
-    { id: DINNER_ID, name: 'Dinner', is_on: true },
+    { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+    { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
   ];
   return {
     month: '2026-11-01',

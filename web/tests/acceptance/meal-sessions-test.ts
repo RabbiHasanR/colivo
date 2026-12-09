@@ -45,9 +45,11 @@ module('Acceptance | meal sessions', function (hooks) {
       http.get('*/api/v1/meals', () => {
         const breakfast = { id: BREAKFAST_ID, name: 'Breakfast' };
         const sessions = [
-          ...(sent.length ? [{ ...breakfast, is_on: true }] : []),
-          { id: LUNCH_ID, name: 'Lunch', is_on: true },
-          { id: DINNER_ID, name: 'Dinner', is_on: true },
+          ...(sent.length
+            ? [{ ...breakfast, is_on: true, closed_today: false }]
+            : []),
+          { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+          { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
         ];
         return HttpResponse.json({
           success: true,
@@ -146,10 +148,17 @@ module('Acceptance | meal sessions', function (hooks) {
       todaysMealsApi(),
       http.get('*/api/v1/meals', () => {
         const sessions = [
-          { id: LUNCH_ID, name: 'Lunch', is_on: true },
-          { id: DINNER_ID, name: 'Dinner', is_on: true },
+          { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+          { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
           ...(added.length
-            ? [{ id: SNACK_ID, name: 'Evening snack', is_on: true }]
+            ? [
+                {
+                  id: SNACK_ID,
+                  name: 'Evening snack',
+                  is_on: true,
+                  closed_today: false,
+                },
+              ]
             : []),
         ];
         return HttpResponse.json({

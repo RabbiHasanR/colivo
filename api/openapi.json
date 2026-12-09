@@ -5964,13 +5964,18 @@
           "is_on": {
             "type": "boolean",
             "title": "Is On"
+          },
+          "closed_today": {
+            "type": "boolean",
+            "title": "Closed Today"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "is_on"
+          "is_on",
+          "closed_today"
         ],
         "title": "GridSessionOut",
         "description": "A column group of the meal grid: a session on, or with meals."
