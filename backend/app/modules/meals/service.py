@@ -492,11 +492,12 @@ def may_change_meals_of(editor: Membership, membership_id: uuid.UUID) -> bool:
     return editor.role in STAFF or editor.id == membership_id
 
 
-def first_open_day(editor: Membership, home: Home, today: date) -> date:
-    """The first day ``editor`` may set meals for (FR-09).
+def open_between(editor: Membership, home: Home, today: date) -> tuple[date, date]:
+    """The first and last day ``editor`` may set meals for on the grid (FR-09).
 
-    A member sets meals from today; the owner and managers from the home's
-    first month, days that have ended included (B16).
+    A member sets their own meals for today only (B76); the owner and
+    managers from the home's first month, days that have ended included
+    (B16), to the end of this month (B74).
 
     Args:
         editor: Who sets them.
@@ -504,9 +505,11 @@ def first_open_day(editor: Membership, home: Home, today: date) -> date:
         today: Today in the home.
 
     Returns:
-        The first open day.
+        The first and the last open day.
     """
-    return home.first_month if editor.role in STAFF else today
+    if editor.role in STAFF:
+        return home.first_month, last_meal_day(today)
+    return today, today
 
 
 def get_meal_session(
@@ -1943,7 +1946,7 @@ def meal_month(
     sessions = grid_sessions(session, home.id, entries)
     members = living_between(session, home.id, month, end)
     days = [month + timedelta(days=n) for n in range((end - month).days)]
-    first, last = first_open_day(viewer, home, today), last_meal_day(today)
+    first, last = open_between(viewer, home, today)
     stays = session.exec(
         select(MembershipPeriod).where(
             col(MembershipPeriod.membership_id).in_([m.id for m in members])
@@ -1955,7 +1958,14 @@ def meal_month(
         months=months,
         today=today,
         sessions=[
-            GridSessionOut(id=each.id, name=each.name, is_on=each.is_on)
+            GridSessionOut(
+                id=each.id,
+                name=each.name,
+                is_on=each.is_on,
+                closed_today=is_closed(
+                    viewer, each, today, now, ZoneInfo(home.time_zone)
+                ),
+            )
             for each in sessions
         ],
         members=[

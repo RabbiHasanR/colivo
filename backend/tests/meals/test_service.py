@@ -742,20 +742,47 @@ def test_an_owners_open_days_are_every_members_days_from_the_first_month(
     assert open_days["Maruf"] == [date(2026, 11, n) for n in range(1, 25)]
 
 
-def test_a_members_open_days_are_their_own_from_today(
+def test_grid_sessions_say_which_have_closed_today_for_the_viewer(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 12:30 on 21 Nov 2026 in "Our Flat"; lunch closed at 12:00,
+          dinner closes at 17:00
+    WHEN  Maruf (member) and Hijam (manager) read November's grid
+    THEN  Maruf sees Lunch closed today and Dinner not; Hijam sees neither
+    """
+    clock.now = datetime(2026, 11, 21, 6, 30, tzinfo=UTC)
+
+    closed = {
+        viewer.name: {
+            each.name: each.closed_today
+            for each in service.meal_month(
+                session, viewer, date(2026, 11, 1), clock()
+            ).sessions
+        }
+        for viewer in (flat.maruf, flat.hijam)
+    }
+
+    assert closed == {
+        "Maruf": {"Lunch": True, "Dinner": False},
+        "Hijam Shusil": {"Lunch": False, "Dinner": False},
+    }
+
+
+def test_a_members_open_days_are_their_own_today_only(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
     GIVEN it's 21 Nov 2026 in "Our Flat"; Maruf is a member
     WHEN  he reads November's grid
-    THEN  his open days are 21 to 30 Nov, and nobody else's are open to him
+    THEN  his only open day is 21 Nov, and nobody else's are open to him
     """
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
 
     open_days = {each.name: each.open_days for each in grid.members}
     assert open_days == {
         "Hijam Shusil": [],
-        "Maruf": [date(2026, 11, n) for n in range(21, 31)],
+        "Maruf": [TODAY],
         "Rabbi Hasan": [],
     }
 

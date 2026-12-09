@@ -124,6 +124,8 @@ class GridSessionOut(BaseModel):
     id: uuid.UUID
     name: str
     is_on: bool
+    # It has closed today for the one asking: a member's meals lock (B76).
+    closed_today: bool
 
 
 class GridMemberOut(BaseModel):

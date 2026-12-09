@@ -2535,7 +2535,6 @@ def test_nothing_is_set_or_planned_after_this_month(
     assert today["last_day"] == "2026-11-30"
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: a member changes today only")
 def test_member_changes_only_todays_meals_directly(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
