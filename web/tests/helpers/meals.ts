@@ -307,8 +307,12 @@ export type ConfirmFields = Schemas['ConfirmIn'];
  * `POST /meal-days/confirm` answers with `confirmed`. Each body sent is
  * added to `sent`.
  */
+/** A confirm or undo answer; `written` is none unless given (B68). */
+type ConfirmAnswer = Omit<Confirmed, 'written'> &
+  Partial<Pick<Confirmed, 'written'>>;
+
 export function confirmMealsApi(
-  confirmed: Confirmed,
+  confirmed: ConfirmAnswer,
   sent: ConfirmFields[] = [],
 ) {
   return http.post('*/api/v1/meal-days/confirm', async ({ request }) => {
@@ -316,7 +320,7 @@ export function confirmMealsApi(
     return HttpResponse.json({
       success: true,
       message: 'Meals confirmed',
-      data: confirmed,
+      data: { written: [], ...confirmed },
     });
   });
 }
@@ -344,13 +348,13 @@ export type UndoFields = Schemas['MealDayKeyIn'];
  * `POST /meal-days/undo-confirm` answers with `undone`. Each body sent is
  * added to `sent`.
  */
-export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
+export function undoConfirmApi(undone: ConfirmAnswer, sent: UndoFields[] = []) {
   return http.post('*/api/v1/meal-days/undo-confirm', async ({ request }) => {
     sent.push((await request.json()) as UndoFields);
     return HttpResponse.json({
       success: true,
       message: 'Confirmation undone',
-      data: undone,
+      data: { written: [], ...undone },
     });
   });
 }

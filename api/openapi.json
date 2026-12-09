@@ -5255,6 +5255,13 @@
             "type": "array",
             "title": "Days"
           },
+          "written": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenMealOut"
+            },
+            "type": "array",
+            "title": "Written"
+          },
           "billable": {
             "items": {
               "$ref": "#/components/schemas/BillableOut"
@@ -5270,6 +5277,7 @@
         "type": "object",
         "required": [
           "days",
+          "written",
           "billable",
           "billable_meals"
         ],
@@ -10780,6 +10788,33 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WrittenMealOut": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "meal_session_id",
+          "served_on"
+        ],
+        "title": "WrittenMealOut",
+        "description": "A default saved as a member's meals as its session was confirmed (B48)."
       }
     }
   }

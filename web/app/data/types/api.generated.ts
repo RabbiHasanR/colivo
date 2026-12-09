@@ -1597,6 +1597,8 @@ export interface components {
         ConfirmedOut: {
             /** Days */
             days: components["schemas"]["MealDayOut"][];
+            /** Written */
+            written: components["schemas"]["WrittenMealOut"][];
             /** Billable */
             billable: components["schemas"]["BillableOut"][];
             /** Billable Meals */
@@ -3645,6 +3647,27 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WrittenMealOut
+         * @description A default saved as a member's meals as its session was confirmed (B48).
+         */
+        WrittenMealOut: {
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
         };
     };
     responses: never;
