@@ -260,7 +260,7 @@ def test_closing_time_is_in_the_homes_time_zone(session: Session, flat: Flat) ->
         ),
     ],
 )
-def test_member_sets_meals_up_to_the_end_of_this_month_and_no_later(
+def test_meals_are_set_up_to_the_end_of_this_month_and_no_later(
     session: Session,
     flat: Flat,
     clock: MovableClock,
@@ -269,19 +269,61 @@ def test_member_sets_meals_up_to_the_end_of_this_month_and_no_later(
 ) -> None:
     """
     GIVEN it's 21 Nov 2026 in "Our Flat"
-    WHEN  Maruf sets his lunch for 30 Nov 2026, or for 1 Dec 2026
+    WHEN  Hijam (manager) sets Maruf's lunch for 30 Nov 2026, or 1 Dec 2026
     THEN  30 Nov is saved; 1 Dec is refused (400): "Meals can be set up to
           30 Nov 2026."
     """
     refused: str | None = None
     try:
         service.save_meal_entry(
-            session, flat.maruf, meals(flat, flat.maruf, served_on=served_on), clock()
+            session, flat.hijam, meals(flat, flat.maruf, served_on=served_on), clock()
         )
     except HTTPException as error:
         refused = error.detail
 
     assert refused == refusal
+
+
+def test_member_cant_set_meals_for_a_later_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026 in "Our Flat"
+    WHEN  Maruf sets his lunch for 22 Nov
+    THEN  it is refused (400): "Plan later days with Plan days."
+    """
+    tomorrow = date(2026, 11, 22)
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session, flat.maruf, meals(flat, flat.maruf, served_on=tomorrow), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Plan later days with Plan days.",
+    )
+
+
+def test_a_members_past_day_still_says_the_session_closed(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it's 21 Nov 2026 in "Our Flat"
+    WHEN  Maruf sets his lunch for 20 Nov
+    THEN  it is refused (400): "Lunch closed at 12:00 pm. Ask the owner or a
+          manager to change it."
+    """
+    yesterday = date(2026, 11, 20)
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(
+            session, flat.maruf, meals(flat, flat.maruf, served_on=yesterday), clock()
+        )
+
+    assert refused.value.detail == (
+        "Lunch closed at 12:00 pm. Ask the owner or a manager to change it."
+    )
 
 
 def test_a_session_that_is_off_takes_no_meals(
@@ -394,7 +436,7 @@ def test_meals_only_on_a_day_the_member_lives_in_the_home(
     """
     GIVEN Maruf's stay in "Our Flat" starts on 25 Nov, or ends on 24 Nov (the
           first day he no longer lives there), or he has no stay at all
-    WHEN  he sets his lunch for a day outside it
+    WHEN  Hijam (manager) sets Maruf's lunch for a day outside it
     THEN  it is refused (400): "Maruf doesn't live in the home on <day>."
     """
     stay = stay_of(session, flat.maruf)
@@ -406,7 +448,7 @@ def test_meals_only_on_a_day_the_member_lives_in_the_home(
 
     with pytest.raises(HTTPException) as refused:
         service.save_meal_entry(
-            session, flat.maruf, meals(flat, flat.maruf, served_on=served_on), clock()
+            session, flat.hijam, meals(flat, flat.maruf, served_on=served_on), clock()
         )
 
     assert (refused.value.status_code, refused.value.detail) == (
@@ -504,7 +546,7 @@ def test_meal_month_has_each_members_meals_with_day_and_column_totals(
 ) -> None:
     """
     GIVEN today (21 Nov) Rabbi has 1 lunch and Maruf 1 lunch with 1 guest;
-          tomorrow Maruf has half a dinner
+          tomorrow Maruf has half a dinner, set by Hijam (manager)
     WHEN  Rabbi reads November's meal grid
     THEN  it has those three entries; a day total for every day of November
           (3 today, 0.5 tomorrow, 0 the rest); a Month total for every
@@ -517,7 +559,7 @@ def test_meal_month_has_each_members_meals_with_day_and_column_totals(
         (flat.rabbi, meals(flat, flat.rabbi)),
         (flat.maruf, meals(flat, flat.maruf, guests="1")),
         (
-            flat.maruf,
+            flat.hijam,
             meals(flat, flat.maruf, "Dinner", tomorrow, own="0.5"),
         ),
     ):
@@ -561,14 +603,15 @@ def test_saving_meals_answers_with_the_columns_and_months_totals(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN in November Maruf has 1 lunch tomorrow and Rabbi 1 dinner today
+    GIVEN in November Maruf has 1 lunch tomorrow (set by Hijam, a manager)
+          and Rabbi 1 dinner today
     WHEN  Maruf sets today's lunch to 1 own meal and 1 guest
     THEN  the answer has his lunch column's Month total of 3, and the
           month's 4
     """
     tomorrow = date(2026, 11, 22)
     service.save_meal_entry(
-        session, flat.maruf, meals(flat, flat.maruf, served_on=tomorrow), clock()
+        session, flat.hijam, meals(flat, flat.maruf, served_on=tomorrow), clock()
     )
     service.save_meal_entry(
         session, flat.rabbi, meals(flat, flat.rabbi, "Dinner"), clock()

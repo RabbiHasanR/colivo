@@ -28,6 +28,7 @@ from app.modules.meals.constants import (
     CONFIRMATION_STAYS,
     MONTH_NOT_OFFERED,
     NO_SESSION_ON,
+    NOT_TODAY,
     OUT_OF_RANGE,
     OUTSIDE_STAY,
     SESSION_CLOSED,
@@ -861,10 +862,10 @@ def check_open(
         now: The current time.
 
     Raises:
-        HTTPException: 400 for a session that is off; for a member, once the
-            session has closed on that date (B36); for the owner and
-            managers, a day before the home's first month (B16); or a day
-            after the end of this month.
+        HTTPException: 400 for a session that is off; for a member, a day
+            after today (B75) or once the session has closed on that date
+            (B36); for the owner and managers, a day before the home's first
+            month (B16); or a day after the end of this month.
     """
     check_on(meal_session)
     home = session.get_one(Home, meal_session.home_id)
@@ -873,6 +874,8 @@ def check_open(
         raise HTTPException(
             400, BEFORE_FIRST_MONTH.format(first=day_text(home.first_month))
         )
+    if editor.role not in STAFF and served_on > today:
+        raise HTTPException(400, NOT_TODAY)
     if is_closed(editor, meal_session, served_on, now, ZoneInfo(home.time_zone)):
         raise HTTPException(
             400,

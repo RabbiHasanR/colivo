@@ -1030,7 +1030,7 @@ the `todaysMeals` fixture has `last_day`.
 
 ### B74 — Meals are set, planned, undone and listed only up to the end of this month
 
-- [x] T74.1 unit — `test_member_sets_meals_up_to_the_end_of_this_month_and_no_later` (30 Nov saved; 1 Dec → 400 "Meals can be set up to 30 Nov 2026."; changed) ✅
+- [x] T74.1 unit — `test_meals_are_set_up_to_the_end_of_this_month_and_no_later` (30 Nov saved; 1 Dec → 400 "Meals can be set up to 30 Nov 2026."; changed) ✅
 - [x] T74.2 integration — `test_planning_answers_400_out_of_range` (from 25 Nov, or until 1 Dec → 400 "Plan from today up to 30 Nov 2026."; changed) ✅
 - [x] T74.3 integration — `test_undoing_answers_400_out_of_range` (the same for undo; changed) ✅
 - [x] T74.4 unit — `test_planned_days_stop_at_the_end_of_this_month` (Maruf's eating lunch on 2 Dec, saved before the change, stays and isn't listed; his 30 Nov lunch is) ✅
@@ -1062,13 +1062,13 @@ Changed existing tests (approved 9 Dec 2026): Hijam (manager) saves
 Maruf's later day in "lives in the home" (before joining, from leaving),
 the meal month's entries and totals (tomorrow's dinner), and the save's
 column and month totals (tomorrow's lunch); the month-end limit (T74.1) is
-Hijam saving for Maruf; "a member's open days are their own from today"
+Hijam saving for Maruf (renamed `test_meals_are_set_up_to_the_end_of_this_month_and_no_later`); "a member's open days are their own from today"
 becomes T76.1; web `GridSession` fixtures get `closed_today: false`.
 
 ### B75 — A member's save for any day but today is refused
 
-- [x] T75.1 unit — `test_member_cant_set_meals_for_a_later_day` (21 Nov: Maruf's lunch on 22 Nov → 400 "Plan later days with Plan days.")
-- [x] T75.2 unit — `test_a_members_past_day_still_says_the_session_closed` (Maruf's lunch on 20 Nov → 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.")
+- [x] T75.1 unit — `test_member_cant_set_meals_for_a_later_day` (21 Nov: Maruf's lunch on 22 Nov → 400 "Plan later days with Plan days.") ✅
+- [x] T75.2 unit — `test_a_members_past_day_still_says_the_session_closed` (Maruf's lunch on 20 Nov → 400 "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.") ✅ (passed at once: it pins a past day's message; seen failing with the rule as "any day but today")
 - [ ] T75.3 unit — the owner and managers still set later days _(the changed tests save Maruf's later days as Hijam, T74.1 too)_
 - [ ] T75.4 integration — `PUT /meal-entries` 400 for tomorrow _(the acceptance test covers it through the API)_
 
