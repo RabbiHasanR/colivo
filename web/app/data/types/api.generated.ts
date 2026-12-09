@@ -2497,7 +2497,7 @@ export interface components {
         };
         /**
          * MealPlanOut
-         * @description What a plan saved and skipped, and what changed today (B55, B56, B62).
+         * @description What a plan saved and skipped, and what changed (B55, B56, B62, B82).
          */
         MealPlanOut: {
             /** Saved */
@@ -2505,6 +2505,7 @@ export interface components {
             /** Skipped */
             skipped: components["schemas"]["SkippedOut"][];
             today: components["schemas"]["TodayChangeOut"] | null;
+            month: components["schemas"]["MonthChangeOut"] | null;
         };
         /**
          * MealSessionIn
@@ -2685,6 +2686,25 @@ export interface components {
          * @enum {string}
          */
         MethodKind: "phone" | "email";
+        /**
+         * MonthChangeOut
+         * @description What a plan or an undo changed in a month's grid (B82).
+         */
+        MonthChangeOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Cells */
+            cells: components["schemas"]["GridEntryOut"][];
+            /** Day Totals */
+            day_totals: components["schemas"]["DayTotalOut"][];
+            /** Column Totals */
+            column_totals: components["schemas"]["ColumnTotalOut"][];
+            /** Total */
+            total: string;
+        };
         /**
          * MyDefaultsIn
          * @description A member's own defaults, all of them, and whether the home's count (B46).

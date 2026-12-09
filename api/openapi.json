@@ -7432,16 +7432,27 @@
                 "type": "null"
               }
             ]
+          },
+          "month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "saved",
           "skipped",
-          "today"
+          "today",
+          "month"
         ],
         "title": "MealPlanOut",
-        "description": "What a plan saved and skipped, and what changed today (B55, B56, B62)."
+        "description": "What a plan saved and skipped, and what changed (B55, B56, B62, B82)."
       },
       "MealSessionIn": {
         "properties": {
@@ -7913,6 +7924,50 @@
         ],
         "title": "MethodKind",
         "description": "How a contact is reached."
+      },
+      "MonthChangeOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/GridEntryOut"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "day_totals": {
+            "items": {
+              "$ref": "#/components/schemas/DayTotalOut"
+            },
+            "type": "array",
+            "title": "Day Totals"
+          },
+          "column_totals": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnTotalOut"
+            },
+            "type": "array",
+            "title": "Column Totals"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "cells",
+          "day_totals",
+          "column_totals",
+          "total"
+        ],
+        "title": "MonthChangeOut",
+        "description": "What a plan or an undo changed in a month's grid (B82)."
       },
       "MyDefaultsIn": {
         "properties": {
