@@ -992,3 +992,50 @@ new body) so the types stayed green; `refuseHomeGuestsApi` is new in
 - [x] T72.2 web integration — `Save with nothing changed sends nothing and closes` (`meal-grid-test.gts`) ✅
 - [x] T72.3 web unit — `saving home guests shows every answered session in the grid, and on Home only for today` (`services/meals-test.ts`, the changed test) ✅
 - [x] T72.4 web integration — `a refused home guests save shows the API's message and stays open` (400 session off; `meal-grid-test.gts`) ✅
+
+## Group 20 — This month is the last
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_nothing_is_set_or_planned_after_this_month`
+(on 26 Nov: the grid's `months` is [Nov] and December is 400; Hijam's save
+for Maruf on 1 Dec is 400 "Meals can be set up to 30 Nov 2026."; Maruf's
+plan to 1 Dec is 400 "Plan from today up to 30 Nov 2026."; a plan to 30 Nov
+is 200; the planned list ends at 30 Nov; `GET /meals/today` has `last_day`
+30 Nov)
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan stops at the month's end
+(as Maruf on Home on 26 Nov with `last_day` 30 Nov, Plan days: From can't
+pass 30 Nov; Next N days at 10 shows 5; Save sends one plan 26–30 Nov)
+
+Choices from the sketch: `last_day` on `GET /meals/today`, the API's limit,
+so the rule lives once in `service.py`; Number of days is capped quietly;
+the month refusal keeps its message ("from November 2026 to November
+2026"); on a month's last day nobody plans the next 1st. At Gate 2 the web
+acceptance leaves out the month choice: the grid renders the API's
+`months`, so a check would test the mock.
+
+Changed existing tests (approved 9 Dec 2026, "this month is the last"):
+backend: the member's meals limit (T74.1), `months_offered` (T73.1), the
+grid 400 (T73.2), plan and undo 400 (T74.2, T74.3), the home guests refusal
+"after December" (now 1 Dec), December's grid members and the grid 200
+(clock at 1 Dec), planned days (the eating run moves to 29–30 Nov); web:
+"choosing December" becomes "choosing October", the `mealMonth` default
+`months` is `['2026-11-01']`, the services/meals cache test no longer
+plans into December, the Plan days dialog fixtures use November runs, and
+the `todaysMeals` fixture has `last_day`.
+
+### B73 — The month choice ends at this month
+
+- [x] T73.1 unit — `test_months_offered_run_from_the_first_month_to_this_month` (first month Oct, 21 Nov → [Oct, Nov]; changed)
+- [x] T73.2 integration — `test_meal_grid_answers_400_for_a_month_not_offered` (December, October or 15 Nov → 400 "Choose a month from November 2026 to November 2026."; changed)
+- [ ] T73.3 web — the month choice shows only this month _(the grid renders the API's `months`, tested in T14; a check here tests the mock)_
+
+### B74 — Meals are set, planned, undone and listed only up to the end of this month
+
+- [x] T74.1 unit — `test_member_sets_meals_up_to_the_end_of_this_month_and_no_later` (30 Nov saved; 1 Dec → 400 "Meals can be set up to 30 Nov 2026."; changed)
+- [x] T74.2 integration — `test_planning_answers_400_out_of_range` (from 25 Nov, or until 1 Dec → 400 "Plan from today up to 30 Nov 2026."; changed)
+- [x] T74.3 integration — `test_undoing_answers_400_out_of_range` (the same for undo; changed)
+- [x] T74.4 unit — `test_planned_days_stop_at_the_end_of_this_month` (Maruf's eating lunch on 2 Dec, saved before the change, stays and isn't listed; his 30 Nov lunch is)
+- [x] T74.5 unit — `test_todays_meals_have_the_last_day_meals_can_be_set` (21 Nov → `last_day` 30 Nov)
+- [ ] T74.6 unit — the grid closes cells after the last day _(an offered month has no day after it; the save refusal is T74.1)_
+- [x] T74.7 web integration — `Plan days' From stops at the last day` (`max` is `@lastDay`; `plan-days-dialog-test.gts`)
+- [x] T74.8 web integration — `Next N days stop at the last day` (From 28 Nov, last day 30 Nov: 5 typed shows 3, the plan is sent until 30 Nov)
+- [ ] T74.9 web — Home passes `last_day` to Plan days _(the web acceptance covers the wiring)_
