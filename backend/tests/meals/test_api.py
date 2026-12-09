@@ -2348,11 +2348,11 @@ def test_member_sees_and_clears_planned_days(
     """
     GIVEN Thu 26 Nov at 10:00 in Dhaka, with the home's default of 1 for
           lunch and dinner
-    WHEN  Maruf plans not eating 27–29 Nov in lunch and dinner, and eating
-          1–3 Dec with lunch 2 and dinner at the default; then undoes lunch
-          and dinner 27–29 Nov
-    THEN  his planned days are two runs: not eating 27–29 Nov (lunch 0,
-          dinner 0) and eating 1–3 Dec (lunch 2, dinner 1); after the undo,
+    WHEN  Maruf plans not eating 27 to 29 Nov in lunch and dinner, and eating
+          1 to 3 Dec with lunch 2 and dinner at the default; then undoes lunch
+          and dinner 27 to 29 Nov
+    THEN  his planned days are two runs: not eating 27 to 29 Nov (lunch 0,
+          dinner 0) and eating 1 to 3 Dec (lunch 2, dinner 1); after the undo,
           only the December run
     """
     clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
