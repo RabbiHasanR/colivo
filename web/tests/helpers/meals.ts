@@ -357,6 +357,32 @@ export function undoConfirmApi(undone: Confirmed, sent: UndoFields[] = []) {
 
 export type MealPlanFields = Schemas['MealPlanIn'];
 export type MealPlan = Schemas['MealPlanOut'];
+export type TodayChange = Schemas['TodayChangeOut'];
+export type MealUndoFields = Schemas['MealUndoIn'];
+
+/**
+ * What a plan or an undo answers for today (B62), from today's meals after
+ * it: my meals in the sessions sent, my total, their Cook for and the day's;
+ * null when the dates don't start today.
+ */
+export function todayChange(
+  today: TodaysMeals,
+  servedOn: string,
+  sessionIds: string[],
+): TodayChange | null {
+  if (servedOn !== today.date) return null;
+  const me = today.members.find(
+    (each) => each.membership_id === today.my_membership_id,
+  )!;
+  return {
+    meals: me.meals.filter((meal) => sessionIds.includes(meal.meal_session_id)),
+    member_total: me.total,
+    sessions: today.sessions
+      .filter((session) => sessionIds.includes(session.id))
+      .map(({ id, cook_for }) => ({ id, cook_for })),
+    cook_for_total: today.cook_for_total,
+  };
+}
 
 /**
  * `POST /meal-entries/plan` answers with each of `todays` in turn as
@@ -378,6 +404,35 @@ export function planMealsApi(
       success: true,
       message: 'Meals planned',
       data: { saved: fields.sessions.length, skipped: [], today, ...answer },
+    });
+  });
+}
+
+/**
+ * `POST /meal-entries/undo` answers each of `todays` in turn as today's
+ * meals after it, cut to what changed today, as a plan (B62, B63). Each body
+ * sent is added to `sent`.
+ */
+export function undoMealsApi(
+  todays: TodaysMeals[],
+  sent: MealUndoFields[] = [],
+  answer: Partial<Pick<MealPlan, 'saved' | 'skipped'>> = {},
+) {
+  let answered = 0;
+  return http.post('*/api/v1/meal-entries/undo', async ({ request }) => {
+    const fields = (await request.json()) as MealUndoFields;
+    sent.push(fields);
+    const today = todays[Math.min(answered, todays.length - 1)]!;
+    answered += 1;
+    return HttpResponse.json({
+      success: true,
+      message: 'Meal back to the default',
+      data: {
+        saved: fields.meal_session_ids.length,
+        skipped: [],
+        today: todayChange(today, fields.served_on, fields.meal_session_ids),
+        ...answer,
+      },
     });
   });
 }
