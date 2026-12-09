@@ -1081,7 +1081,7 @@ becomes T76.1; web `GridSession` fixtures get `closed_today: false`.
 
 ## Group 22 — Plan days on Meals, for others too
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_plans_not_eating_for_chosen_members`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_plans_not_eating_for_chosen_members` ✅ (passed with T79.1)
 (Thu 26 Nov 10:00 in Dhaka, today's lunch confirmed by Hijam: Hijam plans
 not eating 26–28 Nov, lunch and dinner, for Maruf and Rabbi → 200, 10
 saved, today's lunch skipped twice as `confirmed` with each member's id;
@@ -1132,9 +1132,9 @@ twin's confirmed case.
 
 ### B79 — A member naming anyone but themselves is 403; another home's member 404; an empty or repeated list 422
 
-- [x] T79.1 integration — `test_planning_for_another_member_answers_403_for_a_member` (Maruf names [Rabbi] or [Maruf, Rabbi] → 403; [Maruf] → 200)
-- [x] T79.2 integration — `test_planning_answers_404_for_another_homes_member`
-- [x] T79.3 integration — `test_planning_answers_422_for_an_empty_or_repeated_member_list`
+- [x] T79.1 integration — `test_planning_for_another_member_answers_403_for_a_member` (Maruf names [Rabbi] or [Maruf, Rabbi] → 403; [Maruf] → 200) ✅
+- [x] T79.2 integration — `test_planning_answers_404_for_another_homes_member` ✅ (passed at once: `get_member` is home-scoped; seen failing with an unscoped lookup)
+- [x] T79.3 integration — `test_planning_answers_422_for_an_empty_or_repeated_member_list` ✅
 
 ### B80 — With Everyone or Chosen members the Planned list hides; the answer updates Home for every member changed
 

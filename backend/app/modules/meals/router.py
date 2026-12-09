@@ -101,7 +101,16 @@ def plan_meals(
     session: SessionDep,
     clock: ClockDep,
 ) -> MealPlanOut:
-    """Set my own meals, eating or not, with the mark (B55, B56)."""
+    """Set own meals, eating or not, with the mark, mine or others' (B55, B78).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B79).
+    """
+    if not all(
+        service.may_change_meals_of(membership, each)
+        for each in data.membership_ids or []
+    ):
+        raise HTTPException(403, NOT_YOUR_MEALS)
     set_response_message(request, "Meals planned")
     response.status_code = 200
     return eating.plan_meals(session, membership, data, clock())

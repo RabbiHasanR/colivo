@@ -2592,7 +2592,90 @@ def test_member_changes_only_todays_meals_directly(
     assert planned.status_code == 200
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: plan days for others")
+@pytest.mark.parametrize(
+    ("whose", "status"),
+    [(("rabbi",), 403), (("maruf", "rabbi"), 403), (("maruf",), 200)],
+    ids=["Rabbi", "himself and Rabbi", "himself"],
+)
+def test_planning_for_another_member_answers_403_for_a_member(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: tuple[str, ...],
+    status: int,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in on 21 Nov
+    WHEN  he plans dinner naming Rabbi, himself and Rabbi, or himself
+    THEN  it answers 403 when anyone but him is named; 200 for himself
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(
+            flat,
+            "Dinner",
+            membership_ids=[str(getattr(flat, name).id) for name in whose],
+        ),
+    )
+
+    assert response.status_code == status
+
+
+def test_planning_answers_404_for_another_homes_member(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    session: Session,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in; Karim lives in
+          "Old Fort"
+    WHEN  Hijam plans dinner for Maruf and Karim
+    THEN  it answers 404, and nothing is saved for Maruf
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(
+            flat, "Dinner", membership_ids=[str(flat.maruf.id), str(karim.id)]
+        ),
+    )
+
+    assert response.status_code == 404
+    assert (
+        service.entry_of(session, flat.maruf.id, flat.sessions["Dinner"].id, TODAY_DATE)
+        is None
+    )
+
+
+def test_planning_answers_422_for_an_empty_or_repeated_member_list(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he plans dinner naming no member, or Maruf twice
+    THEN  each answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    maruf = str(flat.maruf.id)
+
+    statuses = [
+        client.post(
+            "/api/v1/meal-entries/plan",
+            json=plan_body(flat, "Dinner", membership_ids=ids),
+        ).status_code
+        for ids in ([], [maruf, maruf])
+    ]
+
+    assert statuses == [422, 422]
+
+
 def test_manager_plans_not_eating_for_chosen_members(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:

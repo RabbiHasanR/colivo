@@ -520,6 +520,23 @@ def each_once(ids: list[uuid.UUID]) -> list[uuid.UUID]:
     return ids
 
 
+def each_member_once(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Check no member is named twice (B79).
+
+    Args:
+        ids: The membership ids sent.
+
+    Returns:
+        The same list.
+
+    Raises:
+        ValueError: When a member is named twice.
+    """
+    if len(set(ids)) != len(ids):
+        raise ValueError("Name each member once.")
+    return ids
+
+
 def check_until(served_on: date, until: date | None) -> None:
     """Check a range's last date isn't before its first (B61, B63).
 
@@ -545,7 +562,12 @@ class MealPlanIn(BaseModel):
         list[PlanSessionIn], Field(min_length=1), AfterValidator(each_planned_once)
     ]
     # Whose meals; none is mine. The owner and managers name anyone (B78).
-    membership_ids: list[uuid.UUID] | None = None
+    membership_ids: (
+        Annotated[
+            list[uuid.UUID], Field(min_length=1), AfterValidator(each_member_once)
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def no_count_when_not_eating(self) -> Self:
