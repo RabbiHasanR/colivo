@@ -1126,9 +1126,9 @@ twin's confirmed case.
 - [x] T78.5 unit — `test_a_plan_for_others_answers_each_changed_members_today` (Hijam plans today's dinner for Maruf and Rabbi → `today.members` both, each with dinner and total; Cook for once) ✅
 - [ ] T78.6 unit — no `membership_ids` plans mine _(every existing plan test sends none)_
 - [ ] T78.7 — two plans lock members in the same order _(concurrency isn't reliably testable in a rolled-back transaction; noted in code)_
-- [x] T78.8 web integration — `Whose meals shows only for the owner and managers` (`plan-days-dialog-test.gts`)
-- [x] T78.9 web integration — `Everyone sends every member's id; Chosen members sends the ticked ones, Save off until one is ticked`
-- [x] T78.10 web unit — `planDoneText names the member of a plan for others, and a confirmed skip reads "confirmed"` (`utils/meals-test.ts`)
+- [x] T78.8 web integration — `Whose meals shows only for the owner and managers` (`plan-days-dialog-test.gts`) ✅
+- [x] T78.9 web integration — `Everyone sends every member's id; Chosen members sends the ticked ones, Save off until one is ticked` ✅
+- [x] T78.10 web unit — `planDoneText names the member of a plan for others, and a confirmed skip reads "confirmed"` (`utils/meals-test.ts`) ✅
 
 ### B79 — A member naming anyone but themselves is 403; another home's member 404; an empty or repeated list 422
 

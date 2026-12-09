@@ -73,8 +73,9 @@ export function steppedPlan(count: string | null, step: 1 | -1): string | null {
   return next === '0' ? null : next;
 }
 
-/** A meal a plan left as it was, and why, as the API sends it (B60). */
+/** A meal a plan left as it was, whose, and why, as the API sends it (B60). */
 interface Skipped {
+  membership_id: string;
   meal_session_id: string;
   served_on: string;
   reason: 'locked' | 'confirmed' | 'off' | 'outside_stay';
@@ -83,25 +84,31 @@ interface Skipped {
 /** How a skipped meal's reason reads (Plan days, B60). */
 const SKIP_WORDS: Record<Skipped['reason'], string> = {
   locked: 'closed',
-  confirmed: 'closed',
+  confirmed: 'confirmed',
   off: 'off',
   outside_stay: 'not living here',
 };
 
 /**
  * What a plan saved and skipped, as the popup writes it: "Saved 3.
- * Skipped: Lunch, 26 Nov, closed · Dinner, 27 Nov, off".
+ * Skipped: Lunch, 26 Nov, closed · Dinner, 27 Nov, off". With `members`,
+ * a plan for others, each skip starts with its member's name (B78).
  */
 export function planDoneText(
   saved: number,
   skipped: Skipped[],
   sessions: Array<{ id: string; name: string }>,
+  members?: Array<{ membership_id: string; name: string }>,
 ): string {
   const skips = skipped.map((skip) => {
     const name =
       sessions.find((session) => session.id === skip.meal_session_id)?.name ??
       'A meal';
-    return `${name}, ${dayMonth(skip.served_on)}, ${SKIP_WORDS[skip.reason]}`;
+    const text = `${name}, ${dayMonth(skip.served_on)}, ${SKIP_WORDS[skip.reason]}`;
+    const whose = members?.find(
+      (member) => member.membership_id === skip.membership_id,
+    )?.name;
+    return whose ? `${whose}, ${text}` : text;
   });
   return `Saved ${saved}. Skipped: ${skips.join(' · ')}`;
 }

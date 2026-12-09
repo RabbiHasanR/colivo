@@ -6,6 +6,7 @@ import { action } from '@ember/object';
 import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
+import type SessionService from '../../services/session';
 import type { TodayMember, TodaySession } from '../../services/meals';
 import { dayMonth, timeOfDay } from '../../utils/dates';
 import {
@@ -128,6 +129,7 @@ function lockNote(sessions: TodaySession[]): string | null {
  */
 export default class MyMealsToday extends Component {
   @service declare meals: MealsService;
+  @service declare session: SessionService;
 
   /** Presses so far: only the last one's pause ends in a save. */
   presses = 0;
@@ -500,6 +502,8 @@ export default class MyMealsToday extends Component {
             @sessions={{this.sessions}}
             @today={{this.date}}
             @lastDay={{this.lastDay}}
+            @canManage={{this.session.isOwnerOrManager}}
+            @members={{this.meals.today.members}}
             @onClose={{fn this.plan false}}
           />
         {{/if}}

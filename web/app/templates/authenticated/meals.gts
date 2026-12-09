@@ -83,6 +83,8 @@ export default class MealsTemplate extends Component {
           @sessions={{this.meals.today.sessions}}
           @today={{this.meals.today.date}}
           @lastDay={{this.meals.today.last_day}}
+          @canManage={{this.session.isOwnerOrManager}}
+          @members={{this.meals.today.members}}
           @onClose={{fn this.plan false}}
         />
       {{/if}}

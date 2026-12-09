@@ -8,9 +8,11 @@ import {
   DINNER_ID,
   LUNCH_ID,
   MARUF_ID,
+  RABBI_ID,
   planMealsApi,
   plannedMealsApi,
   plannedRun,
+  todayMember,
   todaySession,
   todaysMeals,
   undoMealsApi,
@@ -22,6 +24,12 @@ import PlanDaysDialog from 'colivo-web/components/meals/plan-days-dialog';
 const SESSIONS = [
   todaySession(LUNCH_ID, 'Lunch', '0'),
   todaySession(DINNER_ID, 'Dinner', '0'),
+];
+
+/** Who lives in the home today, A to Z. */
+const MEMBERS = [
+  todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+  todayMember(RABBI_ID, 'Rabbi Hasan', ['1.0', '0'], ['1.0', '0'], '2'),
 ];
 
 module('Integration | Component | meals/plan-days-dialog', function (hooks) {
@@ -581,6 +589,78 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
     assert.deepEqual(
       plans.map((plan) => [plan.served_on, plan.until]),
       [['2026-11-28', '2026-11-30']],
+    );
+  });
+
+  test('Whose meals shows only for the owner and managers', async function (assert) {
+    // GIVEN Plan days opens on 21 Nov, where Maruf and Rabbi live
+    // WHEN  it opens for a manager, or for a member
+    // THEN  the manager sees Whose meals: Me (pressed), Everyone, Chosen
+    //       members; the member doesn't
+    const close = () => {};
+    const seen: string[][] = [];
+    for (const canManage of [true, false]) {
+      await render(
+        <template>
+          <PlanDaysDialog
+            @sessions={{SESSIONS}}
+            @today="2026-11-21"
+            @lastDay="2026-11-30"
+            @canManage={{canManage}}
+            @members={{MEMBERS}}
+            @onClose={{close}}
+          />
+        </template>,
+      );
+      seen.push(
+        [...document.querySelectorAll('[data-test-plan-whose]')].map(
+          (button) =>
+            `${button.textContent?.trim()}: ${button.getAttribute('aria-pressed')}`,
+        ),
+      );
+    }
+
+    assert.deepEqual(seen, [
+      ['Me: true', 'Everyone: false', 'Chosen members: false'],
+      [],
+    ]);
+  });
+
+  test("Everyone sends every member's id; Chosen members sends the ticked ones, Save off until one is ticked", async function (assert) {
+    // GIVEN a manager's Plan days on 21 Nov, where Maruf and Rabbi live
+    // WHEN  they save lunch for Everyone; then choose Chosen members, tick
+    //       Rabbi and save
+    // THEN  the first plan names Maruf and Rabbi; with Chosen members Save
+    //       is off until Rabbi is ticked, and the second plan names Rabbi
+    const plans: MealPlanFields[] = [];
+    worker.use(planMealsApi([todaysMeals()], plans));
+    const close = () => {};
+    const renderDialog = () =>
+      render(
+        <template>
+          <PlanDaysDialog
+            @sessions={{SESSIONS}}
+            @today="2026-11-21"
+            @lastDay="2026-11-30"
+            @canManage={{true}}
+            @members={{MEMBERS}}
+            @onClose={{close}}
+          />
+        </template>,
+      );
+
+    await renderDialog();
+    await click('[data-test-plan-whose="everyone"]');
+    await click('[data-test-plan-save]');
+    await renderDialog();
+    await click('[data-test-plan-whose="chosen"]');
+    assert.dom('[data-test-plan-save]').isDisabled();
+    await click(`[data-test-plan-member="${RABBI_ID}"]`);
+    await click('[data-test-plan-save]');
+
+    assert.deepEqual(
+      plans.map((plan) => plan.membership_ids),
+      [[MARUF_ID, RABBI_ID], [RABBI_ID]],
     );
   });
 });

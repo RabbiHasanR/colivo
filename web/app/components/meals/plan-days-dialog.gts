@@ -39,12 +39,26 @@ interface PlanDaysDialogSignature {
     today: string;
     /** The last day meals can be planned, from the API: `2026-11-30` (B74). */
     lastDay: string;
+    /** The owner or a manager: they plan for others too (B78). */
+    canManage?: boolean;
+    /** Who lives in the home today, whose meals may be planned (B78). */
+    members?: Array<{ membership_id: string; name: string }>;
     onClose: () => void;
   };
 }
 
 /** What a plan or an undo saved and skipped. */
 type PlanAnswer = Awaited<ReturnType<MealsService['planMeals']>>;
+
+/** Whose meals a plan is for (B78). */
+type Whose = 'me' | 'everyone' | 'chosen';
+
+/** The Whose meals choices, in the order shown. */
+const WHOSE_CHOICES: Array<{ value: Whose; label: string }> = [
+  { value: 'me', label: 'Me' },
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'chosen', label: 'Chosen members' },
+];
 
 /** The For choices, in the order shown. */
 const FOR_CHOICES: Array<{ value: PlanFor; label: string }> = [
@@ -61,6 +75,11 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   @service declare meals: MealsService;
 
   readonly forChoices = FOR_CHOICES;
+  readonly whoseChoices = WHOSE_CHOICES;
+
+  @tracked whose: Whose = 'me';
+  /** Members ticked under Chosen members, by id. */
+  @tracked chosen: string[] = [];
 
   @tracked eating = true;
   /** The From date picked; until then, today. */
@@ -194,9 +213,41 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
     this.for = choice;
   }
 
+  @action chooseWhose(choice: Whose): void {
+    this.whose = choice;
+  }
+
+  isChosen = (member: { membership_id: string }): boolean =>
+    this.chosen.includes(member.membership_id);
+
+  @action pick(member: { membership_id: string }, picked: boolean): void {
+    this.chosen = picked
+      ? [...this.chosen, member.membership_id]
+      : this.chosen.filter((id) => id !== member.membership_id);
+  }
+
+  /** Whose meals the plan names: none is mine (B78). */
+  get membershipIds(): string[] | undefined {
+    const ids = (this.args.members ?? []).map((each) => each.membership_id);
+    if (this.whose === 'everyone') return ids;
+    if (this.whose === 'chosen')
+      return ids.filter((id) => this.chosen.includes(id));
+    return undefined;
+  }
+
+  /** Save needs a session, and with Chosen members a member. */
+  get cantSave(): boolean {
+    return (
+      this.ticked.length === 0 ||
+      (this.whose === 'chosen' && this.chosen.length === 0)
+    );
+  }
+
   /** The plan as the API takes it. */
   get fields(): MealPlanFields {
+    const ids = this.membershipIds;
     return {
+      ...(ids ? { membership_ids: ids } : {}),
       served_on: this.from,
       until: planUntil(this.from, this.for, this.planDays),
       eating: this.eating,
@@ -241,6 +292,8 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
         answer.saved,
         answer.skipped,
         this.args.sessions,
+        // A plan for others names whose meal each skip is (B78).
+        this.whose === 'me' ? undefined : this.args.members,
       );
     }
     return answer;
@@ -254,6 +307,38 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
       data-test-plan-dialog
     >
       <form class="flex flex-col gap-3" {{on "submit" this.save}}>
+        {{#if @canManage}}
+          <div
+            role="group"
+            aria-label="Whose meals"
+            class="{{SEGMENT_TRACK}} grid sm:grid-cols-3"
+          >
+            {{#each this.whoseChoices as |choice|}}
+              <button
+                type="button"
+                class={{segmentClasses (eq this.whose choice.value)}}
+                aria-pressed={{if (eq this.whose choice.value) "true" "false"}}
+                data-test-plan-whose={{choice.value}}
+                {{on "click" (fn this.chooseWhose choice.value)}}
+              >{{choice.label}}</button>
+            {{/each}}
+          </div>
+          {{#if (eq this.whose "chosen")}}
+            <div
+              role="group"
+              aria-label="Members"
+              class="flex flex-wrap gap-x-4 gap-y-2"
+            >
+              {{#each @members as |member|}}
+                <Checkbox
+                  @checked={{this.isChosen member}}
+                  @onChange={{fn this.pick member}}
+                  data-test-plan-member={{member.membership_id}}
+                >{{member.name}}</Checkbox>
+              {{/each}}
+            </div>
+          {{/if}}
+        {{/if}}
         {{#if this.readDone}}
           <section class="flex flex-col gap-1" aria-label="Planned">
             <h3 class="text-xs font-semibold text-muted">Planned</h3>
@@ -370,7 +455,7 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
         <Button
           type="submit"
           class="mt-2 w-full"
-          disabled={{eq this.ticked.length 0}}
+          disabled={{this.cantSave}}
           data-test-plan-save
         >Save</Button>
       </form>

@@ -4,6 +4,7 @@ import {
   mealCount,
   mealText,
   myDefaultsIn,
+  planDoneText,
   plannedText,
   stepped,
   steppedGuests,
@@ -11,6 +12,8 @@ import {
 import {
   DINNER_ID,
   LUNCH_ID,
+  MARUF_ID,
+  RABBI_ID,
   plannedRun,
 } from 'colivo-web/tests/helpers/meals';
 
@@ -161,5 +164,43 @@ module('Unit | Utils | meals', function () {
     for (const [run, text] of cases) {
       assert.strictEqual(plannedText(plannedRun(...run), sessions), text);
     }
+  });
+
+  test('planDoneText names the member of a plan for others, and a confirmed skip reads "confirmed"', function (assert) {
+    // GIVEN a plan saved 2 and skipped Maruf's confirmed lunch on 26 Nov
+    //       and Rabbi's closed dinner on 27 Nov
+    // WHEN  its text is written for my own plan, or with the members named
+    // THEN  my own plan has no names; a plan for others names each member
+    const sessions = [
+      { id: LUNCH_ID, name: 'Lunch' },
+      { id: DINNER_ID, name: 'Dinner' },
+    ];
+    const skipped = [
+      {
+        membership_id: MARUF_ID,
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-26',
+        reason: 'confirmed' as const,
+      },
+      {
+        membership_id: RABBI_ID,
+        meal_session_id: DINNER_ID,
+        served_on: '2026-11-27',
+        reason: 'locked' as const,
+      },
+    ];
+    const members = [
+      { membership_id: MARUF_ID, name: 'Maruf' },
+      { membership_id: RABBI_ID, name: 'Rabbi Hasan' },
+    ];
+
+    assert.strictEqual(
+      planDoneText(2, skipped, sessions),
+      'Saved 2. Skipped: Lunch, 26 Nov, confirmed · Dinner, 27 Nov, closed',
+    );
+    assert.strictEqual(
+      planDoneText(2, skipped, sessions, members),
+      'Saved 2. Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan, Dinner, 27 Nov, closed',
+    );
   });
 });
