@@ -2533,3 +2533,58 @@ def test_nothing_is_set_or_planned_after_this_month(
     assert planned.status_code == 200
     assert [(run[1], run[2]) for run in runs] == [("2026-11-29", "2026-11-30")]
     assert today["last_day"] == "2026-11-30"
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: a member changes today only")
+def test_member_changes_only_todays_meals_directly(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN it is Thu 26 Nov at 12:30 in Dhaka; lunch closed at 12:00; Maruf
+          (member) is logged in
+    WHEN  he saves today's dinner, today's lunch and tomorrow's lunch; reads
+          November's grid; and plans tomorrow's lunch
+    THEN  dinner saves; lunch is 400, closed; tomorrow is 400 "Plan later
+          days with Plan days."; the grid opens 26 Nov alone to him, with
+          Lunch closed today and Dinner not; the plan saves
+    """
+    clock.now = datetime(2026, 11, 26, 6, 30, tzinfo=UTC)
+    today, tomorrow = "2026-11-26", "2026-11-27"
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    dinner, lunch, later = (
+        client.put(
+            "/api/v1/meal-entries",
+            json=entry_body(flat, flat.maruf, kind, served_on=served_on),
+        )
+        for kind, served_on in (
+            ("Dinner", today),
+            ("Lunch", today),
+            ("Lunch", tomorrow),
+        )
+    )
+    grid = client.get("/api/v1/meals").json()["data"]
+    planned = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on=tomorrow),
+    )
+
+    assert dinner.status_code == 200
+    assert (lunch.status_code, lunch.json()["message"]) == (
+        400,
+        "Lunch closed at 12:00 pm. Ask the owner or a manager to change it.",
+    )
+    assert (later.status_code, later.json()["message"]) == (
+        400,
+        "Plan later days with Plan days.",
+    )
+    assert {each["name"]: each["open_days"] for each in grid["members"]} == {
+        "Hijam Shusil": [],
+        "Maruf": [today],
+        "Rabbi Hasan": [],
+    }
+    assert {each["name"]: each["closed_today"] for each in grid["sessions"]} == {
+        "Lunch": True,
+        "Dinner": False,
+    }
+    assert planned.status_code == 200
