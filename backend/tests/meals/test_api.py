@@ -2211,3 +2211,67 @@ def test_undoing_a_meal_answers_422_without_a_date(
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: plan and undo answer only what changed today"
+)
+def test_member_is_eating_all_today_then_undoes_it(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov, with the home's default of 1 for
+          lunch and dinner, so Rabbi, Hijam and Maruf count 1 in each
+    WHEN  Maruf says he is eating lunch and dinner, then undoes both in one
+          request, then plans not eating on 23 Nov alone
+    THEN  the plan answers 2 saved and, for today, only his lunch and dinner
+          (1 each, marked), his total 2, Cook for 3 each and 6 for the day;
+          the undo answers 2 saved, both 1, default, unmarked; the 23 Nov
+          plan answers nothing for today
+    """
+    lunch, dinner = (str(flat.sessions[name].id) for name in ("Lunch", "Dinner"))
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.put(
+        "/api/v1/meal-defaults/home",
+        json=[
+            {"meal_session_id": lunch, "own": "1"},
+            {"meal_session_id": dinner, "own": "1"},
+        ],
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    eating = client.post(
+        "/api/v1/meal-entries/plan", json=plan_body(flat, "Lunch", "Dinner")
+    )
+    undone = client.post(
+        "/api/v1/meal-entries/undo",
+        json={"served_on": TODAY, "meal_session_ids": [lunch, dinner]},
+    )
+    later = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-23", eating=False),
+    )
+
+    assert eating.status_code == 200
+    planned = eating.json()["data"]
+    assert planned["saved"] == 2
+    change = planned["today"]
+    assert [(m["own"], m["sure"]) for m in change["meals"]] == [
+        ("1.0", True),
+        ("1.0", True),
+    ]
+    assert Decimal(change["member_total"]) == 2
+    assert [(s["id"], Decimal(s["cook_for"])) for s in change["sessions"]] == [
+        (lunch, 3),
+        (dinner, 3),
+    ]
+    assert Decimal(change["cook_for_total"]) == 6
+    assert "members" not in change
+    assert undone.status_code == 200
+    back = undone.json()["data"]
+    assert back["saved"] == 2
+    assert [(m["own"], m["sure"], m["is_default"]) for m in back["today"]["meals"]] == [
+        ("1.0", False, True),
+        ("1.0", False, True),
+    ]
+    assert later.json()["data"]["today"] is None
