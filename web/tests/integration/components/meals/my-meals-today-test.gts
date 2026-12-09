@@ -46,6 +46,32 @@ function marufDay(sessions: TodaySession[]): TodaysMeals {
   });
 }
 
+/**
+ * Today (21 Nov) as Maruf sees it, his lunch and dinner as given: `[own,
+ * marked]`; with `sessions`, its other sessions too, his meals 0 in them.
+ */
+function marufAnswers(
+  lunch: [string, boolean],
+  dinner: [string, boolean],
+  sessions?: TodaySession[],
+): TodaysMeals {
+  const day = marufDay(
+    sessions ?? [
+      todaySession(LUNCH_ID, 'Lunch', '1'),
+      todaySession(DINNER_ID, 'Dinner', '1'),
+    ],
+  );
+  const [maruf] = day.members;
+  for (const [id, [own, sure]] of [
+    [LUNCH_ID, lunch],
+    [DINNER_ID, dinner],
+  ] as const) {
+    const meal = maruf!.meals.find((each) => each.meal_session_id === id)!;
+    Object.assign(meal, { own, sure });
+  }
+  return day;
+}
+
 /** Today (21 Nov) as Maruf sees it: no lunch, dinner 1. */
 const marufsDay = todaysMeals({
   members: [
@@ -546,6 +572,143 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       .hasText('✗ Not eating')
       .hasAria('pressed', 'true');
     assert.dom(`[data-test-sure="${LUNCH_ID}"]`).hasAria('pressed', 'false');
+  });
+
+  test('Eating today on lunch 2 and dinner 0 sends lunch with own 2 and dinner with no count', async function (assert) {
+    // GIVEN Maruf's lunch today shows 2 and his dinner 0, neither answered
+    // WHEN  he presses "✓ Eating today"
+    // THEN  one plan is sent, eating, with lunch at the 2 shown and dinner
+    //       with no count (the API fills his default)
+    const sent: MealPlanFields[] = [];
+    worker.use(
+      planMealsApi([marufAnswers(['2.0', true], ['1.0', true])], sent),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufAnswers(['2.0', false], ['0.0', false]);
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-eating-today]');
+
+    assert.deepEqual(sent, [
+      {
+        served_on: '2026-11-21',
+        eating: true,
+        sessions: [
+          { meal_session_id: LUNCH_ID, own: '2.0' },
+          { meal_session_id: DINNER_ID },
+        ],
+      },
+    ]);
+  });
+
+  test('a today button shows pressed only when every open session has its answer', async function (assert) {
+    // GIVEN Maruf answered ✓ for lunch and nothing for dinner; then ✓ for
+    //       both; then ✗ for both
+    // WHEN  he sees My meals today each time
+    // THEN  neither today button is pressed at first; then only Eating
+    //       today is; then only Not eating today is
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufAnswers(['1.0', true], ['1.0', false]);
+    await render(<template><MyMealsToday /></template>);
+    const pressed = () =>
+      ['eating-today', 'not-eating-today'].map((button) =>
+        document
+          .querySelector(`[data-test-${button}]`)
+          ?.getAttribute('aria-pressed'),
+      );
+
+    assert.deepEqual(pressed(), ['false', 'false']);
+    meals.today = marufAnswers(['1.0', true], ['1.0', true]);
+    await settled();
+    assert.deepEqual(pressed(), ['true', 'false']);
+    meals.today = marufAnswers(['0.0', true], ['0.0', true]);
+    await settled();
+    assert.deepEqual(pressed(), ['false', 'true']);
+  });
+
+  const onlyChanged: Array<[string, boolean, string]> = [
+    // [the button, eating, Maruf's lunch already so]
+    ['eating-today', true, '1.0'],
+    ['not-eating-today', false, '0.0'],
+  ];
+  for (const [button, eating, own] of onlyChanged) {
+    test(`${button} with lunch already so sends only dinner`, async function (assert) {
+      // GIVEN Maruf already answered lunch that way; dinner has no answer
+      // WHEN  he presses the today button
+      // THEN  one plan is sent, with dinner only
+      const sent: MealPlanFields[] = [];
+      worker.use(planMealsApi([marufAnswers([own, true], [own, true])], sent));
+      const meals = this.owner.lookup('service:meals');
+      meals.today = marufAnswers([own, true], ['0.0', false]);
+      await render(<template><MyMealsToday /></template>);
+
+      await click(`[data-test-${button}]`);
+
+      assert.deepEqual(
+        sent.map((plan) => [plan.eating, plan.sessions]),
+        [[eating, [{ meal_session_id: DINNER_ID }]]],
+      );
+    });
+  }
+
+  for (const [button, , own] of onlyChanged) {
+    test(`pressing the pressed ${button} sends one undo for every open session`, async function (assert) {
+      // GIVEN breakfast has closed; Maruf answered lunch and dinner that way,
+      //       so the today button is pressed
+      // WHEN  he presses it again
+      // THEN  one undo is sent for lunch and dinner, not breakfast
+      const sent: MealUndoFields[] = [];
+      const sessions = [
+        todaySession(BREAKFAST_ID, 'Breakfast', '0', { locked: true }),
+        todaySession(LUNCH_ID, 'Lunch', '1'),
+        todaySession(DINNER_ID, 'Dinner', '1'),
+      ];
+      worker.use(
+        undoMealsApi(
+          [marufAnswers(['1.0', false], ['1.0', false], sessions)],
+          sent,
+        ),
+      );
+      const meals = this.owner.lookup('service:meals');
+      meals.today = marufAnswers([own, true], [own, true], sessions);
+      await render(<template><MyMealsToday /></template>);
+      assert.dom(`[data-test-${button}]`).hasAria('pressed', 'true');
+
+      await click(`[data-test-${button}]`);
+
+      assert.deepEqual(sent, [
+        { served_on: '2026-11-21', meal_session_ids: [LUNCH_ID, DINNER_ID] },
+      ]);
+    });
+  }
+
+  test('skips from a today button show under the sessions', async function (assert) {
+    // GIVEN lunch and dinner look open, but lunch closed meanwhile
+    // WHEN  Maruf presses "Not eating today", and the answer saved dinner
+    //       and skipped lunch as closed
+    // THEN  "Saved 1. Skipped: Lunch, 21 Nov, closed" shows under the
+    //       sessions
+    worker.use(
+      planMealsApi([marufAnswers(['1.0', false], ['0.0', true])], [], {
+        saved: 1,
+        skipped: [
+          {
+            meal_session_id: LUNCH_ID,
+            served_on: '2026-11-21',
+            reason: 'locked',
+          },
+        ],
+      }),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufAnswers(['1.0', false], ['1.0', false]);
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-not-eating-today]');
+
+    assert
+      .dom('[data-test-meals-refusal]')
+      .hasText('Saved 1. Skipped: Lunch, 21 Nov, closed');
   });
 
   test('Not eating today plans every open session; with none open there is no button', async function (assert) {

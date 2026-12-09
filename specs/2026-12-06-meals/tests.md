@@ -774,9 +774,9 @@ lunch and dinner → 200, 2 saved; `today` has only Maruf's lunch and dinner
 (1 each, marked), his total 2, lunch and dinner Cook for 3 each, the day's
 Cook for 6, and no other member; one undo for lunch and dinner → 200,
 2 saved, both 1, default, unmarked; a plan for 23 Nov alone → `today` null)
-Web acceptance: `web/tests/acceptance/eating-test.ts` › member is eating all day, then undoes it
+Web acceptance: `web/tests/acceptance/eating-test.ts` › member is eating all day, then undoes it ✅ (passed with B64; its first plan corrected to send the 1 shown, as B55 says)
 (as Maruf on Home at 10:00, lunch and dinner "1 · default": ✓ Eating today
-sends one plan with lunch and dinner and no counts; both read 1 with ✓, and
+sends one plan with lunch and dinner at the 1 shown (B55: the count shown when above 0); both read 1 with ✓, and
 the button is pressed; pressed again sends one undo
 `{served_on, meal_session_ids: [lunch, dinner]}` and both read "1 · default";
 ✗ on lunch, then Not eating today sends one plan with dinner only; no GET
@@ -817,11 +817,11 @@ instead of the grid changed in place.
 
 ### B64 — ✓ Eating today and Not eating today: toggles that send only what changes
 
-- [x] T64.1 web integration — `Eating today on lunch 2 and dinner 0 sends lunch with own 2 and dinner with no count` (`my-meals-today-test.gts`)
-- [x] T64.2 web integration — `a today button shows pressed only when every open session has its answer` (lunch ✓ and dinner default → Eating today not pressed; both ✓ → pressed; Not eating today not pressed)
-- [x] T64.3 web integration — `Not eating today with lunch already ✗ sends only dinner`
-- [x] T64.4 web integration — `pressing a pressed today button sends one undo for every open session` (the closed breakfast not included)
+- [x] T64.1 web integration — `Eating today on lunch 2 and dinner 0 sends lunch with own 2 and dinner with no count` (`my-meals-today-test.gts`) ✅
+- [x] T64.2 web integration — `a today button shows pressed only when every open session has its answer` ✅ (lunch ✓ and dinner default → neither pressed; both ✓ → Eating today pressed; both ✗ → Not eating today pressed)
+- [x] T64.3 web integration — `<button> with lunch already so sends only dinner` ✅ (a loop over both buttons: Eating today with lunch ✓, Not eating today with lunch ✗)
+- [x] T64.4 web integration — `pressing the pressed <button> sends one undo for every open session` ✅ (both buttons; the closed breakfast not included)
 - [ ] T64.5 web integration — nothing to change sends nothing _(can't happen: a button whose every open session already has its answer is pressed, so pressing it is an undo (T64.4); with no open session there is no button (T56.5))_
-- [x] T64.6 web integration — `skips from a today button show under the sessions` ("Saved 1. Skipped: Lunch, 21 Nov, closed")
+- [x] T64.6 web integration — `skips from a today button show under the sessions` ✅ ("Saved 1. Skipped: Lunch, 21 Nov, closed")
 - [x] T64.7 web integration — ✓ or ✗ pressed again sends `undoMeals` with that one session (T57.8 updated to the new body) ✅ (switched with B63's `undoMeals`, as the old `undoMeal` went)
 - [ ] T64.8 web — a refused today button shows the API's message _(the same `send` path as T55.12)_

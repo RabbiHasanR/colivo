@@ -15,6 +15,7 @@ import {
   mealCount,
   mealIn,
   inSentence,
+  planDoneText,
   stepped,
 } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
@@ -24,6 +25,9 @@ import FormError from '../ui/form-error';
 import AskChangeDialog from './ask-change-dialog';
 import MealStepper from './meal-stepper';
 import PlanDaysDialog from './plan-days-dialog';
+
+/** What a plan or an undo saved and skipped (B56, B63). */
+type Planned = Awaited<ReturnType<MealsService['planMeals']>>;
 
 /** How long after the last press the counts are saved: taps add up first. */
 const SAVE_PAUSE_MS = 400;
@@ -75,6 +79,15 @@ function isEating(me: TodayMember, session: TodaySession): boolean {
 /** I said I'm not eating in a session (B56). */
 function isNotEating(me: TodayMember, session: TodaySession): boolean {
   return answerOf(mealIn(me, session)) === 'not-eating';
+}
+
+/** Every one of `sessions` has my answer `test` (B64); false with none. */
+function all(
+  me: TodayMember,
+  sessions: TodaySession[],
+  test: (me: TodayMember, session: TodaySession) => boolean,
+): boolean {
+  return sessions.length > 0 && sessions.every((session) => test(me, session));
 }
 
 /** Where my latest request about a session today is (B40, B41). */
@@ -135,43 +148,65 @@ export default class MyMealsToday extends Component {
    * it is Undo (B57).
    */
   @action async eat(me: TodayMember, session: TodaySession): Promise<void> {
-    if (isEating(me, session)) return this.undo(session);
-    const own = this.own(me, session);
-    await this.send(() =>
-      this.meals.planMeals({
-        served_on: this.date,
-        eating: true,
-        sessions: [
-          mealCount(own) === '0'
-            ? { meal_session_id: session.id }
-            : { meal_session_id: session.id, own },
-        ],
+    if (isEating(me, session)) return this.undo([session]);
+    await this.send(() => this.eating(me, [session]));
+  }
+
+  /**
+   * "✓ Eating today": every session still open that I'm not eating in yet,
+   * in one plan; pressed again, Undo for every open session (B64).
+   */
+  @action async eatToday(me: TodayMember): Promise<void> {
+    if (all(me, this.openSessions, isEating)) {
+      return this.undo(this.openSessions);
+    }
+    const sessions = this.openSessions.filter((each) => !isEating(me, each));
+    await this.send(() => this.eating(me, sessions));
+  }
+
+  /** I'm eating in `sessions`: each at the count shown if above 0, else none (B55). */
+  eating(me: TodayMember, sessions: TodaySession[]): Promise<Planned> {
+    return this.meals.planMeals({
+      served_on: this.date,
+      eating: true,
+      sessions: sessions.map((session) => {
+        const own = this.own(me, session);
+        return mealCount(own) === '0'
+          ? { meal_session_id: session.id }
+          : { meal_session_id: session.id, own };
       }),
-    );
+    });
   }
 
   /** "✗ Not eating" on an open session, saved at once (B56); pressed again, Undo (B57). */
   @action async notEat(me: TodayMember, session: TodaySession): Promise<void> {
-    if (isNotEating(me, session)) return this.undo(session);
+    if (isNotEating(me, session)) return this.undo([session]);
     await this.send(() => this.notEating([session]));
   }
 
-  /** Put my meal back to the default, clearing the mark (B57). */
-  async undo(session: TodaySession): Promise<void> {
+  /** Put my meals back to the default, clearing the mark, in one undo (B57, B63). */
+  async undo(sessions: TodaySession[]): Promise<void> {
     await this.send(() =>
       this.meals.undoMeals({
         served_on: this.date,
-        meal_session_ids: [session.id],
+        meal_session_ids: sessions.map((session) => session.id),
       }),
     );
   }
 
-  /** "Not eating today": every session still open, in one plan (B56). */
-  @action async notEatToday(): Promise<void> {
-    await this.send(() => this.notEating(this.openSessions));
+  /**
+   * "Not eating today": every session still open that I'm not already out
+   * of, in one plan; pressed again, Undo for every open session (B56, B64).
+   */
+  @action async notEatToday(me: TodayMember): Promise<void> {
+    if (all(me, this.openSessions, isNotEating)) {
+      return this.undo(this.openSessions);
+    }
+    const sessions = this.openSessions.filter((each) => !isNotEating(me, each));
+    await this.send(() => this.notEating(sessions));
   }
 
-  notEating(sessions: TodaySession[]): Promise<unknown> {
+  notEating(sessions: TodaySession[]): Promise<Planned> {
     return this.meals.planMeals({
       served_on: this.date,
       eating: false,
@@ -184,11 +219,17 @@ export default class MyMealsToday extends Component {
     return this.sessions.filter((session) => !session.locked);
   }
 
-  /** Send a change; a refusal shows the API's message. */
-  async send(change: () => Promise<unknown>): Promise<void> {
+  /**
+   * Send a plan or an undo; a refusal shows the API's message, and meals it
+   * skipped show why (B64).
+   */
+  async send(change: () => Promise<Planned>): Promise<void> {
     this.refusal = null;
     try {
-      await change();
+      const { saved, skipped } = await change();
+      if (skipped.length) {
+        this.refusal = planDoneText(saved, skipped, this.sessions);
+      }
     } catch (error) {
       const refusal = refusalFrom(error);
       if (!refusal) throw error;
@@ -399,12 +440,34 @@ export default class MyMealsToday extends Component {
           </div>
           <div class="flex basis-full flex-wrap gap-2">
             {{#if this.openSessions.length}}
-              <button
-                type="button"
-                class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
-                data-test-not-eating-today
-                {{on "click" this.notEatToday}}
-              >Not eating today</button>
+              {{#let (all me this.openSessions isEating) as |eating|}}
+                <button
+                  type="button"
+                  aria-pressed={{if eating "true" "false"}}
+                  class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                    {{if
+                      eating
+                      'border-primary bg-primary-tint text-primary'
+                      'border-line text-muted'
+                    }}"
+                  data-test-eating-today
+                  {{on "click" (fn this.eatToday me)}}
+                >✓ Eating today</button>
+              {{/let}}
+              {{#let (all me this.openSessions isNotEating) as |notEating|}}
+                <button
+                  type="button"
+                  aria-pressed={{if notEating "true" "false"}}
+                  class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                    {{if
+                      notEating
+                      'border-ink-soft bg-divider text-ink'
+                      'border-line text-muted'
+                    }}"
+                  data-test-not-eating-today
+                  {{on "click" (fn this.notEatToday me)}}
+                >Not eating today</button>
+              {{/let}}
             {{/if}}
             <button
               type="button"
