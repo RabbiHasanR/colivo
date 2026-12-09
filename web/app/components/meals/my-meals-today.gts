@@ -257,6 +257,10 @@ export default class MyMealsToday extends Component {
     return this.meals.today?.date ?? '';
   }
 
+  get lastDay(): string {
+    return this.meals.today?.last_day ?? '';
+  }
+
   get sessions(): TodaySession[] {
     return this.meals.today?.sessions ?? [];
   }
@@ -495,6 +499,7 @@ export default class MyMealsToday extends Component {
           <PlanDaysDialog
             @sessions={{this.sessions}}
             @today={{this.date}}
+            @lastDay={{this.lastDay}}
             @onClose={{fn this.plan false}}
           />
         {{/if}}

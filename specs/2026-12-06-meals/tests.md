@@ -1001,7 +1001,7 @@ for Maruf on 1 Dec is 400 "Meals can be set up to 30 Nov 2026."; Maruf's
 plan to 1 Dec is 400 "Plan from today up to 30 Nov 2026."; a plan to 30 Nov
 is 200; the planned list ends at 30 Nov; `GET /meals/today` has `last_day`
 30 Nov)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan stops at the month's end
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › a plan stops at the month's end ✅ (passed with T74.8)
 (as Maruf on Home on 26 Nov with `last_day` 30 Nov, Plan days: From can't
 pass 30 Nov; Next N days at 10 shows 5; Save sends one plan 26–30 Nov)
 
@@ -1036,6 +1036,6 @@ the `todaysMeals` fixture has `last_day`.
 - [x] T74.4 unit — `test_planned_days_stop_at_the_end_of_this_month` (Maruf's eating lunch on 2 Dec, saved before the change, stays and isn't listed; his 30 Nov lunch is) ✅
 - [x] T74.5 unit — `test_todays_meals_have_the_last_day_meals_can_be_set` (21 Nov → `last_day` 30 Nov) ✅
 - [ ] T74.6 unit — the grid closes cells after the last day _(an offered month has no day after it; the save refusal is T74.1)_
-- [x] T74.7 web integration — `Plan days' From stops at the last day` (`max` is `@lastDay`; `plan-days-dialog-test.gts`)
-- [x] T74.8 web integration — `Next N days stop at the last day` (From 28 Nov, last day 30 Nov: 5 typed shows 3, the plan is sent until 30 Nov)
+- [x] T74.7 web integration — `Plan days' From stops at the last day` (`max` is `@lastDay`; `plan-days-dialog-test.gts`) ✅
+- [x] T74.8 web integration — `Next N days stop at the last day` (From 28 Nov, last day 30 Nov: 5 typed shows 3, the plan is sent until 30 Nov) ✅
 - [ ] T74.9 web — Home passes `last_day` to Plan days _(the web acceptance covers the wiring)_

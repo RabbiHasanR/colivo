@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, render } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -30,7 +30,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
 
   test('Plan days lists each planned run with Edit and Clear, or Nothing planned yet', async function (assert) {
     // GIVEN Maruf planned not eating lunch and dinner 27–29 Nov and eating
-    //       lunch 2 on 1 Dec; or nothing
+    //       lunch 2 on 30 Nov; or nothing
     // WHEN  Plan days opens
     // THEN  each run has a line with Edit and Clear; with none, "Nothing
     //       planned yet."
@@ -39,7 +39,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         [LUNCH_ID, '0.0'],
         [DINNER_ID, '0.0'],
       ]),
-      plannedRun('2026-12-01', '2026-12-01', [[LUNCH_ID, '2.0']]),
+      plannedRun('2026-11-30', '2026-11-30', [[LUNCH_ID, '2.0']]),
     ];
     worker.use(plannedMealsApi(runs));
     const close = () => {};
@@ -48,6 +48,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -59,7 +60,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       ),
       [
         '✗ Not eating · 27–29 Nov · Lunch, Dinner Edit Clear',
-        '✓ Eating · 1 Dec · Lunch 2 Edit Clear',
+        '✓ Eating · 30 Nov · Lunch 2 Edit Clear',
       ],
     );
     assert.dom('[data-test-planned-none]').doesNotExist();
@@ -71,6 +72,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -92,11 +94,11 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       for: 'days',
     },
     {
-      name: 'eating lunch 2 on 1 Dec',
-      run: plannedRun('2026-12-01', '2026-12-01', [[LUNCH_ID, '2.0']]),
+      name: 'eating lunch 2 on 30 Nov',
+      run: plannedRun('2026-11-30', '2026-11-30', [[LUNCH_ID, '2.0']]),
       answer: 'eating',
       ticked: [true, false],
-      from: '2026-12-01',
+      from: '2026-11-30',
       for: 'one',
     },
   ];
@@ -113,6 +115,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
           <PlanDaysDialog
             @sessions={{SESSIONS}}
             @today="2026-11-21"
+            @lastDay="2026-11-30"
             @onClose={{close}}
           />
         </template>,
@@ -164,6 +167,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -214,6 +218,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-26"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -249,6 +254,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -289,6 +295,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -322,6 +329,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -359,6 +367,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -385,6 +394,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -436,6 +446,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-26"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -463,6 +474,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -504,6 +516,7 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
         <PlanDaysDialog
           @sessions={{SESSIONS}}
           @today="2026-11-21"
+          @lastDay="2026-11-30"
           @onClose={{close}}
         />
       </template>,
@@ -513,5 +526,55 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
 
     assert.dom('[data-test-plan-refusal]').hasText(message);
     assert.false(closed);
+  });
+
+  test("Plan days' From stops at the last day", async function (assert) {
+    // GIVEN Plan days opens on 21 Nov; meals can be set up to 30 Nov
+    // WHEN  it renders
+    // THEN  From can be picked from 21 to 30 Nov
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-plan-from]').hasAttribute('min', '2026-11-21');
+    assert.dom('[data-test-plan-from]').hasAttribute('max', '2026-11-30');
+  });
+
+  test('Next N days stop at the last day', async function (assert) {
+    // GIVEN Plan days is open on 21 Nov; meals can be set up to 30 Nov
+    // WHEN  Maruf picks From 28 Nov, Next N days, types 5 and saves
+    // THEN  the days read 3, and the plan is sent from 28 to 30 Nov
+    const plans: MealPlanFields[] = [];
+    worker.use(planMealsApi([todaysMeals()], plans));
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await fillIn('[data-test-plan-from]', '2026-11-28');
+    await click('[data-test-plan-for="days"]');
+    await fillIn('[data-test-plan-days-count]', '5');
+
+    assert.dom('[data-test-plan-days-count]').hasValue('3');
+    await click('[data-test-plan-save]');
+    assert.deepEqual(
+      plans.map((plan) => [plan.served_on, plan.until]),
+      [['2026-11-28', '2026-11-30']],
+    );
   });
 });

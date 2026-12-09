@@ -37,6 +37,8 @@ interface PlanDaysDialogSignature {
     sessions: TodaySession[];
     /** Today in the home: `2026-11-21`. */
     today: string;
+    /** The last day meals can be planned, from the API: `2026-11-30` (B74). */
+    lastDay: string;
     onClose: () => void;
   };
 }
@@ -146,8 +148,13 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
       : [...this.unticked, session.id];
   }
 
+  /** The days planned: never past the last day (B74). */
+  get planDays(): number {
+    return Math.min(this.days, daysIn(this.from, this.args.lastDay));
+  }
+
   get daysText(): string {
-    return String(this.days);
+    return String(this.planDays);
   }
 
   get from(): string {
@@ -191,7 +198,7 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   get fields(): MealPlanFields {
     return {
       served_on: this.from,
-      until: planUntil(this.from, this.for, this.days),
+      until: planUntil(this.from, this.for, this.planDays),
       eating: this.eating,
       sessions: this.ticked.map((session) => {
         const own = this.count(session);
@@ -318,6 +325,7 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
           <DateInput
             id={{id}}
             min={{@today}}
+            max={{@lastDay}}
             @value={{this.from}}
             @onInput={{this.pickFrom}}
             data-test-plan-from

@@ -173,42 +173,39 @@ module('Acceptance | plan days', function (hooks) {
       'GET meal-entries/planned',
     ]);
   });
-  test.todo(
-    "acceptance: a plan stops at the month's end",
-    async function (assert) {
-      // GIVEN Maruf (a member) is on Home on 26 Nov; the API sets meals up to
-      //       30 Nov
-      // WHEN  he opens Plan days…, chooses Next N days, types 10, and saves
-      // THEN  From can't pass 30 Nov; the days read 5; one plan is sent from
-      //       26 to 30 Nov
-      const plans: MealPlanFields[] = [];
-      const today = todaysMeals({
-        date: '2026-11-26',
-        last_day: '2026-11-30',
-        members: [
-          todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
-        ],
-        my_membership_id: MARUF_ID,
-      });
-      worker.use(
-        loggedInAs('member'),
-        todaysMealsApi(today),
-        planMealsApi([today], plans),
-        plannedMealsApi(),
-      );
-      await visit('/');
+  test("acceptance: a plan stops at the month's end", async function (assert) {
+    // GIVEN Maruf (a member) is on Home on 26 Nov; the API sets meals up to
+    //       30 Nov
+    // WHEN  he opens Plan days…, chooses Next N days, types 10, and saves
+    // THEN  From can't pass 30 Nov; the days read 5; one plan is sent from
+    //       26 to 30 Nov
+    const plans: MealPlanFields[] = [];
+    const today = todaysMeals({
+      date: '2026-11-26',
+      last_day: '2026-11-30',
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+      ],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(
+      loggedInAs('member'),
+      todaysMealsApi(today),
+      planMealsApi([today], plans),
+      plannedMealsApi(),
+    );
+    await visit('/');
 
-      await click('[data-test-plan-days]');
-      await click('[data-test-plan-for="days"]');
-      await fillIn('[data-test-plan-days-count]', '10');
+    await click('[data-test-plan-days]');
+    await click('[data-test-plan-for="days"]');
+    await fillIn('[data-test-plan-days-count]', '10');
 
-      assert.dom('[data-test-plan-from]').hasAttribute('max', '2026-11-30');
-      assert.dom('[data-test-plan-days-count]').hasValue('5');
-      await click('[data-test-plan-save]');
-      assert.deepEqual(
-        plans.map((plan) => [plan.served_on, plan.until]),
-        [['2026-11-26', '2026-11-30']],
-      );
-    },
-  );
+    assert.dom('[data-test-plan-from]').hasAttribute('max', '2026-11-30');
+    assert.dom('[data-test-plan-days-count]').hasValue('5');
+    await click('[data-test-plan-save]');
+    assert.deepEqual(
+      plans.map((plan) => [plan.served_on, plan.until]),
+      [['2026-11-26', '2026-11-30']],
+    );
+  });
 });
