@@ -3745,6 +3745,62 @@
         }
       }
     },
+    "/api/v1/meal-entries/planned": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Planned Meals",
+        "description": "My answered meals from today to the end of next month, as runs (B65).",
+        "operationId": "planned_meals_api_v1_meal_entries_planned_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedOut"
+                  },
+                  "title": "Response Planned Meals Api V1 Meal Entries Planned Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_PlannedOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meal-entries/undo": {
       "post": {
         "tags": [
@@ -7910,6 +7966,65 @@
         "title": "PlanSessionIn",
         "description": "A session to plan, and how many own meals when eating (B55)."
       },
+      "PlannedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "title": "Until"
+          },
+          "eating": {
+            "type": "boolean",
+            "title": "Eating"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedSessionOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "served_on",
+          "until",
+          "eating",
+          "sessions"
+        ],
+        "title": "PlannedOut",
+        "description": "Consecutive days I answered the same way, in the same sessions (B65)."
+      },
+      "PlannedSessionOut": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "type": "string",
+            "title": "Own"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "own"
+        ],
+        "title": "PlannedSessionOut",
+        "description": "A session of a planned run, and my own meals in it (B65)."
+      },
       "ReactivateIn": {
         "properties": {
           "on": {
@@ -10316,6 +10431,52 @@
           "message"
         ],
         "title": "StandardResponse[list[MealSessionOut]]"
+      },
+      "StandardResponse_list_PlannedOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PlannedOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[PlannedOut]]"
       },
       "TodayChangeOut": {
         "properties": {

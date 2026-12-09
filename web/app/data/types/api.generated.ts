@@ -1075,6 +1075,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meal-entries/planned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Planned Meals
+         * @description My answered meals from today to the end of next month, as runs (B65).
+         */
+        get: operations["planned_meals_api_v1_meal_entries_planned_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meal-entries/undo": {
         parameters: {
             query?: never;
@@ -2693,6 +2713,41 @@ export interface components {
             own?: number | string | null;
         };
         /**
+         * PlannedOut
+         * @description Consecutive days I answered the same way, in the same sessions (B65).
+         */
+        PlannedOut: {
+            /** Id */
+            id: string;
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /**
+             * Until
+             * Format: date
+             */
+            until: string;
+            /** Eating */
+            eating: boolean;
+            /** Sessions */
+            sessions: components["schemas"]["PlannedSessionOut"][];
+        };
+        /**
+         * PlannedSessionOut
+         * @description A session of a planned run, and my own meals in it (B65).
+         */
+        PlannedSessionOut: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Own */
+            own: string;
+        };
+        /**
          * ReactivateIn
          * @description Reactivate a member from the date charges start again (FR-92).
          */
@@ -3451,6 +3506,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["MealSessionOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[PlannedOut]] */
+        StandardResponse_list_PlannedOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["PlannedOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5712,6 +5778,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_MealPlanOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    planned_meals_api_v1_meal_entries_planned_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_PlannedOut__"];
                 };
             };
             /** @description Validation Error */
