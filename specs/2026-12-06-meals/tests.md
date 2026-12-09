@@ -1145,7 +1145,7 @@ helper `todayChange` answers each named member.
 
 ## Group 23 — Later days count only what was planned
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_later_days_count_only_planned_meals`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_later_days_count_only_planned_meals` ✅ (passed with T81.5)
 (home default lunch 1; at 10:00 on 21 Nov the grid has Maruf's 20 and 21 Nov
 lunch as 1 · default and no entry for 22 Nov; Maruf plans eating 23 Nov → 1;
 day totals 22 Nov 0 and 23 Nov 1; the next day, 22 Nov, the grid has 22 Nov
@@ -1178,17 +1178,17 @@ Changed existing tests (approved 9 Dec 2026):
 
 ### B81 — A default counts only on today and earlier unconfirmed days
 
-- [x] T81.1 unit — `test_the_grid_counts_no_default_on_a_later_day` (21 Nov,
+- [x] T81.1 unit — `test_the_grid_counts_no_default_on_a_later_day` ✅ (21 Nov,
   home default lunch 1: no entry on 22–30 Nov; 22 Nov's day total 0; Maruf's
   lunch column and the month count 1–21 only)
-- [x] T81.2 unit — `test_a_later_days_save_counts_only_planned_meals` (Rabbi
-  sets dinner 1 on 25 Nov → the answer's day total 1, month total counts no
+- [x] T81.2 unit — `test_a_later_days_save_counts_only_planned_meals` ✅ (Hijam,
+  a manager, sets his dinner 1 on 25 Nov → the answer's day total 1, month total counts no
   default after 21 Nov)
-- [x] T81.3 unit — `test_a_later_days_default_counts_once_it_is_today`
+- [x] T81.3 unit — `test_a_later_days_default_counts_once_it_is_today` ✅
   (clock moved to 22 Nov → 22 Nov lunch 1 · default, in the totals)
-- [x] T81.4 unit — `test_home_guests_on_a_later_day_cook_for_counts_no_default`
+- [x] T81.4 unit — `test_home_guests_on_a_later_day_cook_for_counts_no_default` ✅
   (Hijam sets 2 home guests for lunch on 25 Nov → Cook for 2, not 2 + defaults)
-- [x] T81.5 unit — `test_undo_on_a_later_day_with_guest_meals_puts_own_to_0`
+- [x] T81.5 unit — `test_undo_on_a_later_day_with_guest_meals_puts_own_to_0` ✅
   (Maruf has own 1 + 1 guest on 23 Nov, undoes it → own 0, guests 1)
 - [ ] T81.6 unit — clearing a later day's plan leaves 0 _(the changed undo
   test above shows 22 Nov with no meal)_

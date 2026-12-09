@@ -528,7 +528,9 @@ def test_undo_puts_every_meal_asked_back_to_the_default(
     GIVEN at 10:00 on 21 Nov the home's default is 1 for lunch and dinner,
           and Maruf said he is not eating either on 21 and 22 Nov
     WHEN  he undoes lunch and dinner on both days in one undo
-    THEN  4 meals are back: each 1, the default, unmarked
+    THEN  4 meals are undone: today's two are back to 1, the default,
+          unmarked; tomorrow's two have no meal, as a later day counts only
+          what was planned (B81)
     """
     lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
     defaults.save_home_defaults(
@@ -557,9 +559,44 @@ def test_undo_puts_every_meal_asked_back_to_the_default(
         for day in (TODAY, TOMORROW)
         for each in (lunch, dinner)
         for meal in [
-            service.meal_count(service.meal_on(session, flat.maruf, each, day), each)
+            service.meal_count(
+                service.meal_on(session, flat.maruf, each, day, TODAY), each
+            )
         ]
-    ] == [(Decimal(1), False, True)] * 4
+    ] == [(Decimal(1), False, True)] * 2 + [(Decimal(0), False, False)] * 2
+
+
+def test_undo_on_a_later_day_with_guest_meals_puts_own_to_0(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1; on 21 Nov Hijam (manager) set
+          Maruf's lunch on 23 Nov to 1 with 1 guest
+    WHEN  Maruf undoes his lunch on 23 Nov
+    THEN  the guest stays and his own lunch is 0, not the default
+    """
+    lunch = flat.sessions["Lunch"].id
+    later = date(2026, 11, 23)
+    defaults.save_home_defaults(
+        session, flat.hijam, [MealDefaultIn(meal_session_id=lunch, own=Decimal(1))]
+    )
+    service.save_meal_entry(
+        session,
+        flat.hijam,
+        meals(flat, flat.maruf, served_on=later, guests="1"),
+        clock(),
+    )
+
+    eating.undo_meals(
+        session,
+        flat.maruf,
+        MealUndoIn(served_on=later, meal_session_ids=[lunch]),
+        clock(),
+    )
+
+    entry = service.entry_of(session, flat.maruf.id, lunch, later)
+    assert entry is not None
+    assert (entry.own, entry.guests) == (Decimal(0), Decimal(1))
 
 
 def test_the_grid_marks_the_meals_their_member_answered(

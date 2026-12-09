@@ -575,11 +575,15 @@ def save_meal_entry(
         now=now,
     )
     session.commit()
-    return entry_out(session, member, entry.meal_session_id, entry.served_on)
+    return entry_out(session, member, entry.meal_session_id, entry.served_on, now)
 
 
 def entry_out(
-    session: Session, member: Membership, meal_session_id: uuid.UUID, served_on: date
+    session: Session,
+    member: Membership,
+    meal_session_id: uuid.UUID,
+    served_on: date,
+    now: datetime,
 ) -> MealEntryOut:
     """A member's meals in one session on one date, with the day's totals.
 
@@ -588,18 +592,22 @@ def entry_out(
         member: The member.
         meal_session_id: The session.
         served_on: The date.
+        now: The current time.
 
     Returns:
         Their meals as they count now, a default included, and the totals
         the screens show.
     """
+    today = home_today(session, member.home_id, now)
     meal = meal_count(
-        meal_on(session, member, meal_session_id, served_on), meal_session_id
+        meal_on(session, member, meal_session_id, served_on, today), meal_session_id
     )
-    day = meals_on(session, member.home_id, served_on)
+    day = meals_on(session, member.home_id, served_on, today)
     day_guests = days_on(session, member.home_id, served_on)
     start = month_start(served_on)
-    month = meals_between(session, member.home_id, start, next_month_start(start))
+    month = meals_between(
+        session, member.home_id, start, next_month_start(start), today
+    )
     billable = billable_meals(session, member.home_id, start)
     return MealEntryOut(
         membership_id=member.id,
@@ -1016,7 +1024,7 @@ def confirm_days(
     waiting = [
         meal
         for meal in meals_between(
-            session, editor.home_id, data.served_on, last + timedelta(days=1)
+            session, editor.home_id, data.served_on, last + timedelta(days=1), today
         )
         if meal.is_default
     ]
@@ -1211,7 +1219,8 @@ def meal_day_out(
     Returns:
         The session day and its totals.
     """
-    entries = meals_on(session, day.home_id, day.served_on)
+    today = home_today(session, day.home_id, now)
+    entries = meals_on(session, day.home_id, day.served_on, today)
     days = days_on(session, day.home_id, day.served_on)
     start = month_start(day.served_on)
     month = days_between(session, day.home_id, start, next_month_start(start))
@@ -1438,7 +1447,11 @@ def counts(entry: MealEntry) -> dict[str, str | bool]:
 
 
 def meal_on(
-    session: Session, member: Membership, meal_session_id: uuid.UUID, day: date
+    session: Session,
+    member: Membership,
+    meal_session_id: uuid.UUID,
+    day: date,
+    today: date,
 ) -> Meal | None:
     """A member's meals in one session on one date, a default included.
 
@@ -1447,6 +1460,7 @@ def meal_on(
         member: The member.
         meal_session_id: The session.
         day: The date.
+        today: Today in the home.
 
     Returns:
         The meals; None with nothing set and no default.
@@ -1455,7 +1469,7 @@ def meal_on(
         (
             each
             for each in meals_between(
-                session, member.home_id, day, day + timedelta(days=1)
+                session, member.home_id, day, day + timedelta(days=1), today
             )
             if each.membership_id == member.id
             and each.meal_session_id == meal_session_id
@@ -1464,13 +1478,16 @@ def meal_on(
     )
 
 
-def meals_on(session: Session, home_id: uuid.UUID, day: date) -> list[Meal]:
+def meals_on(
+    session: Session, home_id: uuid.UUID, day: date, today: date
+) -> list[Meal]:
     """A home's meals on one day, defaults included, in the sessions that are on.
 
     Args:
         session: The database session.
         home_id: The home.
         day: The date.
+        today: Today in the home.
 
     Returns:
         The meals.
@@ -1478,7 +1495,7 @@ def meals_on(session: Session, home_id: uuid.UUID, day: date) -> list[Meal]:
     on = {each.id for each in sessions_on(session, home_id)}
     return [
         each
-        for each in meals_between(session, home_id, day, day + timedelta(days=1))
+        for each in meals_between(session, home_id, day, day + timedelta(days=1), today)
         if each.meal_session_id in on
     ]
 
@@ -1590,18 +1607,20 @@ def own_default(
 
 
 def meals_between(
-    session: Session, home_id: uuid.UUID, start: date, end: date
+    session: Session, home_id: uuid.UUID, start: date, end: date, today: date
 ) -> list[Meal]:
-    """A home's meals from ``start`` up to the day before ``end`` (B44).
+    """A home's meals from ``start`` up to the day before ``end`` (B44, B81).
 
     The saved entries, and for each member living in the home, in each
-    session that is on and not confirmed, the default where nothing was set.
+    session that is on and not confirmed, the default where nothing was set,
+    on today and earlier days only.
 
     Args:
         session: The database session.
         home_id: The home.
         start: The first day.
         end: The day after the last.
+        today: Today in the home.
 
     Returns:
         The meals, saved ones in every session.
@@ -1632,7 +1651,8 @@ def meals_between(
             sure=False,
             is_default=True,
         )
-        for day in dates_between(start, end - timedelta(days=1))
+        # A later day counts only what was planned (B81).
+        for day in dates_between(start, min(end - timedelta(days=1), today))
         for member in members
         if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
         for each in sessions
@@ -1672,7 +1692,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     zone = ZoneInfo(session.get_one(Home, home_id).time_zone)
     sessions = sessions_on(session, home_id)
     members = living_on(session, home_id, today)
-    entries = meals_on(session, home_id, today)
+    entries = meals_on(session, home_id, today, today)
     days = days_on(session, home_id, today)
     found = {(each.membership_id, each.meal_session_id): each for each in entries}
     guests = {day.meal_session_id: day.home_guests for day in days}
@@ -1940,7 +1960,7 @@ def meal_month(
             ),
         )
     end = next_month_start(month)
-    entries = meals_between(session, home.id, month, end)
+    entries = meals_between(session, home.id, month, end, today)
     month_days = days_between(session, home.id, month, end)
     names = confirmers(session, month_days)
     sessions = grid_sessions(session, home.id, entries)

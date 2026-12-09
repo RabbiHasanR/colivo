@@ -263,10 +263,10 @@ def ask_change(
 
 @router.get("/meal-change-requests")
 def pending_requests(
-    membership: CurrentMemberDep, session: SessionDep
+    membership: CurrentMemberDep, session: SessionDep, clock: ClockDep
 ) -> list[ChangeRequestOut]:
     """Open change requests: everyone's for staff, a member's own (B41)."""
-    return requests.pending_requests(session, membership)
+    return requests.pending_requests(session, membership, clock())
 
 
 @router.post("/meal-change-requests/{request_id}/approve")

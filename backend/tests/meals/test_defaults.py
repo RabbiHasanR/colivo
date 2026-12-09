@@ -95,8 +95,8 @@ def test_the_grid_shows_defaults_and_counts_them(
     """
     GIVEN Maruf lives in "Our Flat" from 1 Nov; his own default lunch is 1
     WHEN  November's grid is read
-    THEN  he has lunch 1, a default, on each of its 30 days; 21 Nov's total
-          is 1, his lunch column's 30, and the month's 30
+    THEN  he has lunch 1, a default, on each day up to today (21 Nov);
+          21 Nov's total is 1, his lunch column's 21, and the month's 21
     """
     defaults.save_my_defaults(
         session,
@@ -113,7 +113,7 @@ def test_the_grid_shows_defaults_and_counts_them(
     assert {
         (e.membership_id, e.meal_session_id, e.own, e.is_default) for e in grid.entries
     } == {(flat.maruf.id, lunch, Decimal(1), True)}
-    assert len(grid.entries) == 30
+    assert len(grid.entries) == 21
     assert next(d.total for d in grid.day_totals if d.served_on == TODAY) == 1
     assert (
         next(
@@ -121,9 +121,61 @@ def test_the_grid_shows_defaults_and_counts_them(
             for c in grid.column_totals
             if c.membership_id == flat.maruf.id and c.meal_session_id == lunch
         )
-        == 30
+        == 21
     )
-    assert grid.total == 30
+    assert grid.total == 21
+
+
+def test_the_grid_counts_no_default_on_a_later_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; it's 21 Nov
+    WHEN  November's grid is read
+    THEN  no cell after 21 Nov has a meal; 22 Nov's day total is 0; Maruf's
+          lunch column is 21 and the month's total 63 (1-21 Nov only)
+    """
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+
+    lunch = flat.sessions["Lunch"].id
+    assert max(e.served_on for e in grid.entries) == TODAY
+    assert all(
+        d.total == 0 for d in grid.day_totals if d.served_on == TODAY + timedelta(1)
+    )
+    assert (
+        next(
+            c.total
+            for c in grid.column_totals
+            if c.membership_id == flat.maruf.id and c.meal_session_id == lunch
+        )
+        == 21
+    )
+    assert grid.total == 63
+
+
+def test_a_later_days_default_counts_once_it_is_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; on 21 Nov 22 Nov
+          has no meal
+    WHEN  November's grid is read on 22 Nov
+    THEN  Maruf's 22 Nov lunch is 1, a default, and 22 Nov's day total 3
+    """
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+    clock.advance(timedelta(days=1))
+
+    grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
+
+    tomorrow = TODAY + timedelta(days=1)
+    assert [
+        (e.own, e.is_default)
+        for e in grid.entries
+        if e.membership_id == flat.maruf.id and e.served_on == tomorrow
+    ] == [(Decimal(1), True)]
+    assert next(d.total for d in grid.day_totals if d.served_on == tomorrow) == 3
 
 
 def test_a_saves_answer_counts_defaults_in_its_totals(
@@ -133,7 +185,8 @@ def test_a_saves_answer_counts_defaults_in_its_totals(
     GIVEN Maruf's own default lunch is 1, every day of November
     WHEN  Rabbi sets his dinner today to 1
     THEN  the answer's day total and Cook for today are 2, and November's
-          total is 31 (Maruf's 30 default lunches and Rabbi's dinner)
+          total is 22 (Maruf's 21 default lunches up to today and Rabbi's
+          dinner)
     """
     defaults.save_my_defaults(
         session,
@@ -151,7 +204,28 @@ def test_a_saves_answer_counts_defaults_in_its_totals(
         clock(),
     )
 
-    assert (saved.day_total, saved.cook_for_total, saved.month_total) == (2, 2, 31)
+    assert (saved.day_total, saved.cook_for_total, saved.month_total) == (2, 2, 22)
+
+
+def test_a_later_days_save_counts_only_planned_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; it's 21 Nov
+    WHEN  Hijam (manager) sets his dinner on 25 Nov to 1
+    THEN  the answer's day total is 1 and November's total 64 (63 default
+          lunches up to today and his dinner)
+    """
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+
+    saved = service.save_meal_entry(
+        session,
+        flat.hijam,
+        meals(flat, flat.hijam, "Dinner", served_on=date(2026, 11, 25)),
+        clock(),
+    )
+
+    assert (saved.day_total, saved.month_total) == (1, 64)
 
 
 def test_home_guests_answer_counts_defaults_in_cook_for(
@@ -186,6 +260,33 @@ def test_home_guests_answer_counts_defaults_in_cook_for(
     )
 
     assert (saved.cook_for, saved.cook_for_total) == (3, 3)
+
+
+def test_home_guests_on_a_later_day_cook_for_counts_no_default(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch is 1 for its 3 members; it's 21 Nov
+    WHEN  Hijam (manager) sets 2 home guests for lunch on 25 Nov
+    THEN  the answer's lunch Cook for, and the day's, are 2
+    """
+    defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
+
+    [saved] = service.save_home_guests(
+        session,
+        flat.hijam,
+        HomeGuestsIn(
+            served_on=date(2026, 11, 25),
+            sessions=[
+                HomeGuestsSessionIn(
+                    meal_session_id=flat.sessions["Lunch"].id, home_guests=2
+                )
+            ],
+        ),
+        clock(),
+    )
+
+    assert (saved.cook_for, saved.cook_for_total) == (2, 2)
 
 
 def test_a_change_request_shows_the_default_it_changes(
@@ -327,7 +428,8 @@ def test_a_default_counts_only_on_dates_the_member_lives_here(
     """
     GIVEN Nadia moves into "Our Flat" on 15 Nov
     WHEN  the home's default lunch is 1
-    THEN  November's grid has her default lunch from the 15th only
+    THEN  November's grid has her default lunch from the 15th to today
+          (21 Nov) only
     """
     nadia = new_member(
         session, flat.home_id, "Nadia", "+8801700000001", joined_on=date(2026, 11, 15)
@@ -337,7 +439,7 @@ def test_a_default_counts_only_on_dates_the_member_lives_here(
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     days = sorted(e.served_on.day for e in grid.entries if e.membership_id == nadia.id)
-    assert days == list(range(15, 31))
+    assert days == list(range(15, 22))
 
 
 def test_a_default_counts_only_in_sessions_that_are_on(
@@ -439,14 +541,16 @@ def test_changing_a_default_later_never_moves_a_confirmed_day(
 ) -> None:
     """
     GIVEN the home's default lunch was 1 when Hijam confirmed lunch today
-    WHEN  he changes the home's default lunch to 2
-    THEN  today each still has 1 lunch and billable meals stay 3; tomorrow
+    WHEN  he changes the home's default lunch to 2, and the grid is read the
+          next day
+    THEN  21 Nov each still has 1 lunch and billable meals stay 3; 22 Nov
           each has 2
     """
     defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "1")])
     service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
 
     defaults.save_home_defaults(session, flat.hijam, [default_of(flat, "Lunch", "2")])
+    clock.advance(timedelta(days=1))
 
     grid = service.meal_month(session, flat.maruf, date(2026, 11, 1), clock())
     lunches = {

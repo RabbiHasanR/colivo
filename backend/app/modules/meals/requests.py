@@ -12,7 +12,7 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
-from app.modules.homes.dates import day_text
+from app.modules.homes.dates import day_text, home_today
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.constants import (
@@ -90,7 +90,7 @@ def ask_change(
         new_values=request_values(request),
     )
     session.commit()
-    return request_out(session, request, meal_session, asker)
+    return request_out(session, request, meal_session, asker, now)
 
 
 def decide_request(
@@ -166,16 +166,20 @@ def decide_request(
     member = session.get_one(Membership, request.membership_id)
     meal_session = session.get_one(MealSession, request.meal_session_id)
     return RequestDecidedOut(
-        request=request_out(session, request, meal_session, member), entry=entry
+        request=request_out(session, request, meal_session, member, now),
+        entry=entry,
     )
 
 
-def pending_requests(session: Session, viewer: Membership) -> list[ChangeRequestOut]:
+def pending_requests(
+    session: Session, viewer: Membership, now: datetime
+) -> list[ChangeRequestOut]:
     """The open change requests the viewer sees, oldest first (B41).
 
     Args:
         session: The database session.
         viewer: Who is asking.
+        now: The current time.
 
     Returns:
         For the owner or a manager, everyone's in the home; for a member,
@@ -193,6 +197,7 @@ def pending_requests(session: Session, viewer: Membership) -> list[ChangeRequest
             request,
             session.get_one(MealSession, request.meal_session_id),
             session.get_one(Membership, request.membership_id),
+            now,
         )
         for request in session.exec(
             query.order_by(
@@ -247,6 +252,7 @@ def request_out(
     request: MealChangeRequest,
     meal_session: MealSession,
     member: Membership,
+    now: datetime,
 ) -> ChangeRequestOut:
     """A request as the screens show it, with the counts the member has now.
 
@@ -255,11 +261,18 @@ def request_out(
         request: The change request.
         meal_session: Its session.
         member: Whose meal it is.
+        now: The current time.
 
     Returns:
         The request.
     """
-    meal = service.meal_on(session, member, request.meal_session_id, request.served_on)
+    meal = service.meal_on(
+        session,
+        member,
+        request.meal_session_id,
+        request.served_on,
+        home_today(session, member.home_id, now),
+    )
     return ChangeRequestOut(
         id=request.id,
         membership_id=member.id,

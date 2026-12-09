@@ -136,7 +136,7 @@ def today_change(
     """
     if not changed:
         return None
-    day = service.meals_on(session, home_id, today)
+    day = service.meals_on(session, home_id, today, today)
     day_guests = service.days_on(session, home_id, today)
     order = [each.id for each in service.sessions_on(session, home_id)]
     touched = set().union(*changed.values())
@@ -305,7 +305,7 @@ def undo_meals(
                     )
                 )
                 continue
-            put_back(session, member, meal_session.id, day, now)
+            put_back(session, member, meal_session.id, day, today, now)
             saved += 1
             if day == today:
                 changed_today.setdefault(member.id, set()).add(meal_session.id)
@@ -322,6 +322,7 @@ def put_back(
     member: Membership,
     meal_session_id: uuid.UUID,
     day: date,
+    today: date,
     now: datetime,
 ) -> None:
     """Put one meal of mine back to the default, unmarked (B57; not committed).
@@ -331,13 +332,19 @@ def put_back(
         member: Whose meal.
         meal_session_id: The session.
         day: The date.
+        today: Today in the home.
         now: The current time.
     """
     entry = service.entry_of(session, member.id, meal_session_id, day)
     if entry and entry.guests:
-        # Guest meals stay: own goes back to the default (0 with none).
-        default = service.default_own(
-            service.default_rows(session, member.home_id), member, meal_session_id
+        # Guest meals stay: own goes back to the default (0 with none, and
+        # on a later day, which counts only what was planned: B81).
+        default = (
+            service.default_own(
+                service.default_rows(session, member.home_id), member, meal_session_id
+            )
+            if day <= today
+            else None
         )
         service.put_entry(
             session,

@@ -2747,9 +2747,6 @@ def marufs_lunches(grid: dict[str, Any], flat: Flat) -> dict[str, tuple[str, boo
     }
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: later days count only what was planned"
-)
 def test_later_days_count_only_planned_meals(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
@@ -2782,6 +2779,8 @@ def test_later_days_count_only_planned_meals(
     assert cells["2026-11-20"] == cells["2026-11-21"] == ("1.0", True)
     assert "2026-11-22" not in cells
     assert marufs_lunches(planned, flat)["2026-11-23"] == ("1.0", False)
-    totals = {each["served_on"]: each["total"] for each in planned["day_totals"]}
-    assert (totals.get("2026-11-22", "0.0"), totals["2026-11-23"]) == ("0.0", "1.0")
+    totals = {
+        each["served_on"]: Decimal(each["total"]) for each in planned["day_totals"]
+    }
+    assert (totals.get("2026-11-22", 0), totals["2026-11-23"]) == (0, 1)
     assert marufs_lunches(next_day, flat)["2026-11-22"] == ("1.0", True)

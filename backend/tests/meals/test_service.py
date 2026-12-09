@@ -2681,8 +2681,8 @@ def test_staff_see_every_open_request_and_a_member_only_theirs(
     requests.ask_change(session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH)
     requests.ask_change(session, sumi, ask(flat), AFTER_LUNCH)
 
-    hijams = requests.pending_requests(session, flat.hijam)
-    marufs = requests.pending_requests(session, flat.maruf)
+    hijams = requests.pending_requests(session, flat.hijam, AFTER_LUNCH)
+    marufs = requests.pending_requests(session, flat.maruf, AFTER_LUNCH)
 
     assert sorted((each.name, each.own) for each in hijams) == [
         ("Maruf", 3),
@@ -2724,7 +2724,7 @@ def test_another_homes_requests_are_never_listed(session: Session, flat: Flat) -
     """
     old_fort_request(session)
 
-    listed = requests.pending_requests(session, flat.hijam)
+    listed = requests.pending_requests(session, flat.hijam, AFTER_LUNCH)
 
     assert listed == []
 
