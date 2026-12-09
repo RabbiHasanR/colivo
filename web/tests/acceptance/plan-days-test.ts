@@ -12,6 +12,7 @@ import {
   MARUF_ID,
   RABBI_ID,
   mealMonth,
+  mealMonthApi,
   planMealsApi,
   plannedMealsApi,
   plannedRun,
@@ -315,4 +316,93 @@ module('Acceptance | plan days', function (hooks) {
       'GET meals',
     ]);
   });
+
+  test.todo(
+    'acceptance: a plan updates the grid with nothing read again',
+    async function (assert) {
+      // GIVEN Hijam (manager) is on Meals on 21 Nov
+      // WHEN  he plans Maruf not eating lunch and dinner for the next 3 days
+      // THEN  Maruf's cells show ✗, and the day totals, his Month row and the
+      //       month's total are the answer's; the only request is the POST
+      const log = requestLog();
+      const today = todaysMeals({
+        members: [
+          todayMember(
+            HIJAM_ID,
+            'Hijam Shusil',
+            ['1.0', '0'],
+            ['1.0', '0'],
+            '2',
+          ),
+          todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+        ],
+        my_membership_id: HIJAM_ID,
+      });
+      const days = ['2026-11-21', '2026-11-22', '2026-11-23'];
+      const sessions = [LUNCH_ID, DINNER_ID];
+      worker.use(
+        log.handler,
+        loggedInAs('manager'),
+        todaysMealsApi(today),
+        mealMonthApi(mealMonth()),
+        planMealsApi([today], [], {
+          saved: 6,
+          month: {
+            month: '2026-11-01',
+            cells: days.flatMap((served_on) =>
+              sessions.map((meal_session_id) => ({
+                membership_id: MARUF_ID,
+                meal_session_id,
+                served_on,
+                own: '0.0',
+                guests: '0.0',
+                sure: true,
+                is_default: false,
+              })),
+            ),
+            day_totals: [
+              { served_on: '2026-11-21', total: '4.0' },
+              { served_on: '2026-11-22', total: '0' },
+              { served_on: '2026-11-23', total: '0' },
+            ],
+            column_totals: sessions.map((meal_session_id) => ({
+              membership_id: MARUF_ID,
+              meal_session_id,
+              total: '20.0',
+            })),
+            total: '120.0',
+          },
+        }),
+        plannedMealsApi(),
+      );
+      await visit('/meals');
+      log.clear();
+
+      await click('[data-test-plan-days]');
+      await click('[data-test-plan-whose="chosen"]');
+      await click(`[data-test-plan-member="${MARUF_ID}"]`);
+      await click('[data-test-plan-not-eating]');
+      await click('[data-test-plan-for="days"]');
+      await click('[data-test-plan-save]');
+
+      for (const day of days) {
+        for (const session of sessions) {
+          assert
+            .dom(
+              `[data-test-cell="${MARUF_ID}:${session}:${day}"] [data-test-not-eating-mark]`,
+            )
+            .exists();
+        }
+      }
+      assert.dom('[data-test-day-total="2026-11-21"]').hasText('4');
+      assert
+        .dom(`[data-test-column-total="${MARUF_ID}:${LUNCH_ID}"]`)
+        .hasText('20');
+      assert.dom('[data-test-month-total]').hasText('120');
+      assert.deepEqual(await log.sent(), [
+        'GET meal-entries/planned',
+        'POST meal-entries/plan',
+      ]);
+    },
+  );
 });

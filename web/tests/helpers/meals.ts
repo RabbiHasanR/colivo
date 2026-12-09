@@ -416,7 +416,7 @@ export function todayChange(
 export function planMealsApi(
   todays: TodaysMeals[],
   sent: MealPlanFields[] = [],
-  answer: Partial<Pick<MealPlan, 'saved' | 'skipped'>> = {},
+  answer: Partial<Pick<MealPlan, 'saved' | 'skipped' | 'month'>> = {},
 ) {
   let answered = 0;
   return http.post('*/api/v1/meal-entries/plan', async ({ request }) => {
@@ -432,6 +432,7 @@ export function planMealsApi(
         saved: ids.length,
         skipped: [],
         today: todayChange(today, fields.served_on, ids, fields.membership_ids),
+        month: null,
         ...answer,
       },
     });
@@ -446,7 +447,7 @@ export function planMealsApi(
 export function undoMealsApi(
   todays: TodaysMeals[],
   sent: MealUndoFields[] = [],
-  answer: Partial<Pick<MealPlan, 'saved' | 'skipped'>> = {},
+  answer: Partial<Pick<MealPlan, 'saved' | 'skipped' | 'month'>> = {},
 ) {
   let answered = 0;
   return http.post('*/api/v1/meal-entries/undo', async ({ request }) => {
@@ -461,6 +462,7 @@ export function undoMealsApi(
         saved: fields.meal_session_ids.length,
         skipped: [],
         today: todayChange(today, fields.served_on, fields.meal_session_ids),
+        month: null,
         ...answer,
       },
     });
