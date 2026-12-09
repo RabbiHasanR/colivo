@@ -2485,3 +2485,51 @@ def test_member_sees_and_clears_planned_days(
         december,
     ]
     assert after == [december]
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: this month is the last")
+def test_nothing_is_set_or_planned_after_this_month(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN it is Thu 26 Nov at 10:00 in Dhaka; "Our Flat" starts in November
+    WHEN  the grid's months are read, and December asked for; Hijam saves
+          Maruf's lunch on 1 Dec; Maruf plans lunch to 1 Dec, then to 30 Nov;
+          and reads his planned days and today's meals
+    THEN  the months are November only and December is 400; the save and the
+          plan to 1 Dec are 400 up to 30 Nov; the plan to 30 Nov is 200; his
+          planned days end on 30 Nov; today's meals have last_day 30 Nov
+    """
+    clock.now = datetime(2026, 11, 26, 4, 0, tzinfo=UTC)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    months = client.get("/api/v1/meals").json()["data"]["months"]
+    december = client.get("/api/v1/meals", params={"month": "2026-12-01"})
+    saved = client.put(
+        "/api/v1/meal-entries",
+        json=entry_body(flat, flat.maruf, "Lunch", served_on="2026-12-01"),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    too_far = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-29", until="2026-12-01"),
+    )
+    planned = client.post(
+        "/api/v1/meal-entries/plan",
+        json=plan_body(flat, "Lunch", served_on="2026-11-29", until="2026-11-30"),
+    )
+    runs = planned_runs(client)
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert months == ["2026-11-01"]
+    assert december.status_code == 400
+    assert (saved.status_code, saved.json()["message"]) == (
+        400,
+        "Meals can be set up to 30 Nov 2026.",
+    )
+    assert (too_far.status_code, too_far.json()["message"]) == (
+        400,
+        "Plan from today up to 30 Nov 2026.",
+    )
+    assert planned.status_code == 200
+    assert [(run[1], run[2]) for run in runs] == [("2026-11-29", "2026-11-30")]
+    assert today["last_day"] == "2026-11-30"
