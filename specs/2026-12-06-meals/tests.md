@@ -1119,11 +1119,11 @@ twin's confirmed case.
 
 ### B78 — The owner or a manager plans for themselves, everyone or chosen members; skips listed with the member
 
-- [x] T78.1 unit — `test_manager_plans_for_chosen_members_as_their_own_plans` (21 Nov: Hijam plans eating lunch 22 Nov for Maruf and Rabbi → each a marked entry of their own default; history's editor is Hijam)
-- [x] T78.2 unit — `test_the_closing_time_never_stops_the_owner_and_managers_plans` (12:30: Hijam plans today's lunch for Maruf → saved)
-- [x] T78.3 unit — `test_a_plan_skips_a_confirmed_session_for_everyone` (lunch confirmed; Hijam plans today's lunch for himself and Maruf → both skipped `confirmed`, each with its member)
-- [x] T78.4 unit — `test_a_plan_for_others_skips_days_the_member_doesnt_live_there` (Maruf's stay ends 22 Nov; Hijam plans 21–22 Nov lunch for him → 22 Nov skipped `outside_stay` with Maruf's id)
-- [x] T78.5 unit — `test_a_plan_for_others_answers_each_changed_members_today` (Hijam plans today's dinner for Maruf and Rabbi → `today.members` both, each with dinner and total; Cook for once)
+- [x] T78.1 unit — `test_manager_plans_for_chosen_members_as_their_own_plans` (21 Nov: Hijam plans eating lunch 22 Nov for Maruf and Rabbi → each a marked entry of their own default; history's editor is Hijam) ✅
+- [x] T78.2 unit — `test_the_closing_time_never_stops_the_owner_and_managers_plans` (12:30: Hijam plans today's lunch for Maruf → saved) ✅
+- [x] T78.3 unit — `test_a_plan_skips_a_confirmed_session_for_everyone` (lunch confirmed; Hijam plans today's lunch for himself and Maruf → both skipped `confirmed`, each with its member) ✅
+- [x] T78.4 unit — `test_a_plan_for_others_skips_days_the_member_doesnt_live_there` (Maruf's stay ends 22 Nov; Hijam plans 21–22 Nov lunch for him → 22 Nov skipped `outside_stay` with Maruf's id) ✅ (passed at once: the stay was already the member's; seen failing with the planner's stay)
+- [x] T78.5 unit — `test_a_plan_for_others_answers_each_changed_members_today` (Hijam plans today's dinner for Maruf and Rabbi → `today.members` both, each with dinner and total; Cook for once) ✅
 - [ ] T78.6 unit — no `membership_ids` plans mine _(every existing plan test sends none)_
 - [ ] T78.7 — two plans lock members in the same order _(concurrency isn't reliably testable in a rolled-back transaction; noted in code)_
 - [x] T78.8 web integration — `Whose meals shows only for the owner and managers` (`plan-days-dialog-test.gts`)

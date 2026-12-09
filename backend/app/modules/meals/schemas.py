@@ -535,7 +535,7 @@ def check_until(served_on: date, until: date | None) -> None:
 
 
 class MealPlanIn(BaseModel):
-    """My own meals, eating or not, in some sessions from a date (B55, B56)."""
+    """Own meals, eating or not, in some sessions from a date (B55, B56, B78)."""
 
     served_on: date
     # The last date; none for one date.
@@ -544,6 +544,8 @@ class MealPlanIn(BaseModel):
     sessions: Annotated[
         list[PlanSessionIn], Field(min_length=1), AfterValidator(each_planned_once)
     ]
+    # Whose meals; none is mine. The owner and managers name anyone (B78).
+    membership_ids: list[uuid.UUID] | None = None
 
     @model_validator(mode="after")
     def no_count_when_not_eating(self) -> Self:
@@ -598,16 +600,20 @@ class MealUndoIn(BaseModel):
 
 
 class SkipReason(StrEnum):
-    """Why a planned meal was left as it is (B56)."""
+    """Why a planned meal was left as it is (B56, B78)."""
 
+    # Closed for the one planning.
     LOCKED = "locked"
+    # Confirmed: no plan changes it, whoever plans.
+    CONFIRMED = "confirmed"
     OFF = "off"
     OUTSIDE_STAY = "outside_stay"
 
 
 class SkippedOut(BaseModel):
-    """A planned meal left as it is, and why (B56)."""
+    """A planned meal left as it is, whose, and why (B56, B78)."""
 
+    membership_id: uuid.UUID
     meal_session_id: uuid.UUID
     served_on: date
     reason: SkipReason
@@ -620,12 +626,20 @@ class CookForOut(BaseModel):
     cook_for: Decimal
 
 
-class TodayChangeOut(BaseModel):
-    """What a plan or an undo changed today, for Home (B62)."""
+class MemberChangeOut(BaseModel):
+    """A member's meals that a plan or an undo changed today (B62, B78)."""
 
-    # My meals in the sessions that changed, in the order of the day.
+    membership_id: uuid.UUID
+    # Their meals in the sessions that changed, in the order of the day.
     meals: list[MealCountOut]
     member_total: Decimal
+
+
+class TodayChangeOut(BaseModel):
+    """What a plan or an undo changed today, for Home (B62, B78)."""
+
+    # Each member whose meals changed today, in the order planned.
+    members: list[MemberChangeOut]
     # Those sessions' Cook for, and the whole day's.
     sessions: list[CookForOut]
     cook_for_total: Decimal

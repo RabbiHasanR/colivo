@@ -1915,7 +1915,7 @@ def test_manager_adds_an_evening_snack_at_half_a_meal(
 
 def marufs_meals(today: dict[str, Any]) -> list[tuple[str, bool]]:
     """Maruf's own meals and mark in each session a plan changed today."""
-    return [(each["own"], each["sure"]) for each in today["meals"]]
+    return [(each["own"], each["sure"]) for each in today["members"][0]["meals"]]
 
 
 def test_member_is_not_eating_today_then_eats_lunch_after_all(
@@ -1972,7 +1972,7 @@ def test_member_is_not_eating_today_then_eats_lunch_after_all(
     assert marufs_meals(planned["today"]) == [("0.0", True), ("0.0", True)]
     assert marufs_meals(eating.json()["data"]["today"])[0] == ("1.0", True)
     assert undone.status_code == 200
-    meal = undone.json()["data"]["today"]["meals"][0]
+    meal = undone.json()["data"]["today"]["members"][0]["meals"][0]
     assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
     assert [each["cook_for"] for each in today["sessions"]] == ["3.0", "3.0"]
 
@@ -2230,7 +2230,7 @@ def test_undoing_a_meal_answers_200_with_the_meal_and_totals(
 
     assert response.status_code == 200
     change = response.json()["data"]["today"]
-    meal = change["meals"][0]
+    meal = change["members"][0]["meals"][0]
     assert (meal["own"], meal["sure"], meal["is_default"]) == ("1.0", False, True)
     assert change["sessions"][0]["cook_for"] == "3.0"
 
@@ -2370,21 +2370,24 @@ def test_member_is_eating_all_today_then_undoes_it(
     planned = eating.json()["data"]
     assert planned["saved"] == 2
     change = planned["today"]
-    assert [(m["own"], m["sure"]) for m in change["meals"]] == [
+    assert [(m["own"], m["sure"]) for m in change["members"][0]["meals"]] == [
         ("1.0", True),
         ("1.0", True),
     ]
-    assert Decimal(change["member_total"]) == 2
+    assert Decimal(change["members"][0]["member_total"]) == 2
     assert [(s["id"], Decimal(s["cook_for"])) for s in change["sessions"]] == [
         (lunch, 3),
         (dinner, 3),
     ]
     assert Decimal(change["cook_for_total"]) == 6
-    assert "members" not in change
+    assert [each["membership_id"] for each in change["members"]] == [str(flat.maruf.id)]
     assert undone.status_code == 200
     back = undone.json()["data"]
     assert back["saved"] == 2
-    assert [(m["own"], m["sure"], m["is_default"]) for m in back["today"]["meals"]] == [
+    assert [
+        (m["own"], m["sure"], m["is_default"])
+        for m in back["today"]["members"][0]["meals"]
+    ] == [
         ("1.0", False, True),
         ("1.0", False, True),
     ]

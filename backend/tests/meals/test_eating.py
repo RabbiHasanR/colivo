@@ -1,7 +1,8 @@
 import uuid
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlmodel import Session, col, select
@@ -47,7 +48,7 @@ def meal_in(today: TodayChangeOut | None, at: int = 0) -> tuple[Decimal, Decimal
     """My own and guest meals and mark in the ``at``-th session that changed
     today (lunch is the first while breakfast is off)."""
     assert today is not None
-    meal = today.meals[at]
+    meal = today.members[0].meals[at]
     return meal.own, meal.guests, meal.sure
 
 
@@ -214,10 +215,10 @@ def test_a_plan_answers_only_my_changed_meals_today(
     planned = eating.plan_meals(session, flat.maruf, plan(flat, "Lunch"), clock())
 
     assert planned.today is not None
-    assert [(m.meal_session_id, m.own, m.sure) for m in planned.today.meals] == [
-        (lunch, Decimal(1), True)
-    ]
-    assert planned.today.member_total == 2
+    assert [
+        (m.meal_session_id, m.own, m.sure) for m in planned.today.members[0].meals
+    ] == [(lunch, Decimal(1), True)]
+    assert planned.today.members[0].member_total == 2
     assert [(s.id, s.cook_for) for s in planned.today.sessions] == [(lunch, 3)]
     assert planned.today.cook_for_total == 6
 
@@ -314,7 +315,7 @@ TOMORROW = TODAY + timedelta(days=1)
     [
         pytest.param(breakfast_on, "Breakfast", TODAY, SkipReason.LOCKED, id="closed"),
         pytest.param(
-            lunch_confirmed, "Lunch", TODAY, SkipReason.LOCKED, id="confirmed"
+            lunch_confirmed, "Lunch", TODAY, SkipReason.CONFIRMED, id="confirmed"
         ),
         pytest.param(nothing, "Breakfast", TODAY, SkipReason.OFF, id="off"),
         pytest.param(
@@ -346,7 +347,10 @@ def test_a_meal_that_cant_change_is_skipped_with_why(
     planned = eating.plan_meals(session, flat.maruf, data, clock())
 
     skipped = SkippedOut(
-        meal_session_id=flat.sessions[kind].id, served_on=day, reason=reason
+        membership_id=flat.maruf.id,
+        meal_session_id=flat.sessions[kind].id,
+        served_on=day,
+        reason=reason,
     )
     assert planned.skipped[0] == skipped
     assert service.entry_of(session, flat.maruf.id, flat.sessions[kind].id, day) is None
@@ -371,7 +375,7 @@ def undo_lunch(session: Session, flat: Flat, clock: MovableClock) -> MealCountOu
         clock(),
     )
     assert undone.today is not None
-    return undone.today.meals[0]
+    return undone.today.members[0].meals[0]
 
 
 def test_undo_puts_the_meal_back_to_the_default(
@@ -448,10 +452,10 @@ def lunch_closes(session: Session, flat: Flat, clock: MovableClock) -> None:
 
 
 @pytest.mark.parametrize(
-    "given",
+    ("given", "reason"),
     [
-        pytest.param(lunch_closes, id="closed"),
-        pytest.param(lunch_confirmed, id="confirmed"),
+        pytest.param(lunch_closes, SkipReason.LOCKED, id="closed"),
+        pytest.param(lunch_confirmed, SkipReason.CONFIRMED, id="confirmed"),
     ],
 )
 def test_undo_skips_a_meal_that_cant_change(
@@ -459,12 +463,14 @@ def test_undo_skips_a_meal_that_cant_change(
     flat: Flat,
     clock: MovableClock,
     given: Callable[[Session, Flat, MovableClock], None],
+    reason: SkipReason,
 ) -> None:
     """
     GIVEN at 10:00 Maruf said he is not eating lunch and dinner (0, marked);
           then lunch closes, or Hijam confirms it
     WHEN  Maruf undoes lunch and dinner
-    THEN  lunch is skipped as locked and stays 0, marked; dinner is undone
+    THEN  lunch is skipped as locked (closed) or confirmed and stays 0,
+          marked; dinner is undone
     """
     lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
     eating.plan_meals(
@@ -480,7 +486,12 @@ def test_undo_skips_a_meal_that_cant_change(
     )
 
     assert undone.skipped == [
-        SkippedOut(meal_session_id=lunch, served_on=TODAY, reason=SkipReason.LOCKED)
+        SkippedOut(
+            membership_id=flat.maruf.id,
+            meal_session_id=lunch,
+            served_on=TODAY,
+            reason=reason,
+        )
     ]
     assert undone.saved == 1
     entry = service.entry_of(session, flat.maruf.id, lunch, TODAY)
@@ -753,3 +764,176 @@ def test_planned_days_stop_at_the_end_of_this_month(
     assert session.exec(
         select(MealEntry).where(MealEntry.served_on == date(2026, 12, 2))
     ).one()
+
+
+def test_manager_plans_for_chosen_members_as_their_own_plans(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov Maruf's own default lunch is 2; Rabbi has none
+    WHEN  Hijam (manager) plans eating lunch on 22 Nov for Maruf and Rabbi
+    THEN  Maruf's lunch is 2 and Rabbi's 1, both marked, each saved by Hijam
+    """
+    lunch = flat.sessions["Lunch"].id
+    defaults.save_my_defaults(
+        session,
+        flat.maruf,
+        MyDefaultsIn(
+            uses_home_default=True,
+            defaults=[MealDefaultIn(meal_session_id=lunch, own=Decimal(2))],
+        ),
+    )
+    tomorrow = day(22)
+
+    eating.plan_meals(
+        session,
+        flat.hijam,
+        MealPlanIn(
+            served_on=tomorrow,
+            eating=True,
+            sessions=[PlanSessionIn(meal_session_id=lunch)],
+            membership_ids=[flat.maruf.id, flat.rabbi.id],
+        ),
+        clock(),
+    )
+
+    saved = [
+        service.entry_of(session, member.id, lunch, tomorrow)
+        for member in (flat.maruf, flat.rabbi)
+    ]
+    assert [(each.own, each.sure_at is not None) for each in saved if each] == [
+        (Decimal(2), True),
+        (Decimal(1), True),
+    ]
+    editors = session.exec(
+        select(ChangeLog.changed_by).where(
+            col(ChangeLog.entity_id).in_([each.id for each in saved if each])
+        )
+    ).all()
+    assert editors == [flat.hijam.id, flat.hijam.id]
+
+
+def plan_for(
+    flat: Flat, members: list[Membership], *kinds: str, **changes: Any
+) -> MealPlanIn:
+    """A plan for ``members``: eating today in the sessions named, with changes."""
+    return MealPlanIn(
+        served_on=TODAY,
+        eating=True,
+        sessions=[PlanSessionIn(meal_session_id=flat.sessions[k].id) for k in kinds],
+        membership_ids=[member.id for member in members],
+    ).model_copy(update=changes)
+
+
+def test_the_closing_time_never_stops_the_owner_and_managers_plans(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 12:30 on 21 Nov; lunch closed at 12:00
+    WHEN  Hijam (manager) plans Maruf eating lunch today
+    THEN  it is saved, with nothing skipped
+    """
+    clock.now = datetime(2026, 11, 21, 6, 30, tzinfo=UTC)
+
+    planned = eating.plan_meals(
+        session, flat.hijam, plan_for(flat, [flat.maruf], "Lunch"), clock()
+    )
+
+    assert (planned.saved, planned.skipped) == (1, [])
+
+
+def test_a_plan_skips_a_confirmed_session_for_everyone(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Hijam (manager) confirmed today's lunch
+    WHEN  Hijam plans eating lunch today for himself and Maruf
+    THEN  nothing is saved; both are skipped as confirmed, each with its
+          member
+    """
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
+    lunch = flat.sessions["Lunch"].id
+
+    planned = eating.plan_meals(
+        session, flat.hijam, plan_for(flat, [flat.hijam, flat.maruf], "Lunch"), clock()
+    )
+
+    assert (planned.saved, planned.skipped) == (
+        0,
+        [
+            SkippedOut(
+                membership_id=member.id,
+                meal_session_id=lunch,
+                served_on=TODAY,
+                reason=SkipReason.CONFIRMED,
+            )
+            for member in (flat.hijam, flat.maruf)
+        ],
+    )
+
+
+def test_a_plan_for_others_skips_days_the_member_doesnt_live_there(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov Maruf's stay ends on 22 Nov (he no longer lives there)
+    WHEN  Hijam (manager) plans lunch on 21 and 22 Nov for Maruf
+    THEN  21 Nov is saved; 22 Nov is skipped as not living there, with Maruf
+    """
+    stay_of_maruf = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).one()
+    stay_of_maruf.ends_on = day(22)
+    session.flush()
+
+    planned = eating.plan_meals(
+        session,
+        flat.hijam,
+        plan_for(flat, [flat.maruf], "Lunch", until=day(22)),
+        clock(),
+    )
+
+    assert (planned.saved, planned.skipped) == (
+        1,
+        [
+            SkippedOut(
+                membership_id=flat.maruf.id,
+                meal_session_id=flat.sessions["Lunch"].id,
+                served_on=day(22),
+                reason=SkipReason.OUTSIDE_STAY,
+            )
+        ],
+    )
+
+
+def test_a_plan_for_others_answers_each_changed_members_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov nobody set dinner
+    WHEN  Hijam (manager) plans Maruf and Rabbi eating dinner today
+    THEN  today has each of them with dinner 1 and a total of 1, in the
+          order sent, and dinner's Cook for 2 once, as the day's
+    """
+    dinner = flat.sessions["Dinner"].id
+
+    planned = eating.plan_meals(
+        session, flat.hijam, plan_for(flat, [flat.maruf, flat.rabbi], "Dinner"), clock()
+    )
+
+    assert planned.today is not None
+    assert [
+        (
+            each.membership_id,
+            [(meal.meal_session_id, meal.own) for meal in each.meals],
+            each.member_total,
+        )
+        for each in planned.today.members
+    ] == [
+        (flat.maruf.id, [(dinner, Decimal(1))], Decimal(1)),
+        (flat.rabbi.id, [(dinner, Decimal(1))], Decimal(1)),
+    ]
+    assert [(each.id, each.cook_for) for each in planned.today.sessions] == [
+        (dinner, Decimal(2))
+    ]
+    assert planned.today.cook_for_total == Decimal(2)
