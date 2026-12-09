@@ -1,9 +1,10 @@
 import uuid
-from datetime import date, datetime
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
@@ -14,12 +15,14 @@ from app.modules.homes.dates import day_text, home_today
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.constants import PLAN_OUT_OF_RANGE
-from app.modules.meals.models import MealSession
+from app.modules.meals.models import MealEntry, MealSession
 from app.modules.meals.schemas import (
     CookForOut,
     MealPlanIn,
     MealPlanOut,
     MealUndoIn,
+    PlannedOut,
+    PlannedSessionOut,
     SkippedOut,
     SkipReason,
     TodayChangeOut,
@@ -305,3 +308,78 @@ def put_back(
             old_values=service.counts(entry),
         )
         session.delete(entry)
+
+
+def planned_meals(
+    session: Session, member: Membership, now: datetime
+) -> list[PlannedOut]:
+    """My answered meals from today to the end of next month, as runs (B65).
+
+    Args:
+        session: The database session.
+        member: Whose meals: the one asking.
+        now: The current time.
+
+    Returns:
+        Runs of consecutive days answered the same way, in sessions that are
+        on, by first day, eating first.
+    """
+    today = home_today(session, member.home_id, now)
+    order = {
+        each.id: place
+        for place, each in enumerate(service.sessions_on(session, member.home_id))
+    }
+    answered = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == member.id,
+            col(MealEntry.served_on).between(today, service.last_meal_day(today)),
+            col(MealEntry.sure_at).is_not(None),
+        )
+    ).all()
+    return runs_of(
+        (each.served_on, each.meal_session_id, each.own)
+        for each in sorted(
+            (each for each in answered if each.meal_session_id in order),
+            key=lambda each: (each.served_on, order[each.meal_session_id]),
+        )
+    )
+
+
+def runs_of(meals: Iterable[tuple[date, uuid.UUID, Decimal]]) -> list[PlannedOut]:
+    """Group answered meals into runs of days answered the same way (B65).
+
+    Args:
+        meals: Each answered meal's date, session and own meals, by date and
+            in the order of the day.
+
+    Returns:
+        Runs of consecutive days with the same answer, sessions and counts,
+        by first day, eating first.
+    """
+    days: dict[date, dict[bool, list[PlannedSessionOut]]] = {}
+    for served_on, meal_session_id, own in meals:
+        days.setdefault(served_on, {True: [], False: []})[own > 0].append(
+            PlannedSessionOut(meal_session_id=meal_session_id, own=own)
+        )
+    runs: list[PlannedOut] = []
+    latest: dict[bool, PlannedOut] = {}
+    for served_on in sorted(days):
+        for answer in (True, False):
+            sessions = days[served_on][answer]
+            run = latest.get(answer)
+            if (
+                run
+                and run.sessions == sessions
+                and run.until == served_on - timedelta(days=1)
+            ):
+                run.until = served_on
+            elif sessions:
+                latest[answer] = PlannedOut(
+                    id=f"{served_on}:{'eating' if answer else 'not-eating'}",
+                    served_on=served_on,
+                    until=served_on,
+                    eating=answer,
+                    sessions=sessions,
+                )
+                runs.append(latest[answer])
+    return runs

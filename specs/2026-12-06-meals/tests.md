@@ -828,7 +828,7 @@ instead of the grid changed in place.
 
 ## Group 16 — Planned days
 
-Backend acceptance: `backend/tests/meals/test_api.py::test_member_sees_and_clears_planned_days`
+Backend acceptance: `backend/tests/meals/test_api.py::test_member_sees_and_clears_planned_days` ✅ (passed with B65)
 (on Thu 26 Nov at 10:00, the home's default 1 for lunch and dinner: Maruf
 plans not eating 27–29 Nov in lunch and dinner, and eating 1–3 Dec with
 lunch 2 and dinner default → `GET /meal-entries/planned` answers two runs:
@@ -852,9 +852,9 @@ no test changed).
 
 ### B65 — My answered meals from today to next month's end, as runs
 
-- [x] T65.1 unit — `test_runs_join_consecutive_days_with_the_same_answer` (parameterised over `runs_of`: 27–29 Nov not eating lunch and dinner → one run; 27 and 29 Nov → two runs; lunch 2 on 27 Nov and 1 on 28 Nov → two runs; eating lunch and not eating dinner 27–28 Nov → two runs, eating first)
-- [x] T65.2 unit — `test_planned_meals_are_mine_answered_from_today` (Maruf ✗ on 20, 21 and 22 Nov, lunch 1 set without a mark on 23 Nov, Rabbi ✓ on 22 Nov → one run, 21–22 Nov, Maruf's)
-- [x] T65.3 unit — `test_planned_meals_leave_out_sessions_that_are_off` (Maruf ✗ in breakfast and lunch on 22 Nov, then breakfast turned off → the run has lunch only)
+- [x] T65.1 unit — `test_runs_join_consecutive_days_with_the_same_answer` ✅ (parameterised over `runs_of`: 27–29 Nov not eating lunch and dinner → one run; 27 and 29 Nov → two runs; lunch 2 on 27 Nov and 1 on 28 Nov → two runs; eating lunch and not eating dinner 27–28 Nov → two runs, eating first)
+- [x] T65.2 unit — `test_planned_meals_are_mine_answered_from_today` ✅ (Maruf ✗ on 20, 21 and 22 Nov, lunch 1 set without a mark on 23 Nov, Rabbi ✓ on 22 Nov → one run, 21–22 Nov, Maruf's)
+- [x] T65.3 unit — `test_planned_meals_leave_out_sessions_that_are_off` ✅ (Maruf ✗ in breakfast and lunch on 22 Nov, breakfast off → the run has lunch only; passed at once, the filter came with T65.2; checked without it)
 - [ ] T65.4 integration — `GET /meal-entries/planned` answers 200 with the runs _(the backend acceptance test does it at the API)_
 - [ ] T65.5 integration — 403, 404 and 422 _(none apply: no input and no member; always the asker's own meals, as T55.7)_
 - [ ] T65.6 unit — someone not living here gets an empty list _(they have no meals: T65.2's "mine" covers it)_

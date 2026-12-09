@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
@@ -5,7 +6,7 @@ from decimal import Decimal
 import pytest
 from sqlmodel import Session, col, select
 
-from app.modules.accounts.models import MembershipPeriod
+from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, eating, service
 from app.modules.meals.models import MealEntry
@@ -586,4 +587,149 @@ def test_the_grid_marks_the_meals_their_member_answered(
         ("Maruf", "Lunch", True),
         ("Rabbi", "Dinner", False),
         ("Rabbi", "Lunch", False),
+    ]
+
+
+LUNCH = uuid.UUID("01a1fd00-0000-7000-8000-0000000003a1")
+DINNER = uuid.UUID("01a1fd00-0000-7000-8000-0000000003a2")
+NOV = 11
+
+
+def day(number: int) -> date:
+    """A day of November 2026."""
+    return date(2026, NOV, number)
+
+
+@pytest.mark.parametrize(
+    ("meals", "runs"),
+    [
+        pytest.param(
+            [(day(d), s, 0) for d in (27, 28, 29) for s in (LUNCH, DINNER)],
+            [(day(27), day(29), False, [(LUNCH, 0), (DINNER, 0)])],
+            id="three days, one run",
+        ),
+        pytest.param(
+            [(day(27), LUNCH, 0), (day(29), LUNCH, 0)],
+            [
+                (day(27), day(27), False, [(LUNCH, 0)]),
+                (day(29), day(29), False, [(LUNCH, 0)]),
+            ],
+            id="a gap, two runs",
+        ),
+        pytest.param(
+            [(day(27), LUNCH, 2), (day(28), LUNCH, 1)],
+            [
+                (day(27), day(27), True, [(LUNCH, 2)]),
+                (day(28), day(28), True, [(LUNCH, 1)]),
+            ],
+            id="another count, two runs",
+        ),
+        pytest.param(
+            [
+                (day(d), s, 1 if s == LUNCH else 0)
+                for d in (27, 28)
+                for s in (LUNCH, DINNER)
+            ],
+            [
+                (day(27), day(28), True, [(LUNCH, 1)]),
+                (day(27), day(28), False, [(DINNER, 0)]),
+            ],
+            id="eating and not eating, eating first",
+        ),
+    ],
+)
+def test_runs_join_consecutive_days_with_the_same_answer(
+    meals: list[tuple[date, uuid.UUID, int]],
+    runs: list[tuple[date, date, bool, list[tuple[uuid.UUID, int]]]],
+) -> None:
+    """
+    GIVEN a member's answered meals, by date and in the order of the day
+    WHEN  they are grouped into runs
+    THEN  consecutive days with the same answer, sessions and counts are one
+          run; a gap, another count or the other answer starts another
+    """
+    found = eating.runs_of(
+        (served_on, session_id, Decimal(own)) for served_on, session_id, own in meals
+    )
+
+    assert [
+        (
+            run.served_on,
+            run.until,
+            run.eating,
+            [(each.meal_session_id, each.own) for each in run.sessions],
+        )
+        for run in found
+    ] == runs
+
+
+def answer(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    member: Membership,
+    kind: str,
+    served_on: date,
+    own: int = 0,
+    sure: bool = True,
+) -> None:
+    """``member``'s own meals in a session on a date, marked unless not
+    ``sure``, set straight in the database (no checks)."""
+    service.put_entry(
+        session,
+        member,
+        member,
+        flat.sessions[kind].id,
+        served_on,
+        own=Decimal(own),
+        sure=sure,
+        now=clock(),
+    )
+
+
+def test_planned_meals_are_mine_answered_from_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf said not eating lunch on 20, 21 and 22
+          Nov, and set lunch 1 on 23 Nov without a mark; Rabbi said eating
+          lunch on 22 Nov
+    WHEN  Maruf's planned meals are read
+    THEN  they are one run: not eating lunch on 21 and 22 Nov
+    """
+    for number in (20, 21, 22):
+        answer(session, flat, clock, flat.maruf, "Lunch", day(number))
+    answer(session, flat, clock, flat.maruf, "Lunch", day(23), own=1, sure=False)
+    answer(session, flat, clock, flat.rabbi, "Lunch", day(22), own=1)
+
+    planned = eating.planned_meals(session, flat.maruf, clock())
+
+    lunch = flat.sessions["Lunch"].id
+    assert [
+        (
+            run.served_on,
+            run.until,
+            run.eating,
+            [(s.meal_session_id, s.own) for s in run.sessions],
+        )
+        for run in planned
+    ] == [(day(21), day(22), False, [(lunch, 0)])]
+
+
+def test_planned_meals_leave_out_sessions_that_are_off(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf said not eating breakfast and lunch on
+          22 Nov, and breakfast is off
+    WHEN  his planned meals are read
+    THEN  the run has lunch only
+    """
+    for kind in ("Breakfast", "Lunch"):
+        answer(session, flat, clock, flat.maruf, kind, day(22))
+
+    planned = eating.planned_meals(session, flat.maruf, clock())
+
+    assert [[s.meal_session_id for s in run.sessions] for run in planned] == [
+        [flat.sessions["Lunch"].id]
     ]

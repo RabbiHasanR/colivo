@@ -32,6 +32,7 @@ from app.modules.meals.schemas import (
     MealUndoIn,
     MyDefaultsIn,
     NewMealSessionIn,
+    PlannedOut,
     RequestDecidedOut,
     TodaysMealsOut,
 )
@@ -104,6 +105,20 @@ def plan_meals(
     set_response_message(request, "Meals planned")
     response.status_code = 200
     return eating.plan_meals(session, membership, data, clock())
+
+
+@router.get("/meal-entries/planned")
+def planned_meals(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[PlannedOut]:
+    """My answered meals from today to the end of next month, as runs (B65)."""
+    set_response_message(request, "Planned meals")
+    response.status_code = 200
+    return eating.planned_meals(session, membership, clock())
 
 
 @router.post("/meal-entries/undo")

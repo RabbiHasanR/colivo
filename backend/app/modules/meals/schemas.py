@@ -596,3 +596,22 @@ class MealPlanOut(BaseModel):
     skipped: list[SkippedOut]
     # None when no meal of today changed.
     today: TodayChangeOut | None
+
+
+class PlannedSessionOut(BaseModel):
+    """A session of a planned run, and my own meals in it (B65)."""
+
+    meal_session_id: uuid.UUID
+    own: Decimal
+
+
+class PlannedOut(BaseModel):
+    """Consecutive days I answered the same way, in the same sessions (B65)."""
+
+    # The first day and the answer: "2026-11-27:not-eating".
+    id: str
+    served_on: date
+    until: date
+    eating: bool
+    # In the order of the day.
+    sessions: list[PlannedSessionOut]

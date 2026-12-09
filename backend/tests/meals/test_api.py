@@ -2341,7 +2341,6 @@ def planned_runs(client: TestClient) -> list[tuple[Any, ...]]:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: see and clear planned days")
 def test_member_sees_and_clears_planned_days(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
