@@ -1,13 +1,19 @@
 import Component from '@glimmer/component';
+import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
+import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
-import type { MealPlanFields, TodaySession } from '../../services/meals';
+import type {
+  MealPlanFields,
+  Planned,
+  TodaySession,
+} from '../../services/meals';
 import { planUntil, type PlanFor } from '../../utils/dates';
-import { planDoneText, steppedPlan } from '../../utils/meals';
+import { planDoneText, plannedText, steppedPlan } from '../../utils/meals';
 import { refusalFrom } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -59,6 +65,26 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   @tracked done: string | null = null;
   /** Counts pressed, by session id; none is "default". */
   @tracked counts: Record<string, string | null> = {};
+  /** My planned days (B66); none until read. */
+  @tracked planned: Planned[] | null = null;
+
+  constructor(owner: Owner, args: PlanDaysDialogSignature['Args']) {
+    super(owner, args);
+    void this.readPlanned();
+  }
+
+  /** Read my planned days: from the cache while fresh (B66). */
+  async readPlanned(): Promise<void> {
+    // Tests wait for the read, as they wait for a request.
+    this.planned = await waitForPromise(this.meals.readPlanned());
+  }
+
+  runText = (run: Planned): string => plannedText(run, this.args.sessions);
+
+  /** My planned days have been read (none planned is a list too). */
+  get readDone(): boolean {
+    return this.planned !== null;
+  }
 
   /** The ticked sessions, which the plan is for. */
   get ticked(): TodaySession[] {
@@ -159,6 +185,32 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
       data-test-plan-dialog
     >
       <form class="flex flex-col gap-3" {{on "submit" this.save}}>
+        {{#if this.readDone}}
+          <section class="flex flex-col gap-1" aria-label="Planned">
+            <h3 class="text-xs font-semibold text-muted">Planned</h3>
+            {{#each this.planned as |run|}}
+              <div
+                class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
+                data-test-planned-run={{run.id}}
+              >
+                <span>{{this.runText run}}</span>
+                <span class="flex gap-3">
+                  <Button
+                    @variant="link"
+                    data-test-planned-edit={{run.id}}
+                  >Edit</Button>
+                  <Button
+                    @variant="link"
+                    data-test-planned-clear={{run.id}}
+                  >Clear</Button>
+                </span>
+              </div>
+            {{else}}
+              <p class="text-sm text-muted" data-test-planned-none>Nothing
+                planned yet.</p>
+            {{/each}}
+          </section>
+        {{/if}}
         <div
           role="group"
           aria-label="Eating or not"

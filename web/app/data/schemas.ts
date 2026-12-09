@@ -113,6 +113,13 @@ export const schemas = [
     weight: true,
     closes_at: true,
   }),
+  // A run of days I answered the same way (B65), named `2026-11-27:not-eating`.
+  resource<Schemas['PlannedOut']>('meal-plan', {
+    served_on: true,
+    until: true,
+    eating: true,
+    sessions: true,
+  }),
   resource<Schemas['MealDefaultsOut']>('meal-defaults', {
     uses_home_default: true,
     sessions: true,

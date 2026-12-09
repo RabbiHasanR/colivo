@@ -55,6 +55,7 @@ module('Acceptance | plan days', function (hooks) {
         [todaysMeals({ members: [away], my_membership_id: MARUF_ID })],
         plans,
       ),
+      plannedMealsApi(),
     );
     await visit('/');
     log.clear();
@@ -64,7 +65,10 @@ module('Acceptance | plan days', function (hooks) {
     await click('[data-test-plan-for="days"]');
     await click('[data-test-plan-save]');
 
-    assert.deepEqual(await log.sent(), ['POST meal-entries/plan']);
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/plan',
+    ]);
     assert.deepEqual(plans, [
       {
         served_on: '2026-11-21',

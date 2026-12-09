@@ -7,6 +7,8 @@ import {
   DINNER_ID,
   LUNCH_ID,
   planMealsApi,
+  plannedMealsApi,
+  plannedRun,
   todaySession,
   todaysMeals,
   type MealPlanFields,
@@ -20,7 +22,59 @@ const SESSIONS = [
 
 module('Integration | Component | meals/plan-days-dialog', function (hooks) {
   setupRenderingTest(hooks);
-  setupMsw(hooks);
+  // Nothing planned, unless a test says otherwise.
+  setupMsw(hooks, plannedMealsApi());
+
+  test('Plan days lists each planned run with Edit and Clear, or Nothing planned yet', async function (assert) {
+    // GIVEN Maruf planned not eating lunch and dinner 27–29 Nov and eating
+    //       lunch 2 on 1 Dec; or nothing
+    // WHEN  Plan days opens
+    // THEN  each run has a line with Edit and Clear; with none, "Nothing
+    //       planned yet."
+    const runs = [
+      plannedRun('2026-11-27', '2026-11-29', [
+        [LUNCH_ID, '0.0'],
+        [DINNER_ID, '0.0'],
+      ]),
+      plannedRun('2026-12-01', '2026-12-01', [[LUNCH_ID, '2.0']]),
+    ];
+    worker.use(plannedMealsApi(runs));
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-test-planned-run]')].map((line) =>
+        line.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+      [
+        '✗ Not eating · 27–29 Nov · Lunch, Dinner Edit Clear',
+        '✓ Eating · 1 Dec · Lunch 2 Edit Clear',
+      ],
+    );
+    assert.dom('[data-test-planned-none]').doesNotExist();
+
+    worker.use(plannedMealsApi([]));
+    this.owner.lookup('service:store').clearCache();
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @onClose={{close}}
+        />
+      </template>,
+    );
+    assert.dom('[data-test-planned-run]').doesNotExist();
+    assert.dom('[data-test-planned-none]').hasText('Nothing planned yet.');
+  });
 
   test('eating with lunch 2 and dinner left at default, for the rest of the month, sends one plan', async function (assert) {
     // GIVEN Plan days is open on 21 Nov, with lunch and dinner

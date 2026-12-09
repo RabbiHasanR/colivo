@@ -38,6 +38,8 @@ export type Skipped = Schemas['SkippedOut'];
 export type TodayChange = Schemas['TodayChangeOut'];
 /** My own meals to put back to the default (B57, B63). */
 export type MealUndoFields = Schemas['MealUndoIn'];
+/** A run of days I answered the same way (B65). */
+export type Planned = Schemas['PlannedOut'];
 /** A meal session on Home rules, and what saving them sends. */
 export type ChangeRequest = Schemas['ChangeRequestOut'];
 export type ChangeRequestFields = Schemas['ChangeRequestIn'];
@@ -115,6 +117,14 @@ export function planMeals(fields: MealPlanFields) {
  */
 export function undoMeals(fields: MealUndoFields) {
   return jsonRequest('POST', 'meal-entries/undo', fields);
+}
+
+/**
+ * My answered meals from today to the end of next month, as runs (B65):
+ * a record per run, kept in the cache.
+ */
+export function getPlannedMeals() {
+  return readRequest('meal-entries/planned', { resource: 'meal-plan' });
 }
 
 /** The home's meal sessions for Home rules, with their weights this month. */

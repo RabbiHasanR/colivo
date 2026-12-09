@@ -847,8 +847,11 @@ Clear on the second sends one undo `{27 Nov, 29 Nov, [dinner]}` and one GET)
 Choices from the sketch: the run's dates are `served_on` and `until`, as a
 plan's (requirements.md's API row said `from`); only sessions that are on;
 a count shows when it isn't 1. The Plan days dialog tests answer
-`GET /meal-entries/planned` with an empty list by default (an added mock,
-no test changed).
+`GET /meal-entries/planned` with an empty list by default (an added mock).
+
+Changed existing tests (while building B66): group 14's web acceptance
+test (member plans three days away) now answers `GET /meal-entries/planned`
+and expects that GET before the plan, as opening Plan days reads the list.
 
 ### B65 — My answered meals from today to next month's end, as runs
 
@@ -861,9 +864,9 @@ no test changed).
 
 ### B66 — Plan days opens with the Planned list, read once and kept
 
-- [x] T66.1 web unit — `plannedText` (parameterised: not eating 27–29 Nov → "✗ Not eating · 27–29 Nov · Lunch, Dinner"; eating 1–5 Dec, lunch 2, dinner 1 → "✓ Eating · 1–5 Dec · Lunch 2, Dinner"; 30 Nov – 2 Dec → "… · 30 Nov – 2 Dec · …"; one day → "… · 27 Nov · …"; `utils/meals-test.ts`)
-- [x] T66.2 web integration — `Plan days lists each planned run with Edit and Clear, or Nothing planned yet` (`plan-days-dialog-test.gts`)
-- [x] T66.3 web unit — `readPlanned` reads once while fresh, and again after a plan, an undo or a save (loop over the three; `services/meals-test.ts`)
+- [x] T66.1 web unit — `plannedText` ✅ (parameterised: not eating 27–29 Nov → "✗ Not eating · 27–29 Nov · Lunch, Dinner"; eating 1–5 Dec, lunch 2, dinner 1 → "✓ Eating · 1–5 Dec · Lunch 2, Dinner"; 30 Nov – 2 Dec → "… · 30 Nov – 2 Dec · …"; one day → "… · 27 Nov · …"; `utils/meals-test.ts`)
+- [x] T66.2 web integration — `Plan days lists each planned run with Edit and Clear, or Nothing planned yet` (`plan-days-dialog-test.gts`) ✅
+- [x] T66.3 web unit — `readPlanned` reads once while fresh, and again after a plan, an undo or a save (loop over the three; `services/meals-test.ts`) ✅
 - [ ] T66.4 web — the runs are grouped right _(the API's work, T65.1; the web shows what it sends)_
 
 ### B67 — Edit fills the form with a run; Clear puts it back to the default

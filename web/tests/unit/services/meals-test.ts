@@ -19,6 +19,7 @@ import {
   mealMonthApi,
   mealSessionsApi,
   planMealsApi,
+  plannedMealsApi,
   undoMealsApi,
   saveHomeGuestsApi,
   saveMealsApi,
@@ -658,4 +659,69 @@ module('Unit | Service | meals', function (hooks) {
     assert.deepEqual(await log.sent(), ['PUT meal-entries']);
     assert.true(meals.month?.entries[0]?.sure);
   });
+
+  const changes: Array<
+    [string, string, (meals: MealsService) => Promise<unknown>]
+  > = [
+    // [the change, its request, how it is made]
+    [
+      'a plan',
+      'POST meal-entries/plan',
+      (meals) =>
+        meals.planMeals({
+          served_on: '2026-11-27',
+          eating: false,
+          sessions: [{ meal_session_id: LUNCH_ID }],
+        }),
+    ],
+    [
+      'an undo',
+      'POST meal-entries/undo',
+      (meals) =>
+        meals.undoMeals({
+          served_on: '2026-11-27',
+          meal_session_ids: [LUNCH_ID],
+        }),
+    ],
+    [
+      'a save',
+      'PUT meal-entries',
+      (meals) =>
+        meals.saveMeals({
+          membership_id: MARUF_ID,
+          meal_session_id: LUNCH_ID,
+          served_on: '2026-11-27',
+          own: '2',
+          guests: '0',
+        }),
+    ],
+  ];
+  for (const [change, request, make] of changes) {
+    test(`the planned days are read once while fresh, and again after ${change}`, async function (assert) {
+      // GIVEN nothing read yet
+      // WHEN  the planned days are read twice, then after the change once
+      //       more
+      // THEN  they are sent for once, then the change, then once again
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        plannedMealsApi(),
+        planMealsApi([todaysMeals()]),
+        undoMealsApi([todaysMeals()]),
+        saveMealsApi({ member_total: '2', cook_for: '2', cook_for_total: '2' }),
+      );
+      const meals = mealsService(this.owner);
+
+      await meals.readPlanned();
+      await meals.readPlanned();
+      await make(meals);
+      await meals.readPlanned();
+
+      assert.deepEqual(await log.sent(), [
+        'GET meal-entries/planned',
+        request,
+        'GET meal-entries/planned',
+      ]);
+    });
+  }
 });

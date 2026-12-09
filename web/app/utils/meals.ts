@@ -207,3 +207,39 @@ export function myDefaultsIn(
   );
   return { uses_home_default: usesHome, defaults };
 }
+
+/** A planned run (B65), as `GET /meal-entries/planned` sends it. */
+interface PlannedRun {
+  served_on: string;
+  until: string;
+  eating: boolean;
+  sessions: Array<{ meal_session_id: string; own: string }>;
+}
+
+/**
+ * A planned run as Plan days lists it (B66): "✗ Not eating · 27–29 Nov ·
+ * Lunch, Dinner", "✓ Eating · 1–5 Dec · Lunch 2, Dinner".
+ */
+export function plannedText(
+  run: PlannedRun,
+  sessions: Array<{ id: string; name: string }>,
+): string {
+  const answer = run.eating ? '✓ Eating' : '✗ Not eating';
+  const names = run.sessions.map(({ meal_session_id, own }) => {
+    const name =
+      sessions.find((session) => session.id === meal_session_id)?.name ??
+      'A meal';
+    const count = mealCount(own);
+    return count === '0' || count === '1' ? name : `${name} ${count}`;
+  });
+  return `${answer} · ${planDays(run.served_on, run.until)} · ${names.join(', ')}`;
+}
+
+/** A run's days: "27 Nov", "27–29 Nov", or "30 Nov – 2 Dec" across months. */
+function planDays(from: string, until: string): string {
+  if (from === until) return dayMonth(from);
+  if (from.slice(0, 7) === until.slice(0, 7)) {
+    return `${Number(from.slice(8))}–${dayMonth(until)}`;
+  }
+  return `${dayMonth(from)} – ${dayMonth(until)}`;
+}

@@ -4,9 +4,15 @@ import {
   mealCount,
   mealText,
   myDefaultsIn,
+  plannedText,
   stepped,
   steppedGuests,
 } from 'colivo-web/utils/meals';
+import {
+  DINNER_ID,
+  LUNCH_ID,
+  plannedRun,
+} from 'colivo-web/tests/helpers/meals';
 
 module('Unit | Utils | meals', function () {
   test('answerOf reads eating or not eating from the mark and the count', function (assert) {
@@ -107,6 +113,53 @@ module('Unit | Utils | meals', function () {
         sent,
         `${usesHome ? 'using' : 'not using'} the home's, lunch ${lunch}, dinner ${dinner}`,
       );
+    }
+  });
+
+  test('plannedText writes a planned run as Plan days lists it', function (assert) {
+    // GIVEN planned runs: not eating, eating with counts, across months,
+    //       and one day
+    // WHEN  each is written
+    // THEN  the answer, the days and the sessions, a count only when it
+    //       isn't 1
+    const sessions = [
+      { id: LUNCH_ID, name: 'Lunch' },
+      { id: DINNER_ID, name: 'Dinner' },
+    ];
+    const cases: Array<[Parameters<typeof plannedRun>, string]> = [
+      [
+        [
+          '2026-11-27',
+          '2026-11-29',
+          [
+            [LUNCH_ID, '0.0'],
+            [DINNER_ID, '0.0'],
+          ],
+        ],
+        '✗ Not eating · 27–29 Nov · Lunch, Dinner',
+      ],
+      [
+        [
+          '2026-12-01',
+          '2026-12-05',
+          [
+            [LUNCH_ID, '2.0'],
+            [DINNER_ID, '1.0'],
+          ],
+        ],
+        '✓ Eating · 1–5 Dec · Lunch 2, Dinner',
+      ],
+      [
+        ['2026-11-30', '2026-12-02', [[LUNCH_ID, '1.5']]],
+        '✓ Eating · 30 Nov – 2 Dec · Lunch 1.5',
+      ],
+      [
+        ['2026-11-27', '2026-11-27', [[DINNER_ID, '0.0']]],
+        '✗ Not eating · 27 Nov · Dinner',
+      ],
+    ];
+    for (const [run, text] of cases) {
+      assert.strictEqual(plannedText(plannedRun(...run), sessions), text);
     }
   });
 });

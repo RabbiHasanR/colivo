@@ -10,6 +10,7 @@ import {
   getMealDefaults,
   getMealMonth,
   getMealSessions,
+  getPlannedMeals,
   getTodaysMeals,
   planMeals,
   saveHomeGuests,
@@ -35,6 +36,7 @@ import {
   type MealSession,
   type MealSessionFields,
   type NewMealSessionFields,
+  type Planned,
   type SavedMealDay,
   type SavedMeals,
   type SessionDay,
@@ -50,6 +52,7 @@ import type Store from './store';
 export type {
   ChangeRequest,
   MealPlanFields,
+  Planned,
   Skipped,
   ChangeRequestFields,
   ConfirmFields,
@@ -243,6 +246,18 @@ export default class MealsService extends Service {
       saveMealEntry(fields),
     );
     this.showSaved(content);
+    // A count of an answered meal is part of its planned run (B66).
+    this.store.markStale('meal-plan');
+  }
+
+  /**
+   * My planned days, for Plan days (B66): read from the cache while fresh,
+   * and again after a plan, an undo or a save.
+   */
+  async readPlanned(): Promise<Planned[]> {
+    const { content } =
+      await this.store.request<Doc<Planned[]>>(getPlannedMeals());
+    return content.data;
   }
 
   /**
@@ -454,6 +469,7 @@ export default class MealsService extends Service {
       this.showToday({ sessions, cook_for_total, members });
     }
     this.gridsStale(fields.served_on, fields.until ?? fields.served_on);
+    this.store.markStale('meal-plan');
     return { saved: answer.saved, skipped: answer.skipped };
   }
 
