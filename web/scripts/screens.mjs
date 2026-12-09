@@ -907,11 +907,12 @@ const PAGES = [
     click: '[data-test-home-guests="2026-12-06"]',
   },
   {
-    name: 'meals-confirm',
+    // Plan days on Meals, for chosen members (B77, B78).
+    name: 'meals-plan-days',
     path: '/meals',
     loggedIn: true,
-    click: '[data-test-confirm-range]',
-    then: '[data-test-confirm-choice="range"]',
+    click: '[data-test-plan-days]',
+    then: '[data-test-plan-whose="chosen"]',
   },
   { ...asMember('meals', '/meals'), height: 1400 },
   {

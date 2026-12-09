@@ -315,7 +315,7 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
           <div
             role="group"
             aria-label="Whose meals"
-            class="{{SEGMENT_TRACK}} grid sm:grid-cols-3"
+            class="{{SEGMENT_TRACK}} grid sm:grid-cols-[auto_auto_auto]"
           >
             {{#each this.whoseChoices as |choice|}}
               <button
