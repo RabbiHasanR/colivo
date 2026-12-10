@@ -345,6 +345,18 @@ After this phase, everyone sees what needs them and nothing is lost.
 - **Messages**: home group chat and one-to-one.
 - **History** on every entry; soft delete with a reason, per the deletion
   rules.
+- **Meal change requests notify** (asked for on 10 Dec 2026): when a
+  member asks, the owner and managers get a notification; when one of
+  them approves or declines, the member gets one with the answer. Then
+  update what Phase 3 built without notifications:
+  - Home's **Needs you** card and Meals' **Change requests** card
+    (Phase 3 group 28) read the open requests fresh on every visit and
+    don't update on a page left open: they follow the Inbox instead.
+  - The member sees "Approved" or "Declined" only on Home, for today's
+    meals (group 9, B41); an answer for an earlier day (group 27) shows
+    only as the changed count in the grid. The notification carries it.
+  - Fold the Needs you rows into the Inbox's "things to confirm" (the
+    design's Needs you rows link to the Inbox).
 
 ## Phase 9 — Web MVP ⏳ Not started
 
