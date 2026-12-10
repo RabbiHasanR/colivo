@@ -298,4 +298,31 @@ module('Integration | Component | members/stays-card', function (hooks) {
 
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');
   });
+
+  test('a refused Undo leaving shows its message in the dialog, which stays open', async function (assert) {
+    // GIVEN Maruf left Room B on 2 Dec, and Sumi took his bed since
+    // WHEN  the owner undoes his leaving
+    // THEN  the dialog says the room is full now and stays open; the card is
+    //       unchanged
+    const refusal = 'Room B is full now.';
+    worker.use(
+      http.post('*/api/v1/members/:id/stays/:stayId/undo-leaving', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 409 },
+        ),
+      ),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-undo-leaving]');
+    await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
+
+    assert
+      .dom('[data-test-undo-leaving-dialog] [data-test-confirm-error]')
+      .hasText(refusal);
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+  });
 });
