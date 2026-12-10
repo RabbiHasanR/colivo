@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { click, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -10,6 +11,7 @@ import {
   MARUF_ID,
   RABBI_ID,
   REQUEST_ID,
+  type ChangeRequest,
   type ChangeRequestFields,
   askChangeApi,
   changeRequest,
@@ -173,4 +175,65 @@ module('Acceptance | meal requests', function (hooks) {
       .includesText('Asked')
       .doesNotMatchSelector('button');
   });
+
+  test.todo(
+    'acceptance: manager sees a new request on Home',
+    async function (assert) {
+      // GIVEN a manager is logged in on 21 Nov; nobody has asked for a change
+      // WHEN  they open Home; Maruf asks to change his 20 Nov lunch to 1; the
+      //       manager opens Meals, comes back to Home and presses Approve
+      // THEN  Home first reads "All caught up"; Meals and Home each read the
+      //       requests again; Home then shows Needs you with 1 and Maruf's
+      //       request; Approve sends one approve and "All caught up" is back
+      const log = requestLog();
+      const asked = changeRequest({
+        served_on: '2026-11-20',
+        was_own: '0.0',
+        own: '1.0',
+      });
+      let waiting: ChangeRequest[] = [];
+      worker.use(
+        log.handler,
+        loggedInAs('manager'),
+        mealMonthApi(mealMonth()),
+        http.get('*/api/v1/meal-change-requests', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Change requests',
+            data: waiting,
+          }),
+        ),
+        decideRequestApi({
+          request: { ...asked, status: 'approved' },
+          entry: null,
+        }),
+      );
+      await visit('/');
+      assert.dom('[data-test-empty-state="inbox"]').exists();
+
+      waiting = [asked];
+      log.clear();
+      await click('[data-test-nav-meals]');
+      await click('[data-test-nav-home]');
+
+      assert.strictEqual(
+        (await log.sent()).filter((each) => each === 'GET meal-change-requests')
+          .length,
+        2,
+      );
+      assert.dom('[data-test-change-requests] h2').hasText('Needs you 1');
+      assert
+        .dom(`[data-test-change-request="${REQUEST_ID}"]`)
+        .includesText('Maruf · Lunch, 20 Nov · 0 → 1');
+      assert.dom('[data-test-empty-state="inbox"]').doesNotExist();
+
+      log.clear();
+      await click(`[data-test-approve="${REQUEST_ID}"]`);
+
+      assert.deepEqual(await log.sent(), [
+        `POST meal-change-requests/${REQUEST_ID}/approve`,
+      ]);
+      assert.dom('[data-test-empty-state="inbox"]').exists();
+    },
+  );
 });
