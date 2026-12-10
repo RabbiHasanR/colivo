@@ -129,51 +129,48 @@ module('Acceptance | meal requests', function (hooks) {
       .hasText('2');
   });
 
-  test.todo(
-    'acceptance: member asks to change an earlier day from the grid',
-    async function (assert) {
-      // GIVEN Maruf (a member) is logged in on 21 Nov; yesterday's lunch
-      //       (20 Nov) can't be changed by him any more
-      // WHEN  on Meals he clicks his 20 Nov lunch, presses + once and Send
-      // THEN  one request for 20 Nov lunch is sent, nothing read again, and
-      //       the cell reads "Asked" and no longer opens
-      const log = requestLog();
-      const sent: ChangeRequestFields[] = [];
-      worker.use(
-        log.handler,
-        loggedInAs('member'),
-        mealMonthApi(
-          mealMonth({
-            members: [
-              gridMember(MARUF_ID, 'Maruf', [TODAY]),
-              gridMember(RABBI_ID, 'Rabbi Hasan', []),
-            ],
-          }),
-        ),
-        todaysMealsApi(todaysMeals({ my_membership_id: MARUF_ID })),
-        changeRequestsApi([]),
-        askChangeApi(sent),
-      );
-      await visit('/meals');
-      log.clear();
+  test('acceptance: member asks to change an earlier day from the grid', async function (assert) {
+    // GIVEN Maruf (a member) is logged in on 21 Nov; yesterday's lunch
+    //       (20 Nov) can't be changed by him any more
+    // WHEN  on Meals he clicks his 20 Nov lunch, presses + Own once (0.5) and Send
+    // THEN  one request for 20 Nov lunch is sent, nothing read again, and
+    //       the cell reads "Asked" and no longer opens
+    const log = requestLog();
+    const sent: ChangeRequestFields[] = [];
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      mealMonthApi(
+        mealMonth({
+          members: [
+            gridMember(MARUF_ID, 'Maruf', [TODAY]),
+            gridMember(RABBI_ID, 'Rabbi Hasan', []),
+          ],
+        }),
+      ),
+      todaysMealsApi(todaysMeals({ my_membership_id: MARUF_ID })),
+      changeRequestsApi([]),
+      askChangeApi(sent),
+    );
+    await visit('/meals');
+    log.clear();
 
-      await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
-      await click('[data-test-ask-dialog] [data-test-more="own"]');
-      await click('[data-test-ask-send]');
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
+    await click('[data-test-ask-dialog] [data-test-more="own"]');
+    await click('[data-test-ask-send]');
 
-      assert.deepEqual(await log.sent(), ['POST meal-change-requests']);
-      assert.deepEqual(sent, [
-        {
-          meal_session_id: LUNCH_ID,
-          served_on: '2026-11-20',
-          own: '1',
-          guests: '0',
-        },
-      ]);
-      assert
-        .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
-        .includesText('Asked')
-        .doesNotMatchSelector('button');
-    },
-  );
+    assert.deepEqual(await log.sent(), ['POST meal-change-requests']);
+    assert.deepEqual(sent, [
+      {
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-20',
+        own: '0.5',
+        guests: '0',
+      },
+    ]);
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
+      .includesText('Asked')
+      .doesNotMatchSelector('button');
+  });
 });
