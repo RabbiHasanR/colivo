@@ -433,6 +433,8 @@ is groundwork and has no tests.
 
 ## Manual checks
 
+_Done by the user on 10 Dec 2026: all twelve checks passed._
+
 1. **End-to-end walkthrough against the design.** As Rabbi (owner, Room A),
    with Hijam (manager) and Maruf (member) in Room B: on Home
    (`WebDashboard.html`) set your lunch to 1 and dinner to 1 with My meals
