@@ -2204,10 +2204,6 @@ def test_members_list_says_from_which_month_each_may_move(
 # Phase 3b, group 2: phones and emails for everyone.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: every member sees the current members' phones and emails",
-)
 def test_a_member_sees_current_members_phones_and_emails(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
