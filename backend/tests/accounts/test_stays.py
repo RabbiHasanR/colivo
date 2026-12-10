@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts import stays
+from app.modules.accounts import service, stays
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
 from app.modules.accounts.schemas import StayChangeIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -250,3 +250,21 @@ def test_stays_say_whether_the_viewer_may_change_them(
     listed = stays.list_stays(session, people[editor], people[whose].id)
 
     assert listed.editable is allowed
+
+
+def test_moving_the_first_stays_start_moves_the_join_date(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026
+    WHEN  the owner moves the start of his stay to 5 Nov
+    THEN  the members list says he joined on 5 Nov
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    [stay] = stays_of(session, maruf)
+    change = StayChangeIn(starts_on=date(2026, 11, 5))
+
+    stays.change_stay(session, owner, maruf.id, stay.id, change, clock())
+
+    listed = service.list_members(session, owner, clock())
+    assert {each.name: each.joined_on for each in listed}["Maruf"] == date(2026, 11, 5)

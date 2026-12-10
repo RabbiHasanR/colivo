@@ -3,17 +3,19 @@
 from datetime import date
 from decimal import Decimal
 
+from redis import Redis
 from sqlmodel import Session, select
 
+from app.modules.accounts import service as accounts_service
 from app.modules.accounts import stays
 from app.modules.accounts.models import MembershipPeriod
-from app.modules.accounts.schemas import StayChangeIn
+from app.modules.accounts.schemas import MemberUpdateIn, StayChangeIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.models import MealChangeRequest, MealEntry, RequestStatus
 from app.modules.meals.schemas import ConfirmIn
-from tests.conftest import MovableClock
+from tests.conftest import FakeNotifier, MovableClock
 from tests.meals.conftest import TODAY, Flat
 
 NOVEMBER = date(2026, 11, 1)
@@ -163,3 +165,38 @@ def test_days_removed_from_a_stay_lose_their_meals_and_pending_requests(
     )
     billable = service.billable_meals(session, flat.home_id, NOVEMBER)
     assert billable.get(flat.maruf.id, 0) == 0
+
+
+def test_a_later_join_date_on_the_edit_form_removes_the_meals_before_it(
+    session: Session,
+    redis_client: Redis,
+    notifier: FakeNotifier,
+    flat: Flat,
+    clock: MovableClock,
+) -> None:
+    """
+    GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026, with a lunch on
+          1 Nov
+    WHEN  the owner sets his join date to 2 Nov on the Edit form
+    THEN  his lunch on 1 Nov is removed, as a stay change would remove it
+    """
+    session.add(
+        MealEntry(
+            home_id=flat.home_id,
+            membership_id=flat.maruf.id,
+            meal_session_id=flat.sessions["Lunch"].id,
+            served_on=date(2026, 11, 1),
+            own=Decimal(1),
+        )
+    )
+    session.flush()
+    later = MemberUpdateIn(joined_on=date(2026, 11, 2))
+
+    accounts_service.update_member(
+        session, redis_client, notifier, flat.rabbi, flat.maruf.id, later, clock()
+    )
+
+    left = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert left == []

@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.core.exceptions import AppError
 from app.core.notifier import Channel, Notifier
-from app.modules.accounts import codes, sessions
+from app.modules.accounts import codes, sessions, stays
 from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
 from app.modules.accounts.members import get_member
@@ -67,7 +67,6 @@ NOT_IN_HOME = "You're no longer a member of this home."
 PAST_MEMBER = "This person was a member of this home. Reactivate them instead."
 NAME_TAKEN = "Someone in this home already has that name."
 NO_STAY = "Only someone who lives in the home has a join date."
-JOINED_AFTER_LEAVING = "The join date can't be after the end of their first stay."
 OWNER_ROLE_FIXED = "The owner's role can't change."
 DEACTIVATE_LATER = "Deactivation starts today or earlier."
 ALREADY_INACTIVE = "This member is already deactivated."
@@ -665,7 +664,8 @@ def update_member(
     """Change a member's details, for the owner or a manager: all or nothing.
 
     The join date is the start of the member's first stay, so that stay moves
-    (FR-86). A phone or email is changed with no code (B133), unlike your own.
+    (FR-86) under the stays' date rule, the member's meals following (B8).
+    A phone or email is changed with no code (B133), unlike your own.
 
     Args:
         session: The database session.
@@ -694,8 +694,14 @@ def update_member(
         old_values["name"], new_values["name"] = member.name, data.name
         member.name = data.name
     if data.joined_on is not None:
-        before = joined_on(session, member)
-        move_join_date(session, member, data.joined_on)
+        stay = first_stay(session, member)
+        if stay is None:
+            raise HTTPException(400, NO_STAY)
+        before = stay.starts_on
+        # The one rule for a stay's dates, as on the Stays card (B8).
+        stays.apply_dates(
+            session, editor, member, stay, data.joined_on, stay.ends_on, now
+        )
         if before != data.joined_on:
             old_values["joined_on"] = before.isoformat() if before else None
             new_values["joined_on"] = data.joined_on.isoformat()
@@ -814,21 +820,6 @@ def first_stay(session: Session, member: Membership) -> MembershipPeriod | None:
         .where(MembershipPeriod.membership_id == member.id)
         .order_by(col(MembershipPeriod.starts_on))
     ).first()
-
-
-def move_join_date(session: Session, member: Membership, joined_on: date) -> None:
-    """Move the start of the member's first stay to ``joined_on``.
-
-    Raises:
-        HTTPException: 400 when they have no stay (an owner who doesn't live
-            there), or the date is after the first stay ended.
-    """
-    stay = first_stay(session, member)
-    if stay is None:
-        raise HTTPException(400, NO_STAY)
-    if stay.ends_on is not None and joined_on > stay.ends_on:
-        raise HTTPException(400, JOINED_AFTER_LEAVING)
-    stay.starts_on = joined_on
 
 
 def update_me(
