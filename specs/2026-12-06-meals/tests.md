@@ -1432,4 +1432,4 @@ stays unaskable; the server refuses a meal there (B13, T40.8).
 ### B90 — The side cards go under the grid when it doesn't fit beside them
 
 - [x] T90.1 web integration — Meals with a grid wider than the row puts
-  the side cards under it; with a narrow grid they stay beside it
+  the side cards under it; with a narrow grid they stay beside it ✅

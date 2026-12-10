@@ -97,7 +97,8 @@ export default class MealsTemplate extends Component {
     {{/if}}
     <div class="flex flex-wrap items-start gap-4">
       {{#if this.meals.month}}
-        <div class="flex min-w-0 flex-[999_1_720px] flex-col gap-4">
+        {{! The grid asks for its table's width: the side cards go under it when it doesn't fit beside them (B90). }}
+        <div class="flex min-w-0 flex-[999_1_auto] flex-col gap-4">
           <MealGrid
             @grid={{this.meals.month}}
             @canManage={{this.session.isOwnerOrManager}}
@@ -106,7 +107,10 @@ export default class MealsTemplate extends Component {
           />
         </div>
       {{/if}}
-      <aside class="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+      <aside
+        class="flex min-w-0 flex-[1_1_300px] flex-col gap-4"
+        data-test-meals-side
+      >
         {{#if this.meals.month}}
           <CostCard @grid={{this.meals.month}} />
         {{/if}}

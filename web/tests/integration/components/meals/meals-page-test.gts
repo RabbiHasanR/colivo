@@ -5,6 +5,8 @@ import { me } from 'colivo-web/tests/helpers/accounts';
 import {
   DINNER_ID,
   LUNCH_ID,
+  MARUF_ID,
+  gridMember,
   mealMonth,
   todaySession,
   todaysMeals,
@@ -39,5 +41,37 @@ module('Integration | Template | meals', function (hooks) {
     assert
       .dom('[data-test-home-guests="2026-11-21"]')
       .doesNotMatchSelector('button');
+  });
+
+  test('the side cards go under a grid too wide to sit beside them, and stay beside a narrow one', async function (assert) {
+    // GIVEN November with six members (twelve columns), then with one
+    // WHEN  the owner sees Meals
+    // THEN  with six the side cards start below the grid; with one they
+    //       start level with it
+    this.owner.lookup('service:session').me = me('owner');
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals();
+    const box = (selector: string) =>
+      document.querySelector(selector)!.getBoundingClientRect();
+    const names = ['Asif', 'Hijam', 'Maruf', 'Rabbi', 'Sakib', 'Tanvir'];
+    meals.month = mealMonth({
+      members: names.map((name, n) => gridMember(`member-${n}`, name)),
+    });
+
+    await render(<template><MealsPage /></template>);
+
+    assert.true(
+      box('[data-test-meals-side]').top >= box('[data-test-meal-grid]').bottom,
+      'the side cards are under the wide grid',
+    );
+
+    meals.month = mealMonth({ members: [gridMember(MARUF_ID, 'Maruf')] });
+    await render(<template><MealsPage /></template>);
+
+    assert.strictEqual(
+      box('[data-test-meals-side]').top,
+      box('[data-test-meal-grid]').top,
+      'the side cards are beside the narrow grid',
+    );
   });
 });
