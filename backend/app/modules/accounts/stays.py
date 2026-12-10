@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.members import get_member
+from app.modules.accounts.members import check_name_free, get_member
 from app.modules.accounts.models import (
     Membership,
     MembershipPeriod,
@@ -282,7 +282,8 @@ def undo_leaving(
 
     Raises:
         HTTPException: 404 for another home's member or a stay not theirs;
-            409 for a stay that hasn't ended (B18).
+            409 for a stay that hasn't ended (B18), or, on the last one, a
+            room that is full now or an active member with their name (B17).
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
     stay = get_stay(session, member, stay_id)
@@ -312,6 +313,8 @@ def undo_leaving(
             session, editor, member, left_on, later.starts_on
         )
     else:
+        # As Reactivate: the name must still be free here.
+        check_name_free(session, member.home_id, member.name, except_id=member.id)
         homes_service.reopen_leaving(session, member, left_on)
         stay.ends_on = None
         # Only up to today can a session be confirmed.

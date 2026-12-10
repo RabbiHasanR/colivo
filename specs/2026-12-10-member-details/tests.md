@@ -145,7 +145,7 @@ unchanged, and Reactivate's name test keeps passing.
 
 ### B17 — Undoing the last leaving is refused when the room is full or the name is taken
 
-- [x] T17.1 unit — `test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_is_taken` (parametrised): Room B (1 bed) now has Sumi → 409 "Room B is full now."; an active member named Maruf → 409 "Someone in this home already has that name."; each time nothing changes (stay ended, inactive, room stay ended, no meals)
+- [x] T17.1 unit — `test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_is_taken` ✅ (parametrised): Room B (1 bed) now has Sumi → 409 "Room B is full now."; an active member named Maruf → 409 "Someone in this home already has that name."; each time nothing changes (stay ended, inactive, room stay ended, no meals)
 - [x] T17.2 web integration — a 409 shows its message in the dialog, which stays open
 
 ### B18 — Undo leaving is only for an ended stay

@@ -13,7 +13,7 @@ from app.core.notifier import Channel, Notifier
 from app.modules.accounts import codes, sessions, stays
 from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
-from app.modules.accounts.members import get_member
+from app.modules.accounts.members import check_name_free, get_member
 from app.modules.accounts.models import (
     STAFF,
     IdDocType,
@@ -65,7 +65,6 @@ ALREADY_IN_THIS_HOME = "Already a member of this home."
 CHOOSE_HOME = "Choose a home."
 NOT_IN_HOME = "You're no longer a member of this home."
 PAST_MEMBER = "This person was a member of this home. Reactivate them instead."
-NAME_TAKEN = "Someone in this home already has that name."
 NO_STAY = "Only someone who lives in the home has a join date."
 OWNER_ROLE_FIXED = "The owner's role can't change."
 DEACTIVATE_LATER = "Deactivation starts today or earlier."
@@ -171,36 +170,6 @@ def membership_for(
     if not memberships:
         raise HTTPException(401, "Log in first.")
     return memberships[0]
-
-
-def check_name_free(
-    session: Session,
-    home_id: uuid.UUID,
-    name: str,
-    except_id: uuid.UUID | None = None,
-) -> None:
-    """Refuse a name an active member of the home already has (FR-04).
-
-    Letter case doesn't count: "Maruf" and "maruf" are the same name.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        name: The name wanted.
-        except_id: A member whose own current name doesn't count (editing).
-
-    Raises:
-        HTTPException: 409 when the name is taken.
-    """
-    query = select(Membership.id).where(
-        Membership.home_id == home_id,
-        Membership.status == MembershipStatus.ACTIVE,
-        func.lower(Membership.name) == name.lower(),
-    )
-    if except_id is not None:
-        query = query.where(Membership.id != except_id)
-    if session.exec(query).first():
-        raise HTTPException(409, NAME_TAKEN)
 
 
 def membership_in(

@@ -456,3 +456,64 @@ def test_undoing_the_last_leaving_reopens_the_stay_room_and_shares(
         if row.new_values and row.new_values.get("status") == "active"
     ]
     assert statuses == [({"status": "inactive"}, {"status": "active"})]
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "message"),
+    [
+        pytest.param("Sumi", "Room B is full now.", id="room full"),
+        pytest.param("Maruf", "Someone in this home already has that name.", id="name"),
+    ],
+)
+def test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_is_taken(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    meanwhile: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf lived in Room B (1 bed) from 1 Nov 2026 and was deactivated
+          on 10 Nov; since then someone else joined: Sumi, now in Room B, or
+          another Maruf
+    WHEN  the owner undoes Maruf's leaving
+    THEN  it is refused with 409 and why; his stay and Room B stay are still
+          ended and he is still inactive
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    room_b = Room(home_id=owner.home_id, name="Room B")
+    session.add(room_b)
+    session.flush()
+    in_b = RoomAssignment(
+        home_id=owner.home_id,
+        room_id=room_b.id,
+        membership_id=maruf.id,
+        starts_on=date(2026, 11, 1),
+    )
+    session.add(in_b)
+    session.flush()
+    service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 10)), clock()
+    )
+    other = new_member(session, owner.home_id, meanwhile, "+8801912345678")
+    if meanwhile == "Sumi":
+        session.add(
+            RoomAssignment(
+                home_id=owner.home_id,
+                room_id=room_b.id,
+                membership_id=other.id,
+                starts_on=date(2026, 11, 15),
+            )
+        )
+        session.flush()
+    [stay] = stays_of(session, maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
+    assert (stay.ends_on, in_b.ends_on, maruf.status) == (
+        date(2026, 11, 10),
+        date(2026, 11, 10),
+        "inactive",
+    )

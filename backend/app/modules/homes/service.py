@@ -46,6 +46,7 @@ from app.modules.homes.constants import (
     RENT_NOT_SET,
     RENT_STARTED,
     ROOM_FULL,
+    ROOM_FULL_NOW,
     ROOM_HAS_PEOPLE,
     ROOM_MONTHS,
     ROOM_NAME_TAKEN,
@@ -648,13 +649,26 @@ def reopen_leaving(session: Session, member: Membership, left_on: date) -> None:
     """Reopen the room stays and shares that ended with a stay (not committed).
 
     The counterpart of ``leave_home`` when a member's last leaving is undone
-    (Phase 3b, B16).
+    (Phase 3b, B16). Each room must have their bed from that day on.
 
     Args:
         session: The database session.
         member: Whose leaving is undone.
         left_on: The day they left.
+
+    Raises:
+        HTTPException: 409 when one of those rooms is full now (B17).
     """
+    room_stays = session.exec(
+        select(RoomAssignment).where(
+            RoomAssignment.membership_id == member.id,
+            RoomAssignment.ends_on == left_on,
+        )
+    ).all()
+    for stay in room_stays:
+        room = get_room(session, member.home_id, stay.room_id, lock=True)
+        if busiest(session, room, left_on) >= room.beds:
+            raise HTTPException(409, ROOM_FULL_NOW.format(name=room.name))
     for table in (RoomAssignment, ExpenseShare):
         rows = session.exec(
             select(table).where(
