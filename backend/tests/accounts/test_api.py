@@ -2228,10 +2228,6 @@ def test_a_member_sees_current_members_phones_and_emails(
 # Phase 3b, group 3: stays and changed dates.
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a stay's dates are corrected and the meals follow",
-)
 def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_added(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
