@@ -610,11 +610,14 @@ def member_public_out(
         now: The current time, for the room they live in now.
 
     Returns:
-        Their name, role, join date, room and photo.
+        Their name, phone and email, role, join date, room and photo.
     """
+    person = session.get_one(Person, membership.person_id)
     return MemberPublicOut(
         id=membership.id,
         name=membership.name,
+        phone=person.phone,
+        email=person.email,
         role=membership.role,
         joined_on=joined_on(session, membership),
         room=homes_service.room_of(session, membership, now),

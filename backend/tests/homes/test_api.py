@@ -1195,8 +1195,8 @@ def test_member_reads_the_home_settings_without_private_details(
           Nurul Hossain (a phone and an email), whom Landlord rent is paid to
     WHEN  Hijam, a member, opens Home & landlord, Rooms, Members, Home rules
           and Bills
-    THEN  each answers 200 with its names, and no answer has Maruf's phone or
-          the landlord's phone or email
+    THEN  each answers 200 with its names; no answer has the landlord's phone
+          or email, and Maruf's phone is in Members only (Phase 3b)
     """
     sign_up_owner(client, redis_client, clock)
     client.put("/api/v1/home/rules", json=OUR_RULES)
@@ -1228,8 +1228,11 @@ def test_member_reads_the_home_settings_without_private_details(
     assert "Landlord rent" in bills.text
     # Phones are sent as +8801711234567 or shown as 01711-234567.
     everything = "".join(answer.text for answer in answers).replace("-", "")
-    for private in ("1812345678", "1711234567", "nurul@example.com"):
+    for private in ("1711234567", "nurul@example.com"):
         assert private not in everything
+    # Phase 3b: a member sees the current members' phones, on Members only.
+    others = "".join(answer.text for answer in (home, rooms, rules, bills))
+    assert "1812345678" in members.text and "1812345678" not in others
 
 
 def test_owner_raises_the_landlord_rent_from_next_month(

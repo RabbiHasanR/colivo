@@ -2112,3 +2112,23 @@ def test_a_member_sees_only_current_members(
 
     assert [each.name for each in seen_by_hijam] == ["Hijam", "Rabbi Hasan"]
     assert [each.name for each in seen_by_owner] == ["Hijam", "Maruf", "Rabbi Hasan"]
+
+
+def test_a_member_sees_each_current_members_phone_and_email(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": Rabbi Hasan with a phone and an email, Maruf with a
+          phone only, and Hijam, a member
+    WHEN  Hijam reads the members
+    THEN  he gets both of Rabbi's, and Maruf's phone with no email
+    """
+    session.get_one(Person, owner.person_id).email = "rabbi@example.com"
+    new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    hijam = new_member(session, owner.home_id, "Hijam", "+8801912345678")
+
+    seen = service.list_members(session, hijam, clock())
+
+    contacts = {each.name: (each.phone, each.email) for each in seen}
+    assert contacts["Rabbi Hasan"] == ("+8801712345678", "rabbi@example.com")
+    assert contacts["Maruf"] == ("+8801812345678", None)

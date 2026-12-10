@@ -191,10 +191,15 @@ class MemberOut(BaseModel):
 
 
 class MemberPublicOut(BaseModel):
-    """A member as every member sees them (B80): nothing private."""
+    """A member as every member sees them: no ID document or status (B80).
+
+    Phase 3b: their phone and email too, for the current members.
+    """
 
     id: uuid.UUID
     name: str
+    phone: str | None
+    email: str | None
     role: Role
     joined_on: date | None
     room: RoomRefOut | None
