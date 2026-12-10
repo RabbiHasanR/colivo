@@ -9,6 +9,7 @@ import { dayMonth } from '../../utils/dates';
 import { mealCount } from '../../utils/meals';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import Tag from '../ui/tag';
 
 /** "Maruf · Lunch, 21 Nov · 1 → 2 · +1 guest": who asks what (B41). */
 function requestText(request: ChangeRequest): string {
@@ -26,9 +27,15 @@ function requestText(request: ChangeRequest): string {
 
 /**
  * Members' open change requests, for the owner and managers on Meals
- * (B41): Approve changes the meal at once, Decline leaves it.
+ * (B41) and as Needs you on Home (B89), with the number waiting: Approve
+ * changes the meal at once, Decline leaves it.
  */
-export default class ChangeRequests extends Component {
+export default class ChangeRequests extends Component<{
+  Args: {
+    /** The card's title; "Change requests" unless given. */
+    title?: string;
+  };
+}> {
   @service declare meals: MealsService;
 
   @action async decide(
@@ -41,8 +48,19 @@ export default class ChangeRequests extends Component {
   <template>
     {{#if this.meals.requests.length}}
       <Card class="flex min-w-0 flex-col" data-test-change-requests>
-        <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">Change
-          requests</h2>
+        <div
+          class="flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-1.5"
+        >
+          <h2 class="font-sans text-base font-semibold">{{if
+              @title
+              @title
+              "Change requests"
+            }}</h2>
+          <Tag
+            @tone="brown"
+            data-test-waiting
+          >{{this.meals.requests.length}}</Tag>
+        </div>
         {{#each this.meals.requests as |request|}}
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"

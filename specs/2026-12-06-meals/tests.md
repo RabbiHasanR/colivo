@@ -1403,7 +1403,8 @@ is its table's width).
 Tests that change (B88's fresh read, approved with the plan on 10 Dec
 2026): "after changing my lunch on Home, the grid shows it" and "owner
 turns breakfast on and it appears on the grid" list one more
-`GET meal-change-requests` when Meals opens again.
+`GET meal-change-requests` when Meals opens again; "each screen reads
+its data once" (cache) lists Home's `meal-change-requests` read.
 
 Answer to the user's second report: a day outside a member's stay ("—")
 stays unaskable; the server refuses a meal there (B13, T40.8).
@@ -1418,11 +1419,13 @@ stays unaskable; the server refuses a meal there (B13, T40.8).
 ### B89 — Needs you on Home for the owner and managers
 
 - [x] T89.1 web integration — the owner's Home with two open requests shows
-  Needs you, "2", both requests, and no "All caught up"
+  Needs you, "2", both requests, and no "All caught up" ✅
 - [x] T89.2 web integration — the owner's Home with none, and a member's
-  Home, show "All caught up" and no Needs you
+  Home, show "All caught up" and no Needs you ✅ (passed at once: today's
+  behaviour, kept as the guard for B89's condition; checked by showing
+  Needs you for members too)
 - [x] T89.3 web integration — the Change requests card shows the number
-  waiting beside its title
+  waiting beside its title ✅
 - [ ] T89.4 web — Approve and Decline from Needs you _(T41.10 and T41.11
   test the card; the web acceptance approves from Home)_
 

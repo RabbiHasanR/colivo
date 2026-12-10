@@ -30,8 +30,12 @@ export default class AuthenticatedIndexRoute extends Route {
       this.session.isOwnerOrManager && !me.home.setup_done
         ? await this.currentHome.loadSetup()
         : null;
-    // Home shows `meals.today`, which saves keep up to date.
-    await this.meals.readToday();
+    // Home shows `meals.today`, which saves keep up to date, and for the
+    // owner and managers the open change requests as Needs you (B89).
+    await Promise.all([
+      this.meals.readToday(),
+      ...(this.session.isOwnerOrManager ? [this.meals.readRequests()] : []),
+    ]);
     return {
       me,
       setup,

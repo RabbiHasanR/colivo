@@ -5,6 +5,7 @@ import EmptyState from '../../components/home/empty-state';
 import SetupChecklist from '../../components/home/setup-checklist';
 import StatCard from '../../components/home/stat-card';
 import Welcome from '../../components/home/welcome';
+import ChangeRequests from '../../components/meals/change-requests';
 import MyMealsToday from '../../components/meals/my-meals-today';
 import TodaysMeals from '../../components/meals/todays-meals';
 import { buttonClasses } from '../../components/ui/button';
@@ -28,6 +29,11 @@ export default class HomeTemplate extends Component<{
       this.sharedToday ||
       this.meals.today?.my_membership_id,
     );
+  }
+
+  /** Members' open change requests wait for the owner or a manager (B89). */
+  get needsYou(): boolean {
+    return this.args.model.runsHome && this.meals.requests.length > 0;
   }
 
   /** Today's meals, once someone else lives here too (B9). */
@@ -97,11 +103,15 @@ export default class HomeTemplate extends Component<{
             </:action>
           </EmptyState>
         {{/unless}}
-        <EmptyState
-          @title="All caught up"
-          @reason="Payments to confirm and notices show here once members join."
-          data-test-empty-state="inbox"
-        />
+        {{#if this.needsYou}}
+          <ChangeRequests @title="Needs you" />
+        {{else}}
+          <EmptyState
+            @title="All caught up"
+            @reason="Payments to confirm and notices show here once members join."
+            data-test-empty-state="inbox"
+          />
+        {{/if}}
       </div>
     </div>
   </template>

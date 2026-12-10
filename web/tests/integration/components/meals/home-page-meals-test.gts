@@ -7,6 +7,7 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  changeRequest,
   todayMember,
   todaySession,
   todaysMeals,
@@ -42,5 +43,58 @@ module('Integration | Template | index (meals)', function (hooks) {
 
     assert.dom('[data-test-meals-status]').containsText('Dinner waiting');
     assert.dom('[data-test-confirm-all]').doesNotExist();
+  });
+
+  test("the owner's Home shows Needs you with every open request", async function (assert) {
+    // GIVEN Maruf asked to change his lunch on 20 Nov and on 21 Nov
+    // WHEN  the owner sees Home
+    // THEN  Needs you shows 2 and both requests, and no "All caught up"
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals();
+    meals.requests = [
+      changeRequest({ id: 'first', served_on: '2026-11-20' }),
+      changeRequest(),
+    ];
+    const model = {
+      me: me('owner'),
+      setup: null,
+      runsHome: true,
+      month: 'November 2026',
+    };
+
+    await render(<template><HomePage @model={{model}} /></template>);
+
+    assert.dom('[data-test-change-requests] h2').hasText('Needs you');
+    assert.dom('[data-test-waiting]').hasText('2');
+    assert.dom('[data-test-change-request]').exists({ count: 2 });
+    assert.dom('[data-test-empty-state="inbox"]').doesNotExist();
+  });
+
+  test('with nothing waiting, or for a member, Home shows "All caught up"', async function (assert) {
+    // GIVEN no open requests for the owner; one of Maruf's own for him
+    // WHEN  the owner sees Home, then Maruf (member)
+    // THEN  both see "All caught up" and no Needs you
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const meals = this.owner.lookup('service:meals');
+    meals.today = todaysMeals();
+    const owner = {
+      me: me('owner'),
+      setup: null,
+      runsHome: true,
+      month: 'November 2026',
+    };
+    const member = { ...owner, me: me('member'), runsHome: false };
+
+    await render(<template><HomePage @model={{owner}} /></template>);
+
+    assert.dom('[data-test-empty-state="inbox"]').exists();
+    assert.dom('[data-test-change-requests]').doesNotExist();
+
+    meals.requests = [changeRequest()];
+    await render(<template><HomePage @model={{member}} /></template>);
+
+    assert.dom('[data-test-empty-state="inbox"]').exists();
+    assert.dom('[data-test-change-requests]').doesNotExist();
   });
 });
