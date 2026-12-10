@@ -1,0 +1,72 @@
+import { module, test } from 'qunit';
+import { click, fillIn, visit } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
+import type { components } from 'colivo-web/data/types/api.generated';
+import { setupApplicationTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
+
+type Schemas = components['schemas'];
+
+const maruf = member();
+const marufPage = `/members/${maruf.id}`;
+const STAY_ID = '01a1fd00-0000-7000-8000-0000000000c1';
+
+/** A member's stays on their page (Phase 3b, group 3). */
+module('Acceptance | stays', function (hooks) {
+  setupApplicationTest(hooks);
+  setupMsw(hooks, newHomeSetup);
+
+  test.todo(
+    "acceptance: owner changes a stay's dates and sees the meals written",
+    async function (assert) {
+      // GIVEN Maruf has lived in "Our Flat" since 21 Nov 2026
+      // WHEN  the owner opens his page, presses Change dates on his stay,
+      //       sets its start to 19 Nov and saves
+      // THEN  only the start is sent; the card shows "19 Nov 2026 – now" and
+      //       says 2 meals were written
+      const sent: unknown[] = [];
+      const stays: Schemas['StaysOut'] = {
+        editable: true,
+        stays: [{ id: STAY_ID, starts_on: '2026-11-21', ends_on: null }],
+      };
+      const changed: Schemas['StaysChangedOut'] = {
+        editable: true,
+        stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
+        status: 'active',
+        meals_written: 2,
+        meals_removed: 0,
+      };
+      worker.use(
+        loggedInAs('owner'),
+        ...membersApi([owner, maruf]),
+        http.get('*/api/v1/members/:id/stays', () =>
+          HttpResponse.json({ success: true, message: 'Stays', data: stays }),
+        ),
+        http.patch(
+          '*/api/v1/members/:id/stays/:stayId',
+          async ({ request }) => {
+            sent.push(await request.clone().json());
+            return HttpResponse.json({
+              success: true,
+              message: 'Stay changed',
+              data: changed,
+            });
+          },
+        ),
+      );
+      await visit(marufPage);
+
+      assert.dom('[data-test-stay]').hasText('21 Nov 2026 – now');
+      await click('[data-test-change-stay]');
+      await fillIn('[data-test-stay-starts-on]', '2026-11-19');
+      await click('[data-test-change-stay-save]');
+
+      assert.deepEqual(sent, [{ starts_on: '2026-11-19' }]);
+      assert.dom('[data-test-change-stay-dialog]').doesNotExist();
+      assert.dom('[data-test-stay]').hasText('19 Nov 2026 – now');
+      assert.dom('[data-test-stays-result]').hasText('2 meals written.');
+    },
+  );
+});
