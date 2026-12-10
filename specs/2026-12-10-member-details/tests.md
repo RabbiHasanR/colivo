@@ -39,3 +39,69 @@ loosened:
 - [x] T3.1 integration — `GET /members` answers a member with exactly `id`, `name`, `role`, `joined_on`, `room`, `photo_url`, `phone` and `email`: no status or ID document (changed T80.2) ✅
 - [ ] T3.2 unit — a past member's phone isn't in a member's answer _(not selected: Phase 2's T80.1, `test_a_member_sees_only_current_members`, already shows a past member is left out of a member's list entirely)_
 - [ ] T3.3 web — no Status or ID column for a member _(not selected: T1.2 pins the directory's exact columns)_
+
+## Group 3 — Stays and changed dates
+
+Backend acceptance: `backend/tests/accounts/test_api.py::test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_added`
+Web acceptance: `web/tests/acceptance/member-stays-test.ts` › owner changes a stay's dates and sees the meals written
+
+No earlier test changes: `test_join_date_cannot_be_after_the_end_of_the_first_stay`
+checks only the 400, which the shared date rule keeps.
+
+### B4 — The Stays card lists a member's stays, latest first
+
+- [x] T4.1 unit — `test_stays_are_listed_latest_first`: Maruf left on 2 Dec and came back on 3 Dec gets two, the open one first; the owner who doesn't live there gets none
+- [x] T4.2 integration — `GET /members/{id}/stays` answers the owner 200 "Stays" with `editable` and each stay's `id`, `starts_on` and `ends_on`
+- [x] T4.3 web unit — `stayText`: "3 Dec 2026 – now" for an open stay, "1 Sep 2026 – left 2 Dec 2026" for an ended one
+- [x] T4.4 web integration — the Stays card shows one row per stay in the order given, and "No stays" for none
+
+### B5 — A member sees no Stays card, and asking for stays is refused
+
+- [x] T5.1 integration — a member's `GET` and `PATCH` of stays answer 403 (parametrised)
+- [x] T5.2 web acceptance — a member opening another's page sees no Stays card and sends no stays request
+
+### B6 — The owner or a manager changes a stay's dates, kept in history
+
+- [x] T6.1 unit — `test_owner_changes_a_stays_dates_and_history_keeps_both`: an ended stay's start and the day they left move; a `membership_period` change row has the old and new dates
+- [x] T6.2 web integration — Change dates opens with the stay's dates, sends only the changed field, and the card shows the answer's dates
+
+### B7 — A change that doesn't fit is refused, and touching stays are fine
+
+- [x] T7.1 unit — `test_a_stay_change_that_doesnt_fit_is_refused` (parametrised): the day they left before the start, after today, given for the open stay, and overlapping the next stay; each 400 with its message, the stay unchanged
+- [x] T7.2 unit — `test_a_stay_may_end_on_the_day_the_next_starts`
+- [x] T7.3 web integration — a 400 shows its message in the dialog, which stays open
+
+### B8 — The first stay's start is the join date, on both forms
+
+- [x] T8.1 unit — `test_moving_the_first_stays_start_moves_the_join_date`: the members list's `joined_on` follows
+- [x] T8.2 unit — `test_a_later_join_date_on_the_edit_form_removes_the_meals_before_it`: the Edit form's Joined on goes through the same rule
+- [x] T8.3 web acceptance — after changing the first stay's start, Members shows the new Joined date (the members read is stale, read once more)
+
+### B9 — A manager can't change a manager's or the owner's stays
+
+- [x] T9.1 unit — `test_who_may_change_a_stay` (parametrised): the owner changes the owner's, a manager's and a member's; a manager changes a member's; a manager gets 403 for a manager's (their own included) and the owner's
+- [x] T9.2 unit — `test_stays_say_whether_the_viewer_may_change_them`: `editable` matches T9.1 for each pair
+- [x] T9.3 web integration — no Change dates when `editable` is false
+
+### B10 — Days added get the default meals on confirmed sessions
+
+- [x] T10.1 unit — `test_days_added_to_a_stay_get_the_default_on_confirmed_sessions` (meals): with 2 Dec's lunch confirmed and dinner not, closing the gap writes Maruf's default for lunch only (count 1, in `change_log`); dinner counts his default live; his billable meals include the lunch
+- [ ] T10.2 unit — a meal already on an added day is kept _(not selected: a day outside a stay can't hold a meal, B6 of Phase 3)_
+- [x] T10.3 web integration — after a save the card says "1 meal written"; nothing is said when both counts are 0
+
+### B11 — Days removed lose their meals and pending requests
+
+- [x] T11.1 unit — `test_days_removed_from_a_stay_lose_their_meals_and_pending_requests` (meals): Maruf's meals on the removed days are deleted (each a `delete` change row) and his pending request there is declined; count returned; his billable meals drop
+- [x] T11.2 web integration — the dialog shows "Meals on days outside the new dates are removed."; after a save the card says "2 meals removed"
+
+### B12 — Moving the day they left moves the room stay and shares with it
+
+- [x] T12.1 unit — `test_moving_a_leaving_moves_the_room_stay_and_shares_that_ended_with_it`: left 10 Dec, moved to 12 Dec: the room stay and the rent share that ended on 10 Dec now end on 12 Dec; an older room stay is untouched
+
+### B13 — Another home's member or stay is 404
+
+- [x] T13.1 integration — `GET` and `PATCH` for another home's member, and `PATCH` for a stay that isn't this member's, answer 404 and change nothing (parametrised)
+
+### B14 — A change with no date or a bad date is 422
+
+- [x] T14.1 integration — `PATCH` with `{}` or `{"starts_on": "2 Dec"}` answers 422 (parametrised)
