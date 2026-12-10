@@ -15,9 +15,12 @@ const LEFT: Stays = {
   stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-02' }],
 };
 
-/** `PATCH` of a stay answered with `answer`; what was sent goes in `sent`. */
+/**
+ * `PATCH` of a stay answered with `answer`, what was sent going in `sent`;
+ * and the members, which are read once more after it.
+ */
 function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
-  return http.patch(
+  const changed = http.patch(
     '*/api/v1/members/:id/stays/:stayId',
     async ({ params, request }) => {
       sent.push([params['id'], params['stayId'], await request.json()]);
@@ -28,6 +31,10 @@ function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
       });
     },
   );
+  const members = http.get('*/api/v1/members', () =>
+    HttpResponse.json({ success: true, message: 'Members', data: [MARUF] }),
+  );
+  return [changed, members];
 }
 
 module('Integration | Component | members/stays-card', function (hooks) {
@@ -79,7 +86,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
     //       the dialog closes and the card shows the stay from the answer
     const sent: unknown[] = [];
     worker.use(
-      changeStayApi(
+      ...changeStayApi(
         {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-04' }],

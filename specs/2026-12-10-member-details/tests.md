@@ -85,7 +85,7 @@ stays read with one stay from the join date.
 
 - [x] T8.1 unit — `test_moving_the_first_stays_start_moves_the_join_date` ✅: the members list's `joined_on` follows
 - [x] T8.2 unit — `test_a_later_join_date_on_the_edit_form_removes_the_meals_before_it` ✅: the Edit form's Joined on goes through the same rule
-- [x] T8.3 web acceptance — after changing the first stay's start, Members shows the new Joined date (the members read is stale, read once more)
+- [x] T8.3 web acceptance — after changing the first stay's start, Members shows the new Joined date (the members read is stale, read once more) ✅
 
 ### B9 — A manager can't change a manager's or the owner's stays
 

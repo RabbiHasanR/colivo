@@ -87,6 +87,10 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       changeStay(id, stayId, changes),
     );
+    // Their join date and status come from their stays: read the members
+    // once more, so their page and the list show them (B8).
+    this.store.markStale('member');
+    await this.list();
     return staysFrom(answer) as StaysChanged;
   }
 
