@@ -1400,13 +1400,18 @@ its title (Change requests on Meals, Needs you on Home) and shows the
 number waiting; the side cards wrap from the grid's own width (its basis
 is its table's width).
 
+Tests that change (B88's fresh read, approved with the plan on 10 Dec
+2026): "after changing my lunch on Home, the grid shows it" and "owner
+turns breakfast on and it appears on the grid" list one more
+`GET meal-change-requests` when Meals opens again.
+
 Answer to the user's second report: a day outside a member's stay ("—")
 stays unaskable; the server refuses a meal there (B13, T40.8).
 
 ### B88 — The open change requests are read fresh every time
 
 - [x] T88.1 web unit — reading the requests twice within a minute sends
-  two `GET /meal-change-requests`, and the second answer is shown
+  two `GET /meal-change-requests`, and the second answer is shown ✅
 - [ ] T88.2 web — Home and Meals each read them _(the web acceptance shows
   both)_
 

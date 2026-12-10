@@ -33,7 +33,8 @@ module('Acceptance | meal sessions', function (hooks) {
     // WHEN  they open Home rules, press Breakfast and Save sessions, then
     //       open Meals again
     // THEN  one save is sent, Meals reads the grid and today's meals again
-    //       (both stale), and the grid shows the Breakfast column
+    //       (both stale) and the open requests (always fresh, B88), and the
+    //       grid shows the Breakfast column
     const log = requestLog();
     const sent: MealSessionFields[][] = [];
     worker.use(
@@ -67,6 +68,7 @@ module('Acceptance | meal sessions', function (hooks) {
     await visit('/meals');
 
     assert.deepEqual((await log.sent()).sort(), [
+      'GET meal-change-requests',
       'GET meals',
       'GET meals/today',
       'PUT meal-sessions',

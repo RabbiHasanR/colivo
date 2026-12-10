@@ -117,8 +117,9 @@ module('Acceptance | meal grid', function (hooks) {
   test('after changing my lunch on Home, the grid shows it', async function (assert) {
     // GIVEN Maruf (member) saw November's grid on 21 Nov, his lunch today 0
     // WHEN  he sets his lunch to 1 on Home, then opens Meals again
-    // THEN  only the save was sent; the grid shows his lunch 1 and the
-    //       totals from its answer
+    // THEN  only the save was sent, and Meals read the open requests
+    //       (always fresh, B88); the grid shows his lunch 1 and the totals
+    //       from its answer
     const log = requestLog();
     worker.use(
       log.handler,
@@ -151,7 +152,10 @@ module('Acceptance | meal grid', function (hooks) {
     ]);
     await click('[data-test-nav-meals]');
 
-    assert.deepEqual(await log.sent(), ['PUT meal-entries']);
+    assert.deepEqual(await log.sent(), [
+      'PUT meal-entries',
+      'GET meal-change-requests',
+    ]);
     assert
       .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`)
       .hasText('1');

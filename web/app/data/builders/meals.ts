@@ -176,11 +176,16 @@ export function askChange(fields: ChangeRequestFields) {
   });
 }
 
-/** Open change requests (owner and managers: everyone's), kept in the cache. */
+/**
+ * Open change requests (owner and managers: everyone's, a member their
+ * own). Always read from the API, as others change them (B88); still kept
+ * in the cache, so an ask or a decision updates the cached list.
+ */
 export function getChangeRequests() {
-  return readRequest('meal-change-requests', {
+  const read = readRequest('meal-change-requests', {
     resource: 'meal-change-request',
   });
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
 }
 
 /**

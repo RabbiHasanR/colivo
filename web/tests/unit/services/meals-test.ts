@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import type MealsService from 'colivo-web/services/meals';
@@ -31,6 +32,7 @@ import {
   todayMember,
   todaysMeals,
   todaysMealsApi,
+  type ChangeRequest,
 } from 'colivo-web/tests/helpers/meals';
 
 interface Owner {
@@ -309,6 +311,38 @@ module('Unit | Service | meals', function (hooks) {
     assert.deepEqual(
       sessions.map(({ id }) => id),
       [LUNCH_ID, DINNER_ID],
+    );
+  });
+
+  test('the open requests are read fresh every time, and the new answer is shown', async function (assert) {
+    // GIVEN no open requests at first; Maruf asks a moment later
+    // WHEN  the requests are read twice within a minute
+    // THEN  both reads reach the API, and the second shows Maruf's request
+    const log = requestLog();
+    let waiting: ChangeRequest[] = [];
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/meal-change-requests', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Change requests',
+          data: waiting,
+        }),
+      ),
+    );
+    const meals = mealsService(this.owner);
+    await meals.readRequests();
+    waiting = [changeRequest()];
+
+    await meals.readRequests();
+
+    assert.deepEqual(await log.sent(), [
+      'GET meal-change-requests',
+      'GET meal-change-requests',
+    ]);
+    assert.deepEqual(
+      meals.requests.map(({ id }) => id),
+      [REQUEST_ID],
     );
   });
 
