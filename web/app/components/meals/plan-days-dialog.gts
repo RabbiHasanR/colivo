@@ -30,6 +30,36 @@ import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import MealStepper from './meal-stepper';
+import type { TOC } from '@ember/component/template-only';
+
+/** One planned run in the list, with Edit and Clear (B66, B67). */
+const RunRow: TOC<{
+  Args: {
+    run: Planned;
+    text: (run: Planned) => string;
+    onEdit: (run: Planned) => void;
+    onClear: (run: Planned) => void;
+  };
+}> = <template>
+  <div
+    class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
+    data-test-planned-run={{@run.id}}
+  >
+    <span>{{@text @run}}</span>
+    <span class="flex gap-3">
+      <Button
+        @variant="link"
+        data-test-planned-edit={{@run.id}}
+        {{on "click" (fn @onEdit @run)}}
+      >Edit</Button>
+      <Button
+        @variant="link"
+        data-test-planned-clear={{@run.id}}
+        {{on "click" (fn @onClear @run)}}
+      >Clear</Button>
+    </span>
+  </div>
+</template>;
 
 interface PlanDaysDialogSignature {
   Args: {
@@ -111,12 +141,16 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   runText = (run: Planned): string => plannedText(run, this.args.sessions);
 
   /**
-   * Fill the form with a planned run (B67): its answer, its sessions (with
-   * their counts when eating), its first day and its days. Saving replaces
-   * those days.
+   * Fill the form with a planned run (B67): whose it is (B84), its answer,
+   * its sessions (with their counts when eating), its first day and its
+   * days. Saving replaces those days.
    */
   @action edit(run: Planned): void {
     const ids = run.sessions.map((each) => each.meal_session_id);
+    // Another member's run is planned for them alone (B84).
+    const mine = this.isMine(run);
+    this.whose = mine ? 'me' : 'chosen';
+    this.chosen = mine ? [] : [run.membership_id];
     this.eating = run.eating;
     this.unticked = this.args.sessions
       .filter((session) => !ids.includes(session.id))
@@ -134,10 +168,14 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
     this.for = this.days === 1 ? 'one' : 'days';
   }
 
-  /** Put a planned run back to the default in one undo (B67). */
+  /**
+   * Put a planned run back to the default in one undo (B67), naming its
+   * member when it isn't mine (B84).
+   */
   @action async clear(run: Planned): Promise<void> {
     const answer = await this.send(() =>
       this.meals.undoMeals({
+        ...(this.isMine(run) ? {} : { membership_ids: [run.membership_id] }),
         served_on: run.served_on,
         until: run.until,
         meal_session_ids: run.sessions.map((each) => each.meal_session_id),
@@ -147,11 +185,44 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
   }
 
   /**
-   * The Planned list shows: my planned days have been read (none planned is
-   * a list too), and the plan is mine; it is the planner's own (B80).
+   * The Planned list shows once the planned days have been read (none
+   * planned is a list too), with every Whose meals choice (B83).
    */
   get showsPlanned(): boolean {
-    return this.planned !== null && this.whose === 'me';
+    return this.planned !== null;
+  }
+
+  /** A run of mine: a member's list is all their own (B83). */
+  isMine(run: Planned): boolean {
+    return (
+      !this.args.canManage ||
+      run.membership_id === this.meals.today?.my_membership_id
+    );
+  }
+
+  /** My planned runs, for Me (B83). */
+  get myRuns(): Planned[] {
+    return (this.planned ?? []).filter((run) => this.isMine(run));
+  }
+
+  /**
+   * Each named member's planned runs, under their name, for Everyone or
+   * Chosen members; members with none are left out (B83).
+   */
+  get memberRuns(): Array<{
+    member: { membership_id: string; name: string };
+    runs: Planned[];
+  }> {
+    const ids = this.membershipIds ?? [];
+    return (this.args.members ?? [])
+      .filter((member) => ids.includes(member.membership_id))
+      .map((member) => ({
+        member,
+        runs: (this.planned ?? []).filter(
+          (run) => run.membership_id === member.membership_id,
+        ),
+      }))
+      .filter((group) => group.runs.length > 0);
   }
 
   /** The ticked sessions, which the plan is for. */
@@ -271,8 +342,8 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
     // With skips the popup stays open to list them, and the new runs (B67);
     // else it is done.
     if (!answer.skipped.length) return this.args.onClose();
-    // The Planned list is mine: read again only when it shows (B80).
-    if (this.whose === 'me') await this.readPlanned();
+    // The Planned list shows with every Whose meals choice (B83).
+    await this.readPlanned();
   }
 
   /**
@@ -350,29 +421,42 @@ export default class PlanDaysDialog extends Component<PlanDaysDialogSignature> {
             data-test-planned
           >
             <h3 class="text-xs font-semibold text-muted">Planned</h3>
-            {{#each this.planned as |run|}}
-              <div
-                class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
-                data-test-planned-run={{run.id}}
-              >
-                <span>{{this.runText run}}</span>
-                <span class="flex gap-3">
-                  <Button
-                    @variant="link"
-                    data-test-planned-edit={{run.id}}
-                    {{on "click" (fn this.edit run)}}
-                  >Edit</Button>
-                  <Button
-                    @variant="link"
-                    data-test-planned-clear={{run.id}}
-                    {{on "click" (fn this.clear run)}}
-                  >Clear</Button>
-                </span>
-              </div>
+            {{#if (eq this.whose "me")}}
+              {{#each this.myRuns as |run|}}
+                <RunRow
+                  @run={{run}}
+                  @text={{this.runText}}
+                  @onEdit={{this.edit}}
+                  @onClear={{this.clear}}
+                />
+              {{else}}
+                <p class="text-sm text-muted" data-test-planned-none>Nothing
+                  planned yet.</p>
+              {{/each}}
             {{else}}
-              <p class="text-sm text-muted" data-test-planned-none>Nothing
-                planned yet.</p>
-            {{/each}}
+              {{#each this.memberRuns as |group|}}
+                <div
+                  class="flex flex-col gap-1"
+                  data-test-planned-member={{group.member.membership_id}}
+                >
+                  <h4
+                    class="text-xs font-semibold text-muted"
+                    data-test-planned-name
+                  >{{group.member.name}}</h4>
+                  {{#each group.runs as |run|}}
+                    <RunRow
+                      @run={{run}}
+                      @text={{this.runText}}
+                      @onEdit={{this.edit}}
+                      @onClear={{this.clear}}
+                    />
+                  {{/each}}
+                </div>
+              {{else}}
+                <p class="text-sm text-muted" data-test-planned-none>Nothing
+                  planned yet.</p>
+              {{/each}}
+            {{/if}}
           </section>
         {{/if}}
         <div

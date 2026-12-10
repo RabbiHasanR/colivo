@@ -1266,7 +1266,7 @@ eating lunch 22 Nov; Hijam's `GET /meal-entries/planned` has both runs, each
 with its `membership_id` and an id starting with it; Hijam undoes Maruf's
 run with `membership_ids` [Maruf] → 2 saved; Maruf's list is then empty and
 never had Hijam's run; Maruf undoing with [Rabbi] → 403)
-Web acceptance: `web/tests/acceptance/plan-days-test.ts` › manager clears a member's plan from Meals
+Web acceptance: `web/tests/acceptance/plan-days-test.ts` › manager clears a member's plan from Meals ✅ (passed with T84.7)
 (as Hijam on Meals: Plan days, Everyone → "Maruf" heads his ✗ run; Clear →
 one undo with `membership_ids` [Maruf], and the run leaves the list)
 
@@ -1287,7 +1287,8 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
 - `plan-days-dialog-test.gts` › "with Everyone or Chosen members the Planned
   list hides" → T83.4.
 - `plan-days-test.ts` › "manager plans for chosen members from Meals": the
-  Planned list now shows with Chosen members.
+  Planned list now shows with Chosen members, and is read again after the
+  plan with skips (T83.5).
 - `plannedRun(...)` and the run ids in web tests gain the member.
 
 ### B83 — Staff get every member's planned runs; Plan days lists them by Whose meals
@@ -1300,9 +1301,9 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
   keeps checking Maruf's list holds only his)_
 - [x] T83.3 unit — `test_staff_never_see_another_homes_plans` ✅ (Karim in
   "Old Fort" planned 22 Nov → not in Hijam's list)
-- [x] T83.4 web integration — `the Planned list follows Whose meals: mine, everyone's under their names, or the chosen members'`
+- [x] T83.4 web integration — `the Planned list follows Whose meals: mine, everyone's under their names, or the chosen members'` ✅
   (`plan-days-dialog-test.gts`)
-- [x] T83.5 web integration — `after a plan for others that keeps the popup open, the list is read again`
+- [x] T83.5 web integration — `after a plan for others that keeps the popup open, the list is read again` ✅
   (`plan-days-dialog-test.gts`)
 
 ### B84 — The owner or a manager edits and clears a member's run; undo names members
@@ -1317,5 +1318,5 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
   (parametrised: empty list, a member twice)
 - [ ] T84.5 unit — a confirmed session is skipped when staff undo for a
   member _(`skip_reason` is shared with plan; B78's tests cover it)_
-- [x] T84.6 web integration — `Edit on a member's run picks Chosen members with only them ticked and fills the form`
-- [x] T84.7 web integration — `Clear on a member's run sends one undo naming them`
+- [x] T84.6 web integration — `Edit on a member's run picks Chosen members with only them ticked and fills the form` ✅
+- [x] T84.7 web integration — `Clear on a member's run sends one undo naming them` ✅

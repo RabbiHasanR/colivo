@@ -4,8 +4,10 @@ import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
+import type MealsService from 'colivo-web/services/meals';
 import {
   DINNER_ID,
+  HIJAM_ID,
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
@@ -25,6 +27,11 @@ const SESSIONS = [
   todaySession(LUNCH_ID, 'Lunch', '0'),
   todaySession(DINNER_ID, 'Dinner', '0'),
 ];
+
+/** The meals service, whose `today` says who I am. */
+function meals(owner: { lookup(name: string): unknown }): MealsService {
+  return owner.lookup('service:meals') as MealsService;
+}
 
 /** Who lives in the home today, A to Z. */
 const MEMBERS = [
@@ -323,6 +330,61 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       'GET meal-entries/planned',
     ]);
     assert.dom(`[data-test-planned-run="${tomorrow.id}"]`).exists();
+  });
+
+  test('after a plan for others that keeps the popup open, the list is read again', async function (assert) {
+    // GIVEN a manager's Plan days on 21 Nov with nothing planned, where
+    //       Maruf and Rabbi live
+    // WHEN  they save not eating lunch for Everyone, and the answer skips
+    //       Rabbi's lunch today (confirmed)
+    // THEN  the plan is sent, the list is read again, and Maruf's new run
+    //       shows under his name
+    const log = requestLog();
+    const marufs = plannedRun('2026-11-21', '2026-11-21', [[LUNCH_ID, '0.0']]);
+    worker.use(
+      log.handler,
+      plannedMealsApi([], [marufs]),
+      planMealsApi([todaysMeals()], [], {
+        saved: 1,
+        skipped: [
+          {
+            membership_id: RABBI_ID,
+            meal_session_id: LUNCH_ID,
+            served_on: '2026-11-21',
+            reason: 'confirmed',
+          },
+        ],
+      }),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @canManage={{true}}
+          @members={{MEMBERS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-plan-whose="everyone"]');
+    await click('[data-test-plan-not-eating]');
+    await click(`[data-test-plan-session="${DINNER_ID}"]`);
+    await click('[data-test-plan-save]');
+
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/plan',
+      'GET meal-entries/planned',
+    ]);
+    assert
+      .dom(
+        `[data-test-planned-member="${MARUF_ID}"] [data-test-planned-run="${marufs.id}"]`,
+      )
+      .exists();
   });
 
   test('eating with lunch 2 and dinner left at default, for the rest of the month, sends one plan', async function (assert) {
@@ -664,12 +726,78 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
     );
   });
 
-  test('with Everyone or Chosen members the Planned list hides', async function (assert) {
-    // GIVEN a manager's Plan days on 21 Nov, with one planned run of theirs
-    // WHEN  they choose Everyone, Chosen members, then Me again
-    // THEN  the Planned list hides for Everyone and Chosen members, and
-    //       shows again for Me
-    const run = plannedRun('2026-11-27', '2026-11-27', [[LUNCH_ID, '0.0']]);
+  test("the Planned list follows Whose meals: mine, everyone's under their names, or the chosen members'", async function (assert) {
+    // GIVEN Hijam's (manager) Plan days on 21 Nov, where Hijam, Maruf and
+    //       Rabbi live; Hijam and Maruf have a planned run each
+    // WHEN  he looks with Me, Everyone, then Chosen members with Maruf ticked
+    // THEN  Me lists his run alone; Everyone lists each member with runs
+    //       under their name (Hijam, Maruf); Chosen members lists Maruf's
+    const mine = plannedRun(
+      '2026-11-27',
+      '2026-11-27',
+      [[LUNCH_ID, '0.0']],
+      HIJAM_ID,
+    );
+    const marufs = plannedRun('2026-11-28', '2026-11-29', [[DINNER_ID, '0.0']]);
+    worker.use(plannedMealsApi([mine, marufs]));
+    meals(this.owner).today = todaysMeals({ my_membership_id: HIJAM_ID });
+    const members = [
+      todayMember(HIJAM_ID, 'Hijam Shusil', ['1.0', '0'], ['1.0', '0'], '2'),
+      ...MEMBERS,
+    ];
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @canManage={{true}}
+          @members={{members}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+    const listed = () => {
+      const groups = [
+        ...document.querySelectorAll('[data-test-planned-member]'),
+      ].map(
+        (group) =>
+          `${group.querySelector('[data-test-planned-name]')?.textContent?.trim()}: ${[
+            ...group.querySelectorAll('[data-test-planned-run]'),
+          ]
+            .map((run) => run.getAttribute('data-test-planned-run'))
+            .join(', ')}`,
+      );
+      return groups.length
+        ? groups
+        : [...document.querySelectorAll('[data-test-planned-run]')].map((run) =>
+            run.getAttribute('data-test-planned-run'),
+          );
+    };
+
+    const me = listed();
+    await click('[data-test-plan-whose="everyone"]');
+    const everyone = listed();
+    await click('[data-test-plan-whose="chosen"]');
+    await click(`[data-test-plan-member="${MARUF_ID}"]`);
+    const chosen = listed();
+
+    assert.deepEqual(me, [mine.id]);
+    assert.deepEqual(everyone, [
+      `Hijam Shusil: ${mine.id}`,
+      `Maruf: ${marufs.id}`,
+    ]);
+    assert.deepEqual(chosen, [`Maruf: ${marufs.id}`]);
+  });
+
+  test("Edit on a member's run picks Chosen members with only them ticked and fills the form", async function (assert) {
+    // GIVEN a manager's Plan days on 21 Nov, where Maruf and Rabbi live;
+    //       Maruf planned not eating lunch 27–28 Nov
+    // WHEN  they choose Everyone and Edit Maruf's run
+    // THEN  Chosen members is pressed with only Maruf ticked; the form has
+    //       Not eating, lunch alone and From 27 Nov
+    const run = plannedRun('2026-11-27', '2026-11-28', [[LUNCH_ID, '0.0']]);
     worker.use(plannedMealsApi([run]));
     const close = () => {};
     await render(
@@ -685,12 +813,53 @@ module('Integration | Component | meals/plan-days-dialog', function (hooks) {
       </template>,
     );
 
-    const shown: boolean[] = [];
-    for (const whose of ['everyone', 'chosen', 'me']) {
-      await click(`[data-test-plan-whose="${whose}"]`);
-      shown.push(document.querySelector('[data-test-planned]') !== null);
-    }
+    await click('[data-test-plan-whose="everyone"]');
+    await click(`[data-test-planned-edit="${run.id}"]`);
 
-    assert.deepEqual(shown, [false, false, true]);
+    assert.dom('[data-test-plan-whose="chosen"]').hasAria('pressed', 'true');
+    assert.dom(`[data-test-plan-member="${MARUF_ID}"]`).isChecked();
+    assert.dom(`[data-test-plan-member="${RABBI_ID}"]`).isNotChecked();
+    assert.dom('[data-test-plan-not-eating]').hasAria('pressed', 'true');
+    assert.dom(`[data-test-plan-session="${LUNCH_ID}"]`).isChecked();
+    assert.dom(`[data-test-plan-session="${DINNER_ID}"]`).isNotChecked();
+    assert.dom('[data-test-plan-from]').hasValue('2026-11-27');
+  });
+
+  test("Clear on a member's run sends one undo naming them", async function (assert) {
+    // GIVEN a manager's Plan days on 21 Nov, where Maruf and Rabbi live;
+    //       Maruf planned not eating lunch 27–28 Nov
+    // WHEN  they choose Everyone and Clear Maruf's run
+    // THEN  one undo is sent for the run's days and lunch, naming Maruf
+    const undos: MealUndoFields[] = [];
+    const run = plannedRun('2026-11-27', '2026-11-28', [[LUNCH_ID, '0.0']]);
+    worker.use(
+      plannedMealsApi([run], []),
+      undoMealsApi([todaysMeals()], undos),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <PlanDaysDialog
+          @sessions={{SESSIONS}}
+          @today="2026-11-21"
+          @lastDay="2026-11-30"
+          @canManage={{true}}
+          @members={{MEMBERS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-plan-whose="everyone"]');
+    await click(`[data-test-planned-clear="${run.id}"]`);
+
+    assert.deepEqual(undos, [
+      {
+        served_on: '2026-11-27',
+        until: '2026-11-28',
+        meal_session_ids: [LUNCH_ID],
+        membership_ids: [MARUF_ID],
+      },
+    ]);
   });
 });

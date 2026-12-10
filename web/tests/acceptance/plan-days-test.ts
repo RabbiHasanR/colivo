@@ -219,9 +219,9 @@ module('Acceptance | plan days', function (hooks) {
     // WHEN  he opens Plan days, chooses Chosen members, ticks Maruf and
     //       Rabbi, Not eating, Next 3 days, and saves
     // THEN  one plan is sent with both ids; the popup stays open with the
-    //       confirmed lunch skipped for each, by name, and no Planned list;
-    //       the grid shows ✗ for both at dinner from the answer; nothing is
-    //       read again
+    //       confirmed lunch skipped for each, by name, and the Planned list
+    //       (read again after the plan, B83); the grid shows ✗ for both at
+    //       dinner from the answer; the grid and today are not read again
     const plans: MealPlanFields[] = [];
     const log = requestLog();
     const today = todaysMeals({
@@ -293,8 +293,7 @@ module('Acceptance | plan days', function (hooks) {
       .hasText(
         'Saved 10. Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan, Lunch, 26 Nov, confirmed',
       );
-    assert.dom('[data-test-planned-none]').doesNotExist();
-    assert.dom('[data-test-planned-run]').doesNotExist();
+    assert.dom('[data-test-planned-none]').exists();
     for (const id of [MARUF_ID, RABBI_ID]) {
       assert
         .dom(
@@ -305,6 +304,7 @@ module('Acceptance | plan days', function (hooks) {
     assert.deepEqual(await log.sent(), [
       'GET meal-entries/planned',
       'POST meal-entries/plan',
+      'GET meal-entries/planned',
     ]);
   });
 
@@ -388,59 +388,50 @@ module('Acceptance | plan days', function (hooks) {
     ]);
   });
 
-  test.todo(
-    "acceptance: manager clears a member's plan from Meals",
-    async function (assert) {
-      // GIVEN Hijam (manager) is on Meals on 21 Nov; Maruf planned not eating
-      //       lunch 27–28 Nov
-      // WHEN  he opens Plan days, chooses Everyone, and clears Maruf's run
-      // THEN  "Maruf" heads his ✗ run; one undo is sent naming Maruf for the
-      //       run's days and lunch; the run leaves the list
-      const undos: MealUndoFields[] = [];
-      const away = plannedRun('2026-11-27', '2026-11-28', [[LUNCH_ID, '0.0']]);
-      const today = todaysMeals({
-        members: [
-          todayMember(
-            HIJAM_ID,
-            'Hijam Shusil',
-            ['1.0', '0'],
-            ['1.0', '0'],
-            '2',
-          ),
-          todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
-        ],
-        my_membership_id: HIJAM_ID,
-      });
-      worker.use(
-        loggedInAs('manager'),
-        todaysMealsApi(today),
-        mealMonthApi(mealMonth()),
-        plannedMealsApi([away], []),
-        undoMealsApi([today], undos),
-      );
-      await visit('/meals');
+  test("acceptance: manager clears a member's plan from Meals", async function (assert) {
+    // GIVEN Hijam (manager) is on Meals on 21 Nov; Maruf planned not eating
+    //       lunch 27–28 Nov
+    // WHEN  he opens Plan days, chooses Everyone, and clears Maruf's run
+    // THEN  "Maruf" heads his ✗ run; one undo is sent naming Maruf for the
+    //       run's days and lunch; the run leaves the list
+    const undos: MealUndoFields[] = [];
+    const away = plannedRun('2026-11-27', '2026-11-28', [[LUNCH_ID, '0.0']]);
+    const today = todaysMeals({
+      members: [
+        todayMember(HIJAM_ID, 'Hijam Shusil', ['1.0', '0'], ['1.0', '0'], '2'),
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+      ],
+      my_membership_id: HIJAM_ID,
+    });
+    worker.use(
+      loggedInAs('manager'),
+      todaysMealsApi(today),
+      mealMonthApi(mealMonth()),
+      plannedMealsApi([away], []),
+      undoMealsApi([today], undos),
+    );
+    await visit('/meals');
 
-      await click('[data-test-plan-days]');
-      await click('[data-test-plan-whose="everyone"]');
-      assert
-        .dom(`[data-test-planned-member="${MARUF_ID}"]`)
-        .includesText('Maruf');
-      assert
-        .dom(
-          `[data-test-planned-member="${MARUF_ID}"] [data-test-planned-run="${away.id}"]`,
-        )
-        .includesText('✗ Not eating · 27–28 Nov · Lunch');
-      await click(`[data-test-planned-clear="${away.id}"]`);
+    await click('[data-test-plan-days]');
+    await click('[data-test-plan-whose="everyone"]');
+    assert
+      .dom(`[data-test-planned-member="${MARUF_ID}"]`)
+      .includesText('Maruf');
+    assert
+      .dom(
+        `[data-test-planned-member="${MARUF_ID}"] [data-test-planned-run="${away.id}"]`,
+      )
+      .includesText('✗ Not eating · 27–28 Nov · Lunch');
+    await click(`[data-test-planned-clear="${away.id}"]`);
 
-      assert.deepEqual(undos, [
-        {
-          served_on: '2026-11-27',
-          until: '2026-11-28',
-          meal_session_ids: [LUNCH_ID],
-          membership_ids: [MARUF_ID],
-        },
-      ]);
-      assert.dom(`[data-test-planned-run="${away.id}"]`).doesNotExist();
-    },
-  );
+    assert.deepEqual(undos, [
+      {
+        served_on: '2026-11-27',
+        until: '2026-11-28',
+        meal_session_ids: [LUNCH_ID],
+        membership_ids: [MARUF_ID],
+      },
+    ]);
+    assert.dom(`[data-test-planned-run="${away.id}"]`).doesNotExist();
+  });
 });
