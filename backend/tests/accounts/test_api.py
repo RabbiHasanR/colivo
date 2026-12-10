@@ -2198,3 +2198,30 @@ def test_members_list_says_from_which_month_each_may_move(
         "Rabbi Hasan": None,
     }
     assert listed[1]["room"]["leaves_on"] == "2026-12-01"
+
+
+# Phase 3b, group 2: phones and emails for everyone.
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: every member sees the current members' phones and emails",
+)
+def test_a_member_sees_current_members_phones_and_emails(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": Rabbi Hasan (by phone), Maruf (added by email), and
+          Hijam logged in as a member
+    WHEN  Hijam asks for the members list
+    THEN  he gets Rabbi's phone and Maruf's email, each with none for the other
+    """
+    sign_up_owner(client, redis_client, clock)
+    client.post("/api/v1/members", json=maruf_body(contact="maruf@example.com"))
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    people = client.get("/api/v1/members").json()["data"]
+
+    contacts = {each["name"]: (each["phone"], each["email"]) for each in people}
+    assert contacts["Rabbi Hasan"] == (PHONE_E164, None)
+    assert contacts["Maruf"] == (None, "maruf@example.com")
