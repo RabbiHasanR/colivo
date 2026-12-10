@@ -167,11 +167,13 @@ export function removeMealSession(id: string) {
 }
 
 /**
- * Ask to change one's own meals after the lock (B40). Its answer updates
- * Home by hand, so it names no records.
+ * Ask to change one's own meals after the lock (B40). Its answer is cached
+ * as a request, so the grid shows it as asked (B86).
  */
 export function askChange(fields: ChangeRequestFields) {
-  return jsonRequest('POST', 'meal-change-requests', fields);
+  return saveRequest('POST', 'meal-change-requests', fields, {
+    resource: 'meal-change-request',
+  });
 }
 
 /** Open change requests (owner and managers: everyone's), kept in the cache. */

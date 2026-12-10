@@ -36,6 +36,12 @@ export default class MealsTemplate extends Component {
     }));
   }
 
+  /** A member's own locked cells ask to change; staff change them (B86). */
+  get askerId(): string | undefined {
+    if (this.session.isOwnerOrManager) return undefined;
+    return this.meals.today?.my_membership_id ?? undefined;
+  }
+
   @action plan(open: boolean): void {
     this.planning = open;
   }
@@ -95,6 +101,8 @@ export default class MealsTemplate extends Component {
           <MealGrid
             @grid={{this.meals.month}}
             @canManage={{this.session.isOwnerOrManager}}
+            @askerId={{this.askerId}}
+            @requests={{this.meals.requests}}
           />
         </div>
       {{/if}}

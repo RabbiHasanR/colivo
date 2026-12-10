@@ -8,6 +8,8 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  askChangeApi,
+  changeRequest,
   confirmMealsApi,
   gridMember,
   mealMonth,
@@ -17,6 +19,7 @@ import {
   saveHomeGuestsApi,
   saveMealsApi,
   sessionDay,
+  type ChangeRequestFields,
   type ConfirmFields,
   type MealDayFields,
   type MealEntryFields,
@@ -610,3 +613,127 @@ module(
     });
   },
 );
+
+/**
+ * November as Maruf (member) sees it at 12:30 pm on 21 Nov: his day today
+ * opens, but Lunch has closed for him; Rabbi's days don't open.
+ */
+const marufAfterLunch = mealMonth({
+  members: [
+    gridMember(MARUF_ID, 'Maruf', ['2026-11-21']),
+    gridMember(RABBI_ID, 'Rabbi Hasan', []),
+  ],
+  sessions: [
+    { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: true },
+    { id: DINNER_ID, name: 'Dinner', is_on: true, closed_today: false },
+  ],
+});
+
+module('Integration | Component | meals/meal-grid | asking', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test("a member's own earlier day and today's closed lunch open Ask to change for that date", async function (assert) {
+    // GIVEN Maruf (member) sees November at 12:30 pm on 21 Nov
+    // WHEN  he clicks his 20 Nov lunch, presses + Own and Send; then his
+    //       lunch today
+    // THEN  one request for 20 Nov lunch is sent and the popup closes;
+    //       today's lunch opens Ask to change too
+    const sent: ChangeRequestFields[] = [];
+    worker.use(askChangeApi(sent));
+    await render(
+      <template>
+        <MealGrid @grid={{marufAfterLunch}} @askerId={{MARUF_ID}} />
+      </template>,
+    );
+
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`);
+    assert.dom('[data-test-ask-dialog]').includesText('Ask to change lunch');
+    await click('[data-test-ask-dialog] [data-test-more="own"]');
+    await click('[data-test-ask-send]');
+
+    assert.deepEqual(sent, [
+      {
+        meal_session_id: LUNCH_ID,
+        served_on: '2026-11-20',
+        own: '0.5',
+        guests: '0',
+      },
+    ]);
+    assert.dom('[data-test-ask-dialog]').doesNotExist();
+
+    await click(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"]`);
+
+    assert.dom('[data-test-ask-dialog]').exists();
+  });
+
+  test("other members' cells, later days, days outside the stay, a session that is off and the owner's view don't ask", async function (assert) {
+    // GIVEN Maruf lives in the home from 5 Nov; lunch is on, dinner off
+    // WHEN  the grid is rendered for him, then without an asker (as the
+    //       owner and managers see it)
+    // THEN  only his own lunch on an earlier day of his stay asks: not
+    //       Rabbi's, not 22 Nov, not 4 Nov, not dinner; with no asker none
+    const fromFifth = mealMonth({
+      members: [
+        gridMember(MARUF_ID, 'Maruf', ['2026-11-21'], novemberDays(5)),
+        gridMember(RABBI_ID, 'Rabbi Hasan', []),
+      ],
+      sessions: [
+        { id: LUNCH_ID, name: 'Lunch', is_on: true, closed_today: false },
+        { id: DINNER_ID, name: 'Dinner', is_on: false, closed_today: false },
+      ],
+    });
+    const cell = (member: string, session: string, day: string) =>
+      `[data-test-cell="${member}:${session}:${day}"]`;
+
+    await render(
+      <template>
+        <MealGrid @grid={{fromFifth}} @askerId={{MARUF_ID}} />
+      </template>,
+    );
+
+    assert
+      .dom(cell(MARUF_ID, LUNCH_ID, '2026-11-20'))
+      .matchesSelector('button');
+    for (const notAsking of [
+      cell(RABBI_ID, LUNCH_ID, '2026-11-20'),
+      cell(MARUF_ID, LUNCH_ID, '2026-11-22'),
+      cell(MARUF_ID, LUNCH_ID, '2026-11-04'),
+      cell(MARUF_ID, DINNER_ID, '2026-11-20'),
+    ]) {
+      assert.dom(notAsking).doesNotMatchSelector('button');
+    }
+
+    await render(<template><MealGrid @grid={{fromFifth}} /></template>);
+
+    assert
+      .dom(cell(MARUF_ID, LUNCH_ID, '2026-11-20'))
+      .doesNotMatchSelector('button');
+  });
+
+  test('a cell with my open request reads "Asked" and doesn\'t open', async function (assert) {
+    // GIVEN Maruf asked to change his 20 Nov lunch; it waits
+    // WHEN  the grid is rendered for him
+    // THEN  his 20 Nov lunch reads "0 Asked" and doesn't open; 19 Nov
+    //       still asks
+    const asked = [changeRequest({ served_on: '2026-11-20' })];
+
+    await render(
+      <template>
+        <MealGrid
+          @grid={{marufAfterLunch}}
+          @askerId={{MARUF_ID}}
+          @requests={{asked}}
+        />
+      </template>,
+    );
+
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-20"]`)
+      .hasText('0 Asked')
+      .doesNotMatchSelector('button');
+    assert
+      .dom(`[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-19"]`)
+      .matchesSelector('button');
+  });
+});

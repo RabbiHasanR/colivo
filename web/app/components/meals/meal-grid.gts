@@ -1,3 +1,4 @@
+import type { TOC } from '@ember/component/template-only';
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
@@ -5,7 +6,12 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
-import type { GridMember, GridSession, MealMonth } from '../../services/meals';
+import type {
+  ChangeRequest,
+  GridMember,
+  GridSession,
+  MealMonth,
+} from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { formatMonth } from '../../utils/months';
 import {
@@ -18,6 +24,7 @@ import {
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import AnswerMark from './answer-mark';
+import AskChangeDialog from './ask-change-dialog';
 import HomeGuestsDialog from './home-guests-dialog';
 import MealCellDialog from './meal-cell-dialog';
 
@@ -73,6 +80,43 @@ function opens(grid: MealMonth, column: Column, day: string): boolean {
     !column.session.closed_today &&
     column.member.open_days.includes(day) &&
     !locked
+  );
+}
+
+/**
+ * Whether a cell asks the owner or a manager to change it (B86): one of the
+ * asker's own that doesn't open for them, on a day up to today that they
+ * lived in the home, in a session that is on.
+ */
+function asks(
+  grid: MealMonth,
+  column: Column,
+  day: string,
+  askerId: string | undefined,
+  requests: ChangeRequest[] | undefined,
+): boolean {
+  return (
+    column.member.membership_id === askerId &&
+    !isAsked(requests, column, day) &&
+    column.session.is_on &&
+    day <= grid.today &&
+    column.member.lived_days.includes(day) &&
+    !opens(grid, column, day)
+  );
+}
+
+/** A cell's member asked to change it, and the request waits (B86). */
+function isAsked(
+  requests: ChangeRequest[] | undefined,
+  column: Column,
+  day: string,
+): boolean {
+  return (requests ?? []).some(
+    (each) =>
+      each.status === 'pending' &&
+      each.membership_id === column.member.membership_id &&
+      each.meal_session_id === column.session.id &&
+      each.served_on === day,
   );
 }
 
@@ -167,6 +211,19 @@ function columnTotal(grid: MealMonth, column: Column): string {
   return mealCount(total?.total ?? '0');
 }
 
+/** A cell's meals, "default" for screen readers, and its ✓ or ✗ (B58). */
+const CellContent: TOC<{
+  Args: { grid: MealMonth; column: Column; day: string };
+}> = <template>
+  {{cellText @grid @column @day}}{{#if (isDefaultIn @grid @column @day)}}<span
+      class="sr-only"
+    >, default</span>{{/if}}{{#let
+    (entryIn @grid @column @day)
+    as |entry|
+  }}{{#if entry}}
+      <AnswerMark @meal={{entry}} />{{/if}}{{/let}}
+</template>;
+
 /**
  * The meal grid (colivo-design/web/WebMeals.html): a row per date, a
  * column per member and session, the day's total, and the Month row, all
@@ -177,12 +234,19 @@ export default class MealGrid extends Component<{
     grid: MealMonth;
     /** The owner or a manager: sets home guests (B17). */
     canManage?: boolean;
+    /** A member looking: their own locked cells ask to change (B86). */
+    askerId?: string;
+    /** The open change requests: a cell asked about reads "Asked" (B86). */
+    requests?: ChangeRequest[];
   };
 }> {
   @service declare meals: MealsService;
 
   /** The cell open in the popup. */
   @tracked opened: Cell | null = null;
+
+  /** The cell open in the Ask to change popup (B86). */
+  @tracked asking: Cell | null = null;
 
   /** The date whose home guests are open in their popup. */
   @tracked guestsOn: string | null = null;
@@ -204,6 +268,14 @@ export default class MealGrid extends Component<{
 
   @action open(column: Column, day: string): void {
     this.opened = { ...column, day };
+  }
+
+  @action ask(column: Column, day: string): void {
+    this.asking = { ...column, day };
+  }
+
+  @action closeAsk(): void {
+    this.asking = null;
   }
 
   @action close(): void {
@@ -258,15 +330,31 @@ export default class MealGrid extends Component<{
                           }}"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
                         {{on "click" (fn this.open column day.served_on)}}
-                      >{{cellText @grid column day.served_on}}{{#if
-                          (isDefaultIn @grid column day.served_on)
-                        }}<span class="sr-only">, default</span>{{/if}}{{#let
-                          (entryIn @grid column day.served_on)
-                          as |entry|
-                        }}{{#if entry}}
-                            <AnswerMark
-                              @meal={{entry}}
-                            />{{/if}}{{/let}}</button>
+                      ><CellContent
+                          @grid={{@grid}}
+                          @column={{column}}
+                          @day={{day.served_on}}
+                        /></button>
+                    {{else if
+                      (asks @grid column day.served_on @askerId @requests)
+                    }}
+                      <button
+                        type="button"
+                        aria-label="Ask to change {{inSentence
+                          column.session.name
+                        }} on {{dayLabel @grid day.served_on}}"
+                        class="{{CELL_BUTTON}}
+                          {{if
+                            (isDefaultIn @grid column day.served_on)
+                            'text-muted'
+                          }}"
+                        data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
+                        {{on "click" (fn this.ask column day.served_on)}}
+                      ><CellContent
+                          @grid={{@grid}}
+                          @column={{column}}
+                          @day={{day.served_on}}
+                        /></button>
                     {{else}}
                       <span
                         class="inline-flex h-8 min-w-9 items-center justify-center
@@ -275,13 +363,13 @@ export default class MealGrid extends Component<{
                             'text-muted'
                           }}"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
-                      >{{cellText @grid column day.served_on}}{{#if
-                          (isDefaultIn @grid column day.served_on)
-                        }}<span class="sr-only">, default</span>{{/if}}{{#let
-                          (entryIn @grid column day.served_on)
-                          as |entry|
-                        }}{{#if entry}}
-                            <AnswerMark @meal={{entry}} />{{/if}}{{/let}}</span>
+                      ><CellContent
+                          @grid={{@grid}}
+                          @column={{column}}
+                          @day={{day.served_on}}
+                        />{{#if (isAsked @requests column day.served_on)}}
+                          <span class="ml-1.5 text-xs font-semibold text-muted">
+                            Asked</span>{{/if}}</span>
                     {{/if}}
                   </td>
                 {{/each}}
@@ -369,6 +457,17 @@ export default class MealGrid extends Component<{
           @own={{meals.own}}
           @guests={{meals.guests}}
           @onClose={{this.close}}
+        />
+      {{/let}}
+    {{/if}}
+    {{#if this.asking}}
+      {{#let (mealsIn @grid this.asking this.asking.day) as |meals|}}
+        <AskChangeDialog
+          @session={{this.asking.session}}
+          @day={{this.asking.day}}
+          @own={{meals.own}}
+          @guests={{meals.guests}}
+          @onClose={{this.closeAsk}}
         />
       {{/let}}
     {{/if}}

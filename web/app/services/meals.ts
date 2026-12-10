@@ -272,7 +272,10 @@ export default class MealsService extends Service {
   /** The month the meal grid shows: a plain copy, as with `today`. */
   @tracked month: MealMonth | null = null;
 
-  /** Open change requests, for the owner and managers on Meals (B41). */
+  /**
+   * Open change requests on Meals: everyone's for the owner and managers
+   * (B41), a member's own (B86).
+   */
   @tracked requests: ChangeRequest[] = [];
 
   /** Read today's meals (from the cache while fresh) for Home to show. */
@@ -389,18 +392,21 @@ export default class MealsService extends Service {
   }
 
   /**
-   * Ask to change one's own meals after the lock (B40). Home shows the
-   * session's request as waiting at once, with nothing read again.
+   * Ask to change one's own meals after the lock (B40). Home and the grid
+   * show the request as waiting at once, with nothing read again (B86).
    */
   async askChange(fields: ChangeRequestFields): Promise<void> {
-    const { content } = await this.store.request<ChangeRequest>(
+    const { content } = await this.store.request<Doc<ChangeRequest>>(
       askChange(fields),
     );
-    if (!this.today || this.today.date !== content.served_on) return;
+    const asked = content.data;
+    this.store.addToList(getChangeRequests(), 'meal-change-request', asked.id);
+    this.requests = [...this.requests, asked];
+    if (!this.today || this.today.date !== asked.served_on) return;
     this.showToday({
       sessions: this.today.sessions.map((session) =>
-        session.id === content.meal_session_id
-          ? { ...session, my_request: content.status }
+        session.id === asked.meal_session_id
+          ? { ...session, my_request: asked.status }
           : session,
       ),
     });

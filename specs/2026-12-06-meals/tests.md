@@ -1356,9 +1356,8 @@ Choices from the sketch: Meals passes `@askerId` (today's
 Declined stay on Home, today only); the shell finds Meals by its route
 name.
 
-Tests that change (approved 10 Dec 2026): the member tests that open Meals
-get a `GET /meal-change-requests` handler answering `[]`; nothing they
-check changes.
+Tests that change: none. The shared MSW setup (`newHomeSetup`) already
+answers `GET /meal-change-requests`, so no member test needed a handler.
 
 ### B86 — A member asks to change an earlier day from its grid cell
 
@@ -1367,12 +1366,13 @@ check changes.
   checked by refusing dates before today)
 - [x] T86.2 web integration — Maruf's own 20 Nov lunch and today's closed
   lunch open Ask to change for that date; Send sends one request
-  `{meal_session_id, served_on, own, guests}`
+  `{meal_session_id, served_on, own, guests}` ✅
 - [x] T86.3 web integration — Rabbi's earlier cell, Maruf's 22 Nov cell, a
   day before his stay, a dinner that is off and every cell for the owner
-  or a manager don't ask
+  or a manager don't ask ✅ (passed at once after T86.2;
+  checked by dropping each of the four conditions in turn)
 - [x] T86.4 web integration — a cell with Maruf's open request reads
-  "Asked" and doesn't open
+  "Asked" and doesn't open ✅
 - [ ] T86.5 web unit — after Send the cell reads "Asked" with no GET _(the
   web acceptance shows it)_
 - [ ] T86.6 web integration — a refusal shows in the popup _(T40.14 tests

@@ -15,7 +15,8 @@ import MealStepper from './meal-stepper';
 
 interface AskChangeDialogSignature {
   Args: {
-    session: TodaySession;
+    /** The session: from Home's today, or a grid column (B86). */
+    session: Pick<TodaySession, 'id' | 'name'>;
     /** The date: `2026-11-21`. */
     day: string;
     /** My meals in the session now, as the API sends them. */
