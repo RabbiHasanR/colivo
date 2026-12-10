@@ -1323,7 +1323,7 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
 
 ## Group 26 — Smaller answers
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_large_answers_are_compressed`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_large_answers_are_compressed` ✅ (passed with GZipMiddleware)
 (Maruf logged in reads November's grid with `Accept-Encoding: gzip` →
 `Content-Encoding: gzip`; `GET /api/v1/health` with the same header → no
 `Content-Encoding`)

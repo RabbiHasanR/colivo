@@ -2964,9 +2964,6 @@ def test_undoing_answers_422_for_a_bad_member_list(
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: answers over about 1 KB are compressed"
-)
 def test_large_answers_are_compressed(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
