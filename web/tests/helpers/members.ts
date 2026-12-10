@@ -37,10 +37,10 @@ export const owner: Member = member({
   move_from: '2026-11-01',
 });
 
-/** Someone as the home's other members see them (B80). */
+/** Someone as the home's other members see them (B80; Phase 3b: phones too). */
 export function asPublicMember(full: Member): PublicMember {
-  const { id, name, role, joined_on, room, photo_url } = full;
-  return { id, name, role, joined_on, room, photo_url };
+  const { id, name, phone, email, role, joined_on, room, photo_url } = full;
+  return { id, name, phone, email, role, joined_on, room, photo_url };
 }
 
 /** `GET /members` as a member sees it: current people, nothing private. */

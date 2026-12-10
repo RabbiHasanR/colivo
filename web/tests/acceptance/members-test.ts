@@ -149,4 +149,25 @@ module('Acceptance | members', function (hooks) {
     assert.dom('[data-test-member-row="Maruf"]').exists();
     assert.dom('main form, main button').doesNotExist();
   });
+
+  test.todo(
+    "acceptance: a member sees a housemate's phone on Members and their email on the member's page",
+    async function (assert) {
+      // GIVEN Hijam, a member of "Our Flat", where Maruf has a phone and an
+      //       email
+      // WHEN  he opens Members, then Maruf's row
+      // THEN  Maruf's row shows his phone, and his page his phone and email
+      const maruf = member({ email: 'maruf@example.com' });
+      worker.use(loggedInAs('member'), publicMembersApi([owner, maruf]));
+      await visit('/members');
+
+      assert
+        .dom('[data-test-member-row="Maruf"] [data-test-member-phone]')
+        .hasText('+8801812345678');
+      await click('[data-test-member-row="Maruf"]');
+
+      assert.dom('[data-test-fact="Phone"]').hasText('+8801812345678');
+      assert.dom('[data-test-fact="Email"]').hasText('maruf@example.com');
+    },
+  );
 });
