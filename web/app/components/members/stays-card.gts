@@ -39,6 +39,11 @@ export default class StaysCard extends Component<StaysCardSignature> {
     this.changing = stay;
   }
 
+  /** Whether the leaving undone is their last: no later stay (B16). */
+  get undoingLast(): boolean {
+    return this.undoing === this.current.stays[0];
+  }
+
   @action askToUndo(stay: Stay): void {
     this.undoing = stay;
   }
@@ -112,8 +117,14 @@ export default class StaysCard extends Component<StaysCardSignature> {
         @onCancel={{this.close}}
         data-test-undo-leaving-dialog
       >
-        <p class="text-sm leading-normal text-muted">This stay and the next one
-          become one. The days between come back.</p>
+        <p class="text-sm leading-normal text-muted">
+          {{#if this.undoingLast}}
+            {{@member.name}}
+            is active again and can log in.
+          {{else}}
+            This stay and the next one become one. The days between come back.
+          {{/if}}
+        </p>
       </ConfirmDialog>
     {{/if}}
     {{#if this.changing}}

@@ -271,4 +271,31 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');
     assert.dom('[data-test-stays-result]').hasText('1 meal written.');
   });
+
+  test('Undo leaving on the last stay says they are back, and shows it open', async function (assert) {
+    // GIVEN Maruf left on 2 Dec by mistake and hasn't come back
+    // WHEN  the owner presses Undo leaving and confirms
+    // THEN  the dialog said Maruf is active again; the card shows his stay
+    //       open from 1 Sep
+    worker.use(
+      ...undoLeavingApi({
+        editable: true,
+        stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
+        status: 'active',
+        meals_written: 0,
+        meals_removed: 0,
+      }),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-undo-leaving]');
+    assert
+      .dom('[data-test-undo-leaving-dialog]')
+      .includesText('Maruf is active again and can log in.');
+    await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
+
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');
+  });
 });

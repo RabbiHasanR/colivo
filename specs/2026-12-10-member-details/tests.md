@@ -139,7 +139,7 @@ unchanged, and Reactivate's name test keeps passing.
 
 - [x] T16.1 unit — `test_undoing_the_last_leaving_reopens_the_stay_room_and_shares` ✅: Maruf left Room B on 10 Dec while sharing a bill → active, stay open, the room stay and share that ended on 10 Dec open again, an older room stay untouched, a status row in `change_log`
 - [ ] T16.2 unit — they can log in again _(not selected: log-in reads the status, which T16.1 checks; the end-to-end test logs Maruf in)_
-- [x] T16.3 web integration — on the last stay the dialog says "Maruf is active again and can log in."; after Confirm the card shows the open stay
+- [x] T16.3 web integration — on the last stay the dialog says "Maruf is active again and can log in."; after Confirm the card shows the open stay ✅
 - [ ] T16.4 web — the page shows him Active _(not selected: the members are read again by the same step as T8.3)_
 - [x] T16.5 unit — `test_undoing_the_last_leaving_writes_the_default_up_to_today` (meals) ✅: 12 Nov's confirmed lunch is written, as days added in B10 _(added while building: the agreed meals rule applies to a reopened stay too)_
 
