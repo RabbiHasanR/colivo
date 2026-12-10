@@ -21,9 +21,17 @@ function meals(count: number): string {
 
 /**
  * What a stay change did to the meals, as the Stays card says it after a
- * save (B10): "2 meals written.", or nothing when none changed.
+ * save (B10, B11): "1 meal written, 2 meals removed.", or nothing when none
+ * changed.
  */
-export function mealsChangedText(answer: { meals_written: number }): string {
-  if (answer.meals_written === 0) return '';
-  return `${meals(answer.meals_written)} written.`;
+export function mealsChangedText(answer: {
+  meals_written: number;
+  meals_removed: number;
+}): string {
+  const parts = [];
+  if (answer.meals_written)
+    parts.push(`${meals(answer.meals_written)} written`);
+  if (answer.meals_removed)
+    parts.push(`${meals(answer.meals_removed)} removed`);
+  return parts.length ? `${parts.join(', ')}.` : '';
 }

@@ -179,4 +179,32 @@ module('Integration | Component | members/stays-card', function (hooks) {
     await click('[data-test-change-stay-save]');
     assert.dom('[data-test-stays-result]').doesNotExist();
   });
+
+  test('the dialog warns that meals outside the new dates go, and the card says how many', async function (assert) {
+    // GIVEN Maruf lived here from 1 Sep and left on 2 Dec
+    // WHEN  the owner opens Change dates and moves his start to 3 Sep, which
+    //       removes his 2 meals on 1 and 2 Sep
+    // THEN  the dialog warns before the save; the card says "2 meals removed."
+    worker.use(
+      ...changeStayApi({
+        editable: true,
+        stays: [{ id: 's1', starts_on: '2026-09-03', ends_on: '2026-12-02' }],
+        status: 'inactive',
+        meals_written: 0,
+        meals_removed: 2,
+      }),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-change-stay]');
+    assert
+      .dom('[data-test-change-stay-warning]')
+      .hasText('Meals on days outside the new dates are removed.');
+    await fillIn('[data-test-stay-starts-on]', '2026-09-03');
+    await click('[data-test-change-stay-save]');
+
+    assert.dom('[data-test-stays-result]').hasText('2 meals removed.');
+  });
 });

@@ -12,6 +12,7 @@ import DateInput from '../ui/date-input';
 import Dialog from '../ui/dialog';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import Notice from '../ui/notice';
 import Stack from '../ui/stack';
 
 interface ChangeStayDialogSignature {
@@ -79,6 +80,9 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
     >
       <form {{on "submit" this.save}}>
         <Stack>
+          <Notice @tone="warning" data-test-change-stay-warning>
+            Meals on days outside the new dates are removed.
+          </Notice>
           <Field @label="Started on" as |id|>
             <DateInput
               id={{id}}
