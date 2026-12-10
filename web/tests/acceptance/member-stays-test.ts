@@ -5,7 +5,13 @@ import type { components } from 'colivo-web/data/types/api.generated';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
+import {
+  member,
+  membersApi,
+  owner,
+  publicMembersApi,
+} from 'colivo-web/tests/helpers/members';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 
 type Schemas = components['schemas'];
 
@@ -69,4 +75,26 @@ module('Acceptance | stays', function (hooks) {
       assert.dom('[data-test-stays-result]').hasText('2 meals written.');
     },
   );
+
+  test("a member opening another's page sees no Stays card and reads no stays", async function (assert) {
+    // GIVEN Maruf, a member, and the owner Rabbi
+    // WHEN  Maruf opens Rabbi's page
+    // THEN  it shows Rabbi with no Stays card, and no stays are asked for
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      publicMembersApi([owner, maruf]),
+    );
+
+    await visit(`/members/${owner.id}`);
+
+    assert.dom('main h1').hasText('Rabbi Hasan');
+    assert.dom('[data-test-stays-card]').doesNotExist();
+    const sent = await log.sent();
+    assert.deepEqual(
+      sent.filter((each) => each.includes('/stays')),
+      [],
+    );
+  });
 });
