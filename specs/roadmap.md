@@ -152,11 +152,18 @@ Decided 22 Nov 2026, while checking Phase 1's Members page; builds on the
   check or on their profile; the owner or a manager can also set it from
   the Edit tab. Shown instead of initials.
 
-## Phase 3 — Meals and cost per meal ⏳ Not started
+## Phase 3 — Meals and cost per meal ✅ Complete
 
 `[backend] [web]`
 
 After this phase, every member logs meals and sees today's count.
+
+_As built (6–10 Dec 2026, `specs/2026-12-06-meals/`, groups 1–31): the
+home's own sessions with closing times, weights by month and defaults;
+a member changes today directly, plans later days with Plan days (to the
+end of this month) and asks to change locked or earlier days; the owner
+and managers confirm, plan for others and answer requests (Needs you on
+Home). Cost per meal shows "—" until Phase 4 records groceries._
 
 ### Meal grid
 

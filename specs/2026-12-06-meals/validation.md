@@ -341,9 +341,11 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 - B79 — A member who plans for anyone but themselves is refused (403);
   another home's member is 404; an empty list or a member twice is 422.
   [backend]
-- B80 — With Everyone or Chosen members the popup hides the Planned list;
-  the answer updates Home and the cached grid for every member it changed,
-  with nothing read again. [web]
+- B80 — The answer updates Home for every member it changed, with nothing
+  read again. _As built in group 22 the grid on screen was read again
+  once; group 24 (B82) replaced that with the grid change in the answer,
+  and group 25 (B83) shows the Planned list with every Whose choice._
+  [web]
 
 ### Later days, the grid after a plan, others' plans, smaller answers (groups 23–26)
 
@@ -415,7 +417,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 | No missing migration      | `make backend-migrations-check` (back up the dev database first)                                                                            | "No new upgrade operations detected"                                         |
 | Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database                                           | Both succeed                                                                 |
 | Phase 2 data migrates     | `alembic downgrade b3e8d15f40c7`, seed homes with rooms, members, a past member and an owner who doesn't live there, `alembic upgrade head` | Succeeds; every home has three sessions (Lunch, Dinner on) and their weights |
-| Value sets match enums    | The CHECK-vs-`StrEnum` test for `MealSessionKind` and the new `ChangeEntity` values                                                         | Passes                                                                       |
+| Value sets match enums    | `test_every_check_matches_its_enum` (`RequestStatus` and the new `ChangeEntity` values; `MealSessionKind` went in group 11)                   | Passes                                                                       |
 | Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                                                                | No diff                                                                      |
 | Web build                 | `cd web && pnpm build`                                                                                                                      | Succeeds                                                                     |
 | CI                        | `CI OK` on the pull request                                                                                                                 | Green                                                                        |
@@ -522,6 +524,19 @@ is groundwork and has no tests.
     today after lunch is confirmed: one POST; lunch today is skipped for
     both and named; the grid shows ✗ for both. No Confirm… button; a past
     day's Confirm lunch works. As Maruf, Whose meals isn't shown.
+12. **Groups 23–30.** With the network tab open: as Maruf on Meals,
+    tomorrow shows 0 until planned, and its Day total counts only planned
+    meals. As Hijam, Plan days for Maruf not eating tomorrow: one POST, the
+    grid shows ✗ and new totals with no GET after it; in Plan days with
+    Everyone, Maruf's run is under his name, and Clear sends one undo. The
+    grid's answer has `Content-Encoding: gzip`. As Maruf, click his
+    yesterday's lunch: Ask to change opens for that date; after Send the
+    cell reads "Asked". As Hijam, Home shows Needs you with the request
+    (one fresh `GET /meal-change-requests`); Approve it; as Maruf, Home's
+    today shows Ask to change again after an approval. A "—" cell (a day
+    outside a stay) shows "… didn't live here on …" when pressed. At 1440 px
+    Meals shows the whole grid with the side cards below; at 1920 px they
+    sit beside it.
 
 ## Done means
 
@@ -529,8 +544,8 @@ is groundwork and has no tests.
 - `specs/data-model.md` (this phase's tables marked _built_ and matching
   the migrations), `specs/tech-stack.md` (**Decided in Phase 3**, the
   `meals` module, known limitations), `README.md`, `specs/roadmap.md`
-  (Phase 3 complete), `colivo-design/requirements.md` (a change line on
-  FR-106 for the fixed order and breakfast-only weight) and `CHANGELOG.md`
-  are updated.
+  (Phase 3 complete), `colivo-design/requirements.md` (change lines on
+  FR-08, FR-09, FR-106 and FR-108, and the default meal pattern built) and
+  `CHANGELOG.md` are updated.
 - `api/openapi.json` is current.
 - No secrets, `.env` or database files are committed.
