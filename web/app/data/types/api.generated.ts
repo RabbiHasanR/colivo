@@ -406,6 +406,26 @@ export interface paths {
         patch: operations["change_stay_api_v1_members__member_id__stays__stay_id__patch"];
         trace?: never;
     };
+    "/api/v1/members/{member_id}/stays/{stay_id}/undo-leaving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Leaving
+         * @description Undo the leaving that ended a stay (Phase 3b).
+         */
+        post: operations["undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{member_id}/reactivate": {
         parameters: {
             query?: never;
@@ -4646,6 +4666,40 @@ export interface operations {
                 "application/json": components["schemas"]["StayChangeIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_StaysChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+                stay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
