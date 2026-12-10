@@ -151,7 +151,7 @@ unchanged, and Reactivate's name test keeps passing.
 ### B18 — Undo leaving is only for an ended stay
 
 - [x] T18.1 unit — `test_undoing_a_stay_that_hasnt_ended_is_refused` ✅: 409 "This stay hasn't ended."
-- [x] T18.2 web integration — Undo leaving shows on the ended stay and not on the open one
+- [x] T18.2 web integration — Undo leaving shows on the ended stay and not on the open one ✅
 
 ### B19 — Who may undo a leaving
 
@@ -159,4 +159,4 @@ unchanged, and Reactivate's name test keeps passing.
 - [x] T19.2 integration — a member's `POST …/undo-leaving` answers 403 ✅
 - [x] T19.3 integration — `POST …/undo-leaving` answers 404 for another home's member, or a stay that isn't theirs (parametrised) ✅
 - [ ] T19.4 integration — 422 _(not selected: there is no body, and the ids are path UUIDs that FastAPI checks)_
-- [x] T19.5 web integration — no Undo leaving when `editable` is false
+- [x] T19.5 web integration — no Undo leaving when `editable` is false ✅

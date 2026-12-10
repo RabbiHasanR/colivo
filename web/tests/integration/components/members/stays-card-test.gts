@@ -325,4 +325,31 @@ module('Integration | Component | members/stays-card', function (hooks) {
       .hasText(refusal);
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
   });
+
+  test('Undo leaving shows on the ended stay and not on the open one', async function (assert) {
+    // GIVEN Maruf left on 2 Dec and came back on 3 Dec
+    // WHEN  the card shows his stays
+    // THEN  only the stay that ended has Undo leaving
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{CAME_BACK}} /></template>,
+    );
+
+    const rows = [...document.querySelectorAll('[data-test-stays-card] li')];
+    assert.deepEqual(
+      rows.map((row) => Boolean(row.querySelector('[data-test-undo-leaving]'))),
+      [false, true],
+    );
+  });
+
+  test('shows no Undo leaving when the viewer may not change the stays', async function (assert) {
+    // GIVEN a manager looking at another manager's stays, one ended
+    // WHEN  the card shows them
+    // THEN  there is no Undo leaving
+    const readOnly: Stays = { ...LEFT, editable: false };
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{readOnly}} /></template>,
+    );
+
+    assert.dom('[data-test-undo-leaving]').doesNotExist();
+  });
 });
