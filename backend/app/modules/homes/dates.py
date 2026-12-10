@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
@@ -43,6 +43,31 @@ def month_text(day: date) -> str:
         The month's name and the year.
     """
     return f"{day:%B %Y}"
+
+
+def day_text(day: date) -> str:
+    """Write a date as people read it: ``31 Dec 2026``.
+
+    Args:
+        day: Any date.
+
+    Returns:
+        The day, the month's short name and the year.
+    """
+    return f"{day.day} {day:%b %Y}"
+
+
+def time_text(clock: time) -> str:
+    """Write a time of day as people read it: ``12:00 pm``, ``7:30 am``.
+
+    Args:
+        clock: A time of day.
+
+    Returns:
+        The hour on a 12-hour clock, the minutes, and am or pm.
+    """
+    hour = clock.hour % 12 or 12
+    return f"{hour}:{clock.minute:02d} {'am' if clock.hour < 12 else 'pm'}"
 
 
 def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:

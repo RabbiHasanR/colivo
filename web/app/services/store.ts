@@ -141,6 +141,12 @@ export default class Store extends BaseStore {
     return { id, ...resource?.attributes } as T;
   }
 
+  /** One cached read is read again when next shown, if it was read (B62). */
+  markRequestStale(read: CachedRead): void {
+    const key = this.cacheKeyManager.peekRequestKey(read);
+    if (key) policy.invalidateRequest(key, this);
+  }
+
   /** Cached reads of `type` are read again when next shown (B72). */
   markStale(type: string): void {
     policy.invalidateRequestsForType(type, this);

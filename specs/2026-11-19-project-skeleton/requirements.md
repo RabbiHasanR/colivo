@@ -128,7 +128,7 @@ Who: anyone opening the web app (no log-in yet).
   part is down, or "Can't reach the server". Phase 1 replaces it with the
   log-in page.
 - Layout follows `colivo-design/web/WebHomeEmpty.html` by eye; it is
-  checked by hand, not test-driven ([testing.md → Web](../testing.md#web)).
+  checked by hand, not test-driven ([testing-web.md → Web](../testing-web.md#web)).
 
 ### Local run and CI
 

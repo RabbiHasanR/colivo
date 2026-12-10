@@ -59,6 +59,7 @@ from app.modules.homes import service as homes_service
 from app.modules.homes.constants import DEFAULT_TIME_ZONE
 from app.modules.homes.models import Home
 from app.modules.homes.schemas import RoomAssignIn
+from app.modules.meals import service as meals_service
 
 ALREADY_IN_THIS_HOME = "Already a member of this home."
 CHOOSE_HOME = "Choose a home."
@@ -253,10 +254,12 @@ def sign_up(
         session, name=data.home_name, address=data.address, first_month=data.first_month
     )
     bills_service.add_starting_bills(session, home)
+    meals_service.add_meal_sessions(session, home)
     # No ORM relationships, so the session doesn't order inserts by foreign
     # key: flush the parents first.
     session.add(person)
     session.flush()
+    meals_service.add_starting_defaults(session, home)
     # The owner signed up themselves: no first log-in check to show.
     membership = Membership(
         home_id=home.id,

@@ -24,6 +24,11 @@ export function formatDate(isoDate: string | null | undefined): string {
   return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
+/** A date without its year, as the design writes today: `21 Nov`. */
+export function dayMonth(isoDate: string): string {
+  return formatDate(isoDate).slice(0, -5);
+}
+
 /** A date's month, short: `2027-01-01` is `Jan 2027`. */
 export function formatShortMonth(isoDate: string): string {
   const [year, month] = isoDate.split('-').map(Number);
@@ -59,4 +64,47 @@ export function latestDate(...dates: Array<string | null | undefined>): string {
   return dates
     .filter((each): each is string => Boolean(each))
     .reduce((latest, each) => (each > latest ? each : latest), '');
+}
+
+/**
+ * A time from the API (`2026-11-21T14:10:00+06:00`, or a plain `12:30:00`
+ * as a session closes) as the design writes it: `2:10 pm`. The API sends it
+ * in the home's time zone, so the clock time is read from the text, never
+ * moved to the browser's zone.
+ */
+export function timeOfDay(isoTime: string): string {
+  const [hours = 0, minutes = 0] = (isoTime.split('T').at(-1) ?? '')
+    .split(':')
+    .map(Number);
+  const hour = hours % 12 || 12;
+  return `${hour}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
+}
+
+/** How many days a plan covers (Plan days, B60). */
+export type PlanFor = 'one' | 'days' | 'month';
+
+/**
+ * The last date a Plan days choice covers, from `from` (`2026-11-21`): one
+ * day ends on it, `days` days end `days - 1` later, and the rest of the
+ * month ends on that month's last day. Worked out in UTC, so the browser's
+ * zone never moves a date.
+ */
+export function planUntil(from: string, choice: PlanFor, days: number): string {
+  const [year, month, day] = from.split('-').map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const last =
+    choice === 'one'
+      ? Date.UTC(year, month - 1, day)
+      : choice === 'days'
+        ? Date.UTC(year, month - 1, day + days - 1)
+        : Date.UTC(year, month, 0);
+  return new Date(last).toISOString().slice(0, 10);
+}
+
+/** How many days from `from` to `until`, both counted: 27 to 29 Nov is 3. */
+export function daysIn(from: string, until: string): number {
+  return (Date.parse(until) - Date.parse(from)) / 86_400_000 + 1;
 }

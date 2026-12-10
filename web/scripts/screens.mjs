@@ -120,7 +120,254 @@ function paidTo(id, name, phone) {
 }
 
 /** What the API answers, by path under /api/v1/. */
+/**
+ * Someone's meals today, lunch and dinner, as the API sends them; dinner
+ * may be their default, with nothing set (B44).
+ */
+function todayMember(
+  id,
+  name,
+  lunch,
+  dinner,
+  sureDinner = false,
+  sureLunch = false,
+) {
+  const defaultDinner = sureDinner === 'default';
+  return {
+    membership_id: id,
+    name,
+    meals: [
+      {
+        meal_session_id: 's2',
+        own: lunch,
+        guests: '0.0',
+        sure: sureLunch,
+        is_default: false,
+      },
+      {
+        meal_session_id: 's3',
+        own: dinner,
+        guests: '0.0',
+        sure: sureDinner === true,
+        is_default: defaultDinner,
+      },
+    ],
+    total: String(Number(lunch) + Number(dinner)),
+  };
+}
+
+/** December 2026's days, as the API writes them. */
+const DECEMBER = Array.from(
+  { length: 31 },
+  (_, n) => `2026-12-${String(n + 1).padStart(2, '0')}`,
+);
+
+/** Who confirmed a session, and when, as the API sends it. */
+const CONFIRMED = {
+  confirmed_by: 'Rabbi Hasan',
+  confirmed_at: '2026-12-06T14:10:00+06:00',
+};
+
+/**
+ * December's meal grid on 6 Dec: Hijam and Rabbi all month, Maruf from
+ * 3 Dec; meals logged up to today. Lunch is confirmed up to today, dinner
+ * up to yesterday; dinner today waits, with 1 home guest. `openFrom` is
+ * the first day each member's cells open for the one looking (`null`:
+ * none); `locked` whether confirmed sessions are locked for them.
+ */
+function mealMonth(openFrom, locked = false) {
+  const people = [
+    ['m2', 'Hijam Shusil', '2026-12-01'],
+    ['m3', 'Maruf', '2026-12-03'],
+    ['m1', 'Rabbi Hasan', '2026-12-01'],
+  ];
+  const sessions = [
+    { id: 's2', name: 'Lunch', is_on: true },
+    { id: 's3', name: 'Dinner', is_on: true },
+  ];
+  const counts = [
+    ['1.0', '0.0'],
+    ['1.0', '1.0'],
+    ['0.5', '0.0'],
+    ['0.0', '0.0'],
+  ];
+  const entries = [];
+  people.forEach(([id, , from], p) => {
+    DECEMBER.filter((day) => day >= from && day <= '2026-12-06').forEach(
+      (day, d) => {
+        sessions.forEach((session, s) => {
+          const [own, guests] = counts[(p + d + s) % counts.length];
+          entries.push({
+            membership_id: id,
+            meal_session_id: session.id,
+            served_on: day,
+            own,
+            guests,
+            // Maruf answers every meal: ✓ eating, or ✗ with 0 (B58).
+            sure: id === 'm3',
+            // Rabbi's dinner today is his default: nothing set (B44).
+            is_default:
+              id === 'm1' && session.id === 's3' && day === '2026-12-06',
+          });
+        });
+      },
+    );
+  });
+  const sum = (list) =>
+    list.reduce((all, each) => all + Number(each.own) + Number(each.guests), 0);
+  const days = DECEMBER.filter((day) => day <= '2026-12-06').flatMap((day) => [
+    {
+      meal_session_id: 's2',
+      served_on: day,
+      home_guests: 0,
+      ...CONFIRMED,
+      locked,
+    },
+    day === '2026-12-06'
+      ? {
+          meal_session_id: 's3',
+          served_on: day,
+          home_guests: 1,
+          confirmed_by: null,
+          confirmed_at: null,
+          locked: false,
+        }
+      : {
+          meal_session_id: 's3',
+          served_on: day,
+          home_guests: 0,
+          ...CONFIRMED,
+          locked,
+        },
+  ]);
+  const confirmed = entries.filter(
+    (each) => each.meal_session_id === 's2' || each.served_on < '2026-12-06',
+  );
+  return {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01', '2027-01-01'],
+    today: '2026-12-06',
+    sessions,
+    members: people.map(([id, name, from]) => {
+      const lived = DECEMBER.filter((day) => day >= from);
+      const first = openFrom?.[id];
+      return {
+        membership_id: id,
+        name,
+        lived_days: lived,
+        open_days: first ? lived.filter((day) => day >= first) : [],
+        billable: sum(
+          confirmed.filter((each) => each.membership_id === id),
+        ).toFixed(1),
+      };
+    }),
+    entries,
+    day_totals: DECEMBER.map((day) => ({
+      served_on: day,
+      total: sum(entries.filter((each) => each.served_on === day)).toFixed(1),
+    })),
+    column_totals: people.flatMap(([id]) =>
+      sessions.map((session) => ({
+        membership_id: id,
+        meal_session_id: session.id,
+        total: sum(
+          entries.filter(
+            (each) =>
+              each.membership_id === id && each.meal_session_id === session.id,
+          ),
+        ).toFixed(1),
+      })),
+    ),
+    total: sum(entries).toFixed(1),
+    days,
+    home_guests_total: 1,
+    billable_meals: sum(confirmed).toFixed(1),
+    cost_per_meal: null,
+  };
+}
+
 const API = {
+  // Plan days lists these (B66): away for a weekend, and a few big lunches.
+  'meal-entries/planned': [
+    {
+      id: '2026-12-08:not-eating',
+      served_on: '2026-12-08',
+      until: '2026-12-10',
+      eating: false,
+      sessions: [
+        { meal_session_id: 's2', own: '0.0' },
+        { meal_session_id: 's3', own: '0.0' },
+      ],
+    },
+    {
+      id: '2026-12-13:eating',
+      served_on: '2026-12-13',
+      until: '2026-12-14',
+      eating: true,
+      sessions: [
+        { meal_session_id: 's2', own: '2.0' },
+        { meal_session_id: 's3', own: '1.0' },
+      ],
+    },
+  ],
+  // The owner: every day of everyone's, from the home's first month.
+  meals: mealMonth({ m1: '2026-12-01', m2: '2026-12-01', m3: '2026-12-01' }),
+  'meals/today': {
+    date: '2026-12-06',
+    sessions: [
+      {
+        id: 's2',
+        name: 'Lunch',
+        closes_at: '12:00:00',
+        cook_for: '2.0',
+        home_guests: 0,
+        ...CONFIRMED,
+        locked: false,
+        // Confirmed before lunch closes: the owner may still undo it (B38).
+        can_undo: true,
+        my_request: null,
+      },
+      {
+        id: 's3',
+        name: 'Dinner',
+        closes_at: '18:00:00',
+        cook_for: '4.0',
+        home_guests: 1,
+        confirmed_by: null,
+        confirmed_at: null,
+        locked: false,
+        can_undo: false,
+        my_request: null,
+      },
+    ],
+    cook_for_total: '6.0',
+    home_guests_total: 1,
+    members: [
+      todayMember('m2', 'Hijam Shusil', '1.0', '1.0'),
+      // Maruf isn't eating lunch, and is eating dinner (B55, B56).
+      todayMember('m3', 'Maruf', '0.0', '1.0', true, true),
+      // Rabbi said he is eating lunch; his dinner is his default (B44).
+      todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default', true),
+    ],
+    my_membership_id: 'm1',
+  },
+  // Maruf asked to change his lunch after it closed (B40).
+  'meal-change-requests': [
+    {
+      id: 'r1',
+      membership_id: 'm3',
+      name: 'Maruf',
+      meal_session_id: 's2',
+      session_name: 'Lunch',
+      served_on: '2026-12-06',
+      own: '1.0',
+      guests: '1.0',
+      was_own: '0.0',
+      was_guests: '0.0',
+      status: 'pending',
+      requested_at: '2026-12-06T12:40:00+06:00',
+    },
+  ],
   me: owner,
   'me/homes': homes,
   'home/setup': {
@@ -356,6 +603,56 @@ const API = {
   stored: null,
   'auth/codes': { channel: 'sms', expires_in_seconds: 300 },
   'me/contact/code': { channel: 'sms', expires_in_seconds: 300 },
+  // The home's lunch is 1 for everyone; my own dinner is 1 (B44, B45).
+  'meal-defaults': {
+    uses_home_default: true,
+    sessions: [
+      {
+        meal_session_id: 's0',
+        name: 'Breakfast',
+        is_on: false,
+        home: '0.0',
+        mine: null,
+      },
+      {
+        meal_session_id: 's1',
+        name: 'Lunch',
+        is_on: true,
+        home: '1.0',
+        mine: null,
+      },
+      {
+        meal_session_id: 's2',
+        name: 'Dinner',
+        is_on: true,
+        home: '0.0',
+        mine: '1.0',
+      },
+    ],
+  },
+  'meal-sessions': [
+    {
+      id: 's0',
+      name: 'Breakfast',
+      is_on: false,
+      weight: '0.50',
+      closes_at: '07:00:00',
+    },
+    {
+      id: 's1',
+      name: 'Lunch',
+      is_on: true,
+      weight: '1.00',
+      closes_at: '12:00:00',
+    },
+    {
+      id: 's2',
+      name: 'Dinner',
+      is_on: true,
+      weight: '1.00',
+      closes_at: '18:00:00',
+    },
+  ],
   'home/rules': {
     deposit_months: 2,
     notice_months: 2,
@@ -456,6 +753,17 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  // Maruf: his own days, from today.
+  meals: mealMonth({ m3: '2026-12-06' }, true),
+  'meals/today': {
+    ...API['meals/today'],
+    sessions: API['meals/today'].sessions.map((session) => ({
+      ...session,
+      locked: Boolean(session.confirmed_by),
+      can_undo: false,
+    })),
+    my_membership_id: 'm3',
+  },
   me: {
     ...owner,
     membership: {
@@ -551,6 +859,119 @@ const PAGES = [
     pass: '05:00',
   },
   { name: 'home', path: '/', loggedIn: true },
+  {
+    name: 'home-meal-cell',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-meal-open]',
+  },
+  {
+    name: 'home-home-guests',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-home-guests-open]',
+  },
+  {
+    name: 'home-plan-days',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-plan-days]',
+  },
+  {
+    name: 'home-alone',
+    path: '/',
+    loggedIn: true,
+    api: {
+      'meals/today': {
+        ...API['meals/today'],
+        sessions: API['meals/today'].sessions.map((session) => ({
+          ...session,
+          cook_for: '0.0',
+        })),
+        cook_for_total: '0.0',
+        members: [todayMember('m1', 'Rabbi Hasan', '0.0', '0.0')],
+      },
+    },
+  },
+  { name: 'meals', path: '/meals', loggedIn: true, height: 1400 },
+  {
+    name: 'meals-cell',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-cell="m3:s2:2026-12-04"]',
+  },
+  {
+    name: 'meals-guests',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-home-guests="2026-12-06"]',
+  },
+  {
+    // Plan days on Meals, for chosen members (B77, B78).
+    name: 'meals-plan-days',
+    path: '/meals',
+    loggedIn: true,
+    click: '[data-test-plan-days]',
+    then: '[data-test-plan-whose="chosen"]',
+  },
+  { ...asMember('meals', '/meals'), height: 1400 },
+  {
+    // Lunch has closed and nobody confirmed it (B36).
+    name: 'member-home-closed',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.name === 'Lunch'
+            ? { ...session, confirmed_by: null, confirmed_at: null }
+            : session,
+        ),
+      },
+    },
+  },
+  {
+    // Maruf asked to change his closed lunch; nobody has decided (B40).
+    name: 'member-home-asked',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.name === 'Lunch'
+            ? {
+                ...session,
+                confirmed_by: null,
+                confirmed_at: null,
+                my_request: 'pending',
+              }
+            : session,
+        ),
+      },
+    },
+  },
+  {
+    // The Ask to change popup on his closed lunch (B40).
+    name: 'member-home-ask',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-ask-change="s2"]',
+    api: {
+      ...MEMBER,
+      'meals/today': {
+        ...MEMBER['meals/today'],
+        sessions: MEMBER['meals/today'].sessions.map((session) =>
+          session.name === 'Lunch'
+            ? { ...session, confirmed_by: null, confirmed_at: null }
+            : session,
+        ),
+      },
+    },
+  },
   { name: 'choose-home', path: '/choose-home', loggedIn: true },
   {
     name: 'home-switcher',
@@ -614,6 +1035,20 @@ const PAGES = [
     then: '[data-test-contact-send-code="phone"]',
   },
   { name: 'rules', path: '/settings/rules', loggedIn: true },
+  {
+    // The "Add a session" popup on the Meal sessions card (B50).
+    name: 'rules-add-session',
+    path: '/settings/rules',
+    loggedIn: true,
+    click: '[data-test-add-session]',
+  },
+  {
+    // Remove asks first (B53).
+    name: 'rules-remove-session',
+    path: '/settings/rules',
+    loggedIn: true,
+    click: '[data-test-remove-session="s0"]',
+  },
   { name: 'rooms', path: '/settings/rooms', loggedIn: true },
   {
     name: 'rules-equal',
@@ -857,6 +1292,7 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
+  asMember('home', '/'),
   asMember('home-landlord', '/settings/home'),
   asMember('rooms', '/settings/rooms'),
   asMember('room-page', '/settings/rooms/r2'),

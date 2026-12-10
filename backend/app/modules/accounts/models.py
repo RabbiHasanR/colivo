@@ -99,6 +99,10 @@ class Membership(TableBase, table=True):
     )
     # Their profile photo in this home (FR-59, FR-86); initials without one.
     photo_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
+    # False when they turn the home's default meals off for themselves (B46).
+    uses_home_meal_default: bool = Field(
+        default=True, sa_column_kwargs={"server_default": "true"}
+    )
 
 
 class MembershipPeriod(TableBase, table=True):

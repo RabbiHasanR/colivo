@@ -8,7 +8,7 @@ cleanly.
 
 ## Behaviours
 
-**Gate 1** of [testing.md](../testing.md#spec-time-feature-spec). Money
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec). Money
 against the October 2026 spreadsheet doesn't apply yet: no money is
 recorded in this phase.
 

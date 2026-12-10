@@ -75,4 +75,24 @@ module('Unit | Data | records handler', function () {
       assert.deepEqual(await reshape(request, content), expected, label);
     }
   });
+
+  test('names one answer by the field the request gives, so each month is its own record', async function (assert) {
+    // GIVEN November's meal grid, asked for naming its `month` as the id
+    // WHEN  it passes through the records handler
+    // THEN  it becomes the meal-month record 2026-11-01, `month` kept
+    const request = { options: { resource: 'meal-month', id: 'month' } };
+
+    const reshaped = await reshape(request, {
+      month: '2026-11-01',
+      total: '0',
+    });
+
+    assert.deepEqual(reshaped, {
+      data: {
+        type: 'meal-month',
+        id: '2026-11-01',
+        attributes: { month: '2026-11-01', total: '0' },
+      },
+    });
+  });
 });

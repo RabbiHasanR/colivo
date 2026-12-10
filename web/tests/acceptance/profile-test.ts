@@ -40,7 +40,8 @@ module('Acceptance | profile', function (hooks) {
   });
 
   test('what you change on your own row on Members shows in the app at once', async function (assert) {
-    // GIVEN Rabbi, the owner, on Members
+    // GIVEN Rabbi, the owner, on Members; his default meals were read (My
+    //       profile reads them once)
     // WHEN  he changes his own name on his row, then opens My profile
     // THEN  the sidebar and My profile show the new name, and only that save
     //       was sent
@@ -57,6 +58,7 @@ module('Acceptance | profile', function (hooks) {
       ),
       ...membersApi([owner]),
     );
+    await visit('/profile');
     await visit('/members');
     log.clear();
 

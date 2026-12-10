@@ -152,11 +152,18 @@ Decided 22 Nov 2026, while checking Phase 1's Members page; builds on the
   check or on their profile; the owner or a manager can also set it from
   the Edit tab. Shown instead of initials.
 
-## Phase 3 — Meals and cost per meal ⏳ Not started
+## Phase 3 — Meals and cost per meal ✅ Complete
 
 `[backend] [web]`
 
 After this phase, every member logs meals and sees today's count.
+
+_As built (6–10 Dec 2026, `specs/2026-12-06-meals/`, groups 1–31): the
+home's own sessions with closing times, weights by month and defaults;
+a member changes today directly, plans later days with Plan days (to the
+end of this month) and asks to change locked or earlier days; the owner
+and managers confirm, plan for others and answer requests (Needs you on
+Home). Cost per meal shows "—" until Phase 4 records groceries._
 
 ### Meal grid
 
@@ -175,6 +182,24 @@ After this phase, every member logs meals and sees today's count.
 - Live **cost per meal** = groceries ÷ billable meals (confirmed sessions,
   own + guests × session weight; home guests left out); 0 when there are
   none.
+
+## Phase 3b — Member details: phones, emails and stays ⏳ Not started
+
+`[backend] [web]`
+
+Asked for on 10 Dec 2026, while checking Phase 3. Its own branch, after
+Phase 3 is merged.
+
+- **Phones and emails for everyone:** every member sees the other
+  members' phone and email on Members and on a member's page. It reverses
+  Phase 2's B80, which kept them from members; ID documents and past
+  members stay hidden.
+- **Correct a stay:** the owner or a manager fixes a stay entered by
+  mistake (for example a member made inactive on 2 Dec and active again
+  from 3 Dec, leaving 2 Dec outside the stay): undo a leaving, or change a
+  past stay's dates, kept in history. To decide at the phase's Gate 0:
+  what happens to meals, rent and shares already counted for the days a
+  correction adds or removes.
 
 ## Phase 4 — Groceries and the grocery fund ⏳ Not started
 
@@ -327,6 +352,18 @@ After this phase, everyone sees what needs them and nothing is lost.
 - **Messages**: home group chat and one-to-one.
 - **History** on every entry; soft delete with a reason, per the deletion
   rules.
+- **Meal change requests notify** (asked for on 10 Dec 2026): when a
+  member asks, the owner and managers get a notification; when one of
+  them approves or declines, the member gets one with the answer. Then
+  update what Phase 3 built without notifications:
+  - Home's **Needs you** card and Meals' **Change requests** card
+    (Phase 3 group 28) read the open requests fresh on every visit and
+    don't update on a page left open: they follow the Inbox instead.
+  - The member sees "Approved" or "Declined" only on Home, for today's
+    meals (group 9, B41); an answer for an earlier day (group 27) shows
+    only as the changed count in the grid. The notification carries it.
+  - Fold the Needs you rows into the Inbox's "things to confirm" (the
+    design's Needs you rows link to the Inbox).
 
 ## Phase 9 — Web MVP ⏳ Not started
 

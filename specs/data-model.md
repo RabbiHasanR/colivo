@@ -28,7 +28,7 @@ placeholders.
 | People and access   | `person`, `membership`, `membership_period`, `fund_keeper`, `id_document`; log-in codes, lockouts and sessions in Redis (FR-94)   |
 | Home setup          | `room`, `room_assignment`, `expense_share`, `home_rules_version`, `home_rent_basis`, `contact`, `contact_method`, `bill_category` |
 | Month               | `month`                                                                                                                           |
-| Meals               | `meal_session`, `meal_session_day`, `meal_entry`                                                                                  |
+| Meals               | `meal_session`, `meal_session_weight`, `meal_session_day`, `meal_entry`, `meal_default`, `meal_change_request`                    |
 | Rent and charges    | `room_rent`, `rent_override`, `rent_revision`, `charge_override`, `bill_estimate`, `bill`                                         |
 | Money ledger        | `fund`, `entry` and its detail tables, `landlord_deposit`                                                                         |
 | Leaving and deposit | `leave_notice`, `settlement`; deposits are entry kinds, not a table                                                               |
@@ -60,6 +60,8 @@ erDiagram
   meal_session ||--o{ meal_entry : ""
   membership ||--o{ meal_entry : "own + guests"
   month ||--o{ meal_entry : ""
+  meal_session ||--o{ meal_default : "the home's or a member's"
+  membership ||--o{ meal_change_request : "asks after the lock"
 
   room ||--o{ room_rent : "effective-dated"
   membership ||--o{ rent_override : "effective-dated"
@@ -264,6 +266,77 @@ BR-24.
   the open month, so a closed month's statement keeps the weights it was
   closed with (the weight used is recorded with the month at close, decided
   at the meals phase's Gate 0).
+
+_Settled at Phase 3's Gate 0 (6 Dec 2026):_
+
+- **Weights are rows from a month** (`meal_session_weight`), the same shape
+  as `home_rent`: a month uses the latest row that has started. A change
+  writes this month's row (or updates it), so it covers the whole month and
+  earlier months keep theirs; month close (Phase 6) records nothing more.
+  Rejected: a `weight` column copied at close (until then a change would
+  rewrite earlier months) and a weight on each confirmed day (FR-106 applies
+  a change to the whole month).
+- **A session is a fixed `kind`** (breakfast, lunch, dinner), once per home,
+  ordered by kind; on or off is `is_on`, from today, with its history in
+  `change_log`. Rejected: a free name and a `position` column (the design
+  has neither).
+- **Every change to a meal entry is in `change_log`**, the member's own
+  included. Rejected: only owner and manager changes after the lock.
+- **No `month` table yet:** a meal's month is its `served_on`. `month`
+  comes with month close (Phase 6).
+- **No entry means 0 meals;** setting both counts to 0 keeps the row. A
+  `meal_session_day` row is made only when home guests are set or the
+  session is confirmed.
+
+_Changed at Phase 3's second Gate 0 (7 Dec 2026), for groups 6–11:_
+
+- **Sessions are the home's own** (group 11): `kind` gives way to a `name`
+  and a `sort_order`, and a session is removed with `removed_at`, its past
+  meals kept. Breakfast, Lunch and Dinner become the starting set. Replaces
+  "a session is a fixed `kind`".
+- **Each session has a closing time** (`closes_at`, in the home's time
+  zone; group 6), set by the owner or a manager. New and existing homes
+  start with Breakfast 07:00, Lunch 12:00, Dinner 18:00. A member's lock is
+  now the session's closing time on its date, or its confirmation,
+  whichever comes first (it was midnight). A change applies from now on.
+- **Weights are any number above 0 up to 10** (group 6); a new session
+  starts at 1. **Own meals** are 0 or more in half steps up to 10, like
+  guest meals (group 7). The caps catch typing mistakes.
+- **A confirmation can be undone** before the session's closing time on its
+  date (group 8): `confirmed_by` and `confirmed_at` are cleared, and the
+  change is in `change_log`. Replaces "never undone".
+- **After the lock a member asks** (group 9): a `meal_change_request` row,
+  one pending per meal, approved or declined by the owner or a manager;
+  approving changes the `meal_entry` in the same transaction. A member's
+  "✓ I'm eating" is `meal_entry.sure_at`; it doesn't change billable meals.
+- **Default meals are rows, read live** (group 10): `meal_default` per
+  session, for the home (`membership_id` null) or one member, whose own
+  beats the home's; `membership.uses_home_meal_default` turns the home's
+  off for them. A default counts only where the member has no entry for
+  that date and session (typing 0 is an entry). **Confirming writes the
+  defaults as entries** for members with none, so a later default change
+  never moves a confirmed day; undoing keeps them. Rejected: defaults with
+  start dates read for every past day (harder to read and test), and
+  opting out with 0 defaults (a session added later would miss one).
+
+_Changed at Phase 3's third Gate 0 (8 Dec 2026), for groups 12–14:_
+
+- **The answer is the mark plus the count:** `sure_at` with own above 0 is
+  eating, with own 0 not eating. Rejected: an `answer` column.
+- **Plan days writes one `meal_entry` per date and session**, as setting
+  each cell by hand. Rejected: a plan row read live.
+- **Undo deletes the entry**, so the default is read live again; meal
+  entries are no longer never deleted, and `change_log` keeps them.
+- **The starting default is rows of 1** (sign-up, adding a session, a data
+  migration for existing homes). Rejected: a rule in code reading "no home
+  default" as 1.
+
+_Rules added from use (9–10 Dec 2026, groups 20–23), no schema change:_
+the last day meals can be set or planned is the end of this month; a
+member writes only today's meals directly (later days through Plan days,
+earlier ones by a change request); and a default counts only on today and
+earlier days, so a later day counts only what was planned. Replaces "a
+member can write while unconfirmed and its date is today or later".
 
 ### Contacts and files _(agreed 19 Nov 2026)_
 
@@ -634,7 +707,6 @@ at its Gate 0:
 
 | Question                                                                | Phase that decides |
 | ----------------------------------------------------------------------- | ------------------ |
-| How session weights are kept with a month at close                      | Meals              |
 | Carried bills: their own rows, or unpaid `bill` rows from closed months | Month close        |
 | Landlord deposit settlement at move-out                                 | Release Phase 2    |
 
@@ -678,6 +750,17 @@ erDiagram
   membership ||--o{ id_document : has
   attachment ||--o{ id_document : "front, back"
 
+  home ||--o{ meal_session : serves
+  meal_session ||--o{ meal_session_weight : "weight from a month"
+  meal_session ||--o{ meal_session_day : "one per date"
+  meal_session ||--o{ meal_entry : ""
+  membership ||--o{ meal_entry : "own + guests"
+  membership |o--o{ meal_session_day : "confirmed by"
+  meal_session ||--o{ meal_default : "default count"
+  membership |o--o{ meal_default : "own default; none = the home's"
+  meal_session ||--o{ meal_change_request : ""
+  membership ||--o{ meal_change_request : "asks"
+
   person {
     uuid id PK
     text phone UK
@@ -702,6 +785,7 @@ erDiagram
     uuid created_by FK
     timestamptz details_checked_at
     uuid photo_id FK
+    bool uses_home_meal_default
   }
   room {
     uuid id PK
@@ -824,6 +908,61 @@ erDiagram
     uuid attachment_id FK
     timestamptz removed_at
   }
+  meal_session {
+    uuid id PK
+    uuid home_id FK
+    text name
+    smallint sort_order
+    bool is_on
+    time closes_at
+    timestamptz removed_at
+  }
+  meal_session_weight {
+    uuid id PK
+    uuid home_id FK
+    uuid meal_session_id FK
+    date starts_on
+    numeric weight
+  }
+  meal_entry {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid meal_session_id FK
+    date served_on
+    numeric own
+    numeric guests
+    timestamptz sure_at
+  }
+  meal_default {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid meal_session_id FK
+    numeric own
+  }
+  meal_change_request {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid meal_session_id FK
+    date served_on
+    numeric own
+    numeric guests
+    text status
+    timestamptz requested_at
+    uuid decided_by FK
+    timestamptz decided_at
+  }
+  meal_session_day {
+    uuid id PK
+    uuid home_id FK
+    uuid meal_session_id FK
+    date served_on
+    smallint home_guests
+    uuid confirmed_by FK
+    timestamptz confirmed_at
+  }
   membership_period {
     uuid id PK
     uuid home_id FK
@@ -898,17 +1037,18 @@ _Phase 1c, built: one more index change, no column change (below), in `1c59687c8
 
 A person in one home. Everything in a home points here, never to `person`.
 
-| Column             | Type        | Null | Default    | Constraint                              | Why                                                                                                        |
-| ------------------ | ----------- | ---- | ---------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| id                 | uuid        | no   | UUIDv7     | PK                                      | Convention                                                                                                 |
-| home_id            | uuid        | no   | —          | FK `home`                               | Tenant                                                                                                     |
-| person_id          | uuid        | no   | —          | FK `person`                             | The log-in                                                                                                 |
-| name               | text        | no   | —          | CHECK 1–80 characters after trim        | The name in this home (FR-04, FR-86)                                                                       |
-| role               | text        | no   | `'member'` | CHECK in (`owner`, `manager`, `member`) | [Roles](#roles-agreed-19-nov-2026)                                                                         |
-| status             | text        | no   | `'active'` | CHECK in (`active`, `inactive`)         | Who may log in now (FR-80); Phase 7 adds `notice_served`                                                   |
-| created_by         | uuid        | yes  | —          | FK `membership`                         | Who added them ("Added by Rabbi Hasan"); null for the owner. Group 4 migration                             |
-| details_checked_at | timestamptz | yes  | —          | —                                       | The first log-in check (FR-86) is shown until this is set; set at sign-up for the owner. Group 4 migration |
-| photo_id           | uuid        | yes  | —          | FK `attachment`                         | Profile photo in this home (FR-59, FR-86). _(Phase 2, built: group 5)_                                     |
+| Column                 | Type        | Null | Default    | Constraint                              | Why                                                                                                        |
+| ---------------------- | ----------- | ---- | ---------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| id                     | uuid        | no   | UUIDv7     | PK                                      | Convention                                                                                                 |
+| home_id                | uuid        | no   | —          | FK `home`                               | Tenant                                                                                                     |
+| person_id              | uuid        | no   | —          | FK `person`                             | The log-in                                                                                                 |
+| name                   | text        | no   | —          | CHECK 1–80 characters after trim        | The name in this home (FR-04, FR-86)                                                                       |
+| role                   | text        | no   | `'member'` | CHECK in (`owner`, `manager`, `member`) | [Roles](#roles-agreed-19-nov-2026)                                                                         |
+| status                 | text        | no   | `'active'` | CHECK in (`active`, `inactive`)         | Who may log in now (FR-80); Phase 7 adds `notice_served`                                                   |
+| created_by             | uuid        | yes  | —          | FK `membership`                         | Who added them ("Added by Rabbi Hasan"); null for the owner. Group 4 migration                             |
+| details_checked_at     | timestamptz | yes  | —          | —                                       | The first log-in check (FR-86) is shown until this is set; set at sign-up for the owner. Group 4 migration |
+| photo_id               | uuid        | yes  | —          | FK `attachment`                         | Profile photo in this home (FR-59, FR-86). _(Phase 2, built: group 5)_                                     |
+| uses_home_meal_default | boolean     | no   | `true`     | —                                       | False when the member turns the home's default meals off for themselves. _(Phase 3, built: group 10)_    |
 
 CHECK `role <> 'owner' OR status = 'active'`: the owner can't be
 deactivated.
@@ -947,17 +1087,17 @@ Proof of who changed what (FR-27,
 Append-only: `created_at` only, no `updated_at`. Created by the group 4
 migration.
 
-| Column     | Type  | Null | Default | Constraint                                                                                                                                                                                          | Why                                                                                                                                                                                    |
-| ---------- | ----- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                  | Convention                                                                                                                                                                             |
-| home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                           | Tenant                                                                                                                                                                                 |
-| changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                     | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
-| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
-| entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                   | Which row                                                                                                                                                                              |
-| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                             | `delete` is the soft delete of Phase 8                                                                                                                                                 |
-| old_values | jsonb | yes  | —       | —                                                                                                                                                                                                   | Null on create                                                                                                                                                                         |
-| new_values | jsonb | yes  | —       | —                                                                                                                                                                                                   | Null on delete                                                                                                                                                                         |
-| reason     | text  | yes  | —       | —                                                                                                                                                                                                   | Optional now; required for edits and deletes later (FR-77)                                                                                                                             |
+| Column     | Type  | Null | Default | Constraint                                                                                                                                                                                                                                                                                                                                                  | Why                                                                                                                                                                                    |
+| ---------- | ----- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                                                                                                                                                                          | Convention                                                                                                                                                                             |
+| home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                                                                                                                                                                                   | Tenant                                                                                                                                                                                 |
+| changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                                                                                                                                                                             | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
+| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
+| entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                                                                                                                                                                           | Which row                                                                                                                                                                              |
+| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                                                                                                                                                                                     | `delete` is the soft delete of Phase 8                                                                                                                                                 |
+| old_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                           | Null on create                                                                                                                                                                         |
+| new_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                           | Null on delete                                                                                                                                                                         |
+| reason     | text  | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                           | Optional now; required for edits and deletes later (FR-77)                                                                                                                             |
 
 | Index                                                | Serves                    |
 | ---------------------------------------------------- | ------------------------- |
@@ -1220,6 +1360,145 @@ Group 5 migration; `room_photo` in group 15.
 | `home_photo(home_id) WHERE removed_at IS NULL`          | Home photos           |
 | `room_photo(room_id) WHERE removed_at IS NULL`          | A room's photos       |
 
+### meal_session _(Phase 3, built)_
+
+A meal the home serves each day
+([Meals](#meals-sessions-guests-and-confirmation-agreed-19-nov-2026), FR-106).
+Every home starts with Breakfast (off), Lunch and Dinner (on), made at
+sign-up; the owner or a manager adds, renames, orders and removes them.
+Built in `02f87232b295_meal_entries` (group 2), `f19362aee933_session_closing_times`
+(group 6) and `2209e1080a39_own_sessions` (group 11, which replaced `kind`).
+
+| Column     | Type        | Null | Default | Constraint                       | Why                                                                                                       |
+| ---------- | ----------- | ---- | ------- | -------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| id         | uuid        | no   | UUIDv7  | PK                               | Convention                                                                                                |
+| home_id    | uuid        | no   | —       | FK `home`                        | Tenant                                                                                                    |
+| name       | text        | no   | —       | CHECK 1–30 characters after trim | "Lunch", "Evening snack"; the group 11 migration filled it from `kind`                                    |
+| sort_order | smallint    | no   | —       | CHECK `sort_order >= 1`          | The order of the day                                                                                      |
+| is_on      | boolean     | no   | —       | —                                | On or off from today; past meals are kept                                                                 |
+| closes_at  | time        | no   | —       | —                                | A member's meals lock at this time on its date, in the home's time zone; starts at 07:00, 12:00 and 18:00 |
+| removed_at | timestamptz | yes  | —       | —                                | Removed: no meals from today, past meals kept                                                             |
+
+| Index                                                                | Serves                                                                                    |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `meal_session(home_id, lower(name)) WHERE removed_at IS NULL` UNIQUE | Names unique among a home's sessions, ignoring case; a removed session's name can be used |
+
+### meal_session_weight _(Phase 3, built)_
+
+How many meals one serving of a session counts as, from a month (FR-106).
+Every session has a row from the home's `first_month` (breakfast 0.5, the
+others and new sessions 1). Built in `7c4e1a9d2b60_meal_confirmation`
+(group 4) and `f19362aee933_session_closing_times` (group 6).
+
+| Column          | Type         | Null | Default | Constraint                           | Why                             |
+| --------------- | ------------ | ---- | ------- | ------------------------------------ | ------------------------------- |
+| id              | uuid         | no   | UUIDv7  | PK                                   | Convention                      |
+| home_id         | uuid         | no   | —       | FK `home`                            | Tenant                          |
+| meal_session_id | uuid         | no   | —       | FK `meal_session`                    |                                 |
+| starts_on       | date         | no   | —       | CHECK day of month = 1               | A change covers the whole month |
+| weight          | numeric(4,2) | no   | —       | CHECK `weight > 0 AND weight <= 10`  | Any weight; the cap catches typos |
+
+| Index                                                    | Serves                          |
+| -------------------------------------------------------- | ------------------------------- |
+| `meal_session_weight(meal_session_id, starts_on)` UNIQUE | The weight in force for a month |
+| `meal_session_weight(home_id)`                           | Convention                      |
+
+### meal_entry _(Phase 3, built)_
+
+A member's meals for one date and session (FR-08), set by hand, by Plan
+days, or written from the default at confirm. Changed in place; a member's
+undo deletes it so the default is read live again; every change is in
+`change_log`. Built in `02f87232b295_meal_entries` (group 2),
+`7cf1b0626e3e_own_meals` (group 7) and `4698c40276c5_meal_change_requests`
+(group 9).
+
+| Column          | Type         | Null | Default | Constraint                                                  | Why                                                                                       |
+| --------------- | ------------ | ---- | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| id              | uuid         | no   | UUIDv7  | PK                                                          | Convention                                                                                |
+| home_id         | uuid         | no   | —       | FK `home`                                                   | Tenant                                                                                    |
+| membership_id   | uuid         | no   | —       | FK `membership`                                             | Entries point to membership                                                               |
+| meal_session_id | uuid         | no   | —       | FK `meal_session`                                           |                                                                                           |
+| served_on       | date         | no   | —       | —                                                           | The day, in the home's time zone                                                          |
+| own             | numeric(3,1) | no   | 0       | CHECK `own >= 0 AND own <= 10 AND own * 2 = floor(own * 2)` | Own meals in half steps                                                                   |
+| guests          | numeric(4,1) | no   | 0       | CHECK `guests >= 0 AND guests * 2 = floor(guests * 2)`      | The member's guests, kept apart                                                           |
+| sure_at         | timestamptz  | yes  | —       | —                                                           | The member answered: with own above 0 eating (✓), with own 0 not eating (✗); not billing |
+
+| Index                                                          | Serves                                 |
+| -------------------------------------------------------------- | -------------------------------------- |
+| `meal_entry(membership_id, served_on, meal_session_id)` UNIQUE | One entry per member, date and session |
+| `meal_entry(home_id, served_on)`                               | The month grid and today's meals       |
+
+### meal_session_day _(Phase 3, built)_
+
+Home guests and the confirmation of one session on one date (FR-107,
+FR-108). Made when home guests are first set or the session is confirmed.
+Built in `7c4e1a9d2b60_meal_confirmation` (group 4).
+
+| Column          | Type        | Null | Default | Constraint                                              | Why                                                                                   |
+| --------------- | ----------- | ---- | ------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| id              | uuid        | no   | UUIDv7  | PK                                                      | Convention                                                                            |
+| home_id         | uuid        | no   | —       | FK `home`                                               | Tenant                                                                                |
+| meal_session_id | uuid        | no   | —       | FK `meal_session`                                       |                                                                                       |
+| served_on       | date        | no   | —       | —                                                       |                                                                                       |
+| home_guests     | smallint    | no   | 0       | CHECK `home_guests >= 0`                                | Cooked for, never billable                                                            |
+| confirmed_by    | uuid        | yes  | —       | FK `membership`                                         | Who confirmed                                                                         |
+| confirmed_at    | timestamptz | yes  | —       | CHECK `(confirmed_by IS NULL) = (confirmed_at IS NULL)` | When; cleared by an undo before the session's closing time (group 8), in `change_log` |
+
+| Index                                                 | Serves                           |
+| ----------------------------------------------------- | -------------------------------- |
+| `meal_session_day(meal_session_id, served_on)` UNIQUE | One row per session and date     |
+| `meal_session_day(home_id, served_on)`                | The month grid and today's meals |
+
+### meal_default _(Phase 3, built)_
+
+Default meals for a session: the home's for everyone (`membership_id`
+null), or one member's own, which beats the home's. Read live; it counts
+only on today and earlier days, where a member has no `meal_entry` for that
+date and session (a later day counts only what was planned, group 23).
+Confirming writes it as entries for members with none. Every home starts
+with a home default of 1 per session (sign-up, adding a session, and the
+`30cd954ee225_home_default_one` data migration). Changed in place; every
+change is in `change_log`. Built in `5f9314dc74e7_meal_defaults` (group 10).
+
+| Column          | Type         | Null | Default | Constraint                                                  | Why                                |
+| --------------- | ------------ | ---- | ------- | ----------------------------------------------------------- | ---------------------------------- |
+| id              | uuid         | no   | UUIDv7  | PK                                                          | Convention                         |
+| home_id         | uuid         | no   | —       | FK `home`                                                   | Tenant                             |
+| membership_id   | uuid         | yes  | —       | FK `membership`                                             | A member's own; null is the home's |
+| meal_session_id | uuid         | no   | —       | FK `meal_session`                                           |                                    |
+| own             | numeric(3,1) | no   | —       | CHECK `own >= 0 AND own <= 10 AND own * 2 = floor(own * 2)` | As `meal_entry.own`                |
+
+| Index                                                                             | Serves                                               |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `meal_default(home_id, membership_id, meal_session_id)` UNIQUE NULLS NOT DISTINCT | One home default and one per member for each session |
+
+### meal_change_request _(Phase 3, built)_
+
+A member's request to change their own meals after the lock (the session's
+closing time, its confirmation, or an earlier day). The owner or a manager
+approves it, which changes the `meal_entry` in the same transaction, or
+declines it; either way the member can ask again. Built in
+`4698c40276c5_meal_change_requests` (group 9).
+
+| Column          | Type         | Null | Default     | Constraint                                                                                          | Why                  |
+| --------------- | ------------ | ---- | ----------- | --------------------------------------------------------------------------------------------------- | -------------------- |
+| id              | uuid         | no   | UUIDv7      | PK                                                                                                  | Convention           |
+| home_id         | uuid         | no   | —           | FK `home`                                                                                           | Tenant               |
+| membership_id   | uuid         | no   | —           | FK `membership`                                                                                     | Whose meal, who asks |
+| meal_session_id | uuid         | no   | —           | FK `meal_session`                                                                                   |                      |
+| served_on       | date         | no   | —           | —                                                                                                   |                      |
+| own             | numeric(3,1) | no   | —           | as `meal_entry.own`                                                                                 | What they ask for    |
+| guests          | numeric(4,1) | no   | —           | as `meal_entry.guests`                                                                              |                      |
+| status          | text         | no   | `'pending'` | CHECK from `RequestStatus` (`pending`, `approved`, `declined`)                                      |                      |
+| requested_at    | timestamptz  | no   | now         | —                                                                                                   |                      |
+| decided_by      | uuid         | yes  | —           | FK `membership`                                                                                     | Owner or manager     |
+| decided_at      | timestamptz  | yes  | —           | CHECK `(decided_by IS NULL) = (decided_at IS NULL) AND (status = 'pending') = (decided_at IS NULL)` | Set when decided     |
+
+| Index                                                                                            | Serves                         |
+| ------------------------------------------------------------------------------------------------ | ------------------------------ |
+| `meal_change_request(membership_id, meal_session_id, served_on) WHERE status = 'pending'` UNIQUE | One open request per meal      |
+| `meal_change_request(home_id, status)`                                                           | The owner's and managers' list |
+
 ## Change log
 
 | Phase                  | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1246,3 +1525,7 @@ Group 5 migration; `room_photo` in group 15.
 | Phase 2 (3 Dec 2026)   | Planned (group 15): new `room_photo` (several photos per room); `room.photo_id` dropped, its photo moved. Rejected: a `room_id` on `home_photo` (two things with different rules)                                                                                                                                                                                                                                                                                                                                                                      |
 | Phase 2 (3 Dec 2026)   | Planned (group 16): new `expense_share`; `room_assignment` rows start and end on a month's 1st, next month's being a plan. Rejected: a yes or no on `membership`                                                                                                                                                                                                                                                                                                                                                                                       |
 | Phase 2 (built)        | Built in `93bd0ab9c896_rooms_and_rules`, `c596cd206ce3_contacts`, `245a408a5cf7_bill_categories`, `d90e3c8286f3_files`, `e2cfcde7282e_contact_files`, `b907ef5b7866_rent_basis`, `55f4a30f315e_rent_changes`, `6d1f0c7a92be_room_photos` and `b3e8d15f40c7_expense_share`, matching the tables above; optional text columns are CHECK 1–N characters after trim (empty is stored as null); every home gets Household and Landlord rent, and Phase 1c data migrates unchanged                                                                           |
+| Phase 3 (6 Dec 2026)   | Planned: `meal_session` and `meal_entry` (group 2), `meal_session_day` and `meal_session_weight` (group 4); `change_log` gains `meal_session`, `meal_entry`, `meal_session_day`. Settles the open question: weights are rows from a month. Sessions are fixed kinds; every meal change is logged; no `month` table yet                                                                                                                                                                                                                                 |
+| Phase 3 (7 Dec 2026)   | Planned (second Gate 0, groups 6–11): `meal_session.closes_at` and weights above 0 to 10 (6); own meals up to 10 (7); a confirmation undone before the closing time (8); `meal_change_request` and `meal_entry.sure_at` (9); `meal_default` and `membership.uses_home_meal_default`, defaults written as entries at confirm (10); `meal_session.name`, `sort_order`, `removed_at` replacing `kind` (11). Rejected: defaults with start dates, opting out with 0 defaults                                                                               |
+| Phase 3 (8 Dec 2026)   | Planned (third Gate 0, groups 12–14): no new column; the answer is `sure_at` plus the count, Plan days writes one entry per date and session, undo deletes the entry, the home default of 1 is written as rows. Rejected: an `answer` column, a plan row read live |
+| Phase 3 (built)        | Built in `02f87232b295_meal_entries`, `7c4e1a9d2b60_meal_confirmation`, `f19362aee933_session_closing_times`, `7cf1b0626e3e_own_meals`, `4698c40276c5_meal_change_requests`, `5f9314dc74e7_meal_defaults`, `2209e1080a39_own_sessions` and `30cd954ee225_home_default_one`, matching the tables above; `change_log` gains five entity values; Phase 2 data migrates with the starting sessions, weights and defaults |

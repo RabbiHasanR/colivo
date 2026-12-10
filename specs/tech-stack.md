@@ -112,7 +112,7 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   classes live in `components/ui/`.
 - **Web tests:** QUnit + MSW (only the HTTP boundary is mocked, typed from
   the generated API types) and Playwright for end-to-end — see
-  [testing.md → Web](testing.md#web).
+  [testing-web.md → Web](testing-web.md#web).
 - **Build order:** one `plan.md` group at a time — the group's backend with
   full TDD, then its API contract, then its web with full TDD — not the whole
   backend of a phase first. API mistakes show up while the code is fresh, and
@@ -341,6 +341,52 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   by default. Tests use their own bucket, `S3_TEST_BUCKET`, emptied after
   each test.
 
+## Decided in Phase 3
+
+- **Sessions are the home's own:** rows with a name, an order, on or off,
+  a closing time and a weight by month (`meal_session_weight`, like rent:
+  a month uses the latest row started). The owner or a manager changes
+  them on Home rules; at least one stays on; a removed session keeps its
+  past meals.
+- **The lock:** a member changes only today's own meals directly, until
+  the session's closing time or its confirmation, whichever comes first;
+  later days through Plan days, up to the end of this month; earlier days
+  and locked sessions through a change request. The API keeps every one of
+  these rules, not only the web. The closing time locks members only: the
+  owner and managers change any day of any month offered.
+- **Confirming:** the owner or a manager confirms a session of today or an
+  earlier day (the web per session, a range only through the API), and can
+  undo it before the session's closing time. Only confirmed sessions count
+  as billable meals: (own + guests) × the month's weight; home guests are
+  cooked for, never billed. Cook for = own + guests + home guests.
+- **Change requests:** one open per meal; approving changes the meal in the
+  same transaction; after any answer the member can ask again. The list is
+  read fresh on every visit (others change it), shown as Change requests on
+  Meals and Needs you on Home.
+- **Defaults read live, written at confirm:** a member's own default beats
+  the home's (1 per session from the start); a default counts on today and
+  earlier days where nothing was set, never on a later day; confirming
+  writes it as entries, so a later default change never moves a confirmed
+  day.
+- **Eating or not eating** is `sure_at` plus the count; **Plan days**
+  writes one entry per date and session (for me, everyone or chosen
+  members, for the owner and managers), skipping confirmed and locked
+  sessions; **undo** deletes the entry so the default counts again.
+- **Small answers, nothing read again:** a save, a plan, an undo, a
+  confirm and an approval answer what changed (the cell, today's meals,
+  the grid's changed cells and totals), and the web applies it to the
+  cached data. The API groups planned runs (`GET /meal-entries/planned`);
+  the owner and managers get everyone's.
+- **Totals from PostgreSQL:** day, column and month totals and billable
+  meals are summed in the database and sent as decimals; the web never
+  adds meals up. Cost per meal waits for groceries (Phase 4).
+- **gzip:** the API compresses answers over about 1 KB
+  (`GZipMiddleware`, `GZIP_MINIMUM_SIZE`); a month's grid goes from about
+  41 KB to under 2 KB.
+- **The meals module** has more than the four usual files: `eating.py`
+  (plan, undo, planned runs), `requests.py` (change requests) and
+  `defaults.py` beside `service.py`.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -544,6 +590,24 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   limit is added with the SMS provider (security review, 6 Dec 2026).
 - **Not test-driven, checked by hand:** countdowns ticking, layout at each
   width, focus after "Create my own home", the dialog's keyboard behaviour.
+
+- **Meals, no bulk day edit:** the owner and managers change a day cell
+  by cell, or with Plan days for everyone (own meals only).
+- **Plan days sets own meals, not guests:** a member adds a guest on the
+  day.
+- **Planning stops at the end of this month,** for everyone.
+- **Past days are confirmed per session on the web;** a range only through
+  the API.
+- **No defaults by day of the week.**
+- **Cost per meal shows "—"** until groceries are recorded (Phase 4).
+- **No month close yet:** the owner and managers can change any month
+  offered until Phase 6.
+- **A member asks about an earlier day from the grid, not from Home.**
+- **Requests update when a page opens:** a page left open doesn't show a
+  new request or an answer until it is opened again; notifications come
+  with the Inbox (Phase 8).
+- **A day outside a stay can't hold a meal:** a stay entered by mistake
+  can't be corrected yet (Phase 3b).
 
 ## Deferred decisions
 

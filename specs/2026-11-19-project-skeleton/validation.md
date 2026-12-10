@@ -8,7 +8,7 @@ no revisions.
 
 ## Behaviours
 
-**Gate 1** of [testing.md](../testing.md#spec-time-feature-spec). Not
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec). Not
 applicable in Phase 0: roles (403), home scoping (404), money against the
 October 2026 spreadsheet, and history. There is no home, person or entry
 yet, and health is public. They start in Phase 1.

@@ -1,7 +1,7 @@
 # Phase 1c — Change a Member's Phone or Email: Tests
 
 Written by `/tdd`, one group at a time, in the format of
-[testing.md → `tests.md` format](../testing.md#testsmd-format). Group 1 is
+[testing.md → `tests.md` format](../testing-workflow.md#testsmd-format). Group 1 is
 groundwork and has no tests.
 
 ## Group 2 — The owner or a manager changes a member's log-in
@@ -163,7 +163,7 @@ Web acceptance: `web/tests/acceptance/profile-test.ts` › person changes their 
 ## Fixes from the manual check (23 Nov 2026)
 
 Bugs found by hand, each reproduced by a failing test first; the tests stay
-as regression tests ([testing.md → Workflow](../testing.md#workflow)).
+as regression tests ([testing-workflow.md → Workflow](../testing-workflow.md#workflow)).
 
 - [x] F1 web integration — contact editor keeps the field focused while you type ✅ (`{{#each}}` had no key, so every keystroke rebuilt the row)
 - [x] F2 web acceptance — My profile shows a phone you changed on Members ✅ (the page showed `session.me`, read once at start; the profile route now reads `GET /me` again)

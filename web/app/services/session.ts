@@ -9,6 +9,7 @@ import {
   type LogInAnswer,
   type SignUpFields,
 } from '../data/builders/auth';
+import { nextCacheNumber } from '../data/cache-key';
 import { getMe, setMyPhoto, updateMe, type Me } from '../data/builders/me';
 import { ApiError, refusalReason } from '../utils/api-error';
 import { FRESH_FOR_MS, KEPT_FOR_MS } from './store';
@@ -279,9 +280,11 @@ export default class SessionService extends Service {
 
   /**
    * Go to `route`, then empty the cache (B73, B74). Emptied once the page
-   * is gone: a page still showing records can't lose them.
+   * is gone: a page still showing records can't lose them. The new cache
+   * number comes first, so `route` reads nothing kept before (Home's meals).
    */
   private async leaveTo(route: string): Promise<void> {
+    nextCacheNumber();
     await allowRedirect(this.router.transitionTo(route));
     this.store.clearCache();
   }

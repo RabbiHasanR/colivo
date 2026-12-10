@@ -55,3 +55,12 @@ export function formatMonth(isoDate: string): string {
   const [year, month] = isoDate.split('-').map(Number);
   return choice(year ?? 1970, month ?? 1).label;
 }
+
+/** A month's last day, from its 1st: `2026-11-01` is `2026-11-30`. */
+export function monthEnd(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  // Day 0 of the next month is this month's last day.
+  return new Date(Date.UTC(year ?? 1970, number ?? 1, 0))
+    .toISOString()
+    .slice(0, 10);
+}

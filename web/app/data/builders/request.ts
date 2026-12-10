@@ -40,6 +40,8 @@ export interface Records {
   resource: string;
   /** The field holding the list, when the answer is an object around one. */
   list?: string;
+  /** The field naming a one-object answer's record, when it has no `id`. */
+  id?: string;
 }
 
 /**
