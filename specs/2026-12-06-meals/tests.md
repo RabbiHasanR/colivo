@@ -1339,3 +1339,46 @@ default level, added last in `create_app()` so it wraps every answer.
 - [ ] T85.2 api — a client that doesn't accept gzip gets it plain
   _(Starlette's own behaviour, not Colivo's)_
 - [ ] 403 / 404 / 422 — _(no endpoint or input)_
+
+## Group 27 — Earlier days and a wider grid
+
+Backend acceptance: none (the API already takes a request for any locked
+date, B40).
+Web acceptance: `web/tests/acceptance/meal-requests-test.ts` › member asks
+to change an earlier day from the grid (as Maruf on 21 Nov, Meals: his
+20 Nov lunch cell opens Ask to change; own 0 → 1, Send → one
+`POST /meal-change-requests` for 20 Nov lunch; the cell reads "Asked" and
+doesn't open; no GET follows).
+
+Choices from the sketch: Meals passes `@askerId` (today's
+`my_membership_id`) to the grid only for a member; earlier months ask too
+(no month close until Phase 6); the grid shows only "Asked" (Approved and
+Declined stay on Home, today only); the shell finds Meals by its route
+name.
+
+Tests that change (approved 10 Dec 2026): the member tests that open Meals
+get a `GET /meal-change-requests` handler answering `[]`; nothing they
+check changes.
+
+### B86 — A member asks to change an earlier day from its grid cell
+
+- [x] T86.1 unit — `test_member_asks_to_change_an_earlier_day` (at 10:00
+  on 21 Nov, Maruf's request for 20 Nov lunch is pending)
+- [x] T86.2 web integration — Maruf's own 20 Nov lunch and today's closed
+  lunch open Ask to change for that date; Send sends one request
+  `{meal_session_id, served_on, own, guests}`
+- [x] T86.3 web integration — Rabbi's earlier cell, Maruf's 22 Nov cell, a
+  day before his stay, a dinner that is off and every cell for the owner
+  or a manager don't ask
+- [x] T86.4 web integration — a cell with Maruf's open request reads
+  "Asked" and doesn't open
+- [ ] T86.5 web unit — after Send the cell reads "Asked" with no GET _(the
+  web acceptance shows it)_
+- [ ] T86.6 web integration — a refusal shows in the popup _(T40.14 tests
+  the popup)_
+- [ ] 403 / 404 / 422 — _(no new endpoint or input; B42's tests stand)_
+
+### B87 — Meals uses the whole width beside the sidebar
+
+- [x] T87.1 web application — on Meals the page frame has no width cap;
+  Home keeps 1180 px

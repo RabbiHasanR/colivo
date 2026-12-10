@@ -176,6 +176,16 @@ After this phase, every member logs meals and sees today's count.
   own + guests × session weight; home guests left out); 0 when there are
   none.
 
+## Phase 3b — Members see each other's phone and email ⏳ Not started
+
+`[backend] [web]`
+
+After this phase, every member sees the other members' phone and email on
+Members and on a member's page (asked for on 10 Dec 2026, while checking
+Phase 3). It reverses Phase 2's B80, which kept them from members; ID
+documents and past members stay hidden. Its own branch, after Phase 3 is
+merged.
+
 ## Phase 4 — Groceries and the grocery fund ⏳ Not started
 
 `[backend] [web]`

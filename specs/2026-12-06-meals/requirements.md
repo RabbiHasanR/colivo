@@ -343,6 +343,21 @@ B47, B65–B67 and B80. No table change.
   (gzip). The meal grid of a month goes from about 41 KB to under 2 KB.
   Nothing changes in the answers' shape.
 
+### From use (group 27)
+
+Agreed with the user on 10 Dec 2026, after using groups 23–26. They change
+B15 and B40. No table change and no API change.
+
+- **Ask about an earlier day from the grid:** a member clicks their own
+  cell on an earlier day, or today's once it has closed or been confirmed,
+  and the Ask to change popup opens for that date and session (as My meals
+  today has for today). A cell with an open request shows "Asked" and
+  doesn't open. The owner and managers still change any cell directly. A
+  later day stays with Plan days.
+- **A wider grid:** Meals uses the whole width beside the sidebar, so more
+  of the grid shows without scrolling sideways. The other pages keep their
+  width.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -367,6 +382,7 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | Plan days popup (group 22)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ for the owner and managers, **Whose meals: Me · Everyone · Chosen members** above the form; Chosen members shows a checkbox per member living in the home from today to the month's end. The Planned list shows only with Me. Skipped lines name the member ("Skipped: Maruf, Lunch, 9 Dec, confirmed"). From and For can't go past the end of this month. Members see the popup as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Meals grid (group 23)         | `WebMeals.html`                                                                                         | _Agreed 9 Dec 2026:_ a later day shows 0 in every cell nobody planned; the default shows from the day it becomes today. |
 | Plan days popup (group 25)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ the Planned list shows with Me, Everyone and Chosen members. With Everyone and Chosen members each member's plans sit under their name, with Edit and Clear. |
+| Meal grid (group 27)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ a member's own cell on an earlier day, or today's after it closed or was confirmed, opens **Ask to change** for that date; a cell with an open request shows "Asked" and doesn't open. The page uses the whole width beside the sidebar (the design keeps it at a fixed width). |
 
 ## API
 

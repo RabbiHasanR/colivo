@@ -661,7 +661,30 @@ use (groups 19–22)). Groups 19–22 change no tables.
   app setup.
 - **Contract:** none. **Web:** none: the browser unpacks it.
 
-## 27. Verify and document
+## 27. Earlier days and a wider grid
+
+Added on 10 Dec 2026 after using groups 23–26 (see requirements.md → From
+use (group 27)).
+
+- **Behaviours:** B86–B87 (changes B15, B40).
+- **Acceptance:** web `web/tests/acceptance/meal-requests-test.ts` ›
+  member asks to change an earlier day from the grid (as Maruf on 21 Nov,
+  Meals: his 20 Nov lunch cell opens Ask to change; own 0 → 1, Send → one
+  `POST /meal-change-requests` for 20 Nov lunch; the cell reads "Asked"
+  and doesn't open; no GET follows). No backend acceptance: the API
+  already takes a request for any locked date (B40).
+- **Tables:** none. **Contract:** none.
+- **Backend:** none; one unit test shows a request for an earlier day.
+- **Web:** `meals/meal-grid.gts`: a cell of the viewer's own column
+  (`meals.today.my_membership_id`) asks when it doesn't open, the member
+  lived there that day, the day is up to today and the session is on;
+  `meals/ask-change-dialog.gts` takes the session's id and name, not a
+  today session. The Meals route reads the open requests for everyone (a
+  member gets their own); `MealsService.askChange` adds the new request to
+  `requests` and the cached list. `layout/app-shell.gts`: no width cap on
+  Meals.
+
+## 28. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.
@@ -687,7 +710,8 @@ use (groups 19–22)). Groups 19–22 change no tables.
   planning stops at the end of this month; past days are confirmed per
   session on the web, a range only through the API; no defaults by day of the week; cost per
   meal waits for Phase 4; no month close yet, so any month can be
-  changed).
+  changed; a member asks about an earlier day from the grid, not from
+  Home).
 - `colivo-design/requirements.md`: change lines on FR-09 (a member
   changes today directly and later days through Plan days, to the end of
   this month), FR-08 (own meals to 10, the lock at the closing time,

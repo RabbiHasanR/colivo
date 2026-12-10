@@ -368,6 +368,18 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 - B85 — Every answer over about 1 KB is compressed (gzip) for a client
   that accepts it; smaller ones are sent as they are. [backend]
 
+### Earlier days and a wider grid (group 27)
+
+- B86 — A member asks to change their own meal on an earlier day, or
+  today's once it closed or was confirmed, from its grid cell: the cell
+  opens Ask to change for that date and session; a cell with an open
+  request shows "Asked" and doesn't open, also right after Send with
+  nothing read again. Other members' cells, later days, days outside
+  their stay and sessions that are off don't ask. Changes B15, B40.
+  [backend] [web]
+- B87 — Meals uses the whole width beside the sidebar; every other page
+  keeps its width. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -386,7 +398,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–22) is complete: each selected
+Every group's section in `tests.md` (groups 2–27) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
