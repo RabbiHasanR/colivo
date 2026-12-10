@@ -1,6 +1,7 @@
 import re
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 import httpx2
@@ -2222,3 +2223,43 @@ def test_a_member_sees_current_members_phones_and_emails(
     contacts = {each["name"]: (each["phone"], each["email"]) for each in people}
     assert contacts["Rabbi Hasan"] == (PHONE_E164, None)
     assert contacts["Maruf"] == (None, "maruf@example.com")
+
+
+# Phase 3b, group 3: stays and changed dates.
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a stay's dates are corrected and the meals follow",
+)
+def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_added(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" on 21 Nov 2026: Maruf joined on 20 Nov, and the owner
+          confirmed lunch and dinner of 19 Nov, before Maruf's stay
+    WHEN  the owner moves the start of Maruf's stay to 19 Nov
+    THEN  it answers 200 with his one stay from 19 Nov and 2 meals written,
+          and November's grid bills him those 2 meals
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post(
+        "/api/v1/members", json=maruf_body(joined_on="2026-11-20")
+    ).json()["data"]["id"]
+    client.post("/api/v1/meal-days/confirm", json={"served_on": "2026-11-19"})
+    [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+
+    changed = client.patch(
+        f"/api/v1/members/{maruf_id}/stays/{stay['id']}",
+        json={"starts_on": "2026-11-19"},
+    )
+
+    assert (changed.status_code, changed.json()["message"]) == (200, "Stay changed")
+    data = changed.json()["data"]
+    assert [(each["starts_on"], each["ends_on"]) for each in data["stays"]] == [
+        ("2026-11-19", None)
+    ]
+    assert (data["meals_written"], data["meals_removed"]) == (2, 0)
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+    billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
+    assert Decimal(billable[maruf_id]) == 2
