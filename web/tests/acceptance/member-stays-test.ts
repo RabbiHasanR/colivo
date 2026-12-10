@@ -193,4 +193,58 @@ module('Acceptance | stays', function (hooks) {
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
     ]);
   });
+
+  test.todo(
+    'acceptance: owner undoes a leaving and sees one stay',
+    async function (assert) {
+      // GIVEN Maruf lived in "Our Flat" from 1 Nov 2026, left on 19 Nov by
+      //       mistake and came back on 20 Nov
+      // WHEN  the owner opens his page, presses Undo leaving on his first
+      //       stay and confirms
+      // THEN  one request is sent for that stay; the card shows one stay,
+      //       "1 Nov 2026 – now", and says 1 meal was written
+      const sent: string[] = [];
+      const stays: Schemas['StaysOut'] = {
+        editable: true,
+        stays: [
+          { id: 'later', starts_on: '2026-11-20', ends_on: null },
+          { id: STAY_ID, starts_on: '2026-11-01', ends_on: '2026-11-19' },
+        ],
+      };
+      const undone: Schemas['StaysChangedOut'] = {
+        editable: true,
+        stays: [{ id: STAY_ID, starts_on: '2026-11-01', ends_on: null }],
+        status: 'active',
+        meals_written: 1,
+        meals_removed: 0,
+      };
+      worker.use(
+        loggedInAs('owner'),
+        ...membersApi([owner, maruf]),
+        http.get('*/api/v1/members/:id/stays', () =>
+          HttpResponse.json({ success: true, message: 'Stays', data: stays }),
+        ),
+        http.post(
+          '*/api/v1/members/:id/stays/:stayId/undo-leaving',
+          ({ params }) => {
+            sent.push(String(params['stayId']));
+            return HttpResponse.json({
+              success: true,
+              message: 'Leaving undone',
+              data: undone,
+            });
+          },
+        ),
+      );
+      await visit(marufPage);
+
+      await click('[data-test-undo-leaving]');
+      await click('[data-test-undo-leaving-confirm]');
+
+      assert.deepEqual(sent, [STAY_ID]);
+      assert.dom('[data-test-stay]').exists({ count: 1 });
+      assert.dom('[data-test-stay]').hasText('1 Nov 2026 – now');
+      assert.dom('[data-test-stays-result]').hasText('1 meal written.');
+    },
+  );
 });
