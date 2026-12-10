@@ -114,8 +114,10 @@ export const schemas = [
     weight: true,
     closes_at: true,
   }),
-  // A run of days I answered the same way (B65), named `2026-11-27:not-eating`.
+  // A run of days a member answered the same way (B65, B83), named
+  // `<membership id>:2026-11-27:not-eating`.
   resource<Schemas['PlannedOut']>('meal-plan', {
+    membership_id: true,
     served_on: true,
     until: true,
     eating: true,

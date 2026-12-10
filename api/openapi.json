@@ -3807,7 +3807,7 @@
           "Meals"
         ],
         "summary": "Undo Meals",
-        "description": "Put my meals back to the default, clearing the mark (B57, B63).",
+        "description": "Put meals back to the default, clearing the mark, mine or others' (B57, B84).\n\nRaises:\n    HTTPException: 403 for a member naming anyone but themselves (B84).",
         "operationId": "undo_meals_api_v1_meal_entries_undo_post",
         "parameters": [
           {
@@ -7564,6 +7564,22 @@
             "type": "array",
             "minItems": 1,
             "title": "Meal Session Ids"
+          },
+          "membership_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membership Ids"
           }
         },
         "type": "object",
@@ -7572,7 +7588,7 @@
           "meal_session_ids"
         ],
         "title": "MealUndoIn",
-        "description": "My own meals to put back to the default, from a date (B57, B63)."
+        "description": "Own meals to put back to the default, from a date (B57, B63, B84)."
       },
       "MemberChangeOut": {
         "properties": {
@@ -8107,6 +8123,11 @@
             "type": "string",
             "title": "Id"
           },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
           "served_on": {
             "type": "string",
             "format": "date",
@@ -8132,13 +8153,14 @@
         "type": "object",
         "required": [
           "id",
+          "membership_id",
           "served_on",
           "until",
           "eating",
           "sessions"
         ],
         "title": "PlannedOut",
-        "description": "Consecutive days I answered the same way, in the same sessions (B65)."
+        "description": "A member's consecutive days answered the same way (B65, B83)."
       },
       "PlannedSessionOut": {
         "properties": {

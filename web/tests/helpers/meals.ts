@@ -472,17 +472,20 @@ export function undoMealsApi(
 export type Planned = Schemas['PlannedOut'];
 
 /**
- * A planned run as `GET /meal-entries/planned` answers it (B65): eating with
- * any count above 0 in `sessions`, else not eating; `[session id, own]`.
+ * A planned run as `GET /meal-entries/planned` answers it (B65, B83): eating
+ * with any count above 0 in `sessions`, else not eating; `[session id, own]`;
+ * Maruf's unless another member is given.
  */
 export function plannedRun(
   served_on: string,
   until: string,
   sessions: Array<[string, string]>,
+  membership_id = MARUF_ID,
 ): Planned {
   const eating = sessions.some(([, own]) => Number(own) > 0);
   return {
-    id: `${served_on}:${eating ? 'eating' : 'not-eating'}`,
+    id: `${membership_id}:${served_on}:${eating ? 'eating' : 'not-eating'}`,
+    membership_id,
     served_on,
     until,
     eating,

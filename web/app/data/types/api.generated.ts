@@ -1109,7 +1109,10 @@ export interface paths {
         put?: never;
         /**
          * Undo Meals
-         * @description Put my meals back to the default, clearing the mark (B57, B63).
+         * @description Put meals back to the default, clearing the mark, mine or others' (B57, B84).
+         *
+         *     Raises:
+         *         HTTPException: 403 for a member naming anyone but themselves (B84).
          */
         post: operations["undo_meals_api_v1_meal_entries_undo_post"];
         delete?: never;
@@ -2555,7 +2558,7 @@ export interface components {
         };
         /**
          * MealUndoIn
-         * @description My own meals to put back to the default, from a date (B57, B63).
+         * @description Own meals to put back to the default, from a date (B57, B63, B84).
          */
         MealUndoIn: {
             /**
@@ -2567,6 +2570,8 @@ export interface components {
             until?: string | null;
             /** Meal Session Ids */
             meal_session_ids: string[];
+            /** Membership Ids */
+            membership_ids?: string[] | null;
         };
         /**
          * MemberChangeOut
@@ -2766,11 +2771,16 @@ export interface components {
         };
         /**
          * PlannedOut
-         * @description Consecutive days I answered the same way, in the same sessions (B65).
+         * @description A member's consecutive days answered the same way (B65, B83).
          */
         PlannedOut: {
             /** Id */
             id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
             /**
              * Served On
              * Format: date
