@@ -31,10 +31,37 @@ function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
       });
     },
   );
-  const members = http.get('*/api/v1/members', () =>
-    HttpResponse.json({ success: true, message: 'Members', data: [MARUF] }),
+  return [changed, membersRead];
+}
+
+/** The members, read once more after a stay changes. */
+const membersRead = http.get('*/api/v1/members', () =>
+  HttpResponse.json({ success: true, message: 'Members', data: [MARUF] }),
+);
+
+/** Maruf left on 2 Dec by mistake and came back on 3 Dec. */
+const CAME_BACK: Stays = {
+  editable: true,
+  stays: [
+    { id: 's2', starts_on: '2026-12-03', ends_on: null },
+    { id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-02' },
+  ],
+};
+
+/** Undo leaving answered with `answer`; the stays undone go in `sent`. */
+function undoLeavingApi(answer: StaysChanged, sent: unknown[] = []) {
+  const undone = http.post(
+    '*/api/v1/members/:id/stays/:stayId/undo-leaving',
+    ({ params }) => {
+      sent.push([params['id'], params['stayId']]);
+      return HttpResponse.json({
+        success: true,
+        message: 'Leaving undone',
+        data: answer,
+      });
+    },
   );
-  return [changed, members];
+  return [undone, membersRead];
 }
 
 module('Integration | Component | members/stays-card', function (hooks) {
@@ -206,5 +233,42 @@ module('Integration | Component | members/stays-card', function (hooks) {
     await click('[data-test-change-stay-save]');
 
     assert.dom('[data-test-stays-result]').hasText('2 meals removed.');
+  });
+
+  test('Undo leaving joins a stay with the next one and shows the answer', async function (assert) {
+    // GIVEN Maruf left on 2 Dec by mistake and came back on 3 Dec
+    // WHEN  the owner presses Undo leaving on his first stay and confirms
+    // THEN  the dialog said the two become one; that stay is sent once; the
+    //       card shows one stay from 1 Sep and says 1 meal was written
+    const sent: unknown[] = [];
+    worker.use(
+      ...undoLeavingApi(
+        {
+          editable: true,
+          stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
+          status: 'active',
+          meals_written: 1,
+          meals_removed: 0,
+        },
+        sent,
+      ),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{CAME_BACK}} /></template>,
+    );
+
+    await click('[data-test-undo-leaving]');
+    assert
+      .dom('[data-test-undo-leaving-dialog]')
+      .includesText(
+        'This stay and the next one become one. The days between come back.',
+      );
+    await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
+
+    assert.deepEqual(sent, [[MARUF.id, 's1']]);
+    assert.dom('[data-test-undo-leaving-dialog]').doesNotExist();
+    assert.dom('[data-test-stay]').exists({ count: 1 });
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');
+    assert.dom('[data-test-stays-result]').hasText('1 meal written.');
   });
 });

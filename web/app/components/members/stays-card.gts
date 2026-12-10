@@ -3,10 +3,13 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type MembersService from '../../services/members';
 import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
 import { mealsChangedText, stayText } from '../../utils/stays';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import ConfirmDialog from '../ui/confirm-dialog';
 import ChangeStayDialog from './change-stay-dialog';
 
 interface StaysCardSignature {
@@ -19,8 +22,12 @@ interface StaysCardSignature {
  * card and follows its look.
  */
 export default class StaysCard extends Component<StaysCardSignature> {
+  @service declare members: MembersService;
+
   /** The stay whose dates are being changed, if any. */
   @tracked changing: Stay | null = null;
+  /** The stay whose leaving is being undone, if any. */
+  @tracked undoing: Stay | null = null;
   /** The last change's answer: the stays as they are now. */
   @tracked changed: StaysChanged | null = null;
 
@@ -32,13 +39,25 @@ export default class StaysCard extends Component<StaysCardSignature> {
     this.changing = stay;
   }
 
+  @action askToUndo(stay: Stay): void {
+    this.undoing = stay;
+  }
+
   @action close(): void {
     this.changing = null;
+    this.undoing = null;
   }
 
   @action done(answer: StaysChanged): void {
     this.changed = answer;
-    this.changing = null;
+    this.close();
+  }
+
+  /** Undo the leaving asked about; a refusal stays in the dialog. */
+  @action
+  async undo(): Promise<void> {
+    const stay = this.undoing!;
+    this.done(await this.members.undoLeaving(this.args.member.id, stay.id));
   }
 
   <template>
@@ -61,6 +80,13 @@ export default class StaysCard extends Component<StaysCardSignature> {
                   data-test-change-stay
                   {{on "click" (fn this.change stay)}}
                 >Change dates</Button>
+                {{#if stay.ends_on}}
+                  <Button
+                    @variant="link"
+                    data-test-undo-leaving
+                    {{on "click" (fn this.askToUndo stay)}}
+                  >Undo leaving</Button>
+                {{/if}}
               {{/if}}
             </li>
           {{/each}}
@@ -78,6 +104,18 @@ export default class StaysCard extends Component<StaysCardSignature> {
         {{/let}}
       {{/if}}
     </Card>
+    {{#if this.undoing}}
+      <ConfirmDialog
+        @title="Undo leaving?"
+        @confirm="Undo leaving"
+        @onConfirm={{this.undo}}
+        @onCancel={{this.close}}
+        data-test-undo-leaving-dialog
+      >
+        <p class="text-sm leading-normal text-muted">This stay and the next one
+          become one. The days between come back.</p>
+      </ConfirmDialog>
+    {{/if}}
     {{#if this.changing}}
       <ChangeStayDialog
         @member={{@member}}

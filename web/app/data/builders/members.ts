@@ -41,6 +41,16 @@ export function changeStay(id: string, stayId: string, changes: StayChanges) {
   });
 }
 
+/** Undo the leaving that ended a stay; the answer is their stays. */
+export function undoLeaving(id: string, stayId: string) {
+  return saveRequest(
+    'POST',
+    `members/${id}/stays/${stayId}/undo-leaving`,
+    undefined,
+    { ...STAYS, replaces: `members/${id}/stays` },
+  );
+}
+
 /** Add a member; they get an SMS or email. */
 export function addMember(fields: MemberFields) {
   return saveRequest('POST', 'members', fields, MEMBER);

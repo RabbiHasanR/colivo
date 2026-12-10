@@ -11,6 +11,7 @@ import {
   setIdDocument,
   setMemberPhoto,
   setRentShare,
+  undoLeaving,
   updateMember,
   type IdDocument,
   type IdDocumentFields,
@@ -87,6 +88,21 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       changeStay(id, stayId, changes),
     );
+    await this.afterStaysChanged();
+    return staysFrom(answer) as StaysChanged;
+  }
+
+  /** Undo the leaving that ended a stay (B15, B16): one stay, or back. */
+  async undoLeaving(id: string, stayId: string): Promise<StaysChanged> {
+    const answer = await this.store.request<Doc<Stay[]>>(
+      undoLeaving(id, stayId),
+    );
+    await this.afterStaysChanged();
+    return staysFrom(answer) as StaysChanged;
+  }
+
+  /** What a change to someone's stays changes elsewhere. */
+  private async afterStaysChanged(): Promise<void> {
     // Their join date and status come from their stays: read the members
     // once more, so their page and the list show them (B8).
     this.store.markStale('member');
@@ -95,7 +111,6 @@ export default class MembersService extends Service {
     // today's meals and the grids are read again when next shown.
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
-    return staysFrom(answer) as StaysChanged;
   }
 
   /** Before a member's photo shows: renew its link if it has ended (B130). */
