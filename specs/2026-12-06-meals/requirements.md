@@ -378,6 +378,16 @@ change and no API change.
 - **A day outside a member's stay can't be asked about:** it shows "—" and
   can't hold a meal; the owner or a manager corrects the stay instead.
 
+### From use (group 29)
+
+Agreed with the user on 10 Dec 2026, after a "—" cell (a day outside
+Maruf's stay) didn't open and gave no reason. It changes B13. No table
+change and no API change.
+
+- **"—" says why:** pressing a "—" cell, on a computer or a phone, shows
+  "Maruf didn't live here on 2 Dec". The day still can't hold a meal or a
+  request; correcting a stay comes with Phase 3b.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -404,6 +414,7 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | Plan days popup (group 25)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ the Planned list shows with Me, Everyone and Chosen members. With Everyone and Chosen members each member's plans sit under their name, with Edit and Clear. |
 | Home (group 28)               | `web/WebManagerHome.html`                                                                              | _Agreed 10 Dec 2026:_ the **Needs you** card holds the open meal change requests, each "Maruf · Lunch, 1 Dec · 1 → 2" with **Approve** and **Decline** (the design's rows link to the Inbox and hold payments: Phase 5 and 8); with none, "All caught up" stays. |
 | Meal grid (group 28)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ the side cards go under the grid when the grid doesn't fit beside them. The Change requests card has the number waiting beside its title, as Needs you has. |
+| Meal grid (group 29)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ pressing a "—" cell shows a small note, "Maruf didn't live here on 2 Dec" (the design's "—" says nothing). |
 | Meal grid (group 27)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ a member's own cell on an earlier day, or today's after it closed or was confirmed, opens **Ask to change** for that date; a cell with an open request shows "Asked" and doesn't open. The page uses the whole width beside the sidebar (the design keeps it at a fixed width). |
 
 ## API

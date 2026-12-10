@@ -391,6 +391,12 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 - B90 — On Meals the side cards go under the grid when the grid doesn't fit
   beside them, and stay beside it when it does. [web]
 
+### A day outside the stay says why (group 29)
+
+- B91 — Pressing a "—" cell (a day its member didn't live in the home)
+  shows "Maruf didn't live here on 2 Dec", for everyone; it opens no meal
+  or request popup. Changes B13. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -409,7 +415,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–28) is complete: each selected
+Every group's section in `tests.md` (groups 2–29) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in

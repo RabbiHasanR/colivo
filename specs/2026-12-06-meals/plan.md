@@ -705,7 +705,19 @@ Added on 10 Dec 2026 after using group 27 (see requirements.md → From use
   table's width as its basis, so the side cards wrap under it when it
   doesn't fit.
 
-## 29. Verify and document
+## 29. A day outside the stay says why
+
+Added on 10 Dec 2026 (see requirements.md → From use (group 29)).
+
+- **Behaviours:** B91 (changes B13).
+- **Acceptance:** none of its own: one web integration test covers the
+  whole behaviour (a press on one cell). No backend change.
+- **Tables:** none. **Contract:** none. **Backend:** none.
+- **Web:** `meals/meal-grid.gts`: a "—" cell is a button that opens a
+  native popover (`popovertarget`) with "{name} didn't live here on
+  {day}".
+
+## 30. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.

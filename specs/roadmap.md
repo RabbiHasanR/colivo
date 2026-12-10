@@ -176,15 +176,23 @@ After this phase, every member logs meals and sees today's count.
   own + guests × session weight; home guests left out); 0 when there are
   none.
 
-## Phase 3b — Members see each other's phone and email ⏳ Not started
+## Phase 3b — Member details: phones, emails and stays ⏳ Not started
 
 `[backend] [web]`
 
-After this phase, every member sees the other members' phone and email on
-Members and on a member's page (asked for on 10 Dec 2026, while checking
-Phase 3). It reverses Phase 2's B80, which kept them from members; ID
-documents and past members stay hidden. Its own branch, after Phase 3 is
-merged.
+Asked for on 10 Dec 2026, while checking Phase 3. Its own branch, after
+Phase 3 is merged.
+
+- **Phones and emails for everyone:** every member sees the other
+  members' phone and email on Members and on a member's page. It reverses
+  Phase 2's B80, which kept them from members; ID documents and past
+  members stay hidden.
+- **Correct a stay:** the owner or a manager fixes a stay entered by
+  mistake (for example a member made inactive on 2 Dec and active again
+  from 3 Dec, leaving 2 Dec outside the stay): undo a leaving, or change a
+  past stay's dates, kept in history. To decide at the phase's Gate 0:
+  what happens to meals, rent and shares already counted for the days a
+  correction adds or removes.
 
 ## Phase 4 — Groceries and the grocery fund ⏳ Not started
 

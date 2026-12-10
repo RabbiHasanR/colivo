@@ -1433,3 +1433,20 @@ stays unaskable; the server refuses a meal there (B13, T40.8).
 
 - [x] T90.1 web integration — Meals with a grid wider than the row puts
   the side cards under it; with a narrow grid they stay beside it ✅
+
+## Group 29 — A day outside the stay says why
+
+Backend acceptance: none (no API change).
+Web acceptance: none of its own; T91.1 covers the whole behaviour (one
+press on one cell).
+
+Choices from the sketch: the "—" cell is a button with a native popover
+(`popovertarget`), so a tap on a phone shows it too, with no script.
+
+### B91 — Pressing a "—" cell says why it can't change
+
+- [x] T91.1 web integration — pressing Maruf's "—" on 2 Dec shows "Maruf
+  didn't live here on 2 Dec", and no meal or request popup opens
+- [ ] T91.2 web — the same for the owner, a manager and a member _(the
+  note doesn't depend on who looks; T86.3 and T15.2 show the cell never
+  opens for anyone)_
