@@ -22,6 +22,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import day_text, home_today
 
 STAY_NOT_FOUND = "Stay not found."
+OWNER_CHANGES = "Only the owner can change a manager's or the owner's stays."
 LEFT_BEFORE_START = "The day they left can't be before the start."
 LEFT_AFTER_TODAY = "The day they left is today or earlier."
 STILL_OPEN = "This stay hasn't ended. Deactivate them to end it."
@@ -159,10 +160,13 @@ def change_stay(
 
     Raises:
         HTTPException: 404 for another home's member or a stay not theirs;
+            403 for a manager changing a manager's or the owner's (B9);
             400 for the day an open stay was left, or dates that don't fit
             (``apply_dates``).
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
+    if not may_change(editor, member):
+        raise HTTPException(403, OWNER_CHANGES)
     stay = get_stay(session, member, stay_id)
     if data.ends_on is not None and stay.ends_on is None:
         raise HTTPException(400, STILL_OPEN)

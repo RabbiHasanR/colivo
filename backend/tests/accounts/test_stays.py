@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts import stays
-from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.accounts.models import Membership, MembershipPeriod, Role
 from app.modules.accounts.schemas import StayChangeIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from tests.conftest import MovableClock, new_member
@@ -173,3 +173,80 @@ def test_a_stay_may_end_on_the_day_the_next_starts(
     answer = stays.change_stay(session, owner, maruf.id, second.id, change, clock())
 
     assert answer.stays[0].starts_on == date(2026, 11, 12)
+
+
+# Who may change whose stays (B9): editor, whose, allowed.
+WHO_MAY = [
+    pytest.param("owner", "owner", True, id="owner, their own"),
+    pytest.param("owner", "hijam", True, id="owner, a manager's"),
+    pytest.param("owner", "maruf", True, id="owner, a member's"),
+    pytest.param("hijam", "maruf", True, id="manager, a member's"),
+    pytest.param("hijam", "nabil", False, id="manager, another manager's"),
+    pytest.param("hijam", "hijam", False, id="manager, their own"),
+    pytest.param("hijam", "owner", False, id="manager, the owner's"),
+]
+
+
+def household(session: Session, owner: Membership) -> dict[str, Membership]:
+    """Our Flat from 1 Nov 2026: the owner, managers Hijam and Nabil, Maruf."""
+    return {
+        "owner": owner,
+        "hijam": new_member(
+            session, owner.home_id, "Hijam", "+8801912345678", Role.MANAGER
+        ),
+        "nabil": new_member(
+            session, owner.home_id, "Nabil", "+8801612345678", Role.MANAGER
+        ),
+        "maruf": new_member(session, owner.home_id, "Maruf", "+8801812345678"),
+    }
+
+
+@pytest.mark.parametrize(("editor", "whose", "allowed"), WHO_MAY)
+def test_who_may_change_a_stay(
+    session: Session,
+    owner: Membership,
+    clock: MovableClock,
+    editor: str,
+    whose: str,
+    allowed: bool,
+) -> None:
+    """
+    GIVEN "Our Flat": the owner, managers Hijam and Nabil, and Maruf, a
+          member, each living there from 1 Nov 2026
+    WHEN  one of them moves the start of someone's stay to 2 Nov
+    THEN  the owner may for anyone, a manager only for a member; otherwise
+          403 and the stay is unchanged
+    """
+    people = household(session, owner)
+    [stay] = stays_of(session, people[whose])
+    change = StayChangeIn(starts_on=date(2026, 11, 2))
+
+    try:
+        stays.change_stay(
+            session, people[editor], people[whose].id, stay.id, change, clock()
+        )
+        status = 200
+    except HTTPException as error:
+        status = error.status_code
+
+    session.expire_all()
+    assert status == (200 if allowed else 403)
+    assert stays_of(session, people[whose])[0].starts_on == (
+        date(2026, 11, 2) if allowed else date(2026, 11, 1)
+    )
+
+
+@pytest.mark.parametrize(("editor", "whose", "allowed"), WHO_MAY)
+def test_stays_say_whether_the_viewer_may_change_them(
+    session: Session, owner: Membership, editor: str, whose: str, allowed: bool
+) -> None:
+    """
+    GIVEN "Our Flat": the owner, managers Hijam and Nabil, and Maruf
+    WHEN  one of them reads someone's stays
+    THEN  ``editable`` says whether they may change them, as above
+    """
+    people = household(session, owner)
+
+    listed = stays.list_stays(session, people[editor], people[whose].id)
+
+    assert listed.editable is allowed
