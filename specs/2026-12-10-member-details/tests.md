@@ -116,3 +116,46 @@ stays read with one stay from the join date.
 ### B14 — A change with no date or a bad date is 422
 
 - [x] T14.1 integration — `PATCH` with `{}` or `{"starts_on": "2 Dec"}` answers 422 (parametrised) ✅
+
+## Group 4 — Undo a leaving
+
+Backend acceptance: `backend/tests/accounts/test_api.py::test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one`
+Web acceptance: `web/tests/acceptance/member-stays-test.ts` › owner undoes a leaving and sees one stay
+End-to-end (the phase's one): `web/e2e/member-details.spec.ts` › the owner deactivates
+Maruf from yesterday, reactivates him from today, undoes the leaving and sees one
+stay; Maruf logs in and sees the owner's phone on Members
+
+No earlier test changes expected: `check_name_free` moves to `accounts/members.py`
+unchanged, and Reactivate's name test keeps passing.
+
+### B15 — Undo leaving joins a stay with the later one
+
+- [x] T15.1 unit — `test_undoing_a_leaving_joins_it_with_the_next_stay`: Maruf 1 Sep–2 Dec, back 3 Dec (open) → one open stay from 1 Sep; `change_log` has a `delete` row with the later stay and an `update` row on the earlier one
+- [x] T15.2 unit — `test_undoing_a_leaving_writes_the_default_only_on_the_days_between` (meals): 2 Dec's lunch confirmed → 1 meal written; a confirmed 3 Dec lunch whose entry was undone stays empty
+- [ ] T15.3 integration — `POST …/undo-leaving` answers 200 _(not selected: the backend acceptance test is this call and checks its answer)_
+- [x] T15.4 web integration — Undo leaving says the two stays become one; Confirm sends one POST; the card shows the answer's one stay and "1 meal written."
+
+### B16 — Undo leaving on the last stay reopens it
+
+- [x] T16.1 unit — `test_undoing_the_last_leaving_reopens_the_stay_room_and_shares`: Maruf left Room B on 10 Dec while sharing a bill → active, stay open, the room stay and share that ended on 10 Dec open again, an older room stay untouched, a status row in `change_log`
+- [ ] T16.2 unit — they can log in again _(not selected: log-in reads the status, which T16.1 checks; the end-to-end test logs Maruf in)_
+- [x] T16.3 web integration — on the last stay the dialog says "Maruf is active again and can log in."; after Confirm the card shows the open stay
+- [ ] T16.4 web — the page shows him Active _(not selected: the members are read again by the same step as T8.3)_
+
+### B17 — Undoing the last leaving is refused when the room is full or the name is taken
+
+- [x] T17.1 unit — `test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_is_taken` (parametrised): Room B (1 bed) now has Sumi → 409 "Room B is full now."; an active member named Maruf → 409 "Someone in this home already has that name."; each time nothing changes (stay ended, inactive, room stay ended, no meals)
+- [x] T17.2 web integration — a 409 shows its message in the dialog, which stays open
+
+### B18 — Undo leaving is only for an ended stay
+
+- [x] T18.1 unit — `test_undoing_a_stay_that_hasnt_ended_is_refused`: 409 "This stay hasn't ended."
+- [x] T18.2 web integration — Undo leaving shows on the ended stay and not on the open one
+
+### B19 — Who may undo a leaving
+
+- [x] T19.1 unit — `test_a_manager_cant_undo_a_managers_leaving`: 403, nothing changed (the owner-may-undo cases are T15.1 and T16.1; the rule is `may_change`, pinned by T9.1)
+- [x] T19.2 integration — a member's `POST …/undo-leaving` answers 403
+- [x] T19.3 integration — `POST …/undo-leaving` answers 404 for another home's member, or a stay that isn't theirs (parametrised)
+- [ ] T19.4 integration — 422 _(not selected: there is no body, and the ids are path UUIDs that FastAPI checks)_
+- [x] T19.5 web integration — no Undo leaving when `editable` is false
