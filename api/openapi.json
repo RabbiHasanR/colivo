@@ -1212,6 +1212,148 @@
         }
       }
     },
+    "/api/v1/members/{member_id}/stays": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "List Stays",
+        "description": "A member's stays, latest first (Phase 3b); the owner and managers.",
+        "operationId": "list_stays_api_v1_members__member_id__stays_get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_StaysOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{member_id}/stays/{stay_id}": {
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Change Stay",
+        "description": "Correct a stay's start, or the day they left (Phase 3b).",
+        "operationId": "change_stay_api_v1_members__member_id__stays__stay_id__patch",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StayChangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_StaysChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/members/{member_id}/reactivate": {
       "post": {
         "tags": [
@@ -10076,6 +10218,90 @@
         ],
         "title": "StandardResponse[SetupOut]"
       },
+      "StandardResponse_StaysChangedOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaysChangedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[StaysChangedOut]"
+      },
+      "StandardResponse_StaysOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaysOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[StaysOut]"
+      },
       "StandardResponse_TodaysMealsOut_": {
         "properties": {
           "success": {
@@ -10669,6 +10895,129 @@
           "message"
         ],
         "title": "StandardResponse[list[PlannedOut]]"
+      },
+      "StayChangeIn": {
+        "properties": {
+          "starts_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          }
+        },
+        "type": "object",
+        "title": "StayChangeIn",
+        "description": "A stay's new start, or the new day they left; at least one (Phase 3b)."
+      },
+      "StayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "StayOut",
+        "description": "A stay: from ``starts_on`` to the day they left, or open (Phase 3b)."
+      },
+      "StaysChangedOut": {
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/StayOut"
+            },
+            "type": "array",
+            "title": "Stays"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MembershipStatus"
+          },
+          "meals_written": {
+            "type": "integer",
+            "title": "Meals Written"
+          },
+          "meals_removed": {
+            "type": "integer",
+            "title": "Meals Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editable",
+          "stays",
+          "status",
+          "meals_written",
+          "meals_removed"
+        ],
+        "title": "StaysChangedOut",
+        "description": "A member's stays after a change, with what happened to their meals."
+      },
+      "StaysOut": {
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/StayOut"
+            },
+            "type": "array",
+            "title": "Stays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editable",
+          "stays"
+        ],
+        "title": "StaysOut",
+        "description": "A member's stays, latest first, and whether the viewer may change them."
       },
       "TodayChangeOut": {
         "properties": {
