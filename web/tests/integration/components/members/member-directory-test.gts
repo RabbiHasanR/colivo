@@ -11,11 +11,13 @@ import MemberDirectory from 'colivo-web/components/members/member-directory';
 module('Integration | Component | members/member-directory', function (hooks) {
   setupRenderingTest(hooks);
 
-  test('lists each member with their room, role and join date', async function (assert) {
+  test('lists each member with their phone, room, role and join date', async function (assert) {
     // GIVEN Maruf in Room B since he joined on 21 Nov 2026, and Rabbi, the
-    //       owner, who doesn't live in the home
+    //       owner, who doesn't live in the home and has no phone
     // WHEN  the members are shown to another member
-    // THEN  Maruf's row has his room, role and date; Rabbi's has "—" for both
+    // THEN  the columns are Name, Phone, Room, Role and Joined; Maruf's row
+    //       has his phone, room, role and date; Rabbi's has "—" for the rest
+    //       (Phase 3b: the phone, changed from Phase 2's T80.3)
     const people = [
       member({
         room: {
@@ -25,18 +27,27 @@ module('Integration | Component | members/member-directory', function (hooks) {
           leaves_on: null,
         },
       }),
-      { ...owner, joined_on: null },
+      { ...owner, joined_on: null, phone: null },
     ].map(asPublicMember);
 
     await render(<template><MemberDirectory @members={{people}} /></template>);
 
+    const heads = [
+      ...document.querySelectorAll('[data-test-member-directory] thead th'),
+    ].map((head) => head.textContent?.trim());
     const cells = (name: string) =>
       [
         ...document.querySelectorAll(
           `[data-test-member-row="${name}"] [data-test-cell]`,
         ),
       ].map((cell) => cell.textContent?.trim());
-    assert.deepEqual(cells('Maruf'), ['Room B', 'Member', '21 Nov 2026']);
-    assert.deepEqual(cells('Rabbi Hasan'), ['—', 'Owner', '—']);
+    assert.deepEqual(heads, ['Name', 'Phone', 'Room', 'Role', 'Joined']);
+    assert.deepEqual(cells('Maruf'), [
+      '+8801812345678',
+      'Room B',
+      'Member',
+      '21 Nov 2026',
+    ]);
+    assert.deepEqual(cells('Rabbi Hasan'), ['—', '—', 'Owner', '—']);
   });
 });

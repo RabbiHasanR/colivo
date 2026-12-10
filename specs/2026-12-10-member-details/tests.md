@@ -26,8 +26,8 @@ loosened:
 ### B1 — Members shows a Phone column to everyone
 
 - [x] T1.1 unit — `test_a_member_sees_each_current_members_phone_and_email` ✅: Rabbi with a phone and an email, Maruf with a phone only; Hijam (a member) gets both of Rabbi's and Maruf's phone with email `None`
-- [x] T1.2 web integration — the members' directory has Name, Phone, Room, Role and Joined; "—" for no phone (changed T80.3)
-- [x] T1.3 web integration — the staff's members list shows each phone after the name, "—" for none
+- [x] T1.2 web integration — the members' directory has Name, Phone, Room, Role and Joined; "—" for no phone (changed T80.3) ✅
+- [x] T1.3 web integration — the staff's members list shows each phone after the name, "—" for none ✅
 
 ### B2 — A member's page shows their phone and email
 

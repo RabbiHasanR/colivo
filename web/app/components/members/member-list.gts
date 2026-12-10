@@ -64,6 +64,7 @@ export default class MemberList extends Component<MemberListSignature> {
         <thead>
           <tr>
             <th scope="col" class={{HEAD}}>Name</th>
+            <th scope="col" class={{HEAD}}>Phone</th>
             <th scope="col" class={{HEAD}}>Room</th>
             <th scope="col" class={{HEAD}}>Role</th>
             <th scope="col" class={{HEAD}}>Status</th>
@@ -88,6 +89,11 @@ export default class MemberList extends Component<MemberListSignature> {
                   @faded={{eq member.status "inactive"}}
                 />
               </th>
+              <td class={{CELL}} data-test-member-phone>{{if
+                  member.phone
+                  member.phone
+                  "—"
+                }}</td>
               <td class={{CELL}} data-test-member-room-name>
                 {{if member.room member.room.name "—"}}
                 {{#let (planText member) as |plan|}}

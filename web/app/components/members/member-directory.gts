@@ -19,8 +19,8 @@ const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
 
 /**
  * Members & roles as a member sees it (B80): the table of
- * colivo-design/web/WebMembers.html with only what everyone may know, and
- * nothing to change. The owner and managers get `members-page.gts`.
+ * colivo-design/web/WebMembers.html with only what everyone may know (their
+ * phones too, Phase 3b), and nothing to change. The owner and managers get `members-page.gts`.
  */
 export default class MemberDirectory extends Component<{
   Args: { members: PublicMember[] };
@@ -52,6 +52,7 @@ export default class MemberDirectory extends Component<{
           <thead>
             <tr>
               <th scope="col" class={{HEAD}}>Name</th>
+              <th scope="col" class={{HEAD}}>Phone</th>
               <th scope="col" class={{HEAD}}>Room</th>
               <th scope="col" class={{HEAD}}>Role</th>
               <th scope="col" class={{HEAD}}>Joined</th>
@@ -69,6 +70,11 @@ export default class MemberDirectory extends Component<{
                 <th scope="row" class="{{CELL}} font-medium">
                   <MemberName @member={{member}} />
                 </th>
+                <td class={{CELL}} data-test-cell data-test-member-phone>{{if
+                    member.phone
+                    member.phone
+                    "—"
+                  }}</td>
                 <td class={{CELL}} data-test-cell>{{if
                     member.room
                     member.room.name
