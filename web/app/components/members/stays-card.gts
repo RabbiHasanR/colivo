@@ -4,7 +4,7 @@ import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
-import { stayText } from '../../utils/stays';
+import { mealsChangedText, stayText } from '../../utils/stays';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ChangeStayDialog from './change-stay-dialog';
@@ -67,6 +67,15 @@ export default class StaysCard extends Component<StaysCardSignature> {
         </ul>
       {{else}}
         <p class="text-sm text-muted" data-test-no-stays>No stays</p>
+      {{/if}}
+      {{#if this.changed}}
+        {{#let (mealsChangedText this.changed) as |result|}}
+          {{#if result}}
+            <p class="text-sm text-muted" role="status" data-test-stays-result>
+              {{result}}
+            </p>
+          {{/if}}
+        {{/let}}
       {{/if}}
     </Card>
     {{#if this.changing}}

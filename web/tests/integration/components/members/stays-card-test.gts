@@ -150,4 +150,33 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
     assert.dom('[data-test-change-stay]').doesNotExist();
   });
+
+  test('after a save the card says how many meals were written, and nothing for none', async function (assert) {
+    // GIVEN Maruf lived here from 1 Sep and left on 2 Dec
+    // WHEN  the owner moves the day he left to 3 Dec, which writes 1 meal;
+    //       then to 4 Dec, which writes none (that day's session is open)
+    // THEN  the card says "1 meal written.", then says nothing
+    const answer = (endsOn: string, written: number): StaysChanged => ({
+      editable: true,
+      stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: endsOn }],
+      status: 'inactive',
+      meals_written: written,
+      meals_removed: 0,
+    });
+    worker.use(...changeStayApi(answer('2026-12-03', 1)));
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-change-stay]');
+    await fillIn('[data-test-stay-ends-on]', '2026-12-03');
+    await click('[data-test-change-stay-save]');
+    assert.dom('[data-test-stays-result]').hasText('1 meal written.');
+
+    worker.use(...changeStayApi(answer('2026-12-04', 0)));
+    await click('[data-test-change-stay]');
+    await fillIn('[data-test-stay-ends-on]', '2026-12-04');
+    await click('[data-test-change-stay-save]');
+    assert.dom('[data-test-stays-result]').doesNotExist();
+  });
 });
