@@ -84,8 +84,8 @@ Who: every member sees them; nothing changes in who may edit them
 - Members & roles shows each current member's phone in a Phone column,
   "—" when they have none. The owner and managers see the same column in
   their table.
-- A member's page shows their phone and email, "—" for one they don't
-  have.
+- A member's page shows their phone and email, "Not added yet" for one
+  they don't have (as the staff's page shows them).
 - A member still sees only current members: no past members, no ID
   documents, no Status or ID columns. It reverses Phase 2's B80 for
   phones and emails only.

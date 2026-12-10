@@ -21,7 +21,7 @@ change.
   member's phone, "—" for none; the owner and managers see the same column
   in their table. [backend] [web]
 - B2 — On a current member's page, every member sees their phone and
-  email, "—" for one they don't have. [backend] [web]
+  email, "Not added yet" for one they don't have. [backend] [web]
 - B3 — A member still sees no past members, no ID documents and no Status
   or ID columns: a past member's phone and email are never in a member's
   answer. [backend] [web]
