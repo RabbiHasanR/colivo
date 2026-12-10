@@ -104,4 +104,30 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert.dom('[data-test-change-stay-dialog]').doesNotExist();
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 4 Dec 2026');
   });
+
+  test('a refused change shows its message in the dialog, which stays open', async function (assert) {
+    // GIVEN Maruf came back on 3 Dec, and the API refuses an overlap
+    // WHEN  the owner moves the day he left (2 Dec) to 5 Dec and saves
+    // THEN  the dialog says why and stays open; the card is unchanged
+    const refusal = 'This overlaps their stay from 3 Dec 2026.';
+    worker.use(
+      http.patch('*/api/v1/members/:id/stays/:stayId', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 400 },
+        ),
+      ),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-change-stay]');
+    await fillIn('[data-test-stay-ends-on]', '2026-12-05');
+    await click('[data-test-change-stay-save]');
+
+    assert.dom('[data-test-change-stay-error]').hasText(refusal);
+    assert.dom('[data-test-change-stay-dialog]').exists();
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+  });
 });
