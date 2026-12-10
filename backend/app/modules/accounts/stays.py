@@ -282,10 +282,13 @@ def undo_leaving(
 
     Raises:
         HTTPException: 404 for another home's member or a stay not theirs;
+            403 for a manager undoing a manager's or the owner's (B19);
             409 for a stay that hasn't ended (B18), or, on the last one, a
             room that is full now or an active member with their name (B17).
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
+    if not may_change(editor, member):
+        raise HTTPException(403, OWNER_CHANGES)
     stay = get_stay(session, member, stay_id)
     left_on = stay.ends_on
     if left_on is None:

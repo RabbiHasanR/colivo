@@ -517,3 +517,30 @@ def test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_i
         date(2026, 11, 10),
         "inactive",
     )
+
+
+def test_a_manager_cant_undo_a_managers_leaving(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": manager Nabil left on 12 Nov 2026 and came back on
+          13 Nov; Hijam is a manager too
+    WHEN  Hijam undoes Nabil's leaving
+    THEN  it is refused with 403, and Nabil still has both stays
+    """
+    people = household(session, owner)
+    nabil = people["nabil"]
+    left_and_came_back(session, nabil, date(2026, 11, 12), date(2026, 11, 13))
+    first = stays_of(session, nabil)[0]
+
+    with pytest.raises(HTTPException) as refused:
+        stays.undo_leaving(session, people["hijam"], nabil.id, first.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only the owner can change a manager's or the owner's stays.",
+    )
+    assert [(each.starts_on, each.ends_on) for each in stays_of(session, nabil)] == [
+        (date(2026, 11, 1), date(2026, 11, 12)),
+        (date(2026, 11, 13), None),
+    ]

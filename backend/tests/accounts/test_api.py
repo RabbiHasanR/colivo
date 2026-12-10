@@ -2407,9 +2407,6 @@ def test_changing_a_stay_answers_422_with_no_date_or_a_bad_one(
 # Phase 3b, group 4: undo a leaving.
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: undo a mistaken leaving, two stays become one"
-)
 def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
     client: TestClient, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -2446,3 +2443,91 @@ def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
     billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
     assert Decimal(billable[maruf_id]) == 2
+
+
+def test_a_member_cant_undo_a_leaving(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+) -> None:
+    """
+    GIVEN "Our Flat" with Maruf, who left on 19 Nov 2026, and Hijam logged
+          in as a member
+    WHEN  Hijam undoes Maruf's leaving
+    THEN  it answers 403, and Maruf's stay is still ended
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post(
+        "/api/v1/members", json=maruf_body(joined_on="2026-11-01")
+    ).json()["data"]["id"]
+    client.post(f"/api/v1/members/{maruf_id}/deactivate", json={"on": "2026-11-19"})
+    [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.post(
+        f"/api/v1/members/{maruf_id}/stays/{stay['id']}/undo-leaving"
+    )
+
+    assert response.status_code == 403
+    period = session.get_one(MembershipPeriod, uuid.UUID(stay["id"]))
+    session.refresh(period)
+    assert period.ends_on == date(2026, 11, 19)
+
+
+@pytest.mark.parametrize(
+    ("whose", "stay_of"),
+    [
+        pytest.param("karim", "karim", id="another home's member's stay"),
+        pytest.param("maruf", "karim", id="another home's stay"),
+        pytest.param("maruf", "owner", id="someone else's stay here"),
+    ],
+)
+def test_undoing_a_leaving_answers_404_for_another_homes_member_or_a_stay_not_theirs(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    whose: str,
+    stay_of: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with its owner and Maruf, and Karim in "Old Fort",
+          who left it on 1 Feb 2026
+    WHEN  the owner of Our Flat undoes a leaving through someone the stay
+          doesn't belong to
+    THEN  it answers 404 and no stay changes
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    karim = member_of_old_fort(session)
+    karims = MembershipPeriod(
+        home_id=karim.home_id,
+        membership_id=karim.id,
+        starts_on=date(2026, 1, 1),
+        ends_on=date(2026, 2, 1),
+    )
+    session.add(karims)
+    session.flush()
+    owner_id = client.get("/api/v1/me").json()["data"]["membership"]["id"]
+    ids = {"karim": str(karim.id), "maruf": maruf_id}
+    stay_ids = {
+        "karim": str(karims.id),
+        "owner": client.get(f"/api/v1/members/{owner_id}/stays").json()["data"][
+            "stays"
+        ][0]["id"],
+    }
+    before = session.exec(
+        select(col(MembershipPeriod.starts_on), col(MembershipPeriod.ends_on))
+    ).all()
+
+    response = client.post(
+        f"/api/v1/members/{ids[whose]}/stays/{stay_ids[stay_of]}/undo-leaving"
+    )
+
+    assert response.status_code == 404
+    session.expire_all()
+    after = session.exec(
+        select(col(MembershipPeriod.starts_on), col(MembershipPeriod.ends_on))
+    ).all()
+    assert sorted(after) == sorted(before)

@@ -444,6 +444,21 @@ def change_stay(
     return changed
 
 
+@router.post("/members/{member_id}/stays/{stay_id}/undo-leaving")
+def undo_leaving(
+    request: Request,
+    member_id: uuid.UUID,
+    stay_id: uuid.UUID,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> StaysChangedOut:
+    """Undo the leaving that ended a stay (Phase 3b)."""
+    undone = stays.undo_leaving(session, editor, member_id, stay_id, clock())
+    set_response_message(request, "Leaving undone")
+    return undone
+
+
 @router.post("/members/{member_id}/reactivate")
 def reactivate(
     request: Request,

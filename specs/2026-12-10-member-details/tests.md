@@ -155,8 +155,8 @@ unchanged, and Reactivate's name test keeps passing.
 
 ### B19 — Who may undo a leaving
 
-- [x] T19.1 unit — `test_a_manager_cant_undo_a_managers_leaving`: 403, nothing changed (the owner-may-undo cases are T15.1 and T16.1; the rule is `may_change`, pinned by T9.1)
-- [x] T19.2 integration — a member's `POST …/undo-leaving` answers 403
-- [x] T19.3 integration — `POST …/undo-leaving` answers 404 for another home's member, or a stay that isn't theirs (parametrised)
+- [x] T19.1 unit — `test_a_manager_cant_undo_a_managers_leaving` ✅: 403, nothing changed (the owner-may-undo cases are T15.1 and T16.1; the rule is `may_change`, pinned by T9.1)
+- [x] T19.2 integration — a member's `POST …/undo-leaving` answers 403 ✅
+- [x] T19.3 integration — `POST …/undo-leaving` answers 404 for another home's member, or a stay that isn't theirs (parametrised) ✅
 - [ ] T19.4 integration — 422 _(not selected: there is no body, and the ids are path UUIDs that FastAPI checks)_
 - [x] T19.5 web integration — no Undo leaving when `editable` is false
