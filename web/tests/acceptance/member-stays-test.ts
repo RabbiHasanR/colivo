@@ -244,4 +244,62 @@ module('Acceptance | stays', function (hooks) {
     assert.dom('[data-test-stay]').hasText('1 Nov 2026 – now');
     assert.dom('[data-test-stays-result]').hasText('1 meal written.');
   });
+
+  test('after Deactivate and Reactivate on the page, the Stays card reads the stays again', async function (assert) {
+    // GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026; the owner has his
+    //       page open
+    // WHEN  the owner deactivates him from 20 Nov, then reactivates him from
+    //       21 Nov
+    // THEN  after each, his stays are read once more and the card shows them
+    const log = requestLog();
+    const since = member({ joined_on: '2026-11-01' });
+    const first = { id: 'first', starts_on: '2026-11-01', ends_on: null };
+    let stays: Schemas['StayOut'][] = [first];
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.get('*/api/v1/members/:id/stays', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Stays',
+          data: { editable: true, stays },
+        }),
+      ),
+      http.post('*/api/v1/members/:id/deactivate', () => {
+        stays = [{ ...first, ends_on: '2026-11-20' }];
+        return undefined;
+      }),
+      http.post('*/api/v1/members/:id/reactivate', () => {
+        stays = [
+          { id: 'back', starts_on: '2026-11-21', ends_on: null },
+          { ...first, ends_on: '2026-11-20' },
+        ];
+        return undefined;
+      }),
+      ...membersApi([owner, since]),
+    );
+    await visit(marufPage);
+    log.clear();
+
+    await click('[data-test-deactivate="Maruf"]');
+    await fillIn('[data-test-deactivate-on]', '2026-11-20');
+    await click('[data-test-deactivate-confirm]');
+    assert.dom('[data-test-stay]').hasText('1 Nov 2026 – left 20 Nov 2026');
+    await click('[data-test-reactivate="Maruf"]');
+    await fillIn('[data-test-reactivate-on]', '2026-11-21');
+    await click('[data-test-reactivate-confirm]');
+
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-test-stay]')].map((row) =>
+        row.textContent?.trim(),
+      ),
+      ['21 Nov 2026 – now', '1 Nov 2026 – left 20 Nov 2026'],
+    );
+    assert.deepEqual(await log.sent(), [
+      `POST members/${maruf.id}/deactivate`,
+      `GET members/${maruf.id}/stays`,
+      `POST members/${maruf.id}/reactivate`,
+      `GET members/${maruf.id}/stays`,
+    ]);
+  });
 });

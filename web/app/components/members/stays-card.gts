@@ -28,11 +28,17 @@ export default class StaysCard extends Component<StaysCardSignature> {
   @tracked changing: Stay | null = null;
   /** The stay whose leaving is being undone, if any. */
   @tracked undoing: Stay | null = null;
-  /** The last change's answer: the stays as they are now. */
+  /** The last change's answer, and the stays it changed. */
   @tracked changed: StaysChanged | null = null;
+  @tracked changedFrom: Stays | null = null;
+
+  /** The last change's answer, unless the stays were read again since. */
+  get answer(): StaysChanged | null {
+    return this.changedFrom === this.args.stays ? this.changed : null;
+  }
 
   get current(): Stays {
-    return this.changed ?? this.args.stays;
+    return this.answer ?? this.args.stays;
   }
 
   @action change(stay: Stay): void {
@@ -55,6 +61,7 @@ export default class StaysCard extends Component<StaysCardSignature> {
 
   @action done(answer: StaysChanged): void {
     this.changed = answer;
+    this.changedFrom = this.args.stays;
     this.close();
   }
 
@@ -99,8 +106,8 @@ export default class StaysCard extends Component<StaysCardSignature> {
       {{else}}
         <p class="text-sm text-muted" data-test-no-stays>No stays</p>
       {{/if}}
-      {{#if this.changed}}
-        {{#let (mealsChangedText this.changed) as |result|}}
+      {{#if this.answer}}
+        {{#let (mealsChangedText this.answer) as |result|}}
           {{#if result}}
             <p class="text-sm text-muted" role="status" data-test-stays-result>
               {{result}}

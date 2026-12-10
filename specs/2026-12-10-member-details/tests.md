@@ -125,8 +125,17 @@ End-to-end (the phase's one): `web/e2e/member-details.spec.ts` › the owner dea
 Maruf from yesterday, reactivates him from today, undoes the leaving and sees one
 stay; Maruf logs in and sees the owner's phone on Members
 
-No earlier test changes expected: `check_name_free` moves to `accounts/members.py`
-unchanged, and Reactivate's name test keeps passing.
+`check_name_free` moved to `accounts/members.py` unchanged; Reactivate's name
+test keeps passing.
+
+Added while building (approved 10 Dec 2026): Deactivate and Reactivate change
+the stays too, so they mark them stale and the member's page reads them again.
+
+- [x] T4.5 web acceptance — after Deactivate and Reactivate on the page, the Stays card reads the stays again and shows them ✅
+
+Earlier web test changed (approved with the above): `member-page-test.ts` ›
+deactivating a member on their page shows them as past, in one request, now
+also expects `GET members/<id>/stays` after the save.
 
 ### B15 — Undo leaving joins a stay with the later one
 

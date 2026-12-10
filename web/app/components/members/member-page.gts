@@ -42,6 +42,9 @@ export default class MemberPage extends Component<MemberPageSignature> {
   /** Which dialog is open, if any. */
   @tracked dialog: 'deactivate' | 'reactivate' | null = null;
 
+  /** Their stays, read again after their status changed here. */
+  @tracked readAgain: Stays | null = null;
+
   constructor(owner: Owner, args: MemberPageSignature['Args']) {
     super(owner, args);
     this.editing = this.members.takeEditing(args.memberId);
@@ -81,6 +84,19 @@ export default class MemberPage extends Component<MemberPageSignature> {
     this.dialog = null;
   }
 
+  get stays(): Stays | undefined {
+    return this.readAgain ?? this.args.stays;
+  }
+
+  /** Deactivated or back: their stays changed, so the card reads them. */
+  @action
+  async statusChanged(): Promise<void> {
+    this.dialog = null;
+    if (this.args.stays) {
+      this.readAgain = await this.members.stays(this.args.memberId);
+    }
+  }
+
   <template>
     {{#let this.member as |member|}}
       {{#if member}}
@@ -104,19 +120,19 @@ export default class MemberPage extends Component<MemberPageSignature> {
             @onReactivate={{this.askToReactivate}}
           />
         {{/if}}
-        {{#if @stays}}
-          <StaysCard @member={{member}} @stays={{@stays}} />
+        {{#if this.stays}}
+          <StaysCard @member={{member}} @stays={{this.stays}} />
         {{/if}}
         {{#if (eq this.dialog "deactivate")}}
           <DeactivateDialog
             @member={{member}}
-            @onDone={{this.closeDialog}}
+            @onDone={{this.statusChanged}}
             @onCancel={{this.closeDialog}}
           />
         {{else if (eq this.dialog "reactivate")}}
           <ReactivateDialog
             @member={{member}}
-            @onDone={{this.closeDialog}}
+            @onDone={{this.statusChanged}}
             @onCancel={{this.closeDialog}}
           />
         {{/if}}

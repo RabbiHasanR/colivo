@@ -133,8 +133,9 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       deactivateMember(id, on),
     );
-    // Their room stay changed: the rooms table is read when next shown.
+    // Their room stay and stay changed: both are read when next shown.
     this.store.markStale('room');
+    this.store.markStale('stay');
     return content.data;
   }
 
@@ -142,8 +143,9 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       reactivateMember(id, on),
     );
-    // Their room stay changed: the rooms table is read when next shown.
+    // Their room stay and stays changed: both are read when next shown.
     this.store.markStale('room');
+    this.store.markStale('stay');
     return content.data;
   }
 

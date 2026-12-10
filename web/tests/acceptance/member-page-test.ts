@@ -127,7 +127,8 @@ module('Acceptance | a member', function (hooks) {
   test('deactivating a member on their page shows them as past, in one request', async function (assert) {
     // GIVEN the owner on Maruf's page
     // WHEN  they deactivate him
-    // THEN  it is one request, and the page says Inactive with Reactivate
+    // THEN  it is one save (then his stays are read again for the Stays
+    //       card), and the page says Inactive with Reactivate
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'), ...membersApi([owner, maruf]));
     await visit(marufPage);
@@ -139,7 +140,10 @@ module('Acceptance | a member', function (hooks) {
     assert.dom('[data-test-fact="Status"]').hasText('Inactive');
     assert.dom('[data-test-reactivate="Maruf"]').exists();
     assert.dom('[data-test-deactivate="Maruf"]').doesNotExist();
-    assert.deepEqual(await log.sent(), [`POST members/${maruf.id}/deactivate`]);
+    assert.deepEqual(await log.sent(), [
+      `POST members/${maruf.id}/deactivate`,
+      `GET members/${maruf.id}/stays`,
+    ]);
   });
 
   for (const [minutes, reads, link] of [
