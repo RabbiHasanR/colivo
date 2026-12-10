@@ -25,6 +25,7 @@ from app.modules.meals.schemas import (
 )
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
+from tests.meals.test_api import old_fort_session
 from tests.meals.test_service import confirm, meals
 
 
@@ -698,7 +699,8 @@ def test_runs_join_consecutive_days_with_the_same_answer(
           run; a gap, another count or the other answer starts another
     """
     found = eating.runs_of(
-        (served_on, session_id, Decimal(own)) for served_on, session_id, own in meals
+        uuid.uuid7(),
+        ((served_on, session_id, Decimal(own)) for served_on, session_id, own in meals),
     )
 
     assert [
@@ -763,6 +765,54 @@ def test_planned_meals_are_mine_answered_from_today(
         )
         for run in planned
     ] == [(day(21), day(22), False, [(lunch, 0)])]
+
+
+def test_staff_get_every_members_planned_runs_with_their_member(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf said not eating lunch on 22 and 23 Nov,
+          and Rabbi eating lunch on 22 Nov
+    WHEN  Hijam (manager) reads the planned meals
+    THEN  he gets both runs, each with its member and an id starting with
+          the member's id
+    """
+    for number in (22, 23):
+        answer(session, flat, clock, flat.maruf, "Lunch", day(number))
+    answer(session, flat, clock, flat.rabbi, "Lunch", day(22), own=1)
+
+    planned = eating.planned_meals(session, flat.hijam, clock())
+
+    maruf, rabbi = flat.maruf.id, flat.rabbi.id
+    assert sorted(
+        (run.membership_id, run.id, run.served_on, run.until) for run in planned
+    ) == sorted(
+        [
+            (maruf, f"{maruf}:2026-11-22:not-eating", day(22), day(23)),
+            (rabbi, f"{rabbi}:2026-11-22:eating", day(22), day(22)),
+        ]
+    )
+
+
+def test_staff_never_see_another_homes_plans(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Karim in "Old Fort", another home, said eating lunch on 22 Nov
+    WHEN  Hijam (manager of "Our Flat") reads the planned meals
+    THEN  the list is empty
+    """
+    lunch = old_fort_session(session, "Lunch")
+    karim = session.exec(
+        select(Membership).where(Membership.home_id == lunch.home_id)
+    ).one()
+    service.put_entry(
+        session, karim, karim, lunch.id, day(22), own=Decimal(1), sure=True, now=clock()
+    )
+
+    planned = eating.planned_meals(session, flat.hijam, clock())
+
+    assert planned == []
 
 
 def test_planned_meals_leave_out_sessions_that_are_off(
@@ -1086,3 +1136,41 @@ def test_a_plan_that_saves_nothing_answers_no_grid_change(
     )
 
     assert (planned.saved, planned.month) == (0, None)
+
+
+def test_manager_undoes_a_members_meals_with_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov Maruf said he is not eating lunch on 22 Nov
+    WHEN  Hijam (manager) undoes it for Maruf
+    THEN  1 is undone, Maruf's lunch that day has no entry, and the history's
+          delete is by Hijam
+    """
+    lunch = flat.sessions["Lunch"].id
+    later = TODAY + timedelta(days=1)
+    eating.plan_meals(
+        session,
+        flat.maruf,
+        plan(flat, "Lunch", eating=False).model_copy(update={"served_on": later}),
+        clock(),
+    )
+
+    undone = eating.undo_meals(
+        session,
+        flat.hijam,
+        MealUndoIn(
+            served_on=later, meal_session_ids=[lunch], membership_ids=[flat.maruf.id]
+        ),
+        clock(),
+    )
+
+    assert undone.saved == 1
+    assert service.entry_of(session, flat.maruf.id, lunch, later) is None
+    deleted = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
+            ChangeLog.action == ChangeAction.DELETE,
+        )
+    ).one()
+    assert deleted.changed_by == flat.hijam.id

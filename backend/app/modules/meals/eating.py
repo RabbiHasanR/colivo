@@ -8,7 +8,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership
+from app.modules.accounts.models import STAFF, Membership
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
@@ -38,6 +38,33 @@ from app.modules.meals.schemas import (
     TodayChangeOut,
 )
 
+
+def members_of(
+    session: Session, changer: Membership, ids: list[uuid.UUID]
+) -> list[Membership]:
+    """The members whose meals change, each row locked (B78, B84).
+
+    Rows are locked always in the same order, so two saves for one member
+    wait for each other and two plans never wait in a ring.
+
+    Args:
+        session: The database session.
+        changer: Who changes them: the home is theirs.
+        ids: Whose meals, in the order asked.
+
+    Returns:
+        The members, in the order asked.
+
+    Raises:
+        HTTPException: 404 for another home's member.
+    """
+    locked = {
+        each: get_member(session, changer.home_id, each, lock=True)
+        for each in sorted(ids)
+    }
+    return [locked[each] for each in ids]
+
+
 # Whose meal, in which session, on which date.
 type MealKey = tuple[uuid.UUID, uuid.UUID, date]
 
@@ -64,14 +91,7 @@ def plan_meals(
         HTTPException: 400 for dates before today or after the end of this
             month; 404 for another home's member or session.
     """
-    ids = data.membership_ids or [planner.id]
-    # Each member's row is locked, always in the same order, so two saves
-    # for one member wait for each other and two plans never wait in a ring.
-    locked = {
-        each: get_member(session, planner.home_id, each, lock=True)
-        for each in sorted(ids)
-    }
-    members = [locked[each] for each in ids]
+    members = members_of(session, planner, data.membership_ids or [planner.id])
     today = home_today(session, planner.home_id, now)
     check_plan_dates(today, data)
     # Every session is the home's before anything is saved.
@@ -350,78 +370,84 @@ def planned_own(eating: bool, sent: Decimal | None, default: Decimal | None) -> 
 
 
 def undo_meals(
-    session: Session, member: Membership, data: MealUndoIn, now: datetime
+    session: Session, undoer: Membership, data: MealUndoIn, now: datetime
 ) -> MealPlanOut:
-    """Put my meals back to the default, clearing the mark (B57, B63).
+    """Put meals back to the default, clearing the mark (B57, B63, B84).
 
     Each entry is removed, so the default is read live again; with guest
     meals it stays, with own meals back at the default.
 
     Args:
         session: The database session.
-        member: Whose meals: the one asking.
-        data: The dates and the sessions.
+        undoer: Who undoes: their own meals, or anyone's for the owner and
+            managers (the router checks who may be named).
+        data: The dates, the sessions, and whose meals.
         now: The current time.
 
     Returns:
         How many meals are back at the default, which were skipped (locked,
-        off, outside my stay) and why, and what changed today.
+        off, outside the stay, confirmed) and why, and what changed.
 
     Raises:
-        HTTPException: 400 for dates before today or after the end of next
-            month; 404 for another home's session.
+        HTTPException: 400 for dates before today or after the end of this
+            month; 404 for another home's member or session.
     """
-    member = get_member(session, member.home_id, member.id, lock=True)
-    today = home_today(session, member.home_id, now)
+    members = members_of(session, undoer, data.membership_ids or [undoer.id])
+    today = home_today(session, undoer.home_id, now)
     check_plan_dates(today, data)
     sessions = [
-        service.get_meal_session(session, member.home_id, each)
+        service.get_meal_session(session, undoer.home_id, each)
         for each in data.meal_session_ids
     ]
-    zone = ZoneInfo(session.get_one(Home, member.home_id).time_zone)
+    zone = ZoneInfo(session.get_one(Home, undoer.home_id).time_zone)
     saved = 0
     skipped: list[SkippedOut] = []
     changed_today: dict[uuid.UUID, set[uuid.UUID]] = {}
     changed: set[MealKey] = set()
-    for day in service.dates_between(data.served_on, data.until or data.served_on):
-        for meal_session in sessions:
-            reason = skip_reason(session, member, member, meal_session, day, now, zone)
-            if reason:
-                skipped.append(
-                    SkippedOut(
-                        membership_id=member.id,
-                        meal_session_id=meal_session.id,
-                        served_on=day,
-                        reason=reason,
-                    )
+    for member in members:
+        for day in service.dates_between(data.served_on, data.until or data.served_on):
+            for meal_session in sessions:
+                reason = skip_reason(
+                    session, undoer, member, meal_session, day, now, zone
                 )
-                continue
-            put_back(session, member, meal_session.id, day, today, now)
-            saved += 1
-            changed.add((member.id, meal_session.id, day))
-            if day == today:
-                changed_today.setdefault(member.id, set()).add(meal_session.id)
+                if reason:
+                    skipped.append(
+                        SkippedOut(
+                            membership_id=member.id,
+                            meal_session_id=meal_session.id,
+                            served_on=day,
+                            reason=reason,
+                        )
+                    )
+                    continue
+                put_back(session, undoer, member, meal_session.id, day, today, now)
+                saved += 1
+                changed.add((member.id, meal_session.id, day))
+                if day == today:
+                    changed_today.setdefault(member.id, set()).add(meal_session.id)
     session.commit()
     return MealPlanOut(
         saved=saved,
         skipped=skipped,
-        today=today_change(session, member.home_id, changed_today, today),
-        month=month_change(session, member.home_id, changed, today),
+        today=today_change(session, undoer.home_id, changed_today, today),
+        month=month_change(session, undoer.home_id, changed, today),
     )
 
 
 def put_back(
     session: Session,
+    editor: Membership,
     member: Membership,
     meal_session_id: uuid.UUID,
     day: date,
     today: date,
     now: datetime,
 ) -> None:
-    """Put one meal of mine back to the default, unmarked (B57; not committed).
+    """Put one meal back to the default, unmarked (B57, B84; not committed).
 
     Args:
         session: The database session.
+        editor: Who puts it back, for its history.
         member: Whose meal.
         meal_session_id: The session.
         day: The date.
@@ -441,7 +467,7 @@ def put_back(
         )
         service.put_entry(
             session,
-            member,
+            editor,
             member,
             meal_session_id,
             day,
@@ -453,7 +479,7 @@ def put_back(
         history.record_change(
             session,
             home_id=member.home_id,
-            changed_by=member.id,
+            changed_by=editor.id,
             entity=ChangeEntity.MEAL_ENTRY,
             entity_id=entry.id,
             action=ChangeAction.DELETE,
@@ -463,44 +489,57 @@ def put_back(
 
 
 def planned_meals(
-    session: Session, member: Membership, now: datetime
+    session: Session, viewer: Membership, now: datetime
 ) -> list[PlannedOut]:
-    """My answered meals from today to the end of this month, as runs (B65, B74).
+    """Answered meals from today to the end of this month, as runs (B65, B83).
 
     Args:
         session: The database session.
-        member: Whose meals: the one asking.
+        viewer: Who is asking: the owner and managers get every member's,
+            a member their own.
         now: The current time.
 
     Returns:
-        Runs of consecutive days answered the same way, in sessions that are
-        on, by first day, eating first.
+        Each member's runs of consecutive days answered the same way, in
+        sessions that are on, by first day, eating first.
     """
-    today = home_today(session, member.home_id, now)
+    today = home_today(session, viewer.home_id, now)
     order = {
         each.id: place
-        for place, each in enumerate(service.sessions_on(session, member.home_id))
+        for place, each in enumerate(service.sessions_on(session, viewer.home_id))
     }
-    answered = session.exec(
-        select(MealEntry).where(
-            MealEntry.membership_id == member.id,
-            col(MealEntry.served_on).between(today, service.last_meal_day(today)),
-            col(MealEntry.sure_at).is_not(None),
-        )
-    ).all()
-    return runs_of(
-        (each.served_on, each.meal_session_id, each.own)
-        for each in sorted(
-            (each for each in answered if each.meal_session_id in order),
-            key=lambda each: (each.served_on, order[each.meal_session_id]),
-        )
+    query = select(MealEntry).where(
+        MealEntry.home_id == viewer.home_id,
+        col(MealEntry.served_on).between(today, service.last_meal_day(today)),
+        col(MealEntry.sure_at).is_not(None),
     )
+    if viewer.role not in STAFF:
+        query = query.where(MealEntry.membership_id == viewer.id)
+    answered = sorted(
+        (each for each in session.exec(query) if each.meal_session_id in order),
+        key=lambda each: (each.served_on, order[each.meal_session_id]),
+    )
+    return [
+        run
+        for member_id in sorted({each.membership_id for each in answered})
+        for run in runs_of(
+            member_id,
+            (
+                (each.served_on, each.meal_session_id, each.own)
+                for each in answered
+                if each.membership_id == member_id
+            ),
+        )
+    ]
 
 
-def runs_of(meals: Iterable[tuple[date, uuid.UUID, Decimal]]) -> list[PlannedOut]:
-    """Group answered meals into runs of days answered the same way (B65).
+def runs_of(
+    membership_id: uuid.UUID, meals: Iterable[tuple[date, uuid.UUID, Decimal]]
+) -> list[PlannedOut]:
+    """Group a member's answered meals into runs answered the same way (B65).
 
     Args:
+        membership_id: Whose meals.
         meals: Each answered meal's date, session and own meals, by date and
             in the order of the day.
 
@@ -527,7 +566,9 @@ def runs_of(meals: Iterable[tuple[date, uuid.UUID, Decimal]]) -> list[PlannedOut
                 run.until = served_on
             elif sessions:
                 latest[answer] = PlannedOut(
-                    id=f"{served_on}:{'eating' if answer else 'not-eating'}",
+                    id=f"{membership_id}:{served_on}:"
+                    f"{'eating' if answer else 'not-eating'}",
+                    membership_id=membership_id,
                     served_on=served_on,
                     until=served_on,
                     eating=answer,

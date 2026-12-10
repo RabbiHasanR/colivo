@@ -1260,7 +1260,7 @@ expecting no GET of the grid after a plan or an undo:
 
 ## Group 25 — Plans of others in Plan days
 
-Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_sees_and_clears_a_members_plan`
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_manager_sees_and_clears_a_members_plan` ✅ (passed with the undo 403 in the router)
 (at 10:00 on 21 Nov Maruf plans not eating lunch 22–23 Nov and Hijam plans
 eating lunch 22 Nov; Hijam's `GET /meal-entries/planned` has both runs, each
 with its `membership_id` and an id starting with it; Hijam undoes Maruf's
@@ -1292,13 +1292,13 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
 
 ### B83 — Staff get every member's planned runs; Plan days lists them by Whose meals
 
-- [x] T83.1 unit — `test_staff_get_every_members_planned_runs_with_their_member`
+- [x] T83.1 unit — `test_staff_get_every_members_planned_runs_with_their_member` ✅
   (Maruf not eating lunch 22–23 Nov, Rabbi eating 22 Nov → Hijam's list
   has both runs, Maruf's and Rabbi's ids, each run id starting with it)
 - [ ] T83.2 unit — a member gets only their own _(the existing
   `test_planned_meals_are_mine_answered_from_today` has Rabbi's answer and
   keeps checking Maruf's list holds only his)_
-- [x] T83.3 unit — `test_staff_never_see_another_homes_plans` (Karim in
+- [x] T83.3 unit — `test_staff_never_see_another_homes_plans` ✅ (Karim in
   "Old Fort" planned 22 Nov → not in Hijam's list)
 - [x] T83.4 web integration — `the Planned list follows Whose meals: mine, everyone's under their names, or the chosen members'`
   (`plan-days-dialog-test.gts`)
@@ -1307,13 +1307,13 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
 
 ### B84 — The owner or a manager edits and clears a member's run; undo names members
 
-- [x] T84.1 unit — `test_manager_undoes_a_members_meals_with_history`
+- [x] T84.1 unit — `test_manager_undoes_a_members_meals_with_history` ✅
   (Maruf not eating lunch 22 Nov; Hijam undoes it for Maruf → no entry;
   the history's delete is by Hijam)
 - [ ] T84.2 api — a member naming another → 403 _(in the backend
   acceptance)_
-- [x] T84.3 api — `test_undoing_answers_404_for_another_homes_member`
-- [x] T84.4 api — `test_undoing_answers_422_for_a_bad_member_list`
+- [x] T84.3 api — `test_undoing_answers_404_for_another_homes_member` ✅
+- [x] T84.4 api — `test_undoing_answers_422_for_a_bad_member_list` ✅
   (parametrised: empty list, a member twice)
 - [ ] T84.5 unit — a confirmed session is skipped when staff undo for a
   member _(`skip_reason` is shared with plan; B78's tests cover it)_

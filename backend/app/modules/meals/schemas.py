@@ -598,7 +598,7 @@ class MealPlanIn(BaseModel):
 
 
 class MealUndoIn(BaseModel):
-    """My own meals to put back to the default, from a date (B57, B63)."""
+    """Own meals to put back to the default, from a date (B57, B63, B84)."""
 
     served_on: date
     # The last date; none for one date.
@@ -606,6 +606,13 @@ class MealUndoIn(BaseModel):
     meal_session_ids: Annotated[
         list[uuid.UUID], Field(min_length=1), AfterValidator(each_once)
     ]
+    # Whose meals; none is mine. The owner and managers name anyone (B84).
+    membership_ids: (
+        Annotated[
+            list[uuid.UUID], Field(min_length=1), AfterValidator(each_member_once)
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def until_not_before_served_on(self) -> Self:
@@ -698,10 +705,12 @@ class PlannedSessionOut(BaseModel):
 
 
 class PlannedOut(BaseModel):
-    """Consecutive days I answered the same way, in the same sessions (B65)."""
+    """A member's consecutive days answered the same way (B65, B83)."""
 
-    # The first day and the answer: "2026-11-27:not-eating".
+    # The member, the first day and the answer:
+    # "<membership id>:2026-11-27:not-eating".
     id: str
+    membership_id: uuid.UUID
     served_on: date
     until: date
     eating: bool

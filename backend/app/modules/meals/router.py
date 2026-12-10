@@ -139,7 +139,16 @@ def undo_meals(
     session: SessionDep,
     clock: ClockDep,
 ) -> MealPlanOut:
-    """Put my meals back to the default, clearing the mark (B57, B63)."""
+    """Put meals back to the default, clearing the mark, mine or others' (B57, B84).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B84).
+    """
+    if not all(
+        service.may_change_meals_of(membership, each)
+        for each in data.membership_ids or []
+    ):
+        raise HTTPException(403, NOT_YOUR_MEALS)
     set_response_message(request, "Meal back to the default")
     response.status_code = 200
     return eating.undo_meals(session, membership, data, clock())

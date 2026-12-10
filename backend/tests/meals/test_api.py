@@ -2472,7 +2472,7 @@ def test_member_sees_and_clears_planned_days(
     after = planned_runs(client)
 
     eating = (
-        "2026-11-29:eating",
+        f"{flat.maruf.id}:2026-11-29:eating",
         "2026-11-29",
         "2026-11-30",
         True,
@@ -2480,7 +2480,7 @@ def test_member_sees_and_clears_planned_days(
     )
     assert planned == [
         (
-            "2026-11-27:not-eating",
+            f"{flat.maruf.id}:2026-11-27:not-eating",
             "2026-11-27",
             "2026-11-28",
             False,
@@ -2848,9 +2848,6 @@ def test_plan_and_undo_answer_the_grid_change(
     assert totals(undone) == ({"2026-11-23": 0}, 23, 65)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: staff see and clear a member's planned days"
-)
 def test_manager_sees_and_clears_a_members_plan(
     client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
 ) -> None:
@@ -2909,3 +2906,59 @@ def test_manager_sees_and_clears_a_members_plan(
     assert undone.json()["data"]["saved"] == 2
     assert marufs == []
     assert for_rabbi.status_code == 403
+
+
+def test_undoing_answers_404_for_another_homes_member(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    session: Session,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Hijam (manager of "Our Flat") is logged in; Karim lives in
+          "Old Fort"
+    WHEN  Hijam undoes today's dinner for Karim
+    THEN  it answers 404
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/meal-entries/undo",
+        json={
+            "served_on": TODAY,
+            "meal_session_ids": [str(flat.sessions["Dinner"].id)],
+            "membership_ids": [str(karim.id)],
+        },
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("twice", [False, True], ids=["no member", "a member twice"])
+def test_undoing_answers_422_for_a_bad_member_list(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    twice: bool,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he undoes today's dinner naming no member, or Maruf twice
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    maruf = str(flat.maruf.id)
+
+    response = client.post(
+        "/api/v1/meal-entries/undo",
+        json={
+            "served_on": TODAY,
+            "meal_session_ids": [str(flat.sessions["Dinner"].id)],
+            "membership_ids": [maruf, maruf] if twice else [],
+        },
+    )
+
+    assert response.status_code == 422
