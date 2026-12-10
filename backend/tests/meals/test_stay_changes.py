@@ -1,6 +1,7 @@
 """A corrected stay and the member's meals (Phase 3b, B10 and B11)."""
 
 from datetime import date
+from decimal import Decimal
 
 from sqlmodel import Session, select
 
@@ -10,7 +11,7 @@ from app.modules.accounts.schemas import StayChangeIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.meals import service
-from app.modules.meals.models import MealEntry
+from app.modules.meals.models import MealChangeRequest, MealEntry, RequestStatus
 from app.modules.meals.schemas import ConfirmIn
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
@@ -89,3 +90,76 @@ def test_days_added_to_a_stay_get_the_default_on_confirmed_sessions(
     ]
     assert (his_dinner.own, his_dinner.is_default) == (1, True)
     assert service.billable_meals(session, flat.home_id, NOVEMBER)[flat.maruf.id] == 1
+
+
+def test_days_removed_from_a_stay_lose_their_meals_and_pending_requests(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026, with a lunch on
+          1 and 2 Nov (both confirmed) and a pending request for dinner on
+          2 Nov
+    WHEN  the owner moves his stay to start on 3 Nov
+    THEN  2 meals are removed, each kept in history; the request is declined
+          by the owner; he is billed nothing
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    for day in (date(2026, 11, 1), date(2026, 11, 2)):
+        session.add(
+            MealEntry(
+                home_id=flat.home_id,
+                membership_id=flat.maruf.id,
+                meal_session_id=lunch,
+                served_on=day,
+                own=Decimal(1),
+            )
+        )
+    request = MealChangeRequest(
+        home_id=flat.home_id,
+        membership_id=flat.maruf.id,
+        meal_session_id=dinner,
+        served_on=date(2026, 11, 2),
+        own=Decimal(1),
+        guests=Decimal(0),
+        requested_at=clock(),
+    )
+    session.add(request)
+    session.flush()
+    service.confirm_days(
+        session,
+        flat.rabbi,
+        ConfirmIn(
+            served_on=date(2026, 11, 1),
+            until=date(2026, 11, 2),
+            meal_session_ids=[lunch],
+        ),
+        clock(),
+    )
+    [stay] = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).all()
+    change = StayChangeIn(starts_on=date(2026, 11, 3))
+
+    answer = stays.change_stay(
+        session, flat.rabbi, flat.maruf.id, stay.id, change, clock()
+    )
+
+    assert answer.meals_removed == 2
+    left = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert left == []
+    deleted = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
+            ChangeLog.action == ChangeAction.DELETE,
+        )
+    ).all()
+    assert len(deleted) == 2
+    session.refresh(request)
+    assert (request.status, request.decided_by) == (
+        RequestStatus.DECLINED,
+        flat.rabbi.id,
+    )
+    billable = service.billable_meals(session, flat.home_id, NOVEMBER)
+    assert billable.get(flat.maruf.id, 0) == 0

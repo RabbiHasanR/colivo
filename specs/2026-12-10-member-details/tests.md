@@ -91,7 +91,7 @@ checks only the 400, which the shared date rule keeps.
 
 ### B11 — Days removed lose their meals and pending requests
 
-- [x] T11.1 unit — `test_days_removed_from_a_stay_lose_their_meals_and_pending_requests` (meals): Maruf's meals on the removed days are deleted (each a `delete` change row) and his pending request there is declined; count returned; his billable meals drop
+- [x] T11.1 unit — `test_days_removed_from_a_stay_lose_their_meals_and_pending_requests` (meals) ✅: Maruf's meals on the removed days are deleted (each a `delete` change row) and his pending request there is declined; count returned; his billable meals drop
 - [x] T11.2 web integration — the dialog shows "Meals on days outside the new dates are removed."; after a save the card says "2 meals removed"
 
 ### B12 — Moving the day they left moves the room stay and shares with it

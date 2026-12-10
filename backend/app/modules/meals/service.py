@@ -1148,6 +1148,71 @@ def write_defaults_on_confirmed(
     return written
 
 
+def remove_meals_between(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    start: date,
+    end: date,
+    now: datetime,
+) -> int:
+    """Days taken out of a member's stay: their meals go, their asks close (B11).
+
+    Each meal removed and each request declined is kept in history. Not
+    committed.
+
+    Args:
+        session: The database session.
+        editor: Who corrected the stay.
+        member: The member.
+        start: The first day removed.
+        end: The day after the last.
+        now: The current time, for the decision.
+
+    Returns:
+        How many meals were removed.
+    """
+    entries = [
+        entry
+        for entry in entries_between(session, member.home_id, start, end)
+        if entry.membership_id == member.id
+    ]
+    for entry in entries:
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.DELETE,
+            old_values=counts(entry),
+        )
+        session.delete(entry)
+    asked = session.exec(
+        select(MealChangeRequest).where(
+            MealChangeRequest.membership_id == member.id,
+            MealChangeRequest.status == RequestStatus.PENDING,
+            col(MealChangeRequest.served_on) >= start,
+            col(MealChangeRequest.served_on) < end,
+        )
+    ).all()
+    for request in asked:
+        request.status = RequestStatus.DECLINED
+        request.decided_by, request.decided_at = editor.id, now
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_CHANGE_REQUEST,
+            entity_id=request.id,
+            action=ChangeAction.UPDATE,
+            old_values={"status": RequestStatus.PENDING},
+            new_values={"status": RequestStatus.DECLINED},
+        )
+    session.flush()
+    return len(entries)
+
+
 def undo_confirm(
     session: Session, editor: Membership, data: MealDayKeyIn, now: datetime
 ) -> ConfirmedOut:

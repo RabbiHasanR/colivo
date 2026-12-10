@@ -28,6 +28,8 @@ LEFT_BEFORE_START = "The day they left can't be before the start."
 LEFT_AFTER_TODAY = "The day they left is today or earlier."
 STILL_OPEN = "This stay hasn't ended. Deactivate them to end it."
 OVERLAPS = "This overlaps their stay from {start}."
+# Past every date a meal can have: the end of "the rest of time".
+LAST_DAY = date.max
 
 
 def may_change(editor: Membership, member: Membership) -> bool:
@@ -100,12 +102,12 @@ def apply_dates(
     stay: MembershipPeriod,
     starts_on: date,
     ends_on: date | None,
-    today: date,
+    now: datetime,
 ) -> tuple[int, int]:
     """Give a stay new dates (not committed): the one rule for both forms (B7).
 
     The member's meals follow: days added get their defaults on confirmed
-    sessions (B10).
+    sessions (B10); days removed lose their meals and pending requests (B11).
 
     Args:
         session: The database session.
@@ -114,7 +116,7 @@ def apply_dates(
         stay: The stay.
         starts_on: Its start.
         ends_on: The day they left, or None for an open stay.
-        today: Today in the home.
+        now: The current time.
 
     Returns:
         How many meals were written and removed.
@@ -124,6 +126,7 @@ def apply_dates(
             after today, or the stay would overlap another of theirs (one may
             end on the day the next starts).
     """
+    today = home_today(session, member.home_id, now)
     if ends_on is not None and ends_on < starts_on:
         raise HTTPException(400, LEFT_BEFORE_START)
     if ends_on is not None and ends_on > today:
@@ -146,12 +149,21 @@ def apply_dates(
         added.append((starts_on, stay.starts_on))
     if stay.ends_on is not None and (ends_on is None or ends_on > stay.ends_on):
         added.append((stay.ends_on, min(ends_on or tomorrow, tomorrow)))
+    removed = []
+    if starts_on > stay.starts_on:
+        removed.append((stay.starts_on, starts_on))
+    if ends_on is not None and (stay.ends_on is None or ends_on < stay.ends_on):
+        removed.append((ends_on, stay.ends_on or LAST_DAY))
     stay.starts_on, stay.ends_on = starts_on, ends_on
     written = sum(
-        meals_service.write_defaults_on_confirmed(session, editor, member, *days)
-        for days in added
+        meals_service.write_defaults_on_confirmed(session, editor, member, start, end)
+        for start, end in added
     )
-    return written, 0
+    gone = sum(
+        meals_service.remove_meals_between(session, editor, member, start, end, now)
+        for start, end in removed
+    )
+    return written, gone
 
 
 def change_stay(
@@ -197,7 +209,7 @@ def change_stay(
         stay,
         data.starts_on or stay.starts_on,
         data.ends_on or stay.ends_on,
-        home_today(session, member.home_id, now),
+        now,
     )
     history.record_change(
         session,
