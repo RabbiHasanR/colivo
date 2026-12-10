@@ -2402,3 +2402,47 @@ def test_changing_a_stay_answers_422_with_no_date_or_a_bad_one(
     response = client.patch(f"/api/v1/members/{maruf_id}/stays/{stay['id']}", json=body)
 
     assert response.status_code == 422
+
+
+# Phase 3b, group 4: undo a leaving.
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: undo a mistaken leaving, two stays become one"
+)
+def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" on 21 Nov 2026: Maruf joined on 1 Nov, was deactivated
+          from 19 Nov by mistake and reactivated from 20 Nov; the owner
+          confirmed lunch and dinner of 19 Nov, when Maruf had no stay
+    WHEN  the owner undoes the leaving of his first stay
+    THEN  it answers 200 "Leaving undone" with one open stay from 1 Nov and
+          2 meals written, and November's grid bills him those 2 meals
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post(
+        "/api/v1/members", json=maruf_body(joined_on="2026-11-01")
+    ).json()["data"]["id"]
+    client.post(f"/api/v1/members/{maruf_id}/deactivate", json={"on": "2026-11-19"})
+    client.post(f"/api/v1/members/{maruf_id}/reactivate", json={"on": "2026-11-20"})
+    client.post("/api/v1/meal-days/confirm", json={"served_on": "2026-11-19"})
+    stays = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+    first = stays[-1]
+
+    undone = client.post(f"/api/v1/members/{maruf_id}/stays/{first['id']}/undo-leaving")
+
+    assert (undone.status_code, undone.json()["message"]) == (200, "Leaving undone")
+    data = undone.json()["data"]
+    assert [(each["starts_on"], each["ends_on"]) for each in data["stays"]] == [
+        ("2026-11-01", None)
+    ]
+    assert (data["status"], data["meals_written"], data["meals_removed"]) == (
+        "active",
+        2,
+        0,
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+    billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
+    assert Decimal(billable[maruf_id]) == 2
