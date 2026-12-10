@@ -48,7 +48,8 @@ module('Acceptance | rooms by month', function (hooks) {
     // WHEN  Rabbi removes Maruf on the room's page, opens Members and ticks
     //       that he shares the rent, then opens Rooms
     // THEN  the removal is one request; Members shows Maruf with no room and
-    //       no other; the tick is one more, and Rooms is read once: both pay
+    //       no other; his page reads his stays, the tick is one more, and
+    //       Rooms is read once: both pay
     //       ৳10,000, Maruf with no room
     const log = requestLog();
     let rooms = table(['Rabbi Hasan', 'Maruf']);
@@ -93,6 +94,7 @@ module('Acceptance | rooms by month', function (hooks) {
     await visit('/settings/rooms');
 
     assert.deepEqual(await log.sent(), [
+      `GET members/${maruf.id}/stays`,
       `PUT members/${maruf.id}/rent-share`,
       'GET rooms',
     ]);

@@ -5,7 +5,7 @@ import type Owner from '@ember/owner';
 import { concat } from '@ember/helper';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import type { Member } from '../../services/members';
+import type { Member, Stays } from '../../services/members';
 import type SessionService from '../../services/session';
 import { canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
@@ -15,12 +15,15 @@ import EditMemberForm from './edit-member-form';
 import MemberCard from './member-card';
 import MemberHeader from './member-header';
 import ReactivateDialog from './reactivate-dialog';
+import StaysCard from './stays-card';
 
 interface MemberPageSignature {
   Args: {
     /** The cached list, which every save's answer updates (B91). */
     members: Member[];
     memberId: string;
+    /** Their stays, as the route read them (B4). */
+    stays?: Stays;
   };
 }
 
@@ -100,6 +103,9 @@ export default class MemberPage extends Component<MemberPageSignature> {
             @onDeactivate={{this.askToDeactivate}}
             @onReactivate={{this.askToReactivate}}
           />
+        {{/if}}
+        {{#if @stays}}
+          <StaysCard @member={{member}} @stays={{@stays}} />
         {{/if}}
         {{#if (eq this.dialog "deactivate")}}
           <DeactivateDialog

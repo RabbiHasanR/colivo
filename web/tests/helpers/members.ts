@@ -99,6 +99,24 @@ export function membersApi(members: Member[] = [owner]) {
         data: found,
       });
     }),
+    // A member's page reads their stays (Phase 3b): one from their join date.
+    http.get('*/api/v1/members/:id/stays', ({ params }) => {
+      const found = list.find((each) => each.id === params['id']);
+      const stays = found?.joined_on
+        ? [
+            {
+              id: `${found.id}-stay`,
+              starts_on: found.joined_on,
+              ends_on: null,
+            },
+          ]
+        : [];
+      return HttpResponse.json({
+        success: true,
+        message: 'Stays',
+        data: { editable: true, stays },
+      });
+    }),
     // Members also loads the rooms (Phase 2); none unless a test adds some.
     http.get('*/api/v1/rooms', () =>
       HttpResponse.json({

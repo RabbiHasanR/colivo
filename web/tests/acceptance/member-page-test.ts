@@ -27,8 +27,9 @@ module('Acceptance | a member', function (hooks) {
     // GIVEN the owner opened Members two minutes ago, with Maruf
     // WHEN  they click his row, press Edit, type a new name, phone and email,
     //       save, and go back
-    // THEN  his page opens with his phone; the three are one request, with no
-    //       code; then his details show them as text, and so does the list
+    // THEN  his page opens with his phone, reading only his stays; the three
+    //       are one request, with no code; then his details show them as
+    //       text, and so does the list
     const log = requestLog();
     const sent: unknown[] = [];
     worker.use(
@@ -72,7 +73,10 @@ module('Acceptance | a member', function (hooks) {
 
     assert.strictEqual(currentURL(), '/members');
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
-    assert.deepEqual(await log.sent(), [`PATCH members/${maruf.id}`]);
+    assert.deepEqual(await log.sent(), [
+      `GET members/${maruf.id}/stays`,
+      `PATCH members/${maruf.id}`,
+    ]);
   });
 
   test('a member opens from their own address; someone not listed shows Members', async function (assert) {

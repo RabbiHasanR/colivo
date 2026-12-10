@@ -48,6 +48,7 @@ export const schemas = [
     photo_url: true,
   }),
   // Owners and managers get everything; members the public fields.
+  resource<Schemas['StayOut']>('stay', { starts_on: true, ends_on: true }),
   resource<Schemas['ContactOut'] & Schemas['ContactPublicOut']>('contact', {
     kind: true,
     name: true,

@@ -12,12 +12,25 @@ export type NewRole = Schemas['RoleIn']['role'];
 /** A member's ID document, and what saving one sends (Phase 2). */
 export type IdDocument = Schemas['IdDocumentOut'];
 export type IdDocumentFields = Schemas['IdDocumentIn'];
+/** A member's stays, latest first, and whether the viewer may change them. */
+export type Stays = Schemas['StaysOut'];
+export type Stay = Schemas['StayOut'];
+export type StayChanges = Schemas['StayChangeIn'];
+/** A stay change's answer: the stays, and the meals written and removed. */
+export type StaysChanged = Schemas['StaysChangedOut'];
 
 const MEMBER: Records = { resource: 'member' };
+/** A member's stays: stay records, with `editable` as the meta. */
+const STAYS: Records = { resource: 'stay', list: 'stays' };
 
 /** Everyone in the home; a member gets the current ones' public details. */
 export function listMembers() {
   return readRequest('members', MEMBER);
+}
+
+/** A member's stays, latest first (owner and managers). */
+export function listStays(id: string) {
+  return readRequest(`members/${id}/stays`, STAYS);
 }
 
 /** Add a member; they get an SMS or email. */

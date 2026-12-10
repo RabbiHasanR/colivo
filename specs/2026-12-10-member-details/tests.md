@@ -45,15 +45,25 @@ loosened:
 Backend acceptance: `backend/tests/accounts/test_api.py::test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_added`
 Web acceptance: `web/tests/acceptance/member-stays-test.ts` › owner changes a stay's dates and sees the meals written
 
-No earlier test changes: `test_join_date_cannot_be_after_the_end_of_the_first_stay`
+No earlier backend test changes: `test_join_date_cannot_be_after_the_end_of_the_first_stay`
 checks only the 400, which the shared date rule keeps.
+
+Earlier web tests changed (approved 10 Dec 2026): a member's page now reads
+their stays once, so four tests that list every request expect
+`GET members/<id>/stays` too: `cache-test.ts` › editing a member's name
+shows it in the list with no members request; `member-page-test.ts` ›
+owner changes a member's name, phone and email in one save;
+`profile-test.ts` › what you change on your own row on Members shows in the
+app at once; `room-month-test.ts` › owner removes a member from a room,
+then includes them in the rent. The shared `membersApi` helper answers the
+stays read with one stay from the join date.
 
 ### B4 — The Stays card lists a member's stays, latest first
 
 - [x] T4.1 unit — `test_stays_are_listed_latest_first` ✅: Maruf left on 2 Dec and came back on 3 Dec gets two, the open one first; the owner who doesn't live there gets none
 - [x] T4.2 integration — `GET /members/{id}/stays` answers the owner 200 "Stays" with `editable` and each stay's `id`, `starts_on` and `ends_on` ✅
-- [x] T4.3 web unit — `stayText`: "3 Dec 2026 – now" for an open stay, "1 Sep 2026 – left 2 Dec 2026" for an ended one
-- [x] T4.4 web integration — the Stays card shows one row per stay in the order given, and "No stays" for none
+- [x] T4.3 web unit — `stayText`: "3 Dec 2026 – now" for an open stay, "1 Sep 2026 – left 2 Dec 2026" for an ended one ✅
+- [x] T4.4 web integration — the Stays card shows one row per stay in the order given, and "No stays" for none ✅
 
 ### B5 — A member sees no Stays card, and asking for stays is refused
 
