@@ -117,6 +117,13 @@ class MembershipPeriod(TableBase, table=True):
             unique=True,
             postgresql_where=text("ends_on IS NULL"),
         ),
+        # A member's stays, in date order (Phase 3b's Stays card).
+        Index(
+            "ix_membership_period_home_id_membership_id_starts_on",
+            "home_id",
+            "membership_id",
+            "starts_on",
+        ),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")

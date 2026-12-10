@@ -50,8 +50,8 @@ checks only the 400, which the shared date rule keeps.
 
 ### B4 — The Stays card lists a member's stays, latest first
 
-- [x] T4.1 unit — `test_stays_are_listed_latest_first`: Maruf left on 2 Dec and came back on 3 Dec gets two, the open one first; the owner who doesn't live there gets none
-- [x] T4.2 integration — `GET /members/{id}/stays` answers the owner 200 "Stays" with `editable` and each stay's `id`, `starts_on` and `ends_on`
+- [x] T4.1 unit — `test_stays_are_listed_latest_first` ✅: Maruf left on 2 Dec and came back on 3 Dec gets two, the open one first; the owner who doesn't live there gets none
+- [x] T4.2 integration — `GET /members/{id}/stays` answers the owner 200 "Stays" with `editable` and each stay's `id`, `starts_on` and `ends_on` ✅
 - [x] T4.3 web unit — `stayText`: "3 Dec 2026 – now" for an open stay, "1 Sep 2026 – left 2 Dec 2026" for an ended one
 - [x] T4.4 web integration — the Stays card shows one row per stay in the order given, and "No stays" for none
 

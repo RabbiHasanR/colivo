@@ -288,3 +288,18 @@ class HomeRefusalOut(BaseModel):
     """The ``data`` of a 409 "Choose a home" or 403 "no longer a member"."""
 
     reason: HomeRefusalReason
+
+
+class StayOut(BaseModel):
+    """A stay: from ``starts_on`` to the day they left, or open (Phase 3b)."""
+
+    id: uuid.UUID
+    starts_on: date
+    ends_on: date | None
+
+
+class StaysOut(BaseModel):
+    """A member's stays, latest first, and whether the viewer may change them."""
+
+    editable: bool
+    stays: list[StayOut]

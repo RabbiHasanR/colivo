@@ -2263,3 +2263,27 @@ def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_adde
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
     billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
     assert Decimal(billable[maruf_id]) == 2
+
+
+def test_stays_answer_the_owner_200_with_each_stay(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat", where Maruf joined on 21 Nov 2026
+    WHEN  the owner asks for Maruf's stays
+    THEN  it answers 200 "Stays": the owner may change them, and his one
+          stay is open from 21 Nov
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+
+    response = client.get(f"/api/v1/members/{maruf_id}/stays")
+
+    assert (response.status_code, response.json()["message"]) == (200, "Stays")
+    data = response.json()["data"]
+    assert data["editable"] is True
+    assert [set(each) for each in data["stays"]] == [{"id", "starts_on", "ends_on"}]
+    assert (data["stays"][0]["starts_on"], data["stays"][0]["ends_on"]) == (
+        "2026-11-21",
+        None,
+    )

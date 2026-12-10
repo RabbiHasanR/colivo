@@ -17,7 +17,7 @@ from app.core.redis import RedisDep
 from app.core.router import CoreRouter
 from app.core.schemas import StandardResponse
 from app.core.utils import set_response_message
-from app.modules.accounts import service, sessions
+from app.modules.accounts import service, sessions, stays
 from app.modules.accounts.constants import SESSION_COOKIE, SESSION_LIFETIME
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Role
@@ -45,6 +45,7 @@ from app.modules.accounts.schemas import (
     ReactivateIn,
     RoleIn,
     SignUpIn,
+    StaysOut,
 )
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import RentShareIn, RoomAssignIn
@@ -411,6 +412,18 @@ def deactivate(
     set_response_message(request, "Member deactivated")
     response.status_code = 200
     return service.member_out(session, member, editor, clock())
+
+
+@router.get("/members/{member_id}/stays")
+def list_stays(
+    request: Request,
+    member_id: uuid.UUID,
+    viewer: OwnerOrManagerDep,
+    session: SessionDep,
+) -> StaysOut:
+    """A member's stays, latest first (Phase 3b); the owner and managers."""
+    set_response_message(request, "Stays")
+    return stays.list_stays(session, viewer, member_id)
 
 
 @router.post("/members/{member_id}/reactivate")
