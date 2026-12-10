@@ -32,7 +32,7 @@ loosened:
 ### B2 — A member's page shows their phone and email
 
 - [ ] T2.1 backend _(not selected: the page reads the same `GET /members` answer as B1; T1.1 covers it)_
-- [x] T2.2 web acceptance — a member opens another's page: Phone and Email show, "Not added yet" for a missing email; no ID, form or button (changed `member-page-test.ts`)
+- [x] T2.2 web acceptance — a member opens another's page: Phone and Email show, "Not added yet" for a missing email; no ID, form or button (changed `member-page-test.ts`) ✅
 
 ### B3 — Past members and ID documents stay hidden from members
 

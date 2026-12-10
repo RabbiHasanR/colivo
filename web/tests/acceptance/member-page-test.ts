@@ -95,24 +95,27 @@ module('Acceptance | a member', function (hooks) {
     assert.strictEqual(currentURL(), '/members');
   });
 
-  test("a member opens another's page, with nothing private and nothing to change", async function (assert) {
-    // GIVEN Hijam, a member of "Our Flat"
+  test("a member opens another's page, with their phone and email and nothing to change", async function (assert) {
+    // GIVEN Hijam, a member of "Our Flat"; Rabbi has a phone and no email
     // WHEN  he clicks Rabbi's row, and then opens Maruf's address
-    // THEN  each shows their name, role and join date; no phone, email or ID,
-    //       and no form or button
+    // THEN  each shows their name, phone, email, role and join date
+    //       ("Not added yet" for Rabbi's email); no ID, and no form or button
+    //       (Phase 3b: the phone and email, changed from "nothing private")
     worker.use(loggedInAs('member'), publicMembersApi([owner, maruf]));
     await visit('/members');
 
     await click('[data-test-member-row="Rabbi Hasan"]');
     assert.strictEqual(currentURL(), `/members/${owner.id}`);
+    assert.dom('[data-test-fact="Phone"]').hasText('+8801712345678');
+    assert.dom('[data-test-fact="Email"]').hasText('Not added yet');
     assert.dom('[data-test-fact="Role"]').hasText('Owner');
     assert.dom('[data-test-fact="Joined on"]').hasText('1 Nov 2026');
     await visit(marufPage);
 
     assert.strictEqual(currentURL(), marufPage);
     assert.dom('main h1').hasText('Maruf');
-    assert.dom('[data-test-fact="Phone"]').doesNotExist();
-    assert.dom('[data-test-fact="Email"]').doesNotExist();
+    assert.dom('[data-test-fact="Phone"]').hasText('+8801812345678');
+    assert.dom('[data-test-fact="Email"]').hasText('maruf@example.com');
     assert.dom('[data-test-id-document-row]').doesNotExist();
     assert.dom('main form, main button').doesNotExist();
   });
