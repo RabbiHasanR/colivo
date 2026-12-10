@@ -102,9 +102,9 @@ function requestText(session: TodaySession): string | null {
   return session.my_request ? REQUEST_TEXT[session.my_request] : null;
 }
 
-/** I may ask (again): nothing asked yet, or the last ask was declined. */
+/** I may ask (again): unless my last ask still waits (B40, B92). */
 function canAsk(session: TodaySession): boolean {
-  return !session.my_request || session.my_request === 'declined';
+  return session.my_request !== 'pending';
 }
 
 /**

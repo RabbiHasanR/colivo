@@ -2562,6 +2562,22 @@ def test_member_asks_again_after_a_decline(session: Session, flat: Flat) -> None
     assert (again.status, again.own) == ("pending", 3)
 
 
+def test_member_asks_again_after_an_approval(session: Session, flat: Flat) -> None:
+    """
+    GIVEN at 12:30 pm Maruf asked for 2 lunches, and Hijam approved it
+    WHEN  he asks again, for 3
+    THEN  his new request is pending
+    """
+    first = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+    requests.decide_request(
+        session, flat.hijam, first.id, approve=True, now=AFTER_LUNCH
+    )
+
+    again = requests.ask_change(session, flat.maruf, ask(flat, own="3"), AFTER_LUNCH)
+
+    assert (again.status, again.own) == ("pending", 3)
+
+
 def test_todays_meals_show_my_open_request(session: Session, flat: Flat) -> None:
     """
     GIVEN at 12:30 pm Maruf asked to change his lunch

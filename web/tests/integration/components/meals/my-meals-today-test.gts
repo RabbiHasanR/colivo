@@ -406,18 +406,18 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert.dom('[data-test-ask-refusal]').hasText(ALREADY_ASKED);
   });
 
-  test('a decided request shows Approved, or Declined with Ask to change', async function (assert) {
+  test('a decided request shows Approved or Declined, with Ask to change to ask again', async function (assert) {
     // GIVEN Maruf's lunch is locked and his request about it was approved,
     //       or declined
     // WHEN  he sees My meals today
-    // THEN  lunch reads "Approved" with no Ask to change; or "Declined",
-    //       with Ask to change to ask again
+    // THEN  lunch reads "Approved" or "Declined", with Ask to change to ask
+    //       again either way (B92)
     const meals = this.owner.lookup('service:meals');
     const cases = [
-      { my_request: 'approved', text: 'Approved', canAsk: false },
-      { my_request: 'declined', text: 'Declined', canAsk: true },
+      { my_request: 'approved', text: 'Approved' },
+      { my_request: 'declined', text: 'Declined' },
     ] as const;
-    for (const { my_request, text, canAsk } of cases) {
+    for (const { my_request, text } of cases) {
       meals.today = {
         ...marufsDay,
         sessions: [
@@ -428,9 +428,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
       await render(<template><MyMealsToday /></template>);
 
       assert.dom(`[data-test-my-request="${LUNCH_ID}"]`).hasText(text);
-      assert
-        .dom(`[data-test-ask-change="${LUNCH_ID}"]`)
-        .exists({ count: canAsk ? 1 : 0 }, my_request);
+      assert.dom(`[data-test-ask-change="${LUNCH_ID}"]`).exists(my_request);
     }
   });
 

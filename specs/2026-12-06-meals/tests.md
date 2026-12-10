@@ -1464,6 +1464,8 @@ Ask to change after Approved too.
 ### B92 — After an approval or a decline the member can ask again
 
 - [x] T92.1 unit — `test_member_asks_again_after_an_approval` (Maruf's
-  lunch request approved; he asks again → pending)
+  lunch request approved; he asks again → pending) ✅ (passed at once:
+  the API already allowed it; checked by counting approved requests as
+  open)
 - [x] T92.2 web integration — T41.13 changed: "Approved" and "Declined"
-  both show Ask to change
+  both show Ask to change ✅
