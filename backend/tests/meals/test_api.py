@@ -2962,3 +2962,28 @@ def test_undoing_answers_422_for_a_bad_member_list(
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: answers over about 1 KB are compressed"
+)
+def test_large_answers_are_compressed(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf is logged in; his client accepts gzip
+    WHEN  he reads November's meal grid (over 1 KB) and the health check
+          (under 1 KB)
+    THEN  the grid comes gzip-compressed; the health check comes as it is
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    accepts = {"Accept-Encoding": "gzip"}
+
+    grid = client.get(
+        "/api/v1/meals", params={"month": TODAY[:8] + "01"}, headers=accepts
+    )
+    health = client.get("/api/v1/health", headers=accepts)
+
+    assert grid.status_code == 200
+    assert grid.headers.get("content-encoding") == "gzip"
+    assert health.headers.get("content-encoding") is None
