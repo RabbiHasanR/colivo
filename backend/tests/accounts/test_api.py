@@ -2147,8 +2147,9 @@ def test_members_answer_a_member_200_with_the_public_fields_only(
     """
     GIVEN "Our Flat" with its owner and Maruf, and Hijam logged in as a member
     WHEN  Hijam asks for the members list
-    THEN  it answers 200, and each person has only their name, role, join
-          date, room and photo: no phone, email, ID document or status
+    THEN  it answers 200, and each person has only their name, phone, email,
+          role, join date, room and photo: no ID document or status (Phase 3b
+          added the phone and email)
     """
     sign_up_owner(client, redis_client, clock)
     client.post("/api/v1/members", json=maruf_body())
@@ -2159,7 +2160,7 @@ def test_members_answer_a_member_200_with_the_public_fields_only(
     assert (response.status_code, response.json()["message"]) == (200, "Members")
     people = response.json()["data"]
     assert [person["name"] for person in people] == ["Hijam", "Maruf", "Rabbi Hasan"]
-    public = {"id", "name", "role", "joined_on", "room", "photo_url"}
+    public = {"id", "name", "phone", "email", "role", "joined_on", "room", "photo_url"}
     assert [set(person) for person in people] == [public] * 3
     assert (people[1]["role"], people[1]["joined_on"]) == ("member", "2026-11-21")
 
