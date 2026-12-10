@@ -120,6 +120,27 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
       .hasText('0');
   });
 
+  test("pressing — says the member didn't live here that day, and opens nothing else", async function (assert) {
+    // GIVEN Maruf moved in on 10 Nov
+    // WHEN  his "—" on 9 Nov at lunch is pressed
+    // THEN  a note reads "Maruf didn't live here on 9 Nov"; no meal or
+    //       request popup opens
+    const movedIn = mealMonth({
+      members: [gridMember(MARUF_ID, 'Maruf', undefined, novemberDays(10))],
+    });
+    const cell = `${MARUF_ID}:${LUNCH_ID}:2026-11-09`;
+    await render(<template><MealGrid @grid={{movedIn}} /></template>);
+
+    await click(`[data-test-cell="${cell}"] button`);
+
+    assert
+      .dom(`[data-test-not-living="${cell}"]`)
+      .matchesSelector(':popover-open')
+      .hasText("Maruf didn't live here on 9 Nov");
+    assert.dom('[data-test-meal-dialog]').doesNotExist();
+    assert.dom('[data-test-ask-dialog]').doesNotExist();
+  });
+
   test("shows the home guests of each session per day, and the month's", async function (assert) {
     // GIVEN 1 home guest at dinner today (21 Nov), none at lunch, and none
     //       on other days

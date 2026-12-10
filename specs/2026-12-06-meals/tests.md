@@ -1446,7 +1446,8 @@ Choices from the sketch: the "—" cell is a button with a native popover
 ### B91 — Pressing a "—" cell says why it can't change
 
 - [x] T91.1 web integration — pressing Maruf's "—" on 2 Dec shows "Maruf
-  didn't live here on 2 Dec", and no meal or request popup opens
+  didn't live here on 2 Dec", and no meal or request popup opens ✅ (tested
+  on 9 Nov, the fixture's day before Maruf moved in)
 - [ ] T91.2 web — the same for the owner, a manager and a member _(the
   note doesn't depend on who looks; T86.3 and T15.2 show the cell never
   opens for anyone)_

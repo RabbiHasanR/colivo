@@ -145,12 +145,27 @@ function isDefaultIn(grid: MealMonth, column: Column, day: string): boolean {
   return mealsIn(grid, column, day).isDefault;
 }
 
+/** Whether a cell's member lived in the home that day (B13). */
+function livedOn(column: Column, day: string): boolean {
+  return column.member.lived_days.includes(day);
+}
+
+/** Why a "—" cell can't change (B91): "Maruf didn't live here on 9 Nov". */
+function notLivingText(column: Column, day: string): string {
+  return `${column.member.name} didn't live here on ${dayMonth(day)}`;
+}
+
+/** The id of a "—" cell's note, which its button opens (B91). */
+function noteId(column: Column, day: string): string {
+  return `not-living-${column.member.membership_id}-${column.session.id}-${day}`;
+}
+
 /**
  * A cell's meals: "1+1", "0.5", "0" with nothing logged, or "—" on a day
  * the member didn't live in the home (B13).
  */
 function cellText(grid: MealMonth, column: Column, day: string): string {
-  if (!column.member.lived_days.includes(day)) return '—';
+  if (!livedOn(column, day)) return '—';
   const { own, guests } = mealsIn(grid, column, day);
   return mealText(own, guests);
 }
@@ -363,13 +378,28 @@ export default class MealGrid extends Component<{
                             'text-muted'
                           }}"
                         data-test-cell="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
-                      ><CellContent
-                          @grid={{@grid}}
-                          @column={{column}}
-                          @day={{day.served_on}}
-                        />{{#if (isAsked @requests column day.served_on)}}
-                          <span class="ml-1.5 text-xs font-semibold text-muted">
-                            Asked</span>{{/if}}</span>
+                      >{{#if (livedOn column day.served_on)}}<CellContent
+                            @grid={{@grid}}
+                            @column={{column}}
+                            @day={{day.served_on}}
+                          />{{#if (isAsked @requests column day.served_on)}}
+                            <span
+                              class="ml-1.5 text-xs font-semibold text-muted"
+                            >
+                              Asked</span>{{/if}}{{else}}<button
+                            type="button"
+                            aria-label={{notLivingText column day.served_on}}
+                            class="h-8 min-w-9 rounded-lg hover:bg-page focus-visible:outline-2 focus-visible:outline-primary"
+                            popovertarget={{noteId column day.served_on}}
+                          >—</button>{{/if}}</span>
+                      {{#unless (livedOn column day.served_on)}}
+                        <div
+                          id={{noteId column day.served_on}}
+                          popover
+                          class="m-auto rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink shadow-lg"
+                          data-test-not-living="{{column.member.membership_id}}:{{column.session.id}}:{{day.served_on}}"
+                        >{{notLivingText column day.served_on}}</div>
+                      {{/unless}}
                     {{/if}}
                   </td>
                 {{/each}}
