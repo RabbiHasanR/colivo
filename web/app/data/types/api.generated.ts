@@ -2646,7 +2646,9 @@ export interface components {
         };
         /**
          * MemberPublicOut
-         * @description A member as every member sees them (B80): nothing private.
+         * @description A member as every member sees them: no ID document or status (B80).
+         *
+         *     Phase 3b: their phone and email too, for the current members.
          */
         MemberPublicOut: {
             /**
@@ -2656,6 +2658,10 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
             role: components["schemas"]["Role"];
             /** Joined On */
             joined_on: string | null;

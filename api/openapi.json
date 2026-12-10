@@ -7820,6 +7820,28 @@
             "type": "string",
             "title": "Name"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -7861,13 +7883,15 @@
         "required": [
           "id",
           "name",
+          "phone",
+          "email",
           "role",
           "joined_on",
           "room",
           "photo_url"
         ],
         "title": "MemberPublicOut",
-        "description": "A member as every member sees them (B80): nothing private."
+        "description": "A member as every member sees them: no ID document or status (B80).\n\nPhase 3b: their phone and email too, for the current members."
       },
       "MemberUpdateIn": {
         "properties": {
