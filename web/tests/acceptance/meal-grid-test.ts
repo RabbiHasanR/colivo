@@ -262,4 +262,20 @@ module('Acceptance | meal grid', function (hooks) {
       assert.dom('[data-test-confirm-range]').doesNotExist();
     });
   }
+
+  test('Meals uses the whole width beside the sidebar; Home keeps its width', async function (assert) {
+    // GIVEN a member is logged in
+    // WHEN  they open Home, then Meals
+    // THEN  Home's page frame is at most 1180 px wide; Meals' has no cap
+    worker.use(loggedInAs('member'), mealMonthApi(mealMonth()));
+    const frameCap = () =>
+      getComputedStyle(document.querySelector('[data-test-page-frame]')!)
+        .maxWidth;
+
+    await visit('/');
+    assert.strictEqual(frameCap(), '1180px');
+
+    await visit('/meals');
+    assert.strictEqual(frameCap(), 'none');
+  });
 });

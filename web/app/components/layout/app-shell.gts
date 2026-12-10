@@ -55,6 +55,11 @@ export default class AppShell extends Component<AppShellSignature> {
 
   @tracked isMenuOpen = false;
 
+  /** Meals uses the whole width beside the sidebar, for its grid (B87). */
+  get isWide(): boolean {
+    return this.router.currentRouteName === 'authenticated.meals';
+  }
+
   readonly sidebarId = `${guidFor(this)}-sidebar`;
   readonly settingsId = `${guidFor(this)}-settings`;
 
@@ -246,7 +251,11 @@ export default class AppShell extends Component<AppShellSignature> {
       </nav>
 
       <main class="min-w-0 flex-1 px-4 pt-7 pb-10 sm:px-6 lg:px-10">
-        <div class="mx-auto flex w-full max-w-[1180px] flex-col gap-5">
+        <div
+          class="mx-auto flex w-full flex-col gap-5
+            {{if this.isWide 'max-w-none' 'max-w-[1180px]'}}"
+          data-test-page-frame
+        >
           {{yield}}
         </div>
       </main>

@@ -1382,4 +1382,4 @@ answers `GET /meal-change-requests`, so no member test needed a handler.
 ### B87 — Meals uses the whole width beside the sidebar
 
 - [x] T87.1 web application — on Meals the page frame has no width cap;
-  Home keeps 1180 px
+  Home keeps 1180 px ✅
