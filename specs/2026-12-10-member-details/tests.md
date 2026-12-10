@@ -67,8 +67,8 @@ checks only the 400, which the shared date rule keeps.
 
 ### B7 — A change that doesn't fit is refused, and touching stays are fine
 
-- [x] T7.1 unit — `test_a_stay_change_that_doesnt_fit_is_refused` (parametrised): the day they left before the start, after today, given for the open stay, and overlapping the next stay; each 400 with its message, the stay unchanged
-- [x] T7.2 unit — `test_a_stay_may_end_on_the_day_the_next_starts`
+- [x] T7.1 unit — `test_a_stay_change_that_doesnt_fit_is_refused` (parametrised) ✅: the day they left before the start, after today, given for the open stay, and overlapping the next stay; each 400 with its message, the stay unchanged
+- [x] T7.2 unit — `test_a_stay_may_end_on_the_day_the_next_starts` ✅
 - [x] T7.3 web integration — a 400 shows its message in the dialog, which stays open
 
 ### B8 — The first stay's start is the join date, on both forms

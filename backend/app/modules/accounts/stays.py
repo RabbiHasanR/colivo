@@ -19,8 +19,13 @@ from app.modules.accounts.schemas import (
 )
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
+from app.modules.homes.dates import day_text, home_today
 
 STAY_NOT_FOUND = "Stay not found."
+LEFT_BEFORE_START = "The day they left can't be before the start."
+LEFT_AFTER_TODAY = "The day they left is today or earlier."
+STILL_OPEN = "This stay hasn't ended. Deactivate them to end it."
+OVERLAPS = "This overlaps their stay from {start}."
 
 
 def may_change(editor: Membership, member: Membership) -> bool:
@@ -87,18 +92,44 @@ def get_stay(
 
 
 def apply_dates(
-    stay: MembershipPeriod, starts_on: date, ends_on: date | None
+    session: Session,
+    stay: MembershipPeriod,
+    starts_on: date,
+    ends_on: date | None,
+    today: date,
 ) -> tuple[int, int]:
-    """Give a stay new dates (not committed): the one rule for both forms.
+    """Give a stay new dates (not committed): the one rule for both forms (B7).
 
     Args:
+        session: The database session.
         stay: The stay.
         starts_on: Its start.
         ends_on: The day they left, or None for an open stay.
+        today: Today in the home.
 
     Returns:
         How many meals were written and removed.
+
+    Raises:
+        HTTPException: 400 when the day they left is before the start or
+            after today, or the stay would overlap another of theirs (one may
+            end on the day the next starts).
     """
+    if ends_on is not None and ends_on < starts_on:
+        raise HTTPException(400, LEFT_BEFORE_START)
+    if ends_on is not None and ends_on > today:
+        raise HTTPException(400, LEFT_AFTER_TODAY)
+    others = session.exec(
+        select(MembershipPeriod).where(
+            MembershipPeriod.membership_id == stay.membership_id,
+            MembershipPeriod.id != stay.id,
+        )
+    ).all()
+    for other in others:
+        if (other.ends_on is None or starts_on < other.ends_on) and (
+            ends_on is None or other.starts_on < ends_on
+        ):
+            raise HTTPException(400, OVERLAPS.format(start=day_text(other.starts_on)))
     stay.starts_on, stay.ends_on = starts_on, ends_on
     return 0, 0
 
@@ -127,13 +158,21 @@ def change_stay(
         The member's stays after it, and the meals written and removed.
 
     Raises:
-        HTTPException: 404 for another home's member or a stay not theirs.
+        HTTPException: 404 for another home's member or a stay not theirs;
+            400 for the day an open stay was left, or dates that don't fit
+            (``apply_dates``).
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
     stay = get_stay(session, member, stay_id)
+    if data.ends_on is not None and stay.ends_on is None:
+        raise HTTPException(400, STILL_OPEN)
     old_values = stay_values(stay)
     written, removed = apply_dates(
-        stay, data.starts_on or stay.starts_on, data.ends_on or stay.ends_on
+        session,
+        stay,
+        data.starts_on or stay.starts_on,
+        data.ends_on or stay.ends_on,
+        home_today(session, member.home_id, now),
     )
     history.record_change(
         session,
