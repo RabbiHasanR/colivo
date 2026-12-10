@@ -137,4 +137,17 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert.dom('[data-test-change-stay-dialog]').exists();
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
   });
+
+  test('shows no Change dates when the viewer may not change the stays', async function (assert) {
+    // GIVEN a manager looking at another manager's stays (not editable)
+    // WHEN  the card shows them
+    // THEN  the stay is listed with no Change dates
+    const readOnly: Stays = { ...LEFT, editable: false };
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{readOnly}} /></template>,
+    );
+
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+    assert.dom('[data-test-change-stay]').doesNotExist();
+  });
 });

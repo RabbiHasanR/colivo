@@ -15,7 +15,7 @@ interface StaysCardSignature {
 
 /**
  * A member's stays, latest first, for the owner and managers (B4), each
- * with Change dates (B6). Not in colivo-design: it sits below the Member
+ * with Change dates for whoever may change them (B6, B9). Not in colivo-design: it sits below the Member
  * card and follows its look.
  */
 export default class StaysCard extends Component<StaysCardSignature> {
@@ -55,11 +55,13 @@ export default class StaysCard extends Component<StaysCardSignature> {
           {{#each this.current.stays as |stay|}}
             <li class="flex min-h-touch items-center justify-between gap-3">
               <span class="text-sm" data-test-stay>{{stayText stay}}</span>
-              <Button
-                @variant="link"
-                data-test-change-stay
-                {{on "click" (fn this.change stay)}}
-              >Change dates</Button>
+              {{#if this.current.editable}}
+                <Button
+                  @variant="link"
+                  data-test-change-stay
+                  {{on "click" (fn this.change stay)}}
+                >Change dates</Button>
+              {{/if}}
             </li>
           {{/each}}
         </ul>

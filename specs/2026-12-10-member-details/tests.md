@@ -91,7 +91,7 @@ stays read with one stay from the join date.
 
 - [x] T9.1 unit — `test_who_may_change_a_stay` (parametrised) ✅: the owner changes the owner's, a manager's and a member's; a manager changes a member's; a manager gets 403 for a manager's (their own included) and the owner's
 - [x] T9.2 unit — `test_stays_say_whether_the_viewer_may_change_them` ✅: `editable` matches T9.1 for each pair
-- [x] T9.3 web integration — no Change dates when `editable` is false
+- [x] T9.3 web integration — no Change dates when `editable` is false ✅
 
 ### B10 — Days added get the default meals on confirmed sessions
 
