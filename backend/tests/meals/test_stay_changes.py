@@ -1,0 +1,91 @@
+"""A corrected stay and the member's meals (Phase 3b, B10 and B11)."""
+
+from datetime import date
+
+from sqlmodel import Session, select
+
+from app.modules.accounts import stays
+from app.modules.accounts.models import MembershipPeriod
+from app.modules.accounts.schemas import StayChangeIn
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes.models import Home
+from app.modules.meals import service
+from app.modules.meals.models import MealEntry
+from app.modules.meals.schemas import ConfirmIn
+from tests.conftest import MovableClock
+from tests.meals.conftest import TODAY, Flat
+
+NOVEMBER = date(2026, 11, 1)
+
+
+def maruf_left_on(session: Session, flat: Flat, day: date) -> MembershipPeriod:
+    """Maruf left "Our Flat" on ``day`` and came back the next day.
+
+    Returns:
+        His second stay, from the day after ``day``.
+    """
+    [stay] = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).all()
+    stay.ends_on = day
+    back = MembershipPeriod(
+        home_id=flat.home_id,
+        membership_id=flat.maruf.id,
+        starts_on=date(day.year, day.month, day.day + 1),
+    )
+    session.add(back)
+    session.flush()
+    return back
+
+
+def test_days_added_to_a_stay_get_the_default_on_confirmed_sessions(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
+          12 Nov 2026 and came back on 13 Nov; the owner confirmed lunch of
+          12 Nov, not dinner
+    WHEN  the owner moves his second stay to start on 12 Nov
+    THEN  1 meal is written: Maruf's lunch of 12 Nov, kept in history; his
+          dinner that day counts his default; he is billed that 1 lunch
+    """
+    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
+    back = maruf_left_on(session, flat, date(2026, 11, 12))
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    service.confirm_days(
+        session,
+        flat.rabbi,
+        ConfirmIn(served_on=date(2026, 11, 12), meal_session_ids=[lunch]),
+        clock(),
+    )
+    change = StayChangeIn(starts_on=date(2026, 11, 12))
+
+    answer = stays.change_stay(
+        session, flat.rabbi, flat.maruf.id, back.id, change, clock()
+    )
+
+    assert answer.meals_written == 1
+    [entry] = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == flat.maruf.id,
+            MealEntry.served_on == date(2026, 11, 12),
+        )
+    ).all()
+    assert (entry.meal_session_id, entry.own) == (lunch, 1)
+    logged = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
+            ChangeLog.entity_id == entry.id,
+        )
+    ).one()
+    assert logged.action == ChangeAction.CREATE
+    meals = service.meals_between(
+        session, flat.home_id, date(2026, 11, 12), date(2026, 11, 13), TODAY
+    )
+    [his_dinner] = [
+        each
+        for each in meals
+        if each.membership_id == flat.maruf.id and each.meal_session_id == dinner
+    ]
+    assert (his_dinner.own, his_dinner.is_default) == (1, True)
+    assert service.billable_meals(session, flat.home_id, NOVEMBER)[flat.maruf.id] == 1

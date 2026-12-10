@@ -4,7 +4,7 @@ See specs/data-model.md → Stay corrections.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
@@ -20,6 +20,7 @@ from app.modules.accounts.schemas import (
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import day_text, home_today
+from app.modules.meals import service as meals_service
 
 STAY_NOT_FOUND = "Stay not found."
 OWNER_CHANGES = "Only the owner can change a manager's or the owner's stays."
@@ -94,6 +95,8 @@ def get_stay(
 
 def apply_dates(
     session: Session,
+    editor: Membership,
+    member: Membership,
     stay: MembershipPeriod,
     starts_on: date,
     ends_on: date | None,
@@ -101,8 +104,13 @@ def apply_dates(
 ) -> tuple[int, int]:
     """Give a stay new dates (not committed): the one rule for both forms (B7).
 
+    The member's meals follow: days added get their defaults on confirmed
+    sessions (B10).
+
     Args:
         session: The database session.
+        editor: Who changes it.
+        member: Whose stay.
         stay: The stay.
         starts_on: Its start.
         ends_on: The day they left, or None for an open stay.
@@ -131,8 +139,19 @@ def apply_dates(
             ends_on is None or other.starts_on < ends_on
         ):
             raise HTTPException(400, OVERLAPS.format(start=day_text(other.starts_on)))
+    # Only up to today can a session be confirmed.
+    tomorrow = today + timedelta(days=1)
+    added = []
+    if starts_on < stay.starts_on:
+        added.append((starts_on, stay.starts_on))
+    if stay.ends_on is not None and (ends_on is None or ends_on > stay.ends_on):
+        added.append((stay.ends_on, min(ends_on or tomorrow, tomorrow)))
     stay.starts_on, stay.ends_on = starts_on, ends_on
-    return 0, 0
+    written = sum(
+        meals_service.write_defaults_on_confirmed(session, editor, member, *days)
+        for days in added
+    )
+    return written, 0
 
 
 def change_stay(
@@ -173,6 +192,8 @@ def change_stay(
     old_values = stay_values(stay)
     written, removed = apply_dates(
         session,
+        editor,
+        member,
         stay,
         data.starts_on or stay.starts_on,
         data.ends_on or stay.ends_on,

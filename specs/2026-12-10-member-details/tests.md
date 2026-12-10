@@ -85,7 +85,7 @@ checks only the 400, which the shared date rule keeps.
 
 ### B10 — Days added get the default meals on confirmed sessions
 
-- [x] T10.1 unit — `test_days_added_to_a_stay_get_the_default_on_confirmed_sessions` (meals): with 2 Dec's lunch confirmed and dinner not, closing the gap writes Maruf's default for lunch only (count 1, in `change_log`); dinner counts his default live; his billable meals include the lunch
+- [x] T10.1 unit — `test_days_added_to_a_stay_get_the_default_on_confirmed_sessions` (meals) ✅: with 2 Dec's lunch confirmed and dinner not, closing the gap writes Maruf's default for lunch only (count 1, in `change_log`); dinner counts his default live; his billable meals include the lunch
 - [ ] T10.2 unit — a meal already on an added day is kept _(not selected: a day outside a stay can't hold a meal, B6 of Phase 3)_
 - [x] T10.3 web integration — after a save the card says "1 meal written"; nothing is said when both counts are 0
 

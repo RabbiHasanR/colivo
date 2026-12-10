@@ -1099,6 +1099,55 @@ def write_default(session: Session, editor: Membership, meal: Meal) -> None:
     )
 
 
+def write_defaults_on_confirmed(
+    session: Session, editor: Membership, member: Membership, start: date, end: date
+) -> int:
+    """Days added to a member's stay: their defaults on confirmed sessions (B10).
+
+    What confirming would have written had they lived there then (B48);
+    unconfirmed days read the default live as always. Not committed.
+
+    Args:
+        session: The database session.
+        editor: Who corrected the stay.
+        member: The member.
+        start: The first day added.
+        end: The day after the last.
+
+    Returns:
+        How many meals were written.
+    """
+    defaults = default_rows(session, member.home_id)
+    taken = {
+        (entry.meal_session_id, entry.served_on)
+        for entry in entries_between(session, member.home_id, start, end)
+        if entry.membership_id == member.id
+    }
+    written = 0
+    for day in days_between(session, member.home_id, start, end):
+        own = default_own(defaults, member, day.meal_session_id)
+        if (
+            day.confirmed_at
+            and own
+            and (day.meal_session_id, day.served_on) not in taken
+        ):
+            write_default(
+                session,
+                editor,
+                Meal(
+                    membership_id=member.id,
+                    meal_session_id=day.meal_session_id,
+                    served_on=day.served_on,
+                    own=own,
+                    guests=Decimal(0),
+                    sure=False,
+                    is_default=True,
+                ),
+            )
+            written += 1
+    return written
+
+
 def undo_confirm(
     session: Session, editor: Membership, data: MealDayKeyIn, now: datetime
 ) -> ConfirmedOut:
