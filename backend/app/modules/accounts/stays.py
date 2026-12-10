@@ -29,6 +29,7 @@ LEFT_BEFORE_START = "The day they left can't be before the start."
 LEFT_AFTER_TODAY = "The day they left is today or earlier."
 STILL_OPEN = "This stay hasn't ended. Deactivate them to end it."
 OVERLAPS = "This overlaps their stay from {start}."
+NOT_ENDED = "This stay hasn't ended."
 # Past every date a meal can have: the end of "the rest of time".
 LAST_DAY = date.max
 
@@ -233,4 +234,91 @@ def change_stay(
         status=member.status,
         meals_written=written,
         meals_removed=removed,
+    )
+
+
+def next_stay(
+    session: Session, member: Membership, stay: MembershipPeriod
+) -> MembershipPeriod | None:
+    """The member's stay after ``stay``, if they came back."""
+    return session.exec(
+        select(MembershipPeriod)
+        .where(
+            MembershipPeriod.membership_id == member.id,
+            MembershipPeriod.starts_on > stay.starts_on,
+        )
+        .order_by(col(MembershipPeriod.starts_on))
+    ).first()
+
+
+def undo_leaving(
+    session: Session,
+    editor: Membership,
+    member_id: uuid.UUID,
+    stay_id: uuid.UUID,
+    now: datetime,
+) -> StaysChangedOut:
+    """Undo the leaving that ended a stay (B15), kept in history.
+
+    With a later stay, the two become one row: this stay takes the later
+    one's end, and the later row is deleted, its dates kept in history.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        member_id: Whose stay.
+        stay_id: The stay whose leaving is undone.
+        now: The current time.
+
+    Returns:
+        The member's stays after it, and the meals written.
+
+    Raises:
+        HTTPException: 404 for another home's member or a stay not theirs;
+            409 for a stay that hasn't ended (B18).
+    """
+    member = get_member(session, editor.home_id, member_id, lock=True)
+    stay = get_stay(session, member, stay_id)
+    left_on = stay.ends_on
+    if left_on is None:
+        raise HTTPException(409, NOT_ENDED)
+    old_values = stay_values(stay)
+    written = 0
+    later = next_stay(session, member, stay)
+    if later is not None:
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEMBERSHIP_PERIOD,
+            entity_id=later.id,
+            action=ChangeAction.DELETE,
+            old_values=stay_values(later),
+        )
+        # One open stay per member: the later row goes before this one opens.
+        session.delete(later)
+        session.flush()
+        stay.ends_on = later.ends_on
+        # Only the days between come back: the later stay's days had their
+        # meals, and one undone there stays undone.
+        written = meals_service.write_defaults_on_confirmed(
+            session, editor, member, left_on, later.starts_on
+        )
+    history.record_change(
+        session,
+        home_id=member.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.MEMBERSHIP_PERIOD,
+        entity_id=stay.id,
+        action=ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=stay_values(stay),
+    )
+    session.commit()
+    listed = list_stays(session, editor, member.id)
+    return StaysChangedOut(
+        **listed.model_dump(),
+        status=member.status,
+        meals_written=written,
+        meals_removed=0,
     )

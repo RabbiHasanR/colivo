@@ -326,3 +326,63 @@ def test_moving_a_leaving_moves_the_room_stay_and_shares_that_ended_with_it(
         date(2026, 11, 12),
         date(2026, 11, 1),
     )
+
+
+# Group 4: undo a leaving.
+
+
+def test_undoing_a_leaving_joins_it_with_the_next_stay(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lived in "Our Flat" from 1 Nov 2026, left on 12 Nov by
+          mistake and came back on 13 Nov
+    WHEN  the owner undoes the leaving of his first stay
+    THEN  he has one open stay from 1 Nov; history keeps the joined-away
+          stay as deleted and the first stay's old dates
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    left_and_came_back(session, maruf, date(2026, 11, 12), date(2026, 11, 13))
+    first, later = stays_of(session, maruf)
+
+    answer = stays.undo_leaving(session, owner, maruf.id, first.id, clock())
+
+    assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
+        (date(2026, 11, 1), None)
+    ]
+    assert [(each.id, each.ends_on) for each in stays_of(session, maruf)] == [
+        (first.id, None)
+    ]
+    rows = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEMBERSHIP_PERIOD)
+    ).all()
+    assert {(row.entity_id, row.action) for row in rows} == {
+        (first.id, ChangeAction.UPDATE),
+        (later.id, ChangeAction.DELETE),
+    }
+    deleted = next(row for row in rows if row.action == ChangeAction.DELETE)
+    assert deleted.old_values == {"starts_on": "2026-11-13", "ends_on": None}
+
+
+def test_undoing_a_stay_that_hasnt_ended_is_refused(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026
+    WHEN  the owner undoes the leaving of his stay
+    THEN  it is refused with 409 "This stay hasn't ended.", and the stay is
+          unchanged
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    [stay] = stays_of(session, maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "This stay hasn't ended.",
+    )
+    assert [(each.starts_on, each.ends_on) for each in stays_of(session, maruf)] == [
+        (date(2026, 11, 1), None)
+    ]

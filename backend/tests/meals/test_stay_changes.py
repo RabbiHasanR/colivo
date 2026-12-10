@@ -200,3 +200,49 @@ def test_a_later_join_date_on_the_edit_form_removes_the_meals_before_it(
         select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
     ).all()
     assert left == []
+
+
+def test_undoing_a_leaving_writes_the_default_only_on_the_days_between(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
+          12 Nov 2026 by mistake and came back on 13 Nov; the owner confirmed
+          lunch of 12 and 13 Nov, and Maruf's lunch of 13 Nov was then undone
+    WHEN  the owner undoes the leaving of his first stay
+    THEN  1 meal is written, his lunch of 12 Nov; 13 Nov's lunch stays empty
+    """
+    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
+    maruf_left_on(session, flat, date(2026, 11, 12))
+    lunch = flat.sessions["Lunch"].id
+    for day in (date(2026, 11, 12), date(2026, 11, 13)):
+        service.confirm_days(
+            session,
+            flat.rabbi,
+            ConfirmIn(served_on=day, meal_session_ids=[lunch]),
+            clock(),
+        )
+    undone = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == flat.maruf.id,
+            MealEntry.served_on == date(2026, 11, 13),
+        )
+    ).one()
+    session.delete(undone)
+    session.flush()
+    first = session.exec(
+        select(MembershipPeriod).where(
+            MembershipPeriod.membership_id == flat.maruf.id,
+            MembershipPeriod.starts_on == NOVEMBER,
+        )
+    ).one()
+
+    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, first.id, clock())
+
+    assert answer.meals_written == 1
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert [(each.served_on, each.meal_session_id) for each in entries] == [
+        (date(2026, 11, 12), lunch)
+    ]
