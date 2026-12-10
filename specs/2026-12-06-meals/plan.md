@@ -717,7 +717,18 @@ Added on 10 Dec 2026 (see requirements.md → From use (group 29)).
   native popover (`popovertarget`) with "{name} didn't live here on
   {day}".
 
-## 30. Verify and document
+## 30. Ask again after any answer
+
+Added on 10 Dec 2026 (see requirements.md → From use (group 30)).
+
+- **Behaviours:** B92 (changes B41).
+- **Acceptance:** none of its own: one backend unit test and one changed
+  web test cover it. No API change.
+- **Backend:** none; a unit test shows a new request after an approval.
+- **Web:** `meals/my-meals-today.gts`: `canAsk` is true unless a request
+  waits. **Tests that change:** T41.13 (approved now shows Ask to change).
+
+## 31. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.

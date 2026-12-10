@@ -388,6 +388,15 @@ change and no API change.
   "Maruf didn't live here on 2 Dec". The day still can't hold a meal or a
   request; correcting a stay comes with Phase 3b.
 
+### From use (group 30)
+
+Agreed with the user on 10 Dec 2026. It changes B41. No table change and
+no API change.
+
+- **Ask again after any answer:** once a request is approved or declined,
+  the member can ask to change that meal again (before, only after a
+  decline). Home shows "Approved" or "Declined" with **Ask to change**.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on

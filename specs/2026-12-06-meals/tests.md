@@ -1451,3 +1451,19 @@ Choices from the sketch: the "—" cell is a button with a native popover
 - [ ] T91.2 web — the same for the owner, a manager and a member _(the
   note doesn't depend on who looks; T86.3 and T15.2 show the cell never
   opens for anyone)_
+
+## Group 30 — Ask again after any answer
+
+Backend acceptance: none (no API change). Web acceptance: none of its
+own; T92.1 and T92.2 cover it.
+
+Tests that change (asked for by the user on 10 Dec 2026): T41.13, "a
+decided request shows Approved, or Declined with Ask to change", now shows
+Ask to change after Approved too.
+
+### B92 — After an approval or a decline the member can ask again
+
+- [x] T92.1 unit — `test_member_asks_again_after_an_approval` (Maruf's
+  lunch request approved; he asks again → pending)
+- [x] T92.2 web integration — T41.13 changed: "Approved" and "Declined"
+  both show Ask to change

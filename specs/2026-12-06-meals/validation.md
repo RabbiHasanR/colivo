@@ -397,6 +397,13 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
   shows "Maruf didn't live here on 2 Dec", for everyone; it opens no meal
   or request popup. Changes B13. [web]
 
+### Ask again after any answer (group 30)
+
+- B92 — Once a request is approved or declined, the member can ask to
+  change that meal again: Home shows the answer with Ask to change, and a
+  new request is taken (one open at a time, B40). Changes B41.
+  [backend] [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -415,7 +422,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–29) is complete: each selected
+Every group's section in `tests.md` (groups 2–30) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
