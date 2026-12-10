@@ -684,7 +684,28 @@ use (group 27)).
   `requests` and the cached list. `layout/app-shell.gts`: no width cap on
   Meals.
 
-## 28. Verify and document
+## 28. Requests reach the owner and managers
+
+Added on 10 Dec 2026 after using group 27 (see requirements.md → From use
+(group 28)).
+
+- **Behaviours:** B88–B90 (changes B41).
+- **Acceptance:** web `web/tests/acceptance/meal-requests-test.ts` ›
+  manager sees a new request on Home (a manager opens Home: "All caught
+  up"; Maruf asks meanwhile; the manager opens Meals and comes back to
+  Home → a fresh `GET /meal-change-requests` each time; Needs you reads 1
+  with "Maruf · Lunch, 20 Nov · 0 → 1"; Approve → one approve, and "All
+  caught up" again). No backend acceptance: no API change.
+- **Tables:** none. **Contract:** none. **Backend:** none.
+- **Web:** `getChangeRequests` reads with `reload` (cached for
+  `addToList`/`removeFromList`, never answered from it). Home's route
+  reads the requests for the owner and managers; Home shows
+  `meals/change-requests.gts` titled Needs you, with the number waiting,
+  in place of "All caught up". Meals: the grid's column takes its
+  table's width as its basis, so the side cards wrap under it when it
+  doesn't fit.
+
+## 29. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the Phase 2
   data migration check, then the manual checks with the user.

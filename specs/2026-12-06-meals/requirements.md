@@ -358,6 +358,26 @@ B15 and B40. No table change and no API change.
   of the grid shows without scrolling sideways. The other pages keep their
   width.
 
+### From use (group 28)
+
+Agreed with the user on 10 Dec 2026, after asking from the grid: the
+owner and managers didn't see the requests. They change B41. No table
+change and no API change.
+
+- **Requests are read fresh:** the open change requests are read from the
+  API every time Meals or Home opens, never from the cache: they change
+  because of someone else. A page left open still updates only when it is
+  opened again (live updates come with the Inbox, Phase 8).
+- **Needs you on Home:** for the owner and managers, Home's right column
+  shows **Needs you** with the number waiting and each open request, with
+  Approve and Decline, in place of "All caught up". With none waiting,
+  "All caught up" shows as before.
+- **The side cards go under the grid when it doesn't fit beside them:** on
+  a laptop the grid gets the whole row; on a wide screen the cards stay
+  beside it.
+- **A day outside a member's stay can't be asked about:** it shows "—" and
+  can't hold a meal; the owner or a manager corrects the stay instead.
+
 ## Screens
 
 Every screen follows its design. Differences agreed with the user on
@@ -382,6 +402,8 @@ out, and the brand is "Colivo". Phase 1 and 2 differences still apply.
 | Plan days popup (group 22)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ for the owner and managers, **Whose meals: Me · Everyone · Chosen members** above the form; Chosen members shows a checkbox per member living in the home from today to the month's end. The Planned list shows only with Me. Skipped lines name the member ("Skipped: Maruf, Lunch, 9 Dec, confirmed"). From and For can't go past the end of this month. Members see the popup as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Meals grid (group 23)         | `WebMeals.html`                                                                                         | _Agreed 9 Dec 2026:_ a later day shows 0 in every cell nobody planned; the default shows from the day it becomes today. |
 | Plan days popup (group 25)    | none (Home, groups 12–16)                                                                              | _Agreed 9 Dec 2026, the design has none of it:_ the Planned list shows with Me, Everyone and Chosen members. With Everyone and Chosen members each member's plans sit under their name, with Edit and Clear. |
+| Home (group 28)               | `web/WebManagerHome.html`                                                                              | _Agreed 10 Dec 2026:_ the **Needs you** card holds the open meal change requests, each "Maruf · Lunch, 1 Dec · 1 → 2" with **Approve** and **Decline** (the design's rows link to the Inbox and hold payments: Phase 5 and 8); with none, "All caught up" stays. |
+| Meal grid (group 28)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ the side cards go under the grid when the grid doesn't fit beside them. The Change requests card has the number waiting beside its title, as Needs you has. |
 | Meal grid (group 27)          | `web/WebMeals.html`                                                                                    | _Agreed 10 Dec 2026:_ a member's own cell on an earlier day, or today's after it closed or was confirmed, opens **Ask to change** for that date; a cell with an open request shows "Asked" and doesn't open. The page uses the whole width beside the sidebar (the design keeps it at a fixed width). |
 
 ## API

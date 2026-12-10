@@ -1383,3 +1383,45 @@ answers `GET /meal-change-requests`, so no member test needed a handler.
 
 - [x] T87.1 web application — on Meals the page frame has no width cap;
   Home keeps 1180 px ✅
+
+## Group 28 — Requests reach the owner and managers
+
+Backend acceptance: none (no API change).
+Web acceptance: `web/tests/acceptance/meal-requests-test.ts` › manager
+sees a new request on Home (a manager opens Home: "All caught up"; Maruf
+asks meanwhile; the manager opens Meals and comes back to Home → a fresh
+`GET /meal-change-requests` each time; Needs you reads 1 with "Maruf ·
+Lunch, 20 Nov · 0 → 1"; Approve → one approve, and "All caught up"
+again).
+
+Choices from the sketch: the list read uses WarpDrive's `reload` (still
+cached, so a decision or an ask updates it); `change-requests.gts` takes
+its title (Change requests on Meals, Needs you on Home) and shows the
+number waiting; the side cards wrap from the grid's own width (its basis
+is its table's width).
+
+Answer to the user's second report: a day outside a member's stay ("—")
+stays unaskable; the server refuses a meal there (B13, T40.8).
+
+### B88 — The open change requests are read fresh every time
+
+- [x] T88.1 web unit — reading the requests twice within a minute sends
+  two `GET /meal-change-requests`, and the second answer is shown
+- [ ] T88.2 web — Home and Meals each read them _(the web acceptance shows
+  both)_
+
+### B89 — Needs you on Home for the owner and managers
+
+- [x] T89.1 web integration — the owner's Home with two open requests shows
+  Needs you, "2", both requests, and no "All caught up"
+- [x] T89.2 web integration — the owner's Home with none, and a member's
+  Home, show "All caught up" and no Needs you
+- [x] T89.3 web integration — the Change requests card shows the number
+  waiting beside its title
+- [ ] T89.4 web — Approve and Decline from Needs you _(T41.10 and T41.11
+  test the card; the web acceptance approves from Home)_
+
+### B90 — The side cards go under the grid when it doesn't fit beside them
+
+- [x] T90.1 web integration — Meals with a grid wider than the row puts
+  the side cards under it; with a narrow grid they stay beside it

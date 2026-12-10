@@ -380,6 +380,17 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 - B87 — Meals uses the whole width beside the sidebar; every other page
   keeps its width. [web]
 
+### Requests reach the owner and managers (group 28)
+
+- B88 — The open change requests are read from the API every time Meals or
+  Home opens, never answered from the cache. [web]
+- B89 — On Home the owner and managers see Needs you with the number
+  waiting and each open request, with Approve and Decline, in place of
+  "All caught up"; with none waiting, or for a member, "All caught up"
+  stays. Changes B41. [web]
+- B90 — On Meals the side cards go under the grid when the grid doesn't fit
+  beside them, and stay beside it when it does. [web]
+
 ## Automated checks
 
 | Check                     | Command                                                                                                                                     | Pass criteria                                                                |
@@ -398,7 +409,7 @@ any meal at any time until the month closes (agreed 9 Dec 2026).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–27) is complete: each selected
+Every group's section in `tests.md` (groups 2–28) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or `test.todo`
 mark is left. Any earlier test changed by this phase (for example Home's
 "Today's meals" empty state, or sign-up creating the sessions) is named in
