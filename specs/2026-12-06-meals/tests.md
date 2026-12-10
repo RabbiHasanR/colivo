@@ -1362,8 +1362,9 @@ check changes.
 
 ### B86 — A member asks to change an earlier day from its grid cell
 
-- [x] T86.1 unit — `test_member_asks_to_change_an_earlier_day` (at 10:00
-  on 21 Nov, Maruf's request for 20 Nov lunch is pending)
+- [x] T86.1 unit — `test_member_asks_to_change_an_earlier_day` ✅ (at 10:00
+  on 21 Nov, Maruf's request for 20 Nov lunch is pending; passed at once,
+  checked by refusing dates before today)
 - [x] T86.2 web integration — Maruf's own 20 Nov lunch and today's closed
   lunch open Ask to change for that date; Send sends one request
   `{meal_session_id, served_on, own, guests}`

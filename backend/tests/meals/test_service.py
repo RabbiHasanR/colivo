@@ -2461,6 +2461,37 @@ def test_member_asks_to_change_a_closed_lunch(
     ]
 
 
+def test_member_asks_to_change_an_earlier_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10 am on 21 Nov; Maruf had 1 lunch yesterday, 20 Nov
+    WHEN  he asks for 2 lunches and 1 guest on 20 Nov
+    THEN  his request for 20 Nov is pending, with the 1 lunch he has now
+    """
+    yesterday = TODAY - timedelta(days=1)
+    session.add(
+        MealEntry(
+            home_id=flat.home_id,
+            membership_id=flat.maruf.id,
+            meal_session_id=flat.sessions["Lunch"].id,
+            served_on=yesterday,
+            own=Decimal(1),
+            guests=Decimal(0),
+        )
+    )
+    session.flush()
+    data = ask(flat).model_copy(update={"served_on": yesterday})
+
+    asked = requests.ask_change(session, flat.maruf, data, clock())
+
+    assert (asked.served_on, asked.status, asked.was_own) == (
+        yesterday,
+        "pending",
+        1,
+    )
+
+
 def test_asking_while_the_meal_is_open_is_refused(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
