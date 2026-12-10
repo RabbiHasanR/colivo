@@ -45,6 +45,8 @@ from app.modules.accounts.schemas import (
     ReactivateIn,
     RoleIn,
     SignUpIn,
+    StayChangeIn,
+    StaysChangedOut,
     StaysOut,
 )
 from app.modules.homes import service as homes_service
@@ -424,6 +426,22 @@ def list_stays(
     """A member's stays, latest first (Phase 3b); the owner and managers."""
     set_response_message(request, "Stays")
     return stays.list_stays(session, viewer, member_id)
+
+
+@router.patch("/members/{member_id}/stays/{stay_id}")
+def change_stay(
+    request: Request,
+    member_id: uuid.UUID,
+    stay_id: uuid.UUID,
+    data: StayChangeIn,
+    editor: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> StaysChangedOut:
+    """Correct a stay's start, or the day they left (Phase 3b)."""
+    changed = stays.change_stay(session, editor, member_id, stay_id, data, clock())
+    set_response_message(request, "Stay changed")
+    return changed
 
 
 @router.post("/members/{member_id}/reactivate")

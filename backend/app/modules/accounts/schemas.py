@@ -1,9 +1,9 @@
 import uuid
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 
 from app.core.notifier import Channel
 from app.core.schemas import ShortText
@@ -303,3 +303,25 @@ class StaysOut(BaseModel):
 
     editable: bool
     stays: list[StayOut]
+
+
+class StayChangeIn(BaseModel):
+    """A stay's new start, or the new day they left; at least one (Phase 3b)."""
+
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+    @model_validator(mode="after")
+    def check_a_date(self) -> Self:
+        """Refuse a change with no date in it (B14)."""
+        if self.starts_on is None and self.ends_on is None:
+            raise ValueError("Give the new start, or the day they left.")
+        return self
+
+
+class StaysChangedOut(StaysOut):
+    """A member's stays after a change, with what happened to their meals."""
+
+    status: MembershipStatus
+    meals_written: int
+    meals_removed: int
