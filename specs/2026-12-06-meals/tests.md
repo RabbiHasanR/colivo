@@ -1320,3 +1320,22 @@ Changed existing tests (approved 9 Dec 2026 and at the sketch):
   member _(`skip_reason` is shared with plan; B78's tests cover it)_
 - [x] T84.6 web integration — `Edit on a member's run picks Chosen members with only them ticked and fills the form` ✅
 - [x] T84.7 web integration — `Clear on a member's run sends one undo naming them` ✅
+
+## Group 26 — Smaller answers
+
+Backend acceptance: `backend/tests/meals/test_api.py` › `test_large_answers_are_compressed`
+(Maruf logged in reads November's grid with `Accept-Encoding: gzip` →
+`Content-Encoding: gzip`; `GET /api/v1/health` with the same header → no
+`Content-Encoding`)
+Web acceptance: none (the browser decompresses it; no web change).
+
+Choices from the sketch: `GZipMiddleware` with `minimum_size=1000` and the
+default level, added last in `create_app()` so it wraps every answer.
+
+### B85 — Answers over about 1 KB are compressed for a client that accepts it
+
+- [ ] T85.1 api — an answer over 1 KB is compressed, one under isn't _(the
+  backend acceptance has both)_
+- [ ] T85.2 api — a client that doesn't accept gzip gets it plain
+  _(Starlette's own behaviour, not Colivo's)_
+- [ ] 403 / 404 / 422 — _(no endpoint or input)_
