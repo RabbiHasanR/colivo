@@ -644,6 +644,28 @@ def move_leaving(
     session.flush()
 
 
+def reopen_leaving(session: Session, member: Membership, left_on: date) -> None:
+    """Reopen the room stays and shares that ended with a stay (not committed).
+
+    The counterpart of ``leave_home`` when a member's last leaving is undone
+    (Phase 3b, B16).
+
+    Args:
+        session: The database session.
+        member: Whose leaving is undone.
+        left_on: The day they left.
+    """
+    for table in (RoomAssignment, ExpenseShare):
+        rows = session.exec(
+            select(table).where(
+                table.membership_id == member.id, table.ends_on == left_on
+            )
+        ).all()
+        for row in rows:
+            row.ends_on = None
+    session.flush()
+
+
 def room_months(today: date) -> list[date]:
     """The months, by their 1st, a room may be joined or left from (B123)."""
     return [month_start(today), next_month_start(today)]

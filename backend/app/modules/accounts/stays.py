@@ -10,7 +10,12 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership, MembershipPeriod, Role
+from app.modules.accounts.models import (
+    Membership,
+    MembershipPeriod,
+    MembershipStatus,
+    Role,
+)
 from app.modules.accounts.schemas import (
     StayChangeIn,
     StayOut,
@@ -261,7 +266,9 @@ def undo_leaving(
     """Undo the leaving that ended a stay (B15), kept in history.
 
     With a later stay, the two become one row: this stay takes the later
-    one's end, and the later row is deleted, its dates kept in history.
+    one's end, and the later row is deleted, its dates kept in history. On
+    the last stay it reopens it (B16): the member is active again, with the
+    room stay and shares that ended that day.
 
     Args:
         session: The database session.
@@ -304,6 +311,25 @@ def undo_leaving(
         written = meals_service.write_defaults_on_confirmed(
             session, editor, member, left_on, later.starts_on
         )
+    else:
+        homes_service.reopen_leaving(session, member, left_on)
+        stay.ends_on = None
+        # Only up to today can a session be confirmed.
+        tomorrow = home_today(session, member.home_id, now) + timedelta(days=1)
+        written = meals_service.write_defaults_on_confirmed(
+            session, editor, member, left_on, tomorrow
+        )
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEMBERSHIP,
+            entity_id=member.id,
+            action=ChangeAction.UPDATE,
+            old_values={"status": member.status},
+            new_values={"status": MembershipStatus.ACTIVE},
+        )
+        member.status = MembershipStatus.ACTIVE
     history.record_change(
         session,
         home_id=member.home_id,

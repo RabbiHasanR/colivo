@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.modules.accounts import service as accounts_service
 from app.modules.accounts import stays
-from app.modules.accounts.models import MembershipPeriod
+from app.modules.accounts.models import MembershipPeriod, MembershipStatus
 from app.modules.accounts.schemas import MemberUpdateIn, StayChangeIn
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
@@ -238,6 +238,42 @@ def test_undoing_a_leaving_writes_the_default_only_on_the_days_between(
     ).one()
 
     answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, first.id, clock())
+
+    assert answer.meals_written == 1
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert [(each.served_on, each.meal_session_id) for each in entries] == [
+        (date(2026, 11, 12), lunch)
+    ]
+
+
+def test_undoing_the_last_leaving_writes_the_default_up_to_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
+          12 Nov 2026 by mistake and is inactive; the owner confirmed lunch
+          of 12 Nov
+    WHEN  the owner undoes his leaving
+    THEN  1 meal is written: his lunch of 12 Nov
+    """
+    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
+    [stay] = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).all()
+    stay.ends_on = date(2026, 11, 12)
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.flush()
+    lunch = flat.sessions["Lunch"].id
+    service.confirm_days(
+        session,
+        flat.rabbi,
+        ConfirmIn(served_on=date(2026, 11, 12), meal_session_ids=[lunch]),
+        clock(),
+    )
+
+    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, stay.id, clock())
 
     assert answer.meals_written == 1
     entries = session.exec(

@@ -386,3 +386,73 @@ def test_undoing_a_stay_that_hasnt_ended_is_refused(
     assert [(each.starts_on, each.ends_on) for each in stays_of(session, maruf)] == [
         (date(2026, 11, 1), None)
     ]
+
+
+def test_undoing_the_last_leaving_reopens_the_stay_room_and_shares(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lived in Room B in October, in Room A from 1 Nov 2026, and
+          shared the Landlord rent from 1 Nov; he was deactivated on 10 Nov
+          by mistake, which ended his stay, his Room A stay and his share
+    WHEN  the owner undoes the leaving of his stay
+    THEN  he is active, with his stay, his Room A stay and his share open
+          again; Room B's is as it was; history keeps his status change
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    room_a = Room(home_id=owner.home_id, name="Room A")
+    room_b = Room(home_id=owner.home_id, name="Room B")
+    rent = BillCategory(
+        home_id=owner.home_id, name="Landlord rent", bill_class=BillClass.RENT
+    )
+    session.add_all([room_a, room_b, rent])
+    session.flush()
+    in_b = RoomAssignment(
+        home_id=owner.home_id,
+        room_id=room_b.id,
+        membership_id=maruf.id,
+        starts_on=date(2026, 10, 1),
+        ends_on=date(2026, 11, 1),
+    )
+    in_a = RoomAssignment(
+        home_id=owner.home_id,
+        room_id=room_a.id,
+        membership_id=maruf.id,
+        starts_on=date(2026, 11, 1),
+    )
+    share = ExpenseShare(
+        home_id=owner.home_id,
+        membership_id=maruf.id,
+        bill_category_id=rent.id,
+        starts_on=date(2026, 11, 1),
+    )
+    session.add_all([in_b, in_a, share])
+    session.flush()
+    service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 10)), clock()
+    )
+    [stay] = stays_of(session, maruf)
+
+    answer = stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+
+    session.expire_all()
+    assert (answer.status, maruf.status) == ("active", "active")
+    assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
+        (date(2026, 11, 1), None)
+    ]
+    assert (in_a.ends_on, share.ends_on, in_b.ends_on) == (
+        None,
+        None,
+        date(2026, 11, 1),
+    )
+    statuses = [
+        (row.old_values, row.new_values)
+        for row in session.exec(
+            select(ChangeLog).where(
+                ChangeLog.entity == ChangeEntity.MEMBERSHIP,
+                ChangeLog.entity_id == maruf.id,
+            )
+        )
+        if row.new_values and row.new_values.get("status") == "active"
+    ]
+    assert statuses == [({"status": "inactive"}, {"status": "active"})]
