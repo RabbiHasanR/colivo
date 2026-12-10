@@ -2,6 +2,49 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-10
+
+- Plan and undo answers carry the grid's changed cells and totals, so the grid updates with nothing read again.
+- The owner and managers see every member's planned days in Plan days, under each name, and can edit or clear them.
+- The API compresses answers over about 1 KB (gzip); a month's grid drops from about 41 KB to under 2 KB.
+- A member asks to change an earlier day, or today's closed or confirmed meal, from its grid cell; the cell then reads "Asked".
+- On the web, Meals uses the whole width beside the sidebar, and its side cards go under the grid when the grid doesn't fit beside them.
+- Open change requests are read fresh on every visit, and the owner and managers see them on Home as Needs you, with Approve and Decline.
+- On the web, pressing a "—" cell says the member didn't live there that day.
+- A member can ask to change a meal again after an approval, not only after a decline.
+- In the roadmap, meal change requests will notify the owner, managers and the member with the Inbox (Phase 8), and Phase 3b covers members' phones and emails and correcting a stay.
+- Recorded Phase 3 as built: the meal tables marked built and checked against the migrations, the decisions and known limitations of Phase 3 in the tech stack, and change notes on FR-08, FR-09, FR-106 and FR-108; every automated and manual check passed.
+- Completed Phase 3 — Meals and cost per meal.
+
+## 2026-12-09
+
+- Plan and undo answer only what changed today, and one undo covers many meals, skipping locked ones; on Home, "Eating today" and "Not eating today" are toggles that send only changes.
+- Plan days lists my planned days as runs of the same answer, to edit or clear.
+- The owner or a manager confirms today's meals and changes today's member meals and home guests from Home; a confirm says which defaults it wrote.
+- A day's home guests in several sessions save in one request.
+- Months, saves and plans go only up to the end of this month.
+- A member changes only today's own meals directly, until the session closes; their grid opens today's cells only.
+- Plan days moved to Meals, for me, everyone or chosen members (owner and managers); plans skip confirmed sessions, and the Confirm… popup is gone.
+- A later day counts only what was planned; defaults count on today and earlier days only.
+
+## 2026-12-08
+
+- Every meal session starts with a home default of 1 per member.
+- A member says "I'm eating" (with their default count) or "I'm not eating" for a session or all of today, and can undo it back to the default; the grid shows ✓ and ✗.
+- On Home, a member adds guest meals with their own meals.
+- Plan days sets eating or not eating over a range of days, from Home.
+
+## 2026-12-07
+
+- The owner or a manager manages meal sessions: each has a closing time and counts as any weight above 0 up to 10; members read each session as a line.
+- A member logs up to 10 own meals in a session, in half steps.
+- A member's meals lock when the session closes or is confirmed; a range of dates or a month can be confirmed, and a confirmation can be undone before the session closes.
+- After the lock a member asks to change a meal; the owner or a manager approves or declines it on Meals.
+- A member ticks "I'm eating" until the meal locks; Today's meals shows it.
+- Default meals: the home's for everyone and each member's own, set on Home rules and My profile, counted where nothing is set and written as meals when a session is confirmed; a member can turn the home's default off.
+- A home adds, renames, reorders and removes its own meal sessions; a removed session keeps its past meals.
+- In the specs, split the testing rules into core rules and linked details.
+
 ## 2026-12-06
 
 - Recorded Phase 2 as built: the data model's tables marked built and checked against the database, the decisions and known limitations of Phase 2 in the tech stack, MinIO in the README, and change notes on FR-57 (address as text for now) and FR-60 (no back image for a passport).
@@ -9,6 +52,14 @@ All notable changes to Colivo, grouped by date (newest first).
 - Moved starting balances to Phase 6 in the roadmap.
 - On the web, My profile shows your details as text like a member's page: Edit changes only your name in place, "Change phone or email" opens the code form in a popup, and your photo opens full size to change or remove it.
 - Completed Phase 2 — Home setup.
+- Recorded the Phase 2 manual checks as done.
+- In the specs, added Phase 3 — Meals and cost per meal.
+- Every home gets breakfast (off), lunch and dinner (on), with their weights from the home's first month.
+- A member sets their own and guest meals for today on Home in half steps, only on days they live in the home and in sessions that are on; Home shows today's meals with Cook for; every meal change is kept in history.
+- Meals shows the month's grid with day and month totals, a month choice, "—" on days a member didn't live there, and a popup to change a cell; the owner and managers change any member's meals.
+- The owner or a manager sets home guests (counted in Cook for, never billed) and confirms sessions; confirmed sessions lock for members.
+- Billable meals count confirmed sessions by weight, shown by member on Meals; cost per meal shows "—" until groceries are recorded.
+- On Home rules, the owner turns meal sessions on or off (at least one stays on) and chooses their weights for the month; others read them as text.
 
 ## 2026-12-05
 
