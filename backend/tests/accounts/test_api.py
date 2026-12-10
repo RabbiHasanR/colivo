@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from app.core.config import settings
 from app.core.notifier import Channel
@@ -2313,3 +2313,92 @@ def test_a_member_cant_read_or_change_stays(
     assert response.status_code == 403
     period = session.get_one(MembershipPeriod, uuid.UUID(stay["id"]))
     assert period.starts_on == date(2026, 11, 21)
+
+
+@pytest.mark.parametrize(
+    ("method", "whose", "stay_of"),
+    [
+        pytest.param("GET", "karim", None, id="another home's member"),
+        pytest.param("PATCH", "karim", "karim", id="another home's member's stay"),
+        pytest.param("PATCH", "maruf", "karim", id="another home's stay"),
+        pytest.param("PATCH", "maruf", "owner", id="someone else's stay here"),
+    ],
+)
+def test_stays_answer_404_for_another_homes_member_or_a_stay_not_theirs(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+    whose: str,
+    stay_of: str | None,
+) -> None:
+    """
+    GIVEN "Our Flat" with its owner and Maruf, and Karim in "Old Fort",
+          each with a stay
+    WHEN  the owner of Our Flat reads Karim's stays, or changes a stay
+          through someone it doesn't belong to
+    THEN  it answers 404 and no stay changes
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    karim = member_of_old_fort(session)
+    session.add(
+        MembershipPeriod(
+            home_id=karim.home_id, membership_id=karim.id, starts_on=date(2026, 1, 1)
+        )
+    )
+    session.flush()
+    ids = {"karim": str(karim.id), "maruf": maruf_id}
+    owner_id = client.get("/api/v1/me").json()["data"]["membership"]["id"]
+    stay_ids = {
+        "karim": str(
+            session.exec(
+                select(MembershipPeriod.id).where(
+                    MembershipPeriod.membership_id == karim.id
+                )
+            ).one()
+        ),
+        "owner": client.get(f"/api/v1/members/{owner_id}/stays").json()["data"][
+            "stays"
+        ][0]["id"],
+    }
+    before = session.exec(select(col(MembershipPeriod.starts_on))).all()
+
+    path = f"/api/v1/members/{ids[whose]}/stays"
+    response = (
+        client.get(path)
+        if method == "GET"
+        else client.patch(
+            f"{path}/{stay_ids[stay_of or 'karim']}", json={"starts_on": "2026-11-15"}
+        )
+    )
+
+    assert response.status_code == 404
+    assert "Old Fort" not in response.text
+    session.expire_all()
+    assert session.exec(select(col(MembershipPeriod.starts_on))).all() == before
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({}, id="no date"),
+        pytest.param({"starts_on": "2 Dec"}, id="not a date"),
+    ],
+)
+def test_changing_a_stay_answers_422_with_no_date_or_a_bad_one(
+    client: TestClient, redis_client: Redis, clock: MovableClock, body: dict[str, Any]
+) -> None:
+    """
+    GIVEN "Our Flat", where Maruf joined on 21 Nov 2026
+    WHEN  the owner changes his stay with no date, or with "2 Dec"
+    THEN  it answers 422
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+
+    response = client.patch(f"/api/v1/members/{maruf_id}/stays/{stay['id']}", json=body)
+
+    assert response.status_code == 422

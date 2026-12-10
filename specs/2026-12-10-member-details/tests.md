@@ -100,8 +100,8 @@ checks only the 400, which the shared date rule keeps.
 
 ### B13 — Another home's member or stay is 404
 
-- [x] T13.1 integration — `GET` and `PATCH` for another home's member, and `PATCH` for a stay that isn't this member's, answer 404 and change nothing (parametrised)
+- [x] T13.1 integration — `GET` and `PATCH` for another home's member, and `PATCH` for a stay that isn't this member's, answer 404 and change nothing (parametrised) ✅
 
 ### B14 — A change with no date or a bad date is 422
 
-- [x] T14.1 integration — `PATCH` with `{}` or `{"starts_on": "2 Dec"}` answers 422 (parametrised)
+- [x] T14.1 integration — `PATCH` with `{}` or `{"starts_on": "2 Dec"}` answers 422 (parametrised) ✅
