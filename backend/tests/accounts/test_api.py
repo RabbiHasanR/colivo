@@ -2287,3 +2287,33 @@ def test_stays_answer_the_owner_200_with_each_stay(
         "2026-11-21",
         None,
     )
+
+
+@pytest.mark.parametrize("method", ["GET", "PATCH"])
+def test_a_member_cant_read_or_change_stays(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    method: str,
+) -> None:
+    """
+    GIVEN "Our Flat" with Maruf, and Hijam logged in as a member
+    WHEN  Hijam asks for Maruf's stays, or changes his stay
+    THEN  it answers 403, and the stay is unchanged
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+    log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
+
+    response = client.request(
+        method,
+        f"/api/v1/members/{maruf_id}/stays"
+        + (f"/{stay['id']}" if method == "PATCH" else ""),
+        json={"starts_on": "2026-11-15"} if method == "PATCH" else None,
+    )
+
+    assert response.status_code == 403
+    period = session.get_one(MembershipPeriod, uuid.UUID(stay["id"]))
+    assert period.starts_on == date(2026, 11, 21)

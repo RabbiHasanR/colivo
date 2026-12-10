@@ -57,7 +57,7 @@ checks only the 400, which the shared date rule keeps.
 
 ### B5 — A member sees no Stays card, and asking for stays is refused
 
-- [x] T5.1 integration — a member's `GET` and `PATCH` of stays answer 403 (parametrised)
+- [x] T5.1 integration — a member's `GET` and `PATCH` of stays answer 403 (parametrised) ✅
 - [x] T5.2 web acceptance — a member opening another's page sees no Stays card and sends no stays request
 
 ### B6 — The owner or a manager changes a stay's dates, kept in history
