@@ -1,37 +1,79 @@
-import type { TOC } from '@ember/component/template-only';
-import type { Member, Stays } from '../../services/members';
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
+import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
 import { stayText } from '../../utils/stays';
+import Button from '../ui/button';
 import Card from '../ui/card';
+import ChangeStayDialog from './change-stay-dialog';
 
 interface StaysCardSignature {
   Args: { member: Member; stays: Stays };
 }
 
 /**
- * A member's stays, latest first, for the owner and managers (B4). Not in
- * colivo-design: it sits below the Member card and follows its look.
+ * A member's stays, latest first, for the owner and managers (B4), each
+ * with Change dates (B6). Not in colivo-design: it sits below the Member
+ * card and follows its look.
  */
-const StaysCard: TOC<StaysCardSignature> = <template>
-  <Card
-    class="flex min-w-0 flex-col gap-3 p-4"
-    aria-labelledby="stays-card-title"
-    data-test-stays-card
-  >
-    <h2 id="stays-card-title" class="font-sans text-[17px] font-semibold">
-      Stays
-    </h2>
-    {{#if @stays.stays.length}}
-      <ul class="flex flex-col divide-y divide-line">
-        {{#each @stays.stays as |stay|}}
-          <li class="flex min-h-touch items-center justify-between gap-3">
-            <span class="text-sm" data-test-stay>{{stayText stay}}</span>
-          </li>
-        {{/each}}
-      </ul>
-    {{else}}
-      <p class="text-sm text-muted" data-test-no-stays>No stays</p>
-    {{/if}}
-  </Card>
-</template>;
+export default class StaysCard extends Component<StaysCardSignature> {
+  /** The stay whose dates are being changed, if any. */
+  @tracked changing: Stay | null = null;
+  /** The last change's answer: the stays as they are now. */
+  @tracked changed: StaysChanged | null = null;
 
-export default StaysCard;
+  get current(): Stays {
+    return this.changed ?? this.args.stays;
+  }
+
+  @action change(stay: Stay): void {
+    this.changing = stay;
+  }
+
+  @action close(): void {
+    this.changing = null;
+  }
+
+  @action done(answer: StaysChanged): void {
+    this.changed = answer;
+    this.changing = null;
+  }
+
+  <template>
+    <Card
+      class="flex min-w-0 flex-col gap-3 p-4"
+      aria-labelledby="stays-card-title"
+      data-test-stays-card
+    >
+      <h2 id="stays-card-title" class="font-sans text-[17px] font-semibold">
+        Stays
+      </h2>
+      {{#if this.current.stays.length}}
+        <ul class="flex flex-col divide-y divide-line">
+          {{#each this.current.stays as |stay|}}
+            <li class="flex min-h-touch items-center justify-between gap-3">
+              <span class="text-sm" data-test-stay>{{stayText stay}}</span>
+              <Button
+                @variant="link"
+                data-test-change-stay
+                {{on "click" (fn this.change stay)}}
+              >Change dates</Button>
+            </li>
+          {{/each}}
+        </ul>
+      {{else}}
+        <p class="text-sm text-muted" data-test-no-stays>No stays</p>
+      {{/if}}
+    </Card>
+    {{#if this.changing}}
+      <ChangeStayDialog
+        @member={{@member}}
+        @stay={{this.changing}}
+        @onDone={{this.done}}
+        @onCancel={{this.close}}
+      />
+    {{/if}}
+  </template>
+}

@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import {
   addMember,
   changeRole,
+  changeStay,
   deactivateMember,
   listMembers,
   listStays,
@@ -19,7 +20,9 @@ import {
   type NewRole,
   type PublicMember,
   type Stay,
+  type StayChanges,
   type Stays,
+  type StaysChanged,
 } from '../data/builders/members';
 import type { Doc } from '../data/builders/request';
 import type SessionService from './session';
@@ -73,6 +76,18 @@ export default class MembersService extends Service {
   /** A member's stays, latest first (owner and managers, B4). */
   async stays(id: string): Promise<Stays> {
     return staysFrom(await this.store.request<Doc<Stay[]>>(listStays(id)));
+  }
+
+  /** Change a stay's dates; the answer is their stays and meals changed (B6). */
+  async changeStay(
+    id: string,
+    stayId: string,
+    changes: StayChanges,
+  ): Promise<StaysChanged> {
+    const answer = await this.store.request<Doc<Stay[]>>(
+      changeStay(id, stayId, changes),
+    );
+    return staysFrom(answer) as StaysChanged;
   }
 
   /** Before a member's photo shows: renew its link if it has ended (B130). */
@@ -168,16 +183,9 @@ export default class MembersService extends Service {
   }
 }
 
-/**
- * A member's stays as the API sends them, read through the cached document
- * each time, so a change's answer updates the page: `stays` is its records,
- * every other field its meta.
- */
+/** A member's stays as the API sends them: the records, and the meta. */
 function staysFrom({ content }: { content: Doc<Stay[]> }): Stays {
-  return new Proxy({} as Stays, {
-    get: (_stays, field: string) =>
-      field === 'stays' ? content.data : content.meta?.[field],
-  });
+  return { ...content.meta, stays: content.data } as Stays;
 }
 
 declare module '@ember/service' {

@@ -33,6 +33,14 @@ export function listStays(id: string) {
   return readRequest(`members/${id}/stays`, STAYS);
 }
 
+/** Change a stay's start or the day they left; the answer is their stays. */
+export function changeStay(id: string, stayId: string, changes: StayChanges) {
+  return saveRequest('PATCH', `members/${id}/stays/${stayId}`, changes, {
+    ...STAYS,
+    replaces: `members/${id}/stays`,
+  });
+}
+
 /** Add a member; they get an SMS or email. */
 export function addMember(fields: MemberFields) {
   return saveRequest('POST', 'members', fields, MEMBER);

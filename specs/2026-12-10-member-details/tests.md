@@ -73,7 +73,7 @@ stays read with one stay from the join date.
 ### B6 — The owner or a manager changes a stay's dates, kept in history
 
 - [x] T6.1 unit — `test_owner_changes_a_stays_dates_and_history_keeps_both` ✅: an ended stay's start and the day they left move; a `membership_period` change row has the old and new dates
-- [x] T6.2 web integration — Change dates opens with the stay's dates, sends only the changed field, and the card shows the answer's dates
+- [x] T6.2 web integration — Change dates opens with the stay's dates, sends only the changed field, and the card shows the answer's dates ✅
 
 ### B7 — A change that doesn't fit is refused, and touching stays are fine
 

@@ -1,12 +1,34 @@
 import { module, test } from 'qunit';
-import { render } from '@ember/test-helpers';
+import { click, fillIn, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { setupMsw } from 'colivo-web/tests/helpers/msw';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member } from 'colivo-web/tests/helpers/members';
-import type { Stays } from 'colivo-web/services/members';
+import type { Stays, StaysChanged } from 'colivo-web/services/members';
 import StaysCard from 'colivo-web/components/members/stays-card';
 
 const MARUF = member();
+
+/** Maruf lived here from 1 Sep and left on 2 Dec. */
+const LEFT: Stays = {
+  editable: true,
+  stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-02' }],
+};
+
+/** `PATCH` of a stay answered with `answer`; what was sent goes in `sent`. */
+function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
+  return http.patch(
+    '*/api/v1/members/:id/stays/:stayId',
+    async ({ params, request }) => {
+      sent.push([params['id'], params['stayId'], await request.json()]);
+      return HttpResponse.json({
+        success: true,
+        message: 'Stay changed',
+        data: answer,
+      });
+    },
+  );
+}
 
 module('Integration | Component | members/stays-card', function (hooks) {
   setupRenderingTest(hooks);
@@ -48,5 +70,38 @@ module('Integration | Component | members/stays-card', function (hooks) {
     );
     assert.dom('[data-test-none] [data-test-stay]').doesNotExist();
     assert.dom('[data-test-none] [data-test-no-stays]').hasText('No stays');
+  });
+
+  test("Change dates opens with the stay's dates, sends only what changed, and shows the answer", async function (assert) {
+    // GIVEN Maruf lived here from 1 Sep and left on 2 Dec
+    // WHEN  the owner presses Change dates and moves the day he left to 4 Dec
+    // THEN  the dialog opened with both dates; only the day he left is sent;
+    //       the dialog closes and the card shows the stay from the answer
+    const sent: unknown[] = [];
+    worker.use(
+      changeStayApi(
+        {
+          editable: true,
+          stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-04' }],
+          status: 'inactive',
+          meals_written: 0,
+          meals_removed: 0,
+        },
+        sent,
+      ),
+    );
+    await render(
+      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+    );
+
+    await click('[data-test-change-stay]');
+    assert.dom('[data-test-stay-starts-on]').hasValue('2026-09-01');
+    assert.dom('[data-test-stay-ends-on]').hasValue('2026-12-02');
+    await fillIn('[data-test-stay-ends-on]', '2026-12-04');
+    await click('[data-test-change-stay-save]');
+
+    assert.deepEqual(sent, [[MARUF.id, 's1', { ends_on: '2026-12-04' }]]);
+    assert.dom('[data-test-change-stay-dialog]').doesNotExist();
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 4 Dec 2026');
   });
 });
