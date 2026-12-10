@@ -12,6 +12,11 @@ import {
   publicMembersApi,
 } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
+import {
+  mealMonth,
+  mealMonthApi,
+  todaysMealsApi,
+} from 'colivo-web/tests/helpers/meals';
 
 type Schemas = components['schemas'];
 
@@ -140,6 +145,52 @@ module('Acceptance | stays', function (hooks) {
       `GET members/${maruf.id}/stays`,
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
       'GET members',
+    ]);
+  });
+
+  test('after a stay change, Meals reads the grid and today once more', async function (assert) {
+    // GIVEN the owner opened Meals, then Maruf's page, a moment ago
+    // WHEN  they move Maruf's start to 19 Nov, which writes 2 meals, and
+    //       open Meals again
+    // THEN  Meals reads the grid and today's meals again (both stale), and
+    //       the open requests (always fresh, B88)
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...membersApi([owner, maruf]),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+      http.patch('*/api/v1/members/:id/stays/:stayId', () => {
+        const changed: Schemas['StaysChangedOut'] = {
+          editable: true,
+          stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
+          status: 'active',
+          meals_written: 2,
+          meals_removed: 0,
+        };
+        return HttpResponse.json({
+          success: true,
+          message: 'Stay changed',
+          data: changed,
+        });
+      }),
+    );
+    await visit('/meals');
+    await visit(marufPage);
+    log.clear();
+
+    await click('[data-test-change-stay]');
+    await fillIn('[data-test-stay-starts-on]', '2026-11-19');
+    await click('[data-test-change-stay-save]');
+    await visit('/meals');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET meal-change-requests',
+      'GET meals',
+      'GET meals/today',
+      'GET members',
+      `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
     ]);
   });
 });

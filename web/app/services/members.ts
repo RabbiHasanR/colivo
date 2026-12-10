@@ -91,6 +91,10 @@ export default class MembersService extends Service {
     // once more, so their page and the list show them (B8).
     this.store.markStale('member');
     await this.list();
+    // Meals were written or removed on the days that moved (B10, B11):
+    // today's meals and the grids are read again when next shown.
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
     return staysFrom(answer) as StaysChanged;
   }
 

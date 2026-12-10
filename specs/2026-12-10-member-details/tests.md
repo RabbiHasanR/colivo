@@ -103,6 +103,7 @@ stays read with one stay from the join date.
 
 - [x] T11.1 unit — `test_days_removed_from_a_stay_lose_their_meals_and_pending_requests` (meals) ✅: Maruf's meals on the removed days are deleted (each a `delete` change row) and his pending request there is declined; count returned; his billable meals drop
 - [x] T11.2 web integration — the dialog shows "Meals on days outside the new dates are removed."; after a save the card says "2 meals removed" ✅
+- [x] T11.3 web acceptance — after a stay change, Meals reads the grid and today's meals once more (both stale) ✅ _(added while building, approved 10 Dec 2026)_
 
 ### B12 — Moving the day they left moves the room stay and shares with it
 
