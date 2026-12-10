@@ -96,7 +96,7 @@ checks only the 400, which the shared date rule keeps.
 
 ### B12 — Moving the day they left moves the room stay and shares with it
 
-- [x] T12.1 unit — `test_moving_a_leaving_moves_the_room_stay_and_shares_that_ended_with_it`: left 10 Dec, moved to 12 Dec: the room stay and the rent share that ended on 10 Dec now end on 12 Dec; an older room stay is untouched
+- [x] T12.1 unit — `test_moving_a_leaving_moves_the_room_stay_and_shares_that_ended_with_it` ✅: left 10 Dec, moved to 12 Dec: the room stay and the rent share that ended on 10 Dec now end on 12 Dec; an older room stay is untouched
 
 ### B13 — Another home's member or stay is 404
 

@@ -6,8 +6,10 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts import service, stays
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
-from app.modules.accounts.schemas import StayChangeIn
+from app.modules.accounts.schemas import DeactivateIn, StayChangeIn
+from app.modules.bills.models import BillCategory, BillClass
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes.models import ExpenseShare, Room, RoomAssignment
 from tests.conftest import MovableClock, new_member
 
 
@@ -268,3 +270,59 @@ def test_moving_the_first_stays_start_moves_the_join_date(
 
     listed = service.list_members(session, owner, clock())
     assert {each.name: each.joined_on for each in listed}["Maruf"] == date(2026, 11, 5)
+
+
+def test_moving_a_leaving_moves_the_room_stay_and_shares_that_ended_with_it(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf lived in Room B in October, in Room A from 1 Nov 2026, and
+          shared the Landlord rent from 1 Nov; he was deactivated on 10 Nov,
+          which ended his Room A stay and his share that day
+    WHEN  the owner moves the day he left to 12 Nov
+    THEN  his Room A stay and his share now end on 12 Nov; Room B's is as it
+          was
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    room_a = Room(home_id=owner.home_id, name="Room A")
+    room_b = Room(home_id=owner.home_id, name="Room B")
+    rent = BillCategory(
+        home_id=owner.home_id, name="Landlord rent", bill_class=BillClass.RENT
+    )
+    session.add_all([room_a, room_b, rent])
+    session.flush()
+    in_b = RoomAssignment(
+        home_id=owner.home_id,
+        room_id=room_b.id,
+        membership_id=maruf.id,
+        starts_on=date(2026, 10, 1),
+        ends_on=date(2026, 11, 1),
+    )
+    in_a = RoomAssignment(
+        home_id=owner.home_id,
+        room_id=room_a.id,
+        membership_id=maruf.id,
+        starts_on=date(2026, 11, 1),
+    )
+    share = ExpenseShare(
+        home_id=owner.home_id,
+        membership_id=maruf.id,
+        bill_category_id=rent.id,
+        starts_on=date(2026, 11, 1),
+    )
+    session.add_all([in_b, in_a, share])
+    session.flush()
+    service.deactivate(
+        session, owner, maruf.id, DeactivateIn(on=date(2026, 11, 10)), clock()
+    )
+    [stay] = stays_of(session, maruf)
+    change = StayChangeIn(ends_on=date(2026, 11, 12))
+
+    stays.change_stay(session, owner, maruf.id, stay.id, change, clock())
+
+    session.expire_all()
+    assert (in_a.ends_on, share.ends_on, in_b.ends_on) == (
+        date(2026, 11, 12),
+        date(2026, 11, 12),
+        date(2026, 11, 1),
+    )

@@ -19,6 +19,7 @@ from app.modules.accounts.schemas import (
 )
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
+from app.modules.homes import service as homes_service
 from app.modules.homes.dates import day_text, home_today
 from app.modules.meals import service as meals_service
 
@@ -108,6 +109,8 @@ def apply_dates(
 
     The member's meals follow: days added get their defaults on confirmed
     sessions (B10); days removed lose their meals and pending requests (B11).
+    The room stay and shares that ended with it move with the day they left
+    (B12).
 
     Args:
         session: The database session.
@@ -154,6 +157,8 @@ def apply_dates(
         removed.append((stay.starts_on, starts_on))
     if ends_on is not None and (stay.ends_on is None or ends_on < stay.ends_on):
         removed.append((ends_on, stay.ends_on or LAST_DAY))
+    if stay.ends_on is not None and ends_on is not None and ends_on != stay.ends_on:
+        homes_service.move_leaving(session, member, stay.ends_on, ends_on)
     stay.starts_on, stay.ends_on = starts_on, ends_on
     written = sum(
         meals_service.write_defaults_on_confirmed(session, editor, member, start, end)

@@ -619,6 +619,31 @@ def leave_home(session: Session, member: Membership, on: date) -> None:
     end_from(session, ExpenseShare, member, on)
 
 
+def move_leaving(
+    session: Session, member: Membership, old_end: date, new_end: date
+) -> None:
+    """Move the room stays and shares that ended with a stay (not committed).
+
+    The counterpart of ``leave_home`` when the day a member left is corrected
+    (Phase 3b, B12); no beds check, since past days hold no new bed.
+
+    Args:
+        session: The database session.
+        member: Whose stay was corrected.
+        old_end: The day they left before.
+        new_end: The day they left now.
+    """
+    for table in (RoomAssignment, ExpenseShare):
+        rows = session.exec(
+            select(table).where(
+                table.membership_id == member.id, table.ends_on == old_end
+            )
+        ).all()
+        for row in rows:
+            row.ends_on = new_end
+    session.flush()
+
+
 def room_months(today: date) -> list[date]:
     """The months, by their 1st, a room may be joined or left from (B123)."""
     return [month_start(today), next_month_start(today)]
