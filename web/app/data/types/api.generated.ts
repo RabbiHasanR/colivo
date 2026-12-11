@@ -1474,7 +1474,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel Away
-         * @description Cancel away days; days already past stay (B5).
+         * @description Cancel away days: a member's days already past stay (B5, B13).
          */
         post: operations["cancel_away_api_v1_away_days__away_id__cancel_post"];
         delete?: never;
