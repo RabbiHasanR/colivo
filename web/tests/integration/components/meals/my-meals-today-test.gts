@@ -10,6 +10,7 @@ import {
   MARUF_ID,
   RABBI_ID,
   askChangeApi,
+  awayDaysApi,
   planMealsApi,
   undoMealsApi,
   refuseMealsApi,
@@ -834,5 +835,20 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
     assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1.5');
     assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).doesNotExist();
+  });
+
+  test("I'm away… beside Plan days opens the away popup", async function (assert) {
+    // GIVEN Maruf lives here, with no away days
+    // WHEN  he presses I'm away…
+    // THEN  the away popup opens
+    worker.use(awayDaysApi([]));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-away-days]');
+
+    assert.dom('[data-test-away-days]').hasText("I'm away…");
+    assert.dom('[data-test-away-dialog]').exists();
   });
 });

@@ -124,6 +124,15 @@ export const schemas = [
     eating: true,
     sessions: true,
   }),
+  // A member's away days (Phase 3c, B1).
+  resource<Schemas['AwayOut']>('away-day', {
+    membership_id: true,
+    first_day: true,
+    last_day: true,
+    note: true,
+    status: true,
+    added_by: true,
+  }),
   resource<Schemas['MealDefaultsOut']>('meal-defaults', {
     uses_home_default: true,
     sessions: true,

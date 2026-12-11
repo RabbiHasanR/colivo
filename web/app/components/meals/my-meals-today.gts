@@ -24,6 +24,7 @@ import Button from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import AskChangeDialog from './ask-change-dialog';
+import AwayDialog from './away-dialog';
 import MealStepper from './meal-stepper';
 import PlanDaysDialog from './plan-days-dialog';
 
@@ -141,6 +142,8 @@ export default class MyMealsToday extends Component {
   @tracked refusal: string | null = null;
   /** Plan days is open (B60). */
   @tracked planning = false;
+  /** I'm away is open (B1). */
+  @tracked away = false;
   /** The locked session I am asking to change, while its popup is open. */
   @tracked asking: TodaySession | null = null;
 
@@ -241,6 +244,10 @@ export default class MyMealsToday extends Component {
 
   @action plan(open: boolean): void {
     this.planning = open;
+  }
+
+  @action goAway(open: boolean): void {
+    this.away = open;
   }
 
   @action ask(session: TodaySession | null): void {
@@ -481,6 +488,12 @@ export default class MyMealsToday extends Component {
               data-test-plan-days
               {{on "click" (fn this.plan true)}}
             >Plan days…</button>
+            <button
+              type="button"
+              class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+              data-test-away-days
+              {{on "click" (fn this.goAway true)}}
+            >I'm away…</button>
           </div>
           {{#let (lockNote this.sessions) as |note|}}
             {{#if note}}
@@ -506,6 +519,9 @@ export default class MyMealsToday extends Component {
             @members={{this.meals.today.members}}
             @onClose={{fn this.plan false}}
           />
+        {{/if}}
+        {{#if this.away}}
+          <AwayDialog @today={{this.date}} @onClose={{fn this.goAway false}} />
         {{/if}}
         {{#if this.asking}}
           {{#let (mealIn me this.asking) as |meals|}}

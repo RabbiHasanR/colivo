@@ -18,8 +18,8 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 - [x] T1.1 unit — `test_a_member_adds_away_days_from_today` ✅ (`test_away.py`): Maruf adds 12–15 Dec with "Visiting family" on 12 Dec; the row is approved, created by Maruf, and the answer's `away` has the dates and note
 - [x] T1.2 integration — `GET /away-days` ✅ gives a member their own away days, latest first, with `added_by`; cancelled ones left out
-- [x] T1.3 web integration — the away dialog lists my current and coming away days ("12–15 Dec · Visiting family") with Change and Cancel
-- [x] T1.4 web integration — Home's My meals today has an **I'm away…** button beside Plan days that opens the dialog
+- [x] T1.3 web integration — the away dialog lists my current and coming away days ✅ ("12–15 Dec · Visiting family") with Change and Cancel
+- [x] T1.4 web integration — Home's My meals today has an **I'm away…** button beside Plan days that opens the dialog ✅
 
 ### B2 — Every session that is on becomes Not eating; guests stay; today's closed ones are skipped
 
@@ -27,7 +27,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T2.2 unit — `test_away_days_skip_todays_closed_and_confirmed_sessions` ✅: at 1 pm on 12 Dec, Lunch closed and Dinner confirmed are left as they were and listed as `locked` and `confirmed`
 - [x] T2.3 unit — `test_away_days_answer_todays_and_this_months_change` ✅: `today` has Maruf's meals and Cook for after; `month` has this month's cells only when the days run into January; `away_until` is 14 Dec
 - [x] T2.4 web integration — saving away days shows the skipped list ("Lunch today was already closed: ask to change")
-- [x] T2.5 web unit — `awayDaysText`: "12–15 Dec", "30 Nov–2 Dec", "12 Dec" for one day
+- [x] T2.5 web unit — `daysText` ✅ (`utils/meals.ts`: Plan days' run text, now exported, as away days read the same): "21–23 Nov", "30 Nov – 2 Dec", "21 Nov" for one day
 
 ### B3 — A default never counts on an approved away day
 

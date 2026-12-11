@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import {
   answerOf,
+  daysText,
   mealCount,
   mealText,
   myDefaultsIn,
@@ -202,5 +203,14 @@ module('Unit | Utils | meals', function () {
       planDoneText(2, skipped, sessions, members),
       'Saved 2. Skipped: Maruf, Lunch, 26 Nov, confirmed · Rabbi Hasan, Dinner, 27 Nov, closed',
     );
+  });
+
+  test('daysText writes a run of days as the screens do', function (assert) {
+    // GIVEN one day, days in one month, and days across two months
+    // WHEN  each is written
+    // THEN  "21 Nov", "21–23 Nov", "30 Nov – 2 Dec"
+    assert.strictEqual(daysText('2026-11-21', '2026-11-21'), '21 Nov');
+    assert.strictEqual(daysText('2026-11-21', '2026-11-23'), '21–23 Nov');
+    assert.strictEqual(daysText('2026-11-30', '2026-12-02'), '30 Nov – 2 Dec');
   });
 });

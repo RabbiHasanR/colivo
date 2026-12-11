@@ -50,6 +50,9 @@ export type MealDefaults = Schemas['MealDefaultsOut'];
 export type MyDefaultsFields = Schemas['MyDefaultsIn'];
 export type MealDefaultFields = Schemas['MealDefaultIn'];
 
+/** A member's away days (Phase 3c). */
+export type AwayDay = Schemas['AwayOut'];
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 export type NewMealSessionFields = Schemas['NewMealSessionIn'];
@@ -223,4 +226,9 @@ export function saveHomeDefaults(defaults: MealDefaultFields[]) {
     ...DEFAULTS,
     replaces: 'meal-defaults',
   });
+}
+
+/** My away days, latest first (B1): a record each, kept in the cache. */
+export function getAwayDays() {
+  return readRequest('away-days', { resource: 'away-day' });
 }
