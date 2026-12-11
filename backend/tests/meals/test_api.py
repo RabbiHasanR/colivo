@@ -3317,7 +3317,7 @@ def test_unknown_away_days_answer_404(
 
 @pytest.mark.xfail(
     strict=True,
-    reason="acceptance: the owner and managers add anyone's away days, past days included",
+    reason="acceptance: the owner and managers add anyone's past away days",
 )
 def test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating(
     client: TestClient,
