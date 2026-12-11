@@ -3033,3 +3033,23 @@ def test_a_member_can_still_ask_to_change_on_an_away_day(
     asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
 
     assert asked.status == RequestStatus.PENDING
+
+
+def test_todays_meals_never_carry_a_note(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov, "Visiting family"
+    WHEN  Hijam reads today's meals
+    THEN  they say Maruf is away until 22 Nov; the note is nowhere in them
+    """
+    days = away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+    days.note = "Visiting family"
+    session.flush()
+
+    today = service.todays_meals(session, flat.hijam, clock())
+
+    assert "Visiting family" not in today.model_dump_json()
+    assert {each.name: each.away_until for each in today.members}["Maruf"] == date(
+        2026, 11, 22
+    )

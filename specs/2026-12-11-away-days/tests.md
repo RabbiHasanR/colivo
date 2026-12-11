@@ -72,10 +72,10 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B8 — Note: 200 characters, blank is none, seen only by the member and staff
 
-- [x] T8.1 integration — `PATCH /away-days/{id}` with a 201-character note is 422 (the endpoint's one 422)
-- [x] T8.2 unit — `test_a_blank_note_is_saved_as_none`: "   " is stored as null
-- [x] T8.3 unit — `test_absence_note_check` (`test_models.py`): the database refuses a blank and a 201-character note
-- [x] T8.4 unit — `test_todays_meals_never_carry_a_note`: `/meals/today` gives Hijam the dates only (`away_until`), no note anywhere
+- [x] T8.1 integration — `PATCH /away-days/{id}` ✅ with a 201-character note is 422 (the endpoint's one 422)
+- [x] T8.2 unit — `test_a_blank_note_is_saved_as_none` ✅: "   " is stored as null
+- [x] T8.3 unit — `test_absence_note_check` ✅ (`test_models.py`): the database refuses a blank and a 201-character note
+- [x] T8.4 unit — `test_todays_meals_never_carry_a_note` ✅: `/meals/today` gives Hijam the dates only (`away_until`), no note anywhere
 - [ ] T8.5 web — the note limit in the form _(not selected: the API's 422 is shown as any refusal, as T7.5)_
 
 ### B9 — History is kept

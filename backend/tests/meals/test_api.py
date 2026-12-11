@@ -3147,3 +3147,23 @@ def test_away_days_with_the_last_day_before_the_first_answer_422(
 
     assert response.status_code == 422
     assert session.exec(select(Absence)).all() == []
+
+
+def test_changing_away_days_with_a_note_over_200_characters_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 23-24 Nov; Maruf is logged in
+    WHEN  he changes their note to 201 characters
+    THEN  it answers 422
+    """
+    days = away_row(session, flat.maruf, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.patch(f"/api/v1/away-days/{days.id}", json={"note": "x" * 201})
+
+    assert response.status_code == 422

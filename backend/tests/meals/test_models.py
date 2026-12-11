@@ -472,3 +472,16 @@ def test_absence_last_day_not_before_first_day(session: Session, flat: Flat) -> 
 
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+@pytest.mark.parametrize("note", ["   ", "x" * 201], ids=["blank", "201 characters"])
+def test_absence_note_check(session: Session, flat: Flat, note: str) -> None:
+    """
+    GIVEN away days with a blank note, or one of 201 characters
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(maruf_away(flat, note=note))
+
+    with pytest.raises(IntegrityError):
+        session.flush()

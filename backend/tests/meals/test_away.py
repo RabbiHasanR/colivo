@@ -534,3 +534,21 @@ def test_overlapping_away_days_are_refused(
             "Maruf is already away 21–23 Nov 2026.",
         )
     assert after.away.first_day == date(2026, 11, 24)
+
+
+def test_a_blank_note_is_saved_as_none(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10:00 on 21 Nov
+    WHEN  Maruf adds away days with a note of three spaces
+    THEN  they are saved with no note
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=TODAY, note="   "),
+        clock(),
+    )
+
+    assert session.get_one(Absence, added.away.id).note is None

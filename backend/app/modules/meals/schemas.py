@@ -7,6 +7,7 @@ from typing import Annotated, Self
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     Field,
     StringConstraints,
     model_validator,
@@ -729,10 +730,30 @@ class PlannedOut(BaseModel):
     sessions: list[PlannedSessionOut]
 
 
-# An away days note: trimmed, 1 to 200 characters (B8).
+def blank_to_none(value: object) -> object:
+    """Read a blank note as no note (B8).
+
+    Args:
+        value: The note as sent.
+
+    Returns:
+        None for a string of only spaces; else the value as sent.
+    """
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+# An away days note: trimmed, 1 to 200 characters; blank is none (B8).
 AwayNote = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=AWAY_NOTE_MAX),
+    Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=AWAY_NOTE_MAX
+        ),
+    ]
+    | None,
+    BeforeValidator(blank_to_none),
 ]
 
 
@@ -743,7 +764,7 @@ class AwayIn(BaseModel):
     membership_id: uuid.UUID | None = None
     first_day: date
     last_day: date
-    note: AwayNote | None = None
+    note: AwayNote = None
 
     @model_validator(mode="after")
     def last_not_before_first(self) -> Self:
@@ -767,7 +788,7 @@ class AwayChangeIn(BaseModel):
 
     first_day: date | None = None
     last_day: date | None = None
-    note: AwayNote | None = None
+    note: AwayNote = None
 
 
 class AwayOut(BaseModel):
