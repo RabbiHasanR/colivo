@@ -923,4 +923,47 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert.dom('[data-test-not-eating-today]').doesNotExist();
     assert.dom('[data-test-away-days]').exists();
   });
+
+  test("when I'm away today I still ask to change, open meals too", async function (assert) {
+    // GIVEN Maruf is away today; lunch is locked, dinner is still open
+    // WHEN  he presses Ask to change on dinner, + twice on Guests, and Send
+    // THEN  both meals offer Ask to change; one request is sent with own 0
+    //       and 1 guest; the note says only "Bringing a guest? Ask to
+    //       change."
+    const sent: ChangeRequestFields[] = [];
+    worker.use(askChangeApi(sent));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
+      ],
+      members: [
+        {
+          ...todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          away_until: '2026-11-23',
+        },
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom(`[data-test-ask-change="${LUNCH_ID}"]`).exists();
+    await click(`[data-test-ask-change="${DINNER_ID}"]`);
+    await click('[data-test-ask-dialog] [data-test-more="guests"]');
+    await click('[data-test-ask-dialog] [data-test-more="guests"]');
+    await click('[data-test-ask-send]');
+
+    assert.deepEqual(sent, [
+      {
+        meal_session_id: DINNER_ID,
+        served_on: '2026-11-21',
+        own: '0',
+        guests: '1',
+      },
+    ]);
+    assert
+      .dom('[data-test-my-meals-note]')
+      .hasText('Bringing a guest? Ask to change.');
+  });
 });

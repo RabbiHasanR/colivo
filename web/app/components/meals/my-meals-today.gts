@@ -116,11 +116,15 @@ function canAsk(session: TodaySession): boolean {
   return session.my_request !== 'pending';
 }
 
+const ASK_FOR_GUESTS = 'Bringing a guest? Ask to change.';
+
 /**
  * Why a session is locked, and which can still change, as the design
- * writes it (B21, B36); none while nothing is locked for me.
+ * writes it (B21, B36); none while nothing is locked for me. While I'm
+ * away I ask about every meal, so only the guest line is left (B6).
  */
-function lockNote(sessions: TodaySession[]): string | null {
+function lockNote(sessions: TodaySession[], me: TodayMember): string | null {
+  if (me.away_until) return ASK_FOR_GUESTS;
   const locked = sessions.filter((session) => session.locked);
   if (!locked.length) return null;
   const open = sessions.filter((session) => !session.locked);
@@ -129,7 +133,7 @@ function lockNote(sessions: TodaySession[]): string | null {
         `You can change ${open.map((session) => inSentence(session.name)).join(' and ')} until ${open.length > 1 ? 'they close or are' : 'it closes or is'} confirmed.`,
       ]
     : [];
-  return [...locked.map(whyLocked), ...still].join(' ');
+  return [...locked.map(whyLocked), ...still, ASK_FOR_GUESTS].join(' ');
 }
 
 /**
@@ -374,6 +378,32 @@ export default class MyMealsToday extends Component {
               data-test-my-away
             >You're away until
               {{dayMonth me.away_until}}. Shorten your away days first.</p>
+            {{! Away, every meal is asked about, open ones too (B6). }}
+            <div class="flex w-full flex-col gap-2">
+              {{#each this.sessions as |session|}}
+                <span class="flex flex-wrap items-center gap-x-3">
+                  <span
+                    class="text-xs text-muted sm:w-36"
+                    data-test-my-session={{session.id}}
+                  >{{sessionLabel session}}</span>
+                  {{#let (requestText session) as |text|}}
+                    {{#if text}}
+                      <span
+                        class="text-xs text-muted"
+                        data-test-my-request={{session.id}}
+                      >{{text}}</span>
+                    {{/if}}
+                  {{/let}}
+                  {{#if (canAsk session)}}
+                    <Button
+                      @variant="link"
+                      data-test-ask-change={{session.id}}
+                      {{on "click" (fn this.ask session)}}
+                    >Ask to change</Button>
+                  {{/if}}
+                </span>
+              {{/each}}
+            </div>
           {{else}}
             <div class="flex w-full flex-col gap-4 sm:gap-2">
               {{#each this.sessions as |session|}}
@@ -511,12 +541,12 @@ export default class MyMealsToday extends Component {
               {{on "click" (fn this.goAway true)}}
             >I'm away…</button>
           </div>
-          {{#let (lockNote this.sessions) as |note|}}
+          {{#let (lockNote this.sessions me) as |note|}}
             {{#if note}}
               <p
                 class="basis-full text-xs leading-normal text-muted"
                 data-test-my-meals-note
-              >{{note}} Bringing a guest? Ask to change.</p>
+              >{{note}}</p>
             {{/if}}
           {{/let}}
           {{#if this.refusal}}
