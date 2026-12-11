@@ -80,8 +80,8 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B9 — History is kept
 
-- [x] T9.1 unit — `test_away_days_history`: add, change and cancel each make an `absence` change-log row with who, the old and new `first_day`, `last_day`, `note` and `status`; the cancelled row is still there
-- [x] T9.2 unit — `test_meals_written_and_put_back_are_in_meal_history`: one `meal_entry` create on adding, one delete on cancelling, `changed_by` Maruf
+- [x] T9.1 unit — `test_away_days_history` ✅: add, change and cancel each make an `absence` change-log row with who, the old and new `first_day`, `last_day`, `note` and `status`; the cancelled row is still there
+- [x] T9.2 unit — `test_meals_written_and_put_back_are_in_meal_history` ✅: one `meal_entry` create on adding, one delete on cancelling, `changed_by` Maruf
 
 ### B10 — Another member's away days 403; another home's 404
 

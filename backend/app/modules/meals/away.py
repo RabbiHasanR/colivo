@@ -13,6 +13,8 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import day_text, home_today, month_start
 from app.modules.homes.models import Home
 from app.modules.meals import eating, service
@@ -96,6 +98,7 @@ def add_away(
         created_by=adder.id,
     )
     session.add(absence)
+    record(session, adder, absence, None)
     changed, skipped = go_away(session, adder, member, days_of(absence), now)
     session.commit()
     return changed_out(session, absence, skipped, changed, now)
@@ -128,11 +131,13 @@ def change_away(
     first = data.first_day or absence.first_day
     last = data.last_day or absence.last_day
     check_days(session, member, first, last, absence.id)
+    old_values = away_values(absence)
     before = days_of(absence)
     absence.first_day, absence.last_day = first, last
     if "note" in data.model_fields_set:
         absence.note = data.note
     session.add(absence)
+    record(session, editor, absence, old_values)
     after = days_of(absence)
     changed, skipped = go_away(session, editor, member, after - before, now)
     back, kept = come_back(session, editor, member, before - after, now)
@@ -257,6 +262,7 @@ def cancel_away(
     absence = approved_away(session, away_id)
     [member] = eating.members_of(session, editor, [absence.membership_id])
     today = home_today(session, member.home_id, now)
+    old_values = away_values(absence)
     before = days_of(absence)
     if absence.first_day < today:
         absence.last_day = today - timedelta(days=1)
@@ -265,6 +271,7 @@ def cancel_away(
         absence.status = AbsenceStatus.CANCELLED
         after = set()
     session.add(absence)
+    record(session, editor, absence, old_values)
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
     return changed_out(session, absence, kept, back, now)
@@ -287,6 +294,50 @@ def approved_away(session: Session, away_id: uuid.UUID) -> Absence:
     if absence.status != AbsenceStatus.APPROVED:
         raise HTTPException(409, AWAY_CANCELLED)
     return absence
+
+
+def away_values(absence: Absence) -> dict[str, str | None]:
+    """Away days as their history keeps them.
+
+    Args:
+        absence: The away days.
+
+    Returns:
+        Their days, note and status.
+    """
+    return {
+        "first_day": absence.first_day.isoformat(),
+        "last_day": absence.last_day.isoformat(),
+        "note": absence.note,
+        "status": absence.status,
+    }
+
+
+def record(
+    session: Session,
+    editor: Membership,
+    absence: Absence,
+    old_values: dict[str, str | None] | None,
+) -> None:
+    """Keep a change of away days in the history (B9; not committed).
+
+    Args:
+        session: The database session.
+        editor: Who changed them.
+        absence: The away days after the change.
+        old_values: Their values before; None when added.
+    """
+    session.flush()
+    history.record_change(
+        session,
+        home_id=absence.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.ABSENCE,
+        entity_id=absence.id,
+        action=ChangeAction.CREATE if old_values is None else ChangeAction.UPDATE,
+        old_values=old_values,
+        new_values=away_values(absence),
+    )
 
 
 def days_of(absence: Absence) -> set[date]:

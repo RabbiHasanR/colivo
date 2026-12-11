@@ -6,7 +6,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
-from app.modules.history.models import ChangeEntity, ChangeLog
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import away, service
 from app.modules.meals.models import Absence, AbsenceStatus, MealEntry
 from app.modules.meals.schemas import AwayChangeIn, AwayIn, SkippedOut, SkipReason
@@ -552,3 +552,89 @@ def test_a_blank_note_is_saved_as_none(
     )
 
     assert session.get_one(Absence, added.away.id).note is None
+
+
+def test_away_days_history(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """
+    GIVEN it is 10:00 on 21 Nov
+    WHEN  Maruf adds away days 23-25 Nov, "Visiting family", ends them on
+          24 Nov, then cancels them
+    THEN  the history has each, by Maruf, with the days, note and status
+          before and after; the cancelled away days are still there
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(
+            first_day=date(2026, 11, 23),
+            last_day=date(2026, 11, 25),
+            note="Visiting family",
+        ),
+        clock(),
+    )
+    away.change_away(
+        session,
+        flat.maruf,
+        added.away.id,
+        AwayChangeIn(last_day=date(2026, 11, 24)),
+        clock(),
+    )
+    away.cancel_away(session, flat.maruf, added.away.id, clock())
+
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.ABSENCE)
+        .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+    ).all()
+    first = {
+        "first_day": "2026-11-23",
+        "last_day": "2026-11-25",
+        "note": "Visiting family",
+        "status": "approved",
+    }
+    shorter = first | {"last_day": "2026-11-24"}
+    assert [
+        (row.action, row.entity_id, row.changed_by, row.old_values, row.new_values)
+        for row in rows
+    ] == [
+        (ChangeAction.CREATE, added.away.id, flat.maruf.id, None, first),
+        (ChangeAction.UPDATE, added.away.id, flat.maruf.id, first, shorter),
+        (
+            ChangeAction.UPDATE,
+            added.away.id,
+            flat.maruf.id,
+            shorter,
+            shorter | {"status": "cancelled"},
+        ),
+    ]
+    assert session.get_one(Absence, added.away.id).status == AbsenceStatus.CANCELLED
+
+
+def test_meals_written_and_put_back_are_in_meal_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10:00 on 21 Nov; Lunch and Dinner are on
+    WHEN  Maruf adds away days on 23 Nov, then cancels them
+    THEN  the meal history has his Lunch and Dinner written, then removed,
+          each by Maruf
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 23), last_day=date(2026, 11, 23)),
+        clock(),
+    )
+    away.cancel_away(session, flat.maruf, added.away.id, clock())
+
+    rows = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
+        .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+    ).all()
+    assert [(row.action, row.changed_by) for row in rows] == [
+        (ChangeAction.CREATE, flat.maruf.id),
+        (ChangeAction.CREATE, flat.maruf.id),
+        (ChangeAction.DELETE, flat.maruf.id),
+        (ChangeAction.DELETE, flat.maruf.id),
+    ]
