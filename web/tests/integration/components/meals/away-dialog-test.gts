@@ -9,7 +9,10 @@ import {
   awayChanged,
   awayDay,
   awayDaysApi,
+  cancelAwayApi,
+  changeAwayApi,
   todaySession,
+  type AwayChangeFields,
   type AwayFields,
 } from 'colivo-web/tests/helpers/meals';
 import AwayDialog from 'colivo-web/components/meals/away-dialog';
@@ -99,5 +102,77 @@ module('Integration | Component | meals/away-dialog', function (hooks) {
     assert
       .dom('[data-test-away-skipped]')
       .hasText('Lunch today was already closed: ask to change.');
+  });
+
+  test('Change fills the form with the away days and sends only what changed', async function (assert) {
+    // GIVEN Maruf is away 23–25 Nov, "Visiting family"
+    // WHEN  he presses Change, sets To 24 Nov and saves
+    // THEN  the form shows 23 Nov, 25 Nov and the note; one change is sent,
+    //       with only the new last day; nothing was left, so it closes
+    const sent: AwayChangeFields[] = [];
+    let closed = 0;
+    const days = awayDay('away-1', '2026-11-23', '2026-11-25', {
+      note: 'Visiting family',
+    });
+    worker.use(
+      awayDaysApi([days]),
+      changeAwayApi(
+        awayChanged({ ...days, last_day: '2026-11-24' }, null),
+        sent,
+      ),
+    );
+    const close = () => (closed += 1);
+    await render(
+      <template>
+        <AwayDialog
+          @today={{TODAY}}
+          @sessions={{SESSIONS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-away-change="away-1"]');
+    assert.dom('[data-test-away-from]').hasValue('2026-11-23');
+    assert.dom('[data-test-away-to]').hasValue('2026-11-25');
+    assert.dom('[data-test-away-note]').hasValue('Visiting family');
+    await fillIn('[data-test-away-to]', '2026-11-24');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(sent, [{ last_day: '2026-11-24' }]);
+    assert.strictEqual(closed, 1);
+  });
+
+  test('Cancel asks first, then cancels and the list loses them', async function (assert) {
+    // GIVEN Maruf is away 23–25 Nov
+    // WHEN  he presses Cancel, then confirms
+    // THEN  he is asked "Cancel your away days 23–25 Nov?"; one cancel is
+    //       sent for them; the list is read again and they are gone
+    const sent: string[] = [];
+    const days = awayDay('away-1', '2026-11-23', '2026-11-25');
+    worker.use(
+      awayDaysApi([days], []),
+      cancelAwayApi(awayChanged({ ...days, status: 'cancelled' }, null), sent),
+    );
+    const close = () => {};
+    await render(
+      <template>
+        <AwayDialog
+          @today={{TODAY}}
+          @sessions={{SESSIONS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await click('[data-test-away-cancel="away-1"]');
+    assert
+      .dom('[data-test-away-cancel-dialog]')
+      .includesText('Cancel your away days 23–25 Nov?');
+    assert.deepEqual(sent, []);
+    await click('[data-test-confirm]');
+
+    assert.deepEqual(sent, ['away-1']);
+    assert.dom('[data-test-away-row="away-1"]').doesNotExist();
   });
 });

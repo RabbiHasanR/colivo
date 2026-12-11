@@ -53,6 +53,7 @@ export type MealDefaultFields = Schemas['MealDefaultIn'];
 /** A member's away days (Phase 3c). */
 export type AwayDay = Schemas['AwayOut'];
 export type AwayFields = Schemas['AwayIn'];
+export type AwayChangeFields = Schemas['AwayChangeIn'];
 export type AwayChanged = Schemas['AwayChangedOut'];
 
 export type MealSession = Schemas['MealSessionOut'];
@@ -241,4 +242,14 @@ export function getAwayDays() {
  */
 export function addAwayDays(fields: AwayFields) {
   return jsonRequest('POST', 'away-days', fields);
+}
+
+/** Change away days' dates or note (B5), shown as an add is. */
+export function changeAwayDays(id: string, fields: AwayChangeFields) {
+  return jsonRequest('PATCH', `away-days/${id}`, fields);
+}
+
+/** Cancel away days (B5), shown as an add is. */
+export function cancelAwayDays(id: string) {
+  return jsonRequest('POST', `away-days/${id}/cancel`, {});
 }

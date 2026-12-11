@@ -3,6 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import {
   addAwayDays,
   addMealSession,
+  cancelAwayDays,
+  changeAwayDays,
   getAwayDays,
   removeMealSession,
   askChange,
@@ -23,6 +25,7 @@ import {
   undoConfirm,
   undoMeals,
   type AwayChanged,
+  type AwayChangeFields,
   type AwayDay,
   type AwayFields,
   type ChangeRequest,
@@ -61,6 +64,7 @@ import type Store from './store';
 // For components, which don't import the data layer.
 export type {
   AwayChanged,
+  AwayChangeFields,
   AwayDay,
   AwayFields,
   ChangeRequest,
@@ -327,6 +331,24 @@ export default class MealsService extends Service {
   async addAway(fields: AwayFields): Promise<AwayChanged> {
     const { content } = await this.store.request<AwayChanged>(
       addAwayDays(fields),
+    );
+    this.showAway(content);
+    return content;
+  }
+
+  /** Change away days' dates or note (B5), shown as an add is. */
+  async changeAway(id: string, fields: AwayChangeFields): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      changeAwayDays(id, fields),
+    );
+    this.showAway(content);
+    return content;
+  }
+
+  /** Cancel away days (B5); days already past stay. Shown as an add is. */
+  async cancelAway(id: string): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      cancelAwayDays(id),
     );
     this.showAway(content);
     return content;

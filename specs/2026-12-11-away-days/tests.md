@@ -39,7 +39,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 - [x] T4.1 unit — `test_todays_meals_give_away_until_for_those_away_today` ✅: Maruf away 10–15 Dec gets `away_until` 15 Dec on 12 Dec; Sadia, away from 14 Dec, and Karim get null
 - [x] T4.2 web unit — `awayTodayText` ✅: one member, two members ("Maruf, until 15 Dec; Sadia, until 13 Dec"), first names
-- [x] T4.3 web integration — Today's meals shows "Away today ✅: …" when someone is away and no line when nobody is
+- [x] T4.3 web integration — Today's meals shows "Away today: …" when someone is away and no line when nobody is ✅
 - [x] T4.4 web integration — after saving away days from today, the line and my meals change from the answer with no second read ✅
 
 ### B5 — Change dates and note, cancel; days taken out go back to the usual meals
@@ -51,7 +51,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T5.5 unit — `test_cancelling_away_days_not_started_sets_cancelled` ✅: 14–15 Dec cancelled on 12 Dec is `cancelled`, kept; its meals go back
 - [x] T5.6 unit — `test_a_member_cant_change_days_before_today` ✅ (400 `AWAY_PAST_DAYS`): an earlier or later first day when it is past, and a new last day before today (parameterised)
 - [x] T5.7 integration — `PATCH` ✅ 409 for cancelled away days; `POST …/cancel` 409 when already cancelled (parameterised)
-- [x] T5.8 web integration — Change in the dialog saves new dates; Cancel asks first, then removes the row and updates Home from the answer
+- [x] T5.8 web integration — Change in the dialog saves new dates; Cancel asks first, then removes the row and updates Home from the answer ✅
 
 ### B6 — A member's own meal change on an away day is refused; Plan days skips it
 

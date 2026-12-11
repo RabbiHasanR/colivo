@@ -2,14 +2,22 @@ import Component from '@glimmer/component';
 import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
-import type { AwayDay, AwayFields, TodaySession } from '../../services/meals';
+import type {
+  AwayChangeFields,
+  AwayChanged,
+  AwayDay,
+  AwayFields,
+  TodaySession,
+} from '../../services/meals';
 import { awaySkippedText } from '../../utils/away';
 import { daysText } from '../../utils/meals';
 import Button from '../ui/button';
+import ConfirmDialog from '../ui/confirm-dialog';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormDialog from '../ui/form-dialog';
@@ -25,9 +33,14 @@ interface AwayDialogSignature {
   };
 }
 
+/** Away days' days: "23–25 Nov". */
+function awayDays(away: AwayDay): string {
+  return daysText(away.first_day, away.last_day);
+}
+
 /** Away days as their line reads: "21–23 Nov · Visiting family". */
 function awayText(away: AwayDay): string {
-  const days = daysText(away.first_day, away.last_day);
+  const days = awayDays(away);
   return away.note ? `${days} · ${away.note}` : days;
 }
 
@@ -44,6 +57,10 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
   @tracked pickedFrom: string | null = null;
   @tracked to = '';
   @tracked note = '';
+  /** The away days being changed; none while adding. */
+  @tracked editing: AwayDay | null = null;
+  /** The away days asked about before they are cancelled. */
+  @tracked cancelling: AwayDay | null = null;
   /** The meals the save left as they were; the popup stays open to say so. */
   @tracked skipped: string | null = null;
 
@@ -72,6 +89,36 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
     };
   }
 
+  /** What a change sends: only the fields that differ from the away days. */
+  changedFields(away: AwayDay): AwayChangeFields {
+    const { first_day, last_day, note } = this.fields;
+    return {
+      ...(first_day !== away.first_day ? { first_day } : {}),
+      ...(last_day !== away.last_day ? { last_day } : {}),
+      ...((note ?? null) !== away.note ? { note: note ?? null } : {}),
+    };
+  }
+
+  /** Change: the form shows the away days to change (B5). */
+  @action edit(away: AwayDay): void {
+    this.editing = away;
+    this.pickedFrom = away.first_day;
+    this.to = away.last_day;
+    this.note = away.note ?? '';
+  }
+
+  @action askCancel(away: AwayDay | null): void {
+    this.cancelling = away;
+  }
+
+  /** Cancel the away days asked about, then read the list again (B5). */
+  @action async cancel(): Promise<void> {
+    if (!this.cancelling) return;
+    await this.meals.cancelAway(this.cancelling.id);
+    this.cancelling = null;
+    await this.readList();
+  }
+
   @action pickFrom(value: string): void {
     this.pickedFrom = value;
   }
@@ -86,7 +133,10 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
 
   @action async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const answer = await this.meals.addAway(this.fields);
+    const editing = this.editing;
+    const answer: AwayChanged = editing
+      ? await this.meals.changeAway(editing.id, this.changedFields(editing))
+      : await this.meals.addAway(this.fields);
     this.skipped = awaySkippedText(answer.skipped, this.args.sessions);
     if (!this.skipped) this.args.onClose();
   }
@@ -103,10 +153,12 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
             <Button
               @variant="link"
               data-test-away-change={{away.id}}
+              {{on "click" (fn this.edit away)}}
             >Change</Button>
             <Button
               @variant="link"
               data-test-away-cancel={{away.id}}
+              {{on "click" (fn this.askCancel away)}}
             >Cancel</Button>
           </span>
         </div>
@@ -151,5 +203,17 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
         >Save</Button>
       </form>
     </FormDialog>
+    {{#if this.cancelling}}
+      <ConfirmDialog
+        @title="Cancel your away days {{awayDays this.cancelling}}?"
+        @confirm="Cancel them"
+        @onConfirm={{this.cancel}}
+        @onCancel={{fn this.askCancel null}}
+        data-test-away-cancel-dialog
+      >
+        <p class="text-sm leading-normal">From today your meals go back to the
+          usual. Days already past stay away.</p>
+      </ConfirmDialog>
+    {{/if}}
   </template>
 }
