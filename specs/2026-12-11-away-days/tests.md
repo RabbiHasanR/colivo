@@ -91,3 +91,55 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T10.2 integration — `PATCH` ✅ and cancel on another member's away days from a member: 403 (parameterised)
 - [x] T10.3 integration — another home's member on `GET`/`POST`, and another home's away days on `PATCH`/cancel ✅: 404, and nothing changed (parameterised)
 - [x] T10.4 integration — `PATCH` ✅ and cancel with an unknown away id: 404
+
+## Group 3 — The owner and managers manage anyone's
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating`
+— GIVEN Maruf eats Lunch and Dinner by default and 18 Nov Lunch is confirmed;
+WHEN Rabbi adds Maruf's away days 18–19 Nov; THEN 201, and the November grid
+shows Maruf 0 ✗ in every Lunch and Dinner on 18–19 Nov, the confirmed one
+included, with nothing skipped.
+Web acceptance: `web/tests/acceptance/away-days-test.ts` › the owner adds
+away days on a member's page — Rabbi opens Maruf's page, presses Add away
+days, picks 18–19 Nov, saves; the Away days card shows "18–19 Nov 2026" and
+"Added by Rabbi".
+
+Design choices approved with the sketch (11 Dec 2026): the owner or a
+manager's Cancel cancels the whole away days, past days included; the form
+is taken out into `meals/away-form.gts`; away days reaching before today's
+month mark the grids to read again; confirmed days that come back get the
+default through `put_entry`; the card's words are Away days, Added by …,
+Add away days, No away days., "Add/Change Maruf's away days".
+
+### B11 — The Away days card on a member's page
+
+- [x] T11.1 integration — `GET /away-days?membership_id=` from Hijam gives Maruf's away days, latest first, with `added_by`
+- [x] T11.2 web integration — the card lists the member's away days latest first ("18–19 Nov 2026 · Visiting family", "Added by Rabbi") with Change and Cancel; none reads "No away days."
+- [x] T11.3 web integration — Add away days opens "Add Maruf's away days" with no earliest date; Save sends `membership_id`, `first_day`, `last_day`; the new row shows from the answer with no read
+- [x] T11.4 web integration — Change fills the form from the row and sends only what differs; the row shows the answer
+- [x] T11.5 web integration — Cancel asks "Cancel Maruf's away days 18–19 Nov?", Cancel them sends the cancel, and the row goes with no read
+- [x] T11.6 web unit — `withAway(list, away)` (`utils/away.ts`): adds latest first, replaces the same id, drops a cancelled one
+- [x] T11.7 web acceptance — the owner's visit to a member's page reads `away-days?membership_id=` once, with the stays; a member on anyone's page sees no card and reads no away days
+
+### B12 — Past days by the owner or a manager are Not eating, confirmed sessions included
+
+- [x] T12.1 unit — `test_staff_away_days_write_past_and_confirmed_meals` (`test_away.py`): Rabbi adds Maruf's 18–19 Nov; every Lunch and Dinner is own 0 ✗, confirmed 18 Nov Lunch included; `skipped` is empty
+- [x] T12.2 unit — `test_staff_past_away_days_change_billable_meals_at_once`: Maruf's November billable meals drop by the confirmed meal 18 Nov Lunch
+- [x] T12.3 unit — `test_a_manager_moves_away_days_into_the_past`: Hijam changes Maruf's 21–23 Nov to start 18 Nov; 18–20 Nov become Not eating, confirmed 18 Nov Lunch included
+- [x] T12.4 web unit — away days reaching before today's month mark the grids to read again (meals service); within this month, the grid takes the answer and reads nothing
+- [ ] T12.5 unit — each meal changed is in history _(not selected: `put_entry` writes it, T9.2 checks it)_
+- [ ] T12.6 unit — a member is still refused before today _(not selected: T7's existing test holds)_
+
+### B13 — Days taken out go back to the usual meals
+
+- [x] T13.1 unit — `test_a_confirmed_day_taken_out_gets_the_default_written`: Rabbi shortens Maruf's 18–19 Nov to 19 Nov; confirmed 18 Nov Lunch is own 1 (his default) with no mark, and its 1 guest stays
+- [x] T13.2 unit — `test_an_unconfirmed_past_day_taken_out_counts_the_default_again`: 18 Nov Dinner's entry is removed and Maruf's default counts in it
+- [x] T13.3 unit — `test_staff_cancel_cancels_the_whole_away_days`: Rabbi cancels Maruf's 18–23 Nov on 21 Nov; the row is cancelled and every day comes back (18 Nov Lunch with the default written)
+- [ ] T13.4 unit — a later day counts what is planned _(not selected: `put_back`, T5's existing test holds)_
+
+### B14 — The owner and every manager manage anyone's, the owner's included
+
+- [x] T14.1 integration — Hijam adds, changes and cancels Rabbi's away days, and Rabbi does Hijam's: 201, 200, 200 (parameterised)
+
+No new 403, 404 or 422 tests: no endpoint is added, and T10.1–T10.4 and
+T8.1 still cover them.
