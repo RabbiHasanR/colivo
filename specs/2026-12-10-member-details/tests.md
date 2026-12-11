@@ -146,6 +146,8 @@ the stays too, so they mark them stale and the member's page reads them again.
 - Meals are asked for only on days before today (agreed with the user, 11 Dec 2026): T16.5 is now `test_undoing_the_last_leaving_writes_the_meals_given_before_today`; T10.4 refuses a meal after today and today; T10.6 and T16.3 stop the days before today.
 - [x] T11.4 unit — `test_deactivating_from_a_past_day_removes_meals_and_requests_from_that_day` (meals) ✅ _(found in the manual check, 11 Dec 2026: Deactivate from a past day left the meals, still billed)_
 - [x] T11.5 web acceptance — after deactivating a member from a past day, Meals reads the grid and today once more ✅
+- [x] T7.6 web acceptance — `rooms-test.ts` › a refused room keeps the rooms table, and on Rooms next time ✅ _(found 11 Dec 2026: a refused room save crashed Rooms; a save that replaces a cached read is now kept under a key of its own, and only a success becomes the read)_
+- `refused-saves-test.ts`: Home rules, meal sessions and default meals keep their read after a refused save. These passed before the fix too (those pages were not affected); kept as guards for the shared save path.
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›
