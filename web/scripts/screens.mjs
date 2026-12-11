@@ -817,6 +817,44 @@ const MEMBER = {
     })),
 };
 
+/**
+ * Maruf away today until 9 Dec, Hijam until 7 Dec (Phase 3c, B4, B6):
+ * their meals today are Not eating; Maruf's own I'm away list.
+ */
+const AWAY = {
+  ...MEMBER,
+  'meals/today': {
+    ...MEMBER['meals/today'],
+    members: MEMBER['meals/today'].members.map((member) =>
+      member.membership_id === 'm3'
+        ? { ...member, away_until: '2026-12-09' }
+        : member.membership_id === 'm2'
+          ? { ...member, away_until: '2026-12-07' }
+          : member,
+    ),
+  },
+  'away-days': [
+    {
+      id: 'a2',
+      membership_id: 'm3',
+      first_day: '2026-12-20',
+      last_day: '2026-12-22',
+      note: null,
+      status: 'approved',
+      added_by: 'Maruf',
+    },
+    {
+      id: 'a1',
+      membership_id: 'm3',
+      first_day: '2026-12-06',
+      last_day: '2026-12-09',
+      note: 'Visiting family in Sylhet',
+      status: 'approved',
+      added_by: 'Maruf',
+    },
+  ],
+};
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -953,6 +991,16 @@ const PAGES = [
         ),
       },
     },
+  },
+  // Maruf and Hijam are away today (Phase 3c, B4, B6).
+  { name: 'member-home-away', path: '/', loggedIn: true, api: AWAY },
+  {
+    // The I'm away popup, with his away days (B1).
+    name: 'member-home-away-dialog',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-away-days]',
+    api: AWAY,
   },
   {
     // The Ask to change popup on his closed lunch (B40).

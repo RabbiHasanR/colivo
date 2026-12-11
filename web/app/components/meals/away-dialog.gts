@@ -156,26 +156,31 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
 
   <template>
     <FormDialog @title="I'm away" @onClose={{@onClose}} data-test-away-dialog>
-      {{#each this.list as |away|}}
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-3 text-sm"
-          data-test-away-row={{away.id}}
-        >
-          <span>{{awayText away}}</span>
-          <span class="flex gap-3">
-            <Button
-              @variant="link"
-              data-test-away-change={{away.id}}
-              {{on "click" (fn this.edit away)}}
-            >Change</Button>
-            <Button
-              @variant="link"
-              data-test-away-cancel={{away.id}}
-              {{on "click" (fn this.askCancel away)}}
-            >Cancel</Button>
-          </span>
-        </div>
-      {{/each}}
+      {{#if this.list.length}}
+        <section class="flex flex-col gap-1" aria-label="Away days">
+          <h3 class="text-xs font-semibold text-muted">Away days</h3>
+          {{#each this.list as |away|}}
+            <div
+              class="flex items-baseline justify-between gap-3 text-sm"
+              data-test-away-row={{away.id}}
+            >
+              <span class="min-w-0 break-words">{{awayText away}}</span>
+              <span class="flex shrink-0 gap-3">
+                <Button
+                  @variant="link"
+                  data-test-away-change={{away.id}}
+                  {{on "click" (fn this.edit away)}}
+                >Change</Button>
+                <Button
+                  @variant="link"
+                  data-test-away-cancel={{away.id}}
+                  {{on "click" (fn this.askCancel away)}}
+                >Cancel</Button>
+              </span>
+            </div>
+          {{/each}}
+        </section>
+      {{/if}}
       <form class="flex flex-col gap-3" {{on "submit" this.save}}>
         <Field @label="From" as |id|>
           <DateInput
