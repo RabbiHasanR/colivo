@@ -59,7 +59,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T6.2 unit — `test_the_owner_still_changes_an_away_members_meal` ✅
 - [x] T6.3 unit — `test_plan_days_and_undo_skip_away_days_with_away` ✅ (`test_eating.py`): Plan days 12–16 Dec with away 13–14 skips those two as `away`; Undo too
 - [x] T6.4 unit — `test_a_member_can_still_ask_to_change_on_an_away_day` ✅ (a change request isn't refused)
-- [x] T6.5 web integration — when I'm away today, My meals today shows "You're away until 15 Dec. Shorten your away days first." instead of the steppers
+- [x] T6.5 web integration — when I'm away today, My meals today shows "You're away until 15 Dec. Shorten your away days first." instead of the steppers ✅
 - [ ] T6.6 web — Plan days shows "away" in its skipped list _(not selected: the skipped list shows each reason the API gives; T6.3 checks the reason)_
 
 ### B7 — Bad dates are refused and nothing is saved

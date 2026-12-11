@@ -861,8 +861,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     // GIVEN Maruf and Rabbi eat lunch and dinner today; nobody is away
     // WHEN  Maruf says he's away from today to 23 Nov
     // THEN  Today's meals says "Away today: Maruf, until 23 Nov" and his
-    //       lunch and dinner read 0, from the answer: today's meals aren't
-    //       read again
+    //       total reads 0, from the answer: today's meals aren't read again
     const log = requestLog();
     const away = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
     away.meals = away.meals.map((meal) => ({ ...meal, sure: true }));
@@ -896,8 +895,32 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert
       .dom('[data-test-away-today]')
       .hasText('Away today: Maruf, until 23 Nov');
-    for (const id of [LUNCH_ID, DINNER_ID]) {
-      assert.dom(`[data-test-my-meals] [data-test-count="${id}"]`).hasText('0');
-    }
+    assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('0');
+  });
+
+  test("when I'm away today my meals say so instead of the steppers", async function (assert) {
+    // GIVEN Maruf is away today, until 23 Nov
+    // WHEN  My meals today is rendered
+    // THEN  it says "You're away until 23 Nov. Shorten your away days
+    //       first."; no stepper, ✓ or ✗; I'm away… is still there
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      members: marufsDay.members.map((member) =>
+        member.membership_id === MARUF_ID
+          ? { ...member, away_until: '2026-11-23' }
+          : member,
+      ),
+    };
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert
+      .dom('[data-test-my-away]')
+      .hasText("You're away until 23 Nov. Shorten your away days first.");
+    assert.dom(`[data-test-more="${LUNCH_ID}"]`).doesNotExist();
+    assert.dom(`[data-test-sure="${LUNCH_ID}"]`).doesNotExist();
+    assert.dom('[data-test-not-eating-today]').doesNotExist();
+    assert.dom('[data-test-away-days]').exists();
   });
 });
