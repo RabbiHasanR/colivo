@@ -1413,16 +1413,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/away-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Away
+         * @description A member's away days, latest first: mine when none is named (B1).
+         *
+         *     Raises:
+         *         HTTPException: 403 for a member naming anyone but themselves (B10).
+         */
+        get: operations["list_away_api_v1_away_days_get"];
+        put?: never;
+        /**
+         * Add Away
+         * @description Add away days: their meals become Not eating (B1, B2).
+         *
+         *     Raises:
+         *         HTTPException: 403 for a member naming anyone but themselves (B10).
+         */
+        post: operations["add_away_api_v1_away_days_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/away-days/{away_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Away
+         * @description Change the dates or note of away days (B5).
+         */
+        patch: operations["change_away_api_v1_away_days__away_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/away-days/{away_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Away
+         * @description Cancel away days; days already past stay (B5).
+         */
+        post: operations["cancel_away_api_v1_away_days__away_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AbsenceStatus
+         * @description Where away days are: approved (away) or cancelled (kept, B5).
+         * @enum {string}
+         */
+        AbsenceStatus: "approved" | "cancelled";
         /**
          * AttachmentPurpose
          * @description What a file is for: its allowed types and size, who uploads and sees it.
          * @enum {string}
          */
         AttachmentPurpose: "profile_photo" | "id_document" | "contact_photo" | "contact_document" | "home_photo" | "room_photo";
+        /**
+         * AwayChangeIn
+         * @description New dates or note for away days; only the fields sent change (B5).
+         *
+         *     ``note: null`` clears the note.
+         */
+        AwayChangeIn: {
+            /** First Day */
+            first_day?: string | null;
+            /** Last Day */
+            last_day?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * AwayChangedOut
+         * @description Away days after a change, with the meals it changed (B1, B2, B5).
+         */
+        AwayChangedOut: {
+            away: components["schemas"]["AwayOut"];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedOut"][];
+            today: components["schemas"]["TodayChangeOut"] | null;
+            month: components["schemas"]["MonthChangeOut"] | null;
+            /** Away Until */
+            away_until: string | null;
+        };
+        /**
+         * AwayIn
+         * @description Away days to add: from a day to a day, both counted (Phase 3c, B1).
+         */
+        AwayIn: {
+            /** Membership Id */
+            membership_id?: string | null;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * AwayOut
+         * @description A member's away days, as their list and the answers show them (B1).
+         */
+        AwayOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /** Note */
+            note: string | null;
+            status: components["schemas"]["AbsenceStatus"];
+            /** Added By */
+            added_by: string;
+        };
         /**
          * BillCategoryIn
          * @description A new bill: name, group, estimate every month and whom it is paid to.
@@ -3262,7 +3416,7 @@ export interface components {
          * @description Why a planned meal was left as it is (B56, B78).
          * @enum {string}
          */
-        SkipReason: "locked" | "confirmed" | "off" | "outside_stay";
+        SkipReason: "locked" | "confirmed" | "off" | "outside_stay" | "away";
         /**
          * SkippedOut
          * @description A planned meal left as it is, whose, and why (B56, B78).
@@ -3284,6 +3438,16 @@ export interface components {
              */
             served_on: string;
             reason: components["schemas"]["SkipReason"];
+        };
+        /** StandardResponse[AwayChangedOut] */
+        StandardResponse_AwayChangedOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["AwayChangedOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
         };
         /** StandardResponse[BillCategoryOut] */
         StandardResponse_BillCategoryOut_: {
@@ -3608,6 +3772,17 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[list[AwayOut]] */
+        StandardResponse_list_AwayOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["AwayOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[list[BillCategoryOut]] */
         StandardResponse_list_BillCategoryOut__: {
             /** Success */
@@ -3800,6 +3975,8 @@ export interface components {
             meals: components["schemas"]["MealCountOut"][];
             /** Total */
             total: string;
+            /** Away Until */
+            away_until?: string | null;
         };
         /**
          * TodaySessionOut
@@ -6701,6 +6878,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_MealDefaultsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_away_api_v1_away_days_get: {
+        parameters: {
+            query?: {
+                membership_id?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_AwayOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_away_api_v1_away_days_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_away_api_v1_away_days__away_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                away_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwayChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_away_api_v1_away_days__away_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                away_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
                 };
             };
             /** @description Validation Error */

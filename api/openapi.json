@@ -4940,10 +4940,283 @@
           }
         }
       }
+    },
+    "/api/v1/away-days": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "List Away",
+        "description": "A member's away days, latest first: mine when none is named (B1).\n\nRaises:\n    HTTPException: 403 for a member naming anyone but themselves (B10).",
+        "operationId": "list_away_api_v1_away_days_get",
+        "parameters": [
+          {
+            "name": "membership_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Membership Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AwayOut"
+                  },
+                  "title": "Response List Away Api V1 Away Days Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_AwayOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Add Away",
+        "description": "Add away days: their meals become Not eating (B1, B2).\n\nRaises:\n    HTTPException: 403 for a member naming anyone but themselves (B10).",
+        "operationId": "add_away_api_v1_away_days_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwayIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AwayChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/away-days/{away_id}": {
+      "patch": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Change Away",
+        "description": "Change the dates or note of away days (B5).",
+        "operationId": "change_away_api_v1_away_days__away_id__patch",
+        "parameters": [
+          {
+            "name": "away_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Away Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwayChangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AwayChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/away-days/{away_id}/cancel": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Cancel Away",
+        "description": "Cancel away days; days already past stay (B5).",
+        "operationId": "cancel_away_api_v1_away_days__away_id__cancel_post",
+        "parameters": [
+          {
+            "name": "away_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Away Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AwayChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AbsenceStatus": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "cancelled"
+        ],
+        "title": "AbsenceStatus",
+        "description": "Where away days are: approved (away) or cancelled (kept, B5)."
+      },
       "AttachmentPurpose": {
         "type": "string",
         "enum": [
@@ -4956,6 +5229,206 @@
         ],
         "title": "AttachmentPurpose",
         "description": "What a file is for: its allowed types and size, who uploads and sees it."
+      },
+      "AwayChangeIn": {
+        "properties": {
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "AwayChangeIn",
+        "description": "New dates or note for away days; only the fields sent change (B5).\n\n``note: null`` clears the note."
+      },
+      "AwayChangedOut": {
+        "properties": {
+          "away": {
+            "$ref": "#/components/schemas/AwayOut"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedOut"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "away_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "away",
+          "skipped",
+          "today",
+          "month",
+          "away_until"
+        ],
+        "title": "AwayChangedOut",
+        "description": "Away days after a change, with the meals it changed (B1, B2, B5)."
+      },
+      "AwayIn": {
+        "properties": {
+          "membership_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membership Id"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day"
+        ],
+        "title": "AwayIn",
+        "description": "Away days to add: from a day to a day, both counted (Phase 3c, B1)."
+      },
+      "AwayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AbsenceStatus"
+          },
+          "added_by": {
+            "type": "string",
+            "title": "Added By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "membership_id",
+          "first_day",
+          "last_day",
+          "note",
+          "status",
+          "added_by"
+        ],
+        "title": "AwayOut",
+        "description": "A member's away days, as their list and the answers show them (B1)."
       },
       "BillCategoryIn": {
         "properties": {
@@ -9297,7 +9770,8 @@
           "locked",
           "confirmed",
           "off",
-          "outside_stay"
+          "outside_stay",
+          "away"
         ],
         "title": "SkipReason",
         "description": "Why a planned meal was left as it is (B56, B78)."
@@ -9332,6 +9806,48 @@
         ],
         "title": "SkippedOut",
         "description": "A planned meal left as it is, whose, and why (B56, B78)."
+      },
+      "StandardResponse_AwayChangedOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwayChangedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[AwayChangedOut]"
       },
       "StandardResponse_BillCategoryOut_": {
         "properties": {
@@ -10701,6 +11217,52 @@
         ],
         "title": "StandardResponse[UploadOut]"
       },
+      "StandardResponse_list_AwayOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AwayOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[AwayOut]]"
+      },
       "StandardResponse_list_BillCategoryOut__": {
         "properties": {
           "success": {
@@ -11226,6 +11788,18 @@
           "total": {
             "type": "string",
             "title": "Total"
+          },
+          "away_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Until"
           }
         },
         "type": "object",
