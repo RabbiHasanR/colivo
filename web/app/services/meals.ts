@@ -320,11 +320,15 @@ export default class MealsService extends Service {
     return content.data;
   }
 
-  /** Add away days (B1, B2): their answer, with the meals left as they were. */
+  /**
+   * Add away days (B1, B2). Home shows the answer's meals and who is away,
+   * with nothing read again (B4); the answer says what was left as it was.
+   */
   async addAway(fields: AwayFields): Promise<AwayChanged> {
     const { content } = await this.store.request<AwayChanged>(
       addAwayDays(fields),
     );
+    this.showAway(content);
     return content;
   }
 
@@ -543,6 +547,34 @@ export default class MealsService extends Service {
    * in the cached grid; what it saved and skipped.
    */
   private showPlanned(answer: MealPlan): Pick<MealPlan, 'saved' | 'skipped'> {
+    this.showChanges(answer);
+    return { saved: answer.saved, skipped: answer.skipped };
+  }
+
+  /**
+   * Away days' answer on the page, with nothing read again (B2, B4): its
+   * meals as a plan's, and whether the member is away today.
+   */
+  private showAway(answer: AwayChanged): void {
+    this.showChanges(answer);
+    if (this.today) {
+      const memberId = answer.away.membership_id;
+      this.showToday({
+        members: this.today.members.map((member) =>
+          member.membership_id === memberId
+            ? { ...member, away_until: answer.away_until }
+            : member,
+        ),
+      });
+    }
+    this.store.markStale('away-day');
+  }
+
+  /**
+   * A change's meals on the page (B62, B82): today's on Home, and its
+   * month's in the cached grid; planned runs are read again.
+   */
+  private showChanges(answer: Pick<MealPlan, 'today' | 'month'>): void {
     if (this.today && answer.today) {
       const { sessions, cook_for_total, members } = withChange(
         this.today,
@@ -555,7 +587,6 @@ export default class MealsService extends Service {
       this.showInMonth(change.month, (grid) => gridWithChange(grid, change));
     }
     this.store.markStale('meal-plan');
-    return { saved: answer.saved, skipped: answer.skipped };
   }
 
   /** Today's meals, the grids and the defaults list every session. */

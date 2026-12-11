@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, render, settled } from '@ember/test-helpers';
+import { click, fillIn, render, settled } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -9,7 +9,10 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  addAwayApi,
   askChangeApi,
+  awayChanged,
+  awayDay,
   awayDaysApi,
   planMealsApi,
   undoMealsApi,
@@ -26,6 +29,8 @@ import {
   type MealUndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
+import TodaysMealsCard from 'colivo-web/components/meals/todays-meals';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 
 const ALREADY_ASKED =
   'You already asked to change lunch on 21 Nov 2026. Wait for the owner or a manager.';
@@ -850,5 +855,49 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
     assert.dom('[data-test-away-days]').hasText("I'm away…");
     assert.dom('[data-test-away-dialog]').exists();
+  });
+
+  test('saving away days from today shows them on Home from the answer', async function (assert) {
+    // GIVEN Maruf and Rabbi eat lunch and dinner today; nobody is away
+    // WHEN  Maruf says he's away from today to 23 Nov
+    // THEN  Today's meals says "Away today: Maruf, until 23 Nov" and his
+    //       lunch and dinner read 0, from the answer: today's meals aren't
+    //       read again
+    const log = requestLog();
+    const away = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
+    away.meals = away.meals.map((meal) => ({ ...meal, sure: true }));
+    const after = todaysMeals({
+      members: [away, marufsDay.members[1]!],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(
+      log.handler,
+      awayDaysApi([]),
+      addAwayApi(
+        awayChanged(awayDay('away-1', '2026-11-21', '2026-11-23'), after),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(
+      <template>
+        <MyMealsToday />
+        {{#if meals.today}}
+          <TodaysMealsCard @today={{meals.today}} />
+        {{/if}}
+      </template>,
+    );
+
+    await click('[data-test-away-days]');
+    await fillIn('[data-test-away-to]', '2026-11-23');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(await log.sent(), ['GET away-days', 'POST away-days']);
+    assert
+      .dom('[data-test-away-today]')
+      .hasText('Away today: Maruf, until 23 Nov');
+    for (const id of [LUNCH_ID, DINNER_ID]) {
+      assert.dom(`[data-test-my-meals] [data-test-count="${id}"]`).hasText('0');
+    }
   });
 });
