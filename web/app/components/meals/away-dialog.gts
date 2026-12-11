@@ -16,11 +16,13 @@ import type {
 } from '../../services/meals';
 import { awaySkippedText } from '../../utils/away';
 import { daysText } from '../../utils/meals';
+import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import ConfirmDialog from '../ui/confirm-dialog';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormDialog from '../ui/form-dialog';
+import FormError from '../ui/form-error';
 import TextInput from '../ui/text-input';
 
 interface AwayDialogSignature {
@@ -61,6 +63,8 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
   @tracked editing: AwayDay | null = null;
   /** The away days asked about before they are cancelled. */
   @tracked cancelling: AwayDay | null = null;
+  /** Why the save was refused; the popup stays open, with what was typed. */
+  @tracked refusal: string | null = null;
   /** The meals the save left as they were; the popup stays open to say so. */
   @tracked skipped: string | null = null;
 
@@ -134,9 +138,18 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
   @action async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const editing = this.editing;
-    const answer: AwayChanged = editing
-      ? await this.meals.changeAway(editing.id, this.changedFields(editing))
-      : await this.meals.addAway(this.fields);
+    this.refusal = null;
+    let answer: AwayChanged;
+    try {
+      answer = editing
+        ? await this.meals.changeAway(editing.id, this.changedFields(editing))
+        : await this.meals.addAway(this.fields);
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refusal = refusal.message;
+      return;
+    }
     this.skipped = awaySkippedText(answer.skipped, this.args.sessions);
     if (!this.skipped) this.args.onClose();
   }
@@ -191,6 +204,9 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
             data-test-away-note
           />
         </Field>
+        {{#if this.refusal}}
+          <FormError data-test-away-refusal>{{this.refusal}}</FormError>
+        {{/if}}
         {{#if this.skipped}}
           <p class="text-sm leading-normal" data-test-away-skipped>
             {{this.skipped}}

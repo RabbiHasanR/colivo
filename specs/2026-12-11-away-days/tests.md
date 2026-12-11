@@ -68,7 +68,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T7.2 unit — `test_overlapping_away_days_are_refused` ✅: 12–14 Dec exists; 14–16 Dec is 409 "Maruf is already away 12–14 Dec 2026."; a change into another's dates too; 15–16 Dec (back to back) is allowed
 - [x] T7.3 integration — `POST /away-days` ✅ with the last day before the first is 422 (the endpoint's one 422)
 - [x] T7.4 unit — `test_absence_last_day_not_before_first_day` ✅ (`test_models.py`): the database refuses it (CHECK)
-- [x] T7.5 web integration — the dialog shows the API's 400 and 409 messages and keeps what was typed
+- [x] T7.5 web integration — the dialog shows the API's 400 and 409 messages and keeps what was typed ✅
 
 ### B8 — Note: 200 characters, blank is none, seen only by the member and staff
 

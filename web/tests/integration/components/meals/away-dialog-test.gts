@@ -11,6 +11,7 @@ import {
   awayDaysApi,
   cancelAwayApi,
   changeAwayApi,
+  refuseAwayApi,
   todaySession,
   type AwayChangeFields,
   type AwayFields,
@@ -174,5 +175,40 @@ module('Integration | Component | meals/away-dialog', function (hooks) {
 
     assert.deepEqual(sent, ['away-1']);
     assert.dom('[data-test-away-row="away-1"]').doesNotExist();
+  });
+
+  test("a refused save shows the API's message and keeps what was typed", async function (assert) {
+    // GIVEN the API refuses away days: 400 for too long, 409 for overlap
+    // WHEN  Maruf types To 23 Nov and "Visiting family" and saves
+    // THEN  the popup stays open with the API's message, and his dates and
+    //       note are still there
+    const cases: Array<[number, string]> = [
+      [
+        400,
+        'Away days are at most 92 days. Deactivate a member who is leaving.',
+      ],
+      [409, 'Maruf is already away 21–23 Nov 2026.'],
+    ];
+    const close = () => {};
+    for (const [status, message] of cases) {
+      worker.use(refuseAwayApi(status, message));
+      await render(
+        <template>
+          <AwayDialog
+            @today={{TODAY}}
+            @sessions={{SESSIONS}}
+            @onClose={{close}}
+          />
+        </template>,
+      );
+
+      await fillIn('[data-test-away-to]', '2026-11-23');
+      await fillIn('[data-test-away-note]', 'Visiting family');
+      await click('[data-test-away-save]');
+
+      assert.dom('[data-test-away-refusal]').hasText(message, String(status));
+      assert.dom('[data-test-away-to]').hasValue('2026-11-23');
+      assert.dom('[data-test-away-note]').hasValue('Visiting family');
+    }
   });
 });
