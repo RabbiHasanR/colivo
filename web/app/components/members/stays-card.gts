@@ -172,8 +172,8 @@ export default class StaysCard extends Component<StaysCardSignature> {
       {{#if this.current.editable}}
         <p class="text-xs leading-normal text-muted" data-test-stays-help>
           Change dates fixes when a stay started or ended. Undo leaving means
-          they never left: the days away become days here, with their usual
-          meals.
+          they never left: the days away become days here. Both ask what they
+          ate on the days added.
         </p>
       {{/if}}
       {{#if this.answer}}
