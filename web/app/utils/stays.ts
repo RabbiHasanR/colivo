@@ -1,17 +1,52 @@
-import { formatDate } from './dates';
+import { addDays, formatDate } from './dates';
 
 interface StayDates {
   starts_on: string;
   ends_on: string | null;
 }
 
+/** A line of the Stays card: a stay, or the days away after one. */
+export interface StayRow<T extends StayDates> {
+  kind: 'stay' | 'away';
+  label: string;
+  dates: string;
+  /** The stay; for days away, the stay whose leaving they follow. */
+  stay: T;
+}
+
+/** A stay's days here, to its last day (`ends_on` is the day they left). */
+function stayDates(stay: StayDates): string {
+  const start = formatDate(stay.starts_on);
+  if (!stay.ends_on) return `${start} – now`;
+  if (stay.ends_on === stay.starts_on) return `${start}, left the same day`;
+  return `${start} – ${formatDate(addDays(stay.ends_on, -1))}`;
+}
+
+/** The days away from `left` (the day they left) to before `back`. */
+function awayDates(left: string, back: string | undefined): string {
+  if (!back) return `since ${formatDate(left)}`;
+  const last = addDays(back, -1);
+  if (last === left) return formatDate(left);
+  return `${formatDate(left)} – ${formatDate(last)}`;
+}
+
 /**
- * A stay as the Stays card writes it: "3 Dec 2026 – now" while it lasts,
- * "1 Sep 2026 – left 2 Dec 2026" once they left (`ends_on` is that day).
+ * The Stays card's lines, latest first (B4): each stay to its last day
+ * here, and the days away between stays, or since the last one ended, as
+ * a line of their own, as the meal grid shows them empty.
  */
-export function stayText(stay: StayDates): string {
-  const until = stay.ends_on ? `left ${formatDate(stay.ends_on)}` : 'now';
-  return `${formatDate(stay.starts_on)} – ${until}`;
+export function stayRows<T extends StayDates>(stays: T[]): StayRow<T>[] {
+  const rows: StayRow<T>[] = [];
+  stays.forEach((stay, at) => {
+    const later = stays[at - 1];
+    if (stay.ends_on && (!later || later.starts_on > stay.ends_on)) {
+      const dates = awayDates(stay.ends_on, later?.starts_on);
+      rows.push({ kind: 'away', label: 'Away', dates, stay });
+    }
+    const label = stay.ends_on ? 'Lived here' : 'Living here';
+    rows.push({ kind: 'stay', label, dates: stayDates(stay), stay });
+  });
+  return rows;
 }
 
 /** "1 meal", "2 meals". */

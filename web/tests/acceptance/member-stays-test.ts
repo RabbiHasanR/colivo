@@ -273,7 +273,7 @@ module('Acceptance | stays', function (hooks) {
     await click('[data-test-deactivate="Maruf"]');
     await fillIn('[data-test-deactivate-on]', '2026-11-20');
     await click('[data-test-deactivate-confirm]');
-    assert.dom('[data-test-stay]').hasText('1 Nov 2026 – left 20 Nov 2026');
+    assert.dom('[data-test-stay]').hasText('1 Nov 2026 – 19 Nov 2026');
     await click('[data-test-reactivate="Maruf"]');
     await fillIn('[data-test-reactivate-on]', '2026-11-21');
     await click('[data-test-reactivate-confirm]');
@@ -282,7 +282,7 @@ module('Acceptance | stays', function (hooks) {
       [...document.querySelectorAll('[data-test-stay]')].map((row) =>
         row.textContent?.trim(),
       ),
-      ['21 Nov 2026 – now', '1 Nov 2026 – left 20 Nov 2026'],
+      ['21 Nov 2026 – now', '1 Nov 2026 – 19 Nov 2026'],
     );
     assert.deepEqual(await log.sent(), [
       `POST members/${maruf.id}/deactivate`,

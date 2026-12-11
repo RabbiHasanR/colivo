@@ -64,8 +64,9 @@ module('Integration | Component | members/stays-card', function (hooks) {
     // GIVEN Maruf came back on 3 Dec after leaving on 2 Dec, and someone
     //       who never lived here
     // WHEN  the card shows each
-    // THEN  Maruf's stays are listed as the API sent them, latest first;
-    //       the other card says "No stays"
+    // THEN  Maruf's stays are listed as the API sent them, latest first,
+    //       each to its last day here, with the day away between; the other
+    //       card says "No stays"
     const twoStays: Stays = {
       editable: true,
       stays: [
@@ -92,17 +93,20 @@ module('Integration | Component | members/stays-card', function (hooks) {
     ];
     assert.deepEqual(
       rows.map((row) => row.textContent?.trim()),
-      ['3 Dec 2026 – now', '1 Sep 2026 – left 2 Dec 2026'],
+      ['3 Dec 2026 – now', '1 Sep 2026 – 1 Dec 2026'],
     );
+    assert.dom('[data-test-two] [data-test-away]').hasText('2 Dec 2026');
     assert.dom('[data-test-none] [data-test-stay]').doesNotExist();
     assert.dom('[data-test-none] [data-test-no-stays]').hasText('No stays');
   });
 
   test("Change dates opens with the stay's dates, sends only what changed, and shows the answer", async function (assert) {
     // GIVEN Maruf lived here from 1 Sep and left on 2 Dec
-    // WHEN  the owner presses Change dates and moves the day he left to 4 Dec
-    // THEN  the dialog opened with both dates; only the day he left is sent;
-    //       the dialog closes and the card shows the stay from the answer
+    // WHEN  the owner presses Change dates and moves his last day here from
+    //       1 Dec to 3 Dec
+    // THEN  the dialog opened with his start and last day; only the day he
+    //       left is sent, 4 Dec; the dialog closes and the card shows the
+    //       stay from the answer
     const sent: unknown[] = [];
     worker.use(
       ...changeStayApi(
@@ -122,13 +126,13 @@ module('Integration | Component | members/stays-card', function (hooks) {
 
     await click('[data-test-change-stay]');
     assert.dom('[data-test-stay-starts-on]').hasValue('2026-09-01');
-    assert.dom('[data-test-stay-ends-on]').hasValue('2026-12-02');
-    await fillIn('[data-test-stay-ends-on]', '2026-12-04');
+    assert.dom('[data-test-stay-ends-on]').hasValue('2026-12-01');
+    await fillIn('[data-test-stay-ends-on]', '2026-12-03');
     await click('[data-test-change-stay-save]');
 
     assert.deepEqual(sent, [[MARUF.id, 's1', { ends_on: '2026-12-04' }]]);
     assert.dom('[data-test-change-stay-dialog]').doesNotExist();
-    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 4 Dec 2026');
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 3 Dec 2026');
   });
 
   test('a refused change shows its message in the dialog, which stays open', async function (assert) {
@@ -154,7 +158,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
 
     assert.dom('[data-test-change-stay-error]').hasText(refusal);
     assert.dom('[data-test-change-stay-dialog]').exists();
-    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 1 Dec 2026');
   });
 
   test('shows no Change dates when the viewer may not change the stays', async function (assert) {
@@ -166,7 +170,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
       <template><StaysCard @member={{MARUF}} @stays={{readOnly}} /></template>,
     );
 
-    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 1 Dec 2026');
     assert.dom('[data-test-change-stay]').doesNotExist();
   });
 
@@ -315,13 +319,13 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert
       .dom('[data-test-undo-leaving-dialog] [data-test-confirm-error]')
       .hasText(refusal);
-    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – left 2 Dec 2026');
+    assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 1 Dec 2026');
   });
 
-  test('Undo leaving shows on the ended stay and not on the open one', async function (assert) {
+  test('Undo leaving shows on the days away, not on a stay', async function (assert) {
     // GIVEN Maruf left on 2 Dec and came back on 3 Dec
     // WHEN  the card shows his stays
-    // THEN  only the stay that ended has Undo leaving
+    // THEN  only the day away between them has Undo leaving
     await render(
       <template><StaysCard @member={{MARUF}} @stays={{CAME_BACK}} /></template>,
     );
@@ -329,7 +333,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
     const rows = [...document.querySelectorAll('[data-test-stays-card] li')];
     assert.deepEqual(
       rows.map((row) => Boolean(row.querySelector('[data-test-undo-leaving]'))),
-      [false, true],
+      [false, true, false],
     );
   });
 

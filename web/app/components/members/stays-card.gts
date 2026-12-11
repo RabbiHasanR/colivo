@@ -6,7 +6,8 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
-import { mealsChangedText, stayText } from '../../utils/stays';
+import { mealsChangedText, stayRows } from '../../utils/stays';
+import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ConfirmDialog from '../ui/confirm-dialog';
@@ -83,20 +84,31 @@ export default class StaysCard extends Component<StaysCardSignature> {
       </h2>
       {{#if this.current.stays.length}}
         <ul class="flex flex-col divide-y divide-line">
-          {{#each this.current.stays as |stay|}}
-            <li class="flex min-h-touch items-center justify-between gap-3">
-              <span class="text-sm" data-test-stay>{{stayText stay}}</span>
+          {{#each (stayRows this.current.stays) as |row|}}
+            <li
+              class="flex min-h-touch flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
+              data-test-stay-row={{row.kind}}
+            >
+              <span class="flex min-w-0 flex-col">
+                <span class="text-xs text-muted">{{row.label}}</span>
+                {{#if (eq row.kind "stay")}}
+                  <span class="text-sm" data-test-stay>{{row.dates}}</span>
+                {{else}}
+                  <span class="text-sm" data-test-away>{{row.dates}}</span>
+                {{/if}}
+              </span>
               {{#if this.current.editable}}
-                <Button
-                  @variant="link"
-                  data-test-change-stay
-                  {{on "click" (fn this.change stay)}}
-                >Change dates</Button>
-                {{#if stay.ends_on}}
+                {{#if (eq row.kind "stay")}}
+                  <Button
+                    @variant="link"
+                    data-test-change-stay
+                    {{on "click" (fn this.change row.stay)}}
+                  >Change dates</Button>
+                {{else}}
                   <Button
                     @variant="link"
                     data-test-undo-leaving
-                    {{on "click" (fn this.askToUndo stay)}}
+                    {{on "click" (fn this.askToUndo row.stay)}}
                   >Undo leaving</Button>
                 {{/if}}
               {{/if}}
@@ -105,6 +117,13 @@ export default class StaysCard extends Component<StaysCardSignature> {
         </ul>
       {{else}}
         <p class="text-sm text-muted" data-test-no-stays>No stays</p>
+      {{/if}}
+      {{#if this.current.editable}}
+        <p class="text-xs leading-normal text-muted" data-test-stays-help>
+          Change dates fixes when a stay started or ended. Undo leaving means
+          they never left: the days away become days here, with their usual
+          meals.
+        </p>
       {{/if}}
       {{#if this.answer}}
         {{#let (mealsChangedText this.answer) as |result|}}

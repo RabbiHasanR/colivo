@@ -6,6 +6,7 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { Member, Stay, StaysChanged } from '../../services/members';
 import { changedFields } from '../../utils/changes';
+import { addDays } from '../../utils/dates';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -40,8 +41,15 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
     return this.typedStart ?? this.args.stay.starts_on;
   }
 
+  /** Their last day here, as people count it: the day before they left. */
+  get lastDay(): string {
+    const { ends_on } = this.args.stay;
+    return this.typedEnd ?? (ends_on ? addDays(ends_on, -1) : '');
+  }
+
+  /** The day they left, as the API keeps it: the day after the last. */
   get endsOn(): string {
-    return this.typedEnd ?? this.args.stay.ends_on ?? '';
+    return this.lastDay ? addDays(this.lastDay, 1) : '';
   }
 
   @action setStartsOn(value: string): void {
@@ -93,11 +101,11 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
             />
           </Field>
           {{#if @stay.ends_on}}
-            <Field @label="Day they left" as |id|>
+            <Field @label="Last day here" as |id|>
               <DateInput
                 id={{id}}
                 required
-                @value={{this.endsOn}}
+                @value={{this.lastDay}}
                 @onInput={{this.setEndsOn}}
                 data-test-stay-ends-on
               />
