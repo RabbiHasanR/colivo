@@ -161,7 +161,7 @@ also expects `GET members/<id>/stays` after the save.
 - [x] T15.1 unit — `test_undoing_a_leaving_joins_it_with_the_next_stay` ✅: Maruf 1 Sep–2 Dec, back 3 Dec (open) → one open stay from 1 Sep; `change_log` has a `delete` row with the later stay and an `update` row on the earlier one
 - [x] T15.2 unit — `test_undoing_a_leaving_writes_the_default_only_on_the_days_between` ✅ (meals): 2 Dec's lunch confirmed → 1 meal written; a confirmed 3 Dec lunch whose entry was undone stays empty
 - [ ] T15.3 integration — `POST …/undo-leaving` answers 200 _(not selected: the backend acceptance test is this call and checks its answer)_
-- [x] T15.4 web integration — Undo leaving says the two stays become one; Confirm sends one POST; the card shows the answer's one stay and "1 meal written."
+- [x] T15.4 web integration — Undo leaving says the two stays become one and asks for the meals of the day between; Confirm sends one POST with them; the card shows the answer's one stay and "2 meals written." ✅
 
 ### B16 — Undo leaving on the last stay reopens it
 

@@ -183,9 +183,18 @@ Home). Cost per meal shows "—" until Phase 4 records groceries._
   own + guests × session weight; home guests left out); 0 when there are
   none.
 
-## Phase 3b — Member details: phones, emails and stays ⏳ In progress
+## Phase 3b — Member details: phones, emails and stays ✅ Complete
 
 `[backend] [web]`
+
+_As built (10–11 Dec 2026, `specs/2026-12-10-member-details/`, groups
+1–4, then the changes agreed in the manual check): every member sees
+current members' phones and emails; the owner and managers see a member's
+Stays card (Living here, Lived here, Moved out), change a stay's dates and
+undo a leaving, entering the meals of the days added (before today);
+Deactivate from a past day removes later meals; a refused save no longer
+empties a cached read. Away days for a member still living in the home:
+Phase 3c._
 
 Asked for on 10 Dec 2026, while checking Phase 3. Its own branch, after
 Phase 3 is merged.

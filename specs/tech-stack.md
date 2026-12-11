@@ -387,6 +387,31 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   (plan, undo, planned runs), `requests.py` (change requests) and
   `defaults.py` beside `service.py`.
 
+## Decided in Phase 3b
+
+- **Phones and emails for current members:** every member sees the other
+  current members' phone and email (Members and a member's page); past
+  members and ID documents stay with the owner and managers.
+- **Stays are corrected in place** (`accounts/stays.py`): a stay's start
+  and last day are changed, kept in `change_log`; stays never overlap (one
+  may end the day the next starts); the first stay's start is the join
+  date, one rule for the Stays card and the Edit form.
+- **Undo a leaving joins two stays into one row** (the later deleted, kept
+  in `change_log`); on the last stay it reopens it, the member active
+  again with the room stay and shares that ended that day; refused when
+  that room is full now or an active member has their name.
+- **Meals follow a corrected stay:** the days added take the own and guest
+  meals the owner or manager enters, an entry for every day before today
+  and session that is on, 0 included; today and later count usual meals;
+  the days removed lose their meals and pending requests. Deactivate from
+  a past day removes later meals too. Totals are sent as decimals.
+- **A stay change answers with the member,** so the web sets their row
+  with no second read; the stays read is marked stale.
+- **A save that replaces a cached read** (rooms, home rules, meal
+  sessions, default meals) is sent under a key of its own; only a success
+  is copied to the read (`Store.request`), because WarpDrive keeps a
+  refusal under the request's key and it emptied the page.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -607,7 +632,17 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   new request or an answer until it is opened again; notifications come
   with the Inbox (Phase 8).
 - **A day outside a stay can't hold a meal:** a stay entered by mistake
-  can't be corrected yet (Phase 3b).
+  is corrected on the Stays card (Phase 3b).
+- **Stays (Phase 3b):** no stay can be added in the middle of the past (a
+  member away for a while who was never deactivated): only existing stays
+  are changed and joined. A member doesn't see their own stays. The member
+  isn't told of a correction until the Inbox (Phase 8). Corrections to a
+  closed month wait for month close (Phase 6). The Edit form's join date
+  asks for no meals: days it adds are 0. A member still living in the home
+  but out for some days has only Plan days → Not eating, for future days
+  (Away days, Phase 3c).
+- **The Deactivate dialog doesn't say** that meals from a past day are
+  removed.
 
 ## Deferred decisions
 
