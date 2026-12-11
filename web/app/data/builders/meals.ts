@@ -52,6 +52,8 @@ export type MealDefaultFields = Schemas['MealDefaultIn'];
 
 /** A member's away days (Phase 3c). */
 export type AwayDay = Schemas['AwayOut'];
+export type AwayFields = Schemas['AwayIn'];
+export type AwayChanged = Schemas['AwayChangedOut'];
 
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
@@ -231,4 +233,12 @@ export function saveHomeDefaults(defaults: MealDefaultFields[]) {
 /** My away days, latest first (B1): a record each, kept in the cache. */
 export function getAwayDays() {
   return readRequest('away-days', { resource: 'away-day' });
+}
+
+/**
+ * Add away days (B1, B2). Its answer updates the page by hand, so it names
+ * no records.
+ */
+export function addAwayDays(fields: AwayFields) {
+  return jsonRequest('POST', 'away-days', fields);
 }

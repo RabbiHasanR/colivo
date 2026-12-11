@@ -521,7 +521,11 @@ export default class MyMealsToday extends Component {
           />
         {{/if}}
         {{#if this.away}}
-          <AwayDialog @today={{this.date}} @onClose={{fn this.goAway false}} />
+          <AwayDialog
+            @today={{this.date}}
+            @sessions={{this.sessions}}
+            @onClose={{fn this.goAway false}}
+          />
         {{/if}}
         {{#if this.asking}}
           {{#let (mealIn me this.asking) as |meals|}}

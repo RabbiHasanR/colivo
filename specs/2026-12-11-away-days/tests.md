@@ -26,7 +26,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T2.1 unit — `test_away_days_write_own_0_with_the_mark_and_keep_guest_meals` ✅: Lunch and Dinner on, Breakfast off; Maruf planned eating on 13 Dec with 1 guest; after 12–14 Dec, every Lunch and Dinner is own 0 ✗, 13 Dec Lunch keeps 1 guest, nothing in Breakfast
 - [x] T2.2 unit — `test_away_days_skip_todays_closed_and_confirmed_sessions` ✅: at 1 pm on 12 Dec, Lunch closed and Dinner confirmed are left as they were and listed as `locked` and `confirmed`
 - [x] T2.3 unit — `test_away_days_answer_todays_and_this_months_change` ✅: `today` has Maruf's meals and Cook for after; `month` has this month's cells only when the days run into January; `away_until` is 14 Dec
-- [x] T2.4 web integration — saving away days shows the skipped list ("Lunch today was already closed: ask to change")
+- [x] T2.4 web integration — saving away days shows the skipped list ✅ ("Lunch today was already closed: ask to change")
 - [x] T2.5 web unit — `daysText` ✅ (`utils/meals.ts`: Plan days' run text, now exported, as away days read the same): "21–23 Nov", "30 Nov – 2 Dec", "21 Nov" for one day
 
 ### B3 — A default never counts on an approved away day

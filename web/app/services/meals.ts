@@ -1,6 +1,7 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  addAwayDays,
   addMealSession,
   getAwayDays,
   removeMealSession,
@@ -21,7 +22,9 @@ import {
   saveMyDefaults,
   undoConfirm,
   undoMeals,
+  type AwayChanged,
   type AwayDay,
+  type AwayFields,
   type ChangeRequest,
   type ChangeRequestFields,
   type ConfirmFields,
@@ -57,7 +60,9 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  AwayChanged,
   AwayDay,
+  AwayFields,
   ChangeRequest,
   MealPlanFields,
   Planned,
@@ -313,6 +318,14 @@ export default class MealsService extends Service {
   async readAway(): Promise<AwayDay[]> {
     const { content } = await this.store.request<Doc<AwayDay[]>>(getAwayDays());
     return content.data;
+  }
+
+  /** Add away days (B1, B2): their answer, with the meals left as they were. */
+  async addAway(fields: AwayFields): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      addAwayDays(fields),
+    );
+    return content;
   }
 
   /**
