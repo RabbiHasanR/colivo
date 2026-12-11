@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -15,6 +15,8 @@ from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
+    Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealSession,
@@ -3037,3 +3039,53 @@ def test_a_member_goes_away_and_their_meals_are_not_eating(
     assert refused.json()["message"] == (
         "You're away on 21 Nov 2026. Shorten your away days first."
     )
+
+
+def away_row(
+    session: Session,
+    member: Membership,
+    first: str,
+    last: str,
+    status: AbsenceStatus = AbsenceStatus.APPROVED,
+) -> Absence:
+    """Away days of ``member``, added by themselves, saved straight in the database."""
+    row = Absence(
+        home_id=member.home_id,
+        membership_id=member.id,
+        first_day=date.fromisoformat(first),
+        last_day=date.fromisoformat(last),
+        status=status,
+        created_by=member.id,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_a_member_lists_their_own_away_days_latest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 2-3 Nov and 25-27 Nov, cancelled ones 10-12 Nov,
+          and Hijam's 22 Nov; Maruf is logged in
+    WHEN  he reads his away days
+    THEN  he gets 25-27 Nov then 2-3 Nov, each added by Maruf
+    """
+    early = away_row(session, flat.maruf, "2026-11-02", "2026-11-03")
+    late = away_row(session, flat.maruf, "2026-11-25", "2026-11-27")
+    away_row(session, flat.maruf, "2026-11-10", "2026-11-12", AbsenceStatus.CANCELLED)
+    away_row(session, flat.hijam, "2026-11-22", "2026-11-22")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/away-days")
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(late.id), "Maruf"),
+        (str(early.id), "Maruf"),
+    ]

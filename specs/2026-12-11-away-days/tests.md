@@ -16,8 +16,8 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B1 — A member adds away days and sees them in their list
 
-- [x] T1.1 unit — `test_a_member_adds_away_days_from_today` (`test_away.py`): Maruf adds 12–15 Dec with "Visiting family" on 12 Dec; the row is approved, created by Maruf, and the answer's `away` has the dates and note
-- [x] T1.2 integration — `GET /away-days` gives a member their own away days, latest first, with `added_by`; cancelled ones left out
+- [x] T1.1 unit — `test_a_member_adds_away_days_from_today` ✅ (`test_away.py`): Maruf adds 12–15 Dec with "Visiting family" on 12 Dec; the row is approved, created by Maruf, and the answer's `away` has the dates and note
+- [x] T1.2 integration — `GET /away-days` ✅ gives a member their own away days, latest first, with `added_by`; cancelled ones left out
 - [x] T1.3 web integration — the away dialog lists my current and coming away days ("12–15 Dec · Visiting family") with Change and Cancel
 - [x] T1.4 web integration — Home's My meals today has an **I'm away…** button beside Plan days that opens the dialog
 

@@ -12,7 +12,12 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.meals.models import SESSION_NAME_MAX, RequestStatus
+from app.modules.meals.models import (
+    AWAY_NOTE_MAX,
+    SESSION_NAME_MAX,
+    AbsenceStatus,
+    RequestStatus,
+)
 
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
@@ -718,3 +723,47 @@ class PlannedOut(BaseModel):
     eating: bool
     # In the order of the day.
     sessions: list[PlannedSessionOut]
+
+
+# An away days note: trimmed, 1 to 200 characters (B8).
+AwayNote = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=AWAY_NOTE_MAX),
+]
+
+
+class AwayIn(BaseModel):
+    """Away days to add: from a day to a day, both counted (Phase 3c, B1)."""
+
+    # Whose; none is mine.
+    membership_id: uuid.UUID | None = None
+    first_day: date
+    last_day: date
+    note: AwayNote | None = None
+
+
+class AwayOut(BaseModel):
+    """A member's away days, as their list and the answers show them (B1)."""
+
+    id: uuid.UUID
+    membership_id: uuid.UUID
+    first_day: date
+    last_day: date
+    note: str | None
+    status: AbsenceStatus
+    # The name of who added them.
+    added_by: str
+
+
+class AwayChangedOut(BaseModel):
+    """Away days after a change, with the meals it changed (B1, B2, B5)."""
+
+    away: AwayOut
+    # Meals left as they were, with why.
+    skipped: list[SkippedOut]
+    # None when no meal of today changed.
+    today: TodayChangeOut | None
+    # This month's grid change; None when nothing changed in it.
+    month: MonthChangeOut | None
+    # The member's last away day when away today, after the change; else None.
+    away_until: date | None

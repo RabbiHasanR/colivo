@@ -240,3 +240,51 @@ class MealDefault(TableBase, table=True):
     membership_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
     own: Decimal = Field(sa_type=Numeric(3, 1))  # pyright: ignore[reportArgumentType]
+
+
+# The most characters in an away days note (B8).
+AWAY_NOTE_MAX = 200
+
+
+class AbsenceStatus(StrEnum):
+    """Where away days are: approved (away) or cancelled (kept, B5)."""
+
+    APPROVED = "approved"
+    CANCELLED = "cancelled"
+
+
+class Absence(TableBase, table=True):
+    """A member's away days, ``first_day`` to ``last_day``, both counted (Phase 3c).
+
+    Only approved rows make someone away; their meals are written as entries
+    (own 0, Not eating). Changed in place, each change in the change log.
+    """
+
+    __table_args__ = (
+        CheckConstraint("last_day >= first_day", name="days"),
+        short_text_check("note", optional=True, max_length=AWAY_NOTE_MAX),
+        check_in("status", AbsenceStatus),
+        # Home's "Away today", the guard on defaults.
+        Index(
+            "ix_absence_home_id_last_day",
+            "home_id",
+            "last_day",
+            postgresql_where=text("status = 'approved'"),
+        ),
+        # The overlap check under the member's lock; a member's own list.
+        Index("ix_absence_membership_id_first_day", "membership_id", "first_day"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    first_day: date
+    last_day: date
+    # "Visiting family": seen by the member, the owner and managers (B8).
+    note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    status: AbsenceStatus = Field(
+        default=AbsenceStatus.APPROVED,
+        sa_type=Text,  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "approved"},
+    )
+    # Who added them: the member, or the owner or a manager.
+    created_by: uuid.UUID = Field(foreign_key="membership.id")

@@ -10,9 +10,10 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
-from app.modules.meals import defaults, eating, requests, service
+from app.modules.meals import away, defaults, eating, requests, service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    AwayOut,
     ChangeRequestIn,
     ChangeRequestOut,
     ConfirmedOut,
@@ -351,3 +352,17 @@ def save_home_defaults(
     set_response_message(request, "Default meals saved")
     response.status_code = 200
     return defaults.save_home_defaults(session, membership, data)
+
+
+@router.get("/away-days")
+def list_away(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    membership_id: uuid.UUID | None = None,
+) -> list[AwayOut]:
+    """A member's away days, latest first: mine when none is named (B1)."""
+    set_response_message(request, "Away days")
+    response.status_code = 200
+    return away.list_away(session, membership, membership_id)
