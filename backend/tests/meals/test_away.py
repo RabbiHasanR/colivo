@@ -760,3 +760,125 @@ def test_a_manager_moves_away_days_into_the_past(
         for key, entry in written.items()
         if entry is not None
     } == {key: (Decimal(0), True) for key in written}
+
+
+def test_a_confirmed_day_taken_out_gets_the_default_written(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, the home's default lunch of 1; 18 Nov's Lunch
+          is confirmed; Rabbi added Maruf's away days 18-19 Nov
+    WHEN  Rabbi changes them to start on 19 Nov
+    THEN  Maruf's confirmed 18 Nov lunch is his default, own 1 with no mark,
+          as confirming wrote it
+    """
+    lunch_default(session, flat)
+    lunch = flat.sessions["Lunch"].id
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Lunch", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+    added = away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 19),
+        ),
+        clock(),
+    )
+
+    away.change_away(
+        session,
+        flat.rabbi,
+        added.away.id,
+        AwayChangeIn(first_day=date(2026, 11, 19)),
+        clock(),
+    )
+
+    entry = service.entry_of(session, flat.maruf.id, lunch, date(2026, 11, 18))
+    assert entry is not None
+    assert (entry.own, entry.sure_at) == (Decimal(1), None)
+
+
+def test_an_unconfirmed_past_day_taken_out_counts_the_default_again(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, the home's default lunch of 1; nothing is
+          confirmed; Rabbi added Maruf's away days 18-19 Nov
+    WHEN  Rabbi changes them to start on 19 Nov
+    THEN  Maruf's 18 Nov lunch has no entry, and his default of 1 counts
+    """
+    lunch_default(session, flat)
+    lunch = flat.sessions["Lunch"].id
+    added = away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 19),
+        ),
+        clock(),
+    )
+
+    away.change_away(
+        session,
+        flat.rabbi,
+        added.away.id,
+        AwayChangeIn(first_day=date(2026, 11, 19)),
+        clock(),
+    )
+
+    assert service.entry_of(session, flat.maruf.id, lunch, date(2026, 11, 18)) is None
+    meal = service.meal_on(session, flat.maruf, lunch, date(2026, 11, 18), TODAY)
+    assert meal is not None
+    assert meal.own == Decimal(1)
+
+
+def test_staff_cancel_cancels_the_whole_away_days(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, the home's default lunch of 1; 18 Nov's Lunch
+          is confirmed; Rabbi added Maruf's away days 18-23 Nov
+    WHEN  Rabbi cancels them
+    THEN  they are cancelled, still 18-23 Nov; the confirmed 18 Nov lunch is
+          Maruf's default, own 1 with no mark; no other day keeps an entry
+    """
+    lunch_default(session, flat)
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Lunch", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+    added = away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 23),
+        ),
+        clock(),
+    )
+
+    away.cancel_away(session, flat.rabbi, added.away.id, clock())
+
+    saved = session.get_one(Absence, added.away.id)
+    assert (saved.status, saved.first_day, saved.last_day) == (
+        AbsenceStatus.CANCELLED,
+        date(2026, 11, 18),
+        date(2026, 11, 23),
+    )
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert [(e.served_on, e.own, e.sure_at) for e in entries] == [
+        (date(2026, 11, 18), Decimal(1), None)
+    ]

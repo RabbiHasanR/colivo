@@ -425,7 +425,7 @@ def cancel_away(
     session: SessionDep,
     clock: ClockDep,
 ) -> AwayChangedOut:
-    """Cancel away days; days already past stay (B5)."""
+    """Cancel away days: a member's days already past stay (B5, B13)."""
     set_response_message(request, "Away days cancelled")
     response.status_code = 200
     return away.cancel_away(session, membership, away_id, clock())

@@ -251,9 +251,11 @@ def check_from_today(today: date, absence: Absence, data: AwayChangeIn) -> None:
 def cancel_away(
     session: Session, editor: Membership, away_id: uuid.UUID, now: datetime
 ) -> AwayChangedOut:
-    """Cancel away days: days already past stay away (B5).
+    """Cancel away days (B5, B13).
 
-    Started away days end yesterday; others are cancelled, the row kept.
+    A member's started away days end yesterday, the days already past
+    staying away; others, and any the owner or a manager cancels, are
+    cancelled, the row kept.
 
     Args:
         session: The database session.
@@ -269,7 +271,9 @@ def cancel_away(
     today = home_today(session, member.home_id, now)
     old_values = away_values(absence)
     before = days_of(absence)
-    if absence.first_day < today:
+    # A member's started away days keep their past; the owner and managers
+    # cancel them whole (B13).
+    if editor.role not in STAFF and absence.first_day < today:
         absence.last_day = today - timedelta(days=1)
         after = days_of(absence)
     else:
@@ -409,11 +413,12 @@ def come_back(
     days: set[date],
     now: datetime,
 ) -> tuple[set[eating.MealKey], list[SkippedOut]]:
-    """Put a member's meals back to the usual on days no longer away (B5).
+    """Put a member's meals back to the usual on days no longer away (B5, B13).
 
     As Undo: the entry goes, so the default counts again on today and
-    earlier, and a later day counts what is planned; guest meals stay. Not
-    committed.
+    earlier, and a later day counts what is planned; guest meals stay. A
+    confirmed day counts no live default, so its default is written, as
+    confirming did. Not committed.
 
     Args:
         session: The database session.
@@ -426,9 +431,25 @@ def come_back(
         The meals put back, and those left as they were, with why.
     """
     today = home_today(session, member.home_id, now)
+    sessions = {each.id: each for each in service.sessions_on(session, member.home_id)}
+    defaults = service.default_rows(session, member.home_id)
     meals, skipped = open_meals(session, editor, member, days, now)
     for meal_session_id, day in meals:
-        eating.put_back(session, editor, member, meal_session_id, day, today, now)
+        meal_day = service.session_day(session, sessions[meal_session_id], day)
+        if meal_day.confirmed_at is None:
+            eating.put_back(session, editor, member, meal_session_id, day, today, now)
+            continue
+        own = service.default_own(defaults, member, meal_session_id)
+        service.put_entry(
+            session,
+            editor,
+            member,
+            meal_session_id,
+            day,
+            own=own or Decimal(0),
+            sure=False,
+            now=now,
+        )
     return {(member.id, sid, day) for sid, day in meals}, skipped
 
 
