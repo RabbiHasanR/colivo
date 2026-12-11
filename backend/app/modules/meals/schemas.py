@@ -107,6 +107,8 @@ class TodayMemberOut(BaseModel):
     name: str
     meals: list[MealCountOut]
     total: Decimal
+    # Their last away day when away today; None when not away (B4).
+    away_until: date | None = None
 
 
 class TodaysMealsOut(BaseModel):

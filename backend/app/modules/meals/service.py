@@ -1837,6 +1837,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
         day.meal_session_id: session_day_out(viewer, day, names, zone) for day in days
     }
     asked = my_requests(session, viewer, today)
+    away = away_today(session, home_id, today)
     return TodaysMealsOut(
         date=today,
         last_day=last_meal_day(today),
@@ -1871,6 +1872,7 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                     for each in sessions
                 ],
                 total=plates(e for e in entries if e.membership_id == member.id),
+                away_until=away.get(member.id),
             )
             for member in members
         ],

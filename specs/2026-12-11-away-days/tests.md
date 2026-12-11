@@ -37,7 +37,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B4 — Home shows who is away today
 
-- [x] T4.1 unit — `test_todays_meals_give_away_until_for_those_away_today`: Maruf away 10–15 Dec gets `away_until` 15 Dec on 12 Dec; Sadia, away from 14 Dec, and Karim get null
+- [x] T4.1 unit — `test_todays_meals_give_away_until_for_those_away_today` ✅: Maruf away 10–15 Dec gets `away_until` 15 Dec on 12 Dec; Sadia, away from 14 Dec, and Karim get null
 - [x] T4.2 web unit — `awayTodayText`: one member, two members ("Maruf, until 15 Dec; Sadia, until 13 Dec"), first names
 - [x] T4.3 web integration — Today's meals shows "Away today: …" when someone is away and no line when nobody is
 - [x] T4.4 web integration — after saving away days from today, the line and my meals change from the answer with no second read

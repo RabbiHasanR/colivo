@@ -2951,3 +2951,23 @@ def test_confirming_writes_no_default_on_an_away_day(
         select(MealEntry.membership_id).where(MealEntry.served_on == TODAY)
     ).all()
     assert sorted(written) == sorted([flat.rabbi.id, flat.hijam.id])
+
+
+def test_todays_meals_give_away_until_for_those_away_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Maruf is away 19-24 Nov and Hijam from 23 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  Maruf is away until 24 Nov; Hijam and Rabbi aren't away
+    """
+    away_row(session, flat.maruf, "2026-11-19", "2026-11-24")
+    away_row(session, flat.hijam, "2026-11-23", "2026-11-25")
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert {each.name: each.away_until for each in today.members} == {
+        "Hijam Shusil": None,
+        "Maruf": date(2026, 11, 24),
+        "Rabbi Hasan": None,
+    }
