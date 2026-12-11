@@ -15,6 +15,7 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   mealMonth,
   mealMonthApi,
+  mealSessionsApi,
   todaysMealsApi,
 } from 'colivo-web/tests/helpers/meals';
 
@@ -28,6 +29,8 @@ const STAY_ID = '01a1fd00-0000-7000-8000-0000000000c1';
 module('Acceptance | stays', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
+  // Change dates and Undo leaving read the meal sessions as they open.
+  hooks.beforeEach(() => worker.use(...mealSessionsApi()));
 
   test("acceptance: owner changes a stay's dates and sees the meals written", async function (assert) {
     // GIVEN Maruf has lived in "Our Flat" since 21 Nov 2026
@@ -101,7 +104,8 @@ module('Acceptance | stays', function (hooks) {
     // GIVEN the owner opened Members; Maruf joined on 21 Nov 2026
     // WHEN  they open his page and move his stay's start to 19 Nov
     // THEN  his page says he joined on 19 Nov, from the change's answer:
-    //       only his stays and the change are sent
+    //       only his stays, the meal sessions (for the meals table) and the
+    //       change are sent
     const log = requestLog();
     worker.use(
       log.handler,
@@ -134,6 +138,7 @@ module('Acceptance | stays', function (hooks) {
     assert.dom('[data-test-fact="Joined on"]').hasText('19 Nov 2026');
     assert.deepEqual(await log.sent(), [
       `GET members/${maruf.id}/stays`,
+      'GET meal-sessions',
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
     ]);
   });
@@ -177,6 +182,7 @@ module('Acceptance | stays', function (hooks) {
 
     assert.deepEqual((await log.sent()).sort(), [
       'GET meal-change-requests',
+      'GET meal-sessions',
       'GET meals',
       'GET meals/today',
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,

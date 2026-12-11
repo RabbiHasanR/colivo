@@ -4,17 +4,34 @@ import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
+import type MealsService from '../../services/meals';
+import type { MealSession } from '../../services/meals';
 import type MembersService from '../../services/members';
 import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
-import { mealsChangedText, stayRows } from '../../utils/stays';
+import { todayIn } from '../../utils/dates';
+import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import {
+  daysAway,
+  mealsChangedText,
+  mealsEntered,
+  stayRows,
+  type StayRow,
+  type TypedMeals,
+} from '../../utils/stays';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ConfirmDialog from '../ui/confirm-dialog';
 import ChangeStayDialog from './change-stay-dialog';
+import StayMeals from './stay-meals';
 
 interface StaysCardSignature {
-  Args: { member: Member; stays: Stays };
+  Args: {
+    member: Member;
+    stays: Stays;
+    /** The current time; tests fix it. */
+    now?: Date;
+  };
 }
 
 /**
@@ -24,11 +41,16 @@ interface StaysCardSignature {
  */
 export default class StaysCard extends Component<StaysCardSignature> {
   @service declare members: MembersService;
+  @service declare meals: MealsService;
 
   /** The stay whose dates are being changed, if any. */
   @tracked changing: Stay | null = null;
-  /** The stay whose leaving is being undone, if any. */
-  @tracked undoing: Stay | null = null;
+  /** The days away whose leaving is being undone, if any. */
+  @tracked undoing: StayRow<Stay> | null = null;
+  /** The meals typed for the days that come back. */
+  @tracked undoMeals: TypedMeals = {};
+  /** The sessions that are on, read as a dialog opens. */
+  @tracked sessions: MealSession[] = [];
   /** The last change's answer, and the stays it changed. */
   @tracked changed: StaysChanged | null = null;
   @tracked changedFrom: Stays | null = null;
@@ -42,17 +64,42 @@ export default class StaysCard extends Component<StaysCardSignature> {
     return this.answer ?? this.args.stays;
   }
 
-  @action change(stay: Stay): void {
+  /** Today where the home is: no meals after it are asked for. */
+  get today(): string {
+    return todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE);
+  }
+
+  /** The meal sessions that are on, for a dialog's meals table (B10). */
+  async readSessions(): Promise<void> {
+    const sessions = await this.meals.readSessions();
+    this.sessions = sessions.filter((each) => each.is_on);
+  }
+
+  @action
+  async change(stay: Stay): Promise<void> {
+    await this.readSessions();
     this.changing = stay;
   }
 
-  /** Whether the leaving undone is their last: no later stay (B16). */
+  /** Whether the leaving undone is their last: they never came back (B16). */
   get undoingLast(): boolean {
-    return this.undoing === this.current.stays[0];
+    return this.undoing?.back === undefined;
   }
 
-  @action askToUndo(stay: Stay): void {
-    this.undoing = stay;
+  get undoDays(): string[] {
+    const row = this.undoing;
+    return row ? daysAway(row.stay, row.back, this.today) : [];
+  }
+
+  @action
+  async askToUndo(row: StayRow<Stay>): Promise<void> {
+    await this.readSessions();
+    this.undoMeals = {};
+    this.undoing = row;
+  }
+
+  @action typeUndoMeal(key: string, value: string): void {
+    this.undoMeals = { ...this.undoMeals, [key]: value };
   }
 
   @action close(): void {
@@ -69,11 +116,11 @@ export default class StaysCard extends Component<StaysCardSignature> {
   /** Undo the leaving asked about; a refusal stays in the dialog. */
   @action
   async undo(): Promise<void> {
-    const stay = this.undoing!;
+    const { stay } = this.undoing!;
+    const ids = this.sessions.map((each) => each.id);
+    const meals = mealsEntered(this.undoMeals, this.undoDays, ids);
     this.done(
-      await this.members.undoLeaving(this.args.member.id, stay.id, {
-        meals: [],
-      }),
+      await this.members.undoLeaving(this.args.member.id, stay.id, { meals }),
     );
   }
 
@@ -112,7 +159,7 @@ export default class StaysCard extends Component<StaysCardSignature> {
                   <Button
                     @variant="link"
                     data-test-undo-leaving
-                    {{on "click" (fn this.askToUndo row.stay)}}
+                    {{on "click" (fn this.askToUndo row)}}
                   >Undo leaving</Button>
                 {{/if}}
               {{/if}}
@@ -155,12 +202,20 @@ export default class StaysCard extends Component<StaysCardSignature> {
             This stay and the next one become one. The days between come back.
           {{/if}}
         </p>
+        <StayMeals
+          @days={{this.undoDays}}
+          @sessions={{this.sessions}}
+          @typed={{this.undoMeals}}
+          @onInput={{this.typeUndoMeal}}
+        />
       </ConfirmDialog>
     {{/if}}
     {{#if this.changing}}
       <ChangeStayDialog
         @member={{@member}}
         @stay={{this.changing}}
+        @sessions={{this.sessions}}
+        @today={{this.today}}
         @onDone={{this.done}}
         @onCancel={{this.close}}
       />

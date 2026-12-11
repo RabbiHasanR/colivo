@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { stayRows } from 'colivo-web/utils/stays';
+import { daysAdded, daysAway, stayRows } from 'colivo-web/utils/stays';
 
 type Stay = { id: string; starts_on: string; ends_on: string | null };
 
@@ -89,5 +89,57 @@ module('Unit | Utils | stays', function () {
     for (const [name, stays, rows] of cases) {
       assert.deepEqual(shown(stays), rows, name);
     }
+  });
+
+  test('daysAdded is the days a change adds to a stay, up to today', function (assert) {
+    // GIVEN a stay, its new start and new day they left, and today, 3 Dec
+    // WHEN  the days added are worked out
+    // THEN  an earlier start adds the days before the old one; a later day
+    //       they left adds the days from the old one, never after today;
+    //       anything else adds none
+    const open = { starts_on: '2026-11-21', ends_on: null };
+    const left = { starts_on: '2026-11-01', ends_on: '2026-12-02' };
+    const today = '2026-12-03';
+    const cases: Array<[string, string[], string[]]> = [
+      [
+        'an earlier start',
+        daysAdded(open, '2026-11-19', null, today),
+        ['2026-11-19', '2026-11-20'],
+      ],
+      [
+        'a later day they left',
+        daysAdded(left, '2026-11-01', '2026-12-03', today),
+        ['2026-12-02'],
+      ],
+      [
+        'a day they left after today',
+        daysAdded(left, '2026-11-01', '2026-12-09', today),
+        ['2026-12-02', '2026-12-03'],
+      ],
+      [
+        'both',
+        daysAdded(left, '2026-10-31', '2026-12-03', today),
+        ['2026-10-31', '2026-12-02'],
+      ],
+      ['a later start', daysAdded(open, '2026-11-25', null, today), []],
+    ];
+    for (const [name, got, days] of cases) {
+      assert.deepEqual(got, days, name);
+    }
+  });
+
+  test('daysAway is the days an undo brings back: to the next stay, or today', function (assert) {
+    // GIVEN a stay they left on 8 Dec, and today, 10 Dec
+    // WHEN  the days away are worked out with a next stay from 9 Dec, or none
+    // THEN  they are 8 Dec; or 8, 9 and 10 Dec
+    const left = { starts_on: '2026-12-05', ends_on: '2026-12-08' };
+    assert.deepEqual(daysAway(left, '2026-12-09', '2026-12-10'), [
+      '2026-12-08',
+    ]);
+    assert.deepEqual(daysAway(left, undefined, '2026-12-10'), [
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+    ]);
   });
 });

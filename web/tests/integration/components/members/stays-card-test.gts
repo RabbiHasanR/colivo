@@ -4,10 +4,17 @@ import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { member } from 'colivo-web/tests/helpers/members';
+import {
+  DINNER_ID,
+  LUNCH_ID,
+  mealSessionsApi,
+} from 'colivo-web/tests/helpers/meals';
 import type { Stays, StaysChanged } from 'colivo-web/services/members';
 import StaysCard from 'colivo-web/components/members/stays-card';
 
 const MARUF = member();
+/** 10 Dec 2026, mid-morning in Dhaka. */
+const NOW = new Date('2026-12-10T04:00:00Z');
 
 /** Maruf lived here from 1 Sep and left on 2 Dec. */
 const LEFT: Stays = {
@@ -44,8 +51,8 @@ const CAME_BACK: Stays = {
 function undoLeavingApi(answer: StaysChanged, sent: unknown[] = []) {
   const undone = http.post(
     '*/api/v1/members/:id/stays/:stayId/undo-leaving',
-    ({ params }) => {
-      sent.push([params['id'], params['stayId']]);
+    async ({ params, request }) => {
+      sent.push([params['id'], params['stayId'], await request.json()]);
       return HttpResponse.json({
         success: true,
         message: 'Leaving undone',
@@ -59,6 +66,8 @@ function undoLeavingApi(answer: StaysChanged, sent: unknown[] = []) {
 module('Integration | Component | members/stays-card', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+  // Change dates and Undo leaving read the meal sessions as they open.
+  hooks.beforeEach(() => worker.use(...mealSessionsApi()));
 
   test('shows one row per stay in the order given, and "No stays" for none', async function (assert) {
     // GIVEN Maruf came back on 3 Dec after leaving on 2 Dec, and someone
@@ -103,10 +112,10 @@ module('Integration | Component | members/stays-card', function (hooks) {
   test("Change dates opens with the stay's dates, sends only what changed, and shows the answer", async function (assert) {
     // GIVEN Maruf lived here from 1 Sep and left on 2 Dec
     // WHEN  the owner presses Change dates and moves his last day here from
-    //       1 Dec to 3 Dec
-    // THEN  the dialog opened with his start and last day; only the day he
-    //       left is sent, 4 Dec; the dialog closes and the card shows the
-    //       stay from the answer
+    //       1 Dec to 3 Dec, saying he ate dinner on 3 Dec
+    // THEN  the dialog opened with his start and last day, then asked for
+    //       the meals of 2 and 3 Dec; the day he left, 4 Dec, is sent with
+    //       that dinner; the dialog closes and the card shows the answer
     const sent: unknown[] = [];
     worker.use(
       ...changeStayApi(
@@ -121,17 +130,41 @@ module('Integration | Component | members/stays-card', function (hooks) {
       ),
     );
     await render(
-      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+      <template>
+        <StaysCard @member={{MARUF}} @stays={{LEFT}} @now={{NOW}} />
+      </template>,
     );
 
     await click('[data-test-change-stay]');
+    assert.dom('[data-test-stay-meals]').doesNotExist();
     assert.dom('[data-test-stay-starts-on]').hasValue('2026-09-01');
     assert.dom('[data-test-stay-ends-on]').hasValue('2026-12-01');
     await fillIn('[data-test-stay-ends-on]', '2026-12-03');
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-test-stay-meals-day]')].map((row) =>
+        row.textContent?.trim(),
+      ),
+      ['2 Dec 2026', '3 Dec 2026'],
+    );
+    await fillIn('[data-test-stay-meal-own="2026-12-03 Dinner"]', '1');
     await click('[data-test-change-stay-save]');
 
     assert.deepEqual(sent, [
-      [MARUF.id, 's1', { ends_on: '2026-12-04', meals: [] }],
+      [
+        MARUF.id,
+        's1',
+        {
+          ends_on: '2026-12-04',
+          meals: [
+            {
+              served_on: '2026-12-03',
+              meal_session_id: DINNER_ID,
+              own: 1,
+              guests: 0,
+            },
+          ],
+        },
+      ],
     ]);
     assert.dom('[data-test-change-stay-dialog]').doesNotExist();
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 3 Dec 2026');
@@ -235,9 +268,11 @@ module('Integration | Component | members/stays-card', function (hooks) {
 
   test('Undo leaving joins a stay with the next one and shows the answer', async function (assert) {
     // GIVEN Maruf left on 2 Dec by mistake and came back on 3 Dec
-    // WHEN  the owner presses Undo leaving on his first stay and confirms
-    // THEN  the dialog said the two become one; that stay is sent once; the
-    //       card shows one stay from 1 Sep and says 1 meal was written
+    // WHEN  the owner presses Undo leaving, says he ate 1 lunch with 1 guest
+    //       on 2 Dec, and confirms
+    // THEN  the dialog said the two become one and asked for 2 Dec's meals;
+    //       that stay is sent once with the lunch; the card shows one stay
+    //       from 1 Sep and says 2 meals were written
     const sent: unknown[] = [];
     worker.use(
       ...undoLeavingApi(
@@ -245,7 +280,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
           member: MARUF,
-          meals_written: '1',
+          meals_written: '2',
           meals_removed: '0',
         },
         sent,
@@ -261,20 +296,38 @@ module('Integration | Component | members/stays-card', function (hooks) {
       .includesText(
         'This stay and the next one become one. The days between come back.',
       );
+    assert.dom('[data-test-stay-meals-day]').hasText('2 Dec 2026');
+    await fillIn('[data-test-stay-meal-own="2026-12-02 Lunch"]', '1');
+    await fillIn('[data-test-stay-meal-guests="2026-12-02 Lunch"]', '1');
     await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
 
-    assert.deepEqual(sent, [[MARUF.id, 's1']]);
+    assert.deepEqual(sent, [
+      [
+        MARUF.id,
+        's1',
+        {
+          meals: [
+            {
+              served_on: '2026-12-02',
+              meal_session_id: LUNCH_ID,
+              own: 1,
+              guests: 1,
+            },
+          ],
+        },
+      ],
+    ]);
     assert.dom('[data-test-undo-leaving-dialog]').doesNotExist();
     assert.dom('[data-test-stay]').exists({ count: 1 });
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');
-    assert.dom('[data-test-stays-result]').hasText('1 meal written.');
+    assert.dom('[data-test-stays-result]').hasText('2 meals written.');
   });
 
   test('Undo leaving on the last stay says they are back, and shows it open', async function (assert) {
     // GIVEN Maruf left on 2 Dec by mistake and hasn't come back
-    // WHEN  the owner presses Undo leaving and confirms
-    // THEN  the dialog said Maruf is active again; the card shows his stay
-    //       open from 1 Sep
+    // WHEN  the owner presses Undo leaving on 10 Dec and confirms
+    // THEN  the dialog said Maruf is active again and asked for the meals of
+    //       2 to 10 Dec; the card shows his stay open from 1 Sep
     worker.use(
       ...undoLeavingApi({
         editable: true,
@@ -285,13 +338,21 @@ module('Integration | Component | members/stays-card', function (hooks) {
       }),
     );
     await render(
-      <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
+      <template>
+        <StaysCard @member={{MARUF}} @stays={{LEFT}} @now={{NOW}} />
+      </template>,
     );
 
     await click('[data-test-undo-leaving]');
     assert
       .dom('[data-test-undo-leaving-dialog]')
       .includesText('Maruf is active again and can log in.');
+    const days = [...document.querySelectorAll('[data-test-stay-meals-day]')];
+    assert.deepEqual(
+      [days[0]?.textContent?.trim(), days.at(-1)?.textContent?.trim()],
+      ['2 Dec 2026', '10 Dec 2026'],
+    );
+    assert.strictEqual(days.length, 9);
     await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
 
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');

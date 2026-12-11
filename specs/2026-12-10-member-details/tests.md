@@ -141,6 +141,8 @@ the stays too, so they mark them stale and the member's page reads them again.
 - Days added take the meals entered (agreed with the user, 11 Dec 2026): T10.1 is now `test_days_added_to_a_stay_get_the_meals_given`, T15.2 `test_undoing_a_leaving_writes_the_meals_given_for_the_days_between`, T16.5 `test_undoing_the_last_leaving_writes_the_meals_given_up_to_today`, T15.5 sets a meal on one day; both backend acceptance tests send meals (3, unlike the usual 2); the undo calls send `{"meals": []}`.
 - [x] T10.4 unit — `test_meals_outside_the_days_that_come_back_are_refused` (parametrised: a day he was here, a session that is off) ✅
 - [x] T10.5 integration — `test_undoing_a_leaving_answers_422_for_a_meal_count_off_the_half_steps` ✅
+- [x] T10.6 web unit — `daysAdded` and `daysAway`: the days a change adds (earlier start, later day they left, never after today) and the days an undo brings back ✅
+- The dialogs ask for the meals of the days added (own and guests per day and session that is on): T6.2, T15.4 and T16.3 now fill the table and check what is sent; opening Change dates or Undo leaving reads the meal sessions, so T8.3 and T11.3 expect `GET meal-sessions`.
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›

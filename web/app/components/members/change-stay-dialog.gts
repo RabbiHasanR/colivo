@@ -7,6 +7,9 @@ import type MembersService from '../../services/members';
 import type { Member, Stay, StaysChanged } from '../../services/members';
 import { changedFields } from '../../utils/changes';
 import { addDays } from '../../utils/dates';
+import { daysAdded, mealsEntered, type TypedMeals } from '../../utils/stays';
+import type { MealSession } from '../../services/meals';
+import StayMeals from './stay-meals';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -20,6 +23,10 @@ interface ChangeStayDialogSignature {
   Args: {
     member: Member;
     stay: Stay;
+    /** The sessions that are on, for the meals of the days added (B10). */
+    sessions: MealSession[];
+    /** Today where the home is. */
+    today: string;
     onDone: (answer: StaysChanged) => void;
     onCancel: () => void;
   };
@@ -36,6 +43,8 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
   @tracked typedStart: string | null = null;
   @tracked typedEnd: string | null = null;
   @tracked refusal: Refusal | null = null;
+  /** The meals typed for the days added. */
+  @tracked typedMeals: TypedMeals = {};
 
   get startsOn(): string {
     return this.typedStart ?? this.args.stay.starts_on;
@@ -50,6 +59,16 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
   /** The day they left, as the API keeps it: the day after the last. */
   get endsOn(): string {
     return this.lastDay ? addDays(this.lastDay, 1) : '';
+  }
+
+  /** The days these dates add, whose meals are asked for (B10). */
+  get daysAdded(): string[] {
+    const { stay, today } = this.args;
+    return daysAdded(stay, this.startsOn, this.endsOn || null, today);
+  }
+
+  @action typeMeal(key: string, value: string): void {
+    this.typedMeals = { ...this.typedMeals, [key]: value };
   }
 
   @action setStartsOn(value: string): void {
@@ -71,9 +90,10 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
     this.refusal = null;
     let answer: StaysChanged;
     try {
+      const ids = this.args.sessions.map((each) => each.id);
       answer = await this.members.changeStay(member.id, stay.id, {
         ...changes,
-        meals: [],
+        meals: mealsEntered(this.typedMeals, this.daysAdded, ids),
       });
     } catch (error) {
       this.refusal = refusalFrom(error);
@@ -113,6 +133,14 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
                 data-test-stay-ends-on
               />
             </Field>
+          {{/if}}
+          {{#if this.daysAdded.length}}
+            <StayMeals
+              @days={{this.daysAdded}}
+              @sessions={{@sessions}}
+              @typed={{this.typedMeals}}
+              @onInput={{this.typeMeal}}
+            />
           {{/if}}
           {{#if this.refusal.message}}
             <FormError data-test-change-stay-error>

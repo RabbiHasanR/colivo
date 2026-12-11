@@ -12,6 +12,45 @@ export interface StayRow<T extends StayDates> {
   dates: string;
   /** The stay; for days away, the stay whose leaving they follow. */
   stay: T;
+  /** For days away: the day they came back, if they did. */
+  back?: string;
+}
+
+/** What was typed in the meals table, by `day|session id|own` or `guests`. */
+export type TypedMeals = Record<string, string>;
+
+/** Where a meal count is typed in the meals table. */
+export function mealKey(
+  day: string,
+  sessionId: string,
+  field: 'own' | 'guests',
+): string {
+  return `${day}|${sessionId}|${field}`;
+}
+
+/**
+ * The meals to send for the days shown (B10): each day and session where
+ * something was typed; the API writes 0 for the rest.
+ */
+export function mealsEntered(
+  typed: TypedMeals,
+  days: string[],
+  sessionIds: string[],
+): Array<{
+  served_on: string;
+  meal_session_id: string;
+  own: number;
+  guests: number;
+}> {
+  return days.flatMap((day) =>
+    sessionIds.flatMap((id) => {
+      const own = Number(typed[mealKey(day, id, 'own')] || 0);
+      const guests = Number(typed[mealKey(day, id, 'guests')] || 0);
+      return own || guests
+        ? [{ served_on: day, meal_session_id: id, own, guests }]
+        : [];
+    }),
+  );
 }
 
 /** A stay's days here, to its last day (`ends_on` is the day they left). */
@@ -41,12 +80,53 @@ export function stayRows<T extends StayDates>(stays: T[]): StayRow<T>[] {
     const later = stays[at - 1];
     if (stay.ends_on && (!later || later.starts_on > stay.ends_on)) {
       const dates = awayDates(stay.ends_on, later?.starts_on);
-      rows.push({ kind: 'away', label: 'Away', dates, stay });
+      const back = later?.starts_on;
+      rows.push({ kind: 'away', label: 'Away', dates, stay, back });
     }
     const label = stay.ends_on ? 'Lived here' : 'Living here';
     rows.push({ kind: 'stay', label, dates: stayDates(stay), stay });
   });
   return rows;
+}
+
+/** Each date from `start` up to the day before `end`. */
+function daysFrom(start: string, end: string): string[] {
+  const days = [];
+  for (let day = start; day < end; day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+/**
+ * The days a change to `stay` adds, whose meals the dialog asks for (B10):
+ * before the old start, and from the old day they left, up to today. The
+ * API checks them again.
+ */
+export function daysAdded(
+  stay: StayDates,
+  startsOn: string,
+  endsOn: string | null,
+  today: string,
+): string[] {
+  const tomorrow = addDays(today, 1);
+  const before =
+    startsOn < stay.starts_on ? daysFrom(startsOn, stay.starts_on) : [];
+  const after =
+    stay.ends_on && endsOn && endsOn > stay.ends_on
+      ? daysFrom(stay.ends_on, endsOn < tomorrow ? endsOn : tomorrow)
+      : [];
+  return [...before, ...after];
+}
+
+/**
+ * The days Undo leaving brings back (B15, B16): from the day they left to
+ * the next stay, `back`, or up to today after their last one.
+ */
+export function daysAway(
+  stay: StayDates,
+  back: string | undefined,
+  today: string,
+): string[] {
+  return stay.ends_on ? daysFrom(stay.ends_on, back ?? addDays(today, 1)) : [];
 }
 
 /** "1 meal", "2 meals". */
