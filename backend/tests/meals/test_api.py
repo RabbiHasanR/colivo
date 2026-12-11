@@ -3167,3 +3167,140 @@ def test_changing_away_days_with_a_note_over_200_characters_answers_422(
     response = client.patch(f"/api/v1/away-days/{days.id}", json={"note": "x" * 201})
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"], ids=["list", "add"])
+def test_a_member_naming_another_member_for_away_days_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+) -> None:
+    """
+    GIVEN Maruf (a member) is logged in
+    WHEN  he lists Hijam's away days, or adds some for Hijam
+    THEN  it answers 403 and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    hijam = str(flat.hijam.id)
+
+    response = (
+        client.get("/api/v1/away-days", params={"membership_id": hijam})
+        if method == "GET"
+        else client.post(
+            "/api/v1/away-days",
+            json={"membership_id": hijam, "first_day": TODAY, "last_day": TODAY},
+        )
+    )
+
+    assert response.status_code == 403
+    assert response.json()["message"] == (
+        "Only the owner or a manager can see or change someone else's away days."
+    )
+    assert session.exec(select(Absence)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("PATCH", "", {"note": "Back later"}), ("POST", "/cancel", None)],
+    ids=["change", "cancel"],
+)
+def test_a_member_changing_another_members_away_days_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Hijam's away days 23-24 Nov; Maruf (a member) is logged in
+    WHEN  he changes or cancels them
+    THEN  it answers 403; they stay as they were
+    """
+    hijams = away_row(session, flat.hijam, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(method, f"/api/v1/away-days/{hijams.id}{path}", json=body)
+
+    assert response.status_code == 403
+    session.refresh(hijams)
+    assert (hijams.note, hijams.status) == (None, AbsenceStatus.APPROVED)
+
+
+@pytest.mark.parametrize(
+    "action", ["list", "add", "change", "cancel"], ids=lambda action: action
+)
+def test_another_homes_member_or_away_days_answer_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+) -> None:
+    """
+    GIVEN Karim of "Old Fort" (another home) is away 23-24 Nov; Hijam
+          (manager of "Our Flat") is logged in
+    WHEN  he lists or adds Karim's away days, or changes or cancels them
+    THEN  it answers 404; Karim's away days stay as they were, and no other
+          is added
+    """
+    karim = member_of_old_fort(session)
+    karims = away_row(session, karim, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.hijam)
+    url = f"/api/v1/away-days/{karims.id}"
+
+    response = {
+        "list": lambda: client.get(
+            "/api/v1/away-days", params={"membership_id": str(karim.id)}
+        ),
+        "add": lambda: client.post(
+            "/api/v1/away-days",
+            json={
+                "membership_id": str(karim.id),
+                "first_day": TODAY,
+                "last_day": TODAY,
+            },
+        ),
+        "change": lambda: client.patch(url, json={"note": "Back later"}),
+        "cancel": lambda: client.post(f"{url}/cancel"),
+    }[action]()
+
+    assert response.status_code == 404
+    session.refresh(karims)
+    assert (karims.note, karims.status) == (None, AbsenceStatus.APPROVED)
+    assert session.exec(select(Absence)).all() == [karims]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("PATCH", "", {"note": "Back later"}), ("POST", "/cancel", None)],
+    ids=["change", "cancel"],
+)
+def test_unknown_away_days_answer_404(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he changes or cancels away days that don't exist
+    THEN  it answers 404 "Away days not found."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(
+        method, f"/api/v1/away-days/{uuid.uuid7()}{path}", json=body
+    )
+
+    assert response.status_code == 404
+    assert response.json()["message"] == "Away days not found."

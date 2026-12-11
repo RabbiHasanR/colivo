@@ -85,7 +85,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B10 — Another member's away days 403; another home's 404
 
-- [x] T10.1 integration — `GET` and `POST /away-days` with another member's `membership_id` from a member: 403 (parameterised)
-- [x] T10.2 integration — `PATCH` and cancel on another member's away days from a member: 403 (parameterised)
-- [x] T10.3 integration — another home's member on `GET`/`POST`, and another home's away days on `PATCH`/cancel: 404, and nothing changed (parameterised)
-- [x] T10.4 integration — `PATCH` and cancel with an unknown away id: 404
+- [x] T10.1 integration — `GET` ✅ and `POST /away-days` with another member's `membership_id` from a member: 403 (parameterised)
+- [x] T10.2 integration — `PATCH` ✅ and cancel on another member's away days from a member: 403 (parameterised)
+- [x] T10.3 integration — another home's member on `GET`/`POST`, and another home's away days on `PATCH`/cancel ✅: 404, and nothing changed (parameterised)
+- [x] T10.4 integration — `PATCH` ✅ and cancel with an unknown away id: 404

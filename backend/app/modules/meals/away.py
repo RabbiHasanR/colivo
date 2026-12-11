@@ -23,8 +23,10 @@ from app.modules.meals.constants import (
     AWAY_CANCELLED,
     AWAY_FROM_TODAY,
     AWAY_MOST_DAYS,
+    AWAY_NOT_FOUND,
     AWAY_PAST_DAYS,
     AWAY_TOO_LONG,
+    NOT_YOUR_AWAY,
     OUTSIDE_STAY,
 )
 from app.modules.meals.models import Absence, AbsenceStatus, MealSession
@@ -125,7 +127,7 @@ def change_away(
     Returns:
         The away days, with the meals they changed.
     """
-    absence = approved_away(session, away_id)
+    absence = approved_away(session, editor, away_id)
     [member] = eating.members_of(session, editor, [absence.membership_id])
     check_from_today(home_today(session, member.home_id, now), absence, data)
     first = data.first_day or absence.first_day
@@ -259,7 +261,7 @@ def cancel_away(
     Returns:
         The away days, with the meals put back.
     """
-    absence = approved_away(session, away_id)
+    absence = approved_away(session, editor, away_id)
     [member] = eating.members_of(session, editor, [absence.membership_id])
     today = home_today(session, member.home_id, now)
     old_values = away_values(absence)
@@ -277,20 +279,29 @@ def cancel_away(
     return changed_out(session, absence, kept, back, now)
 
 
-def approved_away(session: Session, away_id: uuid.UUID) -> Absence:
-    """Away days that can still change.
+def approved_away(session: Session, editor: Membership, away_id: uuid.UUID) -> Absence:
+    """Away days ``editor`` may change, which can still change.
 
     Args:
         session: The database session.
+        editor: Who changes them: their own, or anyone's for the owner and
+            managers.
         away_id: The away days.
 
     Returns:
         The away days.
 
     Raises:
-        HTTPException: 409 for cancelled ones.
+        HTTPException: 404 for another home's or unknown ones; 403 for a
+            member's change to someone else's (B10); 409 for cancelled ones.
     """
-    absence = session.get_one(Absence, away_id)
+    absence = session.exec(
+        select(Absence).where(Absence.id == away_id, Absence.home_id == editor.home_id)
+    ).first()
+    if absence is None:
+        raise HTTPException(404, AWAY_NOT_FOUND)
+    if not service.may_change_meals_of(editor, absence.membership_id):
+        raise HTTPException(403, NOT_YOUR_AWAY)
     if absence.status != AbsenceStatus.APPROVED:
         raise HTTPException(409, AWAY_CANCELLED)
     return absence

@@ -54,3 +54,7 @@ AWAY_FROM_TODAY = "Away days start today or later."
 AWAY_TOO_LONG = (
     f"Away days are at most {AWAY_MOST_DAYS} days. Deactivate a member who is leaving."
 )
+NOT_YOUR_AWAY = (
+    "Only the owner or a manager can see or change someone else's away days."
+)
+AWAY_NOT_FOUND = "Away days not found."

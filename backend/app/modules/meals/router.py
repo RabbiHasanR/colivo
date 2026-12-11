@@ -11,7 +11,7 @@ from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import away, defaults, eating, requests, service
-from app.modules.meals.constants import NOT_YOUR_MEALS
+from app.modules.meals.constants import NOT_YOUR_AWAY, NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
     AwayChangedOut,
     AwayChangeIn,
@@ -365,7 +365,13 @@ def list_away(
     session: SessionDep,
     membership_id: uuid.UUID | None = None,
 ) -> list[AwayOut]:
-    """A member's away days, latest first: mine when none is named (B1)."""
+    """A member's away days, latest first: mine when none is named (B1).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B10).
+    """
+    if membership_id and not service.may_change_meals_of(membership, membership_id):
+        raise HTTPException(403, NOT_YOUR_AWAY)
     set_response_message(request, "Away days")
     response.status_code = 200
     return away.list_away(session, membership, membership_id)
@@ -380,7 +386,15 @@ def add_away(
     session: SessionDep,
     clock: ClockDep,
 ) -> AwayChangedOut:
-    """Add away days: their meals become Not eating (B1, B2)."""
+    """Add away days: their meals become Not eating (B1, B2).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B10).
+    """
+    if data.membership_id and not service.may_change_meals_of(
+        membership, data.membership_id
+    ):
+        raise HTTPException(403, NOT_YOUR_AWAY)
     set_response_message(request, "Away days added")
     response.status_code = 201
     return away.add_away(session, membership, data, clock())
