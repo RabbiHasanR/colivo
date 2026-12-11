@@ -146,6 +146,9 @@ export default class MembersService extends Service {
     // Their room stay and stay changed: both are read when next shown.
     this.store.markStale('room');
     this.store.markStale('stay');
+    // Their meals from that day went: today's meals and the grids too.
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
     return content.data;
   }
 

@@ -58,6 +58,9 @@ change.
   days are removed and their pending change requests there are declined,
   in the same save, each kept in history; the dialog warns before saving,
   and the answer says how many meals were removed. [backend] [web]
+- B11a — Deactivating a member from a past day removes their meals and
+  declines their pending requests from that day on, as a shorter stay
+  does (found in the manual check, 11 Dec 2026). [backend] [web]
 - B12 — Moving the day a stay was left also moves the room stay and bill
   shares that ended on that day. [backend]
 - B13 — Another home's member or stay answers 404, and nothing of it is

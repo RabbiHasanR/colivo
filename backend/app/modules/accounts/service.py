@@ -909,8 +909,9 @@ def deactivate(
 ) -> Membership:
     """Deactivate a member from a date (FR-80, FR-92); they can't log in after.
 
-    Their open stay, and their room stay (Phase 2), end on that date. The
-    member's row is locked first.
+    Their open stay, and their room stay (Phase 2), end on that date; their
+    meals and pending change requests from that date on are removed
+    (Phase 3b). The member's row is locked first.
 
     Args:
         session: The database session.
@@ -943,6 +944,11 @@ def deactivate(
     if stay is not None:
         stay.ends_on = data.on
     homes_service.leave_home(session, member, data.on)
+    # Days from then are no longer theirs: their meals and pending requests
+    # there go, as when a stay is shortened (Phase 3b, B11).
+    meals_service.remove_meals_between(
+        session, editor, member, data.on, stays.LAST_DAY, now
+    )
     record_member_change(
         session,
         member,

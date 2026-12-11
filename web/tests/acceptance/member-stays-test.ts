@@ -326,4 +326,34 @@ module('Acceptance | stays', function (hooks) {
 
     assert.dom('[data-test-stay]').hasText('21 Nov 2026 – now');
   });
+
+  test('after deactivating a member from a past day, Meals reads the grid and today once more', async function (assert) {
+    // GIVEN the owner opened Meals, then Maruf's page, a moment ago
+    // WHEN  they deactivate Maruf from 20 Nov (his meals from then go) and
+    //       open Meals again
+    // THEN  Meals reads the grid and today's meals again (both stale), and
+    //       the open requests (always fresh, B88)
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...membersApi([owner, maruf]),
+      todaysMealsApi(),
+      mealMonthApi(mealMonth()),
+    );
+    await visit('/meals');
+    await visit(marufPage);
+    log.clear();
+
+    await click('[data-test-deactivate="Maruf"]');
+    await fillIn('[data-test-deactivate-on]', '2026-11-20');
+    await click('[data-test-deactivate-confirm]');
+    await visit('/meals');
+
+    const sent = await log.sent();
+    assert.deepEqual(
+      sent.filter((each) => each.startsWith('GET meal')).sort(),
+      ['GET meal-change-requests', 'GET meals', 'GET meals/today'],
+    );
+  });
 });

@@ -12,6 +12,7 @@ from app.modules.accounts import service as accounts_service
 from app.modules.accounts import stays
 from app.modules.accounts.models import MembershipPeriod, MembershipStatus
 from app.modules.accounts.schemas import (
+    DeactivateIn,
     MemberUpdateIn,
     StayChangeIn,
     StayMealIn,
@@ -397,3 +398,53 @@ def test_meals_outside_the_days_that_come_back_are_refused(
         " sessions that are on.",
     )
     assert his_meals(session, flat) == set()
+
+
+def test_deactivating_from_a_past_day_removes_meals_and_requests_from_that_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has lived in "Our Flat" since 1 Nov 2026; today is 21 Nov;
+          he has a lunch on 18, 19 and 22 Nov and a pending request for
+          dinner on 20 Nov
+    WHEN  the owner deactivates him from 19 Nov
+    THEN  his lunches of 19 and 22 Nov are removed, each kept in history,
+          and the request is declined; his lunch of 18 Nov stays
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    for day in (18, 19, 22):
+        session.add(
+            MealEntry(
+                home_id=flat.home_id,
+                membership_id=flat.maruf.id,
+                meal_session_id=lunch,
+                served_on=date(2026, 11, day),
+                own=Decimal(1),
+            )
+        )
+    request = MealChangeRequest(
+        home_id=flat.home_id,
+        membership_id=flat.maruf.id,
+        meal_session_id=dinner,
+        served_on=date(2026, 11, 20),
+        own=Decimal(1),
+        guests=Decimal(0),
+        requested_at=clock(),
+    )
+    session.add(request)
+    session.flush()
+
+    accounts_service.deactivate(
+        session, flat.rabbi, flat.maruf.id, DeactivateIn(on=date(2026, 11, 19)), clock()
+    )
+
+    assert his_meals(session, flat) == {(date(2026, 11, 18), "Lunch", 1, 0)}
+    deleted = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
+            ChangeLog.action == ChangeAction.DELETE,
+        )
+    ).all()
+    assert len(deleted) == 2
+    session.refresh(request)
+    assert request.status == RequestStatus.DECLINED
