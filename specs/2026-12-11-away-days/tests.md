@@ -31,8 +31,8 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B3 — A default never counts on an approved away day
 
-- [x] T3.1 unit — `test_no_default_counts_on_an_away_day` (`test_service.py`): an away day with no entry (a session turned on after the away days were added) counts nothing for Maruf in `meals_between`
-- [x] T3.2 unit — `test_confirming_writes_no_default_on_an_away_day`: confirming that session writes no entry for Maruf; others' defaults are written
+- [x] T3.1 unit — `test_no_default_counts_on_an_away_day` ✅ (`test_service.py`): an away day with no entry (a session turned on after the away days were added) counts nothing for Maruf in `meals_between`
+- [x] T3.2 unit — `test_confirming_writes_no_default_on_an_away_day` ✅: confirming that session writes no entry for Maruf; others' defaults are written
 - [ ] T3.3 unit — billable meals leave out the away day _(not selected: billable meals and Cook for read `meals_between`; T3.1 covers them)_
 
 ### B4 — Home shows who is away today

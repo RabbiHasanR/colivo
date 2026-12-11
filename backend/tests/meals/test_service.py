@@ -33,7 +33,7 @@ from app.modules.meals.schemas import (
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_api import old_fort_request
+from tests.meals.test_api import away_row, old_fort_request
 
 DHAKA = ZoneInfo("Asia/Dhaka")
 
@@ -2892,3 +2892,62 @@ def test_todays_meals_show_who_is_eating(
         "Maruf": [True, False],
         "Rabbi Hasan": [False, False],
     }
+
+
+def lunch_default(session: Session, flat: Flat) -> None:
+    """The home's default lunch of 1, for everyone."""
+    session.add(
+        MealDefault(
+            home_id=flat.home_id,
+            meal_session_id=flat.sessions["Lunch"].id,
+            own=Decimal(1),
+        )
+    )
+    session.flush()
+
+
+def test_no_default_counts_on_an_away_day(session: Session, flat: Flat) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf away 20-22 Nov, with no meal
+          written (as for a session turned on while he is away)
+    WHEN  the meals of 19-21 Nov are counted on 21 Nov
+    THEN  Maruf's default counts on 19 Nov only; Rabbi's on all three days
+    """
+    lunch_default(session, flat)
+    away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+
+    found = service.meals_between(
+        session, flat.home_id, date(2026, 11, 19), date(2026, 11, 22), TODAY
+    )
+
+    assert sorted(
+        m.served_on.day for m in found if m.membership_id == flat.maruf.id
+    ) == [19]
+    assert sorted(
+        m.served_on.day for m in found if m.membership_id == flat.rabbi.id
+    ) == [
+        19,
+        20,
+        21,
+    ]
+
+
+def test_confirming_writes_no_default_on_an_away_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf away today, with no meal
+          written (as for a session turned on while he is away)
+    WHEN  Hijam confirms today's lunch
+    THEN  Rabbi's and Hijam's defaults are written as their meals; nothing
+          is written for Maruf
+    """
+    lunch_default(session, flat)
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-23")
+
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
+
+    written = session.exec(
+        select(MealEntry.membership_id).where(MealEntry.served_on == TODAY)
+    ).all()
+    assert sorted(written) == sorted([flat.rabbi.id, flat.hijam.id])

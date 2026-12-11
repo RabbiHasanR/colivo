@@ -1740,9 +1740,9 @@ def meals_between(
 ) -> list[Meal]:
     """A home's meals from ``start`` up to the day before ``end`` (B44, B81).
 
-    The saved entries, and for each member living in the home, in each
-    session that is on and not confirmed, the default where nothing was set,
-    on today and earlier days only.
+    The saved entries, and for each member living in the home and not away,
+    in each session that is on and not confirmed, the default where nothing
+    was set, on today and earlier days only.
 
     Args:
         session: The database session.
@@ -1770,6 +1770,8 @@ def meals_between(
         )
     ).all()
     sessions = sessions_on(session, home_id)
+    # A default never counts on an away day (B3).
+    away = away_between(session, home_id, start, end)
     found = [
         Meal(
             membership_id=member.id,
@@ -1784,6 +1786,10 @@ def meals_between(
         for day in dates_between(start, min(end - timedelta(days=1), today))
         for member in members
         if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
+        and not any(
+            a.membership_id == member.id and a.first_day <= day <= a.last_day
+            for a in away
+        )
         for each in sessions
         if (each.id, day) not in confirmed
         and (member.id, each.id, day) not in keys
@@ -2272,12 +2278,33 @@ def away_today(
     Returns:
         The last day of the approved away days covering today, by member.
     """
-    rows = session.exec(
-        select(Absence).where(
-            Absence.home_id == home_id,
-            Absence.status == AbsenceStatus.APPROVED,
-            col(Absence.first_day) <= today,
-            col(Absence.last_day) >= today,
+    return {
+        each.membership_id: each.last_day
+        for each in away_between(session, home_id, today, today + timedelta(days=1))
+    }
+
+
+def away_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[Absence]:
+    """A home's approved away days touching ``start`` up to the day before ``end``.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        The away days.
+    """
+    return list(
+        session.exec(
+            select(Absence).where(
+                Absence.home_id == home_id,
+                Absence.status == AbsenceStatus.APPROVED,
+                col(Absence.first_day) < end,
+                col(Absence.last_day) >= start,
+            )
         )
     )
-    return {each.membership_id: each.last_day for each in rows}
