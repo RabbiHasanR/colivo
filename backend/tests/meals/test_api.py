@@ -2988,12 +2988,12 @@ def test_large_answers_are_compressed(
     assert health.headers.get("content-encoding") is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a member's away days make their meals Not eating (B1-B6)",
-)
 def test_a_member_goes_away_and_their_meals_are_not_eating(
-    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
 ) -> None:
     """
     GIVEN "Our Flat" at 10:00 on 21 Nov: Rabbi, Hijam and Maruf eat the
@@ -3004,6 +3004,15 @@ def test_a_member_goes_away_and_their_meals_are_not_eating(
           until 23 Nov, and lunch's Cook for is 2; changing his lunch is
           refused with "You're away on 21 Nov 2026."
     """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
     log_in_member(client, redis_client, clock, flat.maruf)
 
     added = client.post(
