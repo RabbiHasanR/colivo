@@ -44,6 +44,8 @@ from app.modules.meals.constants import (
     TOO_EARLY,
 )
 from app.modules.meals.models import (
+    Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -2255,3 +2257,27 @@ def living_between(
     # Someone who left and came back has two stays: listed once.
     by_id = {member.id: member for member in rows}
     return list(by_id.values())
+
+
+def away_today(
+    session: Session, home_id: uuid.UUID, today: date
+) -> dict[uuid.UUID, date]:
+    """Who is away today, with their last away day (B4).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        today: Today in the home.
+
+    Returns:
+        The last day of the approved away days covering today, by member.
+    """
+    rows = session.exec(
+        select(Absence).where(
+            Absence.home_id == home_id,
+            Absence.status == AbsenceStatus.APPROVED,
+            col(Absence.first_day) <= today,
+            col(Absence.last_day) >= today,
+        )
+    )
+    return {each.membership_id: each.last_day for each in rows}
