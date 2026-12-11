@@ -11045,9 +11045,6 @@
             "type": "array",
             "title": "Stays"
           },
-          "status": {
-            "$ref": "#/components/schemas/MembershipStatus"
-          },
           "meals_written": {
             "type": "integer",
             "title": "Meals Written"
@@ -11055,18 +11052,21 @@
           "meals_removed": {
             "type": "integer",
             "title": "Meals Removed"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberOut"
           }
         },
         "type": "object",
         "required": [
           "editable",
           "stays",
-          "status",
           "meals_written",
-          "meals_removed"
+          "meals_removed",
+          "member"
         ],
         "title": "StaysChangedOut",
-        "description": "A member's stays after a change, with what happened to their meals."
+        "description": "A stay correction's answer: also the member, as the members list has them.\n\nTheir join date, status and room can follow their stays, so the page\nupdates them from here, with no second read."
       },
       "StaysOut": {
         "properties": {

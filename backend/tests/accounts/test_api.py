@@ -2256,6 +2256,7 @@ def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_adde
         ("2026-11-19", None)
     ]
     assert (data["meals_written"], data["meals_removed"]) == (2, 0)
+    assert data["member"]["joined_on"] == "2026-11-19"
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
     billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
     assert Decimal(billable[maruf_id]) == 2
@@ -2435,7 +2436,7 @@ def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
     assert [(each["starts_on"], each["ends_on"]) for each in data["stays"]] == [
         ("2026-11-01", None)
     ]
-    assert (data["status"], data["meals_written"], data["meals_removed"]) == (
+    assert (data["member"]["status"], data["meals_written"], data["meals_removed"]) == (
         "active",
         2,
         0,

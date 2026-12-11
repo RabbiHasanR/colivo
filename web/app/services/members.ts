@@ -88,8 +88,7 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       changeStay(id, stayId, changes),
     );
-    await this.afterStaysChanged(id);
-    return staysFrom(answer) as StaysChanged;
+    return this.afterStaysChanged(id, staysFrom(answer) as StaysChanged);
   }
 
   /** Undo the leaving that ended a stay (B15, B16): one stay, or back. */
@@ -97,22 +96,24 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       undoLeaving(id, stayId),
     );
-    await this.afterStaysChanged(id);
-    return staysFrom(answer) as StaysChanged;
+    return this.afterStaysChanged(id, staysFrom(answer) as StaysChanged);
   }
 
-  /** What a change to someone's stays changes elsewhere. */
-  private async afterStaysChanged(id: string): Promise<void> {
+  /** What a change to someone's stays changes elsewhere; the answer back. */
+  private afterStaysChanged(id: string, answer: StaysChanged): StaysChanged {
     // The card shows the answer; their page reads the stays when next open.
     this.store.markRequestStale(listStays(id));
-    // Their join date and status come from their stays: read the members
-    // once more, so their page and the list show them (B8).
-    this.store.markStale('member');
-    await this.list();
+    // Their join date, status and room follow their stays (B8, B16): the
+    // answer has them as the list does, so their row is set, not read.
+    const fields: Partial<Member> = { ...answer.member };
+    delete fields.id;
+    this.store.updateIfRead('member', id, fields);
+    this.session.showMember(answer.member);
     // Meals were written or removed on the days that moved (B10, B11):
     // today's meals and the grids are read again when next shown.
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
+    return answer;
   }
 
   /** Before a member's photo shows: renew its link if it has ended (B130). */

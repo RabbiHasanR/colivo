@@ -441,7 +441,11 @@ def change_stay(
     """Correct a stay's start, or the day they left (Phase 3b)."""
     changed = stays.change_stay(session, editor, member_id, stay_id, data, clock())
     set_response_message(request, "Stay changed")
-    return changed
+    member = get_member(session, editor.home_id, member_id)
+    return StaysChangedOut(
+        **changed.model_dump(),
+        member=service.member_out(session, member, editor, clock()),
+    )
 
 
 @router.post("/members/{member_id}/stays/{stay_id}/undo-leaving")
@@ -456,7 +460,11 @@ def undo_leaving(
     """Undo the leaving that ended a stay (Phase 3b)."""
     undone = stays.undo_leaving(session, editor, member_id, stay_id, clock())
     set_response_message(request, "Leaving undone")
-    return undone
+    member = get_member(session, editor.home_id, member_id)
+    return StaysChangedOut(
+        **undone.model_dump(),
+        member=service.member_out(session, member, editor, clock()),
+    )
 
 
 @router.post("/members/{member_id}/reactivate")

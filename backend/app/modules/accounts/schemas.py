@@ -319,9 +319,18 @@ class StayChangeIn(BaseModel):
         return self
 
 
-class StaysChangedOut(StaysOut):
-    """A member's stays after a change, with what happened to their meals."""
+class StaysChange(StaysOut):
+    """A member's stays after a correction, with what happened to their meals."""
 
-    status: MembershipStatus
     meals_written: int
     meals_removed: int
+
+
+class StaysChangedOut(StaysChange):
+    """A stay correction's answer: also the member, as the members list has them.
+
+    Their join date, status and room can follow their stays, so the page
+    updates them from here, with no second read.
+    """
+
+    member: MemberOut

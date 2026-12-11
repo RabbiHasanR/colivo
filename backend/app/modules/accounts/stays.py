@@ -19,7 +19,7 @@ from app.modules.accounts.models import (
 from app.modules.accounts.schemas import (
     StayChangeIn,
     StayOut,
-    StaysChangedOut,
+    StaysChange,
     StaysOut,
 )
 from app.modules.history import service as history
@@ -186,7 +186,7 @@ def change_stay(
     stay_id: uuid.UUID,
     data: StayChangeIn,
     now: datetime,
-) -> StaysChangedOut:
+) -> StaysChange:
     """Correct a stay's start, or the day they left (B6), kept in history.
 
     The member's row is locked first, so two corrections never overlap.
@@ -236,9 +236,8 @@ def change_stay(
     )
     session.commit()
     listed = list_stays(session, editor, member.id)
-    return StaysChangedOut(
+    return StaysChange(
         **listed.model_dump(),
-        status=member.status,
         meals_written=written,
         meals_removed=removed,
     )
@@ -264,7 +263,7 @@ def undo_leaving(
     member_id: uuid.UUID,
     stay_id: uuid.UUID,
     now: datetime,
-) -> StaysChangedOut:
+) -> StaysChange:
     """Undo the leaving that ended a stay (B15), kept in history.
 
     With a later stay, the two become one row: this stay takes the later
@@ -350,9 +349,8 @@ def undo_leaving(
     )
     session.commit()
     listed = list_stays(session, editor, member.id)
-    return StaysChangedOut(
+    return StaysChange(
         **listed.model_dump(),
-        status=member.status,
         meals_written=written,
         meals_removed=0,
     )

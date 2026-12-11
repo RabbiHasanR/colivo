@@ -15,10 +15,7 @@ const LEFT: Stays = {
   stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-02' }],
 };
 
-/**
- * `PATCH` of a stay answered with `answer`, what was sent going in `sent`;
- * and the members, which are read once more after it.
- */
+/** `PATCH` of a stay answered with `answer`; what was sent goes in `sent`. */
 function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
   const changed = http.patch(
     '*/api/v1/members/:id/stays/:stayId',
@@ -31,13 +28,8 @@ function changeStayApi(answer: StaysChanged, sent: unknown[] = []) {
       });
     },
   );
-  return [changed, membersRead];
+  return [changed];
 }
-
-/** The members, read once more after a stay changes. */
-const membersRead = http.get('*/api/v1/members', () =>
-  HttpResponse.json({ success: true, message: 'Members', data: [MARUF] }),
-);
 
 /** Maruf left on 2 Dec by mistake and came back on 3 Dec. */
 const CAME_BACK: Stays = {
@@ -61,7 +53,7 @@ function undoLeavingApi(answer: StaysChanged, sent: unknown[] = []) {
       });
     },
   );
-  return [undone, membersRead];
+  return [undone];
 }
 
 module('Integration | Component | members/stays-card', function (hooks) {
@@ -117,7 +109,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
         {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-04' }],
-          status: 'inactive',
+          member: { ...MARUF, status: 'inactive' },
           meals_written: 0,
           meals_removed: 0,
         },
@@ -186,7 +178,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
     const answer = (endsOn: string, written: number): StaysChanged => ({
       editable: true,
       stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: endsOn }],
-      status: 'inactive',
+      member: { ...MARUF, status: 'inactive' },
       meals_written: written,
       meals_removed: 0,
     });
@@ -216,7 +208,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
       ...changeStayApi({
         editable: true,
         stays: [{ id: 's1', starts_on: '2026-09-03', ends_on: '2026-12-02' }],
-        status: 'inactive',
+        member: { ...MARUF, status: 'inactive' },
         meals_written: 0,
         meals_removed: 2,
       }),
@@ -246,7 +238,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
         {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
-          status: 'active',
+          member: MARUF,
           meals_written: 1,
           meals_removed: 0,
         },
@@ -281,7 +273,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
       ...undoLeavingApi({
         editable: true,
         stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
-        status: 'active',
+        member: MARUF,
         meals_written: 0,
         meals_removed: 0,
       }),

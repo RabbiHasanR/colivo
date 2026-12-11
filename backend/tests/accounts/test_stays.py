@@ -437,7 +437,7 @@ def test_undoing_the_last_leaving_reopens_the_stay_room_and_shares(
     answer = stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
 
     session.expire_all()
-    assert (answer.status, maruf.status) == ("active", "active")
+    assert maruf.status == "active"
     assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
         (date(2026, 11, 1), None)
     ]

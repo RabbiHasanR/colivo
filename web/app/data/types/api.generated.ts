@@ -3704,18 +3704,21 @@ export interface components {
         };
         /**
          * StaysChangedOut
-         * @description A member's stays after a change, with what happened to their meals.
+         * @description A stay correction's answer: also the member, as the members list has them.
+         *
+         *     Their join date, status and room can follow their stays, so the page
+         *     updates them from here, with no second read.
          */
         StaysChangedOut: {
             /** Editable */
             editable: boolean;
             /** Stays */
             stays: components["schemas"]["StayOut"][];
-            status: components["schemas"]["MembershipStatus"];
             /** Meals Written */
             meals_written: number;
             /** Meals Removed */
             meals_removed: number;
+            member: components["schemas"]["MemberOut"];
         };
         /**
          * StaysOut

@@ -43,7 +43,7 @@ module('Acceptance | stays', function (hooks) {
     const changed: Schemas['StaysChangedOut'] = {
       editable: true,
       stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
-      status: 'active',
+      member: { ...maruf, joined_on: '2026-11-19' },
       meals_written: 2,
       meals_removed: 0,
     };
@@ -97,30 +97,21 @@ module('Acceptance | stays', function (hooks) {
     );
   });
 
-  test("moving the first stay's start shows the new join date, read once more", async function (assert) {
+  test("moving the first stay's start shows the new join date, with no members read", async function (assert) {
     // GIVEN the owner opened Members; Maruf joined on 21 Nov 2026
     // WHEN  they open his page and move his stay's start to 19 Nov
-    // THEN  his page says he joined on 19 Nov: the members are read once
-    //       more after the change, as the join date comes from the API
+    // THEN  his page says he joined on 19 Nov, from the change's answer:
+    //       only his stays and the change are sent
     const log = requestLog();
-    let marufNow = maruf;
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      http.get('*/api/v1/members', () =>
-        HttpResponse.json({
-          success: true,
-          message: 'Members',
-          data: [owner, marufNow],
-        }),
-      ),
       ...membersApi([owner, maruf]),
       http.patch('*/api/v1/members/:id/stays/:stayId', () => {
-        marufNow = { ...maruf, joined_on: '2026-11-19' };
         const changed: Schemas['StaysChangedOut'] = {
           editable: true,
           stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
-          status: 'active',
+          member: { ...maruf, joined_on: '2026-11-19' },
           meals_written: 0,
           meals_removed: 0,
         };
@@ -144,7 +135,6 @@ module('Acceptance | stays', function (hooks) {
     assert.deepEqual(await log.sent(), [
       `GET members/${maruf.id}/stays`,
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
-      'GET members',
     ]);
   });
 
@@ -165,7 +155,7 @@ module('Acceptance | stays', function (hooks) {
         const changed: Schemas['StaysChangedOut'] = {
           editable: true,
           stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
-          status: 'active',
+          member: maruf,
           meals_written: 2,
           meals_removed: 0,
         };
@@ -189,7 +179,6 @@ module('Acceptance | stays', function (hooks) {
       'GET meal-change-requests',
       'GET meals',
       'GET meals/today',
-      'GET members',
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
     ]);
   });
@@ -212,7 +201,7 @@ module('Acceptance | stays', function (hooks) {
     const undone: Schemas['StaysChangedOut'] = {
       editable: true,
       stays: [{ id: STAY_ID, starts_on: '2026-11-01', ends_on: null }],
-      status: 'active',
+      member: { ...maruf, joined_on: '2026-11-01' },
       meals_written: 1,
       meals_removed: 0,
     };
