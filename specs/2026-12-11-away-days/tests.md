@@ -133,13 +133,13 @@ Add away days, No away days., "Add/Change Maruf's away days".
 ### B13 — Days taken out go back to the usual meals
 
 - [x] T13.1 unit — `test_a_confirmed_day_taken_out_gets_the_default_written` ✅: Rabbi shortens Maruf's 18–19 Nov to 19 Nov; confirmed 18 Nov Lunch is own 1 (his default) with no mark (no guest: one with a guest already came back through `put_back`, so it couldn't fail first)
-- [x] T13.2 unit — `test_an_unconfirmed_past_day_taken_out_counts_the_default_again` ✅: 18 Nov Dinner's entry is removed and Maruf's default counts in it
+- [x] T13.2 unit — `test_an_unconfirmed_past_day_taken_out_counts_the_default_again` ✅: 18 Nov Lunch's entry is removed and Maruf's default counts in it
 - [x] T13.3 unit — `test_staff_cancel_cancels_the_whole_away_days` ✅: Rabbi cancels Maruf's 18–23 Nov on 21 Nov; the row is cancelled and every day comes back (18 Nov Lunch with the default written)
 - [ ] T13.4 unit — a later day counts what is planned _(not selected: `put_back`, T5's existing test holds)_
 
 ### B14 — The owner and every manager manage anyone's, the owner's included
 
-- [x] T14.1 integration — Hijam adds, changes and cancels Rabbi's away days, and Rabbi does Hijam's: 201, 200, 200 (parameterised)
+- [x] T14.1 integration — Hijam adds, changes and cancels Rabbi's away days, and Rabbi does Hijam's ✅: 201, 200, 200 (parameterised)
 
 No new 403, 404 or 422 tests: no endpoint is added, and T10.1–T10.4 and
 T8.1 still cover them.

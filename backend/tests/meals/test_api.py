@@ -3409,3 +3409,54 @@ def test_a_manager_lists_a_members_away_days_latest_first(
         (str(late.id), "Maruf"),
         (str(early.id), flat.rabbi.name),
     ]
+
+
+@pytest.mark.parametrize(
+    ("editor", "whose", "action", "status"),
+    [
+        ("hijam", "rabbi", "add", 201),
+        ("hijam", "rabbi", "change", 200),
+        ("hijam", "rabbi", "cancel", 200),
+        ("rabbi", "hijam", "add", 201),
+        ("rabbi", "hijam", "change", 200),
+        ("rabbi", "hijam", "cancel", 200),
+    ],
+)
+def test_the_owner_and_managers_manage_each_others_away_days(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    editor: str,
+    whose: str,
+    action: str,
+    status: int,
+) -> None:
+    """
+    GIVEN Rabbi (owner) and Hijam (manager); the other one's away days
+          25-26 Nov, except when adding
+    WHEN  one adds 22-23 Nov for the other, changes the note, or cancels them
+    THEN  it answers 201 for the add and 200 for the change and the cancel
+    """
+    member: Membership = getattr(flat, whose)
+    log_in_member(client, redis_client, clock, getattr(flat, editor))
+    if action == "add":
+        response = client.post(
+            "/api/v1/away-days",
+            json={
+                "membership_id": str(member.id),
+                "first_day": "2026-11-22",
+                "last_day": "2026-11-23",
+            },
+        )
+    else:
+        row = away_row(session, member, "2026-11-25", "2026-11-26")
+        if action == "change":
+            response = client.patch(
+                f"/api/v1/away-days/{row.id}", json={"note": "Back later"}
+            )
+        else:
+            response = client.post(f"/api/v1/away-days/{row.id}/cancel")
+
+    assert response.status_code == status
