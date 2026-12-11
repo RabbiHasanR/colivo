@@ -3313,3 +3313,71 @@ def test_unknown_away_days_answer_404(
 
     assert response.status_code == 404
     assert response.json()["message"] == "Away days not found."
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: the owner and managers add anyone's away days, past days included",
+)
+def test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1; 18 Nov lunch is confirmed; Rabbi (owner) is
+          logged in
+    WHEN  he adds Maruf's away days 18-19 Nov
+    THEN  it answers 201 with nothing skipped; November's grid shows Maruf
+          0, marked Not eating, in every lunch and dinner on 18-19 Nov, the
+          confirmed lunch included, and his billable meals are 0
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    lunch = str(flat.sessions["Lunch"].id)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-18", "meal_session_ids": [lunch]},
+    )
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-18",
+            "last_day": "2026-11-19",
+        },
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert added.status_code == 201
+    assert added.json()["data"]["skipped"] == []
+    marufs = {
+        (each["served_on"], each["meal_session_id"]): (
+            Decimal(each["own"]),
+            each["sure"],
+        )
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["served_on"] in ("2026-11-18", "2026-11-19")
+    }
+    assert marufs == {
+        (day, str(flat.sessions[kind].id)): (Decimal(0), True)
+        for day in ("2026-11-18", "2026-11-19")
+        for kind in ("Lunch", "Dinner")
+    }
+    billable = {
+        each["membership_id"]: Decimal(each["billable"]) for each in grid["members"]
+    }
+    assert billable[str(flat.maruf.id)] == 0
