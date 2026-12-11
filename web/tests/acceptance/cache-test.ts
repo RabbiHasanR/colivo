@@ -317,7 +317,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
   test("editing a member's name shows it in the list with no members request", async function (assert) {
     // GIVEN the owner opened Members two minutes ago, with Maruf
     // WHEN  they rename Maruf to Maruf Hossain
-    // THEN  the list shows Maruf Hossain, and only the change is sent
+    // THEN  the list shows Maruf Hossain, and only his stays (for his page)
+    //       and the change are sent
     const log = requestLog();
     worker.use(
       loggedInAs('owner'),
@@ -342,7 +343,10 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     await click('[data-test-back-to-members]');
 
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
-    assert.deepEqual(await log.sent(), [`PATCH members/${member().id}`]);
+    assert.deepEqual(await log.sent(), [
+      `GET members/${member().id}/stays`,
+      `PATCH members/${member().id}`,
+    ]);
   });
 
   test('adding and removing a bill change the list with no bills request', async function (assert) {

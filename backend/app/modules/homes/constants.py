@@ -14,6 +14,7 @@ RULE_MONTHS_MAX = 12
 ROOM_NAME_TAKEN = "There's already a room called {name}."
 ROOM_NOT_FOUND = "Room not found."
 ROOM_FULL = "{name} is full: {beds}."
+ROOM_FULL_NOW = "{name} is full now."
 ROOM_HAS_PEOPLE = "Move its people to another room first."
 BEDS_BELOW_PEOPLE = "{name} has {people} people in it; it needs at least {people} beds."
 ALREADY_IN_ROOM = "They're already in {name}."

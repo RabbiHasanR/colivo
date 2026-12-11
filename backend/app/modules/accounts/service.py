@@ -10,10 +10,10 @@ from starlette.exceptions import HTTPException
 
 from app.core.exceptions import AppError
 from app.core.notifier import Channel, Notifier
-from app.modules.accounts import codes, sessions
+from app.modules.accounts import codes, sessions, stays
 from app.modules.accounts.constants import CODE_LIFETIME
 from app.modules.accounts.contact import Contact, partly_hidden
-from app.modules.accounts.members import get_member
+from app.modules.accounts.members import check_name_free, get_member
 from app.modules.accounts.models import (
     STAFF,
     IdDocType,
@@ -65,9 +65,7 @@ ALREADY_IN_THIS_HOME = "Already a member of this home."
 CHOOSE_HOME = "Choose a home."
 NOT_IN_HOME = "You're no longer a member of this home."
 PAST_MEMBER = "This person was a member of this home. Reactivate them instead."
-NAME_TAKEN = "Someone in this home already has that name."
 NO_STAY = "Only someone who lives in the home has a join date."
-JOINED_AFTER_LEAVING = "The join date can't be after the end of their first stay."
 OWNER_ROLE_FIXED = "The owner's role can't change."
 DEACTIVATE_LATER = "Deactivation starts today or earlier."
 ALREADY_INACTIVE = "This member is already deactivated."
@@ -172,36 +170,6 @@ def membership_for(
     if not memberships:
         raise HTTPException(401, "Log in first.")
     return memberships[0]
-
-
-def check_name_free(
-    session: Session,
-    home_id: uuid.UUID,
-    name: str,
-    except_id: uuid.UUID | None = None,
-) -> None:
-    """Refuse a name an active member of the home already has (FR-04).
-
-    Letter case doesn't count: "Maruf" and "maruf" are the same name.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        name: The name wanted.
-        except_id: A member whose own current name doesn't count (editing).
-
-    Raises:
-        HTTPException: 409 when the name is taken.
-    """
-    query = select(Membership.id).where(
-        Membership.home_id == home_id,
-        Membership.status == MembershipStatus.ACTIVE,
-        func.lower(Membership.name) == name.lower(),
-    )
-    if except_id is not None:
-        query = query.where(Membership.id != except_id)
-    if session.exec(query).first():
-        raise HTTPException(409, NAME_TAKEN)
 
 
 def membership_in(
@@ -610,11 +578,14 @@ def member_public_out(
         now: The current time, for the room they live in now.
 
     Returns:
-        Their name, role, join date, room and photo.
+        Their name, phone and email, role, join date, room and photo.
     """
+    person = session.get_one(Person, membership.person_id)
     return MemberPublicOut(
         id=membership.id,
         name=membership.name,
+        phone=person.phone,
+        email=person.email,
         role=membership.role,
         joined_on=joined_on(session, membership),
         room=homes_service.room_of(session, membership, now),
@@ -662,7 +633,8 @@ def update_member(
     """Change a member's details, for the owner or a manager: all or nothing.
 
     The join date is the start of the member's first stay, so that stay moves
-    (FR-86). A phone or email is changed with no code (B133), unlike your own.
+    (FR-86) under the stays' date rule, the member's meals following (B8).
+    A phone or email is changed with no code (B133), unlike your own.
 
     Args:
         session: The database session.
@@ -691,8 +663,15 @@ def update_member(
         old_values["name"], new_values["name"] = member.name, data.name
         member.name = data.name
     if data.joined_on is not None:
-        before = joined_on(session, member)
-        move_join_date(session, member, data.joined_on)
+        stay = first_stay(session, member)
+        if stay is None:
+            raise HTTPException(400, NO_STAY)
+        before = stay.starts_on
+        # The one rule for a stay's dates, as on the Stays card (B8).
+        # The Edit form asks for no meals: days it adds start at 0.
+        stays.apply_dates(
+            session, editor, member, stay, data.joined_on, stay.ends_on, [], now
+        )
         if before != data.joined_on:
             old_values["joined_on"] = before.isoformat() if before else None
             new_values["joined_on"] = data.joined_on.isoformat()
@@ -813,21 +792,6 @@ def first_stay(session: Session, member: Membership) -> MembershipPeriod | None:
     ).first()
 
 
-def move_join_date(session: Session, member: Membership, joined_on: date) -> None:
-    """Move the start of the member's first stay to ``joined_on``.
-
-    Raises:
-        HTTPException: 400 when they have no stay (an owner who doesn't live
-            there), or the date is after the first stay ended.
-    """
-    stay = first_stay(session, member)
-    if stay is None:
-        raise HTTPException(400, NO_STAY)
-    if stay.ends_on is not None and joined_on > stay.ends_on:
-        raise HTTPException(400, JOINED_AFTER_LEAVING)
-    stay.starts_on = joined_on
-
-
 def update_me(
     session: Session, membership: Membership, data: MeUpdateIn, now: datetime
 ) -> Membership:
@@ -945,8 +909,9 @@ def deactivate(
 ) -> Membership:
     """Deactivate a member from a date (FR-80, FR-92); they can't log in after.
 
-    Their open stay, and their room stay (Phase 2), end on that date. The
-    member's row is locked first.
+    Their open stay, and their room stay (Phase 2), end on that date; their
+    meals and pending change requests from that date on are removed
+    (Phase 3b). The member's row is locked first.
 
     Args:
         session: The database session.
@@ -979,6 +944,11 @@ def deactivate(
     if stay is not None:
         stay.ends_on = data.on
     homes_service.leave_home(session, member, data.on)
+    # Days from then are no longer theirs: their meals and pending requests
+    # there go, as when a stay is shortened (Phase 3b, B11).
+    meals_service.remove_meals_between(
+        session, editor, member, data.on, stays.LAST_DAY, now
+    )
     record_member_change(
         session,
         member,

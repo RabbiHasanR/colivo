@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipPeriod
+from app.modules.accounts.schemas import StayMealIn
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
@@ -26,6 +27,7 @@ from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
     CONFIRMATION_STAYS,
+    MEALS_OUTSIDE,
     MONTH_NOT_OFFERED,
     NO_SESSION_ON,
     NOT_TODAY,
@@ -1097,6 +1099,131 @@ def write_default(session: Session, editor: Membership, meal: Meal) -> None:
         old_values=None,
         new_values=counts(entry),
     )
+
+
+def write_stay_meals(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    added: Sequence[tuple[date, date]],
+    meals: Sequence[StayMealIn],
+    now: datetime,
+) -> Decimal:
+    """Days a stay correction adds: the meals given, 0 for the rest (B10).
+
+    Every day before today and session that is on gets an entry, so no usual
+    meal counts on a past day nobody said was eaten; today and later count
+    their usual meals, as for anyone living there. Each entry is kept in
+    history. Not committed.
+
+    Args:
+        session: The database session.
+        editor: Who corrected the stay.
+        member: The member.
+        added: The days added, as (first day, day after the last) ranges.
+        meals: What they ate on some of those days and sessions.
+        now: The current time.
+
+    Returns:
+        The meals written: own and guests, in total.
+
+    Raises:
+        HTTPException: 400 for a meal on another day, today or later, or
+            in a session that is off.
+    """
+    on = sessions_on(session, member.home_id)
+    today = home_today(session, member.home_id, now)
+    slots = [
+        (start + timedelta(days=offset), each.id)
+        for start, end in added
+        for offset in range((min(end, today) - start).days)
+        for each in on
+    ]
+    given = {(meal.served_on, meal.meal_session_id): meal for meal in meals}
+    if not given.keys() <= set(slots):
+        raise HTTPException(400, MEALS_OUTSIDE)
+    total = Decimal(0)
+    for served_on, meal_session_id in slots:
+        meal = given.get((served_on, meal_session_id))
+        own = meal.own if meal else Decimal(0)
+        guests = meal.guests if meal else Decimal(0)
+        put_entry(
+            session,
+            editor,
+            member,
+            meal_session_id,
+            served_on,
+            own=own,
+            guests=guests,
+            now=now,
+        )
+        total += own + guests
+    return total
+
+
+def remove_meals_between(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    start: date,
+    end: date,
+    now: datetime,
+) -> Decimal:
+    """Days taken out of a member's stay: their meals go, their asks close (B11).
+
+    Each meal removed and each request declined is kept in history. Not
+    committed.
+
+    Args:
+        session: The database session.
+        editor: Who corrected the stay.
+        member: The member.
+        start: The first day removed.
+        end: The day after the last.
+        now: The current time, for the decision.
+
+    Returns:
+        The meals removed: own and guests, in total.
+    """
+    entries = [
+        entry
+        for entry in entries_between(session, member.home_id, start, end)
+        if entry.membership_id == member.id
+    ]
+    for entry in entries:
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.DELETE,
+            old_values=counts(entry),
+        )
+        session.delete(entry)
+    asked = session.exec(
+        select(MealChangeRequest).where(
+            MealChangeRequest.membership_id == member.id,
+            MealChangeRequest.status == RequestStatus.PENDING,
+            col(MealChangeRequest.served_on) >= start,
+            col(MealChangeRequest.served_on) < end,
+        )
+    ).all()
+    for request in asked:
+        request.status = RequestStatus.DECLINED
+        request.decided_by, request.decided_at = editor.id, now
+        history.record_change(
+            session,
+            home_id=member.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.MEAL_CHANGE_REQUEST,
+            entity_id=request.id,
+            action=ChangeAction.UPDATE,
+            old_values={"status": RequestStatus.PENDING},
+            new_values={"status": RequestStatus.DECLINED},
+        )
+    session.flush()
+    return sum((entry.own + entry.guests for entry in entries), Decimal(0))
 
 
 def undo_confirm(

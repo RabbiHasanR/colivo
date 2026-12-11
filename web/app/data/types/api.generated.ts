@@ -366,6 +366,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{member_id}/stays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stays
+         * @description A member's stays, latest first (Phase 3b); the owner and managers.
+         */
+        get: operations["list_stays_api_v1_members__member_id__stays_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{member_id}/stays/{stay_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Stay
+         * @description Correct a stay's start, or the day they left (Phase 3b).
+         */
+        patch: operations["change_stay_api_v1_members__member_id__stays__stay_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/members/{member_id}/stays/{stay_id}/undo-leaving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Leaving
+         * @description Undo the leaving that ended a stay (Phase 3b), with the days' meals.
+         */
+        post: operations["undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{member_id}/reactivate": {
         parameters: {
             query?: never;
@@ -2646,7 +2706,9 @@ export interface components {
         };
         /**
          * MemberPublicOut
-         * @description A member as every member sees them (B80): nothing private.
+         * @description A member as every member sees them: no ID document or status (B80).
+         *
+         *     Phase 3b: their phone and email too, for the current members.
          */
         MemberPublicOut: {
             /**
@@ -2656,6 +2718,10 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
             role: components["schemas"]["Role"];
             /** Joined On */
             joined_on: string | null;
@@ -3449,6 +3515,26 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[StaysChangedOut] */
+        StandardResponse_StaysChangedOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["StaysChangedOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[StaysOut] */
+        StandardResponse_StaysOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["StaysOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[TodaysMealsOut] */
         StandardResponse_TodaysMealsOut_: {
             /** Success */
@@ -3587,6 +3673,104 @@ export interface components {
             data?: components["schemas"]["PlannedOut"][] | null;
             /** Errors */
             errors?: string[] | null;
+        };
+        /**
+         * StayChangeIn
+         * @description A stay's new start, or the new day they left; at least one (Phase 3b).
+         */
+        StayChangeIn: {
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /**
+             * Meals
+             * @default []
+             */
+            meals: components["schemas"]["StayMealIn"][];
+        };
+        /**
+         * StayMealIn
+         * @description A member's own and guest meals on a day a stay correction adds.
+         */
+        StayMealIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Own
+             * @default 0
+             */
+            own: number | string;
+            /**
+             * Guests
+             * @default 0
+             */
+            guests: number | string;
+        };
+        /**
+         * StayMealsIn
+         * @description The meals of the days that come back; any day or session left out is 0.
+         *
+         *     Required, so whoever undoes a leaving says what was eaten, if only
+         *     "nothing" (an empty list).
+         */
+        StayMealsIn: {
+            /** Meals */
+            meals: components["schemas"]["StayMealIn"][];
+        };
+        /**
+         * StayOut
+         * @description A stay: from ``starts_on`` to the day they left, or open (Phase 3b).
+         */
+        StayOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on: string | null;
+        };
+        /**
+         * StaysChangedOut
+         * @description A stay correction's answer: also the member, as the members list has them.
+         *
+         *     Their join date, status and room can follow their stays, so the page
+         *     updates them from here, with no second read.
+         */
+        StaysChangedOut: {
+            /** Editable */
+            editable: boolean;
+            /** Stays */
+            stays: components["schemas"]["StayOut"][];
+            /** Meals Written */
+            meals_written: string;
+            /** Meals Removed */
+            meals_removed: string;
+            member: components["schemas"]["MemberOut"];
+        };
+        /**
+         * StaysOut
+         * @description A member's stays, latest first, and whether the viewer may change them.
+         */
+        StaysOut: {
+            /** Editable */
+            editable: boolean;
+            /** Stays */
+            stays: components["schemas"]["StayOut"][];
         };
         /**
          * TodayChangeOut
@@ -4464,6 +4648,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_MemberOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stays_api_v1_members__member_id__stays_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_StaysOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_stay_api_v1_members__member_id__stays__stay_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+                stay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StayChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_StaysChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                member_id: string;
+                stay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StayMealsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_StaysChangedOut_"];
                 };
             };
             /** @description Validation Error */

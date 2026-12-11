@@ -108,3 +108,15 @@ export function planUntil(from: string, choice: PlanFor, days: number): string {
 export function daysIn(from: string, until: string): number {
   return (Date.parse(until) - Date.parse(from)) / 86_400_000 + 1;
 }
+
+/** The date `days` after `isoDate` (before, when negative), in UTC. */
+export function addDays(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10);
+}

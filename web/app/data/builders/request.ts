@@ -58,9 +58,15 @@ export function readRequest(path: string, records: Records) {
   };
 }
 
+/** How many saves that replace a read were sent: each gets a key of its own. */
+let saves = 0;
+
 /**
  * A save whose answer updates its records in the cache (B72). With
- * `replaces`, the answer also replaces that cached read (the rooms table).
+ * `replaces`, the answer also replaces that cached read (the rooms table),
+ * but only when it succeeds: the save is kept under a key of its own,
+ * since WarpDrive keeps a refusal under the key too, and the store copies
+ * a success to the read (`Store.request`).
  */
 export function saveRequest<M extends 'POST' | 'PATCH' | 'PUT' | 'DELETE'>(
   method: M,
@@ -68,7 +74,9 @@ export function saveRequest<M extends 'POST' | 'PATCH' | 'PUT' | 'DELETE'>(
   body: unknown,
   records: Records & { replaces?: string },
 ) {
-  const { replaces, ...options } = records;
+  const { replaces, ...records_ } = records;
+  const read = replaces ? cacheKey(apiUrl(replaces)) : undefined;
+  const options = read ? { ...records_, replaces: read } : records_;
   return {
     url: apiUrl(path),
     method,
@@ -80,8 +88,8 @@ export function saveRequest<M extends 'POST' | 'PATCH' | 'PUT' | 'DELETE'>(
         }),
     options,
     // reload: a save always goes to the API, even under a cached key.
-    cacheOptions: replaces
-      ? { key: cacheKey(apiUrl(replaces)), reload: true }
+    cacheOptions: read
+      ? { key: `${read}#save-${(saves += 1)}`, reload: true }
       : {},
   };
 }

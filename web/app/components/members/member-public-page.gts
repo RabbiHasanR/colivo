@@ -12,7 +12,7 @@ interface MemberPublicPageSignature {
 
 /**
  * A member's page as another member sees it (B130): only what everyone may
- * know (B80), and nothing to change.
+ * know (B80; their phone and email too, Phase 3b), and nothing to change.
  */
 export default class MemberPublicPage extends Component<MemberPublicPageSignature> {
   get member(): PublicMember | undefined {
@@ -36,6 +36,8 @@ export default class MemberPublicPage extends Component<MemberPublicPageSignatur
             class="font-sans text-[17px] font-semibold"
           >Member</h2>
           <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Fact @label="Phone" @value={{member.phone}} />
+            <Fact @label="Email" @value={{member.email}} />
             <Fact
               @label="Room"
               @value={{if member.room member.room.name "No room"}}

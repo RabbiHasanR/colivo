@@ -37,10 +37,10 @@ export const owner: Member = member({
   move_from: '2026-11-01',
 });
 
-/** Someone as the home's other members see them (B80). */
+/** Someone as the home's other members see them (B80; Phase 3b: phones too). */
 export function asPublicMember(full: Member): PublicMember {
-  const { id, name, role, joined_on, room, photo_url } = full;
-  return { id, name, role, joined_on, room, photo_url };
+  const { id, name, phone, email, role, joined_on, room, photo_url } = full;
+  return { id, name, phone, email, role, joined_on, room, photo_url };
 }
 
 /** `GET /members` as a member sees it: current people, nothing private. */
@@ -97,6 +97,24 @@ export function membersApi(members: Member[] = [owner]) {
         success: true,
         message: 'Member changed',
         data: found,
+      });
+    }),
+    // A member's page reads their stays (Phase 3b): one from their join date.
+    http.get('*/api/v1/members/:id/stays', ({ params }) => {
+      const found = list.find((each) => each.id === params['id']);
+      const stays = found?.joined_on
+        ? [
+            {
+              id: `${found.id}-stay`,
+              starts_on: found.joined_on,
+              ends_on: null,
+            },
+          ]
+        : [];
+      return HttpResponse.json({
+        success: true,
+        message: 'Stays',
+        data: { editable: true, stays },
       });
     }),
     // Members also loads the rooms (Phase 2); none unless a test adds some.

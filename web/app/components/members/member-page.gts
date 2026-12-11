@@ -5,7 +5,7 @@ import type Owner from '@ember/owner';
 import { concat } from '@ember/helper';
 import { service } from '@ember/service';
 import type MembersService from '../../services/members';
-import type { Member } from '../../services/members';
+import type { Member, Stays } from '../../services/members';
 import type SessionService from '../../services/session';
 import { canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
@@ -15,12 +15,15 @@ import EditMemberForm from './edit-member-form';
 import MemberCard from './member-card';
 import MemberHeader from './member-header';
 import ReactivateDialog from './reactivate-dialog';
+import StaysCard from './stays-card';
 
 interface MemberPageSignature {
   Args: {
     /** The cached list, which every save's answer updates (B91). */
     members: Member[];
     memberId: string;
+    /** Their stays, as the route read them (B4). */
+    stays?: Stays;
   };
 }
 
@@ -38,6 +41,9 @@ export default class MemberPage extends Component<MemberPageSignature> {
 
   /** Which dialog is open, if any. */
   @tracked dialog: 'deactivate' | 'reactivate' | null = null;
+
+  /** Their stays, read again after their status changed here. */
+  @tracked readAgain: Stays | null = null;
 
   constructor(owner: Owner, args: MemberPageSignature['Args']) {
     super(owner, args);
@@ -78,6 +84,19 @@ export default class MemberPage extends Component<MemberPageSignature> {
     this.dialog = null;
   }
 
+  get stays(): Stays | undefined {
+    return this.readAgain ?? this.args.stays;
+  }
+
+  /** Deactivated or back: their stays changed, so the card reads them. */
+  @action
+  async statusChanged(): Promise<void> {
+    this.dialog = null;
+    if (this.args.stays) {
+      this.readAgain = await this.members.stays(this.args.memberId);
+    }
+  }
+
   <template>
     {{#let this.member as |member|}}
       {{#if member}}
@@ -101,16 +120,19 @@ export default class MemberPage extends Component<MemberPageSignature> {
             @onReactivate={{this.askToReactivate}}
           />
         {{/if}}
+        {{#if this.stays}}
+          <StaysCard @member={{member}} @stays={{this.stays}} />
+        {{/if}}
         {{#if (eq this.dialog "deactivate")}}
           <DeactivateDialog
             @member={{member}}
-            @onDone={{this.closeDialog}}
+            @onDone={{this.statusChanged}}
             @onCancel={{this.closeDialog}}
           />
         {{else if (eq this.dialog "reactivate")}}
           <ReactivateDialog
             @member={{member}}
-            @onDone={{this.closeDialog}}
+            @onDone={{this.statusChanged}}
             @onCancel={{this.closeDialog}}
           />
         {{/if}}

@@ -220,4 +220,28 @@ module('Integration | Component | members/member-list', function (hooks) {
       .dom('[data-test-member-row="Rabbi Hasan"] [data-test-member-room-name]')
       .hasText('—');
   });
+
+  test('shows each member\'s phone after the name, and "—" for none', async function (assert) {
+    // GIVEN the owner with a phone, and Maruf with none (Phase 3b)
+    // WHEN  the members list is rendered
+    // THEN  the Phone column follows Name; the owner's has his phone and
+    //       Maruf's "—"
+    const members = [
+      owner,
+      member({ phone: null, email: 'maruf@example.com' }),
+    ];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    const heads = [
+      ...document.querySelectorAll('[data-test-member-list] thead th'),
+    ].map((head) => head.textContent?.trim());
+    assert.deepEqual(heads.slice(0, 2), ['Name', 'Phone']);
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-member-phone]')
+      .hasText('+8801712345678');
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-member-phone]')
+      .hasText('—');
+  });
 });

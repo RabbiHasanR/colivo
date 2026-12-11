@@ -1,9 +1,10 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 
 from app.core.notifier import Channel
 from app.core.schemas import ShortText
@@ -12,6 +13,7 @@ from app.modules.accounts.contact import ContactIn, EmailIn, PhoneIn
 from app.modules.accounts.models import IdDocType, MembershipStatus, Role
 from app.modules.files.schemas import PhotoIn
 from app.modules.homes.schemas import Address, RoomRefOut
+from app.modules.meals.schemas import GuestMeals, OwnMeals
 
 # Shared with every record that has a photo (Phase 2).
 __all__ = ["PhotoIn"]
@@ -191,10 +193,15 @@ class MemberOut(BaseModel):
 
 
 class MemberPublicOut(BaseModel):
-    """A member as every member sees them (B80): nothing private."""
+    """A member as every member sees them: no ID document or status (B80).
+
+    Phase 3b: their phone and email too, for the current members.
+    """
 
     id: uuid.UUID
     name: str
+    phone: str | None
+    email: str | None
     role: Role
     joined_on: date | None
     room: RoomRefOut | None
@@ -283,3 +290,71 @@ class HomeRefusalOut(BaseModel):
     """The ``data`` of a 409 "Choose a home" or 403 "no longer a member"."""
 
     reason: HomeRefusalReason
+
+
+class StayOut(BaseModel):
+    """A stay: from ``starts_on`` to the day they left, or open (Phase 3b)."""
+
+    id: uuid.UUID
+    starts_on: date
+    ends_on: date | None
+
+
+class StaysOut(BaseModel):
+    """A member's stays, latest first, and whether the viewer may change them."""
+
+    editable: bool
+    stays: list[StayOut]
+
+
+class StayMealIn(BaseModel):
+    """A member's own and guest meals on a day a stay correction adds."""
+
+    served_on: date
+    meal_session_id: uuid.UUID
+    own: OwnMeals = Decimal(0)
+    guests: GuestMeals = Decimal(0)
+
+
+class StayMealsIn(BaseModel):
+    """The meals of the days that come back; any day or session left out is 0.
+
+    Required, so whoever undoes a leaving says what was eaten, if only
+    "nothing" (an empty list).
+    """
+
+    meals: list[StayMealIn]
+
+
+class StayChangeIn(BaseModel):
+    """A stay's new start, or the new day they left; at least one (Phase 3b)."""
+
+    starts_on: date | None = None
+    ends_on: date | None = None
+    # What they ate on the days it adds; any day or session left out is 0.
+    meals: list[StayMealIn] = []
+
+    @model_validator(mode="after")
+    def check_a_date(self) -> Self:
+        """Refuse a change with no date in it (B14)."""
+        if self.starts_on is None and self.ends_on is None:
+            raise ValueError("Give the new start, or the day they left.")
+        return self
+
+
+class StaysChange(StaysOut):
+    """A member's stays after a correction, with what happened to their meals."""
+
+    # Meals in total, own and guests.
+    meals_written: Decimal
+    meals_removed: Decimal
+
+
+class StaysChangedOut(StaysChange):
+    """A stay correction's answer: also the member, as the members list has them.
+
+    Their join date, status and room can follow their stays, so the page
+    updates them from here, with no second read.
+    """
+
+    member: MemberOut

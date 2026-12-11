@@ -2,13 +2,16 @@ import Service, { service } from '@ember/service';
 import {
   addMember,
   changeRole,
+  changeStay,
   deactivateMember,
   listMembers,
+  listStays,
   reactivateMember,
   getIdDocument,
   setIdDocument,
   setMemberPhoto,
   setRentShare,
+  undoLeaving,
   updateMember,
   type IdDocument,
   type IdDocumentFields,
@@ -17,6 +20,11 @@ import {
   type MemberFields,
   type NewRole,
   type PublicMember,
+  type Stay,
+  type StayChanges,
+  type StayMeals,
+  type Stays,
+  type StaysChanged,
 } from '../data/builders/members';
 import type { Doc } from '../data/builders/request';
 import type SessionService from './session';
@@ -29,6 +37,12 @@ export type {
   MemberChanges,
   MemberFields,
   PublicMember,
+  Stay,
+  StayChanges,
+  StayMeal,
+  StayMeals,
+  Stays,
+  StaysChanged,
 } from '../data/builders/members';
 
 /** The home's members: the owner and managers change them, members read. */
@@ -63,6 +77,52 @@ export default class MembersService extends Service {
     return content.data;
   }
 
+  /** A member's stays, latest first (owner and managers, B4). */
+  async stays(id: string): Promise<Stays> {
+    return staysFrom(await this.store.request<Doc<Stay[]>>(listStays(id)));
+  }
+
+  /** Change a stay's dates; the answer is their stays and meals changed (B6). */
+  async changeStay(
+    id: string,
+    stayId: string,
+    changes: StayChanges,
+  ): Promise<StaysChanged> {
+    const answer = await this.store.request<Doc<Stay[]>>(
+      changeStay(id, stayId, changes),
+    );
+    return this.afterStaysChanged(id, staysFrom(answer) as StaysChanged);
+  }
+
+  /** Undo the leaving that ended a stay (B15, B16): one stay, or back. */
+  async undoLeaving(
+    id: string,
+    stayId: string,
+    meals: StayMeals,
+  ): Promise<StaysChanged> {
+    const answer = await this.store.request<Doc<Stay[]>>(
+      undoLeaving(id, stayId, meals),
+    );
+    return this.afterStaysChanged(id, staysFrom(answer) as StaysChanged);
+  }
+
+  /** What a change to someone's stays changes elsewhere; the answer back. */
+  private afterStaysChanged(id: string, answer: StaysChanged): StaysChanged {
+    // The card shows the answer; their page reads the stays when next open.
+    this.store.markRequestStale(listStays(id));
+    // Their join date, status and room follow their stays (B8, B16): the
+    // answer has them as the list does, so their row is set, not read.
+    const fields: Partial<Member> = { ...answer.member };
+    delete fields.id;
+    this.store.updateIfRead('member', id, fields);
+    this.session.showMember(answer.member);
+    // Meals were written or removed on the days that moved (B10, B11):
+    // today's meals and the grids are read again when next shown.
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
+    return answer;
+  }
+
   /** Before a member's photo shows: renew its link if it has ended (B130). */
   renewPhotoLinks(): Promise<void> {
     return this.store.renewIfOld(listMembers());
@@ -83,8 +143,12 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       deactivateMember(id, on),
     );
-    // Their room stay changed: the rooms table is read when next shown.
+    // Their room stay and stay changed: both are read when next shown.
     this.store.markStale('room');
+    this.store.markStale('stay');
+    // Their meals from that day went: today's meals and the grids too.
+    this.store.markStale('todays-meals');
+    this.store.markStale('meal-month');
     return content.data;
   }
 
@@ -92,8 +156,9 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       reactivateMember(id, on),
     );
-    // Their room stay changed: the rooms table is read when next shown.
+    // Their room stay and stays changed: both are read when next shown.
     this.store.markStale('room');
+    this.store.markStale('stay');
     return content.data;
   }
 
@@ -154,6 +219,11 @@ export default class MembersService extends Service {
     this.session.showMember(content.data);
     return content.data;
   }
+}
+
+/** A member's stays as the API sends them: the records, and the meta. */
+function staysFrom({ content }: { content: Doc<Stay[]> }): Stays {
+  return { ...content.meta, stays: content.data } as Stays;
 }
 
 declare module '@ember/service' {

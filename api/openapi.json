@@ -1212,6 +1212,229 @@
         }
       }
     },
+    "/api/v1/members/{member_id}/stays": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "List Stays",
+        "description": "A member's stays, latest first (Phase 3b); the owner and managers.",
+        "operationId": "list_stays_api_v1_members__member_id__stays_get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_StaysOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{member_id}/stays/{stay_id}": {
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Change Stay",
+        "description": "Correct a stay's start, or the day they left (Phase 3b).",
+        "operationId": "change_stay_api_v1_members__member_id__stays__stay_id__patch",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StayChangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_StaysChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{member_id}/stays/{stay_id}/undo-leaving": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Undo Leaving",
+        "description": "Undo the leaving that ended a stay (Phase 3b), with the days' meals.",
+        "operationId": "undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "stay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stay Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StayMealsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_StaysChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/members/{member_id}/reactivate": {
       "post": {
         "tags": [
@@ -7820,6 +8043,28 @@
             "type": "string",
             "title": "Name"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -7861,13 +8106,15 @@
         "required": [
           "id",
           "name",
+          "phone",
+          "email",
           "role",
           "joined_on",
           "room",
           "photo_url"
         ],
         "title": "MemberPublicOut",
-        "description": "A member as every member sees them (B80): nothing private."
+        "description": "A member as every member sees them: no ID document or status (B80).\n\nPhase 3b: their phone and email too, for the current members."
       },
       "MemberUpdateIn": {
         "properties": {
@@ -10052,6 +10299,90 @@
         ],
         "title": "StandardResponse[SetupOut]"
       },
+      "StandardResponse_StaysChangedOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaysChangedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[StaysChangedOut]"
+      },
+      "StandardResponse_StaysOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaysOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[StaysOut]"
+      },
       "StandardResponse_TodaysMealsOut_": {
         "properties": {
           "success": {
@@ -10645,6 +10976,204 @@
           "message"
         ],
         "title": "StandardResponse[list[PlannedOut]]"
+      },
+      "StayChangeIn": {
+        "properties": {
+          "starts_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/StayMealIn"
+            },
+            "type": "array",
+            "title": "Meals",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "StayChangeIn",
+        "description": "A stay's new start, or the new day they left; at least one (Phase 3b)."
+      },
+      "StayMealIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Own",
+            "default": "0"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Guests",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "meal_session_id"
+        ],
+        "title": "StayMealIn",
+        "description": "A member's own and guest meals on a day a stay correction adds."
+      },
+      "StayMealsIn": {
+        "properties": {
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/StayMealIn"
+            },
+            "type": "array",
+            "title": "Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meals"
+        ],
+        "title": "StayMealsIn",
+        "description": "The meals of the days that come back; any day or session left out is 0.\n\nRequired, so whoever undoes a leaving says what was eaten, if only\n\"nothing\" (an empty list)."
+      },
+      "StayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "StayOut",
+        "description": "A stay: from ``starts_on`` to the day they left, or open (Phase 3b)."
+      },
+      "StaysChangedOut": {
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/StayOut"
+            },
+            "type": "array",
+            "title": "Stays"
+          },
+          "meals_written": {
+            "type": "string",
+            "title": "Meals Written"
+          },
+          "meals_removed": {
+            "type": "string",
+            "title": "Meals Removed"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editable",
+          "stays",
+          "meals_written",
+          "meals_removed",
+          "member"
+        ],
+        "title": "StaysChangedOut",
+        "description": "A stay correction's answer: also the member, as the members list has them.\n\nTheir join date, status and room can follow their stays, so the page\nupdates them from here, with no second read."
+      },
+      "StaysOut": {
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "stays": {
+            "items": {
+              "$ref": "#/components/schemas/StayOut"
+            },
+            "type": "array",
+            "title": "Stays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editable",
+          "stays"
+        ],
+        "title": "StaysOut",
+        "description": "A member's stays, latest first, and whether the viewer may change them."
       },
       "TodayChangeOut": {
         "properties": {

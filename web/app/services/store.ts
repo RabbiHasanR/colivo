@@ -1,7 +1,17 @@
 import { service } from '@ember/service';
 import { useLegacyStore } from '@warp-drive/legacy';
 import { JSONAPICache } from '@warp-drive/json-api';
-import type { Handler as WarpDriveHandler } from '@warp-drive/core/request';
+import type { StoreRequestInput } from '@warp-drive/core';
+import type { ResourceKey } from '@warp-drive/core/types/identifier';
+import type {
+  RequestInfo,
+  StructuredDataDocument,
+} from '@warp-drive/core/types/request';
+import type { CollectionResourceDocument } from '@warp-drive/core/types/spec/json-api-raw';
+import type {
+  Future,
+  Handler as WarpDriveHandler,
+} from '@warp-drive/core/request';
 import { DefaultCachePolicy } from '@warp-drive/core/store';
 import { nextCacheNumber } from '../data/cache-key';
 import { schemas } from '../data/schemas';
@@ -83,6 +93,60 @@ export default class Store extends BaseStore {
     onSessionEnded = () => this.session.expire();
     onForbidden = (error) => void this.session.forbidden(error);
     homeId = () => this.currentHome.homeId;
+  }
+
+  /**
+   * Send a request. A save that replaces a cached read (`replaces` in
+   * `saveRequest`: the rooms table, the home rules) is kept under a key of
+   * its own; only when it succeeds does its answer become that read (B63),
+   * so a refusal never empties the page.
+   */
+  override request<RT>(requestConfig: StoreRequestInput<RT>): Future<RT> {
+    const future = super.request<RT>(requestConfig);
+    const options = requestConfig.options as { replaces?: unknown } | undefined;
+    const read = options?.replaces;
+    if (typeof read === 'string') {
+      future.then(
+        // The same request WarpDrive keyed the save by.
+        () => this.keepAsRead(requestConfig as RequestInfo, read),
+        () => {},
+      );
+    }
+    return future;
+  }
+
+  /** Keep a save's answer, as it was cached, as the read it replaces. */
+  private keepAsRead(save: RequestInfo, read: string): void {
+    const saved = this.cacheKeyManager.getOrCreateDocumentIdentifier(save);
+    const answer = saved && this.cache.peekRequest(saved);
+    if (!answer?.content || !('data' in answer.content)) return;
+    // The cache keeps its records by key; put takes a JSON:API document.
+    const { data, meta } = answer.content;
+    const asResource = (key: ResourceKey) => ({
+      type: key.type,
+      id: key.id ?? '',
+      attributes: this.plainAttributes(key),
+    });
+    this.cache.put({
+      request: {
+        ...answer.request,
+        method: 'GET',
+        cacheOptions: { key: read },
+      },
+      response: answer.response,
+      content: {
+        data: Array.isArray(data)
+          ? data.map(asResource)
+          : data && asResource(data),
+        ...(meta ? { meta } : {}),
+      },
+    } as StructuredDataDocument<CollectionResourceDocument>);
+  }
+
+  /** A cached record's attributes, as the API sent them. */
+  private plainAttributes(key: ResourceKey): Record<string, unknown> {
+    const resource = this.cache.peek(key) as { attributes?: object } | null;
+    return { ...resource?.attributes };
   }
 
   /**

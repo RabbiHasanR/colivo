@@ -43,8 +43,8 @@ module('Acceptance | profile', function (hooks) {
     // GIVEN Rabbi, the owner, on Members; his default meals were read (My
     //       profile reads them once)
     // WHEN  he changes his own name on his row, then opens My profile
-    // THEN  the sidebar and My profile show the new name, and only that save
-    //       was sent
+    // THEN  the sidebar and My profile show the new name, and only his
+    //       stays (for his page) and that save were sent
     const log = requestLog();
     worker.use(
       log.handler,
@@ -69,7 +69,10 @@ module('Acceptance | profile', function (hooks) {
     await click('[data-test-nav-profile]');
 
     assert.dom('[data-test-profile-name]').hasText('Rabbi H.');
-    assert.deepEqual(await log.sent(), [`PATCH members/${owner.id}`]);
+    assert.deepEqual(await log.sent(), [
+      `GET members/${owner.id}/stays`,
+      `PATCH members/${owner.id}`,
+    ]);
   });
 
   test('what you change on My profile shows on Members and Rooms', async function (assert) {
