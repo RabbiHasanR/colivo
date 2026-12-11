@@ -2,6 +2,18 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-11
+
+- An end-to-end journey: the owner undoes a mistaken leaving, and the member then sees the owner's phone on Members.
+- The Stays card reads Living here, Lived here and Moved out, each stay to its last day here; Undo leaving sits on the Moved out line, and Change dates asks for the last day here.
+- Change dates and Undo leaving ask for the member's own and guest meals on each day they add before today, replacing the defaults written on 10 Dec; empty counts as 0, and today and later count usual meals.
+- A stay change answers with the member, so the page shows the new join date and status with no second read of the members.
+- A stay change that overlaps another says to use Undo leaving if they never left.
+- Deactivating a member from a past day removes their meals and declines their pending requests from that day on.
+- A refused save no longer empties the page it came from: the Stays card after a refused change, and Rooms, which crashed after a refused room save.
+- In the roadmap, Phase 3c — Away days is added, for a member who still lives in the home but is out for some days.
+- Completed Phase 3b — Member details: phones, emails and stays.
+
 ## 2026-12-10
 
 - Plan and undo answers carry the grid's changed cells and totals, so the grid updates with nothing read again.
@@ -15,6 +27,16 @@ All notable changes to Colivo, grouped by date (newest first).
 - In the roadmap, meal change requests will notify the owner, managers and the member with the Inbox (Phase 8), and Phase 3b covers members' phones and emails and correcting a stay.
 - Recorded Phase 3 as built: the meal tables marked built and checked against the migrations, the decisions and known limitations of Phase 3 in the tech stack, and change notes on FR-08, FR-09, FR-106 and FR-108; every automated and manual check passed.
 - Completed Phase 3 — Meals and cost per meal.
+- In the specs, Phase 3b — Member details: phones, emails and stays is planned, with its data model agreed (stays corrected in place, no new table).
+- Every member sees the current members' phones and emails: a Phone column on Members, and Phone and Email on a member's page; past members stay hidden.
+- On a member's page, the owner and managers see a Stays card, latest first; members see none, and asking for stays is refused.
+- The owner or a manager changes a stay's start or the day it ended, kept in history; dates before the start, after today or overlapping another stay are refused, and a manager can't change a manager's or the owner's stays.
+- Days a stay change adds get the member's default meals on confirmed sessions; days it removes lose their meals, and pending change requests there are declined.
+- The first stay's start is the join date: the Edit form's Joined on follows the same rule.
+- Moving the day a member left moves their room stay and bill shares with it.
+- After a stay change, today's meals and the meal grids are read again when next shown.
+- Undo leaving joins an ended stay with the next one; on the last stay it reopens it, and the member is active again with their room stay and shares; it is refused when the room is full now or an active member has their name.
+- After Deactivate or Reactivate on a member's page, the Stays card reads the stays again.
 
 ## 2026-12-09
 
