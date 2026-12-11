@@ -282,3 +282,63 @@ def test_undoing_the_last_leaving_writes_the_default_up_to_today(
     assert [(each.served_on, each.meal_session_id) for each in entries] == [
         (date(2026, 11, 12), lunch)
     ]
+
+
+def test_undoing_one_of_several_leavings_joins_only_the_stays_around_it(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf lived
+          there 1 to 4 Nov 2026, 8 to 11 Nov, 15 to 17 Nov and since 20 Nov, away
+          in between; the owner confirmed lunch of 6, 13 and 19 Nov, one day
+          in each time away
+    WHEN  the owner undoes the leaving of his second stay (away 12 to 14 Nov)
+    THEN  only the second and third stays join, into 8 to 17 Nov; the other
+          times away stay; 1 meal is written, his lunch of 13 Nov
+    """
+    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
+    [first] = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).all()
+    first.ends_on = date(2026, 11, 5)
+    second, third, fourth = (
+        MembershipPeriod(
+            home_id=flat.home_id,
+            membership_id=flat.maruf.id,
+            starts_on=starts_on,
+            ends_on=ends_on,
+        )
+        for starts_on, ends_on in (
+            (date(2026, 11, 8), date(2026, 11, 12)),
+            (date(2026, 11, 15), date(2026, 11, 18)),
+            (date(2026, 11, 20), None),
+        )
+    )
+    session.add_all([second, third, fourth])
+    session.flush()
+    lunch = flat.sessions["Lunch"].id
+    for day in (6, 13, 19):
+        service.confirm_days(
+            session,
+            flat.rabbi,
+            ConfirmIn(served_on=date(2026, 11, day), meal_session_ids=[lunch]),
+            clock(),
+        )
+
+    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, second.id, clock())
+
+    assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
+        (date(2026, 11, 20), None),
+        (date(2026, 11, 8), date(2026, 11, 18)),
+        (date(2026, 11, 1), date(2026, 11, 5)),
+    ]
+    assert answer.meals_written == 1
+    entries = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == flat.maruf.id,
+            MealEntry.served_on.in_(  # type: ignore[attr-defined]
+                [date(2026, 11, 6), date(2026, 11, 13), date(2026, 11, 19)]
+            ),
+        )
+    ).all()
+    assert [each.served_on for each in entries] == [date(2026, 11, 13)]

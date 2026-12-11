@@ -136,6 +136,8 @@ the stays too, so they mark them stale and the member's page reads them again.
 - The change and undo answers carry `member` (as the members list has them) in place of `status`, so the web needs no second read (agreed with the user, 11 Dec 2026): the group 3 and group 4 backend acceptance tests check `member`; T16.1 checks the membership's status only.
 - T8.3 now expects no members read (the page sets Maruf's row from the answer), and T11.3 no `GET members` (agreed with the user, 11 Dec 2026).
 - The Stays card shows each stay to its last day here and the days away as their own line, with Undo leaving on it; Change dates asks for "Last day here" (agreed with the user, 11 Dec 2026, after the manual check). T4.3 now tests `stayRows` (stays, away days, touching stays, a stay left the day it began); T4.4, T6.2, T7.3, T9.3, T17.2 and T4.5 expect the new dates; T18.2 is now "Undo leaving shows on the days away, not on a stay".
+- [x] T15.5 unit — `test_undoing_one_of_several_leavings_joins_only_the_stays_around_it` (meals) ✅: four stays, three times away; undoing the middle one joins only its two stays, the others stay, and only its days get meals _(added 11 Dec 2026: any number of stays)_
+- T4.3 gains the case "several stays and times away" (29–30 Nov, away 1–4 Dec, 5–7 Dec, away 8–10 Dec, since 11 Dec)
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›

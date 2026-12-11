@@ -32,6 +32,21 @@ module('Unit | Utils | stays', function () {
         ],
       ],
       [
+        'several stays and times away',
+        [
+          { id: 'c', starts_on: '2026-12-11', ends_on: null },
+          { id: 'b', starts_on: '2026-12-05', ends_on: '2026-12-08' },
+          { id: 'a', starts_on: '2026-11-29', ends_on: '2026-12-01' },
+        ],
+        [
+          'Living here | 11 Dec 2026 – now | c',
+          'Away | 8 Dec 2026 – 10 Dec 2026 | b',
+          'Lived here | 5 Dec 2026 – 7 Dec 2026 | b',
+          'Away | 1 Dec 2026 – 4 Dec 2026 | a',
+          'Lived here | 29 Nov 2026 – 30 Nov 2026 | a',
+        ],
+      ],
+      [
         'away four days',
         [
           { id: 'b', starts_on: '2026-12-05', ends_on: null },
