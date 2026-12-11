@@ -9,6 +9,7 @@ from sqlmodel import Session
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals.models import (
+    Absence,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -17,6 +18,7 @@ from app.modules.meals.models import (
     MealSessionWeight,
     RequestStatus,
 )
+from tests.meals.conftest import Flat
 
 
 def our_flat(session: Session) -> Home:
@@ -443,6 +445,30 @@ def test_database_refuses_a_default_it_cant_keep(
     THEN  the database refuses it
     """
     session.add(lunch_default(session, own=own))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def maruf_away(flat: Flat, **changes: Any) -> Absence:
+    """Maruf's away days 21-23 Nov 2026, added by himself, with changes."""
+    fields: dict[str, Any] = {
+        "home_id": flat.home_id,
+        "membership_id": flat.maruf.id,
+        "first_day": date(2026, 11, 21),
+        "last_day": date(2026, 11, 23),
+        "created_by": flat.maruf.id,
+    }
+    return Absence(**(fields | changes))
+
+
+def test_absence_last_day_not_before_first_day(session: Session, flat: Flat) -> None:
+    """
+    GIVEN away days from 21 Nov to 20 Nov
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(maruf_away(flat, last_day=date(2026, 11, 20)))
 
     with pytest.raises(IntegrityError):
         session.flush()

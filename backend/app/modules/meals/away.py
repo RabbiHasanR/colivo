@@ -12,11 +12,19 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership
-from app.modules.homes.dates import home_today, month_start
+from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.homes.dates import day_text, home_today, month_start
 from app.modules.homes.models import Home
 from app.modules.meals import eating, service
-from app.modules.meals.constants import AWAY_CANCELLED, AWAY_PAST_DAYS
+from app.modules.meals.constants import (
+    ALREADY_AWAY,
+    AWAY_CANCELLED,
+    AWAY_FROM_TODAY,
+    AWAY_MOST_DAYS,
+    AWAY_PAST_DAYS,
+    AWAY_TOO_LONG,
+    OUTSIDE_STAY,
+)
 from app.modules.meals.models import Absence, AbsenceStatus, MealSession
 from app.modules.meals.schemas import (
     AwayChangedOut,
@@ -75,6 +83,10 @@ def add_away(
         HTTPException: 404 for another home's member.
     """
     [member] = eating.members_of(session, adder, [data.membership_id or adder.id])
+    today = home_today(session, member.home_id, now)
+    if data.first_day < today:
+        raise HTTPException(400, AWAY_FROM_TODAY)
+    check_days(session, member, data.first_day, data.last_day, None)
     absence = Absence(
         home_id=member.home_id,
         membership_id=member.id,
@@ -113,9 +125,11 @@ def change_away(
     absence = approved_away(session, away_id)
     [member] = eating.members_of(session, editor, [absence.membership_id])
     check_from_today(home_today(session, member.home_id, now), absence, data)
+    first = data.first_day or absence.first_day
+    last = data.last_day or absence.last_day
+    check_days(session, member, first, last, absence.id)
     before = days_of(absence)
-    absence.first_day = data.first_day or absence.first_day
-    absence.last_day = data.last_day or absence.last_day
+    absence.first_day, absence.last_day = first, last
     if "note" in data.model_fields_set:
         absence.note = data.note
     session.add(absence)
@@ -124,6 +138,85 @@ def change_away(
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
     return changed_out(session, absence, skipped + kept, changed | back, now)
+
+
+def check_days(
+    session: Session,
+    member: Membership,
+    first: date,
+    last: date,
+    changing: uuid.UUID | None,
+) -> None:
+    """Check away days: at most 92 days, inside one stay, overlapping none (B7).
+
+    Args:
+        session: The database session.
+        member: Whose away days, their row locked.
+        first: The first day.
+        last: The last day.
+        changing: The away days being changed, which may overlap themselves;
+            None when adding.
+
+    Raises:
+        HTTPException: 400 for more than 92 days, or for the first day no
+            stay of theirs covers with the days before it; 409 for days
+            overlapping their other away days.
+    """
+    if (last - first).days + 1 > AWAY_MOST_DAYS:
+        raise HTTPException(400, AWAY_TOO_LONG)
+    stays = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == member.id)
+    ).all()
+    stay = next((each for each in stays if service.stay_has(each, first)), None)
+    outside = next(
+        (
+            day
+            for day in service.dates_between(first, last)
+            if stay is None or not service.stay_has(stay, day)
+        ),
+        None,
+    )
+    if outside:
+        raise HTTPException(
+            400, OUTSIDE_STAY.format(name=member.name, day=day_text(outside))
+        )
+    other = session.exec(
+        select(Absence)
+        .where(
+            Absence.membership_id == member.id,
+            Absence.status == AbsenceStatus.APPROVED,
+            Absence.id != changing,
+            col(Absence.first_day) <= last,
+            col(Absence.last_day) >= first,
+        )
+        .order_by(col(Absence.first_day))
+    ).first()
+    if other:
+        raise HTTPException(
+            409,
+            ALREADY_AWAY.format(
+                name=member.name, days=days_text(other.first_day, other.last_day)
+            ),
+        )
+
+
+def days_text(first: date, last: date) -> str:
+    """Write away days as people read them: ``21–23 Nov 2026``.
+
+    Args:
+        first: The first day.
+        last: The last day.
+
+    Returns:
+        The days, the month and year written once where they are shared.
+    """
+    if first == last:
+        return day_text(first)
+    if first.year != last.year:
+        return f"{day_text(first)}–{day_text(last)}"
+    if first.month != last.month:
+        return f"{first.day} {first:%b}–{day_text(last)}"
+    return f"{first.day}–{day_text(last)}"
 
 
 def check_from_today(today: date, absence: Absence, data: AwayChangeIn) -> None:

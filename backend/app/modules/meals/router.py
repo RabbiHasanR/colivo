@@ -15,6 +15,7 @@ from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
     AwayChangedOut,
     AwayChangeIn,
+    AwayIn,
     AwayOut,
     ChangeRequestIn,
     ChangeRequestOut,
@@ -368,6 +369,21 @@ def list_away(
     set_response_message(request, "Away days")
     response.status_code = 200
     return away.list_away(session, membership, membership_id)
+
+
+@router.post("/away-days")
+def add_away(
+    request: Request,
+    response: Response,
+    data: AwayIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Add away days: their meals become Not eating (B1, B2)."""
+    set_response_message(request, "Away days added")
+    response.status_code = 201
+    return away.add_away(session, membership, data, clock())
 
 
 @router.patch("/away-days/{away_id}")

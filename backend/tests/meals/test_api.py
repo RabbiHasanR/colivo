@@ -3125,3 +3125,25 @@ def test_cancelled_away_days_cant_change_or_cancel_again(
 
     assert response.status_code == 409
     assert response.json()["message"] == "These away days were already cancelled."
+
+
+def test_away_days_with_the_last_day_before_the_first_answer_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he adds away days from 23 Nov to 22 Nov
+    THEN  it answers 422 and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-23", "last_day": "2026-11-22"}
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Absence)).all() == []

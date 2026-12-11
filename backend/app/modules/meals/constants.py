@@ -50,3 +50,7 @@ AWAY_ON_DAY = "You're away on {day}. Shorten your away days first."
 ALREADY_AWAY = "{name} is already away {days}."
 AWAY_PAST_DAYS = "Days before today stay as they are."
 AWAY_CANCELLED = "These away days were already cancelled."
+AWAY_FROM_TODAY = "Away days start today or later."
+AWAY_TOO_LONG = (
+    f"Away days are at most {AWAY_MOST_DAYS} days. Deactivate a member who is leaving."
+)

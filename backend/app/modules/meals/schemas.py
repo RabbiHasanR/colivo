@@ -745,6 +745,19 @@ class AwayIn(BaseModel):
     last_day: date
     note: AwayNote | None = None
 
+    @model_validator(mode="after")
+    def last_not_before_first(self) -> Self:
+        """Check the last day isn't before the first (B7).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When ``last_day`` is before ``first_day``.
+        """
+        check_until(self.first_day, self.last_day)
+        return self
+
 
 class AwayChangeIn(BaseModel):
     """New dates or note for away days; only the fields sent change (B5).

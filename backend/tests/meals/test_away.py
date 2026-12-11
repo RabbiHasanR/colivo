@@ -2,9 +2,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
+from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.history.models import ChangeEntity, ChangeLog
 from app.modules.meals import away, service
 from app.modules.meals.models import Absence, AbsenceStatus, MealEntry
 from app.modules.meals.schemas import AwayChangeIn, AwayIn, SkippedOut, SkipReason
@@ -400,3 +402,135 @@ def test_a_member_cant_change_days_before_today(
     session.rollback()
     kept = session.get_one(Absence, added.away.id)
     assert (kept.first_day, kept.last_day) == (date(2026, 11, 18), date(2026, 11, 24))
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "message"),
+    [
+        (date(2026, 11, 20), date(2026, 11, 22), "Away days start today or later."),
+        (
+            TODAY,
+            TODAY + timedelta(days=92),
+            "Away days are at most 92 days. Deactivate a member who is leaving.",
+        ),
+        (
+            date(2026, 11, 23),
+            date(2026, 11, 26),
+            "Maruf doesn't live in the home on 25 Nov 2026.",
+        ),
+    ],
+    ids=["before today", "93 days", "outside the stay"],
+)
+def test_away_days_are_refused_and_nothing_saved(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    first: date,
+    last: date,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf left the home on 25 Nov; it is 10:00 on 21 Nov
+    WHEN  he adds away days from yesterday, for 93 days, or 23-26 Nov
+    THEN  each is refused with 400 and why; no away days, meal or history
+          is saved
+    """
+    stay = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).one()
+    stay.ends_on = date(2026, 11, 25)
+    session.commit()
+
+    with pytest.raises(HTTPException) as refused:
+        away.add_away(
+            session, flat.maruf, AwayIn(first_day=first, last_day=last), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    session.rollback()
+    assert session.get_one(Membership, flat.maruf.id).name == "Maruf"
+    assert session.exec(select(Absence)).all() == []
+    assert session.exec(select(MealEntry)).all() == []
+    assert (
+        session.exec(
+            select(ChangeLog).where(
+                col(ChangeLog.entity).in_(
+                    [ChangeEntity.ABSENCE, ChangeEntity.MEAL_ENTRY]
+                )
+            )
+        ).all()
+        == []
+    )
+
+
+def test_away_days_of_92_days_are_allowed(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN it is 10:00 on 21 Nov
+    WHEN  Maruf adds away days from today for 92 days, to 20 Feb 2027
+    THEN  they are saved
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2027, 2, 20)),
+        clock(),
+    )
+
+    assert added.away.last_day == date(2027, 2, 20)
+
+
+def test_overlapping_away_days_are_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf is away 21-23 Nov and 26-27 Nov
+    WHEN  he adds 23-25 Nov, or moves 26-27 Nov to start on 23 Nov, or adds
+          24-25 Nov (right after)
+    THEN  the first two are refused with 409 "Maruf is already away 21–23
+          Nov 2026."; 24-25 Nov is saved
+    """
+    away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2026, 11, 23)),
+        clock(),
+    )
+    later = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 26), last_day=date(2026, 11, 27)),
+        clock(),
+    )
+
+    with pytest.raises(HTTPException) as added:
+        away.add_away(
+            session,
+            flat.maruf,
+            AwayIn(first_day=date(2026, 11, 23), last_day=date(2026, 11, 25)),
+            clock(),
+        )
+    session.rollback()
+    with pytest.raises(HTTPException) as moved:
+        away.change_away(
+            session,
+            flat.maruf,
+            later.away.id,
+            AwayChangeIn(first_day=date(2026, 11, 23)),
+            clock(),
+        )
+    session.rollback()
+    after = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 24), last_day=date(2026, 11, 25)),
+        clock(),
+    )
+
+    for refused in (added, moved):
+        assert (refused.value.status_code, refused.value.detail) == (
+            409,
+            "Maruf is already away 21–23 Nov 2026.",
+        )
+    assert after.away.first_day == date(2026, 11, 24)
