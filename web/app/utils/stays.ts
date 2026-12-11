@@ -57,16 +57,16 @@ function meals(count: number): string {
 /**
  * What a stay change did to the meals, as the Stays card says it after a
  * save (B10, B11): "1 meal written, 2 meals removed.", or nothing when none
- * changed.
+ * changed. The API sends the totals as decimals: "1.5".
  */
 export function mealsChangedText(answer: {
-  meals_written: number;
-  meals_removed: number;
+  meals_written: string;
+  meals_removed: string;
 }): string {
+  const written = Number(answer.meals_written);
+  const removed = Number(answer.meals_removed);
   const parts = [];
-  if (answer.meals_written)
-    parts.push(`${meals(answer.meals_written)} written`);
-  if (answer.meals_removed)
-    parts.push(`${meals(answer.meals_removed)} removed`);
+  if (written) parts.push(`${meals(written)} written`);
+  if (removed) parts.push(`${meals(removed)} removed`);
   return parts.length ? `${parts.join(', ')}.` : '';
 }

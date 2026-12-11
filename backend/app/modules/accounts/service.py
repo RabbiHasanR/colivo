@@ -668,8 +668,9 @@ def update_member(
             raise HTTPException(400, NO_STAY)
         before = stay.starts_on
         # The one rule for a stay's dates, as on the Stays card (B8).
+        # The Edit form asks for no meals: days it adds start at 0.
         stays.apply_dates(
-            session, editor, member, stay, data.joined_on, stay.ends_on, now
+            session, editor, member, stay, data.joined_on, stay.ends_on, [], now
         )
         if before != data.joined_on:
             old_values["joined_on"] = before.isoformat() if before else None

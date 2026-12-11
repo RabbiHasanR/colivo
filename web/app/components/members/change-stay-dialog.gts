@@ -71,7 +71,10 @@ export default class ChangeStayDialog extends Component<ChangeStayDialogSignatur
     this.refusal = null;
     let answer: StaysChanged;
     try {
-      answer = await this.members.changeStay(member.id, stay.id, changes);
+      answer = await this.members.changeStay(member.id, stay.id, {
+        ...changes,
+        meals: [],
+      });
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;

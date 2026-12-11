@@ -22,6 +22,7 @@ import {
   type PublicMember,
   type Stay,
   type StayChanges,
+  type StayMeals,
   type Stays,
   type StaysChanged,
 } from '../data/builders/members';
@@ -38,6 +39,8 @@ export type {
   PublicMember,
   Stay,
   StayChanges,
+  StayMeal,
+  StayMeals,
   Stays,
   StaysChanged,
 } from '../data/builders/members';
@@ -92,9 +95,13 @@ export default class MembersService extends Service {
   }
 
   /** Undo the leaving that ended a stay (B15, B16): one stay, or back. */
-  async undoLeaving(id: string, stayId: string): Promise<StaysChanged> {
+  async undoLeaving(
+    id: string,
+    stayId: string,
+    meals: StayMeals,
+  ): Promise<StaysChanged> {
     const answer = await this.store.request<Doc<Stay[]>>(
-      undoLeaving(id, stayId),
+      undoLeaving(id, stayId, meals),
     );
     return this.afterStaysChanged(id, staysFrom(answer) as StaysChanged);
   }

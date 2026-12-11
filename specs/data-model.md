@@ -444,9 +444,11 @@ corrected by the owner or a manager; no column changes.
   both rows touching (one stay as two rows, and a leaving that never
   happened still in the records) and a `cancelled_at` column (every stay
   query must filter it; one missed filter is a silent billing bug).
-- **Meals follow the stay:** on days a correction adds, the member's
-  defaults are written as entries on confirmed sessions, as confirming
-  would have; on days it removes, their `meal_entry` rows are deleted and
+- **Meals follow the stay:** on days a correction adds, an entry is
+  written for every day and session that is on, with the own and guest
+  meals entered (0 when none), so no default counts there (changed with
+  the user, 11 Dec 2026; was: defaults on confirmed sessions only); on
+  days it removes, their `meal_entry` rows are deleted and
   pending `meal_change_request` rows declined, all in the same transaction
   and in `change_log`. Rejected: writing nothing on added days (the member
   is silently not billed) and refusing while meals exist on removed days

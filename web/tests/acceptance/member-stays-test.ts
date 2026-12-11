@@ -44,8 +44,8 @@ module('Acceptance | stays', function (hooks) {
       editable: true,
       stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
       member: { ...maruf, joined_on: '2026-11-19' },
-      meals_written: 2,
-      meals_removed: 0,
+      meals_written: '2',
+      meals_removed: '0',
     };
     worker.use(
       loggedInAs('owner'),
@@ -69,7 +69,7 @@ module('Acceptance | stays', function (hooks) {
     await fillIn('[data-test-stay-starts-on]', '2026-11-19');
     await click('[data-test-change-stay-save]');
 
-    assert.deepEqual(sent, [{ starts_on: '2026-11-19' }]);
+    assert.deepEqual(sent, [{ starts_on: '2026-11-19', meals: [] }]);
     assert.dom('[data-test-change-stay-dialog]').doesNotExist();
     assert.dom('[data-test-stay]').hasText('19 Nov 2026 – now');
     assert.dom('[data-test-stays-result]').hasText('2 meals written.');
@@ -112,8 +112,8 @@ module('Acceptance | stays', function (hooks) {
           editable: true,
           stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
           member: { ...maruf, joined_on: '2026-11-19' },
-          meals_written: 0,
-          meals_removed: 0,
+          meals_written: '0',
+          meals_removed: '0',
         };
         return HttpResponse.json({
           success: true,
@@ -156,8 +156,8 @@ module('Acceptance | stays', function (hooks) {
           editable: true,
           stays: [{ id: STAY_ID, starts_on: '2026-11-19', ends_on: null }],
           member: maruf,
-          meals_written: 2,
-          meals_removed: 0,
+          meals_written: '2',
+          meals_removed: '0',
         };
         return HttpResponse.json({
           success: true,
@@ -202,8 +202,8 @@ module('Acceptance | stays', function (hooks) {
       editable: true,
       stays: [{ id: STAY_ID, starts_on: '2026-11-01', ends_on: null }],
       member: { ...maruf, joined_on: '2026-11-01' },
-      meals_written: 1,
-      meals_removed: 0,
+      meals_written: '1',
+      meals_removed: '0',
     };
     worker.use(
       loggedInAs('owner'),

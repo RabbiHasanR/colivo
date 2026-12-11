@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
@@ -12,6 +13,7 @@ from app.modules.accounts.contact import ContactIn, EmailIn, PhoneIn
 from app.modules.accounts.models import IdDocType, MembershipStatus, Role
 from app.modules.files.schemas import PhotoIn
 from app.modules.homes.schemas import Address, RoomRefOut
+from app.modules.meals.schemas import GuestMeals, OwnMeals
 
 # Shared with every record that has a photo (Phase 2).
 __all__ = ["PhotoIn"]
@@ -305,11 +307,32 @@ class StaysOut(BaseModel):
     stays: list[StayOut]
 
 
+class StayMealIn(BaseModel):
+    """A member's own and guest meals on a day a stay correction adds."""
+
+    served_on: date
+    meal_session_id: uuid.UUID
+    own: OwnMeals = Decimal(0)
+    guests: GuestMeals = Decimal(0)
+
+
+class StayMealsIn(BaseModel):
+    """The meals of the days that come back; any day or session left out is 0.
+
+    Required, so whoever undoes a leaving says what was eaten, if only
+    "nothing" (an empty list).
+    """
+
+    meals: list[StayMealIn]
+
+
 class StayChangeIn(BaseModel):
     """A stay's new start, or the new day they left; at least one (Phase 3b)."""
 
     starts_on: date | None = None
     ends_on: date | None = None
+    # What they ate on the days it adds; any day or session left out is 0.
+    meals: list[StayMealIn] = []
 
     @model_validator(mode="after")
     def check_a_date(self) -> Self:
@@ -322,8 +345,9 @@ class StayChangeIn(BaseModel):
 class StaysChange(StaysOut):
     """A member's stays after a correction, with what happened to their meals."""
 
-    meals_written: int
-    meals_removed: int
+    # Meals in total, own and guests.
+    meals_written: Decimal
+    meals_removed: Decimal
 
 
 class StaysChangedOut(StaysChange):

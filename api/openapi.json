@@ -1360,7 +1360,7 @@
           "Accounts"
         ],
         "summary": "Undo Leaving",
-        "description": "Undo the leaving that ended a stay (Phase 3b).",
+        "description": "Undo the leaving that ended a stay (Phase 3b), with the days' meals.",
         "operationId": "undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post",
         "parameters": [
           {
@@ -1401,6 +1401,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StayMealsIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -10992,11 +11002,86 @@
               }
             ],
             "title": "Ends On"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/StayMealIn"
+            },
+            "type": "array",
+            "title": "Meals",
+            "default": []
           }
         },
         "type": "object",
         "title": "StayChangeIn",
         "description": "A stay's new start, or the new day they left; at least one (Phase 3b)."
+      },
+      "StayMealIn": {
+        "properties": {
+          "served_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Served On"
+          },
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Own",
+            "default": "0"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Guests",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "served_on",
+          "meal_session_id"
+        ],
+        "title": "StayMealIn",
+        "description": "A member's own and guest meals on a day a stay correction adds."
+      },
+      "StayMealsIn": {
+        "properties": {
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/StayMealIn"
+            },
+            "type": "array",
+            "title": "Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meals"
+        ],
+        "title": "StayMealsIn",
+        "description": "The meals of the days that come back; any day or session left out is 0.\n\nRequired, so whoever undoes a leaving says what was eaten, if only\n\"nothing\" (an empty list)."
       },
       "StayOut": {
         "properties": {
@@ -11046,11 +11131,11 @@
             "title": "Stays"
           },
           "meals_written": {
-            "type": "integer",
+            "type": "string",
             "title": "Meals Written"
           },
           "meals_removed": {
-            "type": "integer",
+            "type": "string",
             "title": "Meals Removed"
           },
           "member": {

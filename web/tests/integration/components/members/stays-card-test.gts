@@ -114,8 +114,8 @@ module('Integration | Component | members/stays-card', function (hooks) {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: '2026-12-04' }],
           member: { ...MARUF, status: 'inactive' },
-          meals_written: 0,
-          meals_removed: 0,
+          meals_written: '0',
+          meals_removed: '0',
         },
         sent,
       ),
@@ -130,7 +130,9 @@ module('Integration | Component | members/stays-card', function (hooks) {
     await fillIn('[data-test-stay-ends-on]', '2026-12-03');
     await click('[data-test-change-stay-save]');
 
-    assert.deepEqual(sent, [[MARUF.id, 's1', { ends_on: '2026-12-04' }]]);
+    assert.deepEqual(sent, [
+      [MARUF.id, 's1', { ends_on: '2026-12-04', meals: [] }],
+    ]);
     assert.dom('[data-test-change-stay-dialog]').doesNotExist();
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 3 Dec 2026');
   });
@@ -179,14 +181,14 @@ module('Integration | Component | members/stays-card', function (hooks) {
     // WHEN  the owner moves the day he left to 3 Dec, which writes 1 meal;
     //       then to 4 Dec, which writes none (that day's session is open)
     // THEN  the card says "1 meal written.", then says nothing
-    const answer = (endsOn: string, written: number): StaysChanged => ({
+    const answer = (endsOn: string, written: string): StaysChanged => ({
       editable: true,
       stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: endsOn }],
       member: { ...MARUF, status: 'inactive' },
       meals_written: written,
-      meals_removed: 0,
+      meals_removed: '0',
     });
-    worker.use(...changeStayApi(answer('2026-12-03', 1)));
+    worker.use(...changeStayApi(answer('2026-12-03', '1')));
     await render(
       <template><StaysCard @member={{MARUF}} @stays={{LEFT}} /></template>,
     );
@@ -196,7 +198,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
     await click('[data-test-change-stay-save]');
     assert.dom('[data-test-stays-result]').hasText('1 meal written.');
 
-    worker.use(...changeStayApi(answer('2026-12-04', 0)));
+    worker.use(...changeStayApi(answer('2026-12-04', '0')));
     await click('[data-test-change-stay]');
     await fillIn('[data-test-stay-ends-on]', '2026-12-04');
     await click('[data-test-change-stay-save]');
@@ -213,8 +215,8 @@ module('Integration | Component | members/stays-card', function (hooks) {
         editable: true,
         stays: [{ id: 's1', starts_on: '2026-09-03', ends_on: '2026-12-02' }],
         member: { ...MARUF, status: 'inactive' },
-        meals_written: 0,
-        meals_removed: 2,
+        meals_written: '0',
+        meals_removed: '2',
       }),
     );
     await render(
@@ -243,8 +245,8 @@ module('Integration | Component | members/stays-card', function (hooks) {
           editable: true,
           stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
           member: MARUF,
-          meals_written: 1,
-          meals_removed: 0,
+          meals_written: '1',
+          meals_removed: '0',
         },
         sent,
       ),
@@ -278,8 +280,8 @@ module('Integration | Component | members/stays-card', function (hooks) {
         editable: true,
         stays: [{ id: 's1', starts_on: '2026-09-01', ends_on: null }],
         member: MARUF,
-        meals_written: 0,
-        meals_removed: 0,
+        meals_written: '0',
+        meals_removed: '0',
       }),
     );
     await render(

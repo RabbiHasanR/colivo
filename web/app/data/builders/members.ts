@@ -16,6 +16,9 @@ export type IdDocumentFields = Schemas['IdDocumentIn'];
 export type Stays = Schemas['StaysOut'];
 export type Stay = Schemas['StayOut'];
 export type StayChanges = Schemas['StayChangeIn'];
+/** What they ate on the days a stay correction adds (B10). */
+export type StayMeals = Schemas['StayMealsIn'];
+export type StayMeal = Schemas['StayMealIn'];
 /** A stay change's answer: the stays, and the meals written and removed. */
 export type StaysChanged = Schemas['StaysChangedOut'];
 
@@ -42,11 +45,11 @@ export function changeStay(id: string, stayId: string, changes: StayChanges) {
 }
 
 /** Undo the leaving that ended a stay; the answer is their stays. */
-export function undoLeaving(id: string, stayId: string) {
+export function undoLeaving(id: string, stayId: string, meals: StayMeals) {
   return saveRequest(
     'POST',
     `members/${id}/stays/${stayId}/undo-leaving`,
-    undefined,
+    meals,
     STAYS,
   );
 }

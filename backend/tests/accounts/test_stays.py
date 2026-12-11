@@ -6,7 +6,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts import service, stays
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
-from app.modules.accounts.schemas import DeactivateIn, StayChangeIn
+from app.modules.accounts.schemas import DeactivateIn, StayChangeIn, StayMealsIn
 from app.modules.bills.models import BillCategory, BillClass
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import ExpenseShare, Room, RoomAssignment
@@ -346,7 +346,9 @@ def test_undoing_a_leaving_joins_it_with_the_next_stay(
     left_and_came_back(session, maruf, date(2026, 11, 12), date(2026, 11, 13))
     first, later = stays_of(session, maruf)
 
-    answer = stays.undo_leaving(session, owner, maruf.id, first.id, clock())
+    answer = stays.undo_leaving(
+        session, owner, maruf.id, first.id, StayMealsIn(meals=[]), clock()
+    )
 
     assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
         (date(2026, 11, 1), None)
@@ -378,7 +380,9 @@ def test_undoing_a_stay_that_hasnt_ended_is_refused(
     [stay] = stays_of(session, maruf)
 
     with pytest.raises(HTTPException) as refused:
-        stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+        stays.undo_leaving(
+            session, owner, maruf.id, stay.id, StayMealsIn(meals=[]), clock()
+        )
 
     assert (refused.value.status_code, refused.value.detail) == (
         409,
@@ -434,7 +438,9 @@ def test_undoing_the_last_leaving_reopens_the_stay_room_and_shares(
     )
     [stay] = stays_of(session, maruf)
 
-    answer = stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+    answer = stays.undo_leaving(
+        session, owner, maruf.id, stay.id, StayMealsIn(meals=[]), clock()
+    )
 
     session.expire_all()
     assert maruf.status == "active"
@@ -510,7 +516,9 @@ def test_undoing_the_last_leaving_is_refused_when_the_room_is_full_or_the_name_i
     [stay] = stays_of(session, maruf)
 
     with pytest.raises(HTTPException) as refused:
-        stays.undo_leaving(session, owner, maruf.id, stay.id, clock())
+        stays.undo_leaving(
+            session, owner, maruf.id, stay.id, StayMealsIn(meals=[]), clock()
+        )
 
     assert (refused.value.status_code, refused.value.detail) == (409, message)
     assert (stay.ends_on, in_b.ends_on, maruf.status) == (
@@ -535,7 +543,9 @@ def test_a_manager_cant_undo_a_managers_leaving(
     first = stays_of(session, nabil)[0]
 
     with pytest.raises(HTTPException) as refused:
-        stays.undo_leaving(session, people["hijam"], nabil.id, first.id, clock())
+        stays.undo_leaving(
+            session, people["hijam"], nabil.id, first.id, StayMealsIn(meals=[]), clock()
+        )
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,

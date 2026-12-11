@@ -417,7 +417,7 @@ export interface paths {
         put?: never;
         /**
          * Undo Leaving
-         * @description Undo the leaving that ended a stay (Phase 3b).
+         * @description Undo the leaving that ended a stay (Phase 3b), with the days' meals.
          */
         post: operations["undo_leaving_api_v1_members__member_id__stays__stay_id__undo_leaving_post"];
         delete?: never;
@@ -3683,6 +3683,48 @@ export interface components {
             starts_on?: string | null;
             /** Ends On */
             ends_on?: string | null;
+            /**
+             * Meals
+             * @default []
+             */
+            meals: components["schemas"]["StayMealIn"][];
+        };
+        /**
+         * StayMealIn
+         * @description A member's own and guest meals on a day a stay correction adds.
+         */
+        StayMealIn: {
+            /**
+             * Served On
+             * Format: date
+             */
+            served_on: string;
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /**
+             * Own
+             * @default 0
+             */
+            own: number | string;
+            /**
+             * Guests
+             * @default 0
+             */
+            guests: number | string;
+        };
+        /**
+         * StayMealsIn
+         * @description The meals of the days that come back; any day or session left out is 0.
+         *
+         *     Required, so whoever undoes a leaving says what was eaten, if only
+         *     "nothing" (an empty list).
+         */
+        StayMealsIn: {
+            /** Meals */
+            meals: components["schemas"]["StayMealIn"][];
         };
         /**
          * StayOut
@@ -3715,9 +3757,9 @@ export interface components {
             /** Stays */
             stays: components["schemas"]["StayOut"][];
             /** Meals Written */
-            meals_written: number;
+            meals_written: string;
             /** Meals Removed */
-            meals_removed: number;
+            meals_removed: string;
             member: components["schemas"]["MemberOut"];
         };
         /**
@@ -4702,7 +4744,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StayMealsIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

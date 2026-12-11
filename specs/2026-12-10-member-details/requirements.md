@@ -106,10 +106,13 @@ the Stays card.
   - stays don't overlap; one may end on the day the next starts;
   - the open stay's start is the join date: changing it is the same as
     changing Joined on in the Edit form, under one rule.
-- **Meals follow the stay** (agreed at Gate 0, 10 Dec 2026):
-  - days a change **adds**: on sessions already confirmed, the member gets
-    their default meals, as confirming would have written them (B48 of
-    Phase 3); unconfirmed days count the default as usual;
+- **Meals follow the stay** (agreed at Gate 0, 10 Dec 2026; the days
+  added changed with the user, 11 Dec 2026):
+  - days a change **adds** (Change dates or Undo leaving): the dialog asks
+    for the member's own and guest meals on each day and session that is
+    on, starting at 0; every one is written, 0 included, so no usual meal
+    counts on a day nobody said was eaten. The Edit form's join date asks
+    for none: days it adds are 0;
   - days a change **removes**: the member's meals on those days are
     removed and a pending change request there is declined, in the same
     save. The dialog warns before saving.

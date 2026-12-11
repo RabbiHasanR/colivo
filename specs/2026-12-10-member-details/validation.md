@@ -47,11 +47,12 @@ change.
 - B9 — A manager can't change a manager's or the owner's stays (403) and
   sees no Change dates for them; the owner changes anyone's, their own
   included. [backend] [web]
-- B10 — Days a change adds to a stay: on sessions already confirmed, the
-  member gets their default meals, as confirming would have written them;
-  on unconfirmed days the default counts as usual. The grid no longer
-  shows "—" on those days, and the answer says how many meals were
-  written. [backend] [web]
+- B10 — Days a change adds to a stay (Change dates or Undo leaving) take
+  the own and guest meals the owner or manager enters for each day and
+  session that is on; any left out are 0, so no usual meal counts on a
+  day nobody said was eaten. A meal on another day, or in a session that
+  is off, is refused (400). The answer says how many meals were written
+  (changed with the user, 11 Dec 2026). [backend] [web]
 - B11 — Days a change removes from a stay: the member's meals on those
   days are removed and their pending change requests there are declined,
   in the same save, each kept in history; the dialog warns before saving,
@@ -67,11 +68,12 @@ change.
 
 - B15 — Undo leaving on a stay followed by a later one joins them into one
   stay, from the first start to the later one's end (or now); the days
-  between come back with their meals as in B10, and the joined-away stay
+  between come back with the meals entered as in B10, and the joined-away stay
   is kept in history. [backend] [web]
 - B16 — Undo leaving on the last stay of an inactive member reopens it:
   they are active again and can log in, and the room stay and bill shares
-  that ended that day are reopened. [backend] [web]
+  that ended that day are reopened; the days up to today take the meals
+  entered as in B10. [backend] [web]
 - B17 — Undoing the last leaving is refused (409), with nothing changed,
   when that room is full now ("Room B is full now") or an active member
   has their name. [backend] [web]

@@ -138,6 +138,9 @@ the stays too, so they mark them stale and the member's page reads them again.
 - The Stays card shows each stay to its last day here and the days away as their own line, with Undo leaving on it; Change dates asks for "Last day here" (agreed with the user, 11 Dec 2026, after the manual check). T4.3 now tests `stayRows` (stays, away days, touching stays, a stay left the day it began); T4.4, T6.2, T7.3, T9.3, T17.2 and T4.5 expect the new dates; T18.2 is now "Undo leaving shows on the days away, not on a stay".
 - [x] T15.5 unit — `test_undoing_one_of_several_leavings_joins_only_the_stays_around_it` (meals) ✅: four stays, three times away; undoing the middle one joins only its two stays, the others stay, and only its days get meals _(added 11 Dec 2026: any number of stays)_
 - T4.3 gains the case "several stays and times away" (29–30 Nov, away 1–4 Dec, 5–7 Dec, away 8–10 Dec, since 11 Dec)
+- Days added take the meals entered (agreed with the user, 11 Dec 2026): T10.1 is now `test_days_added_to_a_stay_get_the_meals_given`, T15.2 `test_undoing_a_leaving_writes_the_meals_given_for_the_days_between`, T16.5 `test_undoing_the_last_leaving_writes_the_meals_given_up_to_today`, T15.5 sets a meal on one day; both backend acceptance tests send meals (3, unlike the usual 2); the undo calls send `{"meals": []}`.
+- [x] T10.4 unit — `test_meals_outside_the_days_that_come_back_are_refused` (parametrised: a day he was here, a session that is off) ✅
+- [x] T10.5 integration — `test_undoing_a_leaving_answers_422_for_a_meal_count_off_the_half_steps` ✅
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›

@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipPeriod
+from app.modules.accounts.schemas import StayMealIn
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
@@ -26,6 +27,7 @@ from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
     CONFIRMATION_STAYS,
+    MEALS_OUTSIDE,
     MONTH_NOT_OFFERED,
     NO_SESSION_ON,
     NOT_TODAY,
@@ -1099,53 +1101,62 @@ def write_default(session: Session, editor: Membership, meal: Meal) -> None:
     )
 
 
-def write_defaults_on_confirmed(
-    session: Session, editor: Membership, member: Membership, start: date, end: date
-) -> int:
-    """Days added to a member's stay: their defaults on confirmed sessions (B10).
+def write_stay_meals(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    added: Sequence[tuple[date, date]],
+    meals: Sequence[StayMealIn],
+    now: datetime,
+) -> Decimal:
+    """Days a stay correction adds: the meals given, 0 for the rest (B10).
 
-    What confirming would have written had they lived there then (B48);
-    unconfirmed days read the default live as always. Not committed.
+    Every day and session that is on gets an entry, so no usual meal counts
+    on a day nobody said was eaten. Each entry is kept in history. Not
+    committed.
 
     Args:
         session: The database session.
         editor: Who corrected the stay.
         member: The member.
-        start: The first day added.
-        end: The day after the last.
+        added: The days added, as (first day, day after the last) ranges.
+        meals: What they ate on some of those days and sessions.
+        now: The current time.
 
     Returns:
-        How many meals were written.
+        The meals written: own and guests, in total.
+
+    Raises:
+        HTTPException: 400 for a meal on another day, or in a session that
+            is off.
     """
-    defaults = default_rows(session, member.home_id)
-    taken = {
-        (entry.meal_session_id, entry.served_on)
-        for entry in entries_between(session, member.home_id, start, end)
-        if entry.membership_id == member.id
-    }
-    written = 0
-    for day in days_between(session, member.home_id, start, end):
-        own = default_own(defaults, member, day.meal_session_id)
-        if (
-            day.confirmed_at
-            and own
-            and (day.meal_session_id, day.served_on) not in taken
-        ):
-            write_default(
-                session,
-                editor,
-                Meal(
-                    membership_id=member.id,
-                    meal_session_id=day.meal_session_id,
-                    served_on=day.served_on,
-                    own=own,
-                    guests=Decimal(0),
-                    sure=False,
-                    is_default=True,
-                ),
-            )
-            written += 1
-    return written
+    on = sessions_on(session, member.home_id)
+    slots = [
+        (start + timedelta(days=offset), each.id)
+        for start, end in added
+        for offset in range((end - start).days)
+        for each in on
+    ]
+    given = {(meal.served_on, meal.meal_session_id): meal for meal in meals}
+    if not given.keys() <= set(slots):
+        raise HTTPException(400, MEALS_OUTSIDE)
+    total = Decimal(0)
+    for served_on, meal_session_id in slots:
+        meal = given.get((served_on, meal_session_id))
+        own = meal.own if meal else Decimal(0)
+        guests = meal.guests if meal else Decimal(0)
+        put_entry(
+            session,
+            editor,
+            member,
+            meal_session_id,
+            served_on,
+            own=own,
+            guests=guests,
+            now=now,
+        )
+        total += own + guests
+    return total
 
 
 def remove_meals_between(
@@ -1155,7 +1166,7 @@ def remove_meals_between(
     start: date,
     end: date,
     now: datetime,
-) -> int:
+) -> Decimal:
     """Days taken out of a member's stay: their meals go, their asks close (B11).
 
     Each meal removed and each request declined is kept in history. Not
@@ -1170,7 +1181,7 @@ def remove_meals_between(
         now: The current time, for the decision.
 
     Returns:
-        How many meals were removed.
+        The meals removed: own and guests, in total.
     """
     entries = [
         entry
@@ -1210,7 +1221,7 @@ def remove_meals_between(
             new_values={"status": RequestStatus.DECLINED},
         )
     session.flush()
-    return len(entries)
+    return sum((entry.own + entry.guests for entry in entries), Decimal(0))
 
 
 def undo_confirm(

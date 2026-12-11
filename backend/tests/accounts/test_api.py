@@ -2234,9 +2234,10 @@ def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_adde
     """
     GIVEN "Our Flat" on 21 Nov 2026: Maruf joined on 20 Nov, and the owner
           confirmed lunch and dinner of 19 Nov, before Maruf's stay
-    WHEN  the owner moves the start of Maruf's stay to 19 Nov
-    THEN  it answers 200 with his one stay from 19 Nov and 2 meals written,
-          and November's grid bills him those 2 meals
+    WHEN  the owner moves the start of Maruf's stay to 19 Nov, saying he ate
+          lunch with a guest, and dinner, that day
+    THEN  it answers 200 with his one stay from 19 Nov and 3 meals written,
+          and November's grid bills him those 3 meals
     """
     sign_up_owner(client, redis_client, clock)
     maruf_id = client.post(
@@ -2245,9 +2246,24 @@ def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_adde
     client.post("/api/v1/meal-days/confirm", json={"served_on": "2026-11-19"})
     [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
 
+    sessions = client.get("/api/v1/meal-sessions").json()["data"]
+    lunch, dinner = (
+        next(each["id"] for each in sessions if each["name"] == name)
+        for name in ("Lunch", "Dinner")
+    )
+    ate = [
+        {
+            "served_on": "2026-11-19",
+            "meal_session_id": lunch,
+            "own": "1",
+            "guests": "1",
+        },
+        {"served_on": "2026-11-19", "meal_session_id": dinner, "own": "1"},
+    ]
+
     changed = client.patch(
         f"/api/v1/members/{maruf_id}/stays/{stay['id']}",
-        json={"starts_on": "2026-11-19"},
+        json={"starts_on": "2026-11-19", "meals": ate},
     )
 
     assert (changed.status_code, changed.json()["message"]) == (200, "Stay changed")
@@ -2255,11 +2271,11 @@ def test_owner_moves_a_stay_start_and_the_member_gets_the_meals_of_the_days_adde
     assert [(each["starts_on"], each["ends_on"]) for each in data["stays"]] == [
         ("2026-11-19", None)
     ]
-    assert (data["meals_written"], data["meals_removed"]) == (2, 0)
+    assert (Decimal(data["meals_written"]), Decimal(data["meals_removed"])) == (3, 0)
     assert data["member"]["joined_on"] == "2026-11-19"
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
     billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
-    assert Decimal(billable[maruf_id]) == 2
+    assert Decimal(billable[maruf_id]) == 3
 
 
 def test_stays_answer_the_owner_200_with_each_stay(
@@ -2415,9 +2431,10 @@ def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
     GIVEN "Our Flat" on 21 Nov 2026: Maruf joined on 1 Nov, was deactivated
           from 19 Nov by mistake and reactivated from 20 Nov; the owner
           confirmed lunch and dinner of 19 Nov, when Maruf had no stay
-    WHEN  the owner undoes the leaving of his first stay
+    WHEN  the owner undoes the leaving of his first stay, saying he ate lunch
+          with a guest, and dinner, on 19 Nov
     THEN  it answers 200 "Leaving undone" with one open stay from 1 Nov and
-          2 meals written, and November's grid bills him those 2 meals
+          3 meals written, and November's grid bills him those 3 meals
     """
     sign_up_owner(client, redis_client, clock)
     maruf_id = client.post(
@@ -2428,22 +2445,36 @@ def test_owner_undoes_a_mistaken_leaving_and_the_two_stays_become_one(
     client.post("/api/v1/meal-days/confirm", json={"served_on": "2026-11-19"})
     stays = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
     first = stays[-1]
+    sessions = client.get("/api/v1/meal-sessions").json()["data"]
+    lunch, dinner = (
+        next(each["id"] for each in sessions if each["name"] == name)
+        for name in ("Lunch", "Dinner")
+    )
+    ate = [
+        {
+            "served_on": "2026-11-19",
+            "meal_session_id": lunch,
+            "own": "1",
+            "guests": "1",
+        },
+        {"served_on": "2026-11-19", "meal_session_id": dinner, "own": "1"},
+    ]
 
-    undone = client.post(f"/api/v1/members/{maruf_id}/stays/{first['id']}/undo-leaving")
+    undone = client.post(
+        f"/api/v1/members/{maruf_id}/stays/{first['id']}/undo-leaving",
+        json={"meals": ate},
+    )
 
     assert (undone.status_code, undone.json()["message"]) == (200, "Leaving undone")
     data = undone.json()["data"]
     assert [(each["starts_on"], each["ends_on"]) for each in data["stays"]] == [
         ("2026-11-01", None)
     ]
-    assert (data["member"]["status"], data["meals_written"], data["meals_removed"]) == (
-        "active",
-        2,
-        0,
-    )
+    assert data["member"]["status"] == "active"
+    assert (Decimal(data["meals_written"]), Decimal(data["meals_removed"])) == (3, 0)
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
     billable = {each["membership_id"]: each["billable"] for each in grid["members"]}
-    assert Decimal(billable[maruf_id]) == 2
+    assert Decimal(billable[maruf_id]) == 3
 
 
 def test_a_member_cant_undo_a_leaving(
@@ -2467,7 +2498,8 @@ def test_a_member_cant_undo_a_leaving(
     log_in_as_new(client, session, redis_client, clock, role=Role.MEMBER)
 
     response = client.post(
-        f"/api/v1/members/{maruf_id}/stays/{stay['id']}/undo-leaving"
+        f"/api/v1/members/{maruf_id}/stays/{stay['id']}/undo-leaving",
+        json={"meals": []},
     )
 
     assert response.status_code == 403
@@ -2523,7 +2555,8 @@ def test_undoing_a_leaving_answers_404_for_another_homes_member_or_a_stay_not_th
     ).all()
 
     response = client.post(
-        f"/api/v1/members/{ids[whose]}/stays/{stay_ids[stay_of]}/undo-leaving"
+        f"/api/v1/members/{ids[whose]}/stays/{stay_ids[stay_of]}/undo-leaving",
+        json={"meals": []},
     )
 
     assert response.status_code == 404
@@ -2532,3 +2565,37 @@ def test_undoing_a_leaving_answers_404_for_another_homes_member_or_a_stay_not_th
         select(col(MembershipPeriod.starts_on), col(MembershipPeriod.ends_on))
     ).all()
     assert sorted(after) == sorted(before)
+
+
+def test_undoing_a_leaving_answers_422_for_a_meal_count_off_the_half_steps(
+    client: TestClient, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat": Maruf joined on 1 Nov 2026 and left on 19 Nov
+    WHEN  the owner undoes his leaving with a lunch of 0.3 on 19 Nov
+    THEN  it answers 422, and his stay is still ended
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post(
+        "/api/v1/members", json=maruf_body(joined_on="2026-11-01")
+    ).json()["data"]["id"]
+    client.post(f"/api/v1/members/{maruf_id}/deactivate", json={"on": "2026-11-19"})
+    [stay] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+    lunch = next(
+        each["id"]
+        for each in client.get("/api/v1/meal-sessions").json()["data"]
+        if each["name"] == "Lunch"
+    )
+
+    response = client.post(
+        f"/api/v1/members/{maruf_id}/stays/{stay['id']}/undo-leaving",
+        json={
+            "meals": [
+                {"served_on": "2026-11-19", "meal_session_id": lunch, "own": "0.3"}
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+    [after] = client.get(f"/api/v1/members/{maruf_id}/stays").json()["data"]["stays"]
+    assert after["ends_on"] == "2026-11-19"

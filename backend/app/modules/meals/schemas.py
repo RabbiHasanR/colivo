@@ -17,6 +17,10 @@ from app.modules.meals.models import SESSION_NAME_MAX, RequestStatus
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
 HALF_STEP = 0.5
+# Own meals: 0 or more in half steps, up to 10 (B35).
+OwnMeals = Annotated[Decimal, Field(ge=0, le=10, multiple_of=HALF_STEP)]
+# Guest meals: 0 or more, in half steps.
+GuestMeals = Annotated[Decimal, Field(ge=0, multiple_of=HALF_STEP)]
 
 
 class MealEntryIn(BaseModel):
@@ -25,10 +29,8 @@ class MealEntryIn(BaseModel):
     membership_id: uuid.UUID
     meal_session_id: uuid.UUID
     served_on: date
-    # 0 or more in half steps, up to 10 (B35).
-    own: Decimal = Field(ge=0, le=10, multiple_of=HALF_STEP)
-    # 0 or more, in half steps.
-    guests: Decimal = Field(default=Decimal(0), ge=0, multiple_of=HALF_STEP)
+    own: OwnMeals
+    guests: GuestMeals = Decimal(0)
     # "✓ I'm eating" (B43); none keeps it as it is.
     sure: bool | None = None
 

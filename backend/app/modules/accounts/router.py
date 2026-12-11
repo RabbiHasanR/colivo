@@ -46,6 +46,7 @@ from app.modules.accounts.schemas import (
     RoleIn,
     SignUpIn,
     StayChangeIn,
+    StayMealsIn,
     StaysChangedOut,
     StaysOut,
 )
@@ -453,12 +454,13 @@ def undo_leaving(
     request: Request,
     member_id: uuid.UUID,
     stay_id: uuid.UUID,
+    data: StayMealsIn,
     editor: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> StaysChangedOut:
-    """Undo the leaving that ended a stay (Phase 3b)."""
-    undone = stays.undo_leaving(session, editor, member_id, stay_id, clock())
+    """Undo the leaving that ended a stay (Phase 3b), with the days' meals."""
+    undone = stays.undo_leaving(session, editor, member_id, stay_id, data, clock())
     set_response_message(request, "Leaving undone")
     member = get_member(session, editor.home_id, member_id)
     return StaysChangedOut(

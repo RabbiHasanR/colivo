@@ -4,7 +4,9 @@ See specs/data-model.md → Stay corrections.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
@@ -18,6 +20,8 @@ from app.modules.accounts.models import (
 )
 from app.modules.accounts.schemas import (
     StayChangeIn,
+    StayMealIn,
+    StayMealsIn,
     StayOut,
     StaysChange,
     StaysOut,
@@ -111,12 +115,13 @@ def apply_dates(
     stay: MembershipPeriod,
     starts_on: date,
     ends_on: date | None,
+    meals: Sequence[StayMealIn],
     now: datetime,
-) -> tuple[int, int]:
+) -> tuple[Decimal, Decimal]:
     """Give a stay new dates (not committed): the one rule for both forms (B7).
 
-    The member's meals follow: days added get their defaults on confirmed
-    sessions (B10); days removed lose their meals and pending requests (B11).
+    The member's meals follow: days added get the meals given, 0 for the
+    rest (B10); days removed lose their meals and pending requests (B11).
     The room stay and shares that ended with it move with the day they left
     (B12).
 
@@ -127,6 +132,7 @@ def apply_dates(
         stay: The stay.
         starts_on: Its start.
         ends_on: The day they left, or None for an open stay.
+        meals: What they ate on the days added; the rest are 0.
         now: The current time.
 
     Returns:
@@ -168,13 +174,13 @@ def apply_dates(
     if stay.ends_on is not None and ends_on is not None and ends_on != stay.ends_on:
         homes_service.move_leaving(session, member, stay.ends_on, ends_on)
     stay.starts_on, stay.ends_on = starts_on, ends_on
-    written = sum(
-        meals_service.write_defaults_on_confirmed(session, editor, member, start, end)
-        for start, end in added
-    )
+    written = meals_service.write_stay_meals(session, editor, member, added, meals, now)
     gone = sum(
-        meals_service.remove_meals_between(session, editor, member, start, end, now)
-        for start, end in removed
+        (
+            meals_service.remove_meals_between(session, editor, member, start, end, now)
+            for start, end in removed
+        ),
+        Decimal(0),
     )
     return written, gone
 
@@ -222,6 +228,7 @@ def change_stay(
         stay,
         data.starts_on or stay.starts_on,
         data.ends_on or stay.ends_on,
+        data.meals,
         now,
     )
     history.record_change(
@@ -262,6 +269,7 @@ def undo_leaving(
     editor: Membership,
     member_id: uuid.UUID,
     stay_id: uuid.UUID,
+    data: StayMealsIn,
     now: datetime,
 ) -> StaysChange:
     """Undo the leaving that ended a stay (B15), kept in history.
@@ -276,6 +284,7 @@ def undo_leaving(
         editor: The owner or a manager.
         member_id: Whose stay.
         stay_id: The stay whose leaving is undone.
+        data: What they ate on the days that come back; the rest are 0.
         now: The current time.
 
     Returns:
@@ -295,7 +304,7 @@ def undo_leaving(
     if left_on is None:
         raise HTTPException(409, NOT_ENDED)
     old_values = stay_values(stay)
-    written = 0
+    written = Decimal(0)
     later = next_stay(session, member, stay)
     if later is not None:
         history.record_change(
@@ -313,18 +322,18 @@ def undo_leaving(
         stay.ends_on = later.ends_on
         # Only the days between come back: the later stay's days had their
         # meals, and one undone there stays undone.
-        written = meals_service.write_defaults_on_confirmed(
-            session, editor, member, left_on, later.starts_on
+        written = meals_service.write_stay_meals(
+            session, editor, member, [(left_on, later.starts_on)], data.meals, now
         )
     else:
         # As Reactivate: the name must still be free here.
         check_name_free(session, member.home_id, member.name, except_id=member.id)
         homes_service.reopen_leaving(session, member, left_on)
         stay.ends_on = None
-        # Only up to today can a session be confirmed.
+        # The days up to today come back; later ones count as usual.
         tomorrow = home_today(session, member.home_id, now) + timedelta(days=1)
-        written = meals_service.write_defaults_on_confirmed(
-            session, editor, member, left_on, tomorrow
+        written = meals_service.write_stay_meals(
+            session, editor, member, [(left_on, tomorrow)], data.meals, now
         )
         history.record_change(
             session,
@@ -352,5 +361,5 @@ def undo_leaving(
     return StaysChange(
         **listed.model_dump(),
         meals_written=written,
-        meals_removed=0,
+        meals_removed=Decimal(0),
     )

@@ -3,15 +3,21 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from redis import Redis
 from sqlmodel import Session, select
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts import service as accounts_service
 from app.modules.accounts import stays
 from app.modules.accounts.models import MembershipPeriod, MembershipStatus
-from app.modules.accounts.schemas import MemberUpdateIn, StayChangeIn
+from app.modules.accounts.schemas import (
+    MemberUpdateIn,
+    StayChangeIn,
+    StayMealIn,
+    StayMealsIn,
+)
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
-from app.modules.homes.models import Home
 from app.modules.meals import service
 from app.modules.meals.models import MealChangeRequest, MealEntry, RequestStatus
 from app.modules.meals.schemas import ConfirmIn
@@ -41,40 +47,59 @@ def maruf_left_on(session: Session, flat: Flat, day: date) -> MembershipPeriod:
     return back
 
 
-def test_days_added_to_a_stay_get_the_default_on_confirmed_sessions(
+def his_meals(session: Session, flat: Flat) -> set[tuple[date, str, Decimal, Decimal]]:
+    """Maruf's meal entries: day, session, own and guests."""
+    names = {each.id: name for name, each in flat.sessions.items()}
+    return {
+        (each.served_on, names[each.meal_session_id], each.own, each.guests)
+        for each in session.exec(
+            select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+        )
+    }
+
+
+def test_days_added_to_a_stay_get_the_meals_given(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
-          12 Nov 2026 and came back on 13 Nov; the owner confirmed lunch of
-          12 Nov, not dinner
-    WHEN  the owner moves his second stay to start on 12 Nov
-    THEN  1 meal is written: Maruf's lunch of 12 Nov, kept in history; his
-          dinner that day counts his default; he is billed that 1 lunch
+    GIVEN "Our Flat": Maruf left on 12 Nov 2026 and came back on 13 Nov; the
+          owner confirmed lunch of 12 Nov
+    WHEN  the owner moves his second stay to start on 12 Nov, saying he ate
+          1 lunch with half a guest meal that day
+    THEN  12 Nov has that lunch, kept in history, and a dinner of 0; 1.5
+          meals are written, and he is billed the 1.5 of the confirmed lunch
     """
-    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
     back = maruf_left_on(session, flat, date(2026, 11, 12))
-    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    lunch = flat.sessions["Lunch"].id
     service.confirm_days(
         session,
         flat.rabbi,
         ConfirmIn(served_on=date(2026, 11, 12), meal_session_ids=[lunch]),
         clock(),
     )
-    change = StayChangeIn(starts_on=date(2026, 11, 12))
+    ate = StayMealIn(
+        served_on=date(2026, 11, 12),
+        meal_session_id=lunch,
+        own=Decimal(1),
+        guests=Decimal("0.5"),
+    )
+    change = StayChangeIn(starts_on=date(2026, 11, 12), meals=[ate])
 
     answer = stays.change_stay(
         session, flat.rabbi, flat.maruf.id, back.id, change, clock()
     )
 
-    assert answer.meals_written == 1
+    assert answer.meals_written == Decimal("1.5")
+    assert his_meals(session, flat) == {
+        (date(2026, 11, 12), "Lunch", 1, Decimal("0.5")),
+        (date(2026, 11, 12), "Dinner", 0, 0),
+    }
     [entry] = session.exec(
         select(MealEntry).where(
             MealEntry.membership_id == flat.maruf.id,
-            MealEntry.served_on == date(2026, 11, 12),
+            MealEntry.meal_session_id == lunch,
         )
     ).all()
-    assert (entry.meal_session_id, entry.own) == (lunch, 1)
     logged = session.exec(
         select(ChangeLog).where(
             ChangeLog.entity == ChangeEntity.MEAL_ENTRY,
@@ -82,16 +107,8 @@ def test_days_added_to_a_stay_get_the_default_on_confirmed_sessions(
         )
     ).one()
     assert logged.action == ChangeAction.CREATE
-    meals = service.meals_between(
-        session, flat.home_id, date(2026, 11, 12), date(2026, 11, 13), TODAY
-    )
-    [his_dinner] = [
-        each
-        for each in meals
-        if each.membership_id == flat.maruf.id and each.meal_session_id == dinner
-    ]
-    assert (his_dinner.own, his_dinner.is_default) == (1, True)
-    assert service.billable_meals(session, flat.home_id, NOVEMBER)[flat.maruf.id] == 1
+    billed = service.billable_meals(session, flat.home_id, NOVEMBER)
+    assert billed[flat.maruf.id] == Decimal("1.5")
 
 
 def test_days_removed_from_a_stay_lose_their_meals_and_pending_requests(
@@ -202,101 +219,91 @@ def test_a_later_join_date_on_the_edit_form_removes_the_meals_before_it(
     assert left == []
 
 
-def test_undoing_a_leaving_writes_the_default_only_on_the_days_between(
+def test_undoing_a_leaving_writes_the_meals_given_for_the_days_between(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
-          12 Nov 2026 by mistake and came back on 13 Nov; the owner confirmed
-          lunch of 12 and 13 Nov, and Maruf's lunch of 13 Nov was then undone
-    WHEN  the owner undoes the leaving of his first stay
-    THEN  1 meal is written, his lunch of 12 Nov; 13 Nov's lunch stays empty
+    GIVEN Maruf left "Our Flat" on 12 Nov 2026 by mistake and came back on
+          13 Nov; Lunch and Dinner are on
+    WHEN  the owner undoes the leaving, saying he ate 1 lunch with 1 guest
+          on 12 Nov
+    THEN  12 Nov has that lunch and a dinner of 0, each kept in history; 2
+          meals are written; his days back from 13 Nov get nothing
     """
-    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
     maruf_left_on(session, flat, date(2026, 11, 12))
-    lunch = flat.sessions["Lunch"].id
-    for day in (date(2026, 11, 12), date(2026, 11, 13)):
-        service.confirm_days(
-            session,
-            flat.rabbi,
-            ConfirmIn(served_on=day, meal_session_ids=[lunch]),
-            clock(),
-        )
-    undone = session.exec(
-        select(MealEntry).where(
-            MealEntry.membership_id == flat.maruf.id,
-            MealEntry.served_on == date(2026, 11, 13),
-        )
-    ).one()
-    session.delete(undone)
-    session.flush()
     first = session.exec(
         select(MembershipPeriod).where(
             MembershipPeriod.membership_id == flat.maruf.id,
             MembershipPeriod.starts_on == NOVEMBER,
         )
     ).one()
+    ate = StayMealIn(
+        served_on=date(2026, 11, 12),
+        meal_session_id=flat.sessions["Lunch"].id,
+        own=Decimal(1),
+        guests=Decimal(1),
+    )
 
-    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, first.id, clock())
+    answer = stays.undo_leaving(
+        session, flat.rabbi, flat.maruf.id, first.id, StayMealsIn(meals=[ate]), clock()
+    )
 
-    assert answer.meals_written == 1
-    entries = session.exec(
-        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    assert answer.meals_written == 2
+    assert his_meals(session, flat) == {
+        (date(2026, 11, 12), "Lunch", 1, 1),
+        (date(2026, 11, 12), "Dinner", 0, 0),
+    }
+    logged = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.MEAL_ENTRY)
     ).all()
-    assert [(each.served_on, each.meal_session_id) for each in entries] == [
-        (date(2026, 11, 12), lunch)
-    ]
+    assert [row.action for row in logged] == [ChangeAction.CREATE] * 2
 
 
-def test_undoing_the_last_leaving_writes_the_default_up_to_today(
+def test_undoing_the_last_leaving_writes_the_meals_given_up_to_today(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf left on
-          12 Nov 2026 by mistake and is inactive; the owner confirmed lunch
-          of 12 Nov
-    WHEN  the owner undoes his leaving
-    THEN  1 meal is written: his lunch of 12 Nov
+    GIVEN Maruf left "Our Flat" on 19 Nov 2026 by mistake and is inactive;
+          today is 21 Nov
+    WHEN  the owner undoes his leaving, saying he ate half a lunch on 20 Nov
+    THEN  19, 20 and 21 Nov each get a lunch and a dinner, 0 but that half
+          lunch; half a meal is written
     """
-    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
     [stay] = session.exec(
         select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
     ).all()
-    stay.ends_on = date(2026, 11, 12)
+    stay.ends_on = date(2026, 11, 19)
     flat.maruf.status = MembershipStatus.INACTIVE
     session.flush()
-    lunch = flat.sessions["Lunch"].id
-    service.confirm_days(
-        session,
-        flat.rabbi,
-        ConfirmIn(served_on=date(2026, 11, 12), meal_session_ids=[lunch]),
-        clock(),
+    ate = StayMealIn(
+        served_on=date(2026, 11, 20),
+        meal_session_id=flat.sessions["Lunch"].id,
+        own=Decimal("0.5"),
     )
 
-    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, stay.id, clock())
+    answer = stays.undo_leaving(
+        session, flat.rabbi, flat.maruf.id, stay.id, StayMealsIn(meals=[ate]), clock()
+    )
 
-    assert answer.meals_written == 1
-    entries = session.exec(
-        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
-    ).all()
-    assert [(each.served_on, each.meal_session_id) for each in entries] == [
-        (date(2026, 11, 12), lunch)
-    ]
+    assert answer.meals_written == Decimal("0.5")
+    assert his_meals(session, flat) == {
+        (day, name, Decimal("0.5") if (day.day, name) == (20, "Lunch") else 0, 0)
+        for day in (date(2026, 11, 19), date(2026, 11, 20), TODAY)
+        for name in ("Lunch", "Dinner")
+    }
 
 
 def test_undoing_one_of_several_leavings_joins_only_the_stays_around_it(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN "Our Flat" with a home default of 1 plate a session; Maruf lived
-          there 1 to 4 Nov 2026, 8 to 11 Nov, 15 to 17 Nov and since 20 Nov, away
-          in between; the owner confirmed lunch of 6, 13 and 19 Nov, one day
-          in each time away
-    WHEN  the owner undoes the leaving of his second stay (away 12 to 14 Nov)
+    GIVEN Maruf lived in "Our Flat" 1 to 4 Nov 2026, 8 to 11 Nov, 15 to 17
+          Nov and since 20 Nov, away in between
+    WHEN  the owner undoes the leaving of his second stay (away 12 to 14 Nov),
+          saying he ate 1 lunch on 13 Nov
     THEN  only the second and third stays join, into 8 to 17 Nov; the other
-          times away stay; 1 meal is written, his lunch of 13 Nov
+          times away stay; only 12 to 14 Nov get meals; 1 meal is written
     """
-    service.add_starting_defaults(session, session.get_one(Home, flat.home_id))
     [first] = session.exec(
         select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
     ).all()
@@ -316,16 +323,15 @@ def test_undoing_one_of_several_leavings_joins_only_the_stays_around_it(
     )
     session.add_all([second, third, fourth])
     session.flush()
-    lunch = flat.sessions["Lunch"].id
-    for day in (6, 13, 19):
-        service.confirm_days(
-            session,
-            flat.rabbi,
-            ConfirmIn(served_on=date(2026, 11, day), meal_session_ids=[lunch]),
-            clock(),
-        )
+    ate = StayMealIn(
+        served_on=date(2026, 11, 13),
+        meal_session_id=flat.sessions["Lunch"].id,
+        own=Decimal(1),
+    )
 
-    answer = stays.undo_leaving(session, flat.rabbi, flat.maruf.id, second.id, clock())
+    answer = stays.undo_leaving(
+        session, flat.rabbi, flat.maruf.id, second.id, StayMealsIn(meals=[ate]), clock()
+    )
 
     assert [(each.starts_on, each.ends_on) for each in answer.stays] == [
         (date(2026, 11, 20), None),
@@ -333,12 +339,59 @@ def test_undoing_one_of_several_leavings_joins_only_the_stays_around_it(
         (date(2026, 11, 1), date(2026, 11, 5)),
     ]
     assert answer.meals_written == 1
-    entries = session.exec(
-        select(MealEntry).where(
-            MealEntry.membership_id == flat.maruf.id,
-            MealEntry.served_on.in_(  # type: ignore[attr-defined]
-                [date(2026, 11, 6), date(2026, 11, 13), date(2026, 11, 19)]
-            ),
+    assert his_meals(session, flat) == {
+        (date(2026, 11, day), name, 1 if (day, name) == (13, "Lunch") else 0, 0)
+        for day in (12, 13, 14)
+        for name in ("Lunch", "Dinner")
+    }
+
+
+@pytest.mark.parametrize(
+    ("day", "session_name"),
+    [
+        pytest.param(date(2026, 11, 13), "Lunch", id="a day he was here"),
+        pytest.param(date(2026, 11, 12), "Breakfast", id="a session that is off"),
+    ],
+)
+def test_meals_outside_the_days_that_come_back_are_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    day: date,
+    session_name: str,
+) -> None:
+    """
+    GIVEN Maruf left "Our Flat" on 12 Nov 2026 by mistake and came back on
+          13 Nov; Breakfast is off
+    WHEN  the owner undoes the leaving with a meal on 13 Nov, or a breakfast
+          on 12 Nov
+    THEN  it is refused with 400 and why, and no meal is written
+    """
+    maruf_left_on(session, flat, date(2026, 11, 12))
+    first = session.exec(
+        select(MembershipPeriod).where(
+            MembershipPeriod.membership_id == flat.maruf.id,
+            MembershipPeriod.starts_on == NOVEMBER,
         )
-    ).all()
-    assert [each.served_on for each in entries] == [date(2026, 11, 13)]
+    ).one()
+    ate = StayMealIn(
+        served_on=day,
+        meal_session_id=flat.sessions[session_name].id,
+        own=Decimal(1),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        stays.undo_leaving(
+            session,
+            flat.rabbi,
+            flat.maruf.id,
+            first.id,
+            StayMealsIn(meals=[ate]),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Meals can only be set on the days that come back, in sessions that are on.",
+    )
+    assert his_meals(session, flat) == set()

@@ -70,7 +70,11 @@ export default class StaysCard extends Component<StaysCardSignature> {
   @action
   async undo(): Promise<void> {
     const stay = this.undoing!;
-    this.done(await this.members.undoLeaving(this.args.member.id, stay.id));
+    this.done(
+      await this.members.undoLeaving(this.args.member.id, stay.id, {
+        meals: [],
+      }),
+    );
   }
 
   <template>
