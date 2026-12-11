@@ -13,6 +13,8 @@ from app.modules.homes.dates import home_today, month_start
 from app.modules.meals import away, defaults, eating, requests, service
 from app.modules.meals.constants import NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    AwayChangedOut,
+    AwayChangeIn,
     AwayOut,
     ChangeRequestIn,
     ChangeRequestOut,
@@ -366,3 +368,34 @@ def list_away(
     set_response_message(request, "Away days")
     response.status_code = 200
     return away.list_away(session, membership, membership_id)
+
+
+@router.patch("/away-days/{away_id}")
+def change_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    data: AwayChangeIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Change the dates or note of away days (B5)."""
+    set_response_message(request, "Away days changed")
+    response.status_code = 200
+    return away.change_away(session, membership, away_id, data, clock())
+
+
+@router.post("/away-days/{away_id}/cancel")
+def cancel_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Cancel away days; days already past stay (B5)."""
+    set_response_message(request, "Away days cancelled")
+    response.status_code = 200
+    return away.cancel_away(session, membership, away_id, clock())

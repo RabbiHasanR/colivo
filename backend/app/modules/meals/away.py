@@ -4,20 +4,23 @@ See specs/data-model.md → Away days.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, col, select
+from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import Membership
 from app.modules.homes.dates import home_today, month_start
 from app.modules.homes.models import Home
 from app.modules.meals import eating, service
+from app.modules.meals.constants import AWAY_CANCELLED, AWAY_PAST_DAYS
 from app.modules.meals.models import Absence, AbsenceStatus, MealSession
 from app.modules.meals.schemas import (
     AwayChangedOut,
+    AwayChangeIn,
     AwayIn,
     AwayOut,
     SkippedOut,
@@ -81,14 +84,223 @@ def add_away(
         created_by=adder.id,
     )
     session.add(absence)
+    changed, skipped = go_away(session, adder, member, days_of(absence), now)
+    session.commit()
+    return changed_out(session, absence, skipped, changed, now)
+
+
+def change_away(
+    session: Session,
+    editor: Membership,
+    away_id: uuid.UUID,
+    data: AwayChangeIn,
+    now: datetime,
+) -> AwayChangedOut:
+    """Change the dates or note of away days: only the fields sent (B5).
+
+    Days added become Not eating; days taken out go back to the usual meals.
+
+    Args:
+        session: The database session.
+        editor: Who changes them (the router checks whose they may be).
+        away_id: The away days.
+        data: The new first or last day, or note.
+        now: The current time.
+
+    Returns:
+        The away days, with the meals they changed.
+    """
+    absence = approved_away(session, away_id)
+    [member] = eating.members_of(session, editor, [absence.membership_id])
+    check_from_today(home_today(session, member.home_id, now), absence, data)
+    before = days_of(absence)
+    absence.first_day = data.first_day or absence.first_day
+    absence.last_day = data.last_day or absence.last_day
+    if "note" in data.model_fields_set:
+        absence.note = data.note
+    session.add(absence)
+    after = days_of(absence)
+    changed, skipped = go_away(session, editor, member, after - before, now)
+    back, kept = come_back(session, editor, member, before - after, now)
+    session.commit()
+    return changed_out(session, absence, skipped + kept, changed | back, now)
+
+
+def check_from_today(today: date, absence: Absence, data: AwayChangeIn) -> None:
+    """Refuse a change to away days before today (B5).
+
+    Args:
+        today: Today in the home.
+        absence: The away days, as they are.
+        data: The change.
+
+    Raises:
+        HTTPException: 400 for a first day moved when it or the new one is
+            before today, or a last day before today.
+    """
+    moves_past_start = data.first_day is not None and (
+        min(absence.first_day, data.first_day) < today
+    )
+    if moves_past_start or (data.last_day is not None and data.last_day < today):
+        raise HTTPException(400, AWAY_PAST_DAYS)
+
+
+def cancel_away(
+    session: Session, editor: Membership, away_id: uuid.UUID, now: datetime
+) -> AwayChangedOut:
+    """Cancel away days: days already past stay away (B5).
+
+    Started away days end yesterday; others are cancelled, the row kept.
+
+    Args:
+        session: The database session.
+        editor: Who cancels them (the router checks whose they may be).
+        away_id: The away days.
+        now: The current time.
+
+    Returns:
+        The away days, with the meals put back.
+    """
+    absence = approved_away(session, away_id)
+    [member] = eating.members_of(session, editor, [absence.membership_id])
+    today = home_today(session, member.home_id, now)
+    before = days_of(absence)
+    if absence.first_day < today:
+        absence.last_day = today - timedelta(days=1)
+        after = days_of(absence)
+    else:
+        absence.status = AbsenceStatus.CANCELLED
+        after = set()
+    session.add(absence)
+    back, kept = come_back(session, editor, member, before - after, now)
+    session.commit()
+    return changed_out(session, absence, kept, back, now)
+
+
+def approved_away(session: Session, away_id: uuid.UUID) -> Absence:
+    """Away days that can still change.
+
+    Args:
+        session: The database session.
+        away_id: The away days.
+
+    Returns:
+        The away days.
+
+    Raises:
+        HTTPException: 409 for cancelled ones.
+    """
+    absence = session.get_one(Absence, away_id)
+    if absence.status != AbsenceStatus.APPROVED:
+        raise HTTPException(409, AWAY_CANCELLED)
+    return absence
+
+
+def days_of(absence: Absence) -> set[date]:
+    """Every day of away days, both ends counted.
+
+    Args:
+        absence: The away days.
+
+    Returns:
+        The days.
+    """
+    return set(service.dates_between(absence.first_day, absence.last_day))
+
+
+def go_away(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    days: set[date],
+    now: datetime,
+) -> tuple[set[eating.MealKey], list[SkippedOut]]:
+    """Make a member's meals Not eating on away days; guest meals stay (B2).
+
+    Not committed.
+
+    Args:
+        session: The database session.
+        editor: Who changes the away days.
+        member: Whose meals.
+        days: The days that became away.
+        now: The current time.
+
+    Returns:
+        The meals changed, and those left as they were, with why.
+    """
+    meals, skipped = open_meals(session, editor, member, days, now)
+    for meal_session_id, day in meals:
+        service.put_entry(
+            session,
+            editor,
+            member,
+            meal_session_id,
+            day,
+            own=Decimal(0),
+            sure=True,
+            now=now,
+        )
+    return {(member.id, sid, day) for sid, day in meals}, skipped
+
+
+def come_back(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    days: set[date],
+    now: datetime,
+) -> tuple[set[eating.MealKey], list[SkippedOut]]:
+    """Put a member's meals back to the usual on days no longer away (B5).
+
+    As Undo: the entry goes, so the default counts again on today and
+    earlier, and a later day counts what is planned; guest meals stay. Not
+    committed.
+
+    Args:
+        session: The database session.
+        editor: Who changes the away days.
+        member: Whose meals.
+        days: The days no longer away.
+        now: The current time.
+
+    Returns:
+        The meals put back, and those left as they were, with why.
+    """
+    today = home_today(session, member.home_id, now)
+    meals, skipped = open_meals(session, editor, member, days, now)
+    for meal_session_id, day in meals:
+        eating.put_back(session, editor, member, meal_session_id, day, today, now)
+    return {(member.id, sid, day) for sid, day in meals}, skipped
+
+
+def open_meals(
+    session: Session,
+    editor: Membership,
+    member: Membership,
+    days: set[date],
+    now: datetime,
+) -> tuple[list[tuple[uuid.UUID, date]], list[SkippedOut]]:
+    """A member's meals away days can change, in the sessions that are on (B2).
+
+    Args:
+        session: The database session.
+        editor: Who changes the away days: the closing time is theirs.
+        member: Whose meals.
+        days: The days.
+        now: The current time.
+
+    Returns:
+        Each meal's session and date that can change, and those left as
+        they were (closed or confirmed), with why.
+    """
     zone = ZoneInfo(session.get_one(Home, member.home_id).time_zone)
     sessions = service.sessions_on(session, member.home_id)
-    today = home_today(session, member.home_id, now)
+    meals: list[tuple[uuid.UUID, date]] = []
     skipped: list[SkippedOut] = []
-    changed: set[eating.MealKey] = set()
-    for day in service.dates_between(absence.first_day, absence.last_day):
+    for day in sorted(days):
         for meal_session in sessions:
-            reason = why_left(session, adder, meal_session, day, now, zone)
+            reason = why_left(session, editor, meal_session, day, now, zone)
             if reason:
                 skipped.append(
                     SkippedOut(
@@ -98,41 +310,27 @@ def add_away(
                         reason=reason,
                     )
                 )
-                continue
-            # Not eating, the mark set; guest meals stay (B2).
-            service.put_entry(
-                session,
-                adder,
-                member,
-                meal_session.id,
-                day,
-                own=Decimal(0),
-                sure=True,
-                now=now,
-            )
-            changed.add((member.id, meal_session.id, day))
-    session.commit()
-    return changed_out(session, absence, adder, skipped, changed, today)
+            else:
+                meals.append((meal_session.id, day))
+    return meals, skipped
 
 
 def changed_out(
     session: Session,
     absence: Absence,
-    added_by: Membership,
     skipped: list[SkippedOut],
     changed: set[eating.MealKey],
-    today: date,
+    now: datetime,
 ) -> AwayChangedOut:
     """The answer to a change of away days, so the web reads nothing again (B2).
 
     Args:
         session: The database session, after the commit.
         absence: The away days after the change.
-        added_by: Who added them.
         skipped: The meals left as they were, with why.
         changed: Whose meal, in which session, on which date, for each
             changed.
-        today: Today in the home.
+        now: The current time.
 
     Returns:
         The away days; the meals skipped; today's change; this month's grid
@@ -140,9 +338,10 @@ def changed_out(
         away day when away today.
     """
     home_id = absence.home_id
+    today = home_today(session, home_id, now)
     today_sessions = {session_id for _, session_id, day in changed if day == today}
     return AwayChangedOut(
-        away=away_out(absence, added_by),
+        away=away_out(absence, session.get_one(Membership, absence.created_by)),
         skipped=skipped,
         today=eating.today_change(
             session,

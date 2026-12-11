@@ -48,3 +48,5 @@ ALREADY_DECIDED = "This request was already {status}."
 AWAY_MOST_DAYS = 92
 AWAY_ON_DAY = "You're away on {day}. Shorten your away days first."
 ALREADY_AWAY = "{name} is already away {days}."
+AWAY_PAST_DAYS = "Days before today stay as they are."
+AWAY_CANCELLED = "These away days were already cancelled."

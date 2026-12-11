@@ -1,14 +1,16 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlmodel import Session, select
+from starlette.exceptions import HTTPException
 
 from app.modules.meals import away, service
 from app.modules.meals.models import Absence, AbsenceStatus, MealEntry
-from app.modules.meals.schemas import AwayIn, SkippedOut, SkipReason
+from app.modules.meals.schemas import AwayChangeIn, AwayIn, SkippedOut, SkipReason
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_service import confirm
+from tests.meals.test_service import confirm, lunch_default
 
 
 def test_a_member_adds_away_days_from_today(
@@ -170,3 +172,231 @@ def test_away_days_answer_todays_and_this_months_change(
         range(21, 31)
     )
     assert changed.away_until == date(2026, 12, 2)
+
+
+def test_shortening_away_days_puts_the_days_taken_out_back(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf planned 1 lunch and 1 guest on 23 Nov,
+          then added away days 21-24 Nov
+    WHEN  he changes the last day to 22 Nov
+    THEN  23 and 24 Nov are back to the usual meals: their entries are
+          removed, but 23 Nov's lunch keeps its guest with own 0, unmarked
+          (a later day counts only what was planned); 21-22 Nov stay away
+    """
+    lunch = flat.sessions["Lunch"].id
+    service.put_entry(
+        session,
+        flat.maruf,
+        flat.maruf,
+        lunch,
+        date(2026, 11, 23),
+        own=Decimal(1),
+        guests=Decimal(1),
+        sure=True,
+        now=clock(),
+    )
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2026, 11, 24)),
+        clock(),
+    )
+
+    away.change_away(
+        session,
+        flat.maruf,
+        added.away.id,
+        AwayChangeIn(last_day=date(2026, 11, 22)),
+        clock(),
+    )
+
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert sorted(
+        (
+            e.served_on.day,
+            e.meal_session_id == lunch,
+            e.own,
+            e.guests,
+            e.sure_at is not None,
+        )
+        for e in entries
+    ) == [
+        (21, False, Decimal(0), Decimal(0), True),
+        (21, True, Decimal(0), Decimal(0), True),
+        (22, False, Decimal(0), Decimal(0), True),
+        (22, True, Decimal(0), Decimal(0), True),
+        (23, True, Decimal(0), Decimal(1), False),
+    ]
+    assert session.get_one(Absence, added.away.id).last_day == date(2026, 11, 22)
+
+
+def test_lengthening_away_days_writes_only_the_days_added(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf is away 21-22 Nov
+    WHEN  he changes the last day to 24 Nov
+    THEN  only 23 and 24 Nov's meals change: Not eating
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2026, 11, 22)),
+        clock(),
+    )
+
+    changed = away.change_away(
+        session,
+        flat.maruf,
+        added.away.id,
+        AwayChangeIn(last_day=date(2026, 11, 24)),
+        clock(),
+    )
+
+    assert changed.month is not None
+    assert sorted({(c.served_on.day, c.own, c.sure) for c in changed.month.cells}) == [
+        (23, Decimal(0), True),
+        (24, Decimal(0), True),
+    ]
+
+
+def test_changing_only_the_note_changes_no_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf is away 21-22 Nov, "Visiting family"
+    WHEN  he changes the note to "At my sister's", then sends the note null
+    THEN  no meal changes; the note is "At my sister's", then none
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2026, 11, 22), note="Visiting family"),
+        clock(),
+    )
+
+    renamed = away.change_away(
+        session, flat.maruf, added.away.id, AwayChangeIn(note="At my sister's"), clock()
+    )
+    cleared = away.change_away(
+        session, flat.maruf, added.away.id, AwayChangeIn(note=None), clock()
+    )
+
+    assert (renamed.today, renamed.month, renamed.away.note) == (
+        None,
+        None,
+        "At my sister's",
+    )
+    assert cleared.away.note is None
+
+
+def test_cancelling_started_away_days_keeps_the_past_part(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; on 18 Nov Maruf added away days
+          18-24 Nov; it is now 10:00 on 21 Nov
+    WHEN  he cancels them
+    THEN  they become 18-20 Nov, still approved, those days still Not
+          eating; from today his meals are back: today's lunch default
+          counts again
+    """
+    lunch_default(session, flat)
+    clock.advance(timedelta(days=-3))
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 18), last_day=date(2026, 11, 24)),
+        clock(),
+    )
+    clock.advance(timedelta(days=3))
+
+    cancelled = away.cancel_away(session, flat.maruf, added.away.id, clock())
+
+    assert (cancelled.away.last_day, cancelled.away.status) == (
+        date(2026, 11, 20),
+        AbsenceStatus.APPROVED,
+    )
+    lunch = flat.sessions["Lunch"].id
+    past = service.entry_of(session, flat.maruf.id, lunch, date(2026, 11, 20))
+    assert past is not None
+    assert (past.own, past.sure_at is not None) == (Decimal(0), True)
+    today = service.meal_on(session, flat.maruf, lunch, TODAY, TODAY)
+    assert today is not None
+    assert (today.own, today.is_default) == (Decimal(1), True)
+    assert cancelled.away_until is None
+
+
+def test_cancelling_away_days_not_started_sets_cancelled(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf is away 23-24 Nov
+    WHEN  he cancels them
+    THEN  they are cancelled and kept; 23 and 24 Nov's meals are removed
+    """
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 23), last_day=date(2026, 11, 24)),
+        clock(),
+    )
+
+    cancelled = away.cancel_away(session, flat.maruf, added.away.id, clock())
+
+    kept = session.get_one(Absence, added.away.id)
+    assert (kept.first_day, kept.last_day, kept.status) == (
+        date(2026, 11, 23),
+        date(2026, 11, 24),
+        AbsenceStatus.CANCELLED,
+    )
+    assert cancelled.away.status == AbsenceStatus.CANCELLED
+    assert (
+        session.exec(
+            select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+        ).all()
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        AwayChangeIn(first_day=date(2026, 11, 19)),
+        AwayChangeIn(first_day=date(2026, 11, 22)),
+        AwayChangeIn(last_day=date(2026, 11, 20)),
+    ],
+    ids=["earlier first day", "later first day", "last day before today"],
+)
+def test_a_member_cant_change_days_before_today(
+    session: Session, flat: Flat, clock: MovableClock, change: AwayChangeIn
+) -> None:
+    """
+    GIVEN on 18 Nov Maruf added away days 18-24 Nov; it is now 21 Nov
+    WHEN  he moves the first day to 19 or 22 Nov, or the last day to 20 Nov
+    THEN  it is refused with 400 "Days before today stay as they are."; the
+          away days stay 18-24 Nov
+    """
+    clock.advance(timedelta(days=-3))
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 18), last_day=date(2026, 11, 24)),
+        clock(),
+    )
+    clock.advance(timedelta(days=3))
+
+    with pytest.raises(HTTPException) as refused:
+        away.change_away(session, flat.maruf, added.away.id, change, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Days before today stay as they are.",
+    )
+    session.rollback()
+    kept = session.get_one(Absence, added.away.id)
+    assert (kept.first_day, kept.last_day) == (date(2026, 11, 18), date(2026, 11, 24))

@@ -44,13 +44,13 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 
 ### B5 — Change dates and note, cancel; days taken out go back to the usual meals
 
-- [x] T5.1 unit — `test_shortening_away_days_puts_the_days_taken_out_back`: 12–15 → 12–13 Dec; 14 and 15 Dec entries are removed (Undo), a saved guest meal stays with own back at the default rule
-- [x] T5.2 unit — `test_lengthening_away_days_writes_only_the_days_added`: 12–13 → 12–15 Dec writes 14 and 15 Dec only
-- [x] T5.3 unit — `test_changing_only_the_note_changes_no_meal`; `note: null` clears it
-- [x] T5.4 unit — `test_cancelling_started_away_days_keeps_the_past_part`: 8–15 Dec cancelled on 11 Dec becomes 8–10 Dec, still approved; 11–15 Dec go back, today's default counts again
-- [x] T5.5 unit — `test_cancelling_away_days_not_started_sets_cancelled`: 14–15 Dec cancelled on 12 Dec is `cancelled`, kept; its meals go back
-- [x] T5.6 unit — `test_a_member_cant_move_a_past_first_day` (400 `AWAY_PAST_DAYS`), with a new last day before today in the same parameterised test
-- [x] T5.7 integration — `PATCH` 409 for cancelled away days; `POST …/cancel` 409 when already cancelled (parameterised)
+- [x] T5.1 unit — `test_shortening_away_days_puts_the_days_taken_out_back` ✅: 12–15 → 12–13 Dec; 14 and 15 Dec entries are removed (Undo), a saved guest meal stays with own back at the default rule
+- [x] T5.2 unit — `test_lengthening_away_days_writes_only_the_days_added` ✅: 12–13 → 12–15 Dec writes 14 and 15 Dec only
+- [x] T5.3 unit — `test_changing_only_the_note_changes_no_meal` ✅; `note: null` clears it
+- [x] T5.4 unit — `test_cancelling_started_away_days_keeps_the_past_part` ✅: 8–15 Dec cancelled on 11 Dec becomes 8–10 Dec, still approved; 11–15 Dec go back, today's default counts again
+- [x] T5.5 unit — `test_cancelling_away_days_not_started_sets_cancelled` ✅: 14–15 Dec cancelled on 12 Dec is `cancelled`, kept; its meals go back
+- [x] T5.6 unit — `test_a_member_cant_change_days_before_today` ✅ (400 `AWAY_PAST_DAYS`): an earlier or later first day when it is past, and a new last day before today (parameterised)
+- [x] T5.7 integration — `PATCH` ✅ 409 for cancelled away days; `POST …/cancel` 409 when already cancelled (parameterised)
 - [x] T5.8 web integration — Change in the dialog saves new dates; Cancel asks first, then removes the row and updates Home from the answer
 
 ### B6 — A member's own meal change on an away day is refused; Plan days skips it

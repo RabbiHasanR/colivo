@@ -3089,3 +3089,39 @@ def test_a_member_lists_their_own_away_days_latest_first(
         (str(late.id), "Maruf"),
         (str(early.id), "Maruf"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("PATCH", "", {"note": "Back later"}),
+        ("POST", "/cancel", None),
+    ],
+    ids=["change", "cancel"],
+)
+def test_cancelled_away_days_cant_change_or_cancel_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Maruf's cancelled away days 23-24 Nov; Maruf is logged in
+    WHEN  he changes or cancels them
+    THEN  it answers 409 "These away days were already cancelled."
+    """
+    cancelled = away_row(
+        session, flat.maruf, "2026-11-23", "2026-11-24", AbsenceStatus.CANCELLED
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(
+        method, f"/api/v1/away-days/{cancelled.id}{path}", json=body
+    )
+
+    assert response.status_code == 409
+    assert response.json()["message"] == "These away days were already cancelled."

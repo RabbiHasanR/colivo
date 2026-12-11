@@ -744,6 +744,17 @@ class AwayIn(BaseModel):
     note: AwayNote | None = None
 
 
+class AwayChangeIn(BaseModel):
+    """New dates or note for away days; only the fields sent change (B5).
+
+    ``note: null`` clears the note.
+    """
+
+    first_day: date | None = None
+    last_day: date | None = None
+    note: AwayNote | None = None
+
+
 class AwayOut(BaseModel):
     """A member's away days, as their list and the answers show them (B1)."""
 
