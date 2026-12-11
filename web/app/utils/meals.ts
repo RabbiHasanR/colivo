@@ -78,7 +78,7 @@ interface Skipped {
   membership_id: string;
   meal_session_id: string;
   served_on: string;
-  reason: 'locked' | 'confirmed' | 'off' | 'outside_stay';
+  reason: 'locked' | 'confirmed' | 'off' | 'outside_stay' | 'away';
 }
 
 /** How a skipped meal's reason reads (Plan days, B60). */
@@ -87,6 +87,7 @@ const SKIP_WORDS: Record<Skipped['reason'], string> = {
   confirmed: 'confirmed',
   off: 'off',
   outside_stay: 'not living here',
+  away: 'away',
 };
 
 /**
