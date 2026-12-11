@@ -3315,10 +3315,6 @@ def test_unknown_away_days_answer_404(
     assert response.json()["message"] == "Away days not found."
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: the owner and managers add anyone's past away days",
-)
 def test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating(
     client: TestClient,
     redis_client: Redis,
@@ -3381,3 +3377,35 @@ def test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating(
         each["membership_id"]: Decimal(each["billable"]) for each in grid["members"]
     }
     assert billable[str(flat.maruf.id)] == 0
+
+
+def test_a_manager_lists_a_members_away_days_latest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 2-3 Nov, added by Rabbi, and 25-27 Nov, added by
+          Maruf; Hijam's 22 Nov; Hijam (manager) is logged in
+    WHEN  Hijam reads Maruf's away days
+    THEN  the list is 25-27 Nov added by Maruf, then 2-3 Nov added by Rabbi
+    """
+    early = away_row(session, flat.maruf, "2026-11-02", "2026-11-03")
+    early.created_by = flat.rabbi.id
+    late = away_row(session, flat.maruf, "2026-11-25", "2026-11-27")
+    away_row(session, flat.hijam, "2026-11-22", "2026-11-22")
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get(
+        "/api/v1/away-days", params={"membership_id": str(flat.maruf.id)}
+    )
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(late.id), "Maruf"),
+        (str(early.id), flat.rabbi.name),
+    ]

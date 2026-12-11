@@ -12,7 +12,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import Membership, MembershipPeriod
+from app.modules.accounts.models import STAFF, Membership, MembershipPeriod
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import day_text, home_today, month_start
@@ -88,7 +88,8 @@ def add_away(
     """
     [member] = eating.members_of(session, adder, [data.membership_id or adder.id])
     today = home_today(session, member.home_id, now)
-    if data.first_day < today:
+    # The owner and managers add any days, past ones included (B12).
+    if adder.role not in STAFF and data.first_day < today:
         raise HTTPException(400, AWAY_FROM_TODAY)
     check_days(session, member, data.first_day, data.last_day, None)
     absence = Absence(
@@ -116,6 +117,7 @@ def change_away(
     """Change the dates or note of away days: only the fields sent (B5).
 
     Days added become Not eating; days taken out go back to the usual meals.
+    A member changes today and later; the owner and managers any day (B12).
 
     Args:
         session: The database session.
@@ -129,7 +131,8 @@ def change_away(
     """
     absence = approved_away(session, editor, away_id)
     [member] = eating.members_of(session, editor, [absence.membership_id])
-    check_from_today(home_today(session, member.home_id, now), absence, data)
+    if editor.role not in STAFF:
+        check_from_today(home_today(session, member.home_id, now), absence, data)
     first = data.first_day or absence.first_day
     last = data.last_day or absence.last_day
     check_days(session, member, first, last, absence.id)
@@ -558,9 +561,10 @@ def why_left(
         zone: The home's time zone.
 
     Returns:
-        Confirmed, or locked (closed for the editor); None when it can change.
+        Confirmed, or locked (closed), for a member; None when it can
+        change, always for the owner and managers (B12).
     """
-    if service.session_day(session, meal_session, day).confirmed_at is not None:
+    if service.is_locked(editor, service.session_day(session, meal_session, day)):
         return SkipReason.CONFIRMED
     if service.is_closed(editor, meal_session, day, now, zone):
         return SkipReason.LOCKED

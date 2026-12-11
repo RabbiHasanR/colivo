@@ -638,3 +638,125 @@ def test_meals_written_and_put_back_are_in_meal_history(
         (ChangeAction.DELETE, flat.maruf.id),
         (ChangeAction.DELETE, flat.maruf.id),
     ]
+
+
+def test_staff_away_days_write_past_and_confirmed_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, the home's default lunch of 1; Hijam confirmed
+          18 Nov's Lunch, which wrote Maruf's 1
+    WHEN  Rabbi (owner) adds Maruf's away days 18-19 Nov
+    THEN  every Lunch and Dinner of 18-19 Nov is Maruf's own 0, marked Not
+          eating, the confirmed lunch included; nothing is skipped
+    """
+    lunch_default(session, flat)
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Lunch", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+
+    changed = away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 19),
+        ),
+        clock(),
+    )
+
+    assert changed.skipped == []
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert {
+        (entry.served_on, entry.meal_session_id): (entry.own, entry.sure_at is not None)
+        for entry in entries
+    } == {
+        (day, flat.sessions[kind].id): (Decimal(0), True)
+        for day in (date(2026, 11, 18), date(2026, 11, 19))
+        for kind in ("Lunch", "Dinner")
+    }
+
+
+def test_staff_past_away_days_change_billable_meals_at_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Hijam confirmed Lunch on 18 and
+          19 Nov, so Maruf has 2 billable meals in November
+    WHEN  Rabbi adds Maruf's away day 18 Nov
+    THEN  Maruf has 1 billable meal in November
+    """
+    lunch_default(session, flat)
+    for day in (18, 19):
+        service.confirm_days(
+            session,
+            flat.hijam,
+            confirm(flat, "Lunch", served_on=date(2026, 11, day)),
+            clock(),
+        )
+
+    away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 18),
+        ),
+        clock(),
+    )
+
+    billable = service.billable_meals(session, flat.home_id, date(2026, 11, 1))
+    assert billable[flat.maruf.id] == Decimal(1)
+
+
+def test_a_manager_moves_away_days_into_the_past(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, the home's default lunch of 1; 18 Nov's Lunch
+          is confirmed; Maruf added away days 21-23 Nov
+    WHEN  Hijam (manager) changes them to start on 18 Nov
+    THEN  every Lunch and Dinner of 18-20 Nov is Maruf's own 0, marked Not
+          eating, the confirmed lunch included
+    """
+    lunch_default(session, flat)
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Lunch", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+    added = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=TODAY, last_day=date(2026, 11, 23)),
+        clock(),
+    )
+
+    away.change_away(
+        session,
+        flat.hijam,
+        added.away.id,
+        AwayChangeIn(first_day=date(2026, 11, 18)),
+        clock(),
+    )
+
+    written = {
+        (day, flat.sessions[kind].id): service.entry_of(
+            session, flat.maruf.id, flat.sessions[kind].id, day
+        )
+        for day in (date(2026, 11, 18), date(2026, 11, 19), date(2026, 11, 20))
+        for kind in ("Lunch", "Dinner")
+    }
+    assert {
+        key: (entry.own, entry.sure_at is not None)
+        for key, entry in written.items()
+        if entry is not None
+    } == {key: (Decimal(0), True) for key in written}
