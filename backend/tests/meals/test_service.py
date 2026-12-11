@@ -3035,6 +3035,21 @@ def test_a_member_can_still_ask_to_change_on_an_away_day(
     assert asked.status == RequestStatus.PENDING
 
 
+def test_a_member_away_asks_to_change_an_open_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10 am, lunch is still open
+    WHEN  he asks to change today's lunch to 2 and 1 guest
+    THEN  the request is saved, waiting for the owner or a manager
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), clock())
+
+    assert asked.status == RequestStatus.PENDING
+
+
 def test_todays_meals_never_carry_a_note(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:

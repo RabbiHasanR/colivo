@@ -61,6 +61,8 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 - [x] T6.4 unit — `test_a_member_can_still_ask_to_change_on_an_away_day` ✅ (a change request isn't refused)
 - [x] T6.5 web integration — when I'm away today, My meals today shows "You're away until 15 Dec. Shorten your away days first." instead of the steppers ✅
 - [ ] T6.6 web — Plan days shows "away" in its skipped list _(not selected: the skipped list shows each reason the API gives; T6.3 checks the reason)_
+- [x] T6.7 unit — `test_a_member_away_asks_to_change_an_open_meal` ✅: away, a member asks for an open meal too (added 11 Dec 2026: guests while away go through a request)
+- [x] T6.8 web integration — when I'm away today, each session shows Ask to change, and the note is only "Bringing a guest? Ask to change."
 
 ### B7 — Bad dates are refused and nothing is saved
 

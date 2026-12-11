@@ -33,7 +33,7 @@ from app.modules.meals.schemas import (
 def ask_change(
     session: Session, asker: Membership, data: ChangeRequestIn, now: datetime
 ) -> ChangeRequestOut:
-    """Ask to change one's own meals in a session after the lock (B40).
+    """Ask to change one's own meals after the lock (B40), or on an away day (B6).
 
     Args:
         session: The database session.
@@ -47,7 +47,8 @@ def ask_change(
     Raises:
         HTTPException: 400 for a session that is off or a day the member
             doesn't live in the home; while the meal is still open for the
-            member, or while it has an open request; 404 for another home's
+            member and they aren't away that day, or while it has an open
+            request; 404 for another home's
             session.
     """
     # Two asks by one member wait for each other on the member's row.
@@ -62,7 +63,8 @@ def ask_change(
     locked = service.is_closed(
         asker, meal_session, data.served_on, now, zone
     ) or service.is_locked(asker, day)
-    if not locked:
+    # A member away can't change their own meals, so they ask even while open.
+    if not locked and not service.is_away(session, asker, data.served_on):
         raise HTTPException(400, NOT_LOCKED.format(session=meal_session.name))
     if open_request(session, asker, data) is not None:
         raise HTTPException(
