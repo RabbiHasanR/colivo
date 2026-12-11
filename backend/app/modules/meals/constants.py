@@ -43,3 +43,8 @@ REQUEST_OPEN = (
 )
 REQUEST_NOT_FOUND = "Change request not found."
 ALREADY_DECIDED = "This request was already {status}."
+
+# Away days (Phase 3c): longer than this is leaving the home (Deactivate).
+AWAY_MOST_DAYS = 92
+AWAY_ON_DAY = "You're away on {day}. Shorten your away days first."
+ALREADY_AWAY = "{name} is already away {days}."
