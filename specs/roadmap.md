@@ -183,7 +183,7 @@ Home). Cost per meal shows "—" until Phase 4 records groceries._
   own + guests × session weight; home guests left out); 0 when there are
   none.
 
-## Phase 3b — Member details: phones, emails and stays ⏳ Not started
+## Phase 3b — Member details: phones, emails and stays ⏳ In progress
 
 `[backend] [web]`
 
@@ -200,6 +200,31 @@ Phase 3 is merged.
   past stay's dates, kept in history. To decide at the phase's Gate 0:
   what happens to meals, rent and shares already counted for the days a
   correction adds or removes.
+
+## Phase 3c — Away days ⏳ Not started
+
+`[backend] [web]`
+
+Asked for on 11 Dec 2026, during Phase 3b's manual check. A member who
+still lives in the home is sometimes not in for a few days (visiting
+family); it is not leaving the home (Deactivate, the Stays card's Moved
+out). Today Plan days → Not eating covers future days only, and says
+nothing about where they are.
+
+- **"I'm away"** from a date to a date, with an optional note: the
+  member adds it for today or later; for past days it is a request the
+  owner or a manager approves (those days may be confirmed and billed).
+- **The owner and managers add, change and cancel any member's away
+  days**, past days included, kept in history.
+- **Meals follow:** every session on those days is Not eating (own 0);
+  guest meals stay, and can be set over the range. Shortening or
+  cancelling puts the days back to the usual meals.
+- **Everyone sees it:** Home ("Away today: Maruf, until 15 Dec"), a tag
+  on their Members row, and their column shaded on the meal grid.
+- **Nothing else changes:** rent, bills, room and log-in stay as they are.
+- To decide at the phase's Gate 0: the `absence` table (member, from, to,
+  note, status, who added it), overlap with stays and with other away
+  days, and how a request for past days is answered.
 
 ## Phase 4 — Groceries and the grocery fund ⏳ Not started
 

@@ -148,6 +148,8 @@ the stays too, so they mark them stale and the member's page reads them again.
 - [x] T11.5 web acceptance — after deactivating a member from a past day, Meals reads the grid and today once more ✅
 - [x] T7.6 web acceptance — `rooms-test.ts` › a refused room keeps the rooms table, and on Rooms next time ✅ _(found 11 Dec 2026: a refused room save crashed Rooms; a save that replaces a cached read is now kept under a key of its own, and only a success becomes the read)_
 - `refused-saves-test.ts`: Home rules, meal sessions and default meals keep their read after a refused save. These passed before the fix too (those pages were not affected); kept as guards for the shared save path.
+- The "Away" line is now "Moved out" (agreed with the user, 11 Dec 2026): T4.3 expects "Moved out", T4.4 and T18.2 use `data-test-moved-out`; `daysAway` is `daysMovedOut`.
+- B20 (validation.md → From the manual check) is T7.4 (the Stays card) and T7.6 (Rooms), with the guards in `refused-saves-test.ts`.
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›

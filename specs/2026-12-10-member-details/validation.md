@@ -28,22 +28,27 @@ change.
 
 ### Stays and changed dates (group 3)
 
-- B4 — On a member's page, the owner and managers see a Stays card with
-  every stay, latest first: "3 Dec 2026 – now", or "1 Sep 2026 – left
-  2 Dec 2026"; an owner who doesn't live in the home shows "No stays".
-  [backend] [web]
+- B4 — On a member's page, the owner and managers see a Stays card,
+  latest first: "Living here 3 Dec 2026 – now", "Lived here 1 Sep 2026 –
+  1 Dec 2026" (to the last day here), and the days between stays as
+  "Moved out 2 Dec 2026"; an owner who doesn't live in the home shows "No
+  stays" (wording changed after the manual check, 11 Dec 2026). [backend]
+  [web]
 - B5 — A member sees no Stays card, and asking for anyone's stays is
   refused (403). [backend] [web]
-- B6 — The owner or a manager changes a stay's start, or the day an ended
-  stay was left; the card shows the new dates, and history keeps who, when
-  and the old and new dates. [backend] [web]
+- B6 — The owner or a manager changes a stay's start, or an ended stay's
+  last day here; the card shows the new dates, and history keeps who, when
+  and the old and new dates. A refused change keeps the card as it was.
+  [backend] [web]
 - B7 — A change is refused with a clear message, and nothing changes, when
   the day they left is before the start, is after today, or is given for
-  the open stay, or when the stay would overlap another of theirs; one
-  stay may end on the day the next starts. [backend] [web]
+  the open stay, or when the stay would overlap another of theirs (the
+  message points to Undo leaving); one stay may end on the day the next
+  starts. [backend] [web]
 - B8 — Changing the first stay's start is changing the join date: Joined
-  on on Members and on the member's page shows it, and the Edit form's
-  Joined on follows the same rules. [backend] [web]
+  on on Members and on the member's page shows it, from the change's
+  answer with no second read, and the Edit form's Joined on follows the
+  same rules. [backend] [web]
 - B9 — A manager can't change a manager's or the owner's stays (403) and
   sees no Change dates for them; the owner changes anyone's, their own
   included. [backend] [web]
@@ -70,10 +75,11 @@ change.
 
 ### Undo a leaving (group 4)
 
-- B15 — Undo leaving on a stay followed by a later one joins them into one
-  stay, from the first start to the later one's end (or now); the days
-  between come back with the meals entered as in B10, and the joined-away stay
-  is kept in history. [backend] [web]
+- B15 — Undo leaving, on the Moved out line after a stay followed by a
+  later one, joins the two into one stay, from the first start to the
+  later one's end (or now); with several stays only those two join; the
+  days between come back with the meals entered as in B10, and the
+  joined-away stay is kept in history. [backend] [web]
 - B16 — Undo leaving on the last stay of an inactive member reopens it:
   they are active again and can log in, and the room stay and bill shares
   that ended that day are reopened; the days up to today take the meals
@@ -85,6 +91,13 @@ change.
   ended it is refused (409). [backend] [web]
 - B19 — A manager can't undo a manager's leaving (403), and a member
   can't undo anyone's (403). [backend] [web]
+
+### From the manual check (11 Dec 2026)
+
+- B20 — A save that replaces a cached read (rooms, home rules, meal
+  sessions, default meals) and is refused leaves the page as it was, and
+  the page next time too; a successful one still needs no second read.
+  [web]
 
 ## Automated checks
 

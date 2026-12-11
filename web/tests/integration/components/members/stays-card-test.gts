@@ -104,7 +104,7 @@ module('Integration | Component | members/stays-card', function (hooks) {
       rows.map((row) => row.textContent?.trim()),
       ['3 Dec 2026 – now', '1 Sep 2026 – 1 Dec 2026'],
     );
-    assert.dom('[data-test-two] [data-test-away]').hasText('2 Dec 2026');
+    assert.dom('[data-test-two] [data-test-moved-out]').hasText('2 Dec 2026');
     assert.dom('[data-test-none] [data-test-stay]').doesNotExist();
     assert.dom('[data-test-none] [data-test-no-stays]').hasText('No stays');
   });
@@ -386,10 +386,10 @@ module('Integration | Component | members/stays-card', function (hooks) {
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – 1 Dec 2026');
   });
 
-  test('Undo leaving shows on the days away, not on a stay', async function (assert) {
+  test('Undo leaving shows on the days moved out, not on a stay', async function (assert) {
     // GIVEN Maruf left on 2 Dec and came back on 3 Dec
     // WHEN  the card shows his stays
-    // THEN  only the day away between them has Undo leaving
+    // THEN  only the day moved out between them has Undo leaving
     await render(
       <template><StaysCard @member={{MARUF}} @stays={{CAME_BACK}} /></template>,
     );

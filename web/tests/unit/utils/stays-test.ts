@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { daysAdded, daysAway, stayRows } from 'colivo-web/utils/stays';
+import { daysAdded, daysMovedOut, stayRows } from 'colivo-web/utils/stays';
 
 type Stay = { id: string; starts_on: string; ends_on: string | null };
 
@@ -11,11 +11,11 @@ function shown(stays: Stay[]): string[] {
 }
 
 module('Unit | Utils | stays', function () {
-  test('stayRows shows each stay to its last day here, and the days away between', function (assert) {
+  test('stayRows shows each stay to its last day here, and the days moved out between', function (assert) {
     // GIVEN stays as the API sends them, latest first; a stay's `ends_on`
     //       is the day they left, the first day they weren't here
     // WHEN  they are made into the card's rows
-    // THEN  each stay runs to its last day here, the days away have their
+    // THEN  each stay runs to its last day here, the days moved out have their
     //       own row (tied to the stay whose leaving made them), and stays
     //       that touch have none
     const cases: Array<[string, Stay[], string[]]> = [
@@ -27,7 +27,7 @@ module('Unit | Utils | stays', function () {
         ],
         [
           'Living here | 3 Dec 2026 – now | b',
-          'Away | 2 Dec 2026 | a',
+          'Moved out | 2 Dec 2026 | a',
           'Lived here | 1 Dec 2026 – 1 Dec 2026 | a',
         ],
       ],
@@ -40,9 +40,9 @@ module('Unit | Utils | stays', function () {
         ],
         [
           'Living here | 11 Dec 2026 – now | c',
-          'Away | 8 Dec 2026 – 10 Dec 2026 | b',
+          'Moved out | 8 Dec 2026 – 10 Dec 2026 | b',
           'Lived here | 5 Dec 2026 – 7 Dec 2026 | b',
-          'Away | 1 Dec 2026 – 4 Dec 2026 | a',
+          'Moved out | 1 Dec 2026 – 4 Dec 2026 | a',
           'Lived here | 29 Nov 2026 – 30 Nov 2026 | a',
         ],
       ],
@@ -54,7 +54,7 @@ module('Unit | Utils | stays', function () {
         ],
         [
           'Living here | 5 Dec 2026 – now | b',
-          'Away | 1 Dec 2026 – 4 Dec 2026 | a',
+          'Moved out | 1 Dec 2026 – 4 Dec 2026 | a',
           'Lived here | 29 Nov 2026 – 30 Nov 2026 | a',
         ],
       ],
@@ -62,7 +62,7 @@ module('Unit | Utils | stays', function () {
         'left and not back',
         [{ id: 'a', starts_on: '2026-11-29', ends_on: '2026-12-01' }],
         [
-          'Away | since 1 Dec 2026 | a',
+          'Moved out | since 1 Dec 2026 | a',
           'Lived here | 29 Nov 2026 – 30 Nov 2026 | a',
         ],
       ],
@@ -81,7 +81,7 @@ module('Unit | Utils | stays', function () {
         'left the day they came',
         [{ id: 'a', starts_on: '2026-12-01', ends_on: '2026-12-01' }],
         [
-          'Away | since 1 Dec 2026 | a',
+          'Moved out | since 1 Dec 2026 | a',
           'Lived here | 1 Dec 2026, left the same day | a',
         ],
       ],
@@ -128,15 +128,15 @@ module('Unit | Utils | stays', function () {
     }
   });
 
-  test('daysAway is the days an undo brings back: to the next stay, or before today', function (assert) {
+  test('daysMovedOut is the days an undo brings back: to the next stay, or before today', function (assert) {
     // GIVEN a stay they left on 8 Dec, and today, 10 Dec
-    // WHEN  the days away are worked out with a next stay from 9 Dec, or none
+    // WHEN  the days moved out are worked out with a next stay from 9 Dec, or none
     // THEN  they are 8 Dec; or 8 and 9 Dec, today counting usual meals
     const left = { starts_on: '2026-12-05', ends_on: '2026-12-08' };
-    assert.deepEqual(daysAway(left, '2026-12-09', '2026-12-10'), [
+    assert.deepEqual(daysMovedOut(left, '2026-12-09', '2026-12-10'), [
       '2026-12-08',
     ]);
-    assert.deepEqual(daysAway(left, undefined, '2026-12-10'), [
+    assert.deepEqual(daysMovedOut(left, undefined, '2026-12-10'), [
       '2026-12-08',
       '2026-12-09',
     ]);

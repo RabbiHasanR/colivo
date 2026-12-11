@@ -133,14 +133,34 @@ Docs and an empty file. Commit: `chore: add phase 3b groundwork`.
 
 - `data/builders/members.ts` and `services/members.ts`: the request; the
   member's status from the answer.
-- `components/members/stays-card.gts`: Undo leaving on an ended stay;
-  `undo-leaving-dialog.gts`.
+- `components/members/stays-card.gts`: Undo leaving on the Moved out
+  line, in the shared confirm dialog (no `undo-leaving-dialog.gts`).
 - Tests in `web/tests/integration/components/members/…` and the
   acceptance test.
 - **End-to-end:** `web/e2e/member-details.spec.ts`: the owner deactivates
   a member from yesterday, reactivates them from today, undoes the
   leaving and sees one stay; the member logs in and sees the owner's phone
   on Members.
+
+### After the manual check (11 Dec 2026)
+
+Agreed with the user, built test-first on this branch (see `tests.md` →
+group 4 and `requirements.md → Decisions`):
+
+- The Stays card: Living here / Lived here / Moved out lines, each stay to
+  its last day here, Undo leaving on the Moved out line, a help line;
+  Change dates asks for "Last day here" (`utils/stays.ts`
+  `stayRows`, `stays-card.gts`, `change-stay-dialog.gts`).
+- Days a correction adds take the meals entered: a table of own and guest
+  meals per day before today and session (`stay-meals.gts`;
+  `meals/service.py` `write_stay_meals`; `StayMealIn`, `StayMealsIn`).
+- The change and undo answers carry the member (no members read); the
+  overlap message points to Undo leaving.
+- Deactivate from a past day removes the meals from that day
+  (`accounts/service.py` `deactivate`).
+- A refused save no longer empties a cached read (`data/builders/request.ts`
+  `saveRequest`, `services/store.ts` `request`); the stays saves no longer
+  replace the stays read.
 
 ## 5. Verify and document
 

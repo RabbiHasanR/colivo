@@ -5,14 +5,14 @@ interface StayDates {
   ends_on: string | null;
 }
 
-/** A line of the Stays card: a stay, or the days away after one. */
+/** A line of the Stays card: a stay, or the days moved out after one. */
 export interface StayRow<T extends StayDates> {
-  kind: 'stay' | 'away';
+  kind: 'stay' | 'moved-out';
   label: string;
   dates: string;
-  /** The stay; for days away, the stay whose leaving they follow. */
+  /** The stay; for days moved out, the stay whose leaving they follow. */
   stay: T;
-  /** For days away: the day they came back, if they did. */
+  /** For days moved out: the day they came back, if they did. */
   back?: string;
 }
 
@@ -61,8 +61,8 @@ function stayDates(stay: StayDates): string {
   return `${start} – ${formatDate(addDays(stay.ends_on, -1))}`;
 }
 
-/** The days away from `left` (the day they left) to before `back`. */
-function awayDates(left: string, back: string | undefined): string {
+/** The days moved out from `left` (the day they left) to before `back`. */
+function movedOutDates(left: string, back: string | undefined): string {
   if (!back) return `since ${formatDate(left)}`;
   const last = addDays(back, -1);
   if (last === left) return formatDate(left);
@@ -71,7 +71,7 @@ function awayDates(left: string, back: string | undefined): string {
 
 /**
  * The Stays card's lines, latest first (B4): each stay to its last day
- * here, and the days away between stays, or since the last one ended, as
+ * here, and the days moved out between stays, or since the last one ended, as
  * a line of their own, as the meal grid shows them empty.
  */
 export function stayRows<T extends StayDates>(stays: T[]): StayRow<T>[] {
@@ -79,9 +79,9 @@ export function stayRows<T extends StayDates>(stays: T[]): StayRow<T>[] {
   stays.forEach((stay, at) => {
     const later = stays[at - 1];
     if (stay.ends_on && (!later || later.starts_on > stay.ends_on)) {
-      const dates = awayDates(stay.ends_on, later?.starts_on);
+      const dates = movedOutDates(stay.ends_on, later?.starts_on);
       const back = later?.starts_on;
-      rows.push({ kind: 'away', label: 'Away', dates, stay, back });
+      rows.push({ kind: 'moved-out', label: 'Moved out', dates, stay, back });
     }
     const label = stay.ends_on ? 'Lived here' : 'Living here';
     rows.push({ kind: 'stay', label, dates: stayDates(stay), stay });
@@ -122,7 +122,7 @@ export function daysAdded(
  * The days Undo leaving brings back (B15, B16): from the day they left to
  * the next stay, `back`, or to before today after their last one.
  */
-export function daysAway(
+export function daysMovedOut(
   stay: StayDates,
   back: string | undefined,
   today: string,

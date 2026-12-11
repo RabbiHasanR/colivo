@@ -11,7 +11,7 @@ import type { Member, Stay, Stays, StaysChanged } from '../../services/members';
 import { todayIn } from '../../utils/dates';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import {
-  daysAway,
+  daysMovedOut,
   mealsChangedText,
   mealsEntered,
   stayRows,
@@ -45,7 +45,7 @@ export default class StaysCard extends Component<StaysCardSignature> {
 
   /** The stay whose dates are being changed, if any. */
   @tracked changing: Stay | null = null;
-  /** The days away whose leaving is being undone, if any. */
+  /** The days moved out whose leaving is being undone, if any. */
   @tracked undoing: StayRow<Stay> | null = null;
   /** The meals typed for the days that come back. */
   @tracked undoMeals: TypedMeals = {};
@@ -88,7 +88,7 @@ export default class StaysCard extends Component<StaysCardSignature> {
 
   get undoDays(): string[] {
     const row = this.undoing;
-    return row ? daysAway(row.stay, row.back, this.today) : [];
+    return row ? daysMovedOut(row.stay, row.back, this.today) : [];
   }
 
   @action
@@ -145,7 +145,7 @@ export default class StaysCard extends Component<StaysCardSignature> {
                 {{#if (eq row.kind "stay")}}
                   <span class="text-sm" data-test-stay>{{row.dates}}</span>
                 {{else}}
-                  <span class="text-sm" data-test-away>{{row.dates}}</span>
+                  <span class="text-sm" data-test-moved-out>{{row.dates}}</span>
                 {{/if}}
               </span>
               {{#if this.current.editable}}
@@ -172,8 +172,8 @@ export default class StaysCard extends Component<StaysCardSignature> {
       {{#if this.current.editable}}
         <p class="text-xs leading-normal text-muted" data-test-stays-help>
           Change dates fixes when a stay started or ended. Undo leaving means
-          they never left: the days away become days here. Both ask what they
-          ate on the days added.
+          they never left: the days moved out become days here. Both ask what
+          they ate on the days added.
         </p>
       {{/if}}
       {{#if this.answer}}
