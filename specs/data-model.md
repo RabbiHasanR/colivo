@@ -454,6 +454,9 @@ corrected by the owner or a manager; no column changes.
   and in `change_log`. Rejected: writing nothing on added days (the member
   is silently not billed) and refusing while meals exist on removed days
   (a wrong join date means clearing every cell by hand).
+- **Deactivate from a past day** removes the member's `meal_entry` rows and
+  declines their pending `meal_change_request` rows from that day on, as a
+  shorter stay does (added 11 Dec 2026, after the manual check).
 - **Room stays and shares:** moving `ends_on` moves the `room_assignment`
   and `expense_share` rows that ended on the old date, as `leave_home`
   ended them together.
