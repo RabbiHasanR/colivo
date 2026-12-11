@@ -25,7 +25,7 @@ from app.modules.meals.schemas import (
 )
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_api import old_fort_session
+from tests.meals.test_api import away_row, old_fort_session
 from tests.meals.test_service import confirm, meals
 
 
@@ -1174,3 +1174,44 @@ def test_manager_undoes_a_members_meals_with_history(
         )
     ).one()
     assert deleted.changed_by == flat.hijam.id
+
+
+@pytest.mark.parametrize("undo", [False, True], ids=["plan", "undo"])
+def test_plan_days_and_undo_skip_away_days_with_away(
+    session: Session, flat: Flat, clock: MovableClock, undo: bool
+) -> None:
+    """
+    GIVEN Maruf is away 22-23 Nov; it is 10:00 on 21 Nov
+    WHEN  he plans lunch, or undoes lunch, from today to 24 Nov
+    THEN  22 and 23 Nov are skipped as away; 21 and 24 Nov change
+    """
+    away_row(session, flat.maruf, "2026-11-22", "2026-11-23")
+    lunch = flat.sessions["Lunch"].id
+    last = date(2026, 11, 24)
+
+    answer = (
+        eating.undo_meals(
+            session,
+            flat.maruf,
+            MealUndoIn(served_on=TODAY, until=last, meal_session_ids=[lunch]),
+            clock(),
+        )
+        if undo
+        else eating.plan_meals(
+            session,
+            flat.maruf,
+            plan(flat, "Lunch").model_copy(update={"until": last}),
+            clock(),
+        )
+    )
+
+    assert answer.saved == 2
+    assert answer.skipped == [
+        SkippedOut(
+            membership_id=flat.maruf.id,
+            meal_session_id=lunch,
+            served_on=date(2026, 11, day),
+            reason=SkipReason.AWAY,
+        )
+        for day in (22, 23)
+    ]

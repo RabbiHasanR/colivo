@@ -2971,3 +2971,65 @@ def test_todays_meals_give_away_until_for_those_away_today(
         "Maruf": date(2026, 11, 24),
         "Rabbi Hasan": None,
     }
+
+
+@pytest.mark.parametrize(
+    ("own", "sure"),
+    [("2", None), ("1", True), ("0", True)],
+    ids=["a count", "I'm eating", "not eating"],
+)
+def test_a_member_cant_change_their_own_meals_on_an_away_day(
+    session: Session, flat: Flat, clock: MovableClock, own: str, sure: bool | None
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10:00 on 21 Nov
+    WHEN  he sets today's lunch to 2, or says ✓ I'm eating, or ✗
+    THEN  it is refused with 400 "You're away on 21 Nov 2026. Shorten your
+          away days first."; nothing is saved
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+    data = meals(flat, flat.maruf, own=own).model_copy(update={"sure": sure})
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "You're away on 21 Nov 2026. Shorten your away days first.",
+    )
+    assert (
+        service.entry_of(session, flat.maruf.id, flat.sessions["Lunch"].id, TODAY)
+        is None
+    )
+
+
+def test_the_owner_still_changes_an_away_members_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10:00 on 21 Nov
+    WHEN  Rabbi (owner) sets Maruf's lunch today to 1
+    THEN  it is saved
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    saved = service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.maruf), clock()
+    )
+
+    assert saved.own == Decimal(1)
+
+
+def test_a_member_can_still_ask_to_change_on_an_away_day(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; lunch closed at noon on 21 Nov
+    WHEN  at 12:30 he asks to change today's lunch to 2 and 1 guest
+    THEN  the request is saved, waiting for the owner or a manager
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    assert asked.status == RequestStatus.PENDING

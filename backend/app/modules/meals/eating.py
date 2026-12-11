@@ -338,13 +338,18 @@ def skip_reason(
         zone: The home's time zone.
 
     Returns:
-        Off, outside the member's stay, confirmed (for everyone), or locked
-        (closed for the planner); None when it can change.
+        Off, outside the member's stay, away (for a member), confirmed (for
+        everyone), or locked (closed for the planner); None when it can
+        change.
     """
     if not meal_session.is_on:
         return SkipReason.OFF
     if not service.lives_on(session, member, day):
         return SkipReason.OUTSIDE_STAY
+    # A member's own meals on an away day; the owner and managers still
+    # plan them (B6).
+    if planner.role not in STAFF and service.is_away(session, member, day):
+        return SkipReason.AWAY
     if service.session_day(session, meal_session, day).confirmed_at is not None:
         return SkipReason.CONFIRMED
     if service.is_closed(planner, meal_session, day, now, zone):

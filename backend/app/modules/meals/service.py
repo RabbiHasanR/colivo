@@ -25,6 +25,7 @@ from app.modules.homes.dates import (
 from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
+    AWAY_ON_DAY,
     BEFORE_FIRST_MONTH,
     CONFIRMATION_STAYS,
     MEALS_OUTSIDE,
@@ -567,6 +568,7 @@ def save_meal_entry(
     meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
     check_can_change(session, editor, meal_session, data.served_on, now)
     check_lives_on(session, member, data.served_on)
+    check_not_away(session, editor, member, data.served_on)
     entry = put_entry(
         session,
         editor,
@@ -1968,6 +1970,43 @@ def stay_has(stay: MembershipPeriod, day: date) -> bool:
         True from its start until the day before it ends.
     """
     return stay.starts_on <= day and (stay.ends_on is None or stay.ends_on > day)
+
+
+def check_not_away(
+    session: Session, editor: Membership, member: Membership, day: date
+) -> None:
+    """Refuse a member's change to their own meals on an away day (B6).
+
+    The owner and managers still change anyone's.
+
+    Args:
+        session: The database session.
+        editor: Who changes the meals.
+        member: Whose meals.
+        day: The date.
+
+    Raises:
+        HTTPException: 400 for a member away that day.
+    """
+    if editor.role not in STAFF and is_away(session, member, day):
+        raise HTTPException(400, AWAY_ON_DAY.format(day=day_text(day)))
+
+
+def is_away(session: Session, member: Membership, day: date) -> bool:
+    """Whether a member is away on a day.
+
+    Args:
+        session: The database session.
+        member: The member.
+        day: The date.
+
+    Returns:
+        True when approved away days of theirs cover the day.
+    """
+    return any(
+        each.membership_id == member.id
+        for each in away_between(session, member.home_id, day, day + timedelta(days=1))
+    )
 
 
 def check_lives_on(session: Session, member: Membership, day: date) -> None:

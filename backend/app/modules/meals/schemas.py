@@ -646,6 +646,8 @@ class SkipReason(StrEnum):
     CONFIRMED = "confirmed"
     OFF = "off"
     OUTSIDE_STAY = "outside_stay"
+    # The member is away that day (Phase 3c, B6).
+    AWAY = "away"
 
 
 class SkippedOut(BaseModel):
