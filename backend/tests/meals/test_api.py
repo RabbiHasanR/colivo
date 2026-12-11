@@ -2984,3 +2984,56 @@ def test_large_answers_are_compressed(
     assert grid.status_code == 200
     assert grid.headers.get("content-encoding") == "gzip"
     assert health.headers.get("content-encoding") is None
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a member's away days make their meals Not eating (B1-B6)",
+)
+def test_a_member_goes_away_and_their_meals_are_not_eating(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Rabbi, Hijam and Maruf eat the
+          home's default lunch and dinner of 1; Maruf is logged in
+    WHEN  he says he is away from today to 23 Nov, "Visiting family"
+    THEN  it answers 201 with the away days; his I'm away list has them;
+          today his lunch and dinner are 0, marked Not eating, he is away
+          until 23 Nov, and lunch's Cook for is 2; changing his lunch is
+          refused with "You're away on 21 Nov 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={"first_day": TODAY, "last_day": "2026-11-23", "note": "Visiting family"},
+    )
+    listed = client.get("/api/v1/away-days").json()["data"]
+    today = client.get("/api/v1/meals/today").json()["data"]
+    refused = client.put(
+        "/api/v1/meal-entries", json=entry_body(flat, flat.maruf, "Lunch")
+    )
+
+    assert added.status_code == 201
+    away = added.json()["data"]["away"]
+    assert (away["first_day"], away["last_day"], away["note"], away["status"]) == (
+        TODAY,
+        "2026-11-23",
+        "Visiting family",
+        "approved",
+    )
+    assert [each["id"] for each in listed] == [away["id"]]
+    [maruf] = [each for each in today["members"] if each["name"] == "Maruf"]
+    assert maruf["away_until"] == "2026-11-23"
+    assert [(Decimal(m["own"]), m["sure"]) for m in maruf["meals"]] == [
+        (Decimal(0), True),
+        (Decimal(0), True),
+    ]
+    lunch = str(flat.sessions["Lunch"].id)
+    assert next(
+        Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
+    ) == Decimal(2)
+    assert refused.status_code == 400
+    assert refused.json()["message"] == (
+        "You're away on 21 Nov 2026. Shorten your away days first."
+    )
