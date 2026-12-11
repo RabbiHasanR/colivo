@@ -302,4 +302,33 @@ module('Acceptance | stays', function (hooks) {
       `GET members/${maruf.id}/stays`,
     ]);
   });
+
+  test('a refused change keeps the stays on the card, and on the page next time', async function (assert) {
+    // GIVEN the owner on Maruf's page; he has lived here since 21 Nov 2026
+    // WHEN  they try to move his start to a day the API refuses, close the
+    //       dialog, go back to Members and open his page again
+    // THEN  the card still shows his stay each time
+    const refusal = 'This overlaps their stay from 1 Nov 2026.';
+    worker.use(
+      loggedInAs('owner'),
+      ...membersApi([owner, maruf]),
+      http.patch('*/api/v1/members/:id/stays/:stayId', () =>
+        HttpResponse.json(
+          { success: false, message: refusal, errors: [refusal] },
+          { status: 400 },
+        ),
+      ),
+    );
+    await visit(marufPage);
+
+    await click('[data-test-change-stay]');
+    await fillIn('[data-test-stay-starts-on]', '2026-11-01');
+    await click('[data-test-change-stay-save]');
+    await click('[data-test-change-stay-cancel]');
+    assert.dom('[data-test-stay]').hasText('21 Nov 2026 – now');
+    await click('[data-test-back-to-members]');
+    await click('[data-test-member-row="Maruf"]');
+
+    assert.dom('[data-test-stay]').hasText('21 Nov 2026 – now');
+  });
 });

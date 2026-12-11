@@ -88,7 +88,7 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       changeStay(id, stayId, changes),
     );
-    await this.afterStaysChanged();
+    await this.afterStaysChanged(id);
     return staysFrom(answer) as StaysChanged;
   }
 
@@ -97,12 +97,14 @@ export default class MembersService extends Service {
     const answer = await this.store.request<Doc<Stay[]>>(
       undoLeaving(id, stayId),
     );
-    await this.afterStaysChanged();
+    await this.afterStaysChanged(id);
     return staysFrom(answer) as StaysChanged;
   }
 
   /** What a change to someone's stays changes elsewhere. */
-  private async afterStaysChanged(): Promise<void> {
+  private async afterStaysChanged(id: string): Promise<void> {
+    // The card shows the answer; their page reads the stays when next open.
+    this.store.markRequestStale(listStays(id));
     // Their join date and status come from their stays: read the members
     // once more, so their page and the list show them (B8).
     this.store.markStale('member');

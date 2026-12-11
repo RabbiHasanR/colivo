@@ -33,12 +33,12 @@ export function listStays(id: string) {
   return readRequest(`members/${id}/stays`, STAYS);
 }
 
-/** Change a stay's start or the day they left; the answer is their stays. */
+/**
+ * Change a stay's start or the day they left; the answer is their stays.
+ * It doesn't replace the cached read: a refusal would empty it.
+ */
 export function changeStay(id: string, stayId: string, changes: StayChanges) {
-  return saveRequest('PATCH', `members/${id}/stays/${stayId}`, changes, {
-    ...STAYS,
-    replaces: `members/${id}/stays`,
-  });
+  return saveRequest('PATCH', `members/${id}/stays/${stayId}`, changes, STAYS);
 }
 
 /** Undo the leaving that ended a stay; the answer is their stays. */
@@ -47,7 +47,7 @@ export function undoLeaving(id: string, stayId: string) {
     'POST',
     `members/${id}/stays/${stayId}/undo-leaving`,
     undefined,
-    { ...STAYS, replaces: `members/${id}/stays` },
+    STAYS,
   );
 }
 
