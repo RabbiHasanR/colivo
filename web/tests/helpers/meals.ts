@@ -764,3 +764,121 @@ export function mealDefaultsApi(
     }),
   ];
 }
+
+export type AwayDay = Schemas['AwayOut'];
+export type AwayFields = Schemas['AwayIn'];
+export type AwayChangeFields = Schemas['AwayChangeIn'];
+export type AwayChanged = Schemas['AwayChangedOut'];
+
+/** Maruf's away days, added by himself: approved, no note, unless given. */
+export function awayDay(
+  id: string,
+  first_day: string,
+  last_day: string,
+  fields: Partial<AwayDay> = {},
+): AwayDay {
+  return {
+    id,
+    membership_id: MARUF_ID,
+    first_day,
+    last_day,
+    note: null,
+    status: 'approved',
+    added_by: 'Maruf',
+    ...fields,
+  };
+}
+
+/** `GET /away-days` answers each of `lists` in turn (the last one again after). */
+export function awayDaysApi(...lists: AwayDay[][]) {
+  let answered = 0;
+  return http.get('*/api/v1/away-days', () => {
+    const list = lists[Math.min(answered, lists.length - 1)] ?? [];
+    answered += 1;
+    return HttpResponse.json({
+      success: true,
+      message: 'Away days',
+      data: list,
+    });
+  });
+}
+
+/**
+ * What a change of away days answers: the away days, and today's meals
+ * after it (`today`, cut to what changed today, as a plan's), nothing
+ * skipped and no grid change unless given.
+ */
+export function awayChanged(
+  away: AwayDay,
+  today: TodaysMeals | null,
+  fields: Partial<AwayChanged> = {},
+): AwayChanged {
+  return {
+    away,
+    skipped: [],
+    today: today
+      ? todayChange(
+          today,
+          today.date,
+          today.sessions.map((each) => each.id),
+          [away.membership_id],
+        )
+      : null,
+    month: null,
+    away_until:
+      away.status === 'approved' && today && away.first_day <= today.date
+        ? away.last_day
+        : null,
+    ...fields,
+  };
+}
+
+/** `POST /away-days` answers 201 with `answer`; each body sent is added to `sent`. */
+export function addAwayApi(answer: AwayChanged, sent: AwayFields[] = []) {
+  return http.post('*/api/v1/away-days', async ({ request }) => {
+    sent.push((await request.json()) as AwayFields);
+    return HttpResponse.json(
+      { success: true, message: 'Away days added', data: answer },
+      { status: 201 },
+    );
+  });
+}
+
+/** `PATCH /away-days/:id` answers `answer`; each body sent is added to `sent`. */
+export function changeAwayApi(
+  answer: AwayChanged,
+  sent: AwayChangeFields[] = [],
+) {
+  return http.patch('*/api/v1/away-days/:id', async ({ request }) => {
+    sent.push((await request.json()) as AwayChangeFields);
+    return HttpResponse.json({
+      success: true,
+      message: 'Away days changed',
+      data: answer,
+    });
+  });
+}
+
+/** `POST /away-days/:id/cancel` answers `answer`; each id cancelled is added to `sent`. */
+export function cancelAwayApi(answer: AwayChanged, sent: string[] = []) {
+  return http.post('*/api/v1/away-days/:id/cancel', ({ params }) => {
+    sent.push(String(params['id']));
+    return HttpResponse.json({
+      success: true,
+      message: 'Away days cancelled',
+      data: answer,
+    });
+  });
+}
+
+/** Any away days request refused with `status` and `message`. */
+export function refuseAwayApi(status: number, message: string) {
+  return http.all('*/api/v1/away-days*', ({ request }) =>
+    request.method === 'GET'
+      ? HttpResponse.json({ success: true, message: 'Away days', data: [] })
+      : HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status },
+        ),
+  );
+}
