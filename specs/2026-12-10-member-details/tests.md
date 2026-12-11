@@ -132,6 +132,7 @@ Added while building (approved 10 Dec 2026): Deactivate and Reactivate change
 the stays too, so they mark them stale and the member's page reads them again.
 
 - [x] T4.5 web acceptance — after Deactivate and Reactivate on the page, the Stays card reads the stays again and shows them ✅
+- T7.1's overlap case now expects "… If they never left, use Undo leaving." (changed with the user, 11 Dec 2026)
 - [x] T7.4 web acceptance — a refused change keeps the stays on the card, and on the page next time ✅ _(found in the manual check, 11 Dec 2026: a refused save emptied the cached stays read)_
 
 Earlier web test changed (approved with the above): `member-page-test.ts` ›

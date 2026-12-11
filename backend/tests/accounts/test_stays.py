@@ -124,7 +124,8 @@ def test_owner_changes_a_stays_dates_and_history_keeps_both(
         pytest.param(
             1,
             StayChangeIn(starts_on=date(2026, 11, 10)),
-            "This overlaps their stay from 1 Nov 2026.",
+            "This overlaps their stay from 1 Nov 2026. If they never left, use"
+            " Undo leaving.",
             id="overlaps the other stay",
         ),
     ],

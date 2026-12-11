@@ -33,7 +33,9 @@ OWNER_CHANGES = "Only the owner can change a manager's or the owner's stays."
 LEFT_BEFORE_START = "The day they left can't be before the start."
 LEFT_AFTER_TODAY = "The day they left is today or earlier."
 STILL_OPEN = "This stay hasn't ended. Deactivate them to end it."
-OVERLAPS = "This overlaps their stay from {start}."
+OVERLAPS = (
+    "This overlaps their stay from {start}. If they never left, use Undo leaving."
+)
 NOT_ENDED = "This stay hasn't ended."
 # Past every date a meal can have: the end of "the rest of time".
 LAST_DAY = date.max
