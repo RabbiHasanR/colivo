@@ -445,7 +445,8 @@ corrected by the owner or a manager; no column changes.
   happened still in the records) and a `cancelled_at` column (every stay
   query must filter it; one missed filter is a silent billing bug).
 - **Meals follow the stay:** on days a correction adds, an entry is
-  written for every day and session that is on, with the own and guest
+  written for every day before today and session that is on (today and
+  later count defaults as usual), with the own and guest
   meals entered (0 when none), so no default counts there (changed with
   the user, 11 Dec 2026; was: defaults on confirmed sessions only); on
   days it removes, their `meal_entry` rows are deleted and

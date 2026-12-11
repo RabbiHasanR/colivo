@@ -327,7 +327,8 @@ module('Integration | Component | members/stays-card', function (hooks) {
     // GIVEN Maruf left on 2 Dec by mistake and hasn't come back
     // WHEN  the owner presses Undo leaving on 10 Dec and confirms
     // THEN  the dialog said Maruf is active again and asked for the meals of
-    //       2 to 10 Dec; the card shows his stay open from 1 Sep
+    //       2 to 9 Dec (today counts usual meals); the card shows his stay
+    //       open from 1 Sep
     worker.use(
       ...undoLeavingApi({
         editable: true,
@@ -350,9 +351,9 @@ module('Integration | Component | members/stays-card', function (hooks) {
     const days = [...document.querySelectorAll('[data-test-stay-meals-day]')];
     assert.deepEqual(
       [days[0]?.textContent?.trim(), days.at(-1)?.textContent?.trim()],
-      ['2 Dec 2026', '10 Dec 2026'],
+      ['2 Dec 2026', '9 Dec 2026'],
     );
-    assert.strictEqual(days.length, 9);
+    assert.strictEqual(days.length, 8);
     await click('[data-test-undo-leaving-dialog] [data-test-confirm]');
 
     assert.dom('[data-test-stay]').hasText('1 Sep 2026 – now');

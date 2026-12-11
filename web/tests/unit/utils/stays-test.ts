@@ -91,12 +91,12 @@ module('Unit | Utils | stays', function () {
     }
   });
 
-  test('daysAdded is the days a change adds to a stay, up to today', function (assert) {
+  test('daysAdded is the days a change adds to a stay, before today', function (assert) {
     // GIVEN a stay, its new start and new day they left, and today, 3 Dec
     // WHEN  the days added are worked out
     // THEN  an earlier start adds the days before the old one; a later day
-    //       they left adds the days from the old one, never after today;
-    //       anything else adds none
+    //       they left adds the days from the old one; never today or later,
+    //       which count usual meals; anything else adds none
     const open = { starts_on: '2026-11-21', ends_on: null };
     const left = { starts_on: '2026-11-01', ends_on: '2026-12-02' };
     const today = '2026-12-03';
@@ -114,7 +114,7 @@ module('Unit | Utils | stays', function () {
       [
         'a day they left after today',
         daysAdded(left, '2026-11-01', '2026-12-09', today),
-        ['2026-12-02', '2026-12-03'],
+        ['2026-12-02'],
       ],
       [
         'both',
@@ -128,10 +128,10 @@ module('Unit | Utils | stays', function () {
     }
   });
 
-  test('daysAway is the days an undo brings back: to the next stay, or today', function (assert) {
+  test('daysAway is the days an undo brings back: to the next stay, or before today', function (assert) {
     // GIVEN a stay they left on 8 Dec, and today, 10 Dec
     // WHEN  the days away are worked out with a next stay from 9 Dec, or none
-    // THEN  they are 8 Dec; or 8, 9 and 10 Dec
+    // THEN  they are 8 Dec; or 8 and 9 Dec, today counting usual meals
     const left = { starts_on: '2026-12-05', ends_on: '2026-12-08' };
     assert.deepEqual(daysAway(left, '2026-12-09', '2026-12-10'), [
       '2026-12-08',
@@ -139,7 +139,6 @@ module('Unit | Utils | stays', function () {
     assert.deepEqual(daysAway(left, undefined, '2026-12-10'), [
       '2026-12-08',
       '2026-12-09',
-      '2026-12-10',
     ]);
   });
 });

@@ -1111,9 +1111,10 @@ def write_stay_meals(
 ) -> Decimal:
     """Days a stay correction adds: the meals given, 0 for the rest (B10).
 
-    Every day and session that is on gets an entry, so no usual meal counts
-    on a day nobody said was eaten. Each entry is kept in history. Not
-    committed.
+    Every day before today and session that is on gets an entry, so no usual
+    meal counts on a past day nobody said was eaten; today and later count
+    their usual meals, as for anyone living there. Each entry is kept in
+    history. Not committed.
 
     Args:
         session: The database session.
@@ -1127,14 +1128,15 @@ def write_stay_meals(
         The meals written: own and guests, in total.
 
     Raises:
-        HTTPException: 400 for a meal on another day, or in a session that
-            is off.
+        HTTPException: 400 for a meal on another day, today or later, or
+            in a session that is off.
     """
     on = sessions_on(session, member.home_id)
+    today = home_today(session, member.home_id, now)
     slots = [
         (start + timedelta(days=offset), each.id)
         for start, end in added
-        for offset in range((end - start).days)
+        for offset in range((min(end, today) - start).days)
         for each in on
     ]
     given = {(meal.served_on, meal.meal_session_id): meal for meal in meals}

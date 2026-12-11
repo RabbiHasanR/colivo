@@ -48,10 +48,11 @@ change.
   sees no Change dates for them; the owner changes anyone's, their own
   included. [backend] [web]
 - B10 — Days a change adds to a stay (Change dates or Undo leaving) take
-  the own and guest meals the owner or manager enters for each day and
-  session that is on; any left out are 0, so no usual meal counts on a
-  day nobody said was eaten. A meal on another day, or in a session that
-  is off, is refused (400). The answer says how many meals were written
+  the own and guest meals the owner or manager enters for each day before
+  today and session that is on; any left out are 0, so no usual meal
+  counts on a past day nobody said was eaten. Today and later count usual
+  meals. A meal on another day, today or later, or in a session that is
+  off, is refused (400). The answer says how many meals were written
   (changed with the user, 11 Dec 2026). [backend] [web]
 - B11 — Days a change removes from a stay: the member's meals on those
   days are removed and their pending change requests there are declined,

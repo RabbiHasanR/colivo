@@ -20,7 +20,8 @@ NOT_TODAY = "Plan later days with Plan days."
 NOT_YOUR_MEALS = "You can change only your own meals."
 SESSION_OFF = "{session} is off in this home."
 MEALS_OUTSIDE = (
-    "Meals can only be set on the days that come back, in sessions that are on."
+    "Meals can only be set on the days that come back, before today, in"
+    " sessions that are on."
 )
 SESSION_NOT_FOUND = "Meal session not found."
 OUTSIDE_STAY = "{name} doesn't live in the home on {day}."

@@ -259,15 +259,16 @@ def test_undoing_a_leaving_writes_the_meals_given_for_the_days_between(
     assert [row.action for row in logged] == [ChangeAction.CREATE] * 2
 
 
-def test_undoing_the_last_leaving_writes_the_meals_given_up_to_today(
+def test_undoing_the_last_leaving_writes_the_meals_given_before_today(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
     GIVEN Maruf left "Our Flat" on 19 Nov 2026 by mistake and is inactive;
           today is 21 Nov
     WHEN  the owner undoes his leaving, saying he ate half a lunch on 20 Nov
-    THEN  19, 20 and 21 Nov each get a lunch and a dinner, 0 but that half
-          lunch; half a meal is written
+    THEN  19 and 20 Nov each get a lunch and a dinner, 0 but that half
+          lunch; today gets none, so his usual meals count; half a meal is
+          written
     """
     [stay] = session.exec(
         select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
@@ -288,7 +289,7 @@ def test_undoing_the_last_leaving_writes_the_meals_given_up_to_today(
     assert answer.meals_written == Decimal("0.5")
     assert his_meals(session, flat) == {
         (day, name, Decimal("0.5") if (day.day, name) == (20, "Lunch") else 0, 0)
-        for day in (date(2026, 11, 19), date(2026, 11, 20), TODAY)
+        for day in (date(2026, 11, 19), date(2026, 11, 20))
         for name in ("Lunch", "Dinner")
     }
 
@@ -349,8 +350,9 @@ def test_undoing_one_of_several_leavings_joins_only_the_stays_around_it(
 @pytest.mark.parametrize(
     ("day", "session_name"),
     [
-        pytest.param(date(2026, 11, 13), "Lunch", id="a day he was here"),
+        pytest.param(date(2026, 11, 22), "Lunch", id="after today"),
         pytest.param(date(2026, 11, 12), "Breakfast", id="a session that is off"),
+        pytest.param(TODAY, "Lunch", id="today"),
     ],
 )
 def test_meals_outside_the_days_that_come_back_are_refused(
@@ -361,19 +363,18 @@ def test_meals_outside_the_days_that_come_back_are_refused(
     session_name: str,
 ) -> None:
     """
-    GIVEN Maruf left "Our Flat" on 12 Nov 2026 by mistake and came back on
-          13 Nov; Breakfast is off
-    WHEN  the owner undoes the leaving with a meal on 13 Nov, or a breakfast
-          on 12 Nov
+    GIVEN Maruf left "Our Flat" on 12 Nov 2026 by mistake and hasn't come
+          back; today is 21 Nov; Breakfast is off
+    WHEN  the owner undoes the leaving with a meal on 22 Nov, a breakfast
+          on 12 Nov, or a lunch today
     THEN  it is refused with 400 and why, and no meal is written
     """
-    maruf_left_on(session, flat, date(2026, 11, 12))
-    first = session.exec(
-        select(MembershipPeriod).where(
-            MembershipPeriod.membership_id == flat.maruf.id,
-            MembershipPeriod.starts_on == NOVEMBER,
-        )
-    ).one()
+    [first] = session.exec(
+        select(MembershipPeriod).where(MembershipPeriod.membership_id == flat.maruf.id)
+    ).all()
+    first.ends_on = date(2026, 11, 12)
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.flush()
     ate = StayMealIn(
         served_on=day,
         meal_session_id=flat.sessions[session_name].id,
@@ -392,6 +393,7 @@ def test_meals_outside_the_days_that_come_back_are_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (
         400,
-        "Meals can only be set on the days that come back, in sessions that are on.",
+        "Meals can only be set on the days that come back, before today, in"
+        " sessions that are on.",
     )
     assert his_meals(session, flat) == set()

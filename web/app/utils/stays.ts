@@ -98,8 +98,8 @@ function daysFrom(start: string, end: string): string[] {
 
 /**
  * The days a change to `stay` adds, whose meals the dialog asks for (B10):
- * before the old start, and from the old day they left, up to today. The
- * API checks them again.
+ * before the old start, and from the old day they left, before today (today
+ * and later count usual meals). The API checks them again.
  */
 export function daysAdded(
   stay: StayDates,
@@ -107,26 +107,34 @@ export function daysAdded(
   endsOn: string | null,
   today: string,
 ): string[] {
-  const tomorrow = addDays(today, 1);
   const before =
-    startsOn < stay.starts_on ? daysFrom(startsOn, stay.starts_on) : [];
+    startsOn < stay.starts_on
+      ? daysFrom(startsOn, earlier(stay.starts_on, today))
+      : [];
   const after =
     stay.ends_on && endsOn && endsOn > stay.ends_on
-      ? daysFrom(stay.ends_on, endsOn < tomorrow ? endsOn : tomorrow)
+      ? daysFrom(stay.ends_on, earlier(endsOn, today))
       : [];
   return [...before, ...after];
 }
 
 /**
  * The days Undo leaving brings back (B15, B16): from the day they left to
- * the next stay, `back`, or up to today after their last one.
+ * the next stay, `back`, or to before today after their last one.
  */
 export function daysAway(
   stay: StayDates,
   back: string | undefined,
   today: string,
 ): string[] {
-  return stay.ends_on ? daysFrom(stay.ends_on, back ?? addDays(today, 1)) : [];
+  return stay.ends_on
+    ? daysFrom(stay.ends_on, earlier(back ?? today, today))
+    : [];
+}
+
+/** The earlier of two dates. */
+function earlier(one: string, other: string): string {
+  return one < other ? one : other;
 }
 
 /** "1 meal", "2 meals". */
