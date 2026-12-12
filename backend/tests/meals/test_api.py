@@ -3460,3 +3460,73 @@ def test_the_owner_and_managers_manage_each_others_away_days(
             response = client.post(f"/api/v1/away-days/{row.id}/cancel")
 
     assert response.status_code == status
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a member asks for past away days, staff approve"
+)
+def test_a_member_asks_for_past_away_days_and_a_manager_approves(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1; 18 Nov lunch is confirmed
+    WHEN  Maruf adds away days 18-19 Nov; Hijam (manager) reads the away
+          requests and approves his
+    THEN  the add answers 201, waiting, with no meal written; the approval
+          answers 200, approved and decided by Hijam; November's grid shows
+          Maruf 0, marked Not eating, in every lunch and dinner on 18-19
+          Nov, the confirmed lunch included; no request is left
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    lunch = str(flat.sessions["Lunch"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-18", "meal_session_ids": [lunch]},
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    asked = client.post(
+        "/api/v1/away-days",
+        json={"first_day": "2026-11-18", "last_day": "2026-11-19"},
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    waiting = client.get("/api/v1/away-days/requests").json()["data"]
+    away_id = asked.json()["data"]["away"]["id"]
+    approved = client.post(f"/api/v1/away-days/{away_id}/approve")
+    left = client.get("/api/v1/away-days/requests").json()["data"]
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert asked.status_code == 201
+    assert asked.json()["data"]["away"]["status"] == "pending"
+    assert [each["id"] for each in waiting] == [away_id]
+    assert approved.status_code == 200
+    assert approved.json()["data"]["away"]["status"] == "approved"
+    assert left == []
+    marufs = {
+        (each["served_on"], each["meal_session_id"]): (
+            Decimal(each["own"]),
+            each["sure"],
+        )
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["served_on"] in ("2026-11-18", "2026-11-19")
+    }
+    assert marufs == {
+        (day, str(flat.sessions[kind].id)): (Decimal(0), True)
+        for day in ("2026-11-18", "2026-11-19")
+        for kind in ("Lunch", "Dinner")
+    }
