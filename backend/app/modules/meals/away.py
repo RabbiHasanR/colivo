@@ -20,6 +20,7 @@ from app.modules.homes.models import Home
 from app.modules.meals import eating, service
 from app.modules.meals.constants import (
     ALREADY_AWAY,
+    AWAY_ANSWERED,
     AWAY_CANCELLED,
     AWAY_DECLINED,
     AWAY_MOST_DAYS,
@@ -333,9 +334,15 @@ def approve_away(
 
     Returns:
         The away days, with the meals they changed.
+
+    Raises:
+        HTTPException: 409 for days now overlapping other away days (B17).
     """
-    absence = answer(session, decider, away_id, AbsenceStatus.APPROVED, now)
+    absence = waiting_request(session, decider, away_id)
     [member] = eating.members_of(session, decider, [absence.membership_id])
+    # Away days added since the member asked may overlap the request (B17).
+    check_days(session, member, absence.first_day, absence.last_day, absence.id)
+    answer(session, decider, absence, AbsenceStatus.APPROVED, now)
     changed, skipped = go_away(session, decider, member, days_of(absence), now)
     session.commit()
     return changed_out(session, absence, skipped, changed, now)
@@ -355,37 +362,56 @@ def decline_away(
     Returns:
         The away days, declined.
     """
-    absence = answer(session, decider, away_id, AbsenceStatus.DECLINED, now)
+    absence = waiting_request(session, decider, away_id)
+    answer(session, decider, absence, AbsenceStatus.DECLINED, now)
     session.commit()
     return away_out(absence, session.get_one(Membership, absence.created_by))
 
 
-def answer(
-    session: Session,
-    decider: Membership,
-    away_id: uuid.UUID,
-    status: AbsenceStatus,
-    now: datetime,
+def waiting_request(
+    session: Session, decider: Membership, away_id: uuid.UUID
 ) -> Absence:
-    """Answer a request for away days, kept in the history (B16; not committed).
+    """A request for away days still waiting for an answer.
 
     Args:
         session: The database session.
         decider: The owner or a manager.
         away_id: The request.
-        status: Approved or declined.
-        now: The current time.
 
     Returns:
-        The away days, answered.
+        The request.
+
+    Raises:
+        HTTPException: 404 for another home's or unknown ones; 409 for one
+            no longer waiting (B17).
     """
-    absence = away_in(session, decider, away_id, {AbsenceStatus.PENDING})
+    absence = away_in(session, decider, away_id, set(AbsenceStatus))
+    if absence.status != AbsenceStatus.PENDING:
+        raise HTTPException(409, AWAY_ANSWERED)
+    return absence
+
+
+def answer(
+    session: Session,
+    decider: Membership,
+    absence: Absence,
+    status: AbsenceStatus,
+    now: datetime,
+) -> None:
+    """Answer a request for away days, kept in the history (B16; not committed).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager.
+        absence: The request, waiting.
+        status: Approved or declined.
+        now: The current time.
+    """
     old_values = away_values(absence)
     absence.status = status
     absence.decided_by, absence.decided_at = decider.id, now
     session.add(absence)
     record(session, decider, absence, old_values)
-    return absence
 
 
 # Why away days in a status can't take a change (B5, B15).

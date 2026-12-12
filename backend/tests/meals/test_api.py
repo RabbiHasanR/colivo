@@ -3462,9 +3462,6 @@ def test_the_owner_and_managers_manage_each_others_away_days(
     assert response.status_code == status
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a member asks for past away days, staff approve"
-)
 def test_a_member_asks_for_past_away_days_and_a_manager_approves(
     client: TestClient,
     redis_client: Redis,
@@ -3573,3 +3570,90 @@ def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(
         (str(earlier.id), "Maruf"),
         (str(later.id), "Maruf"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", "requests"), ("POST", "{id}/approve"), ("POST", "{id}/decline")],
+    ids=["list", "approve", "decline"],
+)
+def test_a_member_cant_read_or_answer_away_requests(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov; Maruf (a member) is
+          logged in
+    WHEN  he reads the away requests, or approves or declines his own
+    THEN  it answers 403; the request still waits
+    """
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(method, f"/api/v1/away-days/{path.format(id=asked.id)}")
+
+    assert response.status_code == 403
+    session.refresh(asked)
+    assert asked.status == AbsenceStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+@pytest.mark.parametrize("whose", ["another home", "unknown"])
+def test_another_homes_or_unknown_away_requests_answer_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+    whose: str,
+) -> None:
+    """
+    GIVEN Karim of "Old Fort" (another home) asked for away days 18-19 Nov;
+          Hijam (manager of "Our Flat") is logged in
+    WHEN  he approves or declines Karim's request, or one that doesn't exist
+    THEN  it answers 404 "Away days not found."; Karim's request still waits
+    """
+    karims = away_row(
+        session,
+        member_of_old_fort(session),
+        "2026-11-18",
+        "2026-11-19",
+        AbsenceStatus.PENDING,
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    away_id = karims.id if whose == "another home" else uuid.uuid7()
+
+    response = client.post(f"/api/v1/away-days/{away_id}/{action}")
+
+    assert response.status_code == 404
+    assert response.json()["message"] == "Away days not found."
+    session.refresh(karims)
+    assert karims.status == AbsenceStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+def test_answering_an_away_request_by_an_id_that_isnt_a_uuid_answers_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he approves or declines away request "abc"
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/away-days/abc/{action}")
+
+    assert response.status_code == 422

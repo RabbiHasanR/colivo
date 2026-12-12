@@ -189,9 +189,9 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 
 ### B17 — Answered, cancelled or overlapping requests are refused; members can't answer
 
-- [x] T17.1 unit — `test_answering_a_request_no_longer_waiting_is_refused` (parameterised approve/decline × approved/declined/cancelled): 409 "This away request was already answered or cancelled.", nothing changed
-- [x] T17.2 unit — `test_approving_a_request_that_now_overlaps_is_refused`: approved away days 19 Nov saved straight in the database; approving 18–19 Nov is 409 and nothing changes
-- [x] T17.3 integration — a member's `GET /away-days/requests`, approve and decline: 403 (parameterised)
-- [x] T17.4 integration — another home's request, and an unknown id, on approve and decline: 404 (parameterised)
-- [x] T17.5 integration — approve and decline with an id that isn't a UUID: 422 (each endpoint's one 422; `GET /away-days/requests` takes no input)
+- [x] T17.1 unit — `test_answering_a_request_no_longer_waiting_is_refused` ✅ (parameterised approve/decline × approved/declined/cancelled): 409 "This away request was already answered or cancelled.", nothing changed
+- [x] T17.2 unit — `test_approving_a_request_that_now_overlaps_is_refused` ✅: approved away days 19 Nov saved straight in the database; approving 18–19 Nov is 409 and nothing changes
+- [x] T17.3 integration — a member's `GET /away-days/requests`, approve and decline ✅: 403 (parameterised)
+- [x] T17.4 integration — another home's request, and an unknown id, on approve and decline ✅: 404 (parameterised)
+- [x] T17.5 integration — approve and decline with an id that isn't a UUID ✅: 422 (each endpoint's one 422; `GET /away-days/requests` takes no input)
 - [x] T17.6 web integration — a refused Approve (409) shows the message on the card and keeps the row

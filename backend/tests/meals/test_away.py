@@ -1162,3 +1162,66 @@ def test_a_member_asks_again_after_a_decline(
     )
 
     assert asked.away.status == AbsenceStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+@pytest.mark.parametrize(
+    "status",
+    [AbsenceStatus.APPROVED, AbsenceStatus.DECLINED, AbsenceStatus.CANCELLED],
+    ids=["approved", "declined", "cancelled"],
+)
+def test_answering_a_request_no_longer_waiting_is_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    action: str,
+    status: AbsenceStatus,
+) -> None:
+    """
+    GIVEN Maruf's away days 18-19 Nov, already approved, declined or
+          cancelled
+    WHEN  Hijam (manager) approves or declines them
+    THEN  it is refused with 409 "This away request was already answered or
+          cancelled."; they stay as they were, with nothing in the history
+    """
+    answered = away_row(session, flat.maruf, "2026-11-18", "2026-11-19", status)
+
+    with pytest.raises(HTTPException) as refused:
+        {"approve": away.approve_away, "decline": away.decline_away}[action](
+            session, flat.hijam, answered.id, clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "This away request was already answered or cancelled.",
+    )
+    session.refresh(answered)
+    assert (answered.status, answered.decided_by) == (status, None)
+    assert session.exec(select(ChangeLog)).all() == []
+
+
+def test_approving_a_request_that_now_overlaps_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov; approved away days of
+          his on 19 Nov, saved straight in the database
+    WHEN  Hijam (manager) approves the request
+    THEN  it is refused with 409 "Maruf is already away 19 Nov 2026."; the
+          request still waits, and no meal is written
+    """
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+    away_row(session, flat.maruf, "2026-11-19", "2026-11-19")
+
+    with pytest.raises(HTTPException) as refused:
+        away.approve_away(session, flat.hijam, asked.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Maruf is already away 19 Nov 2026.",
+    )
+    session.refresh(asked)
+    assert asked.status == AbsenceStatus.PENDING
+    assert session.exec(select(MealEntry)).all() == []

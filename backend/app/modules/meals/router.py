@@ -413,6 +413,36 @@ def away_requests(
     return away.away_requests(session, membership)
 
 
+@router.post("/away-days/{away_id}/approve")
+def approve_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Approve an away request: the meals become Not eating; staff only (B16)."""
+    set_response_message(request, "Away request approved")
+    response.status_code = 200
+    return away.approve_away(session, membership, away_id, clock())
+
+
+@router.post("/away-days/{away_id}/decline")
+def decline_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayOut:
+    """Decline an away request: kept, no meal written; staff only (B16)."""
+    set_response_message(request, "Away request declined")
+    response.status_code = 200
+    return away.decline_away(session, membership, away_id, clock())
+
+
 @router.patch("/away-days/{away_id}")
 def change_away(
     request: Request,
