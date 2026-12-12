@@ -287,6 +287,17 @@ function mealMonth(openFrom, locked = false) {
 }
 
 const API = {
+  // A member's page reads their away days (Phase 3c, B11): none.
+  'away-days': [],
+  // And their stays (Phase 3b, B4): one each, since they joined.
+  'members/m2/stays': {
+    editable: true,
+    stays: [{ id: 'st2', starts_on: '2026-09-01', ends_on: null }],
+  },
+  'members/m3/stays': {
+    editable: true,
+    stays: [{ id: 'st3', starts_on: '2026-10-15', ends_on: null }],
+  },
   // Plan days lists these (B66): away for a weekend, and a few big lunches.
   'meal-entries/planned': [
     {
@@ -855,6 +866,12 @@ const AWAY = {
   ],
 };
 
+/** Maruf's away days as the owner sees them on his page (Phase 3c, B11). */
+const STAFF_AWAY = [
+  { ...AWAY['away-days'][0], added_by: 'Rabbi Hasan' },
+  AWAY['away-days'][1],
+];
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -1036,6 +1053,21 @@ const PAGES = [
   },
   { name: 'member-page', path: '/members/m2', loggedIn: true },
   { name: 'member-page-no-id', path: '/members/m3', loggedIn: true },
+  {
+    // Maruf's Away days card, one added by Rabbi (Phase 3c, B11).
+    name: 'member-page-away',
+    path: '/members/m3',
+    loggedIn: true,
+    api: { 'away-days': STAFF_AWAY },
+  },
+  {
+    // Add away days on his card, past days allowed (B12).
+    name: 'member-page-away-add',
+    path: '/members/m3',
+    loggedIn: true,
+    click: '[data-test-away-add]',
+    api: { 'away-days': STAFF_AWAY },
+  },
   {
     name: 'member-page-photo',
     path: '/members/m2',

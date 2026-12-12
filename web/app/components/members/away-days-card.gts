@@ -127,7 +127,7 @@ export default class AwayDaysCard extends Component<AwayDaysCardSignature> {
         <ul class="flex flex-col divide-y divide-line">
           {{#each this.list as |away|}}
             <li
-              class="flex min-h-touch flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
+              class="flex min-h-touch items-center justify-between gap-3 py-2"
               data-test-away-row={{away.id}}
             >
               <span class="flex min-w-0 flex-col">
