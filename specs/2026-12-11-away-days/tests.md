@@ -143,3 +143,55 @@ Add away days, No away days., "Add/Change Maruf's away days".
 
 No new 403, 404 or 422 tests: no endpoint is added, and T10.1–T10.4 and
 T8.1 still cover them.
+
+## Group 4 — Past days by request
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_a_member_asks_for_past_away_days_and_a_manager_approves`
+— GIVEN Maruf eats Lunch and Dinner by default and 18 Nov Lunch is confirmed;
+WHEN Maruf adds 18–19 Nov (201, waiting, no meal written), Hijam reads the
+away requests and approves his; THEN 200, the away days are approved and
+decided by Hijam, November's grid shows Maruf 0 ✗ in every Lunch and Dinner
+on 18–19 Nov, the confirmed one included, and the requests list is empty.
+Web acceptance: `web/tests/acceptance/away-days-test.ts` › a manager
+approves an away request on Home — Hijam on Home sees Needs you with "Maruf ·
+Away 18–19 Nov", presses Approve; one approve is sent and the row goes with
+nothing read again.
+
+Design choices approved with the sketch (12 Dec 2026): a request row names
+the member through `added_by`; a request blocks overlapping away days;
+changing a request or declined days is 409; the words "Days before today
+wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
+`test_away_days_are_refused_and_nothing_saved` loses its "before today" case
+(B7 said 400 "until B15"), and `AWAY_FROM_TODAY` goes.
+
+### B15 — A member's past days are a request: nothing changes until answered
+
+- [x] T15.1 unit — `test_a_members_past_days_are_a_request_with_nothing_written` (`test_away.py`): Maruf adds 18–23 Nov on 21 Nov; the row is pending, no meal is written, the answer has no `today` or `month` change and nothing skipped
+- [x] T15.2 unit — `test_a_request_blocks_overlapping_away_days`: with Maruf's request 18–19 Nov, adding 19–22 Nov is 409 "Maruf is already away 18–19 Nov 2026."
+- [x] T15.3 unit — `test_a_member_cancels_their_request`: the request is cancelled whole; no meal changes
+- [x] T15.4 unit — `test_waiting_or_declined_away_days_cant_be_changed` (parameterised): 409 "These away days wait for the owner or a manager. Cancel them and ask again." / "These away days were declined."
+- [x] T15.5 unit — `test_a_request_doesnt_make_anyone_away`: with Maruf's request covering today, his default counts and he can still change today's meals
+- [x] T15.6 web integration — I'm away has no earliest day and says "Days before today wait for the owner or a manager."
+- [x] T15.7 web integration — the dialog's rows: "Waiting for the owner or a manager" with Cancel only; "Declined" with no buttons
+- [x] T15.8 web integration — the Away days card shows the same tags and buttons
+
+### B16 — The owner and managers approve or decline away requests
+
+- [x] T16.1 integration — `GET /away-days/requests` from Hijam: the home's waiting requests only, oldest first, each with `added_by`
+- [x] T16.2 unit — `test_approving_writes_the_meals_in_the_same_save`: Hijam approves Maruf's 18–19 Nov; approved, decided by Hijam at 10:00; every Lunch and Dinner 0 ✗, confirmed 18 Nov Lunch included; nothing skipped
+- [x] T16.3 unit — `test_declining_keeps_the_request_and_writes_nothing`: declined, decided by Hijam; no meal written
+- [x] T16.4 unit — `test_answers_are_kept_in_history` (parameterised approve/decline): an `absence` update with the old and new status, by Hijam
+- [x] T16.5 unit — `test_a_member_asks_again_after_a_decline`: declined 18–19 Nov doesn't block a new request for the same days
+- [x] T16.6 unit — `test_absence_decided_checks` (`test_models.py`): the database refuses `decided_by` without `decided_at`, and a pending row with `decided_at`
+- [x] T16.7 web integration — Change requests lists away requests under meal requests ("Maruf · Away 18–19 Nov · Visiting family", Approve, Decline); the count tag counts both
+- [x] T16.8 web integration — Approve or Decline (parameterised) sends one request and the row goes; an approval's answer shows on Home (Maruf away until …) with nothing read again
+- [x] T16.9 web acceptance — Home and Meals read the away requests on every visit for the owner and managers; a member's Meals reads none
+
+### B17 — Answered, cancelled or overlapping requests are refused; members can't answer
+
+- [x] T17.1 unit — `test_answering_a_request_no_longer_waiting_is_refused` (parameterised approve/decline × approved/declined/cancelled): 409 "This away request was already answered or cancelled.", nothing changed
+- [x] T17.2 unit — `test_approving_a_request_that_now_overlaps_is_refused`: approved away days 19 Nov saved straight in the database; approving 18–19 Nov is 409 and nothing changes
+- [x] T17.3 integration — a member's `GET /away-days/requests`, approve and decline: 403 (parameterised)
+- [x] T17.4 integration — another home's request, and an unknown id, on approve and decline: 404 (parameterised)
+- [x] T17.5 integration — approve and decline with an id that isn't a UUID: 422 (each endpoint's one 422; `GET /away-days/requests` takes no input)
+- [x] T17.6 web integration — a refused Approve (409) shows the message on the card and keeps the row
