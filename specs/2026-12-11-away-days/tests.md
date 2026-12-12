@@ -245,4 +245,4 @@ tint.
 
 ### End of phase
 
-- [x] E2E — `web/e2e/away-days.spec.ts`, as in plan.md
+- [x] E2E — `web/e2e/away-days.spec.ts` ✅, as in plan.md
