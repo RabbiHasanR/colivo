@@ -88,6 +88,11 @@ export default class MemberPage extends Component<MemberPageSignature> {
     this.dialog = null;
   }
 
+  /** Their away days, when read: none is still a card, to add some (B11). */
+  get away(): { list: AwayDay[] } | null {
+    return this.args.away ? { list: this.args.away } : null;
+  }
+
   get stays(): Stays | undefined {
     return this.readAgain ?? this.args.stays;
   }
@@ -127,8 +132,8 @@ export default class MemberPage extends Component<MemberPageSignature> {
         {{#if this.stays}}
           <StaysCard @member={{member}} @stays={{this.stays}} />
         {{/if}}
-        {{#if @away}}
-          <AwayDaysCard @member={{member}} @away={{@away}} />
+        {{#if this.away}}
+          <AwayDaysCard @member={{member}} @away={{this.away.list}} />
         {{/if}}
         {{#if (eq this.dialog "deactivate")}}
           <DeactivateDialog

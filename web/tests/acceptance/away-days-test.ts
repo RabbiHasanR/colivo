@@ -90,58 +90,53 @@ module('Acceptance | away days', function (hooks) {
       .hasText("You're away until 23 Nov. Shorten your away days first.");
   });
 
-  test.todo(
-    "acceptance: the owner adds away days on a member's page",
-    async function (assert) {
-      // GIVEN Maruf, with no away days; Rabbi (owner) is logged in on 21 Nov
-      // WHEN  Rabbi opens Maruf's page, presses Add away days, picks 18-19
-      //       Nov and saves
-      // THEN  Maruf's away days are read once, with the page; one add is
-      //       sent for Maruf, 18-19 Nov; the Away days card shows
-      //       "18–19 Nov 2026", added by Rabbi Hasan, with nothing read again
-      const maruf = member();
-      const sent: AwayFields[] = [];
-      const log = requestLog();
-      const days = awayDay('away-1', '2026-11-18', '2026-11-19', {
+  test("acceptance: the owner adds away days on a member's page", async function (assert) {
+    // GIVEN Maruf, with no away days; Rabbi (owner) is logged in on 21 Nov
+    // WHEN  Rabbi opens Maruf's page, presses Add away days, picks 18-19
+    //       Nov and saves
+    // THEN  Maruf's away days are read once, with the page; one add is
+    //       sent for Maruf, 18-19 Nov; the Away days card shows
+    //       "18–19 Nov 2026", added by Rabbi Hasan, with nothing read again
+    const maruf = member();
+    const sent: AwayFields[] = [];
+    const log = requestLog();
+    const days = awayDay('away-1', '2026-11-18', '2026-11-19', {
+      membership_id: maruf.id,
+      added_by: 'Rabbi Hasan',
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...membersApi([owner, maruf]),
+      awayDaysApi([]),
+      addAwayApi(awayChanged(days, null), sent),
+    );
+    await visit(`/members/${maruf.id}`);
+
+    assert.deepEqual(
+      (await log.sent()).filter((each) => each.includes('away-days')),
+      [`GET away-days?membership_id=${maruf.id}`],
+    );
+    assert.dom('[data-test-away-card]').includesText('No away days.');
+    log.clear();
+    await click('[data-test-away-add]');
+    await fillIn('[data-test-away-from]', '2026-11-18');
+    await fillIn('[data-test-away-to]', '2026-11-19');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(await log.sent(), ['POST away-days']);
+    assert.deepEqual(sent, [
+      {
         membership_id: maruf.id,
-        added_by: 'Rabbi Hasan',
-      });
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...membersApi([owner, maruf]),
-        awayDaysApi([]),
-        addAwayApi(awayChanged(days, null), sent),
-      );
-      await visit(`/members/${maruf.id}`);
-
-      assert.deepEqual(
-        (await log.sent()).filter((each) => each.includes('away-days')),
-        [`GET away-days?membership_id=${maruf.id}`],
-      );
-      assert.dom('[data-test-away-card]').includesText('No away days.');
-      log.clear();
-      await click('[data-test-away-add]');
-      await fillIn('[data-test-away-from]', '2026-11-18');
-      await fillIn('[data-test-away-to]', '2026-11-19');
-      await click('[data-test-away-save]');
-
-      assert.deepEqual(await log.sent(), ['POST away-days']);
-      assert.deepEqual(sent, [
-        {
-          membership_id: maruf.id,
-          first_day: '2026-11-18',
-          last_day: '2026-11-19',
-        },
-      ]);
-      assert
-        .dom('[data-test-away-row="away-1"]')
-        .includesText('18–19 Nov 2026');
-      assert
-        .dom('[data-test-away-row="away-1"]')
-        .includesText('Added by Rabbi Hasan');
-    },
-  );
+        first_day: '2026-11-18',
+        last_day: '2026-11-19',
+      },
+    ]);
+    assert.dom('[data-test-away-row="away-1"]').includesText('18–19 Nov 2026');
+    assert
+      .dom('[data-test-away-row="away-1"]')
+      .includesText('Added by Rabbi Hasan');
+  });
 
   test("a member on someone's page sees no away days and reads none", async function (assert) {
     // GIVEN Hijam, a member of "Our Flat"
