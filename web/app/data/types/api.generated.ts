@@ -1443,6 +1443,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/away-days/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Away Requests
+         * @description The home's away requests waiting for an answer; staff only (B16).
+         */
+        get: operations["away_requests_api_v1_away_days_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/away-days/{away_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Away
+         * @description Approve an away request: the meals become Not eating; staff only (B16).
+         */
+        post: operations["approve_away_api_v1_away_days__away_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/away-days/{away_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Away
+         * @description Decline an away request: kept, no meal written; staff only (B16).
+         */
+        post: operations["decline_away_api_v1_away_days__away_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/away-days/{away_id}": {
         parameters: {
             query?: never;
@@ -1489,10 +1549,13 @@ export interface components {
     schemas: {
         /**
          * AbsenceStatus
-         * @description Where away days are: approved (away) or cancelled (kept, B5).
+         * @description Where away days are.
+         *
+         *     Approved (away), cancelled (kept, B5), or a member's request for past
+         *     days, pending or declined (B15, B16).
          * @enum {string}
          */
-        AbsenceStatus: "approved" | "cancelled";
+        AbsenceStatus: "approved" | "cancelled" | "pending" | "declined";
         /**
          * AttachmentPurpose
          * @description What a file is for: its allowed types and size, who uploads and sees it.
@@ -3446,6 +3509,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["AwayChangedOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[AwayOut] */
+        StandardResponse_AwayOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["AwayOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -6946,6 +7019,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    away_requests_api_v1_away_days_requests_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_AwayOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_away_api_v1_away_days__away_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                away_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_away_api_v1_away_days__away_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                away_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_AwayOut_"];
                 };
             };
             /** @description Validation Error */

@@ -5073,6 +5073,184 @@
         }
       }
     },
+    "/api/v1/away-days/requests": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Away Requests",
+        "description": "The home's away requests waiting for an answer; staff only (B16).",
+        "operationId": "away_requests_api_v1_away_days_requests_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AwayOut"
+                  },
+                  "title": "Response Away Requests Api V1 Away Days Requests Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_AwayOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/away-days/{away_id}/approve": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Approve Away",
+        "description": "Approve an away request: the meals become Not eating; staff only (B16).",
+        "operationId": "approve_away_api_v1_away_days__away_id__approve_post",
+        "parameters": [
+          {
+            "name": "away_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Away Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AwayChangedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/away-days/{away_id}/decline": {
+      "post": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Decline Away",
+        "description": "Decline an away request: kept, no meal written; staff only (B16).",
+        "operationId": "decline_away_api_v1_away_days__away_id__decline_post",
+        "parameters": [
+          {
+            "name": "away_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Away Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_AwayOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/away-days/{away_id}": {
       "patch": {
         "tags": [
@@ -5212,10 +5390,12 @@
         "type": "string",
         "enum": [
           "approved",
-          "cancelled"
+          "cancelled",
+          "pending",
+          "declined"
         ],
         "title": "AbsenceStatus",
-        "description": "Where away days are: approved (away) or cancelled (kept, B5)."
+        "description": "Where away days are.\n\nApproved (away), cancelled (kept, B5), or a member's request for past\ndays, pending or declined (B15, B16)."
       },
       "AttachmentPurpose": {
         "type": "string",
@@ -9848,6 +10028,48 @@
           "message"
         ],
         "title": "StandardResponse[AwayChangedOut]"
+      },
+      "StandardResponse_AwayOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[AwayOut]"
       },
       "StandardResponse_BillCategoryOut_": {
         "properties": {
