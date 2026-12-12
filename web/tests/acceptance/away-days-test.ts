@@ -239,61 +239,110 @@ module('Acceptance | away days', function (hooks) {
     assert.false((await log.sent()).includes('GET away-days/requests'));
   });
 
-  test.todo(
-    'acceptance: everyone sees who is away on Members and the meal grid',
-    async function (assert) {
-      // GIVEN Maruf (a member) is logged in on 21 Nov; he is away 20–22 Nov
-      // WHEN  he opens Members, then Meals
-      // THEN  his row in Members says "Away until 22 Nov", and nobody else's
-      //       does; on the grid his cells on 20–22 Nov are shaded and read
-      //       "away", and 19 Nov isn't
-      const maruf = member({ away_until: '2026-11-22' });
-      worker.use(
-        loggedInAs('member'),
-        publicMembersApi([owner, maruf]),
-        mealMonthApi(
-          mealMonth({
-            members: [
-              gridMember(HIJAM_ID, 'Hijam Shusil'),
-              {
-                ...gridMember(MARUF_ID, 'Maruf'),
-                away: [
-                  {
-                    id: 'away-1',
-                    first_day: '2026-11-20',
-                    last_day: '2026-11-22',
-                  },
-                ],
-              },
-              gridMember(RABBI_ID, 'Rabbi Hasan'),
-            ],
-          }),
-        ),
-      );
+  test('an away days answer shades the cached grid with nothing read again', async function (assert) {
+    // GIVEN Hijam (manager) has seen November's grid on Meals; it is 21 Nov
+    // WHEN  he adds away days 20–22 Nov on Maruf's page, then opens Meals
+    // THEN  Maruf's cells on 20–22 Nov read "away", and the month isn't
+    //       read again
+    const maruf = member({ id: MARUF_ID });
+    const log = requestLog();
+    const days = awayDay('away-1', '2026-11-20', '2026-11-22', {
+      added_by: 'Hijam Shusil',
+    });
+    const november = mealMonth();
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      ...membersApi([owner, maruf]),
+      mealMonthApi(november),
+      awayRequestsApi([]),
+      awayDaysApi([]),
+      ...mealSessionsApi(),
+      addAwayApi(
+        awayChanged(days, null, {
+          month: {
+            month: november.month,
+            cells: [],
+            day_totals: [],
+            column_totals: [],
+            total: november.total,
+          },
+        }),
+      ),
+    );
+    await visit('/meals');
+    await visit(`/members/${MARUF_ID}`);
+    await click('[data-test-away-add]');
+    await fillIn('[data-test-away-from]', '2026-11-20');
+    await fillIn('[data-test-away-to]', '2026-11-22');
+    await click('[data-test-away-save]');
+    log.clear();
 
-      await visit('/members');
+    await visit('/meals');
 
-      assert
-        .dom('[data-test-member-row="Maruf"] [data-test-away-until]')
-        .hasText('Away until 22 Nov');
-      assert
-        .dom('[data-test-member-row="Rabbi Hasan"] [data-test-away-until]')
-        .doesNotExist();
+    assert
+      .dom(
+        `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-21"] [data-test-away]`,
+      )
+      .hasText('away');
+    assert.deepEqual(
+      (await log.sent()).filter((each) => each.startsWith('GET meals')),
+      [],
+    );
+  });
 
-      await visit('/meals');
+  test('acceptance: everyone sees who is away on Members and the meal grid', async function (assert) {
+    // GIVEN Maruf (a member) is logged in on 21 Nov; he is away 20–22 Nov
+    // WHEN  he opens Members, then Meals
+    // THEN  his row in Members says "Away until 22 Nov", and nobody else's
+    //       does; on the grid his cells on 20–22 Nov are shaded and read
+    //       "away", and 19 Nov isn't
+    const maruf = member({ away_until: '2026-11-22' });
+    worker.use(
+      loggedInAs('member'),
+      publicMembersApi([owner, maruf]),
+      mealMonthApi(
+        mealMonth({
+          members: [
+            gridMember(HIJAM_ID, 'Hijam Shusil'),
+            {
+              ...gridMember(MARUF_ID, 'Maruf'),
+              away: [
+                {
+                  id: 'away-1',
+                  first_day: '2026-11-20',
+                  last_day: '2026-11-22',
+                },
+              ],
+            },
+            gridMember(RABBI_ID, 'Rabbi Hasan'),
+          ],
+        }),
+      ),
+    );
 
-      for (const day of ['2026-11-20', '2026-11-21', '2026-11-22']) {
-        assert
-          .dom(
-            `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:${day}"] [data-test-away]`,
-          )
-          .hasText('away', day);
-      }
+    await visit('/members');
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-away-until]')
+      .hasText('Away until 22 Nov');
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-away-until]')
+      .doesNotExist();
+
+    await visit('/meals');
+
+    for (const day of ['2026-11-20', '2026-11-21', '2026-11-22']) {
       assert
         .dom(
-          `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-19"] [data-test-away]`,
+          `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:${day}"] [data-test-away]`,
         )
-        .doesNotExist();
-    },
-  );
+        .hasText('away', day);
+    }
+    assert
+      .dom(
+        `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-19"] [data-test-away]`,
+      )
+      .doesNotExist();
+  });
 });

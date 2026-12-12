@@ -1,6 +1,7 @@
 /** Words for away days (Phase 3c). */
 import { dayMonth } from './dates';
 import { firstName } from './meals';
+import { monthEnd } from './months';
 
 /** Someone living in the home today, and their last away day if away. */
 interface Living {
@@ -69,4 +70,50 @@ export function canChangeAway({ status }: { status: string }): boolean {
 /** Whether away days can be cancelled: approved ones, or a request waiting (B15). */
 export function canCancelAway({ status }: { status: string }): boolean {
   return status === 'approved' || status === 'pending';
+}
+
+/** Away days as the grid shades them. */
+interface Shaded {
+  id: string;
+  first_day: string;
+  last_day: string;
+}
+
+/** Away days as an answer gives them. */
+interface Answered extends Shaded {
+  membership_id: string;
+  status: string;
+}
+
+/** A meal grid: its month, and each member's away days. */
+interface Grid {
+  month: string;
+  members: Array<{ membership_id: string; away: Shaded[] }>;
+}
+
+/**
+ * The grid's members after an away days answer (B20): the member's away
+ * days first day first, with the answer's in place of theirs while they
+ * are approved and touch the grid's month.
+ */
+export function gridWithAway<G extends Grid>(
+  grid: G,
+  away: Answered,
+): Pick<G, 'members'> {
+  const shown =
+    away.status === 'approved' &&
+    away.first_day <= monthEnd(grid.month) &&
+    away.last_day >= grid.month;
+  const { id, first_day, last_day } = away;
+  return {
+    members: grid.members.map((member) => {
+      if (member.membership_id !== away.membership_id) return member;
+      const others = member.away.filter((each) => each.id !== id);
+      const kept = shown ? [...others, { id, first_day, last_day }] : others;
+      return {
+        ...member,
+        away: kept.sort((a, b) => a.first_day.localeCompare(b.first_day)),
+      };
+    }),
+  };
 }

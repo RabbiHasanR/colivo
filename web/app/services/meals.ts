@@ -57,6 +57,7 @@ import {
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
+import { gridWithAway } from '../utils/away';
 import { addDays } from '../utils/dates';
 import { monthEnd } from '../utils/months';
 
@@ -619,11 +620,17 @@ export default class MealsService extends Service {
   }
 
   /**
-   * Away days' answer on the page, with nothing read again (B2, B4): its
-   * meals as a plan's, and whether the member is away today.
+   * Away days' answer on the page, with nothing read again (B2, B4, B20):
+   * its meals as a plan's, the grid's shading, and whether the member is
+   * away today.
    */
   private showAway(answer: AwayChanged, before?: AwayDay): void {
     this.showChanges(answer);
+    if (answer.month) {
+      this.showInMonth(answer.month.month, (grid) =>
+        gridWithAway(grid, answer.away),
+      );
+    }
     this.otherMonthsStale(answer, before);
     if (this.today) {
       const memberId = answer.away.membership_id;

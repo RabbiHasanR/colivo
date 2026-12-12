@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
-import { awayTodayText, withAway } from 'colivo-web/utils/away';
-import { awayDay } from 'colivo-web/tests/helpers/meals';
+import { awayTodayText, gridWithAway, withAway } from 'colivo-web/utils/away';
+import {
+  MARUF_ID,
+  RABBI_ID,
+  awayDay,
+  gridMember,
+  mealMonth,
+} from 'colivo-web/tests/helpers/meals';
 
 module('Unit | Utils | away', function () {
   test('awayTodayText names everyone away today, by first name', function (assert) {
@@ -38,5 +44,68 @@ module('Unit | Utils | away', function () {
     assert.deepEqual(withAway([late, early], middle), [late, middle, early]);
     assert.deepEqual(withAway([late, early], longer), [late, longer]);
     assert.deepEqual(withAway([late, early], cancelled), [early]);
+  });
+
+  test("gridWithAway puts an answer's away days on the grid", function (assert) {
+    // GIVEN November's grid: Maruf away 2-3 Nov and 25-27 Nov
+    // WHEN  an answer comes back for Maruf: new days 10-12 Nov, the 2-3 Nov
+    //       ones changed to 2-4 Nov, the 25-27 Nov ones cancelled, a request
+    //       for 15 Nov, or days in December only
+    // THEN  his away days are first day first: the new ones between the
+    //       others, the changed ones in place of theirs, the cancelled ones
+    //       gone; a request and December's change nothing; Rabbi's stay none
+    const early = {
+      id: 'early',
+      first_day: '2026-11-02',
+      last_day: '2026-11-03',
+    };
+    const late = {
+      id: 'late',
+      first_day: '2026-11-25',
+      last_day: '2026-11-27',
+    };
+    const grid = mealMonth({
+      members: [
+        { ...gridMember(MARUF_ID, 'Maruf'), away: [early, late] },
+        gridMember(RABBI_ID, 'Rabbi Hasan'),
+      ],
+    });
+    const marufs = (answer: ReturnType<typeof awayDay>) =>
+      gridWithAway(grid, answer).members.map(({ away }) => away);
+    const middle = {
+      id: 'middle',
+      first_day: '2026-11-10',
+      last_day: '2026-11-12',
+    };
+    const cases: Array<[string, ReturnType<typeof awayDay>, object[]]> = [
+      [
+        'new',
+        awayDay('middle', '2026-11-10', '2026-11-12'),
+        [early, middle, late],
+      ],
+      [
+        'changed',
+        awayDay('early', '2026-11-02', '2026-11-04'),
+        [{ ...early, last_day: '2026-11-04' }, late],
+      ],
+      [
+        'cancelled',
+        awayDay('late', '2026-11-25', '2026-11-27', { status: 'cancelled' }),
+        [early],
+      ],
+      [
+        'a request',
+        awayDay('asked', '2026-11-15', '2026-11-15', { status: 'pending' }),
+        [early, late],
+      ],
+      [
+        'December',
+        awayDay('december', '2026-12-02', '2026-12-04'),
+        [early, late],
+      ],
+    ];
+    for (const [name, answer, expected] of cases) {
+      assert.deepEqual(marufs(answer), [expected, []], name);
+    }
   });
 });

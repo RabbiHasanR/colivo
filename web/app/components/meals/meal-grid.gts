@@ -1,7 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { concat, fn } from '@ember/helper';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
@@ -150,6 +150,13 @@ function livedOn(column: Column, day: string): boolean {
   return column.member.lived_days.includes(day);
 }
 
+/** Whether a cell's member was away that day (Phase 3c, B20). */
+function awayOn(column: Column, day: string): boolean {
+  return column.member.away.some(
+    (away) => away.first_day <= day && day <= away.last_day,
+  );
+}
+
 /** Why a "—" cell can't change (B91): "Maruf didn't live here on 9 Nov". */
 function notLivingText(column: Column, day: string): string {
   return `${column.member.name} didn't live here on ${dayMonth(day)}`;
@@ -236,7 +243,9 @@ const CellContent: TOC<{
     (entryIn @grid @column @day)
     as |entry|
   }}{{#if entry}}
-      <AnswerMark @meal={{entry}} />{{/if}}{{/let}}
+      <AnswerMark @meal={{entry}} />{{/if}}{{/let}}{{#if
+    (awayOn @column @day)
+  }}<span class="sr-only" data-test-away> away</span>{{/if}}
 </template>;
 
 /**
@@ -331,7 +340,21 @@ export default class MealGrid extends Component<{
                   data-test-day={{day.served_on}}
                 >{{dayLabel @grid day.served_on}}</th>
                 {{#each (columnsOf @grid) as |column|}}
-                  <td class="{{CELL}} text-center">
+                  <td
+                    class="{{CELL}}
+                      text-center
+                      {{if (awayOn column day.served_on) 'bg-page'}}"
+                    data-test-away-cell={{if
+                      (awayOn column day.served_on)
+                      (concat
+                        column.member.membership_id
+                        ":"
+                        column.session.id
+                        ":"
+                        day.served_on
+                      )
+                    }}
+                  >
                     {{#if (opens @grid column day.served_on)}}
                       <button
                         type="button"
