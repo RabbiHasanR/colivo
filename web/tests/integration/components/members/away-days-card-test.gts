@@ -10,6 +10,7 @@ import {
   awayDay,
   cancelAwayApi,
   changeAwayApi,
+  mealSessionsApi,
   type AwayChangeFields,
   type AwayFields,
 } from 'colivo-web/tests/helpers/meals';
@@ -95,7 +96,11 @@ module('Integration | Component | members/away-days-card', function (hooks) {
       membership_id: MARUF.id,
       added_by: 'Rabbi Hasan',
     });
-    worker.use(log.handler, addAwayApi(awayChanged(added, null), sent));
+    worker.use(
+      log.handler,
+      addAwayApi(awayChanged(added, null), sent),
+      ...mealSessionsApi(),
+    );
     const list: never[] = [];
     await render(
       <template>
@@ -120,7 +125,7 @@ module('Integration | Component | members/away-days-card', function (hooks) {
         last_day: '2026-11-19',
       },
     ]);
-    assert.deepEqual(await log.sent(), ['POST away-days']);
+    assert.deepEqual(await log.sent(), ['GET meal-sessions', 'POST away-days']);
     assert.dom('[data-test-away-form-dialog]').doesNotExist();
     assert
       .dom('[data-test-away-row="new"] [data-test-away-days-text]')
@@ -139,7 +144,10 @@ module('Integration | Component | members/away-days-card', function (hooks) {
       note: 'Visiting family',
     });
     const changed = { ...days, first_day: '2026-11-18' };
-    worker.use(changeAwayApi(awayChanged(changed, null), sent));
+    worker.use(
+      changeAwayApi(awayChanged(changed, null), sent),
+      ...mealSessionsApi(),
+    );
     const list = [days];
     await render(
       <template>

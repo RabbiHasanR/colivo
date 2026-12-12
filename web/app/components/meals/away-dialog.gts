@@ -135,6 +135,8 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
           @from={{@today}}
           @fromHint="Days before today wait for the owner or a manager."
           @away={{this.editing}}
+          @sessions={{@sessions}}
+          @requestBefore={{@today}}
           @onSaved={{this.saved}}
         >
           {{#if this.skipped}}

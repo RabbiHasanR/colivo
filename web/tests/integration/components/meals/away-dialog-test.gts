@@ -270,4 +270,75 @@ module('Integration | Component | meals/away-dialog', function (hooks) {
       .hasText('18–19 Nov Waiting for the owner or a manager Cancel');
     assert.dom('[data-test-away-row="away-1"]').hasText('10–11 Nov Declined');
   });
+
+  test('a guest meals field per session sends only the counts typed', async function (assert) {
+    // GIVEN Lunch and Dinner are on; Maruf is away 23–25 Nov
+    // WHEN  he adds away days to 23 Nov, or changes his 23–25 Nov, typing 1
+    //       guest meal at Dinner and nothing at Lunch, and saves
+    // THEN  the form has "Guest meals · Lunch" and "Guest meals · Dinner";
+    //       what is sent has Dinner's 1 guest meal only
+    const dinner = [{ meal_session_id: 'dinner', guests: '1' }];
+    const days = awayDay('away-1', '2026-11-23', '2026-11-25');
+    const cases: Array<['add' | 'change', object]> = [
+      ['add', { first_day: TODAY, last_day: '2026-11-23', guests: dinner }],
+      ['change', { guests: dinner }],
+    ];
+    const close = () => {};
+    for (const [action, expected] of cases) {
+      const added: AwayFields[] = [];
+      const changed: AwayChangeFields[] = [];
+      worker.use(
+        awayDaysApi([days]),
+        addAwayApi(awayChanged(days, null), added),
+        changeAwayApi(awayChanged(days, null), changed),
+      );
+      await render(
+        <template>
+          <AwayDialog
+            @today={{TODAY}}
+            @sessions={{SESSIONS}}
+            @onClose={{close}}
+          />
+        </template>,
+      );
+
+      if (action === 'change') {
+        await click('[data-test-away-change="away-1"]');
+      } else {
+        await fillIn('[data-test-away-to]', '2026-11-23');
+      }
+      assert
+        .dom(`[data-test-away-guests="${LUNCH_ID}"]`)
+        .exists(`${action}: Lunch`);
+      assert
+        .dom('[data-test-away-guests-label="dinner"]')
+        .hasText('Guest meals · Dinner', action);
+      await fillIn('[data-test-away-guests="dinner"]', '1');
+      await click('[data-test-away-save]');
+
+      assert.deepEqual([...added, ...changed], [expected], action);
+    }
+  });
+
+  test("a member's days before today have no guest meals fields", async function (assert) {
+    // GIVEN it is 21 Nov
+    // WHEN  Maruf sets From to 19 Nov, days that wait for an answer
+    // THEN  the guest meals fields go; From today again, they are back
+    worker.use(awayDaysApi([]));
+    const close = () => {};
+    await render(
+      <template>
+        <AwayDialog
+          @today={{TODAY}}
+          @sessions={{SESSIONS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    await fillIn('[data-test-away-from]', '2026-11-19');
+    assert.dom('[data-test-away-guests]').doesNotExist();
+    await fillIn('[data-test-away-from]', TODAY);
+    assert.dom('[data-test-away-guests]').exists({ count: 2 });
+  });
 });

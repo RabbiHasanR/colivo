@@ -24,6 +24,7 @@ import {
   LUNCH_ID,
   mealMonth,
   mealMonthApi,
+  mealSessionsApi,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -117,6 +118,7 @@ module('Acceptance | away days', function (hooks) {
       ...membersApi([owner, maruf]),
       awayDaysApi([]),
       addAwayApi(awayChanged(days, null), sent),
+      ...mealSessionsApi(),
     );
     await visit(`/members/${maruf.id}`);
 
@@ -131,7 +133,7 @@ module('Acceptance | away days', function (hooks) {
     await fillIn('[data-test-away-to]', '2026-11-19');
     await click('[data-test-away-save]');
 
-    assert.deepEqual(await log.sent(), ['POST away-days']);
+    assert.deepEqual(await log.sent(), ['GET meal-sessions', 'POST away-days']);
     assert.deepEqual(sent, [
       {
         membership_id: maruf.id,

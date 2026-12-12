@@ -5,7 +5,7 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
-import type { AwayChanged, AwayDay } from '../../services/meals';
+import type { AwayChanged, AwayDay, MealSession } from '../../services/meals';
 import type { Member } from '../../services/members';
 import { canCancelAway, canChangeAway, withAway } from '../../utils/away';
 import { todayIn } from '../../utils/dates';
@@ -51,6 +51,8 @@ export default class AwayDaysCard extends Component<AwayDaysCardSignature> {
   /** The list after this card's changes, and the list they were made to. */
   @tracked changed: AwayDay[] | null = null;
   @tracked changedFrom: AwayDay[] | null = null;
+  /** The sessions that are on, for the form's guest meals (B18). */
+  @tracked sessions: MealSession[] = [];
 
   /** The list: as changed here, unless the route read it again since. */
   get list(): AwayDay[] {
@@ -72,11 +74,19 @@ export default class AwayDaysCard extends Component<AwayDaysCardSignature> {
     return this.editing ? `Change ${whose}` : `Add ${whose}`;
   }
 
-  @action add(): void {
+  /** The meal sessions that are on, read before the form opens (B18). */
+  async readSessions(): Promise<void> {
+    const sessions = await this.meals.readSessions();
+    this.sessions = sessions.filter((each) => each.is_on);
+  }
+
+  @action async add(): Promise<void> {
+    await this.readSessions();
     this.adding = true;
   }
 
-  @action edit(away: AwayDay): void {
+  @action async edit(away: AwayDay): Promise<void> {
+    await this.readSessions();
     this.editing = away;
   }
 
@@ -184,6 +194,7 @@ export default class AwayDaysCard extends Component<AwayDaysCardSignature> {
           @from={{this.today}}
           @membershipId={{@member.id}}
           @away={{this.editing}}
+          @sessions={{this.sessions}}
           @onSaved={{this.saved}}
         />
       </FormDialog>

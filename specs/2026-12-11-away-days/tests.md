@@ -225,8 +225,8 @@ tint.
 - [x] T18.5 unit — `test_guest_meals_in_an_off_or_unknown_session_are_refused` ✅ (parameterised): off is 400 "Breakfast is off in this home."; another home's or an unknown session is 404; nothing saved
 - [x] T18.6 integration — `POST /away-days` ✅ and `PATCH` with a bad guest count (-1, 0.3) or a session twice: 422 (parameterised)
 - [ ] T18.7 unit — left empty, saved guest meals stay _(not selected: T2.1 and T18.1 cover it)_
-- [x] T18.8 web integration — the away form has a Guest meals field per session that is on; Save sends only the typed ones, on add and on change (parameterised)
-- [x] T18.9 web integration — a member's From before today hides the guest fields
+- [x] T18.8 web integration — the away form has a Guest meals field per session that is on; Save sends only the typed ones, on add and on change ✅ (parameterised)
+- [x] T18.9 web integration — a member's From before today hides the guest fields ✅
 - [ ] T18.10 web — a refused guest count shows in the form _(not selected: the form's refusal line is T7.x's, the same code)_
 
 ### B19 — Members shows "Away until 15 Dec" to everyone
