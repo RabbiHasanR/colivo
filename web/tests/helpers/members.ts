@@ -117,6 +117,11 @@ export function membersApi(members: Member[] = [owner]) {
         data: { editable: true, stays },
       });
     }),
+    // The owner's and managers' member page reads their away days (Phase
+    // 3c): none. A test's own list goes before these handlers.
+    http.get('*/api/v1/away-days', () =>
+      HttpResponse.json({ success: true, message: 'Away days', data: [] }),
+    ),
     // Members also loads the rooms (Phase 2); none unless a test adds some.
     http.get('*/api/v1/rooms', () =>
       HttpResponse.json({

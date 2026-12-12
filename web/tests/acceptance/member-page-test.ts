@@ -75,6 +75,7 @@ module('Acceptance | a member', function (hooks) {
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
     assert.deepEqual(await log.sent(), [
       `GET members/${maruf.id}/stays`,
+      `GET away-days?membership_id=${maruf.id}`,
       `PATCH members/${maruf.id}`,
     ]);
   });

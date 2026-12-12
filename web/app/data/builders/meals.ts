@@ -232,8 +232,11 @@ export function saveHomeDefaults(defaults: MealDefaultFields[]) {
 }
 
 /** My away days, latest first (B1): a record each, kept in the cache. */
-export function getAwayDays() {
-  return readRequest('away-days', { resource: 'away-day' });
+export function getAwayDays(membershipId?: string) {
+  const path = membershipId
+    ? `away-days?membership_id=${membershipId}`
+    : 'away-days';
+  return readRequest(path, { resource: 'away-day' });
 }
 
 /**

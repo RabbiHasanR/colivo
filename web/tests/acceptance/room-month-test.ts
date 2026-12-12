@@ -95,6 +95,7 @@ module('Acceptance | rooms by month', function (hooks) {
 
     assert.deepEqual(await log.sent(), [
       `GET members/${maruf.id}/stays`,
+      `GET away-days?membership_id=${maruf.id}`,
       `PUT members/${maruf.id}/rent-share`,
       'GET rooms',
     ]);

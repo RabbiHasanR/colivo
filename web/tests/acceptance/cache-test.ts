@@ -345,6 +345,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     assert.dom('[data-test-member-row="Maruf Hossain"]').exists();
     assert.deepEqual(await log.sent(), [
       `GET members/${member().id}/stays`,
+      `GET away-days?membership_id=${member().id}`,
       `PATCH members/${member().id}`,
     ]);
   });

@@ -318,9 +318,14 @@ export default class MealsService extends Service {
     this.store.markStale('meal-plan');
   }
 
-  /** My away days, for I'm away (B1): read from the cache while fresh. */
-  async readAway(): Promise<AwayDay[]> {
-    const { content } = await this.store.request<Doc<AwayDay[]>>(getAwayDays());
+  /**
+   * Away days, latest first: mine for I'm away (B1), or a member's for
+   * their page (B11). Read from the cache while fresh.
+   */
+  async readAway(membershipId?: string): Promise<AwayDay[]> {
+    const { content } = await this.store.request<Doc<AwayDay[]>>(
+      getAwayDays(membershipId),
+    );
     return content.data;
   }
 

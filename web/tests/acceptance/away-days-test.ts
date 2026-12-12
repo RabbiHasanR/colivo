@@ -4,7 +4,12 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
+import {
+  member,
+  membersApi,
+  owner,
+  publicMembersApi,
+} from 'colivo-web/tests/helpers/members';
 import {
   MARUF_ID,
   RABBI_ID,
@@ -137,4 +142,24 @@ module('Acceptance | away days', function (hooks) {
         .includesText('Added by Rabbi Hasan');
     },
   );
+
+  test("a member on someone's page sees no away days and reads none", async function (assert) {
+    // GIVEN Hijam, a member of "Our Flat"
+    // WHEN  Hijam opens Maruf's page
+    // THEN  there is no Away days card, and no away days are read
+    const maruf = member();
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      publicMembersApi([owner, maruf]),
+      awayDaysApi([]),
+    );
+
+    await visit(`/members/${maruf.id}`);
+
+    assert.dom('main h1').hasText('Maruf');
+    assert.dom('[data-test-away-card]').doesNotExist();
+    assert.false((await log.sent()).some((each) => each.includes('away-days')));
+  });
 });

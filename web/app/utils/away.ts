@@ -43,3 +43,20 @@ export function awaySkippedText(
     })
     .join(' ');
 }
+
+/** Away days as a list shows them. */
+interface Listed {
+  id: string;
+  first_day: string;
+  status: string;
+}
+
+/**
+ * A list of away days after a change's answer (B11): the answer's in its
+ * place, latest first; cancelled ones aren't listed.
+ */
+export function withAway<T extends Listed>(list: T[], away: T): T[] {
+  const others = list.filter(({ id }) => id !== away.id);
+  const kept = away.status === 'cancelled' ? others : [...others, away];
+  return kept.sort((a, b) => b.first_day.localeCompare(a.first_day));
+}

@@ -114,12 +114,12 @@ Add away days, No away days., "Add/Change Maruf's away days".
 ### B11 — The Away days card on a member's page
 
 - [x] T11.1 integration — `GET /away-days?membership_id=` ✅ from Hijam gives Maruf's away days, latest first, with `added_by`
-- [x] T11.2 web integration — the card lists the member's away days latest first ("18–19 Nov 2026 · Visiting family", "Added by Rabbi") with Change and Cancel; none reads "No away days."
-- [x] T11.3 web integration — Add away days opens "Add Maruf's away days" with no earliest date; Save sends `membership_id`, `first_day`, `last_day`; the new row shows from the answer with no read
-- [x] T11.4 web integration — Change fills the form from the row and sends only what differs; the row shows the answer
-- [x] T11.5 web integration — Cancel asks "Cancel Maruf's away days 18–19 Nov?", Cancel them sends the cancel, and the row goes with no read
-- [x] T11.6 web unit — `withAway(list, away)` (`utils/away.ts`): adds latest first, replaces the same id, drops a cancelled one
-- [x] T11.7 web acceptance — the owner's visit to a member's page reads `away-days?membership_id=` once, with the stays; a member on anyone's page sees no card and reads no away days
+- [x] T11.2 web integration — the card lists the member's away days latest first ✅ ("18–19 Nov 2026 · Visiting family", "Added by Rabbi") with Change and Cancel; none reads "No away days."
+- [x] T11.3 web integration — Add away days opens "Add Maruf's away days" with no earliest date; Save sends `membership_id`, `first_day`, `last_day`; the new row shows from the answer with no read ✅
+- [x] T11.4 web integration — Change fills the form from the row and sends only what differs; the row shows the answer ✅
+- [x] T11.5 web integration — Cancel asks "Cancel Maruf's away days 18–19 Nov?", Cancel them sends the cancel, and the row goes with no read ✅
+- [x] T11.6 web unit — `withAway(list, away)` ✅ (`utils/away.ts`): adds latest first, replaces the same id, drops a cancelled one
+- [x] T11.7 web acceptance — the owner's visit to a member's page reads `away-days?membership_id=` once, with the stays; a member on anyone's page sees no card and reads no away days ✅
 
 ### B12 — Past days by the owner or a manager are Not eating, confirmed sessions included
 
