@@ -60,3 +60,13 @@ export function withAway<T extends Listed>(list: T[], away: T): T[] {
   const kept = away.status === 'cancelled' ? others : [...others, away];
   return kept.sort((a, b) => b.first_day.localeCompare(a.first_day));
 }
+
+/** Whether away days can change: approved ones only, not a request (B15). */
+export function canChangeAway({ status }: { status: string }): boolean {
+  return status === 'approved';
+}
+
+/** Whether away days can be cancelled: approved ones, or a request waiting (B15). */
+export function canCancelAway({ status }: { status: string }): boolean {
+  return status === 'approved' || status === 'pending';
+}

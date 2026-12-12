@@ -211,4 +211,63 @@ module('Integration | Component | meals/away-dialog', function (hooks) {
       assert.dom('[data-test-away-note]').hasValue('Visiting family');
     }
   });
+
+  test("I'm away takes days before today, which wait for the owner or a manager", async function (assert) {
+    // GIVEN Maruf has no away days; today is 21 Nov
+    // WHEN  the away popup opens
+    // THEN  From has no earliest day, and the popup says "Days before
+    //       today wait for the owner or a manager."
+    worker.use(awayDaysApi([]));
+    const close = () => {};
+
+    await render(
+      <template>
+        <AwayDialog
+          @today={{TODAY}}
+          @sessions={{SESSIONS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-away-from]').doesNotHaveAttribute('min');
+    assert
+      .dom('[data-test-away-dialog]')
+      .includesText('Days before today wait for the owner or a manager.');
+  });
+
+  test('waiting away days can only be cancelled, and declined ones not at all', async function (assert) {
+    // GIVEN Maruf's away days: 2–4 Dec, 18–19 Nov waiting for an answer,
+    //       and 10–11 Nov declined
+    // WHEN  the away popup opens
+    // THEN  2–4 Dec has Change and Cancel; 18–19 Nov says "Waiting for the
+    //       owner or a manager" with Cancel only; 10–11 Nov says
+    //       "Declined" with no buttons
+    worker.use(
+      awayDaysApi([
+        awayDay('away-3', '2026-12-02', '2026-12-04'),
+        awayDay('away-2', '2026-11-18', '2026-11-19', { status: 'pending' }),
+        awayDay('away-1', '2026-11-10', '2026-11-11', { status: 'declined' }),
+      ]),
+    );
+    const close = () => {};
+
+    await render(
+      <template>
+        <AwayDialog
+          @today={{TODAY}}
+          @sessions={{SESSIONS}}
+          @onClose={{close}}
+        />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-away-row="away-3"]')
+      .hasText('2–4 Dec Change Cancel');
+    assert
+      .dom('[data-test-away-row="away-2"]')
+      .hasText('18–19 Nov Waiting for the owner or a manager Cancel');
+    assert.dom('[data-test-away-row="away-1"]').hasText('10–11 Nov Declined');
+  });
 });

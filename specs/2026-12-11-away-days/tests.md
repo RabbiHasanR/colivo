@@ -75,7 +75,7 @@ today with Cancel; messages use `day_text` ("12 Dec 2026").
 ### B8 — Note: 200 characters, blank is none, seen only by the member and staff
 
 - [x] T8.1 integration — `PATCH /away-days/{id}` ✅ with a 201-character note is 422 (the endpoint's one 422)
-- [x] T8.2 unit — `test_a_blank_note_is_saved_as_none` ✅: "   " is stored as null
+- [x] T8.2 unit — `test_a_blank_note_is_saved_as_none` ✅: " " is stored as null
 - [x] T8.3 unit — `test_absence_note_check` ✅ (`test_models.py`): the database refuses a blank and a 201-character note
 - [x] T8.4 unit — `test_todays_meals_never_carry_a_note` ✅: `/meals/today` gives Hijam the dates only (`away_until`), no note anywhere
 - [ ] T8.5 web — the note limit in the form _(not selected: the API's 422 is shown as any refusal, as T7.5)_
@@ -171,9 +171,9 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 - [x] T15.3 unit — `test_a_member_cancels_their_request` ✅: the request is cancelled whole; no meal changes
 - [x] T15.4 unit — `test_waiting_or_declined_away_days_cant_be_changed` ✅ (parameterised): 409 "These away days wait for the owner or a manager. Cancel them and ask again." / "These away days were declined."
 - [x] T15.5 unit — `test_a_request_doesnt_make_anyone_away` ✅: with Maruf's request covering today, his default counts and he can still change today's meals
-- [x] T15.6 web integration — I'm away has no earliest day and says "Days before today wait for the owner or a manager."
-- [x] T15.7 web integration — the dialog's rows: "Waiting for the owner or a manager" with Cancel only; "Declined" with no buttons
-- [x] T15.8 web integration — the Away days card shows the same tags and buttons
+- [x] T15.6 web integration — I'm away has no earliest day and says "Days before today wait for the owner or a manager." ✅
+- [x] T15.7 web integration — the dialog's rows ✅: "Waiting for the owner or a manager" with Cancel only; "Declined" with no buttons
+- [x] T15.8 web integration — the Away days card shows the same tags and buttons ✅
 
 ### B16 — The owner and managers approve or decline away requests
 

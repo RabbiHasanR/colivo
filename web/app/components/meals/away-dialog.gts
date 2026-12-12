@@ -8,12 +8,17 @@ import { service } from '@ember/service';
 import { waitForPromise } from '@ember/test-waiters';
 import type MealsService from '../../services/meals';
 import type { AwayChanged, AwayDay, TodaySession } from '../../services/meals';
-import { awaySkippedText } from '../../utils/away';
+import {
+  awaySkippedText,
+  canCancelAway,
+  canChangeAway,
+} from '../../utils/away';
 import { daysText } from '../../utils/meals';
 import Button from '../ui/button';
 import ConfirmDialog from '../ui/confirm-dialog';
 import FormDialog from '../ui/form-dialog';
 import AwayForm from './away-form';
+import AwayStatusTag from './away-status-tag';
 
 interface AwayDialogSignature {
   Args: {
@@ -101,18 +106,25 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
               class="flex items-baseline justify-between gap-3 text-sm"
               data-test-away-row={{away.id}}
             >
-              <span class="min-w-0 break-words">{{awayText away}}</span>
+              <span class="flex min-w-0 flex-col items-start gap-1">
+                <span class="break-words">{{awayText away}}</span>
+                <AwayStatusTag @status={{away.status}} />
+              </span>
               <span class="flex shrink-0 gap-3">
-                <Button
-                  @variant="link"
-                  data-test-away-change={{away.id}}
-                  {{on "click" (fn this.edit away)}}
-                >Change</Button>
-                <Button
-                  @variant="link"
-                  data-test-away-cancel={{away.id}}
-                  {{on "click" (fn this.askCancel away)}}
-                >Cancel</Button>
+                {{#if (canChangeAway away)}}
+                  <Button
+                    @variant="link"
+                    data-test-away-change={{away.id}}
+                    {{on "click" (fn this.edit away)}}
+                  >Change</Button>
+                {{/if}}
+                {{#if (canCancelAway away)}}
+                  <Button
+                    @variant="link"
+                    data-test-away-cancel={{away.id}}
+                    {{on "click" (fn this.askCancel away)}}
+                  >Cancel</Button>
+                {{/if}}
               </span>
             </div>
           {{/each}}
@@ -121,7 +133,7 @@ export default class AwayDialog extends Component<AwayDialogSignature> {
       {{#each (array this.formKey) key="@identity"}}
         <AwayForm
           @from={{@today}}
-          @min={{@today}}
+          @fromHint="Days before today wait for the owner or a manager."
           @away={{this.editing}}
           @onSaved={{this.saved}}
         >

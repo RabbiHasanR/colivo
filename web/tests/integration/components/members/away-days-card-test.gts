@@ -193,4 +193,38 @@ module('Integration | Component | members/away-days-card', function (hooks) {
     assert.dom('[data-test-away-row="a1"]').doesNotExist();
     assert.dom('[data-test-away-none]').exists();
   });
+
+  test('waiting away days can only be cancelled, and declined ones not at all', async function (assert) {
+    // GIVEN Maruf's away days 18–19 Nov, waiting for an answer, and 10–11
+    //       Nov, declined
+    // WHEN  the card is rendered
+    // THEN  18–19 Nov says "Waiting for the owner or a manager" with
+    //       Cancel only; 10–11 Nov says "Declined" with no buttons
+    const list = [
+      awayDay('waiting', '2026-11-18', '2026-11-19', {
+        membership_id: MARUF.id,
+        status: 'pending',
+      }),
+      awayDay('declined', '2026-11-10', '2026-11-11', {
+        membership_id: MARUF.id,
+        status: 'declined',
+      }),
+    ];
+
+    await render(
+      <template>
+        <AwayDaysCard @member={{MARUF}} @away={{list}} @now={{NOW}} />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-away-row="waiting"] [data-test-away-status]')
+      .hasText('Waiting for the owner or a manager');
+    assert.dom('[data-test-away-change="waiting"]').doesNotExist();
+    assert.dom('[data-test-away-cancel="waiting"]').hasText('Cancel');
+    assert
+      .dom('[data-test-away-row="declined"] [data-test-away-status]')
+      .hasText('Declined');
+    assert.dom('[data-test-away-row="declined"] button').doesNotExist();
+  });
 });

@@ -22,8 +22,8 @@ interface AwayFormSignature {
   Args: {
     /** From, when adding: `2026-11-21`. */
     from: string;
-    /** The earliest From; none for the owner and managers (B12). */
-    min?: string;
+    /** Said under From: when a member's days before today wait (B15). */
+    fromHint?: string;
     /** Whose away days; none for mine. */
     membershipId?: string;
     /** The away days to change; none while adding. */
@@ -108,10 +108,9 @@ export default class AwayForm extends Component<AwayFormSignature> {
 
   <template>
     <form class="flex flex-col gap-3" {{on "submit" this.save}}>
-      <Field @label="From" as |id|>
+      <Field @label="From" @hint={{@fromHint}} as |id|>
         <DateInput
           id={{id}}
-          min={{@min}}
           @value={{this.from}}
           @onInput={{this.pickFrom}}
           data-test-away-from

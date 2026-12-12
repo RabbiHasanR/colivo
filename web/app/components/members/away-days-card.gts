@@ -7,11 +7,12 @@ import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { AwayChanged, AwayDay } from '../../services/meals';
 import type { Member } from '../../services/members';
-import { withAway } from '../../utils/away';
+import { canCancelAway, canChangeAway, withAway } from '../../utils/away';
 import { todayIn } from '../../utils/dates';
 import { daysText, firstName } from '../../utils/meals';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import AwayForm from '../meals/away-form';
+import AwayStatusTag from '../meals/away-status-tag';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ConfirmDialog from '../ui/confirm-dialog';
@@ -138,18 +139,26 @@ export default class AwayDaysCard extends Component<AwayDaysCardSignature> {
                   Added by
                   {{away.added_by}}
                 </span>
+                <AwayStatusTag
+                  class="mt-1 self-start"
+                  @status={{away.status}}
+                />
               </span>
               <span class="flex shrink-0 gap-3">
-                <Button
-                  @variant="link"
-                  data-test-away-change={{away.id}}
-                  {{on "click" (fn this.edit away)}}
-                >Change</Button>
-                <Button
-                  @variant="link"
-                  data-test-away-cancel={{away.id}}
-                  {{on "click" (fn this.askCancel away)}}
-                >Cancel</Button>
+                {{#if (canChangeAway away)}}
+                  <Button
+                    @variant="link"
+                    data-test-away-change={{away.id}}
+                    {{on "click" (fn this.edit away)}}
+                  >Change</Button>
+                {{/if}}
+                {{#if (canCancelAway away)}}
+                  <Button
+                    @variant="link"
+                    data-test-away-cancel={{away.id}}
+                    {{on "click" (fn this.askCancel away)}}
+                  >Cancel</Button>
+                {{/if}}
               </span>
             </li>
           {{/each}}
