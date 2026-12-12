@@ -166,11 +166,11 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 
 ### B15 — A member's past days are a request: nothing changes until answered
 
-- [x] T15.1 unit — `test_a_members_past_days_are_a_request_with_nothing_written` (`test_away.py`): Maruf adds 18–23 Nov on 21 Nov; the row is pending, no meal is written, the answer has no `today` or `month` change and nothing skipped
-- [x] T15.2 unit — `test_a_request_blocks_overlapping_away_days`: with Maruf's request 18–19 Nov, adding 19–22 Nov is 409 "Maruf is already away 18–19 Nov 2026."
-- [x] T15.3 unit — `test_a_member_cancels_their_request`: the request is cancelled whole; no meal changes
-- [x] T15.4 unit — `test_waiting_or_declined_away_days_cant_be_changed` (parameterised): 409 "These away days wait for the owner or a manager. Cancel them and ask again." / "These away days were declined."
-- [x] T15.5 unit — `test_a_request_doesnt_make_anyone_away`: with Maruf's request covering today, his default counts and he can still change today's meals
+- [x] T15.1 unit — `test_a_members_past_days_are_a_request_with_nothing_written` ✅ (`test_away.py`): Maruf adds 18–23 Nov on 21 Nov; the row is pending, no meal is written, the answer has no `today` or `month` change and nothing skipped
+- [x] T15.2 unit — `test_a_request_blocks_overlapping_away_days` ✅: with Maruf's request 18–19 Nov, adding 19–22 Nov is 409 "Maruf is already away 18–19 Nov 2026."
+- [x] T15.3 unit — `test_a_member_cancels_their_request` ✅: the request is cancelled whole; no meal changes
+- [x] T15.4 unit — `test_waiting_or_declined_away_days_cant_be_changed` ✅ (parameterised): 409 "These away days wait for the owner or a manager. Cancel them and ask again." / "These away days were declined."
+- [x] T15.5 unit — `test_a_request_doesnt_make_anyone_away` ✅: with Maruf's request covering today, his default counts and he can still change today's meals
 - [x] T15.6 web integration — I'm away has no earliest day and says "Days before today wait for the owner or a manager."
 - [x] T15.7 web integration — the dialog's rows: "Waiting for the owner or a manager" with Cancel only; "Declined" with no buttons
 - [x] T15.8 web integration — the Away days card shows the same tags and buttons

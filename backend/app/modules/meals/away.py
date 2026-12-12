@@ -21,11 +21,12 @@ from app.modules.meals import eating, service
 from app.modules.meals.constants import (
     ALREADY_AWAY,
     AWAY_CANCELLED,
-    AWAY_FROM_TODAY,
+    AWAY_DECLINED,
     AWAY_MOST_DAYS,
     AWAY_NOT_FOUND,
     AWAY_PAST_DAYS,
     AWAY_TOO_LONG,
+    AWAY_WAITING,
     NOT_YOUR_AWAY,
     OUTSIDE_STAY,
 )
@@ -74,6 +75,9 @@ def add_away(
 ) -> AwayChangedOut:
     """Add away days for a member: mine, or anyone's for the owner and managers (B1).
 
+    A member's days from before today are a request, with nothing written
+    until it is answered (B15).
+
     Args:
         session: The database session.
         adder: Who adds them (the router checks who may be named).
@@ -88,9 +92,9 @@ def add_away(
     """
     [member] = eating.members_of(session, adder, [data.membership_id or adder.id])
     today = home_today(session, member.home_id, now)
-    # The owner and managers add any days, past ones included (B12).
-    if adder.role not in STAFF and data.first_day < today:
-        raise HTTPException(400, AWAY_FROM_TODAY)
+    # A member's days from before today wait for the owner or a manager,
+    # who add any days (B12, B15).
+    waits = adder.role not in STAFF and data.first_day < today
     check_days(session, member, data.first_day, data.last_day, None)
     absence = Absence(
         home_id=member.home_id,
@@ -98,11 +102,14 @@ def add_away(
         first_day=data.first_day,
         last_day=data.last_day,
         note=data.note,
+        status=AbsenceStatus.PENDING if waits else AbsenceStatus.APPROVED,
         created_by=adder.id,
     )
     session.add(absence)
     record(session, adder, absence, None)
-    changed, skipped = go_away(session, adder, member, days_of(absence), now)
+    changed, skipped = (
+        (set(), []) if waits else go_away(session, adder, member, days_of(absence), now)
+    )
     session.commit()
     return changed_out(session, absence, skipped, changed, now)
 
@@ -129,7 +136,7 @@ def change_away(
     Returns:
         The away days, with the meals they changed.
     """
-    absence = approved_away(session, editor, away_id)
+    absence = away_in(session, editor, away_id, {AbsenceStatus.APPROVED})
     [member] = eating.members_of(session, editor, [absence.membership_id])
     if editor.role not in STAFF:
         check_from_today(home_today(session, member.home_id, now), absence, data)
@@ -170,7 +177,7 @@ def check_days(
     Raises:
         HTTPException: 400 for more than 92 days, or for the first day no
             stay of theirs covers with the days before it; 409 for days
-            overlapping their other away days.
+            overlapping their other away days or request.
     """
     if (last - first).days + 1 > AWAY_MOST_DAYS:
         raise HTTPException(400, AWAY_TOO_LONG)
@@ -194,7 +201,8 @@ def check_days(
         select(Absence)
         .where(
             Absence.membership_id == member.id,
-            Absence.status == AbsenceStatus.APPROVED,
+            # A request blocks them as approved days do (B15).
+            col(Absence.status).in_([AbsenceStatus.APPROVED, AbsenceStatus.PENDING]),
             Absence.id != changing,
             col(Absence.first_day) <= last,
             col(Absence.last_day) >= first,
@@ -251,7 +259,7 @@ def check_from_today(today: date, absence: Absence, data: AwayChangeIn) -> None:
 def cancel_away(
     session: Session, editor: Membership, away_id: uuid.UUID, now: datetime
 ) -> AwayChangedOut:
-    """Cancel away days (B5, B13).
+    """Cancel away days, or a request for them (B5, B13, B15).
 
     A member's started away days end yesterday, the days already past
     staying away; others, and any the owner or a manager cancels, are
@@ -266,14 +274,18 @@ def cancel_away(
     Returns:
         The away days, with the meals put back.
     """
-    absence = approved_away(session, editor, away_id)
+    absence = away_in(
+        session, editor, away_id, {AbsenceStatus.APPROVED, AbsenceStatus.PENDING}
+    )
     [member] = eating.members_of(session, editor, [absence.membership_id])
     today = home_today(session, member.home_id, now)
     old_values = away_values(absence)
-    before = days_of(absence)
+    # A request wrote no meal, so none goes back (B15).
+    approved = absence.status == AbsenceStatus.APPROVED
+    before = days_of(absence) if approved else set()
     # A member's started away days keep their past; the owner and managers
-    # cancel them whole (B13).
-    if editor.role not in STAFF and absence.first_day < today:
+    # cancel them whole, and anyone a request (B13, B15).
+    if approved and editor.role not in STAFF and absence.first_day < today:
         absence.last_day = today - timedelta(days=1)
         after = days_of(absence)
     else:
@@ -286,21 +298,35 @@ def cancel_away(
     return changed_out(session, absence, kept, back, now)
 
 
-def approved_away(session: Session, editor: Membership, away_id: uuid.UUID) -> Absence:
-    """Away days ``editor`` may change, which can still change.
+# Why away days in a status can't take a change (B5, B15).
+WHY_NOT = {
+    AbsenceStatus.CANCELLED: AWAY_CANCELLED,
+    AbsenceStatus.PENDING: AWAY_WAITING,
+    AbsenceStatus.DECLINED: AWAY_DECLINED,
+}
+
+
+def away_in(
+    session: Session,
+    editor: Membership,
+    away_id: uuid.UUID,
+    statuses: set[AbsenceStatus],
+) -> Absence:
+    """Away days ``editor`` may change, in one of ``statuses``.
 
     Args:
         session: The database session.
         editor: Who changes them: their own, or anyone's for the owner and
             managers.
         away_id: The away days.
+        statuses: Where they must be for the change.
 
     Returns:
         The away days.
 
     Raises:
         HTTPException: 404 for another home's or unknown ones; 403 for a
-            member's change to someone else's (B10); 409 for cancelled ones.
+            member's change to someone else's (B10); 409 for any other status.
     """
     absence = session.exec(
         select(Absence).where(Absence.id == away_id, Absence.home_id == editor.home_id)
@@ -309,8 +335,8 @@ def approved_away(session: Session, editor: Membership, away_id: uuid.UUID) -> A
         raise HTTPException(404, AWAY_NOT_FOUND)
     if not service.may_change_meals_of(editor, absence.membership_id):
         raise HTTPException(403, NOT_YOUR_AWAY)
-    if absence.status != AbsenceStatus.APPROVED:
-        raise HTTPException(409, AWAY_CANCELLED)
+    if absence.status not in statuses:
+        raise HTTPException(409, WHY_NOT[absence.status])
     return absence
 
 

@@ -12,7 +12,8 @@ from app.modules.meals.models import Absence, AbsenceStatus, MealEntry
 from app.modules.meals.schemas import AwayChangeIn, AwayIn, SkippedOut, SkipReason
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_service import confirm, lunch_default
+from tests.meals.test_api import away_row
+from tests.meals.test_service import confirm, lunch_default, meals
 
 
 def test_a_member_adds_away_days_from_today(
@@ -407,7 +408,6 @@ def test_a_member_cant_change_days_before_today(
 @pytest.mark.parametrize(
     ("first", "last", "message"),
     [
-        (date(2026, 11, 20), date(2026, 11, 22), "Away days start today or later."),
         (
             TODAY,
             TODAY + timedelta(days=92),
@@ -419,7 +419,7 @@ def test_a_member_cant_change_days_before_today(
             "Maruf doesn't live in the home on 25 Nov 2026.",
         ),
     ],
-    ids=["before today", "93 days", "outside the stay"],
+    ids=["93 days", "outside the stay"],
 )
 def test_away_days_are_refused_and_nothing_saved(
     session: Session,
@@ -431,7 +431,7 @@ def test_away_days_are_refused_and_nothing_saved(
 ) -> None:
     """
     GIVEN Maruf left the home on 25 Nov; it is 10:00 on 21 Nov
-    WHEN  he adds away days from yesterday, for 93 days, or 23-26 Nov
+    WHEN  he adds away days for 93 days, or 23-26 Nov
     THEN  each is refused with 400 and why; no away days, meal or history
           is saved
     """
@@ -882,3 +882,139 @@ def test_staff_cancel_cancels_the_whole_away_days(
     assert [(e.served_on, e.own, e.sure_at) for e in entries] == [
         (date(2026, 11, 18), Decimal(1), None)
     ]
+
+
+def test_a_members_past_days_are_a_request_with_nothing_written(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov
+    WHEN  Maruf adds away days 18-23 Nov
+    THEN  they wait for the owner or a manager; no meal is written, and the
+          answer has no change to today or the grid, and nothing skipped
+    """
+    changed = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 18), last_day=date(2026, 11, 23)),
+        clock(),
+    )
+
+    saved = session.exec(select(Absence)).one()
+    assert saved.status == AbsenceStatus.PENDING
+    assert session.exec(select(MealEntry)).all() == []
+    assert (changed.today, changed.month, changed.skipped, changed.away_until) == (
+        None,
+        None,
+        [],
+        None,
+    )
+
+
+def test_a_request_blocks_overlapping_away_days(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov, waiting
+    WHEN  he adds away days 19-22 Nov
+    THEN  it is refused with 409 "Maruf is already away 18–19 Nov 2026."
+    """
+    away_row(session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING)
+
+    with pytest.raises(HTTPException) as refused:
+        away.add_away(
+            session,
+            flat.maruf,
+            AwayIn(first_day=date(2026, 11, 19), last_day=date(2026, 11, 22)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Maruf is already away 18–19 Nov 2026.",
+    )
+
+
+def test_a_member_cancels_their_request(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf's request for away days
+          18-23 Nov, waiting; it is 10:00 on 21 Nov
+    WHEN  he cancels it
+    THEN  it is cancelled whole, still 18-23 Nov; no meal is written
+    """
+    lunch_default(session, flat)
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-23", AbsenceStatus.PENDING
+    )
+
+    away.cancel_away(session, flat.maruf, asked.id, clock())
+
+    saved = session.get_one(Absence, asked.id)
+    assert (saved.status, saved.first_day, saved.last_day) == (
+        AbsenceStatus.CANCELLED,
+        date(2026, 11, 18),
+        date(2026, 11, 23),
+    )
+    assert session.exec(select(MealEntry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (
+            AbsenceStatus.PENDING,
+            "These away days wait for the owner or a manager. "
+            "Cancel them and ask again.",
+        ),
+        (AbsenceStatus.DECLINED, "These away days were declined."),
+    ],
+    ids=["waiting", "declined"],
+)
+def test_waiting_or_declined_away_days_cant_be_changed(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    status: AbsenceStatus,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's away days 18-19 Nov, waiting for an answer or declined
+    WHEN  he changes their note
+    THEN  it is refused with 409 and why
+    """
+    asked = away_row(session, flat.maruf, "2026-11-18", "2026-11-19", status)
+    if status == AbsenceStatus.DECLINED:
+        asked.decided_by, asked.decided_at = flat.rabbi.id, clock()
+        session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        away.change_away(
+            session, flat.maruf, asked.id, AwayChangeIn(note="Back later"), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
+
+
+def test_a_request_doesnt_make_anyone_away(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf's request for away days
+          20-22 Nov, waiting; it is 10:00 on 21 Nov
+    WHEN  he sets 2 lunches today
+    THEN  it is saved; before it, his default of 1 counted today
+    """
+    lunch_default(session, flat)
+    lunch = flat.sessions["Lunch"].id
+    away_row(session, flat.maruf, "2026-11-20", "2026-11-22", AbsenceStatus.PENDING)
+    counted = service.meal_on(session, flat.maruf, lunch, TODAY, TODAY)
+
+    saved = service.save_meal_entry(
+        session, flat.maruf, meals(flat, flat.maruf, own="2"), clock()
+    )
+
+    assert counted is not None
+    assert counted.own == Decimal(1)
+    assert saved.own == Decimal(2)

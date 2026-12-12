@@ -247,10 +247,16 @@ AWAY_NOTE_MAX = 200
 
 
 class AbsenceStatus(StrEnum):
-    """Where away days are: approved (away) or cancelled (kept, B5)."""
+    """Where away days are.
+
+    Approved (away), cancelled (kept, B5), or a member's request for past
+    days, pending or declined (B15, B16).
+    """
 
     APPROVED = "approved"
     CANCELLED = "cancelled"
+    PENDING = "pending"
+    DECLINED = "declined"
 
 
 class Absence(TableBase, table=True):
@@ -264,6 +270,13 @@ class Absence(TableBase, table=True):
         CheckConstraint("last_day >= first_day", name="days"),
         short_text_check("note", optional=True, max_length=AWAY_NOTE_MAX),
         check_in("status", AbsenceStatus),
+        # Who answered a request, and when, are set together; a request
+        # waiting has neither (B16).
+        CheckConstraint(
+            "(decided_by IS NULL) = (decided_at IS NULL)"
+            " AND (status <> 'pending' OR decided_at IS NULL)",
+            name="decided",
+        ),
         # Home's "Away today", the guard on defaults.
         Index(
             "ix_absence_home_id_last_day",
@@ -273,6 +286,12 @@ class Absence(TableBase, table=True):
         ),
         # The overlap check under the member's lock; a member's own list.
         Index("ix_absence_membership_id_first_day", "membership_id", "first_day"),
+        # The away requests on Needs you and Change requests (B16).
+        Index(
+            "ix_absence_home_id_pending",
+            "home_id",
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
@@ -288,3 +307,9 @@ class Absence(TableBase, table=True):
     )
     # Who added them: the member, or the owner or a manager.
     created_by: uuid.UUID = Field(foreign_key="membership.id")
+    # The owner or a manager who answered a request, and when (B16).
+    decided_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    decided_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
