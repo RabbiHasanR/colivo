@@ -194,4 +194,4 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 - [x] T17.3 integration — a member's `GET /away-days/requests`, approve and decline ✅: 403 (parameterised)
 - [x] T17.4 integration — another home's request, and an unknown id, on approve and decline ✅: 404 (parameterised)
 - [x] T17.5 integration — approve and decline with an id that isn't a UUID ✅: 422 (each endpoint's one 422; `GET /away-days/requests` takes no input)
-- [x] T17.6 web integration — a refused Approve (409) shows the message on the card and keeps the row
+- [x] T17.6 web integration — a refused Approve (409) shows the message on the card and keeps the row ✅

@@ -14,6 +14,7 @@ import {
   changeRequest,
   declineAwayApi,
   decideRequestApi,
+  refuseAwayApi,
   todayMember,
   todaysMeals,
 } from 'colivo-web/tests/helpers/meals';
@@ -199,5 +200,24 @@ module('Integration | Component | meals/change-requests', function (hooks) {
         `${answer}: read again`,
       );
     }
+  });
+
+  test('a refused Approve shows why and keeps the away request', async function (assert) {
+    // GIVEN Maruf's away request was cancelled after the card was shown
+    // WHEN  a manager approves it
+    // THEN  the card says why it was refused and the request stays on it
+    const message = 'This away request was already answered or cancelled.';
+    worker.use(refuseAwayApi(409, message));
+    const meals = this.owner.lookup('service:meals');
+    meals.requests = [];
+    meals.awayRequests = [
+      awayDay('away-1', '2026-11-18', '2026-11-19', { status: 'pending' }),
+    ];
+    await render(<template><ChangeRequests /></template>);
+
+    await click('[data-test-approve-away="away-1"]');
+
+    assert.dom('[data-test-away-error]').hasText(message);
+    assert.dom('[data-test-away-request="away-1"]').exists();
   });
 });

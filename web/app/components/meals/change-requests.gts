@@ -2,13 +2,16 @@ import Component from '@glimmer/component';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
+import { tracked } from '@glimmer/tracking';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
 import type { AwayDay, ChangeRequest } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
 import { daysText, mealCount } from '../../utils/meals';
+import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import FormError from '../ui/form-error';
 import Tag from '../ui/tag';
 
 /** "Maruf · Lunch, 21 Nov · 1 → 2 · +1 guest": who asks what (B41). */
@@ -47,6 +50,9 @@ export default class ChangeRequests extends Component<{
 }> {
   @service declare meals: MealsService;
 
+  /** The away request the API last refused to answer, and why (B17). */
+  @tracked refused: { id: string; message: string | null } | null = null;
+
   /** Meal and away requests waiting, counted together. */
   get waiting(): number {
     return this.meals.requests.length + this.meals.awayRequests.length;
@@ -64,10 +70,20 @@ export default class ChangeRequests extends Component<{
     away: AwayDay,
     answer: 'approve' | 'decline',
   ): Promise<void> {
-    await (answer === 'approve'
-      ? this.meals.approveAway(away.id)
-      : this.meals.declineAway(away.id));
+    this.refused = null;
+    try {
+      await (answer === 'approve'
+        ? this.meals.approveAway(away.id)
+        : this.meals.declineAway(away.id));
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refused = { id: away.id, message: refusal.message };
+    }
   }
+
+  refusedMessage = (away: AwayDay): string | null =>
+    this.refused?.id === away.id ? this.refused.message : null;
 
   <template>
     {{#if this.waiting}}
@@ -124,6 +140,14 @@ export default class ChangeRequests extends Component<{
                 {{on "click" (fn this.answerAway away "decline")}}
               >Decline</Button>
             </span>
+            {{#let (this.refusedMessage away) as |message|}}
+              {{#if message}}
+                <FormError
+                  class="basis-full"
+                  data-test-away-error
+                >{{message}}</FormError>
+              {{/if}}
+            {{/let}}
           </div>
         {{/each}}
       </Card>
