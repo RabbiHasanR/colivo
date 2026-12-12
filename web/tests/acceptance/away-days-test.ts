@@ -19,6 +19,9 @@ import {
   awayDay,
   awayDaysApi,
   awayRequestsApi,
+  gridMember,
+  HIJAM_ID,
+  LUNCH_ID,
   mealMonth,
   mealMonthApi,
   todayMember,
@@ -233,4 +236,62 @@ module('Acceptance | away days', function (hooks) {
     assert.dom('main').exists();
     assert.false((await log.sent()).includes('GET away-days/requests'));
   });
+
+  test.todo(
+    'acceptance: everyone sees who is away on Members and the meal grid',
+    async function (assert) {
+      // GIVEN Maruf (a member) is logged in on 21 Nov; he is away 20–22 Nov
+      // WHEN  he opens Members, then Meals
+      // THEN  his row in Members says "Away until 22 Nov", and nobody else's
+      //       does; on the grid his cells on 20–22 Nov are shaded and read
+      //       "away", and 19 Nov isn't
+      const maruf = member({ away_until: '2026-11-22' });
+      worker.use(
+        loggedInAs('member'),
+        publicMembersApi([owner, maruf]),
+        mealMonthApi(
+          mealMonth({
+            members: [
+              gridMember(HIJAM_ID, 'Hijam Shusil'),
+              {
+                ...gridMember(MARUF_ID, 'Maruf'),
+                away: [
+                  {
+                    id: 'away-1',
+                    first_day: '2026-11-20',
+                    last_day: '2026-11-22',
+                  },
+                ],
+              },
+              gridMember(RABBI_ID, 'Rabbi Hasan'),
+            ],
+          }),
+        ),
+      );
+
+      await visit('/members');
+
+      assert
+        .dom('[data-test-member-row="Maruf"] [data-test-away-until]')
+        .hasText('Away until 22 Nov');
+      assert
+        .dom('[data-test-member-row="Rabbi Hasan"] [data-test-away-until]')
+        .doesNotExist();
+
+      await visit('/meals');
+
+      for (const day of ['2026-11-20', '2026-11-21', '2026-11-22']) {
+        assert
+          .dom(
+            `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:${day}"] [data-test-away]`,
+          )
+          .hasText('away', day);
+      }
+      assert
+        .dom(
+          `[data-test-cell="${MARUF_ID}:${LUNCH_ID}:2026-11-19"] [data-test-away]`,
+        )
+        .doesNotExist();
+    },
+  );
 });
