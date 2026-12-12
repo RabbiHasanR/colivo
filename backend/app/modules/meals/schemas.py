@@ -138,6 +138,14 @@ class GridSessionOut(BaseModel):
     closed_today: bool
 
 
+class GridAwayOut(BaseModel):
+    """A member's approved away days on the grid, shaded (Phase 3c, B20)."""
+
+    id: uuid.UUID
+    first_day: date
+    last_day: date
+
+
 class GridMemberOut(BaseModel):
     """Someone who lived in the home in the grid's month."""
 
@@ -149,6 +157,8 @@ class GridMemberOut(BaseModel):
     open_days: list[date]
     # Their billable meals that month: confirmed sessions only (BR-2).
     billable: Decimal
+    # Their approved away days touching the month (Phase 3c, B20).
+    away: list[GridAwayOut]
 
 
 class GridEntryOut(BaseModel):

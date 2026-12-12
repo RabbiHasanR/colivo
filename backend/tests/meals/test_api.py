@@ -3566,9 +3566,6 @@ def test_a_member_asks_for_past_away_days_and_a_manager_approves(
     }
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: everyone sees who is away, with guest meals"
-)
 def test_away_days_show_on_members_and_the_grid(
     client: TestClient,
     redis_client: Redis,
@@ -3659,6 +3656,41 @@ def test_members_say_who_is_away_today_and_until_when(
         flat.hijam.name: None,
         flat.rabbi.name: None,
     }
+
+
+def test_the_grid_lists_each_members_away_days_in_its_month(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf away 30 Oct-2 Nov, 20-22 Nov and 1-3 Dec; his 10 Nov was
+          cancelled, 12 Nov waits for an answer, 14 Nov was declined
+    WHEN  Hijam reads November's grid
+    THEN  Maruf's away days are 30 Oct-2 Nov and 20-22 Nov, each with its id;
+          Hijam's are none
+    """
+    early = away_row(session, flat.maruf, "2026-10-30", "2026-11-02")
+    late = away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, flat.maruf, "2026-12-01", "2026-12-03")
+    for day, status in (
+        ("2026-11-10", AbsenceStatus.CANCELLED),
+        ("2026-11-12", AbsenceStatus.PENDING),
+        ("2026-11-14", AbsenceStatus.DECLINED),
+    ):
+        away_row(session, flat.maruf, day, day, status)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    away = {each["membership_id"]: each["away"] for each in grid["members"]}
+    assert away[str(flat.maruf.id)] == [
+        {"id": str(early.id), "first_day": "2026-10-30", "last_day": "2026-11-02"},
+        {"id": str(late.id), "first_day": "2026-11-20", "last_day": "2026-11-22"},
+    ]
+    assert away[str(flat.hijam.id)] == []
 
 
 def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(

@@ -61,6 +61,7 @@ from app.modules.meals.schemas import (
     ConfirmedOut,
     ConfirmIn,
     DayTotalOut,
+    GridAwayOut,
     GridEntryOut,
     GridMemberOut,
     GridSessionOut,
@@ -2149,6 +2150,7 @@ def meal_month(
         )
     ).all()
     billable = billable_meals(session, home.id, month)
+    away = sorted(away_between(session, home.id, month, end), key=lambda a: a.first_day)
     return MealMonthOut(
         month=month,
         months=months,
@@ -2172,6 +2174,7 @@ def meal_month(
                 days,
                 (first, last),
                 billable.get(member.id, Decimal(0)),
+                away,
             )
             for member in members
         ],
@@ -2217,8 +2220,9 @@ def grid_member(
     days: list[date],
     open_between: tuple[date, date],
     billable: Decimal,
+    away: Sequence[Absence],
 ) -> GridMemberOut:
-    """A member's column heading in the grid, with their days (B13, B15).
+    """A member's column heading in the grid, with their days (B13, B15, B20).
 
     Args:
         viewer: Who is asking.
@@ -2227,10 +2231,11 @@ def grid_member(
         days: The month's days.
         open_between: The first and last day ``viewer`` may set meals for.
         billable: Their billable meals that month.
+        away: The month's approved away days, everyone's, first day first.
 
     Returns:
         Their name, the days they lived in the home, the days of those whose
-        meals ``viewer`` may change, and their billable meals.
+        meals ``viewer`` may change, their billable meals and away days.
     """
     first, last = open_between
     lived = [
@@ -2245,6 +2250,11 @@ def grid_member(
         lived_days=lived,
         open_days=[day for day in lived if may_change and first <= day <= last],
         billable=billable,
+        away=[
+            GridAwayOut.model_validate(each, from_attributes=True)
+            for each in away
+            if each.membership_id == member.id
+        ],
     )
 
 

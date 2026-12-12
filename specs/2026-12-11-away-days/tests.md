@@ -238,7 +238,7 @@ tint.
 
 ### B20 — The grid shades away days, read "away", and an answer updates them
 
-- [x] T20.1 integration — `GET /meals?month=2026-11` gives Maruf's grid `away` days that touch November (30 Oct–2 Nov and 20–22 Nov, each with `id`); his cancelled, waiting and declined ones are left out; Hijam's list is empty
+- [x] T20.1 integration — `GET /meals?month=2026-11` ✅ gives Maruf's grid `away` days that touch November (30 Oct–2 Nov and 20–22 Nov, each with `id`); his cancelled, waiting and declined ones are left out; Hijam's list is empty
 - [x] T20.2 web integration — the grid shades Maruf's cells on his away days, with "away" for screen readers; other cells aren't shaded
 - [x] T20.3 web unit — `gridWithAway` (parameterised): adds new away days, replaces changed ones by `id`, removes cancelled ones
 - [x] T20.4 web acceptance — Hijam adds away days on Maruf's page, then opens Meals: the cells are shaded, and the month is not read again
