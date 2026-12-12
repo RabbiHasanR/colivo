@@ -195,3 +195,54 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 - [x] T17.4 integration — another home's request, and an unknown id, on approve and decline ✅: 404 (parameterised)
 - [x] T17.5 integration — approve and decline with an id that isn't a UUID ✅: 422 (each endpoint's one 422; `GET /away-days/requests` takes no input)
 - [x] T17.6 web integration — a refused Approve (409) shows the message on the card and keeps the row ✅
+
+## Group 5 — Guests over the range, Members tag and grid shading
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_away_days_show_on_members_and_the_grid`
+— GIVEN Maruf eats Lunch and Dinner by default and today is 21 Nov; WHEN
+Hijam adds Maruf away 20–22 Nov with 1 guest meal at Dinner; THEN Rabbi's
+`GET /members` shows Maruf `away_until` 22 Nov and the others null, and
+November's grid lists Maruf's away days 20–22 Nov with Dinner 0 ✗ and 1
+guest on each of those days.
+Web acceptance: `web/tests/acceptance/away-days-test.ts` › everyone sees who
+is away on Members and the meal grid — Maruf, a member, sees "Away until
+22 Nov" on his row in Members, and on Meals his cells on 20–22 Nov are
+shaded and read "away".
+
+Design choices approved with the sketch (12 Dec 2026): a request refuses
+guest meals with 400; a change's guests cover every away day (for a member,
+today and later); `away_until` is filled in `member_out` and
+`member_public_out`; the grid's away days carry `id`; the form reads
+sessions through the cached `readSessions()`; shading uses the `bg-page`
+tint.
+
+### B18 — Guest meals per session over every away day
+
+- [x] T18.1 unit — `test_away_days_set_guest_meals_on_every_day` (`test_away.py`): Hijam adds Maruf 20–22 Nov with Dinner 1; every Dinner is own 0 ✗ with 1 guest; 21 Nov Lunch keeps its saved 2 guests
+- [x] T18.2 unit — `test_a_change_sets_guest_meals_on_every_away_day`: Hijam changes only the guests of Maruf's 18–22 Nov; every day gets Dinner 1, past and confirmed days included
+- [x] T18.3 unit — `test_a_members_guest_meals_start_today`: Maruf changes the guests of his 19–23 Nov on 21 Nov; 21–23 Nov get Dinner 1, 19–20 Nov keep theirs, and nothing before today is listed as skipped
+- [x] T18.4 unit — `test_a_request_cant_set_guest_meals`: Maruf adds 18–19 Nov (a request) with guests: 400 "Guest meals can't be set on days that wait for the owner or a manager.", nothing saved
+- [x] T18.5 unit — `test_guest_meals_in_an_off_or_unknown_session_are_refused` (parameterised): off is 400 "Breakfast is off in this home."; another home's or an unknown session is 404; nothing saved
+- [x] T18.6 integration — `POST /away-days` and `PATCH` with a bad guest count (-1, 0.3) or a session twice: 422 (parameterised)
+- [ ] T18.7 unit — left empty, saved guest meals stay _(not selected: T2.1 and T18.1 cover it)_
+- [x] T18.8 web integration — the away form has a Guest meals field per session that is on; Save sends only the typed ones, on add and on change (parameterised)
+- [x] T18.9 web integration — a member's From before today hides the guest fields
+- [ ] T18.10 web — a refused guest count shows in the form _(not selected: the form's refusal line is T7.x's, the same code)_
+
+### B19 — Members shows "Away until 15 Dec" to everyone
+
+- [x] T19.1 integration — `GET /members` gives `away_until` (Maruf 22 Nov, the others null) to a member and to Hijam (parameterised by viewer)
+- [x] T19.2 integration — changes Phase 3b T3.1 (`test_members_answer_a_member_200_with_the_public_fields_only`): the exact field list gains `away_until`
+- [x] T19.3 web integration — the members' directory shows "Away until 22 Nov" on Maruf's row only
+- [x] T19.4 web integration — the staff members list shows the same tag
+
+### B20 — The grid shades away days, read "away", and an answer updates them
+
+- [x] T20.1 integration — `GET /meals?month=2026-11` gives Maruf's grid `away` days that touch November (30 Oct–2 Nov and 20–22 Nov, each with `id`); his cancelled, waiting and declined ones are left out; Hijam's list is empty
+- [x] T20.2 web integration — the grid shades Maruf's cells on his away days, with "away" for screen readers; other cells aren't shaded
+- [x] T20.3 web unit — `gridWithAway` (parameterised): adds new away days, replaces changed ones by `id`, removes cancelled ones
+- [x] T20.4 web acceptance — Hijam adds away days on Maruf's page, then opens Meals: the cells are shaded, and the month is not read again
+
+### End of phase
+
+- [x] E2E — `web/e2e/away-days.spec.ts`, as in plan.md
