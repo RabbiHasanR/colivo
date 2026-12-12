@@ -289,6 +289,18 @@ function mealMonth(openFrom, locked = false) {
 const API = {
   // A member's page reads their away days (Phase 3c, B11): none.
   'away-days': [],
+  // Maruf asked to be away on days already past (Phase 3c, B15, B16).
+  'away-days/requests': [
+    {
+      id: 'a3',
+      membership_id: 'm3',
+      first_day: '2026-12-03',
+      last_day: '2026-12-04',
+      note: 'At a wedding',
+      status: 'pending',
+      added_by: 'Maruf',
+    },
+  ],
   // And their stays (Phase 3b, B4): one each, since they joined.
   'members/m2/stays': {
     editable: true,
@@ -1018,6 +1030,28 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-away-days]',
     api: AWAY,
+  },
+  {
+    // His request waiting and one declined, with their tags (B15).
+    name: 'member-home-away-requests',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-away-days]',
+    api: {
+      ...AWAY,
+      'away-days': [
+        ...AWAY['away-days'],
+        { ...API['away-days/requests'][0] },
+        {
+          ...API['away-days/requests'][0],
+          id: 'a4',
+          first_day: '2026-11-28',
+          last_day: '2026-11-28',
+          note: null,
+          status: 'declined',
+        },
+      ],
+    },
   },
   {
     // The Ask to change popup on his closed lunch (B40).
