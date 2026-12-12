@@ -871,6 +871,44 @@ export function cancelAwayApi(answer: AwayChanged, sent: string[] = []) {
   });
 }
 
+/** `GET /away-days/requests` answers each of `lists` in turn (the last one again after). */
+export function awayRequestsApi(...lists: AwayDay[][]) {
+  let answered = 0;
+  return http.get('*/api/v1/away-days/requests', () => {
+    const list = lists[Math.min(answered, lists.length - 1)] ?? [];
+    answered += 1;
+    return HttpResponse.json({
+      success: true,
+      message: 'Away requests',
+      data: list,
+    });
+  });
+}
+
+/** `POST /away-days/:id/approve` answers `answer`; each id approved is added to `sent`. */
+export function approveAwayApi(answer: AwayChanged, sent: string[] = []) {
+  return http.post('*/api/v1/away-days/:id/approve', ({ params }) => {
+    sent.push(String(params['id']));
+    return HttpResponse.json({
+      success: true,
+      message: 'Away request approved',
+      data: answer,
+    });
+  });
+}
+
+/** `POST /away-days/:id/decline` answers `answer`; each id declined is added to `sent`. */
+export function declineAwayApi(answer: AwayDay, sent: string[] = []) {
+  return http.post('*/api/v1/away-days/:id/decline', ({ params }) => {
+    sent.push(String(params['id']));
+    return HttpResponse.json({
+      success: true,
+      message: 'Away request declined',
+      data: answer,
+    });
+  });
+}
+
 /** Any away days request refused with `status` and `message`. */
 export function refuseAwayApi(status: number, message: string) {
   return http.all('*/api/v1/away-days*', ({ request }) =>

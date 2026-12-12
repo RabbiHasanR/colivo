@@ -14,9 +14,11 @@ import {
   MARUF_ID,
   RABBI_ID,
   addAwayApi,
+  approveAwayApi,
   awayChanged,
   awayDay,
   awayDaysApi,
+  awayRequestsApi,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -157,4 +159,42 @@ module('Acceptance | away days', function (hooks) {
     assert.dom('[data-test-away-card]').doesNotExist();
     assert.false((await log.sent()).some((each) => each.includes('away-days')));
   });
+
+  test.todo(
+    'acceptance: a manager approves an away request on Home',
+    async function (assert) {
+      // GIVEN Hijam (manager) is on Home on 21 Nov; Maruf asked for away days
+      //       18–19 Nov, "Visiting family"
+      // WHEN  Hijam presses Approve on it in Needs you
+      // THEN  one approve is sent, for Maruf's request; the row goes, and
+      //       Needs you with it, with nothing read again
+      const sent: string[] = [];
+      const log = requestLog();
+      const asked = awayDay('away-1', '2026-11-18', '2026-11-19', {
+        status: 'pending',
+        note: 'Visiting family',
+      });
+      worker.use(
+        log.handler,
+        loggedInAs('manager'),
+        awayRequestsApi([asked]),
+        approveAwayApi(
+          awayChanged({ ...asked, status: 'approved' }, null),
+          sent,
+        ),
+      );
+      await visit('/');
+      assert
+        .dom('[data-test-away-request="away-1"] [data-test-request-text]')
+        .hasText('Maruf · Away 18–19 Nov · Visiting family');
+      log.clear();
+
+      await click('[data-test-approve-away="away-1"]');
+
+      assert.deepEqual(sent, ['away-1']);
+      assert.deepEqual(await log.sent(), ['POST away-days/away-1/approve']);
+      assert.dom('[data-test-away-request]').doesNotExist();
+      assert.dom('[data-test-change-requests]').doesNotExist();
+    },
+  );
 });
