@@ -400,6 +400,19 @@ def add_away(
     return away.add_away(session, membership, data, clock())
 
 
+@router.get("/away-days/requests")
+def away_requests(
+    request: Request,
+    response: Response,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+) -> list[AwayOut]:
+    """The home's away requests waiting for an answer; staff only (B16)."""
+    set_response_message(request, "Away requests")
+    response.status_code = 200
+    return away.away_requests(session, membership)
+
+
 @router.patch("/away-days/{away_id}")
 def change_away(
     request: Request,

@@ -10,6 +10,7 @@ from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals.models import (
     Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -482,6 +483,31 @@ def test_absence_note_check(session: Session, flat: Flat, note: str) -> None:
     THEN  the database refuses them
     """
     session.add(maruf_away(flat, note=note))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("status", "decided_at"),
+    [
+        (AbsenceStatus.DECLINED, None),
+        (AbsenceStatus.PENDING, datetime(2026, 11, 21, 4, tzinfo=UTC)),
+    ],
+    ids=["who without when", "waiting but decided"],
+)
+def test_absence_decided_checks(
+    session: Session, flat: Flat, status: AbsenceStatus, decided_at: datetime | None
+) -> None:
+    """
+    GIVEN Maruf's away days decided by Hijam: declined with no time, or
+          still waiting with one
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(
+        maruf_away(flat, status=status, decided_by=flat.hijam.id, decided_at=decided_at)
+    )
 
     with pytest.raises(IntegrityError):
         session.flush()

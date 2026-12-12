@@ -177,12 +177,12 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 
 ### B16 — The owner and managers approve or decline away requests
 
-- [x] T16.1 integration — `GET /away-days/requests` from Hijam: the home's waiting requests only, oldest first, each with `added_by`
-- [x] T16.2 unit — `test_approving_writes_the_meals_in_the_same_save`: Hijam approves Maruf's 18–19 Nov; approved, decided by Hijam at 10:00; every Lunch and Dinner 0 ✗, confirmed 18 Nov Lunch included; nothing skipped
-- [x] T16.3 unit — `test_declining_keeps_the_request_and_writes_nothing`: declined, decided by Hijam; no meal written
-- [x] T16.4 unit — `test_answers_are_kept_in_history` (parameterised approve/decline): an `absence` update with the old and new status, by Hijam
-- [x] T16.5 unit — `test_a_member_asks_again_after_a_decline`: declined 18–19 Nov doesn't block a new request for the same days
-- [x] T16.6 unit — `test_absence_decided_checks` (`test_models.py`): the database refuses `decided_by` without `decided_at`, and a pending row with `decided_at`
+- [x] T16.1 integration — `GET /away-days/requests` ✅ from Hijam: the home's waiting requests only, oldest first, each with `added_by`
+- [x] T16.2 unit — `test_approving_writes_the_meals_in_the_same_save` ✅: Hijam approves Maruf's 18–19 Nov; approved, decided by Hijam at 10:00; every Lunch and Dinner 0 ✗, confirmed 18 Nov Lunch included; nothing skipped
+- [x] T16.3 unit — `test_declining_keeps_the_request_and_writes_nothing` ✅: declined, decided by Hijam; no meal written
+- [x] T16.4 unit — `test_answers_are_kept_in_history` ✅ (parameterised approve/decline): an `absence` update with the old and new status, by Hijam
+- [x] T16.5 unit — `test_a_member_asks_again_after_a_decline` ✅: declined 18–19 Nov doesn't block a new request for the same days
+- [x] T16.6 unit — `test_absence_decided_checks` ✅ (`test_models.py`): the database refuses `decided_by` without `decided_at`, and a pending row with `decided_at`
 - [x] T16.7 web integration — Change requests lists away requests under meal requests ("Maruf · Away 18–19 Nov · Visiting family", Approve, Decline); the count tag counts both
 - [x] T16.8 web integration — Approve or Decline (parameterised) sends one request and the row goes; an approval's answer shows on Home (Maruf away until …) with nothing read again
 - [x] T16.9 web acceptance — Home and Meals read the away requests on every visit for the owner and managers; a member's Meals reads none

@@ -70,6 +70,28 @@ def list_away(
     return [away_out(absence, added_by) for absence, added_by in rows]
 
 
+def away_requests(session: Session, viewer: Membership) -> list[AwayOut]:
+    """The home's away requests waiting for an answer, oldest first (B16).
+
+    Args:
+        session: The database session.
+        viewer: The owner or a manager (the router checks).
+
+    Returns:
+        The requests, with who asked.
+    """
+    rows = session.exec(
+        select(Absence, Membership)
+        .join(Membership, col(Membership.id) == Absence.created_by)
+        .where(
+            Absence.home_id == viewer.home_id,
+            Absence.status == AbsenceStatus.PENDING,
+        )
+        .order_by(col(Absence.created_at), col(Absence.id))
+    ).all()
+    return [away_out(absence, added_by) for absence, added_by in rows]
+
+
 def add_away(
     session: Session, adder: Membership, data: AwayIn, now: datetime
 ) -> AwayChangedOut:
@@ -296,6 +318,74 @@ def cancel_away(
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
     return changed_out(session, absence, kept, back, now)
+
+
+def approve_away(
+    session: Session, decider: Membership, away_id: uuid.UUID, now: datetime
+) -> AwayChangedOut:
+    """Approve a member's request for away days: their meals become Not eating (B16).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager (the router checks).
+        away_id: The request.
+        now: The current time.
+
+    Returns:
+        The away days, with the meals they changed.
+    """
+    absence = answer(session, decider, away_id, AbsenceStatus.APPROVED, now)
+    [member] = eating.members_of(session, decider, [absence.membership_id])
+    changed, skipped = go_away(session, decider, member, days_of(absence), now)
+    session.commit()
+    return changed_out(session, absence, skipped, changed, now)
+
+
+def decline_away(
+    session: Session, decider: Membership, away_id: uuid.UUID, now: datetime
+) -> AwayOut:
+    """Decline a member's request for away days: kept, no meal written (B16).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager (the router checks).
+        away_id: The request.
+        now: The current time.
+
+    Returns:
+        The away days, declined.
+    """
+    absence = answer(session, decider, away_id, AbsenceStatus.DECLINED, now)
+    session.commit()
+    return away_out(absence, session.get_one(Membership, absence.created_by))
+
+
+def answer(
+    session: Session,
+    decider: Membership,
+    away_id: uuid.UUID,
+    status: AbsenceStatus,
+    now: datetime,
+) -> Absence:
+    """Answer a request for away days, kept in the history (B16; not committed).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager.
+        away_id: The request.
+        status: Approved or declined.
+        now: The current time.
+
+    Returns:
+        The away days, answered.
+    """
+    absence = away_in(session, decider, away_id, {AbsenceStatus.PENDING})
+    old_values = away_values(absence)
+    absence.status = status
+    absence.decided_by, absence.decided_at = decider.id, now
+    session.add(absence)
+    record(session, decider, absence, old_values)
+    return absence
 
 
 # Why away days in a status can't take a change (B5, B15).

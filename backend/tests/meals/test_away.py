@@ -1018,3 +1018,147 @@ def test_a_request_doesnt_make_anyone_away(
     assert counted is not None
     assert counted.own == Decimal(1)
     assert saved.own == Decimal(2)
+
+
+def test_approving_writes_the_meals_in_the_same_save(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Hijam confirmed 18 Nov's Lunch,
+          which wrote Maruf's 1; Maruf's request for away days 18-19 Nov
+    WHEN  Hijam (manager) approves it at 10:00 on 21 Nov
+    THEN  it is approved, decided by Hijam at 10:00; every Lunch and Dinner
+          of 18-19 Nov is Maruf's own 0, marked Not eating, the confirmed
+          lunch included; nothing is skipped
+    """
+    lunch_default(session, flat)
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Lunch", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+
+    changed = away.approve_away(session, flat.hijam, asked.id, clock())
+
+    saved = session.get_one(Absence, asked.id)
+    assert (saved.status, saved.decided_by, saved.decided_at) == (
+        AbsenceStatus.APPROVED,
+        flat.hijam.id,
+        clock(),
+    )
+    assert changed.skipped == []
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert {
+        (entry.served_on, entry.meal_session_id): (entry.own, entry.sure_at is not None)
+        for entry in entries
+    } == {
+        (day, flat.sessions[kind].id): (Decimal(0), True)
+        for day in (date(2026, 11, 18), date(2026, 11, 19))
+        for kind in ("Lunch", "Dinner")
+    }
+
+
+def test_declining_keeps_the_request_and_writes_nothing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf's request for away days
+          18-19 Nov
+    WHEN  Hijam (manager) declines it at 10:00 on 21 Nov
+    THEN  it is declined, still 18-19 Nov, decided by Hijam at 10:00; no
+          meal is written
+    """
+    lunch_default(session, flat)
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+
+    away.decline_away(session, flat.hijam, asked.id, clock())
+
+    saved = session.get_one(Absence, asked.id)
+    assert (
+        saved.status,
+        saved.first_day,
+        saved.last_day,
+        saved.decided_by,
+        saved.decided_at,
+    ) == (
+        AbsenceStatus.DECLINED,
+        date(2026, 11, 18),
+        date(2026, 11, 19),
+        flat.hijam.id,
+        clock(),
+    )
+    assert session.exec(select(MealEntry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("action", "status"),
+    [("approve", "approved"), ("decline", "declined")],
+    ids=["approve", "decline"],
+)
+def test_answers_are_kept_in_history(
+    session: Session, flat: Flat, clock: MovableClock, action: str, status: str
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov, saved straight in the
+          database
+    WHEN  Hijam (manager) approves or declines it
+    THEN  the history has the answer, by Hijam, with the status before and
+          after
+    """
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+
+    {"approve": away.approve_away, "decline": away.decline_away}[action](
+        session, flat.hijam, asked.id, clock()
+    )
+
+    row = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.ABSENCE)
+    ).one()
+    before = {
+        "first_day": "2026-11-18",
+        "last_day": "2026-11-19",
+        "note": None,
+        "status": "pending",
+    }
+    after = before | {"status": status}
+    assert (
+        row.action,
+        row.entity_id,
+        row.changed_by,
+        row.old_values,
+        row.new_values,
+    ) == (ChangeAction.UPDATE, asked.id, flat.hijam.id, before, after)
+
+
+def test_a_member_asks_again_after_a_decline(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov, declined by Hijam
+    WHEN  he asks for 18-19 Nov again
+    THEN  the new request is saved, waiting
+    """
+    declined = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.DECLINED
+    )
+    declined.decided_by, declined.decided_at = flat.hijam.id, clock()
+    session.flush()
+
+    asked = away.add_away(
+        session,
+        flat.maruf,
+        AwayIn(first_day=date(2026, 11, 18), last_day=date(2026, 11, 19)),
+        clock(),
+    )
+
+    assert asked.away.status == AbsenceStatus.PENDING

@@ -3530,3 +3530,46 @@ def test_a_member_asks_for_past_away_days_and_a_manager_approves(
         for day in ("2026-11-18", "2026-11-19")
         for kind in ("Lunch", "Dinner")
     }
+
+
+def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's requests 18-19 Nov, asked at 09:00 on 21 Nov, and 15-16
+          Nov, asked at 08:00; his approved, declined and cancelled away days;
+          Karim's request in "Old Fort"; Hijam (manager) is logged in
+    WHEN  Hijam reads the away requests
+    THEN  he gets 15-16 Nov then 18-19 Nov, each added by Maruf
+    """
+    later = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+    later.created_at = datetime(2026, 11, 21, 3, tzinfo=UTC)
+    earlier = away_row(
+        session, flat.maruf, "2026-11-15", "2026-11-16", AbsenceStatus.PENDING
+    )
+    earlier.created_at = datetime(2026, 11, 21, 2, tzinfo=UTC)
+    for status in (
+        AbsenceStatus.APPROVED,
+        AbsenceStatus.DECLINED,
+        AbsenceStatus.CANCELLED,
+    ):
+        away_row(session, flat.maruf, "2026-11-10", "2026-11-11", status)
+    karim = member_of_old_fort(session)
+    away_row(session, karim, "2026-11-18", "2026-11-18", AbsenceStatus.PENDING)
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/away-days/requests")
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(earlier.id), "Maruf"),
+        (str(later.id), "Maruf"),
+    ]
