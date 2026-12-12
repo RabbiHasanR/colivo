@@ -26,6 +26,7 @@ from app.modules.meals.constants import (
     AWAY_MOST_DAYS,
     AWAY_NOT_FOUND,
     AWAY_PAST_DAYS,
+    AWAY_REQUEST_GUESTS,
     AWAY_TOO_LONG,
     AWAY_WAITING,
     NOT_YOUR_AWAY,
@@ -35,6 +36,7 @@ from app.modules.meals.models import Absence, AbsenceStatus, MealSession
 from app.modules.meals.schemas import (
     AwayChangedOut,
     AwayChangeIn,
+    AwayGuestsIn,
     AwayIn,
     AwayOut,
     SkippedOut,
@@ -111,14 +113,19 @@ def add_away(
         The away days, with the meals they changed.
 
     Raises:
-        HTTPException: 404 for another home's member.
+        HTTPException: 404 for another home's member; 400 for guest meals on
+            a request.
     """
     [member] = eating.members_of(session, adder, [data.membership_id or adder.id])
     today = home_today(session, member.home_id, now)
     # A member's days from before today wait for the owner or a manager,
     # who add any days (B12, B15).
     waits = adder.role not in STAFF and data.first_day < today
+    # A request carries no guest meals: nothing is written until approved.
+    if waits and data.guests:
+        raise HTTPException(400, AWAY_REQUEST_GUESTS)
     check_days(session, member, data.first_day, data.last_day, None)
+    guests = checked_guests(session, member.home_id, data.guests)
     absence = Absence(
         home_id=member.home_id,
         membership_id=member.id,
@@ -131,7 +138,9 @@ def add_away(
     session.add(absence)
     record(session, adder, absence, None)
     changed, skipped = (
-        (set(), []) if waits else go_away(session, adder, member, days_of(absence), now)
+        (set(), [])
+        if waits
+        else go_away(session, adder, member, days_of(absence), guests, now)
     )
     session.commit()
     return changed_out(session, absence, skipped, changed, now)
@@ -147,7 +156,8 @@ def change_away(
     """Change the dates or note of away days: only the fields sent (B5).
 
     Days added become Not eating; days taken out go back to the usual meals.
-    A member changes today and later; the owner and managers any day (B12).
+    Guest meals sent are set on every away day (B18). A member changes today
+    and later; the owner and managers any day (B12).
 
     Args:
         session: The database session.
@@ -161,11 +171,13 @@ def change_away(
     """
     absence = away_in(session, editor, away_id, {AbsenceStatus.APPROVED})
     [member] = eating.members_of(session, editor, [absence.membership_id])
+    today = home_today(session, member.home_id, now)
     if editor.role not in STAFF:
-        check_from_today(home_today(session, member.home_id, now), absence, data)
+        check_from_today(today, absence, data)
     first = data.first_day or absence.first_day
     last = data.last_day or absence.last_day
     check_days(session, member, first, last, absence.id)
+    guests = checked_guests(session, member.home_id, data.guests)
     old_values = away_values(absence)
     before = days_of(absence)
     absence.first_day, absence.last_day = first, last
@@ -174,7 +186,11 @@ def change_away(
     session.add(absence)
     record(session, editor, absence, old_values)
     after = days_of(absence)
-    changed, skipped = go_away(session, editor, member, after - before, now)
+    # Guest meals sent cover every away day; a member's, today and later (B18).
+    away_days = after if guests else after - before
+    if editor.role not in STAFF:
+        away_days = {day for day in away_days if day >= today}
+    changed, skipped = go_away(session, editor, member, away_days, guests, now)
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
     return changed_out(session, absence, skipped + kept, changed | back, now)
@@ -343,7 +359,7 @@ def approve_away(
     # Away days added since the member asked may overlap the request (B17).
     check_days(session, member, absence.first_day, absence.last_day, absence.id)
     answer(session, decider, absence, AbsenceStatus.APPROVED, now)
-    changed, skipped = go_away(session, decider, member, days_of(absence), now)
+    changed, skipped = go_away(session, decider, member, days_of(absence), {}, now)
     session.commit()
     return changed_out(session, absence, skipped, changed, now)
 
@@ -517,17 +533,20 @@ def go_away(
     editor: Membership,
     member: Membership,
     days: set[date],
+    guests: dict[uuid.UUID, Decimal],
     now: datetime,
 ) -> tuple[set[eating.MealKey], list[SkippedOut]]:
-    """Make a member's meals Not eating on away days; guest meals stay (B2).
+    """Make a member's meals Not eating on away days (B2, B18).
 
-    Not committed.
+    Guest meals are set in the sessions named; the others keep theirs. Not
+    committed.
 
     Args:
         session: The database session.
         editor: Who changes the away days.
         member: Whose meals.
         days: The days that became away.
+        guests: Guest meals by session.
         now: The current time.
 
     Returns:
@@ -542,10 +561,35 @@ def go_away(
             meal_session_id,
             day,
             own=Decimal(0),
+            guests=guests.get(meal_session_id),
             sure=True,
             now=now,
         )
     return {(member.id, sid, day) for sid, day in meals}, skipped
+
+
+def checked_guests(
+    session: Session, home_id: uuid.UUID, sent: list[AwayGuestsIn] | None
+) -> dict[uuid.UUID, Decimal]:
+    """Guest meals by session, as sent with away days, each in a session on (B18).
+
+    Args:
+        session: The database session.
+        home_id: The member's home.
+        sent: The guest meals sent; none for none.
+
+    Returns:
+        The guest meals by session.
+
+    Raises:
+        HTTPException: 404 for another home's or an unknown session; 400 for
+            one that is off.
+    """
+    for each in sent or []:
+        service.check_on(
+            service.get_meal_session(session, home_id, each.meal_session_id)
+        )
+    return {each.meal_session_id: each.guests for each in sent or []}
 
 
 def come_back(

@@ -218,12 +218,12 @@ tint.
 
 ### B18 — Guest meals per session over every away day
 
-- [x] T18.1 unit — `test_away_days_set_guest_meals_on_every_day` (`test_away.py`): Hijam adds Maruf 20–22 Nov with Dinner 1; every Dinner is own 0 ✗ with 1 guest; 21 Nov Lunch keeps its saved 2 guests
-- [x] T18.2 unit — `test_a_change_sets_guest_meals_on_every_away_day`: Hijam changes only the guests of Maruf's 18–22 Nov; every day gets Dinner 1, past and confirmed days included
-- [x] T18.3 unit — `test_a_members_guest_meals_start_today`: Maruf changes the guests of his 19–23 Nov on 21 Nov; 21–23 Nov get Dinner 1, 19–20 Nov keep theirs, and nothing before today is listed as skipped
-- [x] T18.4 unit — `test_a_request_cant_set_guest_meals`: Maruf adds 18–19 Nov (a request) with guests: 400 "Guest meals can't be set on days that wait for the owner or a manager.", nothing saved
-- [x] T18.5 unit — `test_guest_meals_in_an_off_or_unknown_session_are_refused` (parameterised): off is 400 "Breakfast is off in this home."; another home's or an unknown session is 404; nothing saved
-- [x] T18.6 integration — `POST /away-days` and `PATCH` with a bad guest count (-1, 0.3) or a session twice: 422 (parameterised)
+- [x] T18.1 unit — `test_away_days_set_guest_meals_on_every_day` ✅ (`test_away.py`): Hijam adds Maruf 20–22 Nov with Dinner 1; every Dinner is own 0 ✗ with 1 guest; 21 Nov Lunch keeps its saved 2 guests
+- [x] T18.2 unit — `test_a_change_sets_guest_meals_on_every_away_day` ✅: Hijam changes only the guests of Maruf's 18–22 Nov; every day gets Dinner 1, past and confirmed days included
+- [x] T18.3 unit — `test_a_members_guest_meals_start_today` ✅: Maruf changes the guests of his 19–23 Nov on 21 Nov; 21–23 Nov get Dinner 1, 19–20 Nov keep theirs, and nothing before today is listed as skipped
+- [x] T18.4 unit — `test_a_request_cant_set_guest_meals` ✅: Maruf adds 18–19 Nov (a request) with guests: 400 "Guest meals can't be set on days that wait for the owner or a manager.", nothing saved
+- [x] T18.5 unit — `test_guest_meals_in_an_off_or_unknown_session_are_refused` ✅ (parameterised): off is 400 "Breakfast is off in this home."; another home's or an unknown session is 404; nothing saved
+- [x] T18.6 integration — `POST /away-days` ✅ and `PATCH` with a bad guest count (-1, 0.3) or a session twice: 422 (parameterised)
 - [ ] T18.7 unit — left empty, saved guest meals stay _(not selected: T2.1 and T18.1 cover it)_
 - [x] T18.8 web integration — the away form has a Guest meals field per session that is on; Save sends only the typed ones, on add and on change (parameterised)
 - [x] T18.9 web integration — a member's From before today hides the guest fields

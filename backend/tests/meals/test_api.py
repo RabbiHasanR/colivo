@@ -3178,6 +3178,43 @@ def test_changing_away_days_with_a_note_over_200_characters_answers_422(
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+@pytest.mark.parametrize(
+    "guests",
+    [["-1"], ["0.3"], ["1", "1"]],
+    ids=["below 0", "not a half step", "a session twice"],
+)
+def test_away_days_with_bad_guest_meals_answer_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    guests: list[str],
+) -> None:
+    """
+    GIVEN Maruf's away days 23-24 Nov; Maruf is logged in
+    WHEN  he adds 25-26 Nov, or changes 23-24 Nov, with dinner guest meals
+          below 0, not in half steps, or dinner sent twice
+    THEN  it answers 422
+    """
+    days = away_row(session, flat.maruf, "2026-11-23", "2026-11-24")
+    dinner = str(flat.sessions["Dinner"].id)
+    sent = [{"meal_session_id": dinner, "guests": count} for count in guests]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    if method == "POST":
+        response = client.post(
+            "/api/v1/away-days",
+            json={"first_day": "2026-11-25", "last_day": "2026-11-26", "guests": sent},
+        )
+    else:
+        response = client.patch(f"/api/v1/away-days/{days.id}", json={"guests": sent})
+
+    assert response.status_code == 422
+
+
 @pytest.mark.parametrize("method", ["GET", "POST"], ids=["list", "add"])
 def test_a_member_naming_another_member_for_away_days_answers_403(
     client: TestClient,

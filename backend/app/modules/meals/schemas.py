@@ -757,6 +757,32 @@ AwayNote = Annotated[
 ]
 
 
+class AwayGuestsIn(BaseModel):
+    """Guest meals for one session on every away day (Phase 3c, B18)."""
+
+    meal_session_id: uuid.UUID
+    guests: GuestMeals
+
+
+def each_guest_session_once(guests: list[AwayGuestsIn]) -> list[AwayGuestsIn]:
+    """Check no session's guest meals are sent twice (B18).
+
+    Args:
+        guests: The guest meals sent.
+
+    Returns:
+        The same list.
+    """
+    each_once([each.meal_session_id for each in guests])
+    return guests
+
+
+# Guest meals per session on every away day; none keeps the saved ones.
+AwayGuests = (
+    Annotated[list[AwayGuestsIn], AfterValidator(each_guest_session_once)] | None
+)
+
+
 class AwayIn(BaseModel):
     """Away days to add: from a day to a day, both counted (Phase 3c, B1)."""
 
@@ -765,6 +791,7 @@ class AwayIn(BaseModel):
     first_day: date
     last_day: date
     note: AwayNote = None
+    guests: AwayGuests = None
 
     @model_validator(mode="after")
     def last_not_before_first(self) -> Self:
@@ -789,6 +816,7 @@ class AwayChangeIn(BaseModel):
     first_day: date | None = None
     last_day: date | None = None
     note: AwayNote = None
+    guests: AwayGuests = None
 
 
 class AwayOut(BaseModel):

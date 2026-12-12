@@ -55,6 +55,9 @@ AWAY_WAITING = (
 )
 AWAY_DECLINED = "These away days were declined."
 AWAY_ANSWERED = "This away request was already answered or cancelled."
+AWAY_REQUEST_GUESTS = (
+    "Guest meals can't be set on days that wait for the owner or a manager."
+)
 AWAY_TOO_LONG = (
     f"Away days are at most {AWAY_MOST_DAYS} days. Deactivate a member who is leaving."
 )

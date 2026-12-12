@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -9,10 +10,16 @@ from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import away, service
 from app.modules.meals.models import Absence, AbsenceStatus, MealEntry
-from app.modules.meals.schemas import AwayChangeIn, AwayIn, SkippedOut, SkipReason
+from app.modules.meals.schemas import (
+    AwayChangeIn,
+    AwayGuestsIn,
+    AwayIn,
+    SkippedOut,
+    SkipReason,
+)
 from tests.conftest import MovableClock
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_api import away_row
+from tests.meals.test_api import away_row, old_fort_session
 from tests.meals.test_service import confirm, lunch_default, meals
 
 
@@ -1225,3 +1232,226 @@ def test_approving_a_request_that_now_overlaps_is_refused(
     session.refresh(asked)
     assert asked.status == AbsenceStatus.PENDING
     assert session.exec(select(MealEntry)).all() == []
+
+
+def test_away_days_set_guest_meals_on_every_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf saved 1 lunch and 2 guests today
+    WHEN  Hijam (manager) adds Maruf away 20-22 Nov with 1 guest meal at
+          dinner
+    THEN  every dinner of 20-22 Nov is own 0, marked Not eating, with 1
+          guest; today's lunch keeps its 2 guests
+    """
+    lunch, dinner = flat.sessions["Lunch"].id, flat.sessions["Dinner"].id
+    service.put_entry(
+        session,
+        flat.maruf,
+        flat.maruf,
+        lunch,
+        TODAY,
+        own=Decimal(1),
+        guests=Decimal(2),
+        now=clock(),
+    )
+
+    away.add_away(
+        session,
+        flat.hijam,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 20),
+            last_day=date(2026, 11, 22),
+            guests=[AwayGuestsIn(meal_session_id=dinner, guests=Decimal(1))],
+        ),
+        clock(),
+    )
+
+    entries = session.exec(
+        select(MealEntry).where(MealEntry.membership_id == flat.maruf.id)
+    ).all()
+    assert sorted(
+        (
+            e.served_on.day,
+            e.meal_session_id == lunch,
+            e.own,
+            e.guests,
+            e.sure_at is not None,
+        )
+        for e in entries
+    ) == [
+        (20, False, Decimal(0), Decimal(1), True),
+        (20, True, Decimal(0), Decimal(0), True),
+        (21, False, Decimal(0), Decimal(1), True),
+        (21, True, Decimal(0), Decimal(2), True),
+        (22, False, Decimal(0), Decimal(1), True),
+        (22, True, Decimal(0), Decimal(0), True),
+    ]
+
+
+def test_a_change_sets_guest_meals_on_every_away_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf away 18-22 Nov; 18 Nov dinner is
+          confirmed
+    WHEN  Hijam (manager) changes only their guests: 1 at dinner
+    THEN  every dinner of 18-22 Nov has 1 guest, own 0, the confirmed one
+          and the past days included
+    """
+    dinner = flat.sessions["Dinner"].id
+    service.confirm_days(
+        session,
+        flat.hijam,
+        confirm(flat, "Dinner", served_on=date(2026, 11, 18)),
+        clock(),
+    )
+    added = away.add_away(
+        session,
+        flat.hijam,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 18),
+            last_day=date(2026, 11, 22),
+        ),
+        clock(),
+    )
+
+    away.change_away(
+        session,
+        flat.hijam,
+        added.away.id,
+        AwayChangeIn(guests=[AwayGuestsIn(meal_session_id=dinner, guests=Decimal(1))]),
+        clock(),
+    )
+
+    dinners = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == flat.maruf.id,
+            MealEntry.meal_session_id == dinner,
+        )
+    ).all()
+    assert sorted((e.served_on.day, e.own, e.guests) for e in dinners) == [
+        (day, Decimal(0), Decimal(1)) for day in range(18, 23)
+    ]
+
+
+def test_a_members_guest_meals_start_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf away 19-23 Nov, added by Hijam
+    WHEN  Maruf changes only their guests: 1 at dinner
+    THEN  21-23 Nov dinners have 1 guest; 19-20 Nov keep none; nothing
+          before today is listed as left as it was
+    """
+    dinner = flat.sessions["Dinner"].id
+    added = away.add_away(
+        session,
+        flat.hijam,
+        AwayIn(
+            membership_id=flat.maruf.id,
+            first_day=date(2026, 11, 19),
+            last_day=date(2026, 11, 23),
+        ),
+        clock(),
+    )
+
+    changed = away.change_away(
+        session,
+        flat.maruf,
+        added.away.id,
+        AwayChangeIn(guests=[AwayGuestsIn(meal_session_id=dinner, guests=Decimal(1))]),
+        clock(),
+    )
+
+    dinners = session.exec(
+        select(MealEntry).where(
+            MealEntry.membership_id == flat.maruf.id,
+            MealEntry.meal_session_id == dinner,
+        )
+    ).all()
+    assert sorted((e.served_on.day, e.guests) for e in dinners) == [
+        (19, Decimal(0)),
+        (20, Decimal(0)),
+        (21, Decimal(1)),
+        (22, Decimal(1)),
+        (23, Decimal(1)),
+    ]
+    assert changed.skipped == []
+
+
+def test_a_request_cant_set_guest_meals(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov
+    WHEN  Maruf adds away days 18-19 Nov, which wait, with 1 guest at dinner
+    THEN  400 "Guest meals can't be set on days that wait for the owner or
+          a manager.", and nothing is saved
+    """
+    dinner = flat.sessions["Dinner"].id
+
+    with pytest.raises(HTTPException) as refused:
+        away.add_away(
+            session,
+            flat.maruf,
+            AwayIn(
+                first_day=date(2026, 11, 18),
+                last_day=date(2026, 11, 19),
+                guests=[AwayGuestsIn(meal_session_id=dinner, guests=Decimal(1))],
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Guest meals can't be set on days that wait for the owner or a manager.",
+    )
+    assert session.exec(select(Absence)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("which", "status", "message"),
+    [
+        ("off", 400, "Breakfast is off in this home."),
+        ("another home's", 404, "Meal session not found."),
+        ("unknown", 404, "Meal session not found."),
+    ],
+)
+def test_guest_meals_in_an_off_or_unknown_session_are_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    which: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov, with Breakfast off
+    WHEN  Hijam (manager) adds Maruf away 21-22 Nov with 1 guest in
+          Breakfast, in Old Fort's dinner, or in a session that doesn't exist
+    THEN  it is refused with the reason, and nothing is saved
+    """
+    session_id = {
+        "off": lambda: flat.sessions["Breakfast"].id,
+        "another home's": lambda: old_fort_session(session, "Dinner").id,
+        "unknown": uuid.uuid7,
+    }[which]()
+
+    with pytest.raises(HTTPException) as refused:
+        away.add_away(
+            session,
+            flat.hijam,
+            AwayIn(
+                membership_id=flat.maruf.id,
+                first_day=TODAY,
+                last_day=date(2026, 11, 22),
+                guests=[AwayGuestsIn(meal_session_id=session_id, guests=Decimal(1))],
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (status, message)
+    assert session.exec(select(Absence)).all() == []
