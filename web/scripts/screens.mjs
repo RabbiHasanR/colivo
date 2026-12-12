@@ -259,6 +259,11 @@ function mealMonth(openFrom, locked = false) {
         billable: sum(
           confirmed.filter((each) => each.membership_id === id),
         ).toFixed(1),
+        // Maruf is away 6-9 Dec (Phase 3c, B20): his cells are shaded.
+        away:
+          id === 'm3'
+            ? [{ id: 'a1', first_day: '2026-12-06', last_day: '2026-12-09' }]
+            : [],
       };
     }),
     entries,
@@ -427,6 +432,8 @@ const API = {
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
+      // Away until 9 Dec (Phase 3c, B19).
+      away_until: '2026-12-09',
       room: {
         id: 'r2',
         name: 'Room B',
@@ -816,13 +823,14 @@ const MEMBER = {
   },
   members: API.members
     .filter((each) => each.status === 'active')
-    .map(({ id, name, role, joined_on, room, photo_url }) => ({
+    .map(({ id, name, role, joined_on, room, photo_url, away_until }) => ({
       id,
       name,
       role,
       joined_on,
       room,
       photo_url,
+      away_until,
     })),
   'bill-categories': API['bill-categories'].map((bill) =>
     bill.paid_to?.name === API.home.landlord.name
