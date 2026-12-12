@@ -54,6 +54,8 @@ import {
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
+import { addDays } from '../utils/dates';
+import { monthEnd } from '../utils/months';
 
 /** What a plan or an undo changed in a month's grid (B82). */
 type MonthChange = NonNullable<MealPlan['month']>;
@@ -341,12 +343,15 @@ export default class MealsService extends Service {
     return content;
   }
 
-  /** Change away days' dates or note (B5), shown as an add is. */
-  async changeAway(id: string, fields: AwayChangeFields): Promise<AwayChanged> {
+  /** Change away days' dates or note (B5, B12), shown as an add is. */
+  async changeAway(
+    away: AwayDay,
+    fields: AwayChangeFields,
+  ): Promise<AwayChanged> {
     const { content } = await this.store.request<AwayChanged>(
-      changeAwayDays(id, fields),
+      changeAwayDays(away.id, fields),
     );
-    this.showAway(content);
+    this.showAway(content, away);
     return content;
   }
 
@@ -582,8 +587,9 @@ export default class MealsService extends Service {
    * Away days' answer on the page, with nothing read again (B2, B4): its
    * meals as a plan's, and whether the member is away today.
    */
-  private showAway(answer: AwayChanged): void {
+  private showAway(answer: AwayChanged, before?: AwayDay): void {
     this.showChanges(answer);
+    this.otherMonthsStale(answer, before);
     if (this.today) {
       const memberId = answer.away.membership_id;
       this.showToday({
@@ -595,6 +601,27 @@ export default class MealsService extends Service {
       });
     }
     this.store.markStale('away-day');
+  }
+
+  /**
+   * The grids of the months away days changed, as they are and as they
+   * were, are read again when next shown, but for the answer's month: the
+   * answer has that one month's grid (B12).
+   */
+  private otherMonthsStale(answer: AwayChanged, before?: AwayDay): void {
+    const days = before ? [answer.away, before] : [answer.away];
+    const firsts = days.map(({ first_day }) => first_day).sort();
+    const lasts = days.map(({ last_day }) => last_day).sort();
+    const last = monthOf(lasts[lasts.length - 1]!);
+    for (
+      let month = monthOf(firsts[0]!);
+      month <= last;
+      month = addDays(monthEnd(month), 1)
+    ) {
+      if (month !== answer.month?.month) {
+        this.store.markRequestStale(getMealMonth(month));
+      }
+    }
   }
 
   /**

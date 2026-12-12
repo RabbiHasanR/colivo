@@ -95,7 +95,7 @@ export default class AwayForm extends Component<AwayFormSignature> {
     let answer: AwayChanged;
     try {
       answer = away
-        ? await this.meals.changeAway(away.id, this.changedFields(away))
+        ? await this.meals.changeAway(away, this.changedFields(away))
         : await this.meals.addAway(this.fields);
     } catch (error) {
       const refusal = refusalFrom(error);

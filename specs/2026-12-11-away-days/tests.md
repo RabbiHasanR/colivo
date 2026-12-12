@@ -126,7 +126,7 @@ Add away days, No away days., "Add/Change Maruf's away days".
 - [x] T12.1 unit — `test_staff_away_days_write_past_and_confirmed_meals` ✅ (`test_away.py`): Rabbi adds Maruf's 18–19 Nov; every Lunch and Dinner is own 0 ✗, confirmed 18 Nov Lunch included; `skipped` is empty
 - [x] T12.2 unit — `test_staff_past_away_days_change_billable_meals_at_once` ✅: Maruf's November billable meals drop by the confirmed meal 18 Nov Lunch
 - [x] T12.3 unit — `test_a_manager_moves_away_days_into_the_past` ✅: Hijam changes Maruf's 21–23 Nov to start 18 Nov; 18–20 Nov become Not eating, confirmed 18 Nov Lunch included
-- [x] T12.4 web unit — away days reaching before today's month mark the grids to read again (meals service); within this month, the grid takes the answer and reads nothing
+- [x] T12.4 web unit — away days reaching before today's month mark the grids to read again ✅ (meals service); within this month, the grid takes the answer and reads nothing
 - [ ] T12.5 unit — each meal changed is in history _(not selected: `put_entry` writes it, T9.2 checks it)_
 - [ ] T12.6 unit — a member is still refused before today _(not selected: T7's existing test holds)_
 
