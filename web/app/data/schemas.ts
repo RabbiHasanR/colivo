@@ -46,6 +46,7 @@ export const schemas = [
     contact_editable: true,
     id_document_type: true,
     photo_url: true,
+    away_until: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['StayOut']>('stay', { starts_on: true, ends_on: true }),

@@ -185,8 +185,8 @@ export function novemberDays(from = 1, to = 30): string[] {
 
 /**
  * Someone in the grid: the days they lived in the home (all November
- * unless given), those the one asking may change (all they lived), and no
- * billable meals.
+ * unless given), those the one asking may change (all they lived), no
+ * billable meals and no away days.
  */
 export function gridMember(
   membership_id: string,
@@ -200,6 +200,7 @@ export function gridMember(
     lived_days,
     open_days: open_days ?? lived_days,
     billable: '0',
+    away: [],
   };
 }
 

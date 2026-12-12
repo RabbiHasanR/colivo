@@ -1575,6 +1575,8 @@ export interface components {
             last_day?: string | null;
             /** Note */
             note?: string | null;
+            /** Guests */
+            guests?: components["schemas"]["AwayGuestsIn"][] | null;
         };
         /**
          * AwayChangedOut
@@ -1588,6 +1590,19 @@ export interface components {
             month: components["schemas"]["MonthChangeOut"] | null;
             /** Away Until */
             away_until: string | null;
+        };
+        /**
+         * AwayGuestsIn
+         * @description Guest meals for one session on every away day (Phase 3c, B18).
+         */
+        AwayGuestsIn: {
+            /**
+             * Meal Session Id
+             * Format: uuid
+             */
+            meal_session_id: string;
+            /** Guests */
+            guests: number | string;
         };
         /**
          * AwayIn
@@ -1608,6 +1623,8 @@ export interface components {
             last_day: string;
             /** Note */
             note?: string | null;
+            /** Guests */
+            guests?: components["schemas"]["AwayGuestsIn"][] | null;
         };
         /**
          * AwayOut
@@ -2126,6 +2143,27 @@ export interface components {
             attachment_ids: string[];
         };
         /**
+         * GridAwayOut
+         * @description A member's approved away days on the grid, shaded (Phase 3c, B20).
+         */
+        GridAwayOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+        };
+        /**
          * GridEntryOut
          * @description One cell of the grid: a member's meals for a date and session.
          */
@@ -2172,6 +2210,8 @@ export interface components {
             open_days: string[];
             /** Billable */
             billable: string;
+            /** Away */
+            away: components["schemas"]["GridAwayOut"][];
         };
         /**
          * GridSessionOut
@@ -2920,6 +2960,8 @@ export interface components {
             id_document_type: components["schemas"]["IdDocType"] | null;
             /** Photo Url */
             photo_url: string | null;
+            /** Away Until */
+            away_until: string | null;
         };
         /**
          * MemberPublicOut
@@ -2945,6 +2987,8 @@ export interface components {
             room: components["schemas"]["RoomRefOut"] | null;
             /** Photo Url */
             photo_url: string | null;
+            /** Away Until */
+            away_until: string | null;
         };
         /**
          * MemberUpdateIn

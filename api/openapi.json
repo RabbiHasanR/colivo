@@ -5448,6 +5448,20 @@
               }
             ],
             "title": "Note"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AwayGuestsIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guests"
           }
         },
         "type": "object",
@@ -5510,6 +5524,35 @@
         "title": "AwayChangedOut",
         "description": "Away days after a change, with the meals it changed (B1, B2, B5)."
       },
+      "AwayGuestsIn": {
+        "properties": {
+          "meal_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meal Session Id"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "type": "number",
+                "multipleOf": 0.5,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Guests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_session_id",
+          "guests"
+        ],
+        "title": "AwayGuestsIn",
+        "description": "Guest meals for one session on every away day (Phase 3c, B18)."
+      },
       "AwayIn": {
         "properties": {
           "membership_id": {
@@ -5546,6 +5589,20 @@
               }
             ],
             "title": "Note"
+          },
+          "guests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AwayGuestsIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guests"
           }
         },
         "type": "object",
@@ -6736,6 +6793,33 @@
         "title": "DocumentsIn",
         "description": "Add documents, saved together: finished uploads (B112)."
       },
+      "GridAwayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "first_day",
+          "last_day"
+        ],
+        "title": "GridAwayOut",
+        "description": "A member's approved away days on the grid, shaded (Phase 3c, B20)."
+      },
       "GridEntryOut": {
         "properties": {
           "membership_id": {
@@ -6813,6 +6897,13 @@
           "billable": {
             "type": "string",
             "title": "Billable"
+          },
+          "away": {
+            "items": {
+              "$ref": "#/components/schemas/GridAwayOut"
+            },
+            "type": "array",
+            "title": "Away"
           }
         },
         "type": "object",
@@ -6821,7 +6912,8 @@
           "name",
           "lived_days",
           "open_days",
-          "billable"
+          "billable",
+          "away"
         ],
         "title": "GridMemberOut",
         "description": "Someone who lived in the home in the grid's month."
@@ -8663,6 +8755,18 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "away_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Until"
           }
         },
         "type": "object",
@@ -8680,7 +8784,8 @@
           "shares_rent",
           "contact_editable",
           "id_document_type",
-          "photo_url"
+          "photo_url",
+          "away_until"
         ],
         "title": "MemberOut",
         "description": "A member of the home, for the owner and managers' members list."
@@ -8753,6 +8858,18 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "away_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Until"
           }
         },
         "type": "object",
@@ -8764,7 +8881,8 @@
           "role",
           "joined_on",
           "room",
-          "photo_url"
+          "photo_url",
+          "away_until"
         ],
         "title": "MemberPublicOut",
         "description": "A member as every member sees them: no ID document or status (B80).\n\nPhase 3b: their phone and email too, for the current members."
