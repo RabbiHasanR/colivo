@@ -544,8 +544,8 @@ def member_out(
         now: The current time, for the room they live in now.
 
     Returns:
-        Their name, phone and email, role, status, join date, and whether
-        ``viewer`` may change their log-in.
+        Their name, phone and email, role, status, join date, whether
+        ``viewer`` may change their log-in, and the last day they are away.
     """
     person = session.get_one(Person, membership.person_id)
     document = current_id_document(session, membership)
@@ -564,6 +564,7 @@ def member_out(
         contact_editable=contact_refusal(session, viewer, membership) is None,
         id_document_type=document.doc_type if document else None,
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),
+        away_until=away_until(session, membership, now),
     )
 
 
@@ -578,7 +579,8 @@ def member_public_out(
         now: The current time, for the room they live in now.
 
     Returns:
-        Their name, phone and email, role, join date, room and photo.
+        Their name, phone and email, role, join date, room, photo, and the
+        last day they are away.
     """
     person = session.get_one(Person, membership.person_id)
     return MemberPublicOut(
@@ -590,6 +592,25 @@ def member_public_out(
         joined_on=joined_on(session, membership),
         room=homes_service.room_of(session, membership, now),
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),
+        away_until=away_until(session, membership, now),
+    )
+
+
+def away_until(session: Session, membership: Membership, now: datetime) -> date | None:
+    """A member's last away day when away today (Phase 3c, B19).
+
+    Args:
+        session: The database session.
+        membership: The member.
+        now: The current time.
+
+    Returns:
+        The last day of their approved away days covering today; None when
+        they aren't away.
+    """
+    today = homes_service.home_today(session, membership.home_id, now)
+    return meals_service.away_today(session, membership.home_id, today).get(
+        membership.id
     )
 
 

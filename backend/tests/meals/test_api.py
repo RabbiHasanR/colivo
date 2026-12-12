@@ -3632,6 +3632,35 @@ def test_away_days_show_on_members_and_the_grid(
     }
 
 
+@pytest.mark.parametrize("viewer", ["maruf", "hijam"], ids=["a member", "a manager"])
+def test_members_say_who_is_away_today_and_until_when(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    viewer: str,
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf away 20-22 Nov; Hijam's away days 21 Nov
+          were cancelled; Rabbi's 21 Nov wait for an answer
+    WHEN  Maruf (a member) or Hijam (a manager) reads the members
+    THEN  Maruf is away until 22 Nov; Hijam and Rabbi aren't away
+    """
+    away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, flat.hijam, "2026-11-21", "2026-11-21", AbsenceStatus.CANCELLED)
+    away_row(session, flat.rabbi, "2026-11-21", "2026-11-21", AbsenceStatus.PENDING)
+    log_in_member(client, redis_client, clock, getattr(flat, viewer))
+
+    members = client.get("/api/v1/members").json()["data"]
+
+    assert {each["name"]: each["away_until"] for each in members} == {
+        flat.maruf.name: "2026-11-22",
+        flat.hijam.name: None,
+        flat.rabbi.name: None,
+    }
+
+
 def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(
     client: TestClient,
     session: Session,

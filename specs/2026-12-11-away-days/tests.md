@@ -231,8 +231,8 @@ tint.
 
 ### B19 — Members shows "Away until 15 Dec" to everyone
 
-- [x] T19.1 integration — `GET /members` gives `away_until` (Maruf 22 Nov, the others null) to a member and to Hijam (parameterised by viewer)
-- [x] T19.2 integration — changes Phase 3b T3.1 (`test_members_answer_a_member_200_with_the_public_fields_only`): the exact field list gains `away_until`
+- [x] T19.1 integration — `GET /members` ✅ gives `away_until` (Maruf 22 Nov, the others null) to a member and to Hijam (parameterised by viewer)
+- [x] T19.2 integration — changes Phase 3b T3.1 ✅ (`test_members_answer_a_member_200_with_the_public_fields_only`): the exact field list gains `away_until`
 - [x] T19.3 web integration — the members' directory shows "Away until 22 Nov" on Maruf's row only
 - [x] T19.4 web integration — the staff members list shows the same tag
 
