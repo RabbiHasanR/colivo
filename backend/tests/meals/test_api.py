@@ -3529,6 +3529,72 @@ def test_a_member_asks_for_past_away_days_and_a_manager_approves(
     }
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: everyone sees who is away, with guest meals"
+)
+def test_away_days_show_on_members_and_the_grid(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1
+    WHEN  Hijam (manager) adds Maruf away 20-22 Nov with 1 guest meal at
+          dinner; Rabbi reads the members and November's grid
+    THEN  Maruf is away until 22 Nov and nobody else is; the grid lists his
+          away days 20-22 Nov, and every dinner on those days is 0, marked
+          Not eating, with 1 guest
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    dinner = str(flat.sessions["Dinner"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+            "guests": [{"meal_session_id": dinner, "guests": "1"}],
+        },
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    members = client.get("/api/v1/members").json()["data"]
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert added.status_code == 201
+    assert {each["name"]: each["away_until"] for each in members} == {
+        member.name: ("2026-11-22" if member is flat.maruf else None)
+        for member in (flat.rabbi, flat.hijam, flat.maruf)
+    }
+    [marufs] = [m for m in grid["members"] if m["membership_id"] == str(flat.maruf.id)]
+    assert [(a["first_day"], a["last_day"]) for a in marufs["away"]] == [
+        ("2026-11-20", "2026-11-22")
+    ]
+    dinners = {
+        each["served_on"]: (Decimal(each["own"]), each["sure"], Decimal(each["guests"]))
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["meal_session_id"] == dinner
+        and each["served_on"] in ("2026-11-20", "2026-11-21", "2026-11-22")
+    }
+    assert dinners == {
+        day: (Decimal(0), True, Decimal(1))
+        for day in ("2026-11-20", "2026-11-21", "2026-11-22")
+    }
+
+
 def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(
     client: TestClient,
     session: Session,
