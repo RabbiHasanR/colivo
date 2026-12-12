@@ -256,3 +256,25 @@ export function changeAwayDays(id: string, fields: AwayChangeFields) {
 export function cancelAwayDays(id: string) {
   return jsonRequest('POST', `away-days/${id}/cancel`, {});
 }
+
+/**
+ * The home's away requests (owner and managers, B16). Always read from the
+ * API, as members ask at any time.
+ */
+export function getAwayRequests() {
+  const read = readRequest('away-days/requests', { resource: 'away-day' });
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
+/** Approve an away request (owner and managers, B16), shown as an add is. */
+export function approveAwayDays(id: string) {
+  return apiRequest('POST', `away-days/${id}/approve`);
+}
+
+/**
+ * Decline an away request (owner and managers, B16). Its answer updates
+ * the page by hand, so it names no records.
+ */
+export function declineAwayDays(id: string) {
+  return apiRequest('POST', `away-days/${id}/decline`);
+}

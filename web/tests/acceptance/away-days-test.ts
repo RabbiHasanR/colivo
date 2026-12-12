@@ -19,6 +19,8 @@ import {
   awayDay,
   awayDaysApi,
   awayRequestsApi,
+  mealMonth,
+  mealMonthApi,
   todayMember,
   todaysMeals,
   todaysMealsApi,
@@ -160,41 +162,75 @@ module('Acceptance | away days', function (hooks) {
     assert.false((await log.sent()).some((each) => each.includes('away-days')));
   });
 
-  test.todo(
-    'acceptance: a manager approves an away request on Home',
-    async function (assert) {
-      // GIVEN Hijam (manager) is on Home on 21 Nov; Maruf asked for away days
-      //       18–19 Nov, "Visiting family"
-      // WHEN  Hijam presses Approve on it in Needs you
-      // THEN  one approve is sent, for Maruf's request; the row goes, and
-      //       Needs you with it, with nothing read again
-      const sent: string[] = [];
-      const log = requestLog();
-      const asked = awayDay('away-1', '2026-11-18', '2026-11-19', {
-        status: 'pending',
-        note: 'Visiting family',
-      });
-      worker.use(
-        log.handler,
-        loggedInAs('manager'),
-        awayRequestsApi([asked]),
-        approveAwayApi(
-          awayChanged({ ...asked, status: 'approved' }, null),
-          sent,
-        ),
-      );
-      await visit('/');
-      assert
-        .dom('[data-test-away-request="away-1"] [data-test-request-text]')
-        .hasText('Maruf · Away 18–19 Nov · Visiting family');
-      log.clear();
+  test('acceptance: a manager approves an away request on Home', async function (assert) {
+    // GIVEN Hijam (manager) is on Home on 21 Nov; Maruf asked for away days
+    //       18–19 Nov, "Visiting family"
+    // WHEN  Hijam presses Approve on it in Needs you
+    // THEN  one approve is sent, for Maruf's request; the row goes, and
+    //       Needs you with it, with nothing read again
+    const sent: string[] = [];
+    const log = requestLog();
+    const asked = awayDay('away-1', '2026-11-18', '2026-11-19', {
+      status: 'pending',
+      note: 'Visiting family',
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      awayRequestsApi([asked]),
+      approveAwayApi(awayChanged({ ...asked, status: 'approved' }, null), sent),
+    );
+    await visit('/');
+    assert
+      .dom('[data-test-away-request="away-1"] [data-test-request-text]')
+      .hasText('Maruf · Away 18–19 Nov · Visiting family');
+    log.clear();
 
-      await click('[data-test-approve-away="away-1"]');
+    await click('[data-test-approve-away="away-1"]');
 
-      assert.deepEqual(sent, ['away-1']);
-      assert.deepEqual(await log.sent(), ['POST away-days/away-1/approve']);
-      assert.dom('[data-test-away-request]').doesNotExist();
-      assert.dom('[data-test-change-requests]').doesNotExist();
-    },
-  );
+    assert.deepEqual(sent, ['away-1']);
+    assert.deepEqual(await log.sent(), ['POST away-days/away-1/approve']);
+    assert.dom('[data-test-away-request]').doesNotExist();
+    assert.dom('[data-test-change-requests]').doesNotExist();
+  });
+
+  test('the owner and managers read the away requests on every visit', async function (assert) {
+    // GIVEN Hijam (manager) is logged in; nobody asked for away days
+    // WHEN  he visits Home, then Meals, then Home again
+    // THEN  each visit reads the away requests from the API
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      mealMonthApi(mealMonth()),
+      awayRequestsApi([]),
+    );
+
+    await visit('/');
+    await visit('/meals');
+    await visit('/');
+
+    const reads = (await log.sent()).filter(
+      (each) => each === 'GET away-days/requests',
+    );
+    assert.strictEqual(reads.length, 3);
+  });
+
+  test("a member's Meals reads no away requests", async function (assert) {
+    // GIVEN Maruf (a member) is logged in
+    // WHEN  he visits Meals
+    // THEN  the away requests aren't read
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      mealMonthApi(mealMonth()),
+      awayRequestsApi([]),
+    );
+
+    await visit('/meals');
+
+    assert.dom('main').exists();
+    assert.false((await log.sent()).includes('GET away-days/requests'));
+  });
 });

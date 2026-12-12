@@ -4,9 +4,9 @@ import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
 import type MealsService from '../../services/meals';
-import type { ChangeRequest } from '../../services/meals';
+import type { AwayDay, ChangeRequest } from '../../services/meals';
 import { dayMonth } from '../../utils/dates';
-import { mealCount } from '../../utils/meals';
+import { daysText, mealCount } from '../../utils/meals';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Tag from '../ui/tag';
@@ -25,6 +25,15 @@ function requestText(request: ChangeRequest): string {
   ].join(' · ');
 }
 
+/** "Maruf · Away 18–19 Nov · Visiting family": who asks for which days (B16). */
+function awayRequestText(away: AwayDay): string {
+  return [
+    away.added_by,
+    `Away ${daysText(away.first_day, away.last_day)}`,
+    ...(away.note ? [away.note] : []),
+  ].join(' · ');
+}
+
 /**
  * Members' open change requests, for the owner and managers on Meals
  * (B41) and as Needs you on Home (B89), with the number waiting: Approve
@@ -38,6 +47,11 @@ export default class ChangeRequests extends Component<{
 }> {
   @service declare meals: MealsService;
 
+  /** Meal and away requests waiting, counted together. */
+  get waiting(): number {
+    return this.meals.requests.length + this.meals.awayRequests.length;
+  }
+
   @action async decide(
     request: ChangeRequest,
     decision: 'approve' | 'decline',
@@ -45,8 +59,18 @@ export default class ChangeRequests extends Component<{
     await this.meals.decide(request.id, decision);
   }
 
+  /** Approve or decline an away request (B16). */
+  @action async answerAway(
+    away: AwayDay,
+    answer: 'approve' | 'decline',
+  ): Promise<void> {
+    await (answer === 'approve'
+      ? this.meals.approveAway(away.id)
+      : this.meals.declineAway(away.id));
+  }
+
   <template>
-    {{#if this.meals.requests.length}}
+    {{#if this.waiting}}
       <Card class="flex min-w-0 flex-col" data-test-change-requests>
         <div
           class="flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-1.5"
@@ -56,10 +80,7 @@ export default class ChangeRequests extends Component<{
               @title
               "Change requests"
             }}</h2>
-          <Tag
-            @tone="brown"
-            data-test-waiting
-          >{{this.meals.requests.length}}</Tag>
+          <Tag @tone="brown" data-test-waiting>{{this.waiting}}</Tag>
         </div>
         {{#each this.meals.requests as |request|}}
           <div
@@ -78,6 +99,29 @@ export default class ChangeRequests extends Component<{
                 @variant="link"
                 data-test-decline={{request.id}}
                 {{on "click" (fn this.decide request "decline")}}
+              >Decline</Button>
+            </span>
+          </div>
+        {{/each}}
+        {{#each this.meals.awayRequests as |away|}}
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"
+            data-test-away-request={{away.id}}
+          >
+            <span class="text-sm" data-test-request-text>{{awayRequestText
+                away
+              }}</span>
+            <span class="flex gap-2">
+              <Button
+                @variant="outline"
+                class="px-3.5!"
+                data-test-approve-away={{away.id}}
+                {{on "click" (fn this.answerAway away "approve")}}
+              >Approve</Button>
+              <Button
+                @variant="link"
+                data-test-decline-away={{away.id}}
+                {{on "click" (fn this.answerAway away "decline")}}
               >Decline</Button>
             </span>
           </div>

@@ -183,9 +183,9 @@ wait for the owner or a manager." and "Maruf · Away 18–19 Nov · note".
 - [x] T16.4 unit — `test_answers_are_kept_in_history` ✅ (parameterised approve/decline): an `absence` update with the old and new status, by Hijam
 - [x] T16.5 unit — `test_a_member_asks_again_after_a_decline` ✅: declined 18–19 Nov doesn't block a new request for the same days
 - [x] T16.6 unit — `test_absence_decided_checks` ✅ (`test_models.py`): the database refuses `decided_by` without `decided_at`, and a pending row with `decided_at`
-- [x] T16.7 web integration — Change requests lists away requests under meal requests ("Maruf · Away 18–19 Nov · Visiting family", Approve, Decline); the count tag counts both
-- [x] T16.8 web integration — Approve or Decline (parameterised) sends one request and the row goes; an approval's answer shows on Home (Maruf away until …) with nothing read again
-- [x] T16.9 web acceptance — Home and Meals read the away requests on every visit for the owner and managers; a member's Meals reads none
+- [x] T16.7 web integration — Change requests lists away requests under meal requests ✅ ("Maruf · Away 18–19 Nov · Visiting family", Approve, Decline); the count tag counts both
+- [x] T16.8 web integration — Approve or Decline ✅ (parameterised) sends one request and the row goes; an approval's answer shows on Home (Maruf away until …) with nothing read again; the member's away days are read again when next shown (added while building: a declined request's cached list would still say waiting)
+- [x] T16.9 web acceptance — Home and Meals read the away requests on every visit for the owner and managers; a member's Meals reads none ✅
 
 ### B17 — Answered, cancelled or overlapping requests are refused; members can't answer
 

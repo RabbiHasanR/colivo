@@ -3,9 +3,12 @@ import { tracked } from '@glimmer/tracking';
 import {
   addAwayDays,
   addMealSession,
+  approveAwayDays,
+  declineAwayDays,
   cancelAwayDays,
   changeAwayDays,
   getAwayDays,
+  getAwayRequests,
   removeMealSession,
   askChange,
   confirmMeals,
@@ -292,6 +295,9 @@ export default class MealsService extends Service {
    */
   @tracked requests: ChangeRequest[] = [];
 
+  /** Members' away requests, for the owner and managers (B16). */
+  @tracked awayRequests: AwayDay[] = [];
+
   /** Read today's meals (from the cache while fresh) for Home to show. */
   async readToday(): Promise<void> {
     await this.store.request(getTodaysMeals());
@@ -362,6 +368,35 @@ export default class MealsService extends Service {
     );
     this.showAway(content);
     return content;
+  }
+
+  /** Read the away requests (always from the API) for the owner and managers (B16). */
+  async readAwayRequests(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<AwayDay[]>>(getAwayRequests());
+    this.awayRequests = content.data;
+  }
+
+  /**
+   * Approve an away request (B16): its meals show as an add's do, with
+   * nothing read again, and it leaves the list.
+   */
+  async approveAway(id: string): Promise<void> {
+    const { content } = await this.store.request<AwayChanged>(
+      approveAwayDays(id),
+    );
+    this.showAway(content);
+    this.awayRequests = this.awayRequests.filter((away) => away.id !== id);
+  }
+
+  /**
+   * Decline an away request (B16): it leaves the list, and the member's
+   * away days are read again when next shown.
+   */
+  async declineAway(id: string): Promise<void> {
+    await this.store.request(declineAwayDays(id));
+    this.store.markStale('away-day');
+    this.awayRequests = this.awayRequests.filter((away) => away.id !== id);
   }
 
   /**

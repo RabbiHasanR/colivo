@@ -117,8 +117,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     // GIVEN the owner of Our Flat, with a room, a contact and the bills
     // WHEN  they open Rooms, Members, Contacts, Bills and Home & landlord,
     //       go Home, then open each again
-    // THEN  each kind of data was read once (Home's open change requests
-    //       are always read fresh, B88; Home was opened once)
+    // THEN  each kind of data was read once (Home's open change and away
+    //       requests are always read fresh, B88, B16; Home was opened once)
     const reads: string[] = [];
     worker.use(
       loggedInAs('owner'),
@@ -147,6 +147,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
 
     const data = reads.filter((read) => !['me', 'home/setup'].includes(read));
     assert.deepEqual(data.sort(), [
+      'away-days/requests',
       'bill-categories',
       'contacts?status=current',
       'home',

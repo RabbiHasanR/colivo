@@ -4,11 +4,21 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
+  MARUF_ID,
   REQUEST_ID,
+  RABBI_ID,
+  approveAwayApi,
+  awayChanged,
+  awayDay,
+  awayDaysApi,
   changeRequest,
+  declineAwayApi,
   decideRequestApi,
+  todayMember,
+  todaysMeals,
 } from 'colivo-web/tests/helpers/meals';
 import ChangeRequests from 'colivo-web/components/meals/change-requests';
+import TodaysMeals from 'colivo-web/components/meals/todays-meals';
 
 module('Integration | Component | meals/change-requests', function (hooks) {
   setupRenderingTest(hooks);
@@ -91,5 +101,103 @@ module('Integration | Component | meals/change-requests', function (hooks) {
     await render(<template><ChangeRequests /></template>);
 
     assert.dom('[data-test-change-requests]').doesNotExist();
+  });
+
+  test('away requests are listed under meal requests and counted with them', async function (assert) {
+    // GIVEN Maruf asked to change his lunch today, and for away days
+    //       18–19 Nov, "Visiting family"
+    // WHEN  a manager sees the Change requests card
+    // THEN  the meal request comes first, then "Maruf · Away 18–19 Nov ·
+    //       Visiting family" with Approve and Decline; 2 are waiting
+    const meals = this.owner.lookup('service:meals');
+    meals.requests = [changeRequest()];
+    meals.awayRequests = [
+      awayDay('away-1', '2026-11-18', '2026-11-19', {
+        status: 'pending',
+        note: 'Visiting family',
+      }),
+    ];
+    await render(<template><ChangeRequests /></template>);
+
+    const rows = [
+      ...document.querySelectorAll(
+        '[data-test-change-request], [data-test-away-request]',
+      ),
+    ];
+    assert.deepEqual(
+      rows.map((row) => row.textContent?.replace(/\s+/g, ' ').trim()),
+      [
+        'Maruf · Lunch, 21 Nov · 1 → 2 Approve Decline',
+        'Maruf · Away 18–19 Nov · Visiting family Approve Decline',
+      ],
+    );
+    assert.dom('[data-test-waiting]').hasText('2');
+  });
+
+  test('Approve or Decline answers an away request and it leaves the card', async function (assert) {
+    // GIVEN Maruf asked for away days 20–22 Nov; today is 21 Nov and
+    //       nobody is away
+    // WHEN  a manager presses Approve, or Decline, on it
+    // THEN  one approve, or decline, is sent and the request leaves the
+    //       card; an approval's answer shows "Away today: Maruf, until
+    //       22 Nov", with nothing read again; Maruf's away days, read
+    //       before, are read again when next asked for
+    const asked = awayDay('away-1', '2026-11-20', '2026-11-22', {
+      status: 'pending',
+    });
+    const before = todaysMeals({
+      members: [
+        todayMember(MARUF_ID, 'Maruf', ['1.0', '0'], ['1.0', '0'], '2'),
+        todayMember(RABBI_ID, 'Rabbi Hasan', ['1.0', '0'], ['1.0', '0'], '2'),
+      ],
+    });
+    const meals = this.owner.lookup('service:meals');
+    const cases: Array<['approve' | 'decline', string | null]> = [
+      ['approve', 'Away today: Maruf, until 22 Nov'],
+      ['decline', null],
+    ];
+    for (const [answer, awayToday] of cases) {
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        awayDaysApi([asked]),
+        approveAwayApi(awayChanged({ ...asked, status: 'approved' }, before)),
+        declineAwayApi({ ...asked, status: 'declined' }),
+      );
+      await meals.readAway(MARUF_ID);
+      log.clear();
+      meals.today = before;
+      meals.requests = [];
+      meals.awayRequests = [asked];
+      await render(
+        <template>
+          <ChangeRequests />
+          {{#if meals.today}}
+            <TodaysMeals @today={{meals.today}} />
+          {{/if}}
+        </template>,
+      );
+
+      await click(`[data-test-${answer}-away="away-1"]`);
+
+      assert.deepEqual(
+        await log.sent(),
+        [`POST away-days/away-1/${answer}`],
+        answer,
+      );
+      assert.dom('[data-test-away-request]').doesNotExist(answer);
+      if (awayToday) {
+        assert.dom('[data-test-away-today]').hasText(awayToday, answer);
+      } else {
+        assert.dom('[data-test-away-today]').doesNotExist(answer);
+      }
+      log.clear();
+      await meals.readAway(MARUF_ID);
+      assert.deepEqual(
+        await log.sent(),
+        [`GET away-days?membership_id=${MARUF_ID}`],
+        `${answer}: read again`,
+      );
+    }
   });
 });

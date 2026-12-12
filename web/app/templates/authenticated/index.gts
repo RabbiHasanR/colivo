@@ -31,9 +31,12 @@ export default class HomeTemplate extends Component<{
     );
   }
 
-  /** Members' open change requests wait for the owner or a manager (B89). */
+  /** Members' open change and away requests wait for the owner or a manager (B89, B16). */
   get needsYou(): boolean {
-    return this.args.model.runsHome && this.meals.requests.length > 0;
+    const { requests, awayRequests } = this.meals;
+    return (
+      this.args.model.runsHome && requests.length + awayRequests.length > 0
+    );
   }
 
   /** Today's meals, once someone else lives here too (B9). */
