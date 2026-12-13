@@ -60,7 +60,7 @@ test('a member is away, everyone sees it, the owner adds a past day, and cancell
   // WHEN  Maruf says he is away from today for three days; Rabbi confirms
   //       yesterday's lunch, then changes Maruf's away days to start
   //       yesterday; Maruf cancels them
-  // THEN  Rabbi sees "Away today: Maruf, until …" on Home and the tag on
+  // THEN  Rabbi sees "Away: Maruf, …" on Home and the tag on
   //       Members; the grid shows Maruf's lunch yesterday 0, shaded, read
   //       "away"; after the cancel Maruf isn't away and his lunch today
   //       counts the default 1 again
@@ -84,7 +84,7 @@ test('a member is away, everyone sees it, the owner adds a past day, and cancell
 
   await rabbi.goto('/');
   await expect(rabbi.locator('[data-test-away-today]')).toContainText(
-    'Away today: Maruf, until',
+    'Away: Maruf,',
   );
   await rabbi.locator('[data-test-nav-members]').click();
   await expect(

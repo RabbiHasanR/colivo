@@ -42,7 +42,7 @@ module('Acceptance | away days', function (hooks) {
     //       family", and saves
     // THEN  his away days are read when the popup opens, and one add is
     //       sent, from today to 23 Nov with the note; the popup closes;
-    //       Home says "Away today: Maruf, until 23 Nov", his meals today
+    //       Home says "Away: Maruf, 21–23 Nov", his meals today
     //       total 0 and he is told he's away instead of the steppers, all
     //       from the answer, with nothing read again
     const sent: AwayFields[] = [];
@@ -89,9 +89,7 @@ module('Acceptance | away days', function (hooks) {
       },
     ]);
     assert.dom('[data-test-away-dialog]').doesNotExist();
-    assert
-      .dom('[data-test-away-today]')
-      .hasText('Away today: Maruf, until 23 Nov');
+    assert.dom('[data-test-away-today]').hasText('Away: Maruf, 21–23 Nov');
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('0');
     assert
       .dom('[data-test-my-away]')

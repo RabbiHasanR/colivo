@@ -9,7 +9,7 @@ import type {
   TodaySession,
   TodaysMeals as Today,
 } from '../../services/meals';
-import { awayTodayText } from '../../utils/away';
+import { awayText } from '../../utils/away';
 import { dayMonth, timeOfDay } from '../../utils/dates';
 import {
   firstName,
@@ -109,7 +109,7 @@ export default class TodaysMeals extends Component<{
           >Meal grid ›</LinkTo>
         {{/if}}
       </div>
-      {{#let (awayTodayText @today.members) as |away|}}
+      {{#let (awayText @today.away @today.members) as |away|}}
         {{#if away}}
           <p class="px-4 pb-1.5 text-xs text-muted" data-test-away-today>
             {{away}}

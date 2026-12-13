@@ -57,7 +57,7 @@ import {
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
-import { gridWithAway } from '../utils/away';
+import { gridWithAway, todayWithAway } from '../utils/away';
 import { addDays } from '../utils/dates';
 import { monthEnd } from '../utils/months';
 
@@ -633,6 +633,7 @@ export default class MealsService extends Service {
     }
     this.otherMonthsStale(answer, before);
     if (this.today) {
+      const { date, last_day } = this.today;
       const memberId = answer.away.membership_id;
       this.showToday({
         members: this.today.members.map((member) =>
@@ -640,6 +641,7 @@ export default class MealsService extends Service {
             ? { ...member, away_until: answer.away_until }
             : member,
         ),
+        away: todayWithAway(this.today.away, answer.away, date, last_day),
       });
     }
     this.store.markStale('away-day');

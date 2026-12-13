@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
-import { awayTodayText, gridWithAway, withAway } from 'colivo-web/utils/away';
 import {
+  awayText,
+  gridWithAway,
+  todayWithAway,
+  withAway,
+} from 'colivo-web/utils/away';
+import {
+  HIJAM_ID,
   MARUF_ID,
   RABBI_ID,
   awayDay,
@@ -9,24 +15,54 @@ import {
 } from 'colivo-web/tests/helpers/meals';
 
 module('Unit | Utils | away', function () {
-  test('awayTodayText names everyone away today, by first name', function (assert) {
-    // GIVEN who lives in the home today, some away until a day
+  test('awayText names everyone away from today, by first name', function (assert) {
+    // GIVEN who lives in the home today, and away days from today
     // WHEN  Home's line is written
-    // THEN  one away: "Away today: Maruf, until 23 Nov"; two: each in turn,
-    //       by first name; nobody away: no line
-    const rabbi = { name: 'Rabbi Hasan', away_until: null };
-    const maruf = { name: 'Maruf', away_until: '2026-11-23' };
-    const sadia = { name: 'Sadia Islam', away_until: '2026-12-02' };
+    // THEN  each away days in turn, by first name, with their days; none:
+    //       no line
+    const members = [
+      { membership_id: MARUF_ID, name: 'Maruf' },
+      { membership_id: HIJAM_ID, name: 'Hijam Shusil' },
+    ];
+    const away = (
+      membership_id: string,
+      first_day: string,
+      last_day: string,
+    ) => ({
+      membership_id,
+      first_day,
+      last_day,
+    });
+    const cases: Array<[string, ReturnType<typeof away>[], string | null]> = [
+      [
+        'one',
+        [away(MARUF_ID, '2026-11-20', '2026-11-22')],
+        'Away: Maruf, 20–22 Nov',
+      ],
+      [
+        'two',
+        [
+          away(MARUF_ID, '2026-11-20', '2026-11-22'),
+          away(HIJAM_ID, '2026-11-26', '2026-11-27'),
+        ],
+        'Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov',
+      ],
+      [
+        'one day',
+        [away(HIJAM_ID, '2026-11-26', '2026-11-26')],
+        'Away: Hijam, 26 Nov',
+      ],
+      [
+        'across months',
+        [away(HIJAM_ID, '2026-11-30', '2026-12-02')],
+        'Away: Hijam, 30 Nov – 2 Dec',
+      ],
+      ['none', [], null],
+    ];
 
-    assert.strictEqual(
-      awayTodayText([rabbi, maruf]),
-      'Away today: Maruf, until 23 Nov',
-    );
-    assert.strictEqual(
-      awayTodayText([maruf, rabbi, sadia]),
-      'Away today: Maruf, until 23 Nov; Sadia, until 2 Dec',
-    );
-    assert.strictEqual(awayTodayText([rabbi]), null);
+    for (const [name, list, text] of cases) {
+      assert.strictEqual(awayText(list, members), text, name);
+    }
   });
 
   test('withAway keeps the list latest first, as the answer says', function (assert) {
@@ -44,6 +80,65 @@ module('Unit | Utils | away', function () {
     assert.deepEqual(withAway([late, early], middle), [late, middle, early]);
     assert.deepEqual(withAway([late, early], longer), [late, longer]);
     assert.deepEqual(withAway([late, early], cancelled), [early]);
+  });
+
+  test("todayWithAway puts an answer's away days in Home's list", function (assert) {
+    // GIVEN on 21 Nov (the month ends 30 Nov), Home lists Maruf 20-22 Nov
+    //       and Hijam 26-27 Nov
+    // WHEN  an answer comes back: Maruf's new 24-25 Nov, his 20-22 Nov
+    //       changed to 20-23 Nov, Hijam's cancelled, Maruf's in December,
+    //       or Maruf's request for 18 Nov
+    // THEN  the list is earliest first: the new one between the others,
+    //       the changed one in place of its old days, the cancelled one
+    //       gone; December's and a request change nothing
+    const shown = (
+      id: string,
+      membership_id: string,
+      first: string,
+      last: string,
+    ) => ({
+      id,
+      membership_id,
+      first_day: first,
+      last_day: last,
+    });
+    const marufs = shown('m', MARUF_ID, '2026-11-20', '2026-11-22');
+    const hijams = shown('h', HIJAM_ID, '2026-11-26', '2026-11-27');
+    const list = [marufs, hijams];
+    const cases: Array<[string, ReturnType<typeof awayDay>, unknown[]]> = [
+      [
+        'new',
+        awayDay('n', '2026-11-24', '2026-11-25'),
+        [marufs, shown('n', MARUF_ID, '2026-11-24', '2026-11-25'), hijams],
+      ],
+      [
+        'changed',
+        awayDay('m', '2026-11-20', '2026-11-23'),
+        [shown('m', MARUF_ID, '2026-11-20', '2026-11-23'), hijams],
+      ],
+      [
+        'cancelled',
+        awayDay('h', '2026-11-26', '2026-11-27', {
+          membership_id: HIJAM_ID,
+          status: 'cancelled',
+        }),
+        [marufs],
+      ],
+      ['in December', awayDay('d', '2026-12-01', '2026-12-02'), list],
+      [
+        'a request',
+        awayDay('r', '2026-11-18', '2026-11-18', { status: 'pending' }),
+        list,
+      ],
+    ];
+
+    for (const [name, answer, after] of cases) {
+      assert.deepEqual(
+        todayWithAway(list, answer, '2026-11-21', '2026-11-30'),
+        after,
+        name,
+      );
+    }
   });
 
   test("gridWithAway puts an answer's away days on the grid", function (assert) {

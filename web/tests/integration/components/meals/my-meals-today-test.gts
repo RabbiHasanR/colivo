@@ -860,8 +860,8 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
   test('saving away days from today shows them on Home from the answer', async function (assert) {
     // GIVEN Maruf and Rabbi eat lunch and dinner today; nobody is away
     // WHEN  Maruf says he's away from today to 23 Nov
-    // THEN  Today's meals says "Away today: Maruf, until 23 Nov" and his
-    //       total reads 0, from the answer: today's meals aren't read again
+    // THEN  Today's meals says "Away: Maruf, 21–23 Nov" and his total
+    //       reads 0, from the answer: today's meals aren't read again
     const log = requestLog();
     const away = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
     away.meals = away.meals.map((meal) => ({ ...meal, sure: true }));
@@ -892,9 +892,7 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     await click('[data-test-away-save]');
 
     assert.deepEqual(await log.sent(), ['GET away-days', 'POST away-days']);
-    assert
-      .dom('[data-test-away-today]')
-      .hasText('Away today: Maruf, until 23 Nov');
+    assert.dom('[data-test-away-today]').hasText('Away: Maruf, 21–23 Nov');
     assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('0');
   });
 

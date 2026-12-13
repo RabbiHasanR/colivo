@@ -140,8 +140,8 @@ module('Integration | Component | meals/change-requests', function (hooks) {
     //       nobody is away
     // WHEN  a manager presses Approve, or Decline, on it
     // THEN  one approve, or decline, is sent and the request leaves the
-    //       card; an approval's answer shows "Away today: Maruf, until
-    //       22 Nov", with nothing read again; Maruf's away days, read
+    //       card; an approval's answer shows "Away: Maruf, 20–22 Nov",
+    //       with nothing read again; Maruf's away days, read
     //       before, are read again when next asked for
     const asked = awayDay('away-1', '2026-11-20', '2026-11-22', {
       status: 'pending',
@@ -154,7 +154,7 @@ module('Integration | Component | meals/change-requests', function (hooks) {
     });
     const meals = this.owner.lookup('service:meals');
     const cases: Array<['approve' | 'decline', string | null]> = [
-      ['approve', 'Away today: Maruf, until 22 Nov'],
+      ['approve', 'Away: Maruf, 20–22 Nov'],
       ['decline', null],
     ];
     for (const [answer, awayToday] of cases) {

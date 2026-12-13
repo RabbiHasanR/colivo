@@ -1,23 +1,28 @@
 /** Words for away days (Phase 3c). */
-import { dayMonth } from './dates';
-import { firstName } from './meals';
+import { daysText, firstName } from './meals';
 import { monthEnd } from './months';
 
-/** Someone living in the home today, and their last away day if away. */
-interface Living {
-  name: string;
-  away_until?: string | null;
+/** Away days as today's meals give them (B21). */
+interface Coming {
+  membership_id: string;
+  first_day: string;
+  last_day: string;
 }
 
 /**
- * Home's "Away today" line (B4): "Away today: Maruf, until 23 Nov; Sadia,
- * until 2 Dec", by first name; none when nobody is away.
+ * Home's away line (B21): "Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov", by
+ * first name, in the order given; none when nobody is away.
  */
-export function awayTodayText(members: Living[]): string | null {
-  const away = members.flatMap(({ name, away_until }) =>
-    away_until ? [`${firstName(name)}, until ${dayMonth(away_until)}`] : [],
+export function awayText(
+  away: Coming[],
+  members: Array<{ membership_id: string; name: string }>,
+): string | null {
+  const names = new Map(members.map((each) => [each.membership_id, each.name]));
+  const listed = away.map(
+    ({ membership_id, first_day, last_day }) =>
+      `${firstName(names.get(membership_id) ?? '')}, ${daysText(first_day, last_day)}`,
   );
-  return away.length ? `Away today: ${away.join('; ')}` : null;
+  return listed.length ? `Away: ${listed.join('; ')}` : null;
 }
 
 /** Why a meal was left as it was, as away days say it (B2). */
@@ -116,4 +121,32 @@ export function gridWithAway<G extends Grid>(
       };
     }),
   };
+}
+
+/** Away days in Home's list (B21). */
+interface OnHome extends Coming {
+  id: string;
+}
+
+/**
+ * Home's away list after an away days answer (B21): the answer's in place
+ * of its old days while they are approved and touch today to the month's
+ * last day, earliest first.
+ */
+export function todayWithAway(
+  list: OnHome[],
+  away: Answered,
+  today: string,
+  lastDay: string,
+): OnHome[] {
+  const shown =
+    away.status === 'approved' &&
+    away.first_day <= lastDay &&
+    away.last_day >= today;
+  const { id, membership_id, first_day, last_day } = away;
+  const others = list.filter((each) => each.id !== id);
+  const kept = shown
+    ? [...others, { id, membership_id, first_day, last_day }]
+    : others;
+  return kept.sort((a, b) => a.first_day.localeCompare(b.first_day));
 }

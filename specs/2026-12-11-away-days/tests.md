@@ -271,11 +271,11 @@ No new endpoint or input: no new 403, 404 or 422.
 
 - [x] T21.1 unit — `test_todays_meals_list_away_days_from_today_to_the_month_end` ✅ (`test_service.py`): Maruf 20–22 Nov and Hijam 26 Nov–2 Dec are listed, earliest first, with `id`; Sadia's 10–15 Nov, Karim's 1–3 Dec, a cancelled one and a pending one are not
 - [x] T21.2 unit — `test_todays_meals_leave_out_away_days_of_members_not_living_here_today` ✅: Lina, who moves in on 25 Nov with away days 27–28 Nov, isn't listed
-- [x] T21.3 web unit — `awayText` (parameterised): one ("Away: Maruf, 20–22 Nov"), two in turn, one day ("Hijam, 26 Nov"), across months ("Hijam, 30 Nov – 2 Dec"), none → null. **Changes T4.2** (`awayTodayText` is replaced)
-- [x] T21.4 web integration — Today's meals shows the line, and no line when `away` is empty. **Changes T4.3** (the words)
-- [x] T21.5 web unit — `todayWithAway` (parameterised): adds new approved ones, replaces by `id`, drops cancelled and next month's ones, sorts earliest first
-- [x] T21.6 web integration — after I save away days on Home, the line comes from the answer with no second read. **Changes T4.4** (the words)
-- [x] T21.7 — **changes** the words only, in the group 2 web acceptance test (`away-days-test.ts`), group 4's approval test (`change-requests-test.gts`) and the e2e (`away-days.spec.ts`)
+- [x] T21.3 web unit — `awayText` ✅ (parameterised): one ("Away: Maruf, 20–22 Nov"), two in turn, one day ("Hijam, 26 Nov"), across months ("Hijam, 30 Nov – 2 Dec"), none → null. **Changes T4.2** (`awayTodayText` is replaced)
+- [x] T21.4 web integration — Today's meals shows the line, and no line when `away` is empty. **Changes T4.3** ✅ (the words)
+- [x] T21.5 web unit — `todayWithAway` ✅ (parameterised): adds new approved ones, replaces by `id`, drops cancelled and next month's ones, sorts earliest first
+- [x] T21.6 web integration — after I save away days on Home, the line comes from the answer with no second read. **Changes T4.4** ✅ (the words)
+- [x] T21.7 — **changes** the words only, in the group 2 web acceptance test (`away-days-test.ts`), group 4's approval test (`change-requests-test.gts`) and the e2e (`away-days.spec.ts`) ✅
 
 ### B22 — I'm away… shows I'm away today
 
