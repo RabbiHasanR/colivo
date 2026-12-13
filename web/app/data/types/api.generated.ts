@@ -1590,6 +1590,8 @@ export interface components {
             month: components["schemas"]["MonthChangeOut"] | null;
             /** Away Until */
             away_until: string | null;
+            /** My Planned Until */
+            my_planned_until: string | null;
         };
         /**
          * AwayGuestsIn
@@ -2826,6 +2828,8 @@ export interface components {
             skipped: components["schemas"]["SkippedOut"][];
             today: components["schemas"]["TodayChangeOut"] | null;
             month: components["schemas"]["MonthChangeOut"] | null;
+            /** My Planned Until */
+            my_planned_until: string | null;
         };
         /**
          * MealSessionIn
@@ -4065,6 +4069,32 @@ export interface components {
             stays: components["schemas"]["StayOut"][];
         };
         /**
+         * TodayAwayOut
+         * @description Someone's approved away days from today to the end of this month (B21).
+         */
+        TodayAwayOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+        };
+        /**
          * TodayChangeOut
          * @description What a plan or an undo changed today, for Home (B62, B78).
          */
@@ -4151,6 +4181,10 @@ export interface components {
             members: components["schemas"]["TodayMemberOut"][];
             /** My Membership Id */
             my_membership_id: string | null;
+            /** Away */
+            away: components["schemas"]["TodayAwayOut"][];
+            /** My Planned Until */
+            my_planned_until: string | null;
         };
         /**
          * UploadIn

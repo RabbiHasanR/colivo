@@ -93,6 +93,8 @@ export function todaysMeals(fields: Partial<TodaysMeals> = {}): TodaysMeals {
     home_guests_total: 0,
     members: [],
     my_membership_id: null,
+    away: [],
+    my_planned_until: null,
     ...fields,
   };
 }
@@ -417,7 +419,9 @@ export function todayChange(
 export function planMealsApi(
   todays: TodaysMeals[],
   sent: MealPlanFields[] = [],
-  answer: Partial<Pick<MealPlan, 'saved' | 'skipped' | 'month'>> = {},
+  answer: Partial<
+    Pick<MealPlan, 'saved' | 'skipped' | 'month' | 'my_planned_until'>
+  > = {},
 ) {
   let answered = 0;
   return http.post('*/api/v1/meal-entries/plan', async ({ request }) => {
@@ -434,6 +438,7 @@ export function planMealsApi(
         skipped: [],
         today: todayChange(today, fields.served_on, ids, fields.membership_ids),
         month: null,
+        my_planned_until: today.my_planned_until,
         ...answer,
       },
     });
@@ -448,7 +453,9 @@ export function planMealsApi(
 export function undoMealsApi(
   todays: TodaysMeals[],
   sent: MealUndoFields[] = [],
-  answer: Partial<Pick<MealPlan, 'saved' | 'skipped' | 'month'>> = {},
+  answer: Partial<
+    Pick<MealPlan, 'saved' | 'skipped' | 'month' | 'my_planned_until'>
+  > = {},
 ) {
   let answered = 0;
   return http.post('*/api/v1/meal-entries/undo', async ({ request }) => {
@@ -464,6 +471,7 @@ export function undoMealsApi(
         skipped: [],
         today: todayChange(today, fields.served_on, fields.meal_session_ids),
         month: null,
+        my_planned_until: today.my_planned_until,
         ...answer,
       },
     });
@@ -830,6 +838,7 @@ export function awayChanged(
       away.status === 'approved' && today && away.first_day <= today.date
         ? away.last_day
         : null,
+    my_planned_until: today?.my_planned_until ?? null,
     ...fields,
   };
 }

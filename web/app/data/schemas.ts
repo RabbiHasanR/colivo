@@ -108,6 +108,8 @@ export const schemas = [
     home_guests_total: true,
     members: true,
     my_membership_id: true,
+    away: true,
+    my_planned_until: true,
   }),
   // One record per month, named by its month (`2026-11-01`).
   resource<Schemas['MealSessionOut']>('meal-session', {

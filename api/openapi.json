@@ -5511,6 +5511,18 @@
               }
             ],
             "title": "Away Until"
+          },
+          "my_planned_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Planned Until"
           }
         },
         "type": "object",
@@ -5519,7 +5531,8 @@
           "skipped",
           "today",
           "month",
-          "away_until"
+          "away_until",
+          "my_planned_until"
         ],
         "title": "AwayChangedOut",
         "description": "Away days after a change, with the meals it changed (B1, B2, B5)."
@@ -8410,6 +8423,18 @@
                 "type": "null"
               }
             ]
+          },
+          "my_planned_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Planned Until"
           }
         },
         "type": "object",
@@ -8417,7 +8442,8 @@
           "saved",
           "skipped",
           "today",
-          "month"
+          "month",
+          "my_planned_until"
         ],
         "title": "MealPlanOut",
         "description": "What a plan saved and skipped, and what changed (B55, B56, B62, B82)."
@@ -12077,6 +12103,39 @@
         "title": "StaysOut",
         "description": "A member's stays, latest first, and whether the viewer may change them."
       },
+      "TodayAwayOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "membership_id",
+          "first_day",
+          "last_day"
+        ],
+        "title": "TodayAwayOut",
+        "description": "Someone's approved away days from today to the end of this month (B21)."
+      },
       "TodayChangeOut": {
         "properties": {
           "members": {
@@ -12279,6 +12338,25 @@
               }
             ],
             "title": "My Membership Id"
+          },
+          "away": {
+            "items": {
+              "$ref": "#/components/schemas/TodayAwayOut"
+            },
+            "type": "array",
+            "title": "Away"
+          },
+          "my_planned_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Planned Until"
           }
         },
         "type": "object",
@@ -12289,7 +12367,9 @@
           "cook_for_total",
           "home_guests_total",
           "members",
-          "my_membership_id"
+          "my_membership_id",
+          "away",
+          "my_planned_until"
         ],
         "title": "TodaysMealsOut",
         "description": "Today's meals on Home: who eats what, and Cook for (B9)."
