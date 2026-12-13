@@ -3821,3 +3821,66 @@ def test_answering_an_away_request_by_an_id_that_isnt_a_uuid_answers_422(
     response = client.post(f"/api/v1/away-days/abc/{action}")
 
     assert response.status_code == 422
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: Home shows coming away days and my last planned day",
+)
+def test_today_lists_coming_away_days_and_my_last_planned_day(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Hijam adds Maruf away 20-22 Nov and
+          himself 26-27 Nov; Maruf's 18 Nov waits as a request; Rabbi plans
+          Not eating at lunch on 25 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  `away` is Maruf 20-22 Nov then Hijam 26-27 Nov, each with its id,
+          and Rabbi's last planned day is 25 Nov
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    marufs = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+        },
+    ).json()["data"]["away"]
+    hijams = client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-26", "last_day": "2026-11-27"}
+    ).json()["data"]["away"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-18", "last_day": "2026-11-18"}
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-25",
+            "eating": False,
+            "sessions": [{"meal_session_id": str(flat.sessions["Lunch"].id)}],
+        },
+    )
+
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert today["away"] == [
+        {
+            "id": marufs["id"],
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+        },
+        {
+            "id": hijams["id"],
+            "membership_id": str(flat.hijam.id),
+            "first_day": "2026-11-26",
+            "last_day": "2026-11-27",
+        },
+    ]
+    assert today["my_planned_until"] == "2026-11-25"
