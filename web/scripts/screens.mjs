@@ -378,6 +378,8 @@ const API = {
       todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default', true),
     ],
     my_membership_id: 'm1',
+    away: [],
+    my_planned_until: null,
   },
   // Maruf asked to change his lunch after it closed (B40).
   'meal-change-requests': [
@@ -863,6 +865,28 @@ const AWAY = {
           ? { ...member, away_until: '2026-12-07' }
           : member,
     ),
+    // Home's line and Maruf's buttons (B21-B23).
+    away: [
+      {
+        id: 'a3',
+        membership_id: 'm2',
+        first_day: '2026-12-05',
+        last_day: '2026-12-07',
+      },
+      {
+        id: 'a1',
+        membership_id: 'm3',
+        first_day: '2026-12-06',
+        last_day: '2026-12-09',
+      },
+      {
+        id: 'a2',
+        membership_id: 'm3',
+        first_day: '2026-12-20',
+        last_day: '2026-12-22',
+      },
+    ],
+    my_planned_until: '2026-12-12',
   },
   'away-days': [
     {
