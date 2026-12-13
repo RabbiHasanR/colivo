@@ -77,6 +77,7 @@ from app.modules.meals.schemas import (
     MealSessionOut,
     NewMealSessionIn,
     SessionDayOut,
+    TodayAwayOut,
     TodayMemberOut,
     TodaySessionOut,
     TodaysMealsOut,
@@ -1841,6 +1842,19 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
     }
     asked = my_requests(session, viewer, today)
     away = away_today(session, home_id, today)
+    # Away days to the end of this month, of those living here today: the
+    # line names them (B21).
+    living = {member.id for member in members}
+    coming = sorted(
+        (
+            each
+            for each in away_between(
+                session, home_id, today, last_meal_day(today) + timedelta(days=1)
+            )
+            if each.membership_id in living
+        ),
+        key=lambda each: each.first_day,
+    )
     return TodaysMealsOut(
         date=today,
         last_day=last_meal_day(today),
@@ -1880,6 +1894,15 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
             for member in members
         ],
         my_membership_id=viewer.id if viewer in members else None,
+        away=[
+            TodayAwayOut(
+                id=each.id,
+                membership_id=each.membership_id,
+                first_day=each.first_day,
+                last_day=each.last_day,
+            )
+            for each in coming
+        ],
     )
 
 

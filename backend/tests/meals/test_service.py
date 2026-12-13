@@ -12,6 +12,7 @@ from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -2971,6 +2972,55 @@ def test_todays_meals_give_away_until_for_those_away_today(
         "Maruf": date(2026, 11, 24),
         "Rabbi Hasan": None,
     }
+
+
+def test_todays_meals_list_away_days_from_today_to_the_month_end(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov: Maruf is away 20-22 Nov, Hijam 26 Nov-2 Dec, Sadia was
+          away 10-15 Nov, Karim will be 1-3 Dec; Maruf's 28 Nov were
+          cancelled and his 25 Nov wait as a request
+    WHEN  Rabbi reads today's meals
+    THEN  `away` lists Hijam's and Maruf's, earliest first, each with its id;
+          the others are left out
+    """
+    sadia = new_member(session, flat.home_id, "Sadia", "+8801711000001")
+    karim = new_member(session, flat.home_id, "Karim", "+8801711000002")
+    hijams = away_row(session, flat.hijam, "2026-11-26", "2026-12-02")
+    marufs = away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, sadia, "2026-11-10", "2026-11-15")
+    away_row(session, karim, "2026-12-01", "2026-12-03")
+    away_row(session, flat.maruf, "2026-11-28", "2026-11-28", AbsenceStatus.CANCELLED)
+    away_row(session, flat.maruf, "2026-11-25", "2026-11-25", AbsenceStatus.PENDING)
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert [
+        (each.id, each.membership_id, each.first_day, each.last_day)
+        for each in today.away
+    ] == [
+        (marufs.id, flat.maruf.id, date(2026, 11, 20), date(2026, 11, 22)),
+        (hijams.id, flat.hijam.id, date(2026, 11, 26), date(2026, 12, 2)),
+    ]
+
+
+def test_todays_meals_leave_out_away_days_of_members_not_living_here_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Lina moves in on 25 Nov and is away 27-28 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  her away days aren't listed: she doesn't live here today
+    """
+    lina = new_member(
+        session, flat.home_id, "Lina", "+8801711000003", joined_on=date(2026, 11, 25)
+    )
+    away_row(session, lina, "2026-11-27", "2026-11-28")
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.away == []
 
 
 @pytest.mark.parametrize(

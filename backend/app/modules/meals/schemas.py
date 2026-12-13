@@ -112,6 +112,15 @@ class TodayMemberOut(BaseModel):
     away_until: date | None = None
 
 
+class TodayAwayOut(BaseModel):
+    """Someone's approved away days from today to the end of this month (B21)."""
+
+    id: uuid.UUID
+    membership_id: uuid.UUID
+    first_day: date
+    last_day: date
+
+
 class TodaysMealsOut(BaseModel):
     """Today's meals on Home: who eats what, and Cook for (B9)."""
 
@@ -126,6 +135,8 @@ class TodaysMealsOut(BaseModel):
     members: list[TodayMemberOut]
     # The one asking, when they live there today: their own row.
     my_membership_id: uuid.UUID | None
+    # Away days touching today to the end of this month, earliest first (B21).
+    away: list[TodayAwayOut]
 
 
 class GridSessionOut(BaseModel):
