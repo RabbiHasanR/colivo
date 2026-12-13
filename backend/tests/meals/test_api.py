@@ -3823,10 +3823,6 @@ def test_answering_an_away_request_by_an_id_that_isnt_a_uuid_answers_422(
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: Home shows coming away days and my last planned day",
-)
 def test_today_lists_coming_away_days_and_my_last_planned_day(
     client: TestClient,
     redis_client: Redis,
