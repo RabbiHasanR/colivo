@@ -118,6 +118,17 @@ function canAsk(session: TodaySession): boolean {
 
 const ASK_FOR_GUESTS = 'Bringing a guest? Ask to change.';
 
+/** A Home button's look: tinted while what it opens is set (B22, B23). */
+const SET = 'border-primary bg-primary-tint text-primary';
+const UNSET = 'border-line text-muted';
+
+/** I'm away…, with my last away day while I'm away today (B22). */
+function awayLabel(me: TodayMember): string {
+  return me.away_until
+    ? `I'm away · until ${dayMonth(me.away_until)}`
+    : "I'm away…";
+}
+
 /**
  * Why a session is locked, and which can still change, as the design
  * writes it (B21, B36); none while nothing is locked for me. While I'm
@@ -536,10 +547,11 @@ export default class MyMealsToday extends Component {
             >Plan days…</button>
             <button
               type="button"
-              class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+              class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                {{if me.away_until SET UNSET}}"
               data-test-away-days
               {{on "click" (fn this.goAway true)}}
-            >I'm away…</button>
+            >{{awayLabel me}}</button>
           </div>
           {{#let (lockNote this.sessions me) as |note|}}
             {{#if note}}

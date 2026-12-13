@@ -922,6 +922,31 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
     assert.dom('[data-test-away-days]').exists();
   });
 
+  test("I'm away… says until when while I'm away today", async function (assert) {
+    // GIVEN Maruf is away today until 23 Nov, or isn't away
+    // WHEN  My meals today is rendered
+    // THEN  the button reads "I'm away · until 23 Nov", or "I'm away…"
+    const meals = this.owner.lookup('service:meals');
+    const cases: Array<[string | null, string]> = [
+      ['2026-11-23', "I'm away · until 23 Nov"],
+      [null, "I'm away…"],
+    ];
+    for (const [awayUntil, text] of cases) {
+      meals.today = {
+        ...marufsDay,
+        members: marufsDay.members.map((member) =>
+          member.membership_id === MARUF_ID
+            ? { ...member, away_until: awayUntil }
+            : member,
+        ),
+      };
+
+      await render(<template><MyMealsToday /></template>);
+
+      assert.dom('[data-test-away-days]').hasText(text);
+    }
+  });
+
   test("when I'm away today I still ask to change, open meals too", async function (assert) {
     // GIVEN Maruf is away today; lunch is locked, dinner is still open
     // WHEN  he presses Ask to change on dinner, + twice on Guests, and Send

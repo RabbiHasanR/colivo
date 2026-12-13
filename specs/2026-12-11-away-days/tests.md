@@ -279,7 +279,7 @@ No new endpoint or input: no new 403, 404 or 422.
 
 ### B22 — I'm away… shows I'm away today
 
-- [x] T22.1 web integration — My meals today's button reads "I'm away · until 22 Nov" while `away_until` is set, and "I'm away…" when it isn't (parameterised)
+- [x] T22.1 web integration — My meals today's button reads "I'm away · until 22 Nov" while `away_until` is set, and "I'm away…" when it isn't ✅ (parameterised)
 - [ ] T22.2 backend _(not selected: `away_until` is built and tested, T4.1)_
 
 ### B23 — Plan days… shows my last planned day
