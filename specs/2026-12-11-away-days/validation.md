@@ -98,25 +98,43 @@ refusal to a member's own meal change and to Plan days.
   "away" by a screen reader, and a change's answer updates the shading
   with no second read. [backend] [web]
 
+### Home shows away days and plans (group 6)
+
+_Added on 13 Dec 2026, after the manual checks: Home shows coming away days
+too, and a member's own away days and plans on its buttons. Changes B4._
+
+- B21 — Home shows everyone one line, "Away: Maruf, 12–15 Dec; Hijam,
+  20–22 Dec", for each member's approved away days from today to the end
+  of this month, earliest first (one day: "Maruf, 12 Dec"; across months:
+  "30 Dec–2 Jan"); waiting requests don't show; nobody away, no line. It
+  comes with today's meals, with no other read. Changes B4. [backend]
+  [web]
+- B22 — On my Home, **I'm away…** is pressed and reads "I'm away · until
+  15 Dec" while I'm away today; otherwise it is the plain button. [web]
+- B23 — On my Home, **Plan days…** is pressed and reads "Plan days · until
+  20 Dec" when I answered a meal on a day after today this month, away
+  days not counted; the date is the last such day. It comes with today's
+  meals, with no other read. [backend] [web]
+
 ## Automated checks
 
-| Check                     | Command                                                                                           | Pass criteria                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Fast tests                | `make test-fast`                                                                                  | All pass; backend under 60 s, web under 90 s                                   |
-| All tests with end-to-end | `docker compose up -d && make test`                                                               | All pass, every earlier journey and `web/e2e/away-days.spec.ts`; none skipped  |
-| Lint                      | `make lint`                                                                                       | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean             |
-| Format                    | `make format-check`                                                                               | Ruff format and Prettier report no changes                                     |
-| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                           |
-| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                   |
-| Phase 3b data migrates    | `alembic downgrade 4d733c08d8b1` (Phase 3b's head), seed the homes above, `alembic upgrade head`  | Succeeds; every meal entry, default and stay is unchanged                      |
-| Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `AbsenceStatus` and `ChangeEntity.ABSENCE`                        |
-| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                        |
-| Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                       |
-| CI                        | `CI OK` on the pull request                                                                       | Green                                                                          |
+| Check                     | Command                                                                                           | Pass criteria                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Fast tests                | `make test-fast`                                                                                  | All pass; backend under 60 s, web under 90 s                                  |
+| All tests with end-to-end | `docker compose up -d && make test`                                                               | All pass, every earlier journey and `web/e2e/away-days.spec.ts`; none skipped |
+| Lint                      | `make lint`                                                                                       | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean            |
+| Format                    | `make format-check`                                                                               | Ruff format and Prettier report no changes                                    |
+| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                          |
+| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                  |
+| Phase 3b data migrates    | `alembic downgrade 4d733c08d8b1` (Phase 3b's head), seed the homes above, `alembic upgrade head`  | Succeeds; every meal entry, default and stay is unchanged                     |
+| Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `AbsenceStatus` and `ChangeEntity.ABSENCE`                       |
+| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                       |
+| Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                      |
+| CI                        | `CI OK` on the pull request                                                                       | Green                                                                         |
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–5) is complete: each selected
+Every group's section in `tests.md` (groups 2–6) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 3b's
 T3.1, which pins a member's `GET /members` fields, and T1.2 if the
@@ -145,6 +163,10 @@ why, and was approved at Gate 2. Group 1 is groundwork and has no tests.
      day out: Maruf's default is written back there.
    - Add away days with 1 guest at dinner: every away day's dinner shows
      0 + 1.
+   - Group 6: with Maruf away today and Hijam away later this month,
+     Home reads "Away: Maruf, …; Hijam, …" for everyone; Maruf's I'm
+     away… reads "I'm away · until …"; after Plan days for next week,
+     Plan days… reads "Plan days · until …".
 2. **Responsive:** Home with the I'm away dialog, a member's page with the
    Away days card, Members with the tag and the meal grid with shaded
    days, at **320 px / 768 px / 1280 px**, in light and dark: nothing

@@ -215,7 +215,45 @@ Docs, constants and an empty file. Commit: `chore: add phase 3c groundwork`.
   confirming yesterday's lunch, and the grid shows Maruf's lunch 0 and
   shaded; Maruf cancels, and today's default counts again.
 
-## 6. Verify and document
+## 6. Home shows away days and plans (slice 5)
+
+_Added on 13 Dec 2026, after the manual checks of groups 2–5._
+
+- **Behaviours:** B21–B23.
+- **Acceptance:** backend
+  `backend/tests/meals/test_api.py::test_today_lists_coming_away_days_and_my_last_planned_day`;
+  web `web/tests/acceptance/away-days-test.ts` › Home shows coming away
+  days and my away days and plans on the buttons.
+- **Tables:** none. No migration.
+
+### Backend
+
+- `meals/schemas.py`: `TodayAwayOut` (`membership_id`, `name`,
+  `first_day`, `last_day`); `TodaysMealsOut.away` and
+  `TodaysMealsOut.my_planned_until`.
+- `meals/service.py` (`todays_meals`): the home's approved away days
+  touching today to the end of this month, from `meals/away.py` (one
+  query); my last answered day after today, away days left out.
+- Tests in `backend/tests/meals/{test_away,test_api}.py`. **Tests that
+  change:** any test pinning the exact fields of `GET /meals/today`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `utils/away.ts`: the line's words from `today.away` (replaces
+  `awayTodayText`'s "Away today: …, until …").
+- `components/meals/todays-meals.gts`: the line.
+- `components/meals/my-meals-today.gts`: I'm away… and Plan days…
+  pressed (`aria-pressed`), with their last day.
+- Tests in `web/tests/{unit/utils,integration/components/meals}/…` and
+  the acceptance test. **Tests that change:** group 2's "Away today" tests
+  (B4) in `todays-meals-test.gts` and `away-test.ts`, and the line's check
+  in `web/e2e/away-days.spec.ts`.
+
+## 7. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3b data migration check, then the manual checks with the user.
