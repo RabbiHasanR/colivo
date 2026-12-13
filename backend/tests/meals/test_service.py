@@ -3023,6 +3023,109 @@ def test_todays_meals_leave_out_away_days_of_members_not_living_here_today(
     assert today.away == []
 
 
+def answer(
+    session: Session,
+    flat: Flat,
+    member: Membership,
+    kind: str,
+    day: str,
+    clock: MovableClock,
+    own: str = "1",
+    sure: bool | None = True,
+) -> None:
+    """``member`` answers ``kind`` on ``day``: eating 1, or Not eating with own 0."""
+    service.put_entry(
+        session,
+        member,
+        member,
+        flat.sessions[kind].id,
+        date.fromisoformat(day),
+        own=Decimal(own),
+        sure=sure,
+        now=clock(),
+    )
+    session.flush()
+
+
+def test_my_planned_until_is_my_last_answered_day_after_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Rabbi answered eating today, Not eating at lunch on
+          24 Nov and eating at dinner on 26 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  his last planned day is 26 Nov
+    """
+    answer(session, flat, flat.rabbi, "Lunch", "2026-11-21", clock)
+    answer(session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="0")
+    answer(session, flat, flat.rabbi, "Dinner", "2026-11-26", clock)
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.my_planned_until == date(2026, 11, 26)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda session, flat, clock: (
+            answer(session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="0"),
+            away_row(session, flat.rabbi, "2026-11-24", "2026-11-25"),
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.rabbi, "Breakfast", "2026-11-24", clock
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="2", sure=None
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.maruf, "Lunch", "2026-11-24", clock
+        ),
+        lambda session, flat, clock: None,
+    ],
+    ids=[
+        "on my away days",
+        "in an off session",
+        "saved, not answered",
+        "another member's",
+        "nothing",
+    ],
+)
+def test_my_planned_until_counts_my_answers_in_sessions_on_off_my_away_days(
+    session: Session, flat: Flat, clock: MovableClock, given: object
+) -> None:
+    """
+    GIVEN on 21 Nov, the only meal after today is Rabbi's on his away days,
+          or in Breakfast (off), or saved as 2 without an answer, or
+          Maruf's; or there is none
+    WHEN  Rabbi reads today's meals
+    THEN  he has no planned day
+    """
+    given(session, flat, clock)  # type: ignore[operator]
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.my_planned_until is None
+
+
+def test_my_planned_until_is_null_for_someone_not_living_here_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Lina moves in on 25 Nov and answered eating on 26 Nov
+    WHEN  Lina reads today's meals
+    THEN  she has no planned day: she doesn't live here today
+    """
+    lina = new_member(
+        session, flat.home_id, "Lina", "+8801711000003", joined_on=date(2026, 11, 25)
+    )
+    answer(session, flat, lina, "Lunch", "2026-11-26", clock)
+
+    today = service.todays_meals(session, lina, clock())
+
+    assert today.my_planned_until is None
+
+
 @pytest.mark.parametrize(
     ("own", "sure"),
     [("2", None), ("1", True), ("0", True)],

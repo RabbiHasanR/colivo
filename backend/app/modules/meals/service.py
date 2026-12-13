@@ -1903,6 +1903,49 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
             )
             for each in coming
         ],
+        my_planned_until=my_planned_until(session, viewer, today),
+    )
+
+
+def my_planned_until(session: Session, viewer: Membership, today: date) -> date | None:
+    """The viewer's last planned day, for Home's Plan days button (B23).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        today: Today in the home.
+
+    Returns:
+        The last day after today, up to the end of this month, on which the
+        viewer answered a meal in a session that is on, their away days not
+        counted; None when there is none or they don't live here today.
+    """
+    if not lives_on(session, viewer, today):
+        return None
+    first, last = today + timedelta(days=1), last_meal_day(today)
+    on = [each.id for each in sessions_on(session, viewer.home_id)]
+    days = session.exec(
+        select(col(MealEntry.served_on)).where(
+            MealEntry.membership_id == viewer.id,
+            col(MealEntry.meal_session_id).in_(on),
+            col(MealEntry.served_on).between(first, last),
+            col(MealEntry.sure_at).is_not(None),
+        )
+    ).all()
+    away = [
+        each
+        for each in away_between(
+            session, viewer.home_id, first, last + timedelta(days=1)
+        )
+        if each.membership_id == viewer.id
+    ]
+    return max(
+        (
+            day
+            for day in days
+            if not any(each.first_day <= day <= each.last_day for each in away)
+        ),
+        default=None,
     )
 
 

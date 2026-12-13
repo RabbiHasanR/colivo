@@ -146,6 +146,7 @@ def plan_meals(
         skipped=skipped,
         today=today_change(session, planner.home_id, changed_today, today),
         month=month_change(session, planner.home_id, changed, today),
+        my_planned_until=service.my_planned_until(session, planner, today),
     )
 
 
@@ -436,6 +437,7 @@ def undo_meals(
         skipped=skipped,
         today=today_change(session, undoer.home_id, changed_today, today),
         month=month_change(session, undoer.home_id, changed, today),
+        my_planned_until=service.my_planned_until(session, undoer, today),
     )
 
 

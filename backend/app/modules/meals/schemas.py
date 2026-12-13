@@ -137,6 +137,9 @@ class TodaysMealsOut(BaseModel):
     my_membership_id: uuid.UUID | None
     # Away days touching today to the end of this month, earliest first (B21).
     away: list[TodayAwayOut]
+    # My last day after today, this month, with a meal I answered, away days
+    # not counted; None when there is none (B23).
+    my_planned_until: date | None
 
 
 class GridSessionOut(BaseModel):
@@ -728,6 +731,8 @@ class MealPlanOut(BaseModel):
     today: TodayChangeOut | None
     # The grid change; None when nothing was saved.
     month: MonthChangeOut | None
+    # My last planned day after the change, for Home's Plan days (B23).
+    my_planned_until: date | None
 
 
 class PlannedSessionOut(BaseModel):
@@ -865,3 +870,5 @@ class AwayChangedOut(BaseModel):
     month: MonthChangeOut | None
     # The member's last away day when away today, after the change; else None.
     away_until: date | None
+    # My last planned day after the change, for Home's Plan days (B23).
+    my_planned_until: date | None

@@ -1455,3 +1455,32 @@ def test_guest_meals_in_an_off_or_unknown_session_are_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (status, message)
     assert session.exec(select(Absence)).all() == []
+
+
+def test_away_days_answer_my_planned_until(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Rabbi answered eating at lunch on 26 Nov
+    WHEN  he adds away days 25-27 Nov
+    THEN  the answer has no last planned day: away days aren't planned
+    """
+    service.put_entry(
+        session,
+        flat.rabbi,
+        flat.rabbi,
+        flat.sessions["Lunch"].id,
+        date(2026, 11, 26),
+        own=Decimal(1),
+        sure=True,
+        now=clock(),
+    )
+
+    changed = away.add_away(
+        session,
+        flat.rabbi,
+        AwayIn(first_day=date(2026, 11, 25), last_day=date(2026, 11, 27)),
+        clock(),
+    )
+
+    assert changed.my_planned_until is None

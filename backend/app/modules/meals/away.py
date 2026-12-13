@@ -143,7 +143,7 @@ def add_away(
         else go_away(session, adder, member, days_of(absence), guests, now)
     )
     session.commit()
-    return changed_out(session, absence, skipped, changed, now)
+    return changed_out(session, adder, absence, skipped, changed, now)
 
 
 def change_away(
@@ -193,7 +193,7 @@ def change_away(
     changed, skipped = go_away(session, editor, member, away_days, guests, now)
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
-    return changed_out(session, absence, skipped + kept, changed | back, now)
+    return changed_out(session, editor, absence, skipped + kept, changed | back, now)
 
 
 def check_days(
@@ -334,7 +334,7 @@ def cancel_away(
     record(session, editor, absence, old_values)
     back, kept = come_back(session, editor, member, before - after, now)
     session.commit()
-    return changed_out(session, absence, kept, back, now)
+    return changed_out(session, editor, absence, kept, back, now)
 
 
 def approve_away(
@@ -361,7 +361,7 @@ def approve_away(
     answer(session, decider, absence, AbsenceStatus.APPROVED, now)
     changed, skipped = go_away(session, decider, member, days_of(absence), {}, now)
     session.commit()
-    return changed_out(session, absence, skipped, changed, now)
+    return changed_out(session, decider, absence, skipped, changed, now)
 
 
 def decline_away(
@@ -682,6 +682,7 @@ def open_meals(
 
 def changed_out(
     session: Session,
+    viewer: Membership,
     absence: Absence,
     skipped: list[SkippedOut],
     changed: set[eating.MealKey],
@@ -691,6 +692,7 @@ def changed_out(
 
     Args:
         session: The database session, after the commit.
+        viewer: Who changed them: the answer has their last planned day.
         absence: The away days after the change.
         skipped: The meals left as they were, with why.
         changed: Whose meal, in which session, on which date, for each
@@ -699,8 +701,8 @@ def changed_out(
 
     Returns:
         The away days; the meals skipped; today's change; this month's grid
-        change (later months aren't on the grid yet); and the member's last
-        away day when away today.
+        change (later months aren't on the grid yet); the member's last
+        away day when away today; and the viewer's last planned day.
     """
     home_id = absence.home_id
     today = home_today(session, home_id, now)
@@ -723,6 +725,7 @@ def changed_out(
         away_until=service.away_today(session, home_id, today).get(
             absence.membership_id
         ),
+        my_planned_until=service.my_planned_until(session, viewer, today),
     )
 
 
