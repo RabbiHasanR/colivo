@@ -2,6 +2,24 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-13
+
+- In the specs, Phase 3c gained group 6, asked for after the manual check: Home shows coming away days and a member's plans.
+- Home's away line now lists everyone's away days from today to the end of the month ("Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov"), in place of "Away today", and follows every away days answer with nothing read again.
+- On Home, I'm away… reads "I'm away · until 22 Nov" while the member is away, and Plan days… reads "Plan days · until 25 Nov" when they have planned days; today's meals and the plan, undo and away answers carry it, so Home reads nothing more.
+- Recorded Phase 3c as built: `absence` marked built and checked against its migrations, the decisions and known limitations of Phase 3c in the tech stack, and change notes on FR-08 and FR-09; Phase 3b data was checked to migrate unchanged.
+- Completed Phase 3c — Away days.
+
+## 2026-12-12
+
+- On a member's page, the owner and managers add, change and cancel their away days on an Away days card; away days in another month have that month's grid read again.
+- A member's away days that start before today became a request, shown as waiting until the owner or a manager approves or declines it on Needs you or Change requests.
+- Answering an away request that was already answered or cancelled, or that now overlaps other away days, is refused, and the page says why.
+- Away days can set guest meals per session for every away day; left empty, saved guest meals stay.
+- Members shows an "Away until 15 Dec" tag on the row of anyone away today, to everyone.
+- The meal grid shades a member's away days, read "away" by screen readers.
+- An end-to-end journey: a member is away, everyone sees it, the owner adds a past day, and cancelling brings the meals back.
+
 ## 2026-12-11
 
 - An end-to-end journey: the owner undoes a mistaken leaving, and the member then sees the owner's phone on Members.
@@ -13,6 +31,17 @@ All notable changes to Colivo, grouped by date (newest first).
 - A refused save no longer empties the page it came from: the Stays card after a refused change, and Rooms, which crashed after a refused room save.
 - In the roadmap, Phase 3c — Away days is added, for a member who still lives in the home but is out for some days.
 - Completed Phase 3b — Member details: phones, emails and stays.
+- In the specs, planned Phase 3c — Away days, with its data model agreed: one `absence` table, meals written as Not eating entries, and past days as pending requests.
+- A member adds away days from today to a day, with an optional note, and sees them in I'm away on Home.
+- Away days make every session that is on Not eating (own 0, ✗), keep guest meals, and list today's closed or confirmed sessions they left as they were.
+- A default meal never counts on an approved away day: not in the live count, not at confirmation, and not in a session turned on later.
+- Home says who is away today and until when, from the answer, with nothing read again.
+- A member changes or cancels their away days from today on; days that stop being away go back to the usual meals.
+- On an away day a member's own meal change, ✓ and ✗ are refused, Plan days skips the day as "away", and Home says so instead of showing the steppers.
+- A member who is away can still ask to change any of today's meals, open ones too, for example to bring a guest.
+- Away days are refused, with the reason shown, when longer than 92 days, before today, outside the member's stay or overlapping other away days; notes are up to 200 characters.
+- Every away days change is kept in history, and a member can't see or change another member's away days.
+- In the API, the owner and managers add, change and cancel anyone's away days, past days included, and days they take out go back to the usual meals.
 
 ## 2026-12-10
 

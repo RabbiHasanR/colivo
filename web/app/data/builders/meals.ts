@@ -50,6 +50,12 @@ export type MealDefaults = Schemas['MealDefaultsOut'];
 export type MyDefaultsFields = Schemas['MyDefaultsIn'];
 export type MealDefaultFields = Schemas['MealDefaultIn'];
 
+/** A member's away days (Phase 3c). */
+export type AwayDay = Schemas['AwayOut'];
+export type AwayFields = Schemas['AwayIn'];
+export type AwayChangeFields = Schemas['AwayChangeIn'];
+export type AwayChanged = Schemas['AwayChangedOut'];
+
 export type MealSession = Schemas['MealSessionOut'];
 export type MealSessionFields = Schemas['MealSessionIn'];
 export type NewMealSessionFields = Schemas['NewMealSessionIn'];
@@ -223,4 +229,52 @@ export function saveHomeDefaults(defaults: MealDefaultFields[]) {
     ...DEFAULTS,
     replaces: 'meal-defaults',
   });
+}
+
+/** My away days, latest first (B1): a record each, kept in the cache. */
+export function getAwayDays(membershipId?: string) {
+  const path = membershipId
+    ? `away-days?membership_id=${membershipId}`
+    : 'away-days';
+  return readRequest(path, { resource: 'away-day' });
+}
+
+/**
+ * Add away days (B1, B2). Its answer updates the page by hand, so it names
+ * no records.
+ */
+export function addAwayDays(fields: AwayFields) {
+  return jsonRequest('POST', 'away-days', fields);
+}
+
+/** Change away days' dates or note (B5), shown as an add is. */
+export function changeAwayDays(id: string, fields: AwayChangeFields) {
+  return jsonRequest('PATCH', `away-days/${id}`, fields);
+}
+
+/** Cancel away days (B5), shown as an add is. */
+export function cancelAwayDays(id: string) {
+  return jsonRequest('POST', `away-days/${id}/cancel`, {});
+}
+
+/**
+ * The home's away requests (owner and managers, B16). Always read from the
+ * API, as members ask at any time.
+ */
+export function getAwayRequests() {
+  const read = readRequest('away-days/requests', { resource: 'away-day' });
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
+/** Approve an away request (owner and managers, B16), shown as an add is. */
+export function approveAwayDays(id: string) {
+  return apiRequest('POST', `away-days/${id}/approve`);
+}
+
+/**
+ * Decline an away request (owner and managers, B16). Its answer updates
+ * the page by hand, so it names no records.
+ */
+export function declineAwayDays(id: string) {
+  return apiRequest('POST', `away-days/${id}/decline`);
 }

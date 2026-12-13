@@ -50,4 +50,22 @@ module('Integration | Component | members/member-directory', function (hooks) {
     ]);
     assert.deepEqual(cells('Rabbi Hasan'), ['—', '—', 'Owner', '—']);
   });
+
+  test('says "Away until 22 Nov" on the row of anyone away today', async function (assert) {
+    // GIVEN Maruf is away until 22 Nov; Rabbi isn't away
+    // WHEN  the members are shown to another member
+    // THEN  Maruf's row says "Away until 22 Nov"; Rabbi's says nothing
+    const people = [member({ away_until: '2026-11-22' }), owner].map(
+      asPublicMember,
+    );
+
+    await render(<template><MemberDirectory @members={{people}} /></template>);
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-away-until]')
+      .hasText('Away until 22 Nov');
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-away-until]')
+      .doesNotExist();
+  });
 });

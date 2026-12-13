@@ -11,6 +11,7 @@ import { onOwnControl } from '../../utils/rows';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
+import AwayUntilTag from './away-until-tag';
 import MemberName from './member-name';
 
 const HEAD =
@@ -69,6 +70,10 @@ export default class MemberDirectory extends Component<{
               >
                 <th scope="row" class="{{CELL}} font-medium">
                   <MemberName @member={{member}} />
+                  <AwayUntilTag
+                    class="ml-2 align-middle"
+                    @until={{member.away_until}}
+                  />
                 </th>
                 <td class={{CELL}} data-test-cell data-test-member-phone>{{if
                     member.phone

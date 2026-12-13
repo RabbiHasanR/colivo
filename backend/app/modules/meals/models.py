@@ -240,3 +240,76 @@ class MealDefault(TableBase, table=True):
     membership_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     meal_session_id: uuid.UUID = Field(foreign_key="meal_session.id")
     own: Decimal = Field(sa_type=Numeric(3, 1))  # pyright: ignore[reportArgumentType]
+
+
+# The most characters in an away days note (B8).
+AWAY_NOTE_MAX = 200
+
+
+class AbsenceStatus(StrEnum):
+    """Where away days are.
+
+    Approved (away), cancelled (kept, B5), or a member's request for past
+    days, pending or declined (B15, B16).
+    """
+
+    APPROVED = "approved"
+    CANCELLED = "cancelled"
+    PENDING = "pending"
+    DECLINED = "declined"
+
+
+class Absence(TableBase, table=True):
+    """A member's away days, ``first_day`` to ``last_day``, both counted (Phase 3c).
+
+    Only approved rows make someone away; their meals are written as entries
+    (own 0, Not eating). Changed in place, each change in the change log.
+    """
+
+    __table_args__ = (
+        CheckConstraint("last_day >= first_day", name="days"),
+        short_text_check("note", optional=True, max_length=AWAY_NOTE_MAX),
+        check_in("status", AbsenceStatus),
+        # Who answered a request, and when, are set together; a request
+        # waiting has neither (B16).
+        CheckConstraint(
+            "(decided_by IS NULL) = (decided_at IS NULL)"
+            " AND (status <> 'pending' OR decided_at IS NULL)",
+            name="decided",
+        ),
+        # Home's "Away today", the guard on defaults.
+        Index(
+            "ix_absence_home_id_last_day",
+            "home_id",
+            "last_day",
+            postgresql_where=text("status = 'approved'"),
+        ),
+        # The overlap check under the member's lock; a member's own list.
+        Index("ix_absence_membership_id_first_day", "membership_id", "first_day"),
+        # The away requests on Needs you and Change requests (B16).
+        Index(
+            "ix_absence_home_id_pending",
+            "home_id",
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    first_day: date
+    last_day: date
+    # "Visiting family": seen by the member, the owner and managers (B8).
+    note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    status: AbsenceStatus = Field(
+        default=AbsenceStatus.APPROVED,
+        sa_type=Text,  # pyright: ignore[reportArgumentType]
+        sa_column_kwargs={"server_default": "approved"},
+    )
+    # Who added them: the member, or the owner or a manager.
+    created_by: uuid.UUID = Field(foreign_key="membership.id")
+    # The owner or a manager who answered a request, and when (B16).
+    decided_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    decided_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )

@@ -24,6 +24,7 @@ export function member(fields: Partial<Member> = {}): Member {
     contact_editable: true,
     id_document_type: null,
     photo_url: null,
+    away_until: null,
     ...fields,
   };
 }
@@ -40,7 +41,18 @@ export const owner: Member = member({
 /** Someone as the home's other members see them (B80; Phase 3b: phones too). */
 export function asPublicMember(full: Member): PublicMember {
   const { id, name, phone, email, role, joined_on, room, photo_url } = full;
-  return { id, name, phone, email, role, joined_on, room, photo_url };
+  const { away_until } = full;
+  return {
+    id,
+    name,
+    phone,
+    email,
+    role,
+    joined_on,
+    room,
+    photo_url,
+    away_until,
+  };
 }
 
 /** `GET /members` as a member sees it: current people, nothing private. */
@@ -117,6 +129,11 @@ export function membersApi(members: Member[] = [owner]) {
         data: { editable: true, stays },
       });
     }),
+    // The owner's and managers' member page reads their away days (Phase
+    // 3c): none. A test's own list goes before these handlers.
+    http.get('*/api/v1/away-days', () =>
+      HttpResponse.json({ success: true, message: 'Away days', data: [] }),
+    ),
     // Members also loads the rooms (Phase 2); none unless a test adds some.
     http.get('*/api/v1/rooms', () =>
       HttpResponse.json({

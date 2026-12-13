@@ -46,6 +46,7 @@ export const schemas = [
     contact_editable: true,
     id_document_type: true,
     photo_url: true,
+    away_until: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['StayOut']>('stay', { starts_on: true, ends_on: true }),
@@ -107,6 +108,8 @@ export const schemas = [
     home_guests_total: true,
     members: true,
     my_membership_id: true,
+    away: true,
+    my_planned_until: true,
   }),
   // One record per month, named by its month (`2026-11-01`).
   resource<Schemas['MealSessionOut']>('meal-session', {
@@ -123,6 +126,15 @@ export const schemas = [
     until: true,
     eating: true,
     sessions: true,
+  }),
+  // A member's away days (Phase 3c, B1).
+  resource<Schemas['AwayOut']>('away-day', {
+    membership_id: true,
+    first_day: true,
+    last_day: true,
+    note: true,
+    status: true,
+    added_by: true,
   }),
   resource<Schemas['MealDefaultsOut']>('meal-defaults', {
     uses_home_default: true,

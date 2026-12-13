@@ -68,6 +68,7 @@ module('Acceptance | meal sessions', function (hooks) {
     await visit('/meals');
 
     assert.deepEqual((await log.sent()).sort(), [
+      'GET away-days/requests',
       'GET meal-change-requests',
       'GET meals',
       'GET meals/today',

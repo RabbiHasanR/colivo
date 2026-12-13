@@ -1,7 +1,14 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  addAwayDays,
   addMealSession,
+  approveAwayDays,
+  declineAwayDays,
+  cancelAwayDays,
+  changeAwayDays,
+  getAwayDays,
+  getAwayRequests,
   removeMealSession,
   askChange,
   confirmMeals,
@@ -20,6 +27,10 @@ import {
   saveMyDefaults,
   undoConfirm,
   undoMeals,
+  type AwayChanged,
+  type AwayChangeFields,
+  type AwayDay,
+  type AwayFields,
   type ChangeRequest,
   type ChangeRequestFields,
   type ConfirmFields,
@@ -46,6 +57,9 @@ import {
   type UndoFields,
 } from '../data/builders/meals';
 import type { Doc } from '../data/builders/request';
+import { gridWithAway, todayWithAway } from '../utils/away';
+import { addDays } from '../utils/dates';
+import { monthEnd } from '../utils/months';
 
 /** What a plan or an undo changed in a month's grid (B82). */
 type MonthChange = NonNullable<MealPlan['month']>;
@@ -55,6 +69,10 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  AwayChanged,
+  AwayChangeFields,
+  AwayDay,
+  AwayFields,
   ChangeRequest,
   MealPlanFields,
   Planned,
@@ -278,6 +296,9 @@ export default class MealsService extends Service {
    */
   @tracked requests: ChangeRequest[] = [];
 
+  /** Members' away requests, for the owner and managers (B16). */
+  @tracked awayRequests: AwayDay[] = [];
+
   /** Read today's meals (from the cache while fresh) for Home to show. */
   async readToday(): Promise<void> {
     await this.store.request(getTodaysMeals());
@@ -304,6 +325,89 @@ export default class MealsService extends Service {
     this.showSaved(content);
     // A count of an answered meal is part of its planned run (B66).
     this.store.markStale('meal-plan');
+    // My own later day may change my last planned day, which only today's
+    // meals know (B23): read them again when next shown.
+    const { today } = this;
+    if (
+      today &&
+      fields.membership_id === today.my_membership_id &&
+      fields.served_on > today.date
+    ) {
+      this.store.markStale('todays-meals');
+    }
+  }
+
+  /**
+   * Away days, latest first: mine for I'm away (B1), or a member's for
+   * their page (B11). Read from the cache while fresh.
+   */
+  async readAway(membershipId?: string): Promise<AwayDay[]> {
+    const { content } = await this.store.request<Doc<AwayDay[]>>(
+      getAwayDays(membershipId),
+    );
+    return content.data;
+  }
+
+  /**
+   * Add away days (B1, B2). Home shows the answer's meals and who is away,
+   * with nothing read again (B4); the answer says what was left as it was.
+   */
+  async addAway(fields: AwayFields): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      addAwayDays(fields),
+    );
+    this.showAway(content);
+    return content;
+  }
+
+  /** Change away days' dates or note (B5, B12), shown as an add is. */
+  async changeAway(
+    away: AwayDay,
+    fields: AwayChangeFields,
+  ): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      changeAwayDays(away.id, fields),
+    );
+    this.showAway(content, away);
+    return content;
+  }
+
+  /** Cancel away days (B5); days already past stay. Shown as an add is. */
+  async cancelAway(id: string): Promise<AwayChanged> {
+    const { content } = await this.store.request<AwayChanged>(
+      cancelAwayDays(id),
+    );
+    this.showAway(content);
+    return content;
+  }
+
+  /** Read the away requests (always from the API) for the owner and managers (B16). */
+  async readAwayRequests(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<AwayDay[]>>(getAwayRequests());
+    this.awayRequests = content.data;
+  }
+
+  /**
+   * Approve an away request (B16): its meals show as an add's do, with
+   * nothing read again, and it leaves the list.
+   */
+  async approveAway(id: string): Promise<void> {
+    const { content } = await this.store.request<AwayChanged>(
+      approveAwayDays(id),
+    );
+    this.showAway(content);
+    this.awayRequests = this.awayRequests.filter((away) => away.id !== id);
+  }
+
+  /**
+   * Decline an away request (B16): it leaves the list, and the member's
+   * away days are read again when next shown.
+   */
+  async declineAway(id: string): Promise<void> {
+    await this.store.request(declineAwayDays(id));
+    this.store.markStale('away-day');
+    this.awayRequests = this.awayRequests.filter((away) => away.id !== id);
   }
 
   /**
@@ -521,6 +625,66 @@ export default class MealsService extends Service {
    * in the cached grid; what it saved and skipped.
    */
   private showPlanned(answer: MealPlan): Pick<MealPlan, 'saved' | 'skipped'> {
+    this.showChanges(answer);
+    return { saved: answer.saved, skipped: answer.skipped };
+  }
+
+  /**
+   * Away days' answer on the page, with nothing read again (B2, B4, B20):
+   * its meals as a plan's, the grid's shading, and whether the member is
+   * away today.
+   */
+  private showAway(answer: AwayChanged, before?: AwayDay): void {
+    this.showChanges(answer);
+    if (answer.month) {
+      this.showInMonth(answer.month.month, (grid) =>
+        gridWithAway(grid, answer.away),
+      );
+    }
+    this.otherMonthsStale(answer, before);
+    if (this.today) {
+      const { date, last_day } = this.today;
+      const memberId = answer.away.membership_id;
+      this.showToday({
+        members: this.today.members.map((member) =>
+          member.membership_id === memberId
+            ? { ...member, away_until: answer.away_until }
+            : member,
+        ),
+        away: todayWithAway(this.today.away, answer.away, date, last_day),
+      });
+    }
+    this.store.markStale('away-day');
+  }
+
+  /**
+   * The grids of the months away days changed, as they are and as they
+   * were, are read again when next shown, but for the answer's month: the
+   * answer has that one month's grid (B12).
+   */
+  private otherMonthsStale(answer: AwayChanged, before?: AwayDay): void {
+    const days = before ? [answer.away, before] : [answer.away];
+    const firsts = days.map(({ first_day }) => first_day).sort();
+    const lasts = days.map(({ last_day }) => last_day).sort();
+    const last = monthOf(lasts[lasts.length - 1]!);
+    for (
+      let month = monthOf(firsts[0]!);
+      month <= last;
+      month = addDays(monthEnd(month), 1)
+    ) {
+      if (month !== answer.month?.month) {
+        this.store.markRequestStale(getMealMonth(month));
+      }
+    }
+  }
+
+  /**
+   * A change's meals on the page (B62, B82): today's on Home, and its
+   * month's in the cached grid; planned runs are read again.
+   */
+  private showChanges(
+    answer: Pick<MealPlan, 'today' | 'month' | 'my_planned_until'>,
+  ): void {
     if (this.today && answer.today) {
       const { sessions, cook_for_total, members } = withChange(
         this.today,
@@ -528,12 +692,15 @@ export default class MealsService extends Service {
       );
       this.showToday({ sessions, cook_for_total, members });
     }
+    // My last planned day, for Plan days… (B23).
+    if (this.today) {
+      this.showToday({ my_planned_until: answer.my_planned_until });
+    }
     const change = answer.month;
     if (change) {
       this.showInMonth(change.month, (grid) => gridWithChange(grid, change));
     }
     this.store.markStale('meal-plan');
-    return { saved: answer.saved, skipped: answer.skipped };
   }
 
   /** Today's meals, the grids and the defaults list every session. */

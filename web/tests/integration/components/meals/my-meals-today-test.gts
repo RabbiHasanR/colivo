@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, render, settled } from '@ember/test-helpers';
+import { click, fillIn, render, settled } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -9,8 +9,13 @@ import {
   LUNCH_ID,
   MARUF_ID,
   RABBI_ID,
+  addAwayApi,
   askChangeApi,
+  awayChanged,
+  awayDay,
+  awayDaysApi,
   planMealsApi,
+  plannedMealsApi,
   undoMealsApi,
   refuseMealsApi,
   saveMealsApi,
@@ -25,6 +30,8 @@ import {
   type MealUndoFields,
 } from 'colivo-web/tests/helpers/meals';
 import MyMealsToday from 'colivo-web/components/meals/my-meals-today';
+import TodaysMealsCard from 'colivo-web/components/meals/todays-meals';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 
 const ALREADY_ASKED =
   'You already asked to change lunch on 21 Nov 2026. Wait for the owner or a manager.';
@@ -834,5 +841,227 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
     assert.dom(`[data-test-count="${LUNCH_ID}"]`).hasText('1.5');
     assert.dom(`[data-test-my-default="${LUNCH_ID}"]`).doesNotExist();
+  });
+
+  test("I'm away… beside Plan days opens the away popup", async function (assert) {
+    // GIVEN Maruf lives here, with no away days
+    // WHEN  he presses I'm away…
+    // THEN  the away popup opens
+    worker.use(awayDaysApi([]));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-away-days]');
+
+    assert.dom('[data-test-away-days]').hasText("I'm away…");
+    assert.dom('[data-test-away-dialog]').exists();
+  });
+
+  test('saving away days from today shows them on Home from the answer', async function (assert) {
+    // GIVEN Maruf and Rabbi eat lunch and dinner today; nobody is away
+    // WHEN  Maruf says he's away from today to 23 Nov
+    // THEN  Today's meals says "Away: Maruf, 21–23 Nov" and his total
+    //       reads 0, from the answer: today's meals aren't read again
+    const log = requestLog();
+    const away = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
+    away.meals = away.meals.map((meal) => ({ ...meal, sure: true }));
+    const after = todaysMeals({
+      members: [away, marufsDay.members[1]!],
+      my_membership_id: MARUF_ID,
+    });
+    worker.use(
+      log.handler,
+      awayDaysApi([]),
+      addAwayApi(
+        awayChanged(awayDay('away-1', '2026-11-21', '2026-11-23'), after),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(
+      <template>
+        <MyMealsToday />
+        {{#if meals.today}}
+          <TodaysMealsCard @today={{meals.today}} />
+        {{/if}}
+      </template>,
+    );
+
+    await click('[data-test-away-days]');
+    await fillIn('[data-test-away-to]', '2026-11-23');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(await log.sent(), ['GET away-days', 'POST away-days']);
+    assert.dom('[data-test-away-today]').hasText('Away: Maruf, 21–23 Nov');
+    assert.dom(`[data-test-member-total="${MARUF_ID}"]`).hasText('0');
+  });
+
+  test("when I'm away today my meals say so instead of the steppers", async function (assert) {
+    // GIVEN Maruf is away today, until 23 Nov
+    // WHEN  My meals today is rendered
+    // THEN  it says "You're away until 23 Nov. Shorten your away days
+    //       first."; no stepper, ✓ or ✗; I'm away… is still there
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      members: marufsDay.members.map((member) =>
+        member.membership_id === MARUF_ID
+          ? { ...member, away_until: '2026-11-23' }
+          : member,
+      ),
+    };
+
+    await render(<template><MyMealsToday /></template>);
+
+    assert
+      .dom('[data-test-my-away]')
+      .hasText("You're away until 23 Nov. Shorten your away days first.");
+    assert.dom(`[data-test-more="${LUNCH_ID}"]`).doesNotExist();
+    assert.dom(`[data-test-sure="${LUNCH_ID}"]`).doesNotExist();
+    assert.dom('[data-test-not-eating-today]').doesNotExist();
+    assert.dom('[data-test-away-days]').exists();
+  });
+
+  test("I'm away… says until when while I'm away today", async function (assert) {
+    // GIVEN Maruf is away today until 23 Nov, or isn't away
+    // WHEN  My meals today is rendered
+    // THEN  the button reads "I'm away · until 23 Nov", or "I'm away…"
+    const meals = this.owner.lookup('service:meals');
+    const cases: Array<[string | null, string]> = [
+      ['2026-11-23', "I'm away · until 23 Nov"],
+      [null, "I'm away…"],
+    ];
+    for (const [awayUntil, text] of cases) {
+      meals.today = {
+        ...marufsDay,
+        members: marufsDay.members.map((member) =>
+          member.membership_id === MARUF_ID
+            ? { ...member, away_until: awayUntil }
+            : member,
+        ),
+      };
+
+      await render(<template><MyMealsToday /></template>);
+
+      assert.dom('[data-test-away-days]').hasText(text);
+    }
+  });
+
+  test('Plan days… says my last planned day', async function (assert) {
+    // GIVEN Maruf's last planned day is 25 Nov, or he has none
+    // WHEN  My meals today is rendered
+    // THEN  the button reads "Plan days · until 25 Nov", or "Plan days…"
+    const meals = this.owner.lookup('service:meals');
+    const cases: Array<[string | null, string]> = [
+      ['2026-11-25', 'Plan days · until 25 Nov'],
+      [null, 'Plan days…'],
+    ];
+    for (const [plannedUntil, text] of cases) {
+      meals.today = { ...marufsDay, my_planned_until: plannedUntil };
+
+      await render(<template><MyMealsToday /></template>);
+
+      assert.dom('[data-test-plan-days]').hasText(text);
+    }
+  });
+
+  test("after a Plan days save, Plan days… says the answer's last planned day", async function (assert) {
+    // GIVEN Maruf has no planned day
+    // WHEN  he plans Not eating for the next 3 days and saves
+    // THEN  the button reads "Plan days · until 23 Nov", from the answer:
+    //       today's meals aren't read again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      plannedMealsApi(),
+      planMealsApi([marufsDay], [], { my_planned_until: '2026-11-23' }),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-plan-days]');
+    await click('[data-test-plan-not-eating]');
+    await click('[data-test-plan-for="days"]');
+    await click('[data-test-plan-save]');
+
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/plan',
+    ]);
+    assert.dom('[data-test-plan-days]').hasText('Plan days · until 23 Nov');
+  });
+
+  test("after saving away days, Plan days… says the answer's last planned day", async function (assert) {
+    // GIVEN Maruf's last planned day is 23 Nov
+    // WHEN  he says he's away from today to 23 Nov, and the answer has no
+    //       planned day left
+    // THEN  the button reads "Plan days…", from the answer: today's meals
+    //       aren't read again
+    const log = requestLog();
+    const planned = { ...marufsDay, my_planned_until: '2026-11-23' };
+    worker.use(
+      log.handler,
+      awayDaysApi([]),
+      addAwayApi(
+        awayChanged(awayDay('away-1', '2026-11-21', '2026-11-23'), planned, {
+          my_planned_until: null,
+        }),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = planned;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-away-days]');
+    await fillIn('[data-test-away-to]', '2026-11-23');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(await log.sent(), ['GET away-days', 'POST away-days']);
+    assert.dom('[data-test-plan-days]').hasText('Plan days…');
+  });
+
+  test("when I'm away today I still ask to change, open meals too", async function (assert) {
+    // GIVEN Maruf is away today; lunch is locked, dinner is still open
+    // WHEN  he presses Ask to change on dinner, + twice on Guests, and Send
+    // THEN  both meals offer Ask to change; one request is sent with own 0
+    //       and 1 guest; the note says only "Bringing a guest? Ask to
+    //       change."
+    const sent: ChangeRequestFields[] = [];
+    worker.use(askChangeApi(sent));
+    const meals = this.owner.lookup('service:meals');
+    meals.today = {
+      ...marufsDay,
+      sessions: [
+        todaySession(LUNCH_ID, 'Lunch', '2', { locked: true }),
+        todaySession(DINNER_ID, 'Dinner', '2'),
+      ],
+      members: [
+        {
+          ...todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          away_until: '2026-11-23',
+        },
+      ],
+    };
+    await render(<template><MyMealsToday /></template>);
+
+    assert.dom(`[data-test-ask-change="${LUNCH_ID}"]`).exists();
+    await click(`[data-test-ask-change="${DINNER_ID}"]`);
+    await click('[data-test-ask-dialog] [data-test-more="guests"]');
+    await click('[data-test-ask-dialog] [data-test-more="guests"]');
+    await click('[data-test-ask-send]');
+
+    assert.deepEqual(sent, [
+      {
+        meal_session_id: DINNER_ID,
+        served_on: '2026-11-21',
+        own: '0',
+        guests: '1',
+      },
+    ]);
+    assert
+      .dom('[data-test-my-meals-note]')
+      .hasText('Bringing a guest? Ask to change.');
   });
 });

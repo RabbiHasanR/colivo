@@ -100,12 +100,12 @@ export function loggedInAs(
 /**
  * What a new home's pages read: the checklist (owner and managers) and,
  * since Phase 3, today's meals with only Rabbi living there, no open
- * change requests (Meals, owner and managers) and no default meals (My
- * profile, Home rules). One handler, so every test that starts with it
+ * change or away requests (Meals, owner and managers) and no default meals
+ * (My profile, Home rules). One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults)$/,
+  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults|away-days\/requests)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/meal-defaults')) {
@@ -120,6 +120,13 @@ export const newHomeSetup = http.get(
         success: true,
         message: "Today's meals",
         data: onlyRabbiToday,
+      });
+    }
+    if (path.endsWith('/away-days/requests')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Away requests',
+        data: [],
       });
     }
     if (path.endsWith('/meal-change-requests')) {

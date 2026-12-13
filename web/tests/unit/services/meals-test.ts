@@ -13,6 +13,10 @@ import {
   MARUF_ID,
   RABBI_ID,
   REQUEST_ID,
+  addAwayApi,
+  awayChanged,
+  awayDay,
+  changeAwayApi,
   changeRequest,
   confirmMealsApi,
   decideRequestApi,
@@ -970,6 +974,54 @@ module('Unit | Service | meals', function (hooks) {
         request,
         'GET meal-entries/planned',
       ]);
+    });
+  }
+
+  for (const how of ['added', 'changed'] as const) {
+    test(`away days ${how} in an earlier month have its grid read again, this month's not (B12)`, async function (assert) {
+      // GIVEN October's and November's grids were read; it is 21 Nov
+      // WHEN  away days 30 Oct - 2 Nov are added, or changed to 1-2 Nov,
+      //       answered with November's change
+      // THEN  October's grid is read again when next shown; November's
+      //       comes from the cache with the answer in it
+      const log = requestLog();
+      const before = awayDay('a1', '2026-10-30', '2026-11-02');
+      const after =
+        how === 'added' ? before : { ...before, first_day: '2026-11-01' };
+      const answer = awayChanged(after, null, {
+        month: {
+          month: '2026-11-01',
+          cells: [],
+          day_totals: [],
+          column_totals: [],
+          total: '0',
+        },
+      });
+      worker.use(
+        log.handler,
+        mealMonthApi(mealMonth(), mealMonth({ month: '2026-10-01' })),
+        addAwayApi(answer),
+        changeAwayApi(answer),
+      );
+      const meals = mealsService(this.owner);
+      await meals.readMonth();
+      await meals.readMonth('2026-10-01');
+      log.clear();
+
+      if (how === 'added') {
+        await meals.addAway({
+          membership_id: MARUF_ID,
+          first_day: '2026-10-30',
+          last_day: '2026-11-02',
+        });
+      } else {
+        await meals.changeAway(before, { first_day: '2026-11-01' });
+      }
+      await meals.readMonth();
+      await meals.readMonth('2026-10-01');
+
+      const sent = await log.sent();
+      assert.deepEqual(sent.slice(1), ['GET meals?month=2026-10-01']);
     });
   }
 });

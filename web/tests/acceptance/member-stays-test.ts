@@ -138,6 +138,7 @@ module('Acceptance | stays', function (hooks) {
     assert.dom('[data-test-fact="Joined on"]').hasText('19 Nov 2026');
     assert.deepEqual(await log.sent(), [
       `GET members/${maruf.id}/stays`,
+      `GET away-days?membership_id=${maruf.id}`,
       'GET meal-sessions',
       `PATCH members/${maruf.id}/stays/${maruf.id}-stay`,
     ]);
@@ -181,6 +182,7 @@ module('Acceptance | stays', function (hooks) {
     await visit('/meals');
 
     assert.deepEqual((await log.sent()).sort(), [
+      'GET away-days/requests',
       'GET meal-change-requests',
       'GET meal-sessions',
       'GET meals',

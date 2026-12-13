@@ -9,6 +9,8 @@ from sqlmodel import Session
 from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals.models import (
+    Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -17,6 +19,7 @@ from app.modules.meals.models import (
     MealSessionWeight,
     RequestStatus,
 )
+from tests.meals.conftest import Flat
 
 
 def our_flat(session: Session) -> Home:
@@ -443,6 +446,68 @@ def test_database_refuses_a_default_it_cant_keep(
     THEN  the database refuses it
     """
     session.add(lunch_default(session, own=own))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def maruf_away(flat: Flat, **changes: Any) -> Absence:
+    """Maruf's away days 21-23 Nov 2026, added by himself, with changes."""
+    fields: dict[str, Any] = {
+        "home_id": flat.home_id,
+        "membership_id": flat.maruf.id,
+        "first_day": date(2026, 11, 21),
+        "last_day": date(2026, 11, 23),
+        "created_by": flat.maruf.id,
+    }
+    return Absence(**(fields | changes))
+
+
+def test_absence_last_day_not_before_first_day(session: Session, flat: Flat) -> None:
+    """
+    GIVEN away days from 21 Nov to 20 Nov
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(maruf_away(flat, last_day=date(2026, 11, 20)))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize("note", ["   ", "x" * 201], ids=["blank", "201 characters"])
+def test_absence_note_check(session: Session, flat: Flat, note: str) -> None:
+    """
+    GIVEN away days with a blank note, or one of 201 characters
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(maruf_away(flat, note=note))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("status", "decided_at"),
+    [
+        (AbsenceStatus.DECLINED, None),
+        (AbsenceStatus.PENDING, datetime(2026, 11, 21, 4, tzinfo=UTC)),
+    ],
+    ids=["who without when", "waiting but decided"],
+)
+def test_absence_decided_checks(
+    session: Session, flat: Flat, status: AbsenceStatus, decided_at: datetime | None
+) -> None:
+    """
+    GIVEN Maruf's away days decided by Hijam: declined with no time, or
+          still waiting with one
+    WHEN  they are saved straight to the database
+    THEN  the database refuses them
+    """
+    session.add(
+        maruf_away(flat, status=status, decided_by=flat.hijam.id, decided_at=decided_at)
+    )
 
     with pytest.raises(IntegrityError):
         session.flush()

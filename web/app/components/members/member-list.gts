@@ -16,6 +16,7 @@ import { roleLabel, roleTone } from '../../utils/roles';
 import { onOwnControl } from '../../utils/rows';
 import Button from '../ui/button';
 import Tag from '../ui/tag';
+import AwayUntilTag from './away-until-tag';
 import ScrollBox from '../ui/scroll-box';
 import MemberName from './member-name';
 import RoleEditor from './role-editor';
@@ -87,6 +88,10 @@ export default class MemberList extends Component<MemberListSignature> {
                 <MemberName
                   @member={{member}}
                   @faded={{eq member.status "inactive"}}
+                />
+                <AwayUntilTag
+                  class="ml-2 align-middle"
+                  @until={{member.away_until}}
                 />
               </th>
               <td class={{CELL}} data-test-member-phone>{{if

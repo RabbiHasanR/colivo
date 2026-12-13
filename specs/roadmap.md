@@ -210,9 +210,19 @@ Phase 3 is merged.
   what happens to meals, rent and shares already counted for the days a
   correction adds or removes.
 
-## Phase 3c — Away days ⏳ Not started
+## Phase 3c — Away days ✅ Complete
 
 `[backend] [web]`
+
+_As built (11–13 Dec 2026, `specs/2026-12-11-away-days/`, groups 1–6,
+group 6 added after the manual check): a member says "I'm away" from
+today to a day, with a note and guest meals per session, and their meals
+are Not eating on those days; past days are a request the owner or a
+manager approves on Needs you or Change requests; the owner and managers
+add, change and cancel anyone's on the member's page. Home shows
+everyone's away days from today to the month end, and a member's I'm
+away… and Plan days… say until when; Members tags who is away today and
+the meal grid shades away days._
 
 Asked for on 11 Dec 2026, during Phase 3b's manual check. A member who
 still lives in the home is sometimes not in for a few days (visiting

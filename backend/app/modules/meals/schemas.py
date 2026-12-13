@@ -7,12 +7,18 @@ from typing import Annotated, Self
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     Field,
     StringConstraints,
     model_validator,
 )
 
-from app.modules.meals.models import SESSION_NAME_MAX, RequestStatus
+from app.modules.meals.models import (
+    AWAY_NOTE_MAX,
+    SESSION_NAME_MAX,
+    AbsenceStatus,
+    RequestStatus,
+)
 
 # Meals are counted in half-meal steps (FR-08). 0.5 is exact in binary, and
 # Pydantic checks the step on the Decimal value.
@@ -102,6 +108,17 @@ class TodayMemberOut(BaseModel):
     name: str
     meals: list[MealCountOut]
     total: Decimal
+    # Their last away day when away today; None when not away (B4).
+    away_until: date | None = None
+
+
+class TodayAwayOut(BaseModel):
+    """Someone's approved away days from today to the end of this month (B21)."""
+
+    id: uuid.UUID
+    membership_id: uuid.UUID
+    first_day: date
+    last_day: date
 
 
 class TodaysMealsOut(BaseModel):
@@ -118,6 +135,11 @@ class TodaysMealsOut(BaseModel):
     members: list[TodayMemberOut]
     # The one asking, when they live there today: their own row.
     my_membership_id: uuid.UUID | None
+    # Away days touching today to the end of this month, earliest first (B21).
+    away: list[TodayAwayOut]
+    # My last day after today, this month, with a meal I answered, away days
+    # not counted; None when there is none (B23).
+    my_planned_until: date | None
 
 
 class GridSessionOut(BaseModel):
@@ -128,6 +150,14 @@ class GridSessionOut(BaseModel):
     is_on: bool
     # It has closed today for the one asking: a member's meals lock (B76).
     closed_today: bool
+
+
+class GridAwayOut(BaseModel):
+    """A member's approved away days on the grid, shaded (Phase 3c, B20)."""
+
+    id: uuid.UUID
+    first_day: date
+    last_day: date
 
 
 class GridMemberOut(BaseModel):
@@ -141,6 +171,8 @@ class GridMemberOut(BaseModel):
     open_days: list[date]
     # Their billable meals that month: confirmed sessions only (BR-2).
     billable: Decimal
+    # Their approved away days touching the month (Phase 3c, B20).
+    away: list[GridAwayOut]
 
 
 class GridEntryOut(BaseModel):
@@ -639,6 +671,8 @@ class SkipReason(StrEnum):
     CONFIRMED = "confirmed"
     OFF = "off"
     OUTSIDE_STAY = "outside_stay"
+    # The member is away that day (Phase 3c, B6).
+    AWAY = "away"
 
 
 class SkippedOut(BaseModel):
@@ -697,6 +731,8 @@ class MealPlanOut(BaseModel):
     today: TodayChangeOut | None
     # The grid change; None when nothing was saved.
     month: MonthChangeOut | None
+    # My last planned day after the change, for Home's Plan days (B23).
+    my_planned_until: date | None
 
 
 class PlannedSessionOut(BaseModel):
@@ -718,3 +754,121 @@ class PlannedOut(BaseModel):
     eating: bool
     # In the order of the day.
     sessions: list[PlannedSessionOut]
+
+
+def blank_to_none(value: object) -> object:
+    """Read a blank note as no note (B8).
+
+    Args:
+        value: The note as sent.
+
+    Returns:
+        None for a string of only spaces; else the value as sent.
+    """
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+# An away days note: trimmed, 1 to 200 characters; blank is none (B8).
+AwayNote = Annotated[
+    Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=AWAY_NOTE_MAX
+        ),
+    ]
+    | None,
+    BeforeValidator(blank_to_none),
+]
+
+
+class AwayGuestsIn(BaseModel):
+    """Guest meals for one session on every away day (Phase 3c, B18)."""
+
+    meal_session_id: uuid.UUID
+    guests: GuestMeals
+
+
+def each_guest_session_once(guests: list[AwayGuestsIn]) -> list[AwayGuestsIn]:
+    """Check no session's guest meals are sent twice (B18).
+
+    Args:
+        guests: The guest meals sent.
+
+    Returns:
+        The same list.
+    """
+    each_once([each.meal_session_id for each in guests])
+    return guests
+
+
+# Guest meals per session on every away day; none keeps the saved ones.
+AwayGuests = (
+    Annotated[list[AwayGuestsIn], AfterValidator(each_guest_session_once)] | None
+)
+
+
+class AwayIn(BaseModel):
+    """Away days to add: from a day to a day, both counted (Phase 3c, B1)."""
+
+    # Whose; none is mine.
+    membership_id: uuid.UUID | None = None
+    first_day: date
+    last_day: date
+    note: AwayNote = None
+    guests: AwayGuests = None
+
+    @model_validator(mode="after")
+    def last_not_before_first(self) -> Self:
+        """Check the last day isn't before the first (B7).
+
+        Returns:
+            The same request.
+
+        Raises:
+            ValueError: When ``last_day`` is before ``first_day``.
+        """
+        check_until(self.first_day, self.last_day)
+        return self
+
+
+class AwayChangeIn(BaseModel):
+    """New dates or note for away days; only the fields sent change (B5).
+
+    ``note: null`` clears the note.
+    """
+
+    first_day: date | None = None
+    last_day: date | None = None
+    note: AwayNote = None
+    guests: AwayGuests = None
+
+
+class AwayOut(BaseModel):
+    """A member's away days, as their list and the answers show them (B1)."""
+
+    id: uuid.UUID
+    membership_id: uuid.UUID
+    first_day: date
+    last_day: date
+    note: str | None
+    status: AbsenceStatus
+    # The name of who added them.
+    added_by: str
+
+
+class AwayChangedOut(BaseModel):
+    """Away days after a change, with the meals it changed (B1, B2, B5)."""
+
+    away: AwayOut
+    # Meals left as they were, with why.
+    skipped: list[SkippedOut]
+    # None when no meal of today changed.
+    today: TodayChangeOut | None
+    # This month's grid change; None when nothing changed in it.
+    month: MonthChangeOut | None
+    # The member's last away day when away today, after the change; else None.
+    away_until: date | None
+    # My last planned day after the change, for Home's Plan days (B23).
+    my_planned_until: date | None

@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -15,6 +15,8 @@ from app.modules.accounts.models import Membership, Person
 from app.modules.homes.models import Home
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
+    Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealSession,
@@ -2984,3 +2986,897 @@ def test_large_answers_are_compressed(
     assert grid.status_code == 200
     assert grid.headers.get("content-encoding") == "gzip"
     assert health.headers.get("content-encoding") is None
+
+
+def test_a_member_goes_away_and_their_meals_are_not_eating(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Rabbi, Hijam and Maruf eat the
+          home's default lunch and dinner of 1; Maruf is logged in
+    WHEN  he says he is away from today to 23 Nov, "Visiting family"
+    THEN  it answers 201 with the away days; his I'm away list has them;
+          today his lunch and dinner are 0, marked Not eating, he is away
+          until 23 Nov, and lunch's Cook for is 2; changing his lunch is
+          refused with "You're away on 21 Nov 2026."
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={"first_day": TODAY, "last_day": "2026-11-23", "note": "Visiting family"},
+    )
+    listed = client.get("/api/v1/away-days").json()["data"]
+    today = client.get("/api/v1/meals/today").json()["data"]
+    refused = client.put(
+        "/api/v1/meal-entries", json=entry_body(flat, flat.maruf, "Lunch")
+    )
+
+    assert added.status_code == 201
+    away = added.json()["data"]["away"]
+    assert (away["first_day"], away["last_day"], away["note"], away["status"]) == (
+        TODAY,
+        "2026-11-23",
+        "Visiting family",
+        "approved",
+    )
+    assert [each["id"] for each in listed] == [away["id"]]
+    [maruf] = [each for each in today["members"] if each["name"] == "Maruf"]
+    assert maruf["away_until"] == "2026-11-23"
+    assert [(Decimal(m["own"]), m["sure"]) for m in maruf["meals"]] == [
+        (Decimal(0), True),
+        (Decimal(0), True),
+    ]
+    lunch = str(flat.sessions["Lunch"].id)
+    assert next(
+        Decimal(each["cook_for"]) for each in today["sessions"] if each["id"] == lunch
+    ) == Decimal(2)
+    assert refused.status_code == 400
+    assert refused.json()["message"] == (
+        "You're away on 21 Nov 2026. Shorten your away days first."
+    )
+
+
+def away_row(
+    session: Session,
+    member: Membership,
+    first: str,
+    last: str,
+    status: AbsenceStatus = AbsenceStatus.APPROVED,
+) -> Absence:
+    """Away days of ``member``, added by themselves, saved straight in the database."""
+    row = Absence(
+        home_id=member.home_id,
+        membership_id=member.id,
+        first_day=date.fromisoformat(first),
+        last_day=date.fromisoformat(last),
+        status=status,
+        created_by=member.id,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_a_member_lists_their_own_away_days_latest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 2-3 Nov and 25-27 Nov, cancelled ones 10-12 Nov,
+          and Hijam's 22 Nov; Maruf is logged in
+    WHEN  he reads his away days
+    THEN  he gets 25-27 Nov then 2-3 Nov, each added by Maruf
+    """
+    early = away_row(session, flat.maruf, "2026-11-02", "2026-11-03")
+    late = away_row(session, flat.maruf, "2026-11-25", "2026-11-27")
+    away_row(session, flat.maruf, "2026-11-10", "2026-11-12", AbsenceStatus.CANCELLED)
+    away_row(session, flat.hijam, "2026-11-22", "2026-11-22")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/away-days")
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(late.id), "Maruf"),
+        (str(early.id), "Maruf"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("PATCH", "", {"note": "Back later"}),
+        ("POST", "/cancel", None),
+    ],
+    ids=["change", "cancel"],
+)
+def test_cancelled_away_days_cant_change_or_cancel_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Maruf's cancelled away days 23-24 Nov; Maruf is logged in
+    WHEN  he changes or cancels them
+    THEN  it answers 409 "These away days were already cancelled."
+    """
+    cancelled = away_row(
+        session, flat.maruf, "2026-11-23", "2026-11-24", AbsenceStatus.CANCELLED
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(
+        method, f"/api/v1/away-days/{cancelled.id}{path}", json=body
+    )
+
+    assert response.status_code == 409
+    assert response.json()["message"] == "These away days were already cancelled."
+
+
+def test_away_days_with_the_last_day_before_the_first_answer_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he adds away days from 23 Nov to 22 Nov
+    THEN  it answers 422 and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-23", "last_day": "2026-11-22"}
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Absence)).all() == []
+
+
+def test_changing_away_days_with_a_note_over_200_characters_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 23-24 Nov; Maruf is logged in
+    WHEN  he changes their note to 201 characters
+    THEN  it answers 422
+    """
+    days = away_row(session, flat.maruf, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.patch(f"/api/v1/away-days/{days.id}", json={"note": "x" * 201})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+@pytest.mark.parametrize(
+    "guests",
+    [["-1"], ["0.3"], ["1", "1"]],
+    ids=["below 0", "not a half step", "a session twice"],
+)
+def test_away_days_with_bad_guest_meals_answer_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    guests: list[str],
+) -> None:
+    """
+    GIVEN Maruf's away days 23-24 Nov; Maruf is logged in
+    WHEN  he adds 25-26 Nov, or changes 23-24 Nov, with dinner guest meals
+          below 0, not in half steps, or dinner sent twice
+    THEN  it answers 422
+    """
+    days = away_row(session, flat.maruf, "2026-11-23", "2026-11-24")
+    dinner = str(flat.sessions["Dinner"].id)
+    sent = [{"meal_session_id": dinner, "guests": count} for count in guests]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    if method == "POST":
+        response = client.post(
+            "/api/v1/away-days",
+            json={"first_day": "2026-11-25", "last_day": "2026-11-26", "guests": sent},
+        )
+    else:
+        response = client.patch(f"/api/v1/away-days/{days.id}", json={"guests": sent})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"], ids=["list", "add"])
+def test_a_member_naming_another_member_for_away_days_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+) -> None:
+    """
+    GIVEN Maruf (a member) is logged in
+    WHEN  he lists Hijam's away days, or adds some for Hijam
+    THEN  it answers 403 and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    hijam = str(flat.hijam.id)
+
+    response = (
+        client.get("/api/v1/away-days", params={"membership_id": hijam})
+        if method == "GET"
+        else client.post(
+            "/api/v1/away-days",
+            json={"membership_id": hijam, "first_day": TODAY, "last_day": TODAY},
+        )
+    )
+
+    assert response.status_code == 403
+    assert response.json()["message"] == (
+        "Only the owner or a manager can see or change someone else's away days."
+    )
+    assert session.exec(select(Absence)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("PATCH", "", {"note": "Back later"}), ("POST", "/cancel", None)],
+    ids=["change", "cancel"],
+)
+def test_a_member_changing_another_members_away_days_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Hijam's away days 23-24 Nov; Maruf (a member) is logged in
+    WHEN  he changes or cancels them
+    THEN  it answers 403; they stay as they were
+    """
+    hijams = away_row(session, flat.hijam, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(method, f"/api/v1/away-days/{hijams.id}{path}", json=body)
+
+    assert response.status_code == 403
+    session.refresh(hijams)
+    assert (hijams.note, hijams.status) == (None, AbsenceStatus.APPROVED)
+
+
+@pytest.mark.parametrize(
+    "action", ["list", "add", "change", "cancel"], ids=lambda action: action
+)
+def test_another_homes_member_or_away_days_answer_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+) -> None:
+    """
+    GIVEN Karim of "Old Fort" (another home) is away 23-24 Nov; Hijam
+          (manager of "Our Flat") is logged in
+    WHEN  he lists or adds Karim's away days, or changes or cancels them
+    THEN  it answers 404; Karim's away days stay as they were, and no other
+          is added
+    """
+    karim = member_of_old_fort(session)
+    karims = away_row(session, karim, "2026-11-23", "2026-11-24")
+    log_in_member(client, redis_client, clock, flat.hijam)
+    url = f"/api/v1/away-days/{karims.id}"
+
+    response = {
+        "list": lambda: client.get(
+            "/api/v1/away-days", params={"membership_id": str(karim.id)}
+        ),
+        "add": lambda: client.post(
+            "/api/v1/away-days",
+            json={
+                "membership_id": str(karim.id),
+                "first_day": TODAY,
+                "last_day": TODAY,
+            },
+        ),
+        "change": lambda: client.patch(url, json={"note": "Back later"}),
+        "cancel": lambda: client.post(f"{url}/cancel"),
+    }[action]()
+
+    assert response.status_code == 404
+    session.refresh(karims)
+    assert (karims.note, karims.status) == (None, AbsenceStatus.APPROVED)
+    assert session.exec(select(Absence)).all() == [karims]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("PATCH", "", {"note": "Back later"}), ("POST", "/cancel", None)],
+    ids=["change", "cancel"],
+)
+def test_unknown_away_days_answer_404(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he changes or cancels away days that don't exist
+    THEN  it answers 404 "Away days not found."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(
+        method, f"/api/v1/away-days/{uuid.uuid7()}{path}", json=body
+    )
+
+    assert response.status_code == 404
+    assert response.json()["message"] == "Away days not found."
+
+
+def test_owner_adds_past_away_days_and_confirmed_meals_become_not_eating(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1; 18 Nov lunch is confirmed; Rabbi (owner) is
+          logged in
+    WHEN  he adds Maruf's away days 18-19 Nov
+    THEN  it answers 201 with nothing skipped; November's grid shows Maruf
+          0, marked Not eating, in every lunch and dinner on 18-19 Nov, the
+          confirmed lunch included, and his billable meals are 0
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    lunch = str(flat.sessions["Lunch"].id)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-18", "meal_session_ids": [lunch]},
+    )
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-18",
+            "last_day": "2026-11-19",
+        },
+    )
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert added.status_code == 201
+    assert added.json()["data"]["skipped"] == []
+    marufs = {
+        (each["served_on"], each["meal_session_id"]): (
+            Decimal(each["own"]),
+            each["sure"],
+        )
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["served_on"] in ("2026-11-18", "2026-11-19")
+    }
+    assert marufs == {
+        (day, str(flat.sessions[kind].id)): (Decimal(0), True)
+        for day in ("2026-11-18", "2026-11-19")
+        for kind in ("Lunch", "Dinner")
+    }
+    billable = {
+        each["membership_id"]: Decimal(each["billable"]) for each in grid["members"]
+    }
+    assert billable[str(flat.maruf.id)] == 0
+
+
+def test_a_manager_lists_a_members_away_days_latest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's away days 2-3 Nov, added by Rabbi, and 25-27 Nov, added by
+          Maruf; Hijam's 22 Nov; Hijam (manager) is logged in
+    WHEN  Hijam reads Maruf's away days
+    THEN  the list is 25-27 Nov added by Maruf, then 2-3 Nov added by Rabbi
+    """
+    early = away_row(session, flat.maruf, "2026-11-02", "2026-11-03")
+    early.created_by = flat.rabbi.id
+    late = away_row(session, flat.maruf, "2026-11-25", "2026-11-27")
+    away_row(session, flat.hijam, "2026-11-22", "2026-11-22")
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get(
+        "/api/v1/away-days", params={"membership_id": str(flat.maruf.id)}
+    )
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(late.id), "Maruf"),
+        (str(early.id), flat.rabbi.name),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("editor", "whose", "action", "status"),
+    [
+        ("hijam", "rabbi", "add", 201),
+        ("hijam", "rabbi", "change", 200),
+        ("hijam", "rabbi", "cancel", 200),
+        ("rabbi", "hijam", "add", 201),
+        ("rabbi", "hijam", "change", 200),
+        ("rabbi", "hijam", "cancel", 200),
+    ],
+)
+def test_the_owner_and_managers_manage_each_others_away_days(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    editor: str,
+    whose: str,
+    action: str,
+    status: int,
+) -> None:
+    """
+    GIVEN Rabbi (owner) and Hijam (manager); the other one's away days
+          25-26 Nov, except when adding
+    WHEN  one adds 22-23 Nov for the other, changes the note, or cancels them
+    THEN  it answers 201 for the add and 200 for the change and the cancel
+    """
+    member: Membership = getattr(flat, whose)
+    log_in_member(client, redis_client, clock, getattr(flat, editor))
+    if action == "add":
+        response = client.post(
+            "/api/v1/away-days",
+            json={
+                "membership_id": str(member.id),
+                "first_day": "2026-11-22",
+                "last_day": "2026-11-23",
+            },
+        )
+    else:
+        row = away_row(session, member, "2026-11-25", "2026-11-26")
+        if action == "change":
+            response = client.patch(
+                f"/api/v1/away-days/{row.id}", json={"note": "Back later"}
+            )
+        else:
+            response = client.post(f"/api/v1/away-days/{row.id}/cancel")
+
+    assert response.status_code == status
+
+
+def test_a_member_asks_for_past_away_days_and_a_manager_approves(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1; 18 Nov lunch is confirmed
+    WHEN  Maruf adds away days 18-19 Nov; Hijam (manager) reads the away
+          requests and approves his
+    THEN  the add answers 201, waiting, with no meal written; the approval
+          answers 200, approved and decided by Hijam; November's grid shows
+          Maruf 0, marked Not eating, in every lunch and dinner on 18-19
+          Nov, the confirmed lunch included; no request is left
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    lunch = str(flat.sessions["Lunch"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/meal-days/confirm",
+        json={"served_on": "2026-11-18", "meal_session_ids": [lunch]},
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    asked = client.post(
+        "/api/v1/away-days",
+        json={"first_day": "2026-11-18", "last_day": "2026-11-19"},
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    waiting = client.get("/api/v1/away-days/requests").json()["data"]
+    away_id = asked.json()["data"]["away"]["id"]
+    approved = client.post(f"/api/v1/away-days/{away_id}/approve")
+    left = client.get("/api/v1/away-days/requests").json()["data"]
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert asked.status_code == 201
+    assert asked.json()["data"]["away"]["status"] == "pending"
+    assert [each["id"] for each in waiting] == [away_id]
+    assert approved.status_code == 200
+    assert approved.json()["data"]["away"]["status"] == "approved"
+    assert left == []
+    marufs = {
+        (each["served_on"], each["meal_session_id"]): (
+            Decimal(each["own"]),
+            each["sure"],
+        )
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["served_on"] in ("2026-11-18", "2026-11-19")
+    }
+    assert marufs == {
+        (day, str(flat.sessions[kind].id)): (Decimal(0), True)
+        for day in ("2026-11-18", "2026-11-19")
+        for kind in ("Lunch", "Dinner")
+    }
+
+
+def test_away_days_show_on_members_and_the_grid(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    session: Session,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Maruf eats the home's default lunch
+          and dinner of 1
+    WHEN  Hijam (manager) adds Maruf away 20-22 Nov with 1 guest meal at
+          dinner; Rabbi reads the members and November's grid
+    THEN  Maruf is away until 22 Nov and nobody else is; the grid lists his
+          away days 20-22 Nov, and every dinner on those days is 0, marked
+          Not eating, with 1 guest
+    """
+    for kind in ("Lunch", "Dinner"):
+        session.add(
+            MealDefault(
+                home_id=flat.home_id,
+                meal_session_id=flat.sessions[kind].id,
+                own=Decimal(1),
+            )
+        )
+    session.flush()
+    dinner = str(flat.sessions["Dinner"].id)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    added = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+            "guests": [{"meal_session_id": dinner, "guests": "1"}],
+        },
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    members = client.get("/api/v1/members").json()["data"]
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert added.status_code == 201
+    assert {each["name"]: each["away_until"] for each in members} == {
+        member.name: ("2026-11-22" if member is flat.maruf else None)
+        for member in (flat.rabbi, flat.hijam, flat.maruf)
+    }
+    [marufs] = [m for m in grid["members"] if m["membership_id"] == str(flat.maruf.id)]
+    assert [(a["first_day"], a["last_day"]) for a in marufs["away"]] == [
+        ("2026-11-20", "2026-11-22")
+    ]
+    dinners = {
+        each["served_on"]: (Decimal(each["own"]), each["sure"], Decimal(each["guests"]))
+        for each in grid["entries"]
+        if each["membership_id"] == str(flat.maruf.id)
+        and each["meal_session_id"] == dinner
+        and each["served_on"] in ("2026-11-20", "2026-11-21", "2026-11-22")
+    }
+    assert dinners == {
+        day: (Decimal(0), True, Decimal(1))
+        for day in ("2026-11-20", "2026-11-21", "2026-11-22")
+    }
+
+
+@pytest.mark.parametrize("viewer", ["maruf", "hijam"], ids=["a member", "a manager"])
+def test_members_say_who_is_away_today_and_until_when(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    viewer: str,
+) -> None:
+    """
+    GIVEN at 10:00 on 21 Nov, Maruf away 20-22 Nov; Hijam's away days 21 Nov
+          were cancelled; Rabbi's 21 Nov wait for an answer
+    WHEN  Maruf (a member) or Hijam (a manager) reads the members
+    THEN  Maruf is away until 22 Nov; Hijam and Rabbi aren't away
+    """
+    away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, flat.hijam, "2026-11-21", "2026-11-21", AbsenceStatus.CANCELLED)
+    away_row(session, flat.rabbi, "2026-11-21", "2026-11-21", AbsenceStatus.PENDING)
+    log_in_member(client, redis_client, clock, getattr(flat, viewer))
+
+    members = client.get("/api/v1/members").json()["data"]
+
+    assert {each["name"]: each["away_until"] for each in members} == {
+        flat.maruf.name: "2026-11-22",
+        flat.hijam.name: None,
+        flat.rabbi.name: None,
+    }
+
+
+def test_the_grid_lists_each_members_away_days_in_its_month(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf away 30 Oct-2 Nov, 20-22 Nov and 1-3 Dec; his 10 Nov was
+          cancelled, 12 Nov waits for an answer, 14 Nov was declined
+    WHEN  Hijam reads November's grid
+    THEN  Maruf's away days are 30 Oct-2 Nov and 20-22 Nov, each with its id;
+          Hijam's are none
+    """
+    early = away_row(session, flat.maruf, "2026-10-30", "2026-11-02")
+    late = away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, flat.maruf, "2026-12-01", "2026-12-03")
+    for day, status in (
+        ("2026-11-10", AbsenceStatus.CANCELLED),
+        ("2026-11-12", AbsenceStatus.PENDING),
+        ("2026-11-14", AbsenceStatus.DECLINED),
+    ):
+        away_row(session, flat.maruf, day, day, status)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    away = {each["membership_id"]: each["away"] for each in grid["members"]}
+    assert away[str(flat.maruf.id)] == [
+        {"id": str(early.id), "first_day": "2026-10-30", "last_day": "2026-11-02"},
+        {"id": str(late.id), "first_day": "2026-11-20", "last_day": "2026-11-22"},
+    ]
+    assert away[str(flat.hijam.id)] == []
+
+
+def test_the_owner_and_managers_read_the_homes_away_requests_oldest_first(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's requests 18-19 Nov, asked at 09:00 on 21 Nov, and 15-16
+          Nov, asked at 08:00; his approved, declined and cancelled away days;
+          Karim's request in "Old Fort"; Hijam (manager) is logged in
+    WHEN  Hijam reads the away requests
+    THEN  he gets 15-16 Nov then 18-19 Nov, each added by Maruf
+    """
+    later = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+    later.created_at = datetime(2026, 11, 21, 3, tzinfo=UTC)
+    earlier = away_row(
+        session, flat.maruf, "2026-11-15", "2026-11-16", AbsenceStatus.PENDING
+    )
+    earlier.created_at = datetime(2026, 11, 21, 2, tzinfo=UTC)
+    for status in (
+        AbsenceStatus.APPROVED,
+        AbsenceStatus.DECLINED,
+        AbsenceStatus.CANCELLED,
+    ):
+        away_row(session, flat.maruf, "2026-11-10", "2026-11-11", status)
+    karim = member_of_old_fort(session)
+    away_row(session, karim, "2026-11-18", "2026-11-18", AbsenceStatus.PENDING)
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/away-days/requests")
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert [(each["id"], each["added_by"]) for each in listed] == [
+        (str(earlier.id), "Maruf"),
+        (str(later.id), "Maruf"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", "requests"), ("POST", "{id}/approve"), ("POST", "{id}/decline")],
+    ids=["list", "approve", "decline"],
+)
+def test_a_member_cant_read_or_answer_away_requests(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    method: str,
+    path: str,
+) -> None:
+    """
+    GIVEN Maruf's request for away days 18-19 Nov; Maruf (a member) is
+          logged in
+    WHEN  he reads the away requests, or approves or declines his own
+    THEN  it answers 403; the request still waits
+    """
+    asked = away_row(
+        session, flat.maruf, "2026-11-18", "2026-11-19", AbsenceStatus.PENDING
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.request(method, f"/api/v1/away-days/{path.format(id=asked.id)}")
+
+    assert response.status_code == 403
+    session.refresh(asked)
+    assert asked.status == AbsenceStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+@pytest.mark.parametrize("whose", ["another home", "unknown"])
+def test_another_homes_or_unknown_away_requests_answer_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+    whose: str,
+) -> None:
+    """
+    GIVEN Karim of "Old Fort" (another home) asked for away days 18-19 Nov;
+          Hijam (manager of "Our Flat") is logged in
+    WHEN  he approves or declines Karim's request, or one that doesn't exist
+    THEN  it answers 404 "Away days not found."; Karim's request still waits
+    """
+    karims = away_row(
+        session,
+        member_of_old_fort(session),
+        "2026-11-18",
+        "2026-11-19",
+        AbsenceStatus.PENDING,
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+    away_id = karims.id if whose == "another home" else uuid.uuid7()
+
+    response = client.post(f"/api/v1/away-days/{away_id}/{action}")
+
+    assert response.status_code == 404
+    assert response.json()["message"] == "Away days not found."
+    session.refresh(karims)
+    assert karims.status == AbsenceStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["approve", "decline"])
+def test_answering_an_away_request_by_an_id_that_isnt_a_uuid_answers_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he approves or declines away request "abc"
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/away-days/abc/{action}")
+
+    assert response.status_code == 422
+
+
+def test_today_lists_coming_away_days_and_my_last_planned_day(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Our Flat" at 10:00 on 21 Nov: Hijam adds Maruf away 20-22 Nov and
+          himself 26-27 Nov; Maruf's 18 Nov waits as a request; Rabbi plans
+          Not eating at lunch on 25 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  `away` is Maruf 20-22 Nov then Hijam 26-27 Nov, each with its id,
+          and Rabbi's last planned day is 25 Nov
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    marufs = client.post(
+        "/api/v1/away-days",
+        json={
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+        },
+    ).json()["data"]["away"]
+    hijams = client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-26", "last_day": "2026-11-27"}
+    ).json()["data"]["away"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(
+        "/api/v1/away-days", json={"first_day": "2026-11-18", "last_day": "2026-11-18"}
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(
+        "/api/v1/meal-entries/plan",
+        json={
+            "served_on": "2026-11-25",
+            "eating": False,
+            "sessions": [{"meal_session_id": str(flat.sessions["Lunch"].id)}],
+        },
+    )
+
+    today = client.get("/api/v1/meals/today").json()["data"]
+
+    assert today["away"] == [
+        {
+            "id": marufs["id"],
+            "membership_id": str(flat.maruf.id),
+            "first_day": "2026-11-20",
+            "last_day": "2026-11-22",
+        },
+        {
+            "id": hijams["id"],
+            "membership_id": str(flat.hijam.id),
+            "first_day": "2026-11-26",
+            "last_day": "2026-11-27",
+        },
+    ]
+    assert today["my_planned_until"] == "2026-11-25"

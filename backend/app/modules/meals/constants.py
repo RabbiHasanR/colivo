@@ -43,3 +43,25 @@ REQUEST_OPEN = (
 )
 REQUEST_NOT_FOUND = "Change request not found."
 ALREADY_DECIDED = "This request was already {status}."
+
+# Away days (Phase 3c): longer than this is leaving the home (Deactivate).
+AWAY_MOST_DAYS = 92
+AWAY_ON_DAY = "You're away on {day}. Shorten your away days first."
+ALREADY_AWAY = "{name} is already away {days}."
+AWAY_PAST_DAYS = "Days before today stay as they are."
+AWAY_CANCELLED = "These away days were already cancelled."
+AWAY_WAITING = (
+    "These away days wait for the owner or a manager. Cancel them and ask again."
+)
+AWAY_DECLINED = "These away days were declined."
+AWAY_ANSWERED = "This away request was already answered or cancelled."
+AWAY_REQUEST_GUESTS = (
+    "Guest meals can't be set on days that wait for the owner or a manager."
+)
+AWAY_TOO_LONG = (
+    f"Away days are at most {AWAY_MOST_DAYS} days. Deactivate a member who is leaving."
+)
+NOT_YOUR_AWAY = (
+    "Only the owner or a manager can see or change someone else's away days."
+)
+AWAY_NOT_FOUND = "Away days not found."

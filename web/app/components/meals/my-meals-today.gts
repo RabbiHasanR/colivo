@@ -24,6 +24,7 @@ import Button from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import AskChangeDialog from './ask-change-dialog';
+import AwayDialog from './away-dialog';
 import MealStepper from './meal-stepper';
 import PlanDaysDialog from './plan-days-dialog';
 
@@ -91,6 +92,14 @@ function all(
   return sessions.length > 0 && sessions.every((session) => test(me, session));
 }
 
+/**
+ * ✓ Eating today and Not eating today show while a session is open, and
+ * never while I'm away (B6).
+ */
+function answersToday(me: TodayMember, open: TodaySession[]): boolean {
+  return open.length > 0 && !me.away_until;
+}
+
 /** Where my latest request about a session today is (B40, B41). */
 const REQUEST_TEXT = {
   pending: 'Asked · waiting',
@@ -107,11 +116,31 @@ function canAsk(session: TodaySession): boolean {
   return session.my_request !== 'pending';
 }
 
+const ASK_FOR_GUESTS = 'Bringing a guest? Ask to change.';
+
+/** A Home button's look: tinted while what it opens is set (B22, B23). */
+const SET = 'border-primary bg-primary-tint text-primary';
+const UNSET = 'border-line text-muted';
+
+/** Plan days…, with my last planned day while I have one (B23). */
+function planLabel(until: string | null): string {
+  return until ? `Plan days · until ${dayMonth(until)}` : 'Plan days…';
+}
+
+/** I'm away…, with my last away day while I'm away today (B22). */
+function awayLabel(me: TodayMember): string {
+  return me.away_until
+    ? `I'm away · until ${dayMonth(me.away_until)}`
+    : "I'm away…";
+}
+
 /**
  * Why a session is locked, and which can still change, as the design
- * writes it (B21, B36); none while nothing is locked for me.
+ * writes it (B21, B36); none while nothing is locked for me. While I'm
+ * away I ask about every meal, so only the guest line is left (B6).
  */
-function lockNote(sessions: TodaySession[]): string | null {
+function lockNote(sessions: TodaySession[], me: TodayMember): string | null {
+  if (me.away_until) return ASK_FOR_GUESTS;
   const locked = sessions.filter((session) => session.locked);
   if (!locked.length) return null;
   const open = sessions.filter((session) => !session.locked);
@@ -120,7 +149,7 @@ function lockNote(sessions: TodaySession[]): string | null {
         `You can change ${open.map((session) => inSentence(session.name)).join(' and ')} until ${open.length > 1 ? 'they close or are' : 'it closes or is'} confirmed.`,
       ]
     : [];
-  return [...locked.map(whyLocked), ...still].join(' ');
+  return [...locked.map(whyLocked), ...still, ASK_FOR_GUESTS].join(' ');
 }
 
 /**
@@ -141,6 +170,13 @@ export default class MyMealsToday extends Component {
   @tracked refusal: string | null = null;
   /** Plan days is open (B60). */
   @tracked planning = false;
+
+  /** My last planned day after today, from today's meals (B23). */
+  get plannedUntil(): string | null {
+    return this.meals.today?.my_planned_until ?? null;
+  }
+  /** I'm away is open (B1). */
+  @tracked away = false;
   /** The locked session I am asking to change, while its popup is open. */
   @tracked asking: TodaySession | null = null;
 
@@ -241,6 +277,10 @@ export default class MyMealsToday extends Component {
 
   @action plan(open: boolean): void {
     this.planning = open;
+  }
+
+  @action goAway(open: boolean): void {
+    this.away = open;
   }
 
   @action ask(session: TodaySession | null): void {
@@ -353,78 +393,20 @@ export default class MyMealsToday extends Component {
         >
           <span class="text-[15px] font-semibold">My meals today ·
             {{dayMonth this.date}}</span>
-          <div class="flex w-full flex-col gap-4 sm:gap-2">
-            {{#each this.sessions as |session|}}
-              {{! On a phone the name sits above; each group wraps whole. }}
-              <span class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span
-                  class="flex basis-full gap-1 text-xs text-muted sm:basis-auto"
-                >
+          {{#if me.away_until}}
+            <p
+              class="basis-full text-sm leading-normal text-muted"
+              data-test-my-away
+            >You're away until
+              {{dayMonth me.away_until}}. Shorten your away days first.</p>
+            {{! Away, every meal is asked about, open ones too (B6). }}
+            <div class="flex w-full flex-col gap-2">
+              {{#each this.sessions as |session|}}
+                <span class="flex flex-wrap items-center gap-x-3">
                   <span
-                    class="sm:w-36"
+                    class="text-xs text-muted sm:w-36"
                     data-test-my-session={{session.id}}
                   >{{sessionLabel session}}</span>
-                  {{! A fixed slot on wide screens, so the rows line up. }}
-                  <span class="sm:w-14">
-                    {{#if (isDefault me session)}}
-                      <span data-test-my-default={{session.id}}>· default</span>
-                    {{/if}}
-                  </span>
-                </span>
-                <span class="flex items-center gap-2">
-                  <span class="text-xs text-muted">Own</span>
-                  <MealStepper
-                    @name={{session.name}}
-                    @key={{session.id}}
-                    @value={{this.own me session}}
-                    @onLess={{fn this.step me session -1}}
-                    @onMore={{fn this.step me session 1}}
-                    @disabled={{session.locked}}
-                  />
-                </span>
-                {{#unless session.locked}}
-                  <span class="flex items-center gap-2">
-                    <span class="text-xs text-muted">Guests</span>
-                    <MealStepper
-                      @name={{concat session.name " guests"}}
-                      @key={{concat "guests:" session.id}}
-                      @value={{this.guests me session}}
-                      @onLess={{fn this.stepGuests me session -1}}
-                      @onMore={{fn this.stepGuests me session 1}}
-                    />
-                  </span>
-                  <span class="flex items-center gap-2">
-                    {{#let (isEating me session) as |eating|}}
-                      <button
-                        type="button"
-                        aria-pressed={{if eating "true" "false"}}
-                        class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
-                          {{if
-                            eating
-                            'border-primary bg-primary-tint text-primary'
-                            'border-line text-muted'
-                          }}"
-                        data-test-sure={{session.id}}
-                        {{on "click" (fn this.eat me session)}}
-                      >✓ I'm eating</button>
-                    {{/let}}
-                    {{#let (isNotEating me session) as |notEating|}}
-                      <button
-                        type="button"
-                        aria-pressed={{if notEating "true" "false"}}
-                        class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
-                          {{if
-                            notEating
-                            'border-ink-soft bg-divider text-ink'
-                            'border-line text-muted'
-                          }}"
-                        data-test-not-eating={{session.id}}
-                        {{on "click" (fn this.notEat me session)}}
-                      >✗ Not eating</button>
-                    {{/let}}
-                  </span>
-                {{/unless}}
-                {{#if session.locked}}
                   {{#let (requestText session) as |text|}}
                     {{#if text}}
                       <span
@@ -440,12 +422,104 @@ export default class MyMealsToday extends Component {
                       {{on "click" (fn this.ask session)}}
                     >Ask to change</Button>
                   {{/if}}
-                {{/if}}
-              </span>
-            {{/each}}
-          </div>
+                </span>
+              {{/each}}
+            </div>
+          {{else}}
+            <div class="flex w-full flex-col gap-4 sm:gap-2">
+              {{#each this.sessions as |session|}}
+                {{! On a phone the name sits above; each group wraps whole. }}
+                <span class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <span
+                    class="flex basis-full gap-1 text-xs text-muted sm:basis-auto"
+                  >
+                    <span
+                      class="sm:w-36"
+                      data-test-my-session={{session.id}}
+                    >{{sessionLabel session}}</span>
+                    {{! A fixed slot on wide screens, so the rows line up. }}
+                    <span class="sm:w-14">
+                      {{#if (isDefault me session)}}
+                        <span data-test-my-default={{session.id}}>· default</span>
+                      {{/if}}
+                    </span>
+                  </span>
+                  <span class="flex items-center gap-2">
+                    <span class="text-xs text-muted">Own</span>
+                    <MealStepper
+                      @name={{session.name}}
+                      @key={{session.id}}
+                      @value={{this.own me session}}
+                      @onLess={{fn this.step me session -1}}
+                      @onMore={{fn this.step me session 1}}
+                      @disabled={{session.locked}}
+                    />
+                  </span>
+                  {{#unless session.locked}}
+                    <span class="flex items-center gap-2">
+                      <span class="text-xs text-muted">Guests</span>
+                      <MealStepper
+                        @name={{concat session.name " guests"}}
+                        @key={{concat "guests:" session.id}}
+                        @value={{this.guests me session}}
+                        @onLess={{fn this.stepGuests me session -1}}
+                        @onMore={{fn this.stepGuests me session 1}}
+                      />
+                    </span>
+                    <span class="flex items-center gap-2">
+                      {{#let (isEating me session) as |eating|}}
+                        <button
+                          type="button"
+                          aria-pressed={{if eating "true" "false"}}
+                          class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                            {{if
+                              eating
+                              'border-primary bg-primary-tint text-primary'
+                              'border-line text-muted'
+                            }}"
+                          data-test-sure={{session.id}}
+                          {{on "click" (fn this.eat me session)}}
+                        >✓ I'm eating</button>
+                      {{/let}}
+                      {{#let (isNotEating me session) as |notEating|}}
+                        <button
+                          type="button"
+                          aria-pressed={{if notEating "true" "false"}}
+                          class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                            {{if
+                              notEating
+                              'border-ink-soft bg-divider text-ink'
+                              'border-line text-muted'
+                            }}"
+                          data-test-not-eating={{session.id}}
+                          {{on "click" (fn this.notEat me session)}}
+                        >✗ Not eating</button>
+                      {{/let}}
+                    </span>
+                  {{/unless}}
+                  {{#if session.locked}}
+                    {{#let (requestText session) as |text|}}
+                      {{#if text}}
+                        <span
+                          class="text-xs text-muted"
+                          data-test-my-request={{session.id}}
+                        >{{text}}</span>
+                      {{/if}}
+                    {{/let}}
+                    {{#if (canAsk session)}}
+                      <Button
+                        @variant="link"
+                        data-test-ask-change={{session.id}}
+                        {{on "click" (fn this.ask session)}}
+                      >Ask to change</Button>
+                    {{/if}}
+                  {{/if}}
+                </span>
+              {{/each}}
+            </div>
+          {{/if}}
           <div class="flex basis-full flex-wrap gap-2">
-            {{#if this.openSessions.length}}
+            {{#if (answersToday me this.openSessions)}}
               {{#let (all me this.openSessions isEating) as |eating|}}
                 <button
                   type="button"
@@ -477,17 +551,25 @@ export default class MyMealsToday extends Component {
             {{/if}}
             <button
               type="button"
-              class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+              class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                {{if this.plannedUntil SET UNSET}}"
               data-test-plan-days
               {{on "click" (fn this.plan true)}}
-            >Plan days…</button>
+            >{{planLabel this.plannedUntil}}</button>
+            <button
+              type="button"
+              class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                {{if me.away_until SET UNSET}}"
+              data-test-away-days
+              {{on "click" (fn this.goAway true)}}
+            >{{awayLabel me}}</button>
           </div>
-          {{#let (lockNote this.sessions) as |note|}}
+          {{#let (lockNote this.sessions me) as |note|}}
             {{#if note}}
               <p
                 class="basis-full text-xs leading-normal text-muted"
                 data-test-my-meals-note
-              >{{note}} Bringing a guest? Ask to change.</p>
+              >{{note}}</p>
             {{/if}}
           {{/let}}
           {{#if this.refusal}}
@@ -505,6 +587,13 @@ export default class MyMealsToday extends Component {
             @canManage={{this.session.isOwnerOrManager}}
             @members={{this.meals.today.members}}
             @onClose={{fn this.plan false}}
+          />
+        {{/if}}
+        {{#if this.away}}
+          <AwayDialog
+            @today={{this.date}}
+            @sessions={{this.sessions}}
+            @onClose={{fn this.goAway false}}
           />
         {{/if}}
         {{#if this.asking}}

@@ -10,9 +10,13 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
-from app.modules.meals import defaults, eating, requests, service
-from app.modules.meals.constants import NOT_YOUR_MEALS
+from app.modules.meals import away, defaults, eating, requests, service
+from app.modules.meals.constants import NOT_YOUR_AWAY, NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
+    AwayChangedOut,
+    AwayChangeIn,
+    AwayIn,
+    AwayOut,
     ChangeRequestIn,
     ChangeRequestOut,
     ConfirmedOut,
@@ -351,3 +355,120 @@ def save_home_defaults(
     set_response_message(request, "Default meals saved")
     response.status_code = 200
     return defaults.save_home_defaults(session, membership, data)
+
+
+@router.get("/away-days")
+def list_away(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    membership_id: uuid.UUID | None = None,
+) -> list[AwayOut]:
+    """A member's away days, latest first: mine when none is named (B1).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B10).
+    """
+    if membership_id and not service.may_change_meals_of(membership, membership_id):
+        raise HTTPException(403, NOT_YOUR_AWAY)
+    set_response_message(request, "Away days")
+    response.status_code = 200
+    return away.list_away(session, membership, membership_id)
+
+
+@router.post("/away-days")
+def add_away(
+    request: Request,
+    response: Response,
+    data: AwayIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Add away days: their meals become Not eating (B1, B2).
+
+    Raises:
+        HTTPException: 403 for a member naming anyone but themselves (B10).
+    """
+    if data.membership_id and not service.may_change_meals_of(
+        membership, data.membership_id
+    ):
+        raise HTTPException(403, NOT_YOUR_AWAY)
+    set_response_message(request, "Away days added")
+    response.status_code = 201
+    return away.add_away(session, membership, data, clock())
+
+
+@router.get("/away-days/requests")
+def away_requests(
+    request: Request,
+    response: Response,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+) -> list[AwayOut]:
+    """The home's away requests waiting for an answer; staff only (B16)."""
+    set_response_message(request, "Away requests")
+    response.status_code = 200
+    return away.away_requests(session, membership)
+
+
+@router.post("/away-days/{away_id}/approve")
+def approve_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Approve an away request: the meals become Not eating; staff only (B16)."""
+    set_response_message(request, "Away request approved")
+    response.status_code = 200
+    return away.approve_away(session, membership, away_id, clock())
+
+
+@router.post("/away-days/{away_id}/decline")
+def decline_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayOut:
+    """Decline an away request: kept, no meal written; staff only (B16)."""
+    set_response_message(request, "Away request declined")
+    response.status_code = 200
+    return away.decline_away(session, membership, away_id, clock())
+
+
+@router.patch("/away-days/{away_id}")
+def change_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    data: AwayChangeIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Change the dates or note of away days (B5)."""
+    set_response_message(request, "Away days changed")
+    response.status_code = 200
+    return away.change_away(session, membership, away_id, data, clock())
+
+
+@router.post("/away-days/{away_id}/cancel")
+def cancel_away(
+    request: Request,
+    response: Response,
+    away_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> AwayChangedOut:
+    """Cancel away days: a member's days already past stay (B5, B13)."""
+    set_response_message(request, "Away days cancelled")
+    response.status_code = 200
+    return away.cancel_away(session, membership, away_id, clock())

@@ -242,6 +242,46 @@ module('Integration | Component | meals/meal-grid', function (hooks) {
       .dom(`[data-test-cell="${RABBI_ID}:${DINNER_ID}:2026-11-21"]`)
       .hasText('0.5');
   });
+
+  test('shades a member\'s cells on their away days, read "away"', async function (assert) {
+    // GIVEN Maruf is away 20–22 Nov
+    // WHEN  the November grid is shown
+    // THEN  his lunch and dinner cells on 20–22 Nov read "away" and are
+    //       shaded; his 19 Nov and Rabbi's 20 Nov are neither
+    const grid = mealMonth({
+      members: [
+        {
+          ...gridMember(MARUF_ID, 'Maruf'),
+          away: [
+            { id: 'away-1', first_day: '2026-11-20', last_day: '2026-11-22' },
+          ],
+        },
+        gridMember(RABBI_ID, 'Rabbi Hasan'),
+      ],
+    });
+
+    await render(<template><MealGrid @grid={{grid}} /></template>);
+
+    for (const day of ['2026-11-20', '2026-11-21', '2026-11-22']) {
+      for (const session of [LUNCH_ID, DINNER_ID]) {
+        assert
+          .dom(
+            `[data-test-cell="${MARUF_ID}:${session}:${day}"] [data-test-away]`,
+          )
+          .hasText('away', day);
+        assert
+          .dom(`[data-test-away-cell="${MARUF_ID}:${session}:${day}"]`)
+          .exists(day);
+      }
+    }
+    for (const cell of [
+      `${MARUF_ID}:${LUNCH_ID}:2026-11-19`,
+      `${RABBI_ID}:${LUNCH_ID}:2026-11-20`,
+    ]) {
+      assert.dom(`[data-test-cell="${cell}"] [data-test-away]`).doesNotExist();
+      assert.dom(`[data-test-away-cell="${cell}"]`).doesNotExist();
+    }
+  });
 });
 
 /** November as Maruf (member) sees it on 21 Nov: his own days from today open; dinner off. */

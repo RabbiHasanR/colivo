@@ -78,7 +78,7 @@ interface Skipped {
   membership_id: string;
   meal_session_id: string;
   served_on: string;
-  reason: 'locked' | 'confirmed' | 'off' | 'outside_stay';
+  reason: 'locked' | 'confirmed' | 'off' | 'outside_stay' | 'away';
 }
 
 /** How a skipped meal's reason reads (Plan days, B60). */
@@ -87,6 +87,7 @@ const SKIP_WORDS: Record<Skipped['reason'], string> = {
   confirmed: 'confirmed',
   off: 'off',
   outside_stay: 'not living here',
+  away: 'away',
 };
 
 /**
@@ -240,11 +241,14 @@ export function plannedText(
     const count = mealCount(own);
     return count === '0' || count === '1' ? name : `${name} ${count}`;
   });
-  return `${answer} · ${planDays(run.served_on, run.until)} · ${names.join(', ')}`;
+  return `${answer} · ${daysText(run.served_on, run.until)} · ${names.join(', ')}`;
 }
 
-/** A run's days: "27 Nov", "27–29 Nov", or "30 Nov – 2 Dec" across months. */
-function planDays(from: string, until: string): string {
+/**
+ * A run of days, as Plan days and away days write them: "27 Nov",
+ * "27–29 Nov", or "30 Nov – 2 Dec" across months.
+ */
+export function daysText(from: string, until: string): string {
   if (from === until) return dayMonth(from);
   if (from.slice(0, 7) === until.slice(0, 7)) {
     return `${Number(from.slice(8))}–${dayMonth(until)}`;

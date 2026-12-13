@@ -464,6 +464,37 @@ corrected by the owner or a manager; no column changes.
   member's undone meal entry (Phase 3), is deleted with its row in
   `change_log`.
 
+### Away days _(agreed 11 Dec 2026)_
+
+From the Phase 3c spec, Gate 0 (FR-08, FR-09). A member who still lives in
+the home is out for some days: not a leaving (stays, log-in, rent and
+shares don't change), only their meals.
+
+- **One table, `absence`:** a member's away days from `first_day` to
+  `last_day`, **both counted** (the screen's "12–15 Dec"; unlike
+  `membership_period.ends_on`, the day they left), at most 92 days, inside
+  one of their stays, never overlapping their other away days or request
+  (checked in the service under the member's row lock, as stays; no
+  `btree_gist`). Stays aren't trimmed when shortened: days outside a stay
+  are never read.
+- **Meals are written as entries** (1A): adding away days writes own 0 with
+  the Not eating mark (`sure_at`) on every day and session that is on,
+  guest meals kept, as Plan days → Not eating does; on past days the owner
+  or a manager changes confirmed sessions too. Days taken out go back to
+  the usual meals: Undo (`put_back`) on unconfirmed days, the member's
+  default written on confirmed ones. **One guard:** a default never counts
+  on an approved away day (in `meals_between`, which confirming also
+  reads), so a session added or turned on meanwhile counts nothing for
+  them. Rejected: reading the away days live in every meal query (billable
+  meals, the grid, Cook for); one missed filter is a silent billing bug.
+- **Requests are rows with `status = pending`** (2A): a member's away days
+  that start before today wait for the owner or a manager; approving sets
+  `approved` and writes the meals in the same transaction. Rejected: an
+  `absence_request` table copied on approval (two tables for one thing).
+- **Cancelling sets `status = cancelled`** (3A), the row kept. Rejected:
+  deleting it with its history (breaks "never a delete" for no gain; every
+  reader already filters `status = 'approved'`).
+
 ### Current home per request _(agreed 22 Nov 2026)_
 
 A person can be active in several homes (Phase 1b, replacing FR-85). The
@@ -750,6 +781,7 @@ at its Gate 0:
 | Carried bills: their own rows, or unpaid `bill` rows from closed months | Month close        |
 | Landlord deposit settlement at move-out                                 | Release Phase 2    |
 | A stay correction that reaches into a closed month (Phase 3b)           | Month close        |
+| Away days that reach into a closed month (Phase 3c)                     | Month close        |
 
 ## ER diagram
 
@@ -801,6 +833,8 @@ erDiagram
   membership |o--o{ meal_default : "own default; none = the home's"
   meal_session ||--o{ meal_change_request : ""
   membership ||--o{ meal_change_request : "asks"
+  membership ||--o{ absence : "is away during"
+  membership |o--o{ absence : "created or decided by"
 
   person {
     uuid id PK
@@ -1004,6 +1038,18 @@ erDiagram
     uuid confirmed_by FK
     timestamptz confirmed_at
   }
+  absence {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    date first_day
+    date last_day
+    text note
+    text status
+    uuid created_by FK
+    uuid decided_by FK
+    timestamptz decided_at
+  }
   membership_period {
     uuid id PK
     uuid home_id FK
@@ -1142,7 +1188,7 @@ migration.
 | id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                                                                                                                                                                        | Convention                                                                                                                                                                             |
 | home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                                                                                                                                                                                 | Tenant                                                                                                                                                                                 |
 | changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                                                                                                                                                                           | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
-| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
+| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10; Phase 3c, built: `absence` in group 2) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
 | entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                                                                                                                                                                         | Which row                                                                                                                                                                              |
 | action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                                                                                                                                                                                   | `delete` is the soft delete of Phase 8                                                                                                                                                 |
 | old_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                         | Null on create                                                                                                                                                                         |
@@ -1549,6 +1595,35 @@ declines it; either way the member can ask again. Built in
 | `meal_change_request(membership_id, meal_session_id, served_on) WHERE status = 'pending'` UNIQUE | One open request per meal      |
 | `meal_change_request(home_id, status)`                                                           | The owner's and managers' list |
 
+### absence _(Phase 3c, built)_
+
+A member's away days: from `first_day` to `last_day`, both counted, while
+they still live in the home
+([Away days](#away-days-agreed-11-dec-2026)). Only `approved` rows make
+someone away; their meals are written as entries (own 0, Not eating).
+Changed in place; every change is in `change_log` (`entity = absence`).
+Group 2 creates it with `approved` and `cancelled`; group 4 adds
+`pending`, `declined`, `decided_by` and `decided_at`.
+
+| Column        | Type        | Null | Default      | Constraint                                                                                         | Why                                                                     |
+| ------------- | ----------- | ---- | ------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| id            | uuid        | no   | UUIDv7       | PK                                                                                                 | Convention                                                              |
+| home_id       | uuid        | no   | —            | FK `home`                                                                                          | Tenant                                                                  |
+| membership_id | uuid        | no   | —            | FK `membership`                                                                                    | Whose away days                                                         |
+| first_day     | date        | no   | —            | —                                                                                                  | The first day away                                                      |
+| last_day      | date        | no   | —            | CHECK `last_day >= first_day`                                                                      | The last day away (counted), as typed                                   |
+| note          | text        | yes  | —            | CHECK 1–200 characters after trim                                                                  | "Visiting family"; blank is stored as null; seen by the member and staff |
+| status        | text        | no   | `'approved'` | CHECK from `AbsenceStatus` (`approved`, `cancelled`; `pending`, `declined` in group 4)             | Only `approved` makes someone away; `pending` is a request for past days |
+| created_by    | uuid        | no   | —            | FK `membership`                                                                                    | Who added it: the member, or the owner or a manager                     |
+| decided_by    | uuid        | yes  | —            | FK `membership`                                                                                    | Who answered a request (group 4)                                        |
+| decided_at    | timestamptz | yes  | —            | CHECK `(decided_by IS NULL) = (decided_at IS NULL)` and `status <> 'pending' OR decided_at IS NULL` | When; empty on direct adds (group 4)                                    |
+
+| Index                                                  | Serves                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `absence(home_id, last_day) WHERE status = 'approved'` | Home's away line (today to the month end), the Members tags, the grid's month, the guard on defaults |
+| `absence(membership_id, first_day)`                    | The overlap check under the member's row lock; a member's own list                        |
+| `absence(home_id) WHERE status = 'pending'`            | The open away requests on Needs you and Change requests (group 4)                         |
+
 ## Change log
 
 | Phase                     | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1580,3 +1655,5 @@ declines it; either way the member can ask again. Built in
 | Phase 3 (8 Dec 2026)      | Planned (third Gate 0, groups 12–14): no new column; the answer is `sure_at` plus the count, Plan days writes one entry per date and session, undo deletes the entry, the home default of 1 is written as rows. Rejected: an `answer` column, a plan row read live                                                                                                                                                                                                                                                                                                                                                                          |
 | Phase 3 (built)           | Built in `02f87232b295_meal_entries`, `7c4e1a9d2b60_meal_confirmation`, `f19362aee933_session_closing_times`, `7cf1b0626e3e_own_meals`, `4698c40276c5_meal_change_requests`, `5f9314dc74e7_meal_defaults`, `2209e1080a39_own_sessions` and `30cd954ee225_home_default_one`, matching the tables above; `change_log` gains five entity values; Phase 2 data migrates with the starting sessions, weights and defaults                                                                                                                                                                                                                        |
 | Phase 3b (10–11 Dec 2026) | Built: no new table or column. Stays corrected in place; undo a leaving joins two stays into one row (the later deleted, kept in `change_log`); meals follow a corrected stay: the days added take the meals entered (an entry for every day before today and session that is on, 0 included; changed on 11 Dec 2026 from defaults on confirmed days), entries removed and pending requests declined on removed days; Deactivate from a past day removes later meals too; the `membership_period(home_id, membership_id, starts_on)` index built (`4d733c08d8b1`). Open question added: a correction reaching into a closed month (Phase 6) |
+| Phase 3c (11 Dec 2026)    | Planned: new `absence` (group 2: `approved`, `cancelled`; group 4: `pending`, `declined`, `decided_by`, `decided_at`); `change_log` gains `absence`. Meals written as entries (own 0, Not eating) with one guard on defaults; requests are pending rows; cancelling keeps the row. Rejected: away days read live in every meal query, an `absence_request` table, deleting cancelled rows |
+| Phase 3c (built)          | Built in `ef55b0af52de_away_days` (`absence` with `approved`, `cancelled`; `ix_absence_home_id_last_day` partial on approved, `ix_absence_membership_id_first_day`; `change_log` gains `absence`) and `d302aecf25f0_away_requests` (`pending`, `declined`, `decided_by`, `decided_at`, `ck_absence_decided`, `ix_absence_home_id_pending`), matching the table above; Phase 3b data migrates unchanged. Group 6 (Home's away line and buttons) added no column |

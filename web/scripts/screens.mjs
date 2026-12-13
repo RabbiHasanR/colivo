@@ -259,6 +259,11 @@ function mealMonth(openFrom, locked = false) {
         billable: sum(
           confirmed.filter((each) => each.membership_id === id),
         ).toFixed(1),
+        // Maruf is away 6-9 Dec (Phase 3c, B20): his cells are shaded.
+        away:
+          id === 'm3'
+            ? [{ id: 'a1', first_day: '2026-12-06', last_day: '2026-12-09' }]
+            : [],
       };
     }),
     entries,
@@ -287,6 +292,29 @@ function mealMonth(openFrom, locked = false) {
 }
 
 const API = {
+  // A member's page reads their away days (Phase 3c, B11): none.
+  'away-days': [],
+  // Maruf asked to be away on days already past (Phase 3c, B15, B16).
+  'away-days/requests': [
+    {
+      id: 'a3',
+      membership_id: 'm3',
+      first_day: '2026-12-03',
+      last_day: '2026-12-04',
+      note: 'At a wedding',
+      status: 'pending',
+      added_by: 'Maruf',
+    },
+  ],
+  // And their stays (Phase 3b, B4): one each, since they joined.
+  'members/m2/stays': {
+    editable: true,
+    stays: [{ id: 'st2', starts_on: '2026-09-01', ends_on: null }],
+  },
+  'members/m3/stays': {
+    editable: true,
+    stays: [{ id: 'st3', starts_on: '2026-10-15', ends_on: null }],
+  },
   // Plan days lists these (B66): away for a weekend, and a few big lunches.
   'meal-entries/planned': [
     {
@@ -350,6 +378,8 @@ const API = {
       todayMember('m1', 'Rabbi Hasan', '1.0', '1.0', 'default', true),
     ],
     my_membership_id: 'm1',
+    away: [],
+    my_planned_until: null,
   },
   // Maruf asked to change his lunch after it closed (B40).
   'meal-change-requests': [
@@ -404,6 +434,8 @@ const API = {
     }),
     member('m3', 'Maruf', 'member', 'active', '2026-11-21', {
       email: 'maruf@example.com',
+      // Away until 9 Dec (Phase 3c, B19).
+      away_until: '2026-12-09',
       room: {
         id: 'r2',
         name: 'Room B',
@@ -793,13 +825,14 @@ const MEMBER = {
   },
   members: API.members
     .filter((each) => each.status === 'active')
-    .map(({ id, name, role, joined_on, room, photo_url }) => ({
+    .map(({ id, name, role, joined_on, room, photo_url, away_until }) => ({
       id,
       name,
       role,
       joined_on,
       room,
       photo_url,
+      away_until,
     })),
   'bill-categories': API['bill-categories'].map((bill) =>
     bill.paid_to?.name === API.home.landlord.name
@@ -816,6 +849,72 @@ const MEMBER = {
       photo_url,
     })),
 };
+
+/**
+ * Maruf away today until 9 Dec, Hijam until 7 Dec (Phase 3c, B4, B6):
+ * their meals today are Not eating; Maruf's own I'm away list.
+ */
+const AWAY = {
+  ...MEMBER,
+  'meals/today': {
+    ...MEMBER['meals/today'],
+    members: MEMBER['meals/today'].members.map((member) =>
+      member.membership_id === 'm3'
+        ? { ...member, away_until: '2026-12-09' }
+        : member.membership_id === 'm2'
+          ? { ...member, away_until: '2026-12-07' }
+          : member,
+    ),
+    // Home's line and Maruf's buttons (B21-B23).
+    away: [
+      {
+        id: 'a3',
+        membership_id: 'm2',
+        first_day: '2026-12-05',
+        last_day: '2026-12-07',
+      },
+      {
+        id: 'a1',
+        membership_id: 'm3',
+        first_day: '2026-12-06',
+        last_day: '2026-12-09',
+      },
+      {
+        id: 'a2',
+        membership_id: 'm3',
+        first_day: '2026-12-20',
+        last_day: '2026-12-22',
+      },
+    ],
+    my_planned_until: '2026-12-12',
+  },
+  'away-days': [
+    {
+      id: 'a2',
+      membership_id: 'm3',
+      first_day: '2026-12-20',
+      last_day: '2026-12-22',
+      note: null,
+      status: 'approved',
+      added_by: 'Maruf',
+    },
+    {
+      id: 'a1',
+      membership_id: 'm3',
+      first_day: '2026-12-06',
+      last_day: '2026-12-09',
+      note: 'Visiting family in Sylhet',
+      status: 'approved',
+      added_by: 'Maruf',
+    },
+  ],
+};
+
+/** Maruf's away days as the owner sees them on his page (Phase 3c, B11). */
+const STAFF_AWAY = [
+  { ...AWAY['away-days'][0], added_by: 'Rabbi Hasan' },
+  AWAY['away-days'][1],
+];
 
 /** A member's Home settings page. */
 function asMember(name, path) {
@@ -954,6 +1053,38 @@ const PAGES = [
       },
     },
   },
+  // Maruf and Hijam are away today (Phase 3c, B4, B6).
+  { name: 'member-home-away', path: '/', loggedIn: true, api: AWAY },
+  {
+    // The I'm away popup, with his away days (B1).
+    name: 'member-home-away-dialog',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-away-days]',
+    api: AWAY,
+  },
+  {
+    // His request waiting and one declined, with their tags (B15).
+    name: 'member-home-away-requests',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-away-days]',
+    api: {
+      ...AWAY,
+      'away-days': [
+        ...AWAY['away-days'],
+        { ...API['away-days/requests'][0] },
+        {
+          ...API['away-days/requests'][0],
+          id: 'a4',
+          first_day: '2026-11-28',
+          last_day: '2026-11-28',
+          note: null,
+          status: 'declined',
+        },
+      ],
+    },
+  },
   {
     // The Ask to change popup on his closed lunch (B40).
     name: 'member-home-ask',
@@ -988,6 +1119,21 @@ const PAGES = [
   },
   { name: 'member-page', path: '/members/m2', loggedIn: true },
   { name: 'member-page-no-id', path: '/members/m3', loggedIn: true },
+  {
+    // Maruf's Away days card, one added by Rabbi (Phase 3c, B11).
+    name: 'member-page-away',
+    path: '/members/m3',
+    loggedIn: true,
+    api: { 'away-days': STAFF_AWAY },
+  },
+  {
+    // Add away days on his card, past days allowed (B12).
+    name: 'member-page-away-add',
+    path: '/members/m3',
+    loggedIn: true,
+    click: '[data-test-away-add]',
+    api: { 'away-days': STAFF_AWAY },
+  },
   {
     name: 'member-page-photo',
     path: '/members/m2',

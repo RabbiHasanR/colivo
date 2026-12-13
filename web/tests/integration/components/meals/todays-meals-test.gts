@@ -274,4 +274,37 @@ module('Integration | Component | meals/todays-meals', function (hooks) {
       .dom(`[data-test-home-guests-dialog] [data-test-count="${DINNER_ID}"]`)
       .hasText('1');
   });
+
+  test('says who is away from today, and nothing when nobody is', async function (assert) {
+    // GIVEN Maruf is away 20-23 Nov, today included, and Rabbi isn't; or
+    //       nobody is
+    // WHEN  Today's meals is rendered
+    // THEN  it says "Away: Maruf, 20–23 Nov"; with nobody away, no line
+    const maruf = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
+    const rabbi = todayMember(
+      RABBI_ID,
+      'Rabbi Hasan',
+      ['1', '0'],
+      ['1', '0'],
+      '2',
+    );
+    const away = todaysMeals({
+      members: [{ ...maruf, away_until: '2026-11-23' }, rabbi],
+      away: [
+        {
+          id: 'away-1',
+          membership_id: MARUF_ID,
+          first_day: '2026-11-20',
+          last_day: '2026-11-23',
+        },
+      ],
+    });
+    const home = todaysMeals({ members: [maruf, rabbi] });
+
+    await render(<template><TodaysMeals @today={{away}} /></template>);
+    assert.dom('[data-test-away-today]').hasText('Away: Maruf, 20–23 Nov');
+
+    await render(<template><TodaysMeals @today={{home}} /></template>);
+    assert.dom('[data-test-away-today]').doesNotExist();
+  });
 });

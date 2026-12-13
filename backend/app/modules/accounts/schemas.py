@@ -190,6 +190,8 @@ class MemberOut(BaseModel):
     id_document_type: IdDocType | None
     # A 5-minute link to their profile photo (Phase 2); None: initials.
     photo_url: str | None
+    # Their last away day when away today (Phase 3c, B19); None: not away.
+    away_until: date | None
 
 
 class MemberPublicOut(BaseModel):
@@ -206,6 +208,8 @@ class MemberPublicOut(BaseModel):
     joined_on: date | None
     room: RoomRefOut | None
     photo_url: str | None
+    # Their last away day when away today (Phase 3c, B19); None: not away.
+    away_until: date | None
 
 
 class MePersonOut(BaseModel):

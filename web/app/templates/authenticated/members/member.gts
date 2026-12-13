@@ -9,6 +9,7 @@ const MemberTemplate: TOC<{ Args: { model: MemberModel } }> = <template>
       @members={{@model.staff}}
       @memberId={{@model.memberId}}
       @stays={{@model.stays}}
+      @away={{@model.away}}
     />
   {{else if @model.directory}}
     <MemberPublicPage

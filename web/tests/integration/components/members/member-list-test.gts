@@ -244,4 +244,20 @@ module('Integration | Component | members/member-list', function (hooks) {
       .dom('[data-test-member-row="Maruf"] [data-test-member-phone]')
       .hasText('—');
   });
+
+  test('says "Away until 22 Nov" on the row of anyone away today', async function (assert) {
+    // GIVEN Maruf is away until 22 Nov; Rabbi isn't away
+    // WHEN  the members list is rendered for the owner
+    // THEN  Maruf's row says "Away until 22 Nov"; Rabbi's says nothing
+    const members = [owner, member({ away_until: '2026-11-22' })];
+
+    await render(<template><MemberList @members={{members}} /></template>);
+
+    assert
+      .dom('[data-test-member-row="Maruf"] [data-test-away-until]')
+      .hasText('Away until 22 Nov');
+    assert
+      .dom('[data-test-member-row="Rabbi Hasan"] [data-test-away-until]')
+      .doesNotExist();
+  });
 });

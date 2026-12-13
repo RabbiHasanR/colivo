@@ -412,6 +412,41 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   is copied to the read (`Store.request`), because WarpDrive keeps a
   refusal under the request's key and it emptied the page.
 
+## Decided in Phase 3c
+
+- **Away days are `absence` rows** (`meals/away.py`), `first_day` to
+  `last_day`, both counted, at most 92 days. Only approved rows make
+  someone away. They are changed in place, and cancelling keeps the row
+  (`cancelled`); every change is in `change_log`. Overlap is checked in the
+  service under the member's row lock (no `btree_gist`).
+- **Meals follow as entries:** on each away day every session that is on
+  becomes own 0 with the Not eating mark (✗), guest meals kept; today's
+  closed or confirmed sessions are left for a member and listed. One guard
+  where defaults are read means a default never counts on an approved
+  away day (the live count, confirming, a session turned on). Billing
+  still reads only `meal_entry`.
+- **Back to the usual meals:** days that stop being away are put back with
+  Undo on unconfirmed days, and get the default written on confirmed ones.
+- **Who may change them:** a member their own, from today on (the past part
+  stays); on an away day a member's own change, ✓ and ✗ are refused and
+  Plan days skips the day (`away`). The owner and every manager manage
+  anyone's, past days included, the owner's too.
+- **Past days are a request:** a member's away days that start before
+  today are one `pending` row, answered on Needs you and Change requests;
+  approving writes the meals as an owner's add does. Requests carry no
+  guest meals.
+- **Guest meals over the range:** a count per session is written on every
+  away day (for a member, today and later); left empty, saved ones stay.
+- **Everyone sees it with no extra read:** `GET /meals/today` gives `away`
+  (today to the end of this month, of those living here today) and
+  `my_planned_until`; `GET /members` gives `away_until`; the grid's members
+  give `away`. Every away, plan and undo answer carries what Home and the
+  cached grid need (`todayWithAway`, `gridWithAway` in `utils/away.ts`); a
+  grid save of my own later day marks today's meals stale.
+- **Home's I'm away… and Plan days… show their state in words and a
+  tint** ("· until 9 Dec"), not `aria-pressed`: they open a dialog, they
+  don't toggle.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -638,11 +673,16 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   are changed and joined. A member doesn't see their own stays. The member
   isn't told of a correction until the Inbox (Phase 8). Corrections to a
   closed month wait for month close (Phase 6). The Edit form's join date
-  asks for no meals: days it adds are 0. A member still living in the home
-  but out for some days has only Plan days → Not eating, for future days
-  (Away days, Phase 3c).
+  asks for no meals: days it adds are 0.
 - **The Deactivate dialog doesn't say** that meals from a past day are
   removed.
+- **Away days (Phase 3c):** none without a last day (a member away for
+  good is deactivated); no guest meals on a request; nobody is told of
+  away days or a request's answer until the Inbox (Phase 8); away days
+  reaching into a closed month wait for month close (Phase 6); away days
+  aren't trimmed when a stay is shortened or a member deactivated (days
+  outside a stay are never read); Home's away line looks to the end of
+  this month only.
 
 ## Deferred decisions
 

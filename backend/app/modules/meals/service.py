@@ -25,6 +25,7 @@ from app.modules.homes.dates import (
 from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
 from app.modules.meals.constants import (
+    AWAY_ON_DAY,
     BEFORE_FIRST_MONTH,
     CONFIRMATION_STAYS,
     MEALS_OUTSIDE,
@@ -44,6 +45,8 @@ from app.modules.meals.constants import (
     TOO_EARLY,
 )
 from app.modules.meals.models import (
+    Absence,
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -58,6 +61,7 @@ from app.modules.meals.schemas import (
     ConfirmedOut,
     ConfirmIn,
     DayTotalOut,
+    GridAwayOut,
     GridEntryOut,
     GridMemberOut,
     GridSessionOut,
@@ -73,6 +77,7 @@ from app.modules.meals.schemas import (
     MealSessionOut,
     NewMealSessionIn,
     SessionDayOut,
+    TodayAwayOut,
     TodayMemberOut,
     TodaySessionOut,
     TodaysMealsOut,
@@ -565,6 +570,7 @@ def save_meal_entry(
     meal_session = get_meal_session(session, member.home_id, data.meal_session_id)
     check_can_change(session, editor, meal_session, data.served_on, now)
     check_lives_on(session, member, data.served_on)
+    check_not_away(session, editor, member, data.served_on)
     entry = put_entry(
         session,
         editor,
@@ -1738,9 +1744,9 @@ def meals_between(
 ) -> list[Meal]:
     """A home's meals from ``start`` up to the day before ``end`` (B44, B81).
 
-    The saved entries, and for each member living in the home, in each
-    session that is on and not confirmed, the default where nothing was set,
-    on today and earlier days only.
+    The saved entries, and for each member living in the home and not away,
+    in each session that is on and not confirmed, the default where nothing
+    was set, on today and earlier days only.
 
     Args:
         session: The database session.
@@ -1768,6 +1774,8 @@ def meals_between(
         )
     ).all()
     sessions = sessions_on(session, home_id)
+    # A default never counts on an away day (B3).
+    away = away_between(session, home_id, start, end)
     found = [
         Meal(
             membership_id=member.id,
@@ -1782,6 +1790,10 @@ def meals_between(
         for day in dates_between(start, min(end - timedelta(days=1), today))
         for member in members
         if any(s.membership_id == member.id and stay_has(s, day) for s in stays)
+        and not any(
+            a.membership_id == member.id and a.first_day <= day <= a.last_day
+            for a in away
+        )
         for each in sessions
         if (each.id, day) not in confirmed
         and (member.id, each.id, day) not in keys
@@ -1829,6 +1841,20 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
         day.meal_session_id: session_day_out(viewer, day, names, zone) for day in days
     }
     asked = my_requests(session, viewer, today)
+    away = away_today(session, home_id, today)
+    # Away days to the end of this month, of those living here today: the
+    # line names them (B21).
+    living = {member.id for member in members}
+    coming = sorted(
+        (
+            each
+            for each in away_between(
+                session, home_id, today, last_meal_day(today) + timedelta(days=1)
+            )
+            if each.membership_id in living
+        ),
+        key=lambda each: each.first_day,
+    )
     return TodaysMealsOut(
         date=today,
         last_day=last_meal_day(today),
@@ -1863,10 +1889,63 @@ def todays_meals(session: Session, viewer: Membership, now: datetime) -> TodaysM
                     for each in sessions
                 ],
                 total=plates(e for e in entries if e.membership_id == member.id),
+                away_until=away.get(member.id),
             )
             for member in members
         ],
         my_membership_id=viewer.id if viewer in members else None,
+        away=[
+            TodayAwayOut(
+                id=each.id,
+                membership_id=each.membership_id,
+                first_day=each.first_day,
+                last_day=each.last_day,
+            )
+            for each in coming
+        ],
+        my_planned_until=my_planned_until(session, viewer, today),
+    )
+
+
+def my_planned_until(session: Session, viewer: Membership, today: date) -> date | None:
+    """The viewer's last planned day, for Home's Plan days button (B23).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        today: Today in the home.
+
+    Returns:
+        The last day after today, up to the end of this month, on which the
+        viewer answered a meal in a session that is on, their away days not
+        counted; None when there is none or they don't live here today.
+    """
+    if not lives_on(session, viewer, today):
+        return None
+    first, last = today + timedelta(days=1), last_meal_day(today)
+    on = [each.id for each in sessions_on(session, viewer.home_id)]
+    days = session.exec(
+        select(col(MealEntry.served_on)).where(
+            MealEntry.membership_id == viewer.id,
+            col(MealEntry.meal_session_id).in_(on),
+            col(MealEntry.served_on).between(first, last),
+            col(MealEntry.sure_at).is_not(None),
+        )
+    ).all()
+    away = [
+        each
+        for each in away_between(
+            session, viewer.home_id, first, last + timedelta(days=1)
+        )
+        if each.membership_id == viewer.id
+    ]
+    return max(
+        (
+            day
+            for day in days
+            if not any(each.first_day <= day <= each.last_day for each in away)
+        ),
+        default=None,
     )
 
 
@@ -1958,6 +2037,43 @@ def stay_has(stay: MembershipPeriod, day: date) -> bool:
         True from its start until the day before it ends.
     """
     return stay.starts_on <= day and (stay.ends_on is None or stay.ends_on > day)
+
+
+def check_not_away(
+    session: Session, editor: Membership, member: Membership, day: date
+) -> None:
+    """Refuse a member's change to their own meals on an away day (B6).
+
+    The owner and managers still change anyone's.
+
+    Args:
+        session: The database session.
+        editor: Who changes the meals.
+        member: Whose meals.
+        day: The date.
+
+    Raises:
+        HTTPException: 400 for a member away that day.
+    """
+    if editor.role not in STAFF and is_away(session, member, day):
+        raise HTTPException(400, AWAY_ON_DAY.format(day=day_text(day)))
+
+
+def is_away(session: Session, member: Membership, day: date) -> bool:
+    """Whether a member is away on a day.
+
+    Args:
+        session: The database session.
+        member: The member.
+        day: The date.
+
+    Returns:
+        True when approved away days of theirs cover the day.
+    """
+    return any(
+        each.membership_id == member.id
+        for each in away_between(session, member.home_id, day, day + timedelta(days=1))
+    )
 
 
 def check_lives_on(session: Session, member: Membership, day: date) -> None:
@@ -2100,6 +2216,7 @@ def meal_month(
         )
     ).all()
     billable = billable_meals(session, home.id, month)
+    away = sorted(away_between(session, home.id, month, end), key=lambda a: a.first_day)
     return MealMonthOut(
         month=month,
         months=months,
@@ -2123,6 +2240,7 @@ def meal_month(
                 days,
                 (first, last),
                 billable.get(member.id, Decimal(0)),
+                away,
             )
             for member in members
         ],
@@ -2168,8 +2286,9 @@ def grid_member(
     days: list[date],
     open_between: tuple[date, date],
     billable: Decimal,
+    away: Sequence[Absence],
 ) -> GridMemberOut:
-    """A member's column heading in the grid, with their days (B13, B15).
+    """A member's column heading in the grid, with their days (B13, B15, B20).
 
     Args:
         viewer: Who is asking.
@@ -2178,10 +2297,11 @@ def grid_member(
         days: The month's days.
         open_between: The first and last day ``viewer`` may set meals for.
         billable: Their billable meals that month.
+        away: The month's approved away days, everyone's, first day first.
 
     Returns:
         Their name, the days they lived in the home, the days of those whose
-        meals ``viewer`` may change, and their billable meals.
+        meals ``viewer`` may change, their billable meals and away days.
     """
     first, last = open_between
     lived = [
@@ -2196,6 +2316,11 @@ def grid_member(
         lived_days=lived,
         open_days=[day for day in lived if may_change and first <= day <= last],
         billable=billable,
+        away=[
+            GridAwayOut.model_validate(each, from_attributes=True)
+            for each in away
+            if each.membership_id == member.id
+        ],
     )
 
 
@@ -2255,3 +2380,48 @@ def living_between(
     # Someone who left and came back has two stays: listed once.
     by_id = {member.id: member for member in rows}
     return list(by_id.values())
+
+
+def away_today(
+    session: Session, home_id: uuid.UUID, today: date
+) -> dict[uuid.UUID, date]:
+    """Who is away today, with their last away day (B4).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        today: Today in the home.
+
+    Returns:
+        The last day of the approved away days covering today, by member.
+    """
+    return {
+        each.membership_id: each.last_day
+        for each in away_between(session, home_id, today, today + timedelta(days=1))
+    }
+
+
+def away_between(
+    session: Session, home_id: uuid.UUID, start: date, end: date
+) -> list[Absence]:
+    """A home's approved away days touching ``start`` up to the day before ``end``.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        start: The first day.
+        end: The day after the last.
+
+    Returns:
+        The away days.
+    """
+    return list(
+        session.exec(
+            select(Absence).where(
+                Absence.home_id == home_id,
+                Absence.status == AbsenceStatus.APPROVED,
+                col(Absence.first_day) < end,
+                col(Absence.last_day) >= start,
+            )
+        )
+    )

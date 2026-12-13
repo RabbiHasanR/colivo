@@ -12,6 +12,7 @@ from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
+    AbsenceStatus,
     MealChangeRequest,
     MealDefault,
     MealEntry,
@@ -33,7 +34,7 @@ from app.modules.meals.schemas import (
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
 from tests.meals.conftest import TODAY, Flat
-from tests.meals.test_api import old_fort_request
+from tests.meals.test_api import away_row, old_fort_request
 
 DHAKA = ZoneInfo("Asia/Dhaka")
 
@@ -2892,3 +2893,331 @@ def test_todays_meals_show_who_is_eating(
         "Maruf": [True, False],
         "Rabbi Hasan": [False, False],
     }
+
+
+def lunch_default(session: Session, flat: Flat) -> None:
+    """The home's default lunch of 1, for everyone."""
+    session.add(
+        MealDefault(
+            home_id=flat.home_id,
+            meal_session_id=flat.sessions["Lunch"].id,
+            own=Decimal(1),
+        )
+    )
+    session.flush()
+
+
+def test_no_default_counts_on_an_away_day(session: Session, flat: Flat) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf away 20-22 Nov, with no meal
+          written (as for a session turned on while he is away)
+    WHEN  the meals of 19-21 Nov are counted on 21 Nov
+    THEN  Maruf's default counts on 19 Nov only; Rabbi's on all three days
+    """
+    lunch_default(session, flat)
+    away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+
+    found = service.meals_between(
+        session, flat.home_id, date(2026, 11, 19), date(2026, 11, 22), TODAY
+    )
+
+    assert sorted(
+        m.served_on.day for m in found if m.membership_id == flat.maruf.id
+    ) == [19]
+    assert sorted(
+        m.served_on.day for m in found if m.membership_id == flat.rabbi.id
+    ) == [
+        19,
+        20,
+        21,
+    ]
+
+
+def test_confirming_writes_no_default_on_an_away_day(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN the home's default lunch of 1; Maruf away today, with no meal
+          written (as for a session turned on while he is away)
+    WHEN  Hijam confirms today's lunch
+    THEN  Rabbi's and Hijam's defaults are written as their meals; nothing
+          is written for Maruf
+    """
+    lunch_default(session, flat)
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-23")
+
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
+
+    written = session.exec(
+        select(MealEntry.membership_id).where(MealEntry.served_on == TODAY)
+    ).all()
+    assert sorted(written) == sorted([flat.rabbi.id, flat.hijam.id])
+
+
+def test_todays_meals_give_away_until_for_those_away_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Maruf is away 19-24 Nov and Hijam from 23 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  Maruf is away until 24 Nov; Hijam and Rabbi aren't away
+    """
+    away_row(session, flat.maruf, "2026-11-19", "2026-11-24")
+    away_row(session, flat.hijam, "2026-11-23", "2026-11-25")
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert {each.name: each.away_until for each in today.members} == {
+        "Hijam Shusil": None,
+        "Maruf": date(2026, 11, 24),
+        "Rabbi Hasan": None,
+    }
+
+
+def test_todays_meals_list_away_days_from_today_to_the_month_end(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov: Maruf is away 20-22 Nov, Hijam 26 Nov-2 Dec, Sadia was
+          away 10-15 Nov, Karim will be 1-3 Dec; Maruf's 28 Nov were
+          cancelled and his 25 Nov wait as a request
+    WHEN  Rabbi reads today's meals
+    THEN  `away` lists Hijam's and Maruf's, earliest first, each with its id;
+          the others are left out
+    """
+    sadia = new_member(session, flat.home_id, "Sadia", "+8801711000001")
+    karim = new_member(session, flat.home_id, "Karim", "+8801711000002")
+    hijams = away_row(session, flat.hijam, "2026-11-26", "2026-12-02")
+    marufs = away_row(session, flat.maruf, "2026-11-20", "2026-11-22")
+    away_row(session, sadia, "2026-11-10", "2026-11-15")
+    away_row(session, karim, "2026-12-01", "2026-12-03")
+    away_row(session, flat.maruf, "2026-11-28", "2026-11-28", AbsenceStatus.CANCELLED)
+    away_row(session, flat.maruf, "2026-11-25", "2026-11-25", AbsenceStatus.PENDING)
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert [
+        (each.id, each.membership_id, each.first_day, each.last_day)
+        for each in today.away
+    ] == [
+        (marufs.id, flat.maruf.id, date(2026, 11, 20), date(2026, 11, 22)),
+        (hijams.id, flat.hijam.id, date(2026, 11, 26), date(2026, 12, 2)),
+    ]
+
+
+def test_todays_meals_leave_out_away_days_of_members_not_living_here_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Lina moves in on 25 Nov and is away 27-28 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  her away days aren't listed: she doesn't live here today
+    """
+    lina = new_member(
+        session, flat.home_id, "Lina", "+8801711000003", joined_on=date(2026, 11, 25)
+    )
+    away_row(session, lina, "2026-11-27", "2026-11-28")
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.away == []
+
+
+def answer(
+    session: Session,
+    flat: Flat,
+    member: Membership,
+    kind: str,
+    day: str,
+    clock: MovableClock,
+    own: str = "1",
+    sure: bool | None = True,
+) -> None:
+    """``member`` answers ``kind`` on ``day``: eating 1, or Not eating with own 0."""
+    service.put_entry(
+        session,
+        member,
+        member,
+        flat.sessions[kind].id,
+        date.fromisoformat(day),
+        own=Decimal(own),
+        sure=sure,
+        now=clock(),
+    )
+    session.flush()
+
+
+def test_my_planned_until_is_my_last_answered_day_after_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Rabbi answered eating today, Not eating at lunch on
+          24 Nov and eating at dinner on 26 Nov
+    WHEN  Rabbi reads today's meals
+    THEN  his last planned day is 26 Nov
+    """
+    answer(session, flat, flat.rabbi, "Lunch", "2026-11-21", clock)
+    answer(session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="0")
+    answer(session, flat, flat.rabbi, "Dinner", "2026-11-26", clock)
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.my_planned_until == date(2026, 11, 26)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda session, flat, clock: (
+            answer(session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="0"),
+            away_row(session, flat.rabbi, "2026-11-24", "2026-11-25"),
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.rabbi, "Breakfast", "2026-11-24", clock
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.rabbi, "Lunch", "2026-11-24", clock, own="2", sure=None
+        ),
+        lambda session, flat, clock: answer(
+            session, flat, flat.maruf, "Lunch", "2026-11-24", clock
+        ),
+        lambda session, flat, clock: None,
+    ],
+    ids=[
+        "on my away days",
+        "in an off session",
+        "saved, not answered",
+        "another member's",
+        "nothing",
+    ],
+)
+def test_my_planned_until_counts_my_answers_in_sessions_on_off_my_away_days(
+    session: Session, flat: Flat, clock: MovableClock, given: object
+) -> None:
+    """
+    GIVEN on 21 Nov, the only meal after today is Rabbi's on his away days,
+          or in Breakfast (off), or saved as 2 without an answer, or
+          Maruf's; or there is none
+    WHEN  Rabbi reads today's meals
+    THEN  he has no planned day
+    """
+    given(session, flat, clock)  # type: ignore[operator]
+
+    today = service.todays_meals(session, flat.rabbi, clock())
+
+    assert today.my_planned_until is None
+
+
+def test_my_planned_until_is_null_for_someone_not_living_here_today(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN on 21 Nov, Lina moves in on 25 Nov and answered eating on 26 Nov
+    WHEN  Lina reads today's meals
+    THEN  she has no planned day: she doesn't live here today
+    """
+    lina = new_member(
+        session, flat.home_id, "Lina", "+8801711000003", joined_on=date(2026, 11, 25)
+    )
+    answer(session, flat, lina, "Lunch", "2026-11-26", clock)
+
+    today = service.todays_meals(session, lina, clock())
+
+    assert today.my_planned_until is None
+
+
+@pytest.mark.parametrize(
+    ("own", "sure"),
+    [("2", None), ("1", True), ("0", True)],
+    ids=["a count", "I'm eating", "not eating"],
+)
+def test_a_member_cant_change_their_own_meals_on_an_away_day(
+    session: Session, flat: Flat, clock: MovableClock, own: str, sure: bool | None
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10:00 on 21 Nov
+    WHEN  he sets today's lunch to 2, or says ✓ I'm eating, or ✗
+    THEN  it is refused with 400 "You're away on 21 Nov 2026. Shorten your
+          away days first."; nothing is saved
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+    data = meals(flat, flat.maruf, own=own).model_copy(update={"sure": sure})
+
+    with pytest.raises(HTTPException) as refused:
+        service.save_meal_entry(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "You're away on 21 Nov 2026. Shorten your away days first.",
+    )
+    assert (
+        service.entry_of(session, flat.maruf.id, flat.sessions["Lunch"].id, TODAY)
+        is None
+    )
+
+
+def test_the_owner_still_changes_an_away_members_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10:00 on 21 Nov
+    WHEN  Rabbi (owner) sets Maruf's lunch today to 1
+    THEN  it is saved
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    saved = service.save_meal_entry(
+        session, flat.rabbi, meals(flat, flat.maruf), clock()
+    )
+
+    assert saved.own == Decimal(1)
+
+
+def test_a_member_can_still_ask_to_change_on_an_away_day(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; lunch closed at noon on 21 Nov
+    WHEN  at 12:30 he asks to change today's lunch to 2 and 1 guest
+    THEN  the request is saved, waiting for the owner or a manager
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), AFTER_LUNCH)
+
+    assert asked.status == RequestStatus.PENDING
+
+
+def test_a_member_away_asks_to_change_an_open_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov; it is 10 am, lunch is still open
+    WHEN  he asks to change today's lunch to 2 and 1 guest
+    THEN  the request is saved, waiting for the owner or a manager
+    """
+    away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+
+    asked = requests.ask_change(session, flat.maruf, ask(flat), clock())
+
+    assert asked.status == RequestStatus.PENDING
+
+
+def test_todays_meals_never_carry_a_note(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is away 21-22 Nov, "Visiting family"
+    WHEN  Hijam reads today's meals
+    THEN  they say Maruf is away until 22 Nov; the note is nowhere in them
+    """
+    days = away_row(session, flat.maruf, "2026-11-21", "2026-11-22")
+    days.note = "Visiting family"
+    session.flush()
+
+    today = service.todays_meals(session, flat.hijam, clock())
+
+    assert "Visiting family" not in today.model_dump_json()
+    assert {each.name: each.away_until for each in today.members}["Maruf"] == date(
+        2026, 11, 22
+    )

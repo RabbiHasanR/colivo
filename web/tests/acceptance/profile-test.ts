@@ -71,6 +71,7 @@ module('Acceptance | profile', function (hooks) {
     assert.dom('[data-test-profile-name]').hasText('Rabbi H.');
     assert.deepEqual(await log.sent(), [
       `GET members/${owner.id}/stays`,
+      `GET away-days?membership_id=${owner.id}`,
       `PATCH members/${owner.id}`,
     ]);
   });

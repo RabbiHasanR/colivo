@@ -4,12 +4,14 @@ import { action } from '@ember/object';
 import type Owner from '@ember/owner';
 import { concat } from '@ember/helper';
 import { service } from '@ember/service';
+import type { AwayDay } from '../../services/meals';
 import type MembersService from '../../services/members';
 import type { Member, Stays } from '../../services/members';
 import type SessionService from '../../services/session';
 import { canEditDetails } from '../../utils/members';
 import { eq } from '../../utils/template';
 import FormCard from '../ui/form-card';
+import AwayDaysCard from './away-days-card';
 import DeactivateDialog from './deactivate-dialog';
 import EditMemberForm from './edit-member-form';
 import MemberCard from './member-card';
@@ -24,6 +26,8 @@ interface MemberPageSignature {
     memberId: string;
     /** Their stays, as the route read them (B4). */
     stays?: Stays;
+    /** Their away days, as the route read them (B11). */
+    away?: AwayDay[];
   };
 }
 
@@ -84,6 +88,11 @@ export default class MemberPage extends Component<MemberPageSignature> {
     this.dialog = null;
   }
 
+  /** Their away days, when read: none is still a card, to add some (B11). */
+  get away(): { list: AwayDay[] } | null {
+    return this.args.away ? { list: this.args.away } : null;
+  }
+
   get stays(): Stays | undefined {
     return this.readAgain ?? this.args.stays;
   }
@@ -122,6 +131,9 @@ export default class MemberPage extends Component<MemberPageSignature> {
         {{/if}}
         {{#if this.stays}}
           <StaysCard @member={{member}} @stays={{this.stays}} />
+        {{/if}}
+        {{#if this.away}}
+          <AwayDaysCard @member={{member}} @away={{this.away.list}} />
         {{/if}}
         {{#if (eq this.dialog "deactivate")}}
           <DeactivateDialog
