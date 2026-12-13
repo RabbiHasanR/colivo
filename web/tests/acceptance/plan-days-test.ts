@@ -13,6 +13,7 @@ import {
   mealMonth,
   mealMonthApi,
   planMealsApi,
+  saveMealsApi,
   plannedMealsApi,
   plannedRun,
   todayMember,
@@ -433,5 +434,40 @@ module('Acceptance | plan days', function (hooks) {
       },
     ]);
     assert.dom(`[data-test-planned-run="${away.id}"]`).doesNotExist();
+  });
+
+  test("after I change my own later day on the grid, Home reads today's meals again", async function (assert) {
+    // GIVEN Rabbi (owner) opened Home, then Meals, on 21 Nov
+    // WHEN  he sets his own lunch on 23 Nov, or Maruf's, on the grid, then
+    //       goes back to Home
+    // THEN  after his own, today's meals are read again (its last planned
+    //       day may have changed); after Maruf's, they aren't
+    const cases: Array<[string, boolean]> = [
+      [RABBI_ID, true],
+      [MARUF_ID, false],
+    ];
+    for (const [whose, readAgain] of cases) {
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        mealMonthApi(mealMonth()),
+        saveMealsApi({ member_total: '1', cook_for: '0', cook_for_total: '0' }),
+      );
+      await visit('/');
+      await click('[data-test-nav-meals]');
+      log.clear();
+
+      await click(`[data-test-cell="${whose}:${LUNCH_ID}:2026-11-23"]`);
+      await click('[data-test-meal-dialog] [data-test-more="own"]');
+      await click('[data-test-meal-save]');
+      await click('[data-test-nav-home]');
+
+      assert.strictEqual(
+        (await log.sent()).includes('GET meals/today'),
+        readAgain,
+        whose,
+      );
+    }
   });
 });

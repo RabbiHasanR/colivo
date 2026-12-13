@@ -289,7 +289,7 @@ No new endpoint or input: no new 403, 404 or 422.
 - [x] T23.3 unit — `test_my_planned_until_is_null_for_someone_not_living_here_today` ✅
 - [x] T23.4 unit — `test_a_plan_and_an_undo_answer_my_planned_until` ✅ (`test_eating.py`, parameterised): a plan on 26 Nov → 26 Nov; undoing it → null
 - [x] T23.5 unit — `test_away_days_answer_my_planned_until` ✅ (`test_away.py`): Rabbi planned 26 Nov; adding his away days 25–27 Nov answers null
-- [x] T23.6 web integration — Plan days… reads "Plan days · until 25 Nov" while `my_planned_until` is set, and "Plan days…" when it isn't (parameterised)
-- [x] T23.7 web integration — after a Plan days save, the button shows the answer's date with no second read
-- [x] T23.8 web integration — after I save away days, the button shows the answer's `my_planned_until`
-- [x] T23.9 web acceptance — the owner saves their own cell on a later day on the grid, then opens Home: today is read again (the only time)
+- [x] T23.6 web integration — Plan days… reads "Plan days · until 25 Nov" while `my_planned_until` is set, and "Plan days…" when it isn't ✅ (parameterised)
+- [x] T23.7 web integration — after a Plan days save, the button shows the answer's date with no second read ✅
+- [x] T23.8 web integration — after I save away days, the button shows the answer's `my_planned_until` ✅
+- [x] T23.9 web acceptance — the owner saves their own cell on a later day on the grid, then opens Home ✅: today is read again (the only time)

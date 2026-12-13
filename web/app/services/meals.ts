@@ -325,6 +325,16 @@ export default class MealsService extends Service {
     this.showSaved(content);
     // A count of an answered meal is part of its planned run (B66).
     this.store.markStale('meal-plan');
+    // My own later day may change my last planned day, which only today's
+    // meals know (B23): read them again when next shown.
+    const { today } = this;
+    if (
+      today &&
+      fields.membership_id === today.my_membership_id &&
+      fields.served_on > today.date
+    ) {
+      this.store.markStale('todays-meals');
+    }
   }
 
   /**
@@ -672,13 +682,19 @@ export default class MealsService extends Service {
    * A change's meals on the page (B62, B82): today's on Home, and its
    * month's in the cached grid; planned runs are read again.
    */
-  private showChanges(answer: Pick<MealPlan, 'today' | 'month'>): void {
+  private showChanges(
+    answer: Pick<MealPlan, 'today' | 'month' | 'my_planned_until'>,
+  ): void {
     if (this.today && answer.today) {
       const { sessions, cook_for_total, members } = withChange(
         this.today,
         answer.today,
       );
       this.showToday({ sessions, cook_for_total, members });
+    }
+    // My last planned day, for Plan days… (B23).
+    if (this.today) {
+      this.showToday({ my_planned_until: answer.my_planned_until });
     }
     const change = answer.month;
     if (change) {

@@ -122,6 +122,11 @@ const ASK_FOR_GUESTS = 'Bringing a guest? Ask to change.';
 const SET = 'border-primary bg-primary-tint text-primary';
 const UNSET = 'border-line text-muted';
 
+/** Plan days…, with my last planned day while I have one (B23). */
+function planLabel(until: string | null): string {
+  return until ? `Plan days · until ${dayMonth(until)}` : 'Plan days…';
+}
+
 /** I'm away…, with my last away day while I'm away today (B22). */
 function awayLabel(me: TodayMember): string {
   return me.away_until
@@ -165,6 +170,11 @@ export default class MyMealsToday extends Component {
   @tracked refusal: string | null = null;
   /** Plan days is open (B60). */
   @tracked planning = false;
+
+  /** My last planned day after today, from today's meals (B23). */
+  get plannedUntil(): string | null {
+    return this.meals.today?.my_planned_until ?? null;
+  }
   /** I'm away is open (B1). */
   @tracked away = false;
   /** The locked session I am asking to change, while its popup is open. */
@@ -541,10 +551,11 @@ export default class MyMealsToday extends Component {
             {{/if}}
             <button
               type="button"
-              class="min-h-touch rounded-field border border-line px-2.5 text-xs font-semibold text-muted"
+              class="min-h-touch rounded-field border px-2.5 text-xs font-semibold
+                {{if this.plannedUntil SET UNSET}}"
               data-test-plan-days
               {{on "click" (fn this.plan true)}}
-            >Plan days…</button>
+            >{{planLabel this.plannedUntil}}</button>
             <button
               type="button"
               class="min-h-touch rounded-field border px-2.5 text-xs font-semibold

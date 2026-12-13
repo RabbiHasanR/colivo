@@ -15,6 +15,7 @@ import {
   awayDay,
   awayDaysApi,
   planMealsApi,
+  plannedMealsApi,
   undoMealsApi,
   refuseMealsApi,
   saveMealsApi,
@@ -945,6 +946,80 @@ module('Integration | Component | meals/my-meals-today', function (hooks) {
 
       assert.dom('[data-test-away-days]').hasText(text);
     }
+  });
+
+  test('Plan days… says my last planned day', async function (assert) {
+    // GIVEN Maruf's last planned day is 25 Nov, or he has none
+    // WHEN  My meals today is rendered
+    // THEN  the button reads "Plan days · until 25 Nov", or "Plan days…"
+    const meals = this.owner.lookup('service:meals');
+    const cases: Array<[string | null, string]> = [
+      ['2026-11-25', 'Plan days · until 25 Nov'],
+      [null, 'Plan days…'],
+    ];
+    for (const [plannedUntil, text] of cases) {
+      meals.today = { ...marufsDay, my_planned_until: plannedUntil };
+
+      await render(<template><MyMealsToday /></template>);
+
+      assert.dom('[data-test-plan-days]').hasText(text);
+    }
+  });
+
+  test("after a Plan days save, Plan days… says the answer's last planned day", async function (assert) {
+    // GIVEN Maruf has no planned day
+    // WHEN  he plans Not eating for the next 3 days and saves
+    // THEN  the button reads "Plan days · until 23 Nov", from the answer:
+    //       today's meals aren't read again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      plannedMealsApi(),
+      planMealsApi([marufsDay], [], { my_planned_until: '2026-11-23' }),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = marufsDay;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-plan-days]');
+    await click('[data-test-plan-not-eating]');
+    await click('[data-test-plan-for="days"]');
+    await click('[data-test-plan-save]');
+
+    assert.deepEqual(await log.sent(), [
+      'GET meal-entries/planned',
+      'POST meal-entries/plan',
+    ]);
+    assert.dom('[data-test-plan-days]').hasText('Plan days · until 23 Nov');
+  });
+
+  test("after saving away days, Plan days… says the answer's last planned day", async function (assert) {
+    // GIVEN Maruf's last planned day is 23 Nov
+    // WHEN  he says he's away from today to 23 Nov, and the answer has no
+    //       planned day left
+    // THEN  the button reads "Plan days…", from the answer: today's meals
+    //       aren't read again
+    const log = requestLog();
+    const planned = { ...marufsDay, my_planned_until: '2026-11-23' };
+    worker.use(
+      log.handler,
+      awayDaysApi([]),
+      addAwayApi(
+        awayChanged(awayDay('away-1', '2026-11-21', '2026-11-23'), planned, {
+          my_planned_until: null,
+        }),
+      ),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.today = planned;
+    await render(<template><MyMealsToday /></template>);
+
+    await click('[data-test-away-days]');
+    await fillIn('[data-test-away-to]', '2026-11-23');
+    await click('[data-test-away-save]');
+
+    assert.deepEqual(await log.sent(), ['GET away-days', 'POST away-days']);
+    assert.dom('[data-test-plan-days]').hasText('Plan days…');
   });
 
   test("when I'm away today I still ask to change, open meals too", async function (assert) {
