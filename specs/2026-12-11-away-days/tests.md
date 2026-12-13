@@ -246,3 +246,50 @@ tint.
 ### End of phase
 
 - [x] E2E — `web/e2e/away-days.spec.ts` ✅, as in plan.md
+
+## Group 6 — Home shows away days and plans
+
+Backend acceptance: `backend/tests/meals/test_api.py::test_today_lists_coming_away_days_and_my_last_planned_day`
+— GIVEN today is 21 Nov; Maruf is away 20–22 Nov, Hijam 26–27 Nov, and
+Sadia's 24 Nov waits as a request; Rabbi planned Not eating on 25 Nov;
+WHEN Rabbi reads `GET /meals/today`; THEN `away` is Maruf 20–22 Nov then
+Hijam 26–27 Nov (each with `id`), and `my_planned_until` is 25 Nov.
+Web acceptance: `web/tests/acceptance/away-days-test.ts` › Home shows
+coming away days and my away days and plans on the buttons — Maruf, away
+20–22 Nov with a plan on 25 Nov, sees "Away: Maruf, 20–22 Nov; Hijam,
+26–27 Nov", "I'm away · until 22 Nov" and "Plan days · until 25 Nov".
+
+Design choices approved with the sketch (13 Dec 2026): `away` items are
+`id`, `membership_id`, `first_day`, `last_day` (the name comes from
+`today.members`); the line reuses `daysText` ("30 Nov – 2 Dec"); each away
+days listed on its own; the plan, undo and away answers carry
+`my_planned_until`, and a grid save of my own later day marks `today`
+stale; the buttons show their state in words and tint, no `aria-pressed`.
+No new endpoint or input: no new 403, 404 or 422.
+
+### B21 — Home's line lists away days from today to the month end
+
+- [x] T21.1 unit — `test_todays_meals_list_away_days_from_today_to_the_month_end` (`test_service.py`): Maruf 20–22 Nov and Hijam 26 Nov–2 Dec are listed, earliest first, with `id`; Sadia's 10–15 Nov, Karim's 1–3 Dec, a cancelled one and a pending one are not
+- [x] T21.2 unit — `test_todays_meals_leave_out_away_days_of_members_not_living_here_today`: Lina, who moves in on 25 Nov with away days 27–28 Nov, isn't listed
+- [x] T21.3 web unit — `awayText` (parameterised): one ("Away: Maruf, 20–22 Nov"), two in turn, one day ("Hijam, 26 Nov"), across months ("Hijam, 30 Nov – 2 Dec"), none → null. **Changes T4.2** (`awayTodayText` is replaced)
+- [x] T21.4 web integration — Today's meals shows the line, and no line when `away` is empty. **Changes T4.3** (the words)
+- [x] T21.5 web unit — `todayWithAway` (parameterised): adds new approved ones, replaces by `id`, drops cancelled and next month's ones, sorts earliest first
+- [x] T21.6 web integration — after I save away days on Home, the line comes from the answer with no second read. **Changes T4.4** (the words)
+- [x] T21.7 — **changes** the words only, in the group 2 web acceptance test (`away-days-test.ts`), group 4's approval test (`change-requests-test.gts`) and the e2e (`away-days.spec.ts`)
+
+### B22 — I'm away… shows I'm away today
+
+- [x] T22.1 web integration — My meals today's button reads "I'm away · until 22 Nov" while `away_until` is set, and "I'm away…" when it isn't (parameterised)
+- [ ] T22.2 backend _(not selected: `away_until` is built and tested, T4.1)_
+
+### B23 — Plan days… shows my last planned day
+
+- [x] T23.1 unit — `test_my_planned_until_is_my_last_answered_day_after_today` (`test_service.py`): Rabbi answered eating on 21 Nov (today), Not eating on 24 Nov and eating on 26 Nov; the answer is 26 Nov
+- [x] T23.2 unit — `test_my_planned_until_counts_only_my_answers_in_sessions_that_are_on_off_my_away_days` (parameterised): only answers on my away days, only in an off session, only saved but not answered, only another member's answers, or nothing → null
+- [x] T23.3 unit — `test_my_planned_until_is_null_for_someone_not_living_here_today`
+- [x] T23.4 unit — `test_a_plan_and_an_undo_answer_my_planned_until` (`test_eating.py`, parameterised): a plan on 26 Nov → 26 Nov; undoing it → null
+- [x] T23.5 unit — `test_away_days_answer_my_planned_until` (`test_away.py`): Rabbi planned 26 Nov; adding his away days 25–27 Nov answers null
+- [x] T23.6 web integration — Plan days… reads "Plan days · until 25 Nov" while `my_planned_until` is set, and "Plan days…" when it isn't (parameterised)
+- [x] T23.7 web integration — after a Plan days save, the button shows the answer's date with no second read
+- [x] T23.8 web integration — after I save away days, the button shows the answer's `my_planned_until`
+- [x] T23.9 web acceptance — the owner saves their own cell on a later day on the grid, then opens Home: today is read again (the only time)

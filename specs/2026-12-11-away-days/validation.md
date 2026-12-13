@@ -106,7 +106,7 @@ too, and a member's own away days and plans on its buttons. Changes B4._
 - B21 — Home shows everyone one line, "Away: Maruf, 12–15 Dec; Hijam,
   20–22 Dec", for each member's approved away days from today to the end
   of this month, earliest first (one day: "Maruf, 12 Dec"; across months:
-  "30 Dec–2 Jan"); waiting requests don't show; nobody away, no line. It
+  "30 Dec – 2 Jan"); waiting requests don't show; nobody away, no line. It
   comes with today's meals, with no other read. Changes B4. [backend]
   [web]
 - B22 — On my Home, **I'm away…** is pressed and reads "I'm away · until
