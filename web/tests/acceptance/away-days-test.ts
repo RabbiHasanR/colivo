@@ -345,4 +345,62 @@ module('Acceptance | away days', function (hooks) {
       )
       .doesNotExist();
   });
+
+  test.todo(
+    'acceptance: Home shows coming away days and my away days and plans on the buttons',
+    async function (assert) {
+      // GIVEN on 21 Nov, Maruf (a member) is away 20-22 Nov and planned a
+      //       meal on 25 Nov; Hijam is away 26-27 Nov
+      // WHEN  Maruf opens Home
+      // THEN  it says "Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov", I'm away…
+      //       reads "I'm away · until 22 Nov" and Plan days… "Plan days ·
+      //       until 25 Nov", from today's meals alone
+      const log = requestLog();
+      const maruf = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
+      maruf.away_until = '2026-11-22';
+      worker.use(
+        log.handler,
+        loggedInAs('member'),
+        todaysMealsApi(
+          todaysMeals({
+            members: [
+              todayMember(
+                HIJAM_ID,
+                'Hijam Shusil',
+                ['1.0', '0'],
+                ['1.0', '0'],
+                '2',
+              ),
+              maruf,
+            ],
+            my_membership_id: MARUF_ID,
+            away: [
+              {
+                id: 'away-1',
+                membership_id: MARUF_ID,
+                first_day: '2026-11-20',
+                last_day: '2026-11-22',
+              },
+              {
+                id: 'away-2',
+                membership_id: HIJAM_ID,
+                first_day: '2026-11-26',
+                last_day: '2026-11-27',
+              },
+            ],
+            my_planned_until: '2026-11-25',
+          }),
+        ),
+      );
+
+      await visit('/');
+
+      assert
+        .dom('[data-test-away-today]')
+        .hasText('Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov');
+      assert.dom('[data-test-away-days]').hasText("I'm away · until 22 Nov");
+      assert.dom('[data-test-plan-days]').hasText('Plan days · until 25 Nov');
+      assert.deepEqual(await log.sent(), ['GET auth/me', 'GET meals/today']);
+    },
+  );
 });
