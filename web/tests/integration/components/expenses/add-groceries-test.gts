@@ -181,4 +181,95 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       assert.dom(where).hasText(words);
     });
   }
+
+  /** Fill in Maruf's ৳450 of groceries with a receipt, and press Save. */
+  async function saveMarufs(): Promise<void> {
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+  }
+
+  test('after a save the form is empty, and the next groceries get a new id', async function (assert) {
+    // GIVEN Maruf saved ৳450 of groceries
+    // WHEN  he fills the form in again and saves
+    // THEN  the form was empty after the first save; the second save has
+    //       another id, so it is a new entry
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await saveMarufs();
+    assert.dom('[data-test-groceries-amount]').hasValue('');
+    assert.dom('[data-test-groceries-items]').hasValue('');
+
+    await saveMarufs();
+
+    assert.notStrictEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  test('Save after a failed send sends the same id again', async function (assert) {
+    // GIVEN Maruf's save of ৳450 of groceries failed on the server
+    // WHEN  he presses Save groceries again
+    // THEN  the second send has the same id, so the API saves it once
+    const sent: GroceryFields[] = [];
+    let failed = false;
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/groceries', async ({ request }) => {
+        sent.push((await request.json()) as GroceryFields);
+        if (failed) {
+          return HttpResponse.json(
+            { success: true, message: 'Groceries saved', data: entry() },
+            { status: 201 },
+          );
+        }
+        failed = true;
+        return HttpResponse.json(
+          { success: false, message: 'Something went wrong.' },
+          { status: 500 },
+        );
+      }),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await saveMarufs();
+
+    await click('[data-test-save-groceries]');
+
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  test('a 409 shows its message on the form', async function (assert) {
+    // GIVEN the API says this entry's id was saved with other details (409)
+    // WHEN  Maruf saves his groceries
+    // THEN  the form shows the API's words
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/groceries', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'That entry was already saved with other details.',
+            errors: ['That entry was already saved with other details.'],
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+
+    await saveMarufs();
+
+    assert
+      .dom('[data-test-groceries-error]')
+      .hasText('That entry was already saved with other details.');
+  });
 });

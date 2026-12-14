@@ -149,9 +149,21 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         paid_from: 'pocket',
       });
     } catch (error) {
+      // Not saved: the same id goes with the next try, so a save whose
+      // answer was lost is saved once (B9).
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
+      return;
     }
+    this.startAfresh();
+  }
+
+  /** Saved: the next groceries are a new entry, with an id of their own. */
+  private startAfresh(): void {
+    this.id = newId();
+    this.amount = '';
+    this.items = '';
+    this.receipt = null;
   }
 
   <template>

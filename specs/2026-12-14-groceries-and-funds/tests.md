@@ -82,8 +82,9 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [x] T9.1 unit — `test_a_save_sent_twice_is_saved_once` ✅
 - [x] T9.2 unit — `test_an_id_already_used_for_something_else_is_refused` ✅ (other values, another home's: 409, parametrised)
 - [x] T9.3 integration — the repeat answers 200 with the saved entry ✅
-- [x] T9.4 web integration — Save after a failed send sends the same id again
-- [x] T9.5 web integration — a 409 shows its message on the form
+- [x] T9.4 web integration — Save after a failed send sends the same id again ✅
+- [x] T9.5 web integration — a 409 shows its message on the form ✅
+- [x] T9.6 web integration — after a save the form is empty and the next groceries get a new id _(added while building: without it a second entry reused the first one's id)_ ✅
 
 ### B10 — Wrong person 403, not waiting 409, another home 404
 
