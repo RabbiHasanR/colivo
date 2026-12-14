@@ -1,0 +1,14 @@
+from decimal import Decimal
+
+# Groceries and funds (Phase 4, FR-68 to FR-70, FR-104, FR-105).
+
+# The grocery fund shows "Running low" when its cash is under this (B23).
+GROCERY_FUND_LOW = Decimal(500)
+
+# Spending, giving or handing over more than you hold (B20, B26, B30).
+NOT_ENOUGH_MONEY = "Can't save: not enough money."
+GIVE_MORE_THAN_HELD = "You can't give more than the cash you hold."
+SEND_MORE_THAN_HELD = "Can't send: more than you hold."
+
+# Removing a holder who still holds cash (B32).
+STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
