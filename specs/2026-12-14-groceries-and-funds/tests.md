@@ -206,7 +206,7 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 
 ### B22 — Two spends at once can't both pass the cap
 
-- [x] T22.1 unit — `test_two_spends_at_once_cannot_both_pass_the_cap` (Hijam holds ৳500; two sessions spend ৳400 each at the same moment: one saved, one "not enough money")
+- [x] T22.1 unit — `test_two_spends_at_once_cannot_both_pass_the_cap` ✅ (Hijam holds ৳500; two sessions spend ৳400 each at the same moment: one saved, one "not enough money")
 
 ### B23 — Expenses → Grocery fund shows the totals, the holders' cash and the month
 

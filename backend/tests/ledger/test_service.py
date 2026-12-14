@@ -1,9 +1,11 @@
+import threading
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from sqlalchemy import Engine, text
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
@@ -1264,3 +1266,90 @@ def test_the_cost_per_meal_counts_the_whole_of_fund_groceries(
     assert service.confirmed_groceries(
         session, flat.home_id, date(2026, 11, 1)
     ) == Decimal("450.00")
+
+
+def test_two_spends_at_once_cannot_both_pass_the_cap(engine: Engine) -> None:
+    """
+    GIVEN the owner of a home holds ৳500 of its grocery fund, committed
+    WHEN  he records two ৳400 groceries from the fund at the same moment, on
+          two connections
+    THEN  one is saved and the other is refused "Can't save: not enough
+          money."; he holds ৳100
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0004", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000004", Role.OWNER)
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.grocery_fund(setup, home.id)
+        service.record_fund_in(
+            setup,
+            owner,
+            FundInIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                occurred_on=now.date(),
+                amount=Decimal(500),
+                receipt_id=a_receipt(setup, owner).id,
+            ),
+            now,
+        )
+        receipt_ids = [a_receipt(setup, owner).id for _ in range(2)]
+        setup.commit()
+        home_id, owner_id, fund_id = home.id, owner.id, fund.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def spend(receipt_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            buyer = own.get_one(Membership, owner_id)
+            start.wait()
+            try:
+                service.record_groceries(
+                    own,
+                    buyer,
+                    GroceryIn(
+                        id=uuid.uuid7(),
+                        occurred_on=now.date(),
+                        amount=Decimal(400),
+                        items="Rice",
+                        receipt_id=receipt_id,
+                        paid_from=PaidFrom.GROCERY_FUND,
+                    ),
+                    now,
+                )
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=spend, args=(each,)) for each in receipt_ids]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == ["Can't save: not enough money.", "saved"]
+        with Session(engine) as check:
+            assert service.held_cash(check, fund_id, owner_id) == Decimal(100)
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(text("DELETE FROM person WHERE phone = '+8801500000004'"))
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
