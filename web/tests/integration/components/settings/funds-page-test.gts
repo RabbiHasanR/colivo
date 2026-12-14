@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import { click, findAll, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -104,4 +105,41 @@ module('Integration | Component | settings/funds-page', function (hooks) {
     assert.dom('[data-test-fund] button').doesNotExist();
     assert.dom('[data-test-save-keepers]').doesNotExist();
   });
+
+  const refusals = [
+    [400, "Shusil isn't a current member."],
+    [403, 'Only the owner can do this.'],
+    [404, 'Member not found.'],
+  ] as const;
+  for (const [status, message] of refusals) {
+    test(`shows the API's refusal on Save and keeps the chosen keepers (${status})`, async function (assert) {
+      // GIVEN the API refuses the keepers: ${message}
+      // WHEN  the owner presses "+ Shusil" under the grocery fund and saves
+      // THEN  the page shows the API's words, and Shusil stays chosen
+      worker.use(
+        http.put('*/api/v1/funds/:id/keepers', () =>
+          HttpResponse.json(
+            { success: false, message, errors: [message] },
+            { status },
+          ),
+        ),
+      );
+      const funds = [groceryFund(), homeFund()];
+      await render(
+        <template>
+          <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{true}} />
+        </template>,
+      );
+
+      await click(
+        `[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`,
+      );
+      await click('[data-test-save-keepers]');
+
+      assert.dom('[data-test-funds-error]').hasText(message);
+      assert
+        .dom(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`)
+        .hasText('✓ Shusil');
+    });
+  }
 });
