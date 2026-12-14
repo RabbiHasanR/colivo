@@ -13,6 +13,10 @@ export const MARUF = {
   id: '01a1fd00-0000-7000-8000-0000000003b1',
   name: 'Maruf',
 };
+export const HIJAM = {
+  id: '01a1fd00-0000-7000-8000-0000000003b2',
+  name: 'Hijam Shusil',
+};
 /** The logged-in person's membership (`me()` in accounts.ts). */
 export const ME_ID = '01a1fd00-0000-7000-8000-000000000002';
 export const ENTRY_ID = '01a1fd00-0000-7000-8000-0000000e0001';
@@ -38,6 +42,19 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     reject_note: null,
     can_confirm: false,
     can_withdraw: false,
+    ...fields,
+  };
+}
+
+/** Maruf's ৳450 of groceries on 12 Dec as the form sends them. */
+export function groceries(fields: Partial<GroceryFields> = {}): GroceryFields {
+  return {
+    id: ENTRY_ID,
+    occurred_on: '2026-12-12',
+    amount: '450',
+    items: 'Potatoes, onions, eggs',
+    receipt_id: RECEIPT_ID,
+    paid_from: 'pocket',
     ...fields,
   };
 }

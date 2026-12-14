@@ -167,12 +167,15 @@ export default class Store extends BaseStore {
     if (key && policy.isHardExpired(key, this)) await this.request(list);
   }
 
-  /** Put a saved record into a cached list, if that list was read (B72). */
-  addToList(list: CachedRead, type: string, id: string): void {
+  /**
+   * Put a saved record into a cached list, if that list was read (B72): at
+   * `index`, or last.
+   */
+  addToList(list: CachedRead, type: string, id: string, index?: number): void {
     const key = this.cacheKeyManager.peekRequestKey(list);
     if (!key) return;
     const value = this.recordKey(type, id);
-    this.cache.patch({ op: 'add', record: key, field: 'data', value });
+    this.cache.patch({ op: 'add', record: key, field: 'data', value, index });
   }
 
   /** Take a record out of a cached list, if that list was read (B72). */

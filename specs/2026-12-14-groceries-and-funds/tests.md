@@ -9,8 +9,8 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 - [x] T1.1 unit — `test_a_members_groceries_wait_for_the_owner_or_a_manager` ✅ (waiting, pocket part = amount, created by them)
 - [x] T1.2 integration — `POST /api/v1/entries/groceries` by a member answers 201 with the waiting entry, `can_withdraw` true ✅
-- [x] T1.3 web integration — a member's Add groceries has no Bought by, says "The owner or a manager confirms it before it counts.", and sends date, amount, items, receipt and `paid_from: pocket`
-- [x] T1.4 web unit — a member's waiting save adds the entry to the cached month with no second read
+- [x] T1.3 web integration — a member's Add groceries has no Bought by, says "The owner or a manager confirms it before it counts.", and sends date, amount, items, receipt and `paid_from: pocket` ✅
+- [x] T1.4 web unit — a member's waiting save adds the entry to the cached month with no second read ✅
 
 ### B2 — The owner or a manager records for anyone; saved confirmed
 

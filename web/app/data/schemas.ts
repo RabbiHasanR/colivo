@@ -170,4 +170,22 @@ export const schemas = [
     cost_per_meal: true,
     cost_total: true,
   }),
+  // Money recorded in the home (Phase 4): groceries in group 2.
+  resource<Schemas['EntryOut']>('entry', {
+    kind: true,
+    occurred_on: true,
+    amount: true,
+    pocket_part: true,
+    member: true,
+    note: true,
+    receipt_id: true,
+    status: true,
+    created_by: true,
+    decided_by: true,
+    decided_at: true,
+    reject_reason: true,
+    reject_note: true,
+    can_confirm: true,
+    can_withdraw: true,
+  }),
 ];

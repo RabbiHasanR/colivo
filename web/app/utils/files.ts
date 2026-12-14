@@ -5,7 +5,8 @@ export type FilePurpose =
   | 'contact_photo'
   | 'contact_document'
   | 'home_photo'
-  | 'room_photo';
+  | 'room_photo'
+  | 'receipt';
 
 /** A finished upload: its attachment's id and the chosen file's name. */
 export interface UploadedFile {
@@ -38,6 +39,11 @@ const IMAGE: PurposeRule = {
   maxBytes: 5 * MB,
   typeMessage: 'Choose a JPEG, PNG or WebP image.',
 };
+const DOCUMENT: PurposeRule = {
+  types: ['application/pdf', ...IMAGE_TYPES],
+  maxBytes: 10 * MB,
+  typeMessage: 'Choose a PDF, or a JPEG, PNG or WebP image.',
+};
 
 /**
  * What each purpose allows, as the API does (B37), so a wrong file is
@@ -47,13 +53,11 @@ const RULES: Record<FilePurpose, PurposeRule> = {
   profile_photo: IMAGE,
   id_document: IMAGE,
   contact_photo: IMAGE,
-  contact_document: {
-    types: ['application/pdf', ...IMAGE_TYPES],
-    maxBytes: 10 * MB,
-    typeMessage: 'Choose a PDF, or a JPEG, PNG or WebP image.',
-  },
+  contact_document: DOCUMENT,
   home_photo: IMAGE,
   room_photo: IMAGE,
+  // A screenshot or photo of what was paid (FR-74).
+  receipt: DOCUMENT,
 };
 
 /**
