@@ -132,16 +132,38 @@ def set_keepers(
         if link.membership_id not in chosen:
             link.ended_on = today
             session.add(link)
+            history.record_change(
+                session,
+                home_id=link.home_id,
+                changed_by=owner.id,
+                entity=ChangeEntity.FUND_KEEPER,
+                entity_id=link.id,
+                action=ChangeAction.UPDATE,
+                old_values={"ended_on": None},
+                new_values={"ended_on": today.isoformat()},
+            )
     kept = {link.membership_id for link in current}
     for membership_id in chosen:
         if membership_id not in kept:
-            session.add(
-                FundKeeper(
-                    home_id=fund.home_id,
-                    fund_id=fund.id,
-                    membership_id=membership_id,
-                    started_on=today,
-                )
+            link = FundKeeper(
+                home_id=fund.home_id,
+                fund_id=fund.id,
+                membership_id=membership_id,
+                started_on=today,
+            )
+            session.add(link)
+            history.record_change(
+                session,
+                home_id=link.home_id,
+                changed_by=owner.id,
+                entity=ChangeEntity.FUND_KEEPER,
+                entity_id=link.id,
+                action=ChangeAction.CREATE,
+                new_values={
+                    "fund_id": str(fund.id),
+                    "membership_id": str(membership_id),
+                    "started_on": today.isoformat(),
+                },
             )
     session.flush()
     return fund_out(session, fund)

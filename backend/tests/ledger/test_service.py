@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
@@ -607,3 +607,67 @@ def test_a_member_can_keep_both_funds(
         [keeper.name for keeper in fund.keepers]
         for fund in service.home_funds(session, flat.home_id)
     ] == [["Maruf"], ["Maruf"]]
+
+
+def test_a_removed_keeper_is_ended_today_and_kept_with_its_history(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Rabbi made Maruf a keeper of the grocery fund on 21 Nov
+    WHEN  he removes him on 22 Nov
+    THEN  Maruf's link is still there, ended on 22 Nov, and the history has
+          its start and its end, both by Rabbi
+    """
+    grocery = funds.grocery.id
+    service.set_keepers(session, flat.rabbi, grocery, keepers(flat.maruf), clock())
+    clock.advance(timedelta(days=1))
+
+    service.set_keepers(session, flat.rabbi, grocery, keepers(), clock())
+
+    [link] = links_of(session, grocery)
+    assert (link.started_on, link.ended_on) == (TODAY, date(2026, 11, 22))
+    changes = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.FUND_KEEPER)
+        .order_by(col(ChangeLog.action))
+    ).all()
+    assert [
+        (change.entity_id, change.action, change.changed_by, change.new_values)
+        for change in changes
+    ] == [
+        (
+            link.id,
+            ChangeAction.CREATE,
+            flat.rabbi.id,
+            {
+                "fund_id": str(grocery),
+                "membership_id": str(flat.maruf.id),
+                "started_on": "2026-11-21",
+            },
+        ),
+        (link.id, ChangeAction.UPDATE, flat.rabbi.id, {"ended_on": "2026-11-22"}),
+    ]
+
+
+def test_a_keeper_added_again_gets_a_new_link(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Rabbi made Maruf a keeper of the grocery fund on 21 Nov and removed
+          him on 22 Nov
+    WHEN  he makes him a keeper again on 23 Nov
+    THEN  Maruf has two links: 21 to 22 Nov, and one from 23 Nov
+    """
+    grocery = funds.grocery.id
+    for chosen in (keepers(flat.maruf), keepers()):
+        service.set_keepers(session, flat.rabbi, grocery, chosen, clock())
+        clock.advance(timedelta(days=1))
+
+    service.set_keepers(session, flat.rabbi, grocery, keepers(flat.maruf), clock())
+
+    assert {
+        (link.started_on, link.ended_on) for link in links_of(session, grocery)
+    } == {
+        (TODAY, date(2026, 11, 22)),
+        (date(2026, 11, 23), None),
+    }

@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -13,10 +14,12 @@ from app.modules.ledger.models import (
     EntryKind,
     EntryStatus,
     Fund,
+    FundKeeper,
     FundKind,
     RejectReason,
 )
 from tests.conftest import TEST_NOW, a_file
+from tests.ledger.conftest import Funds
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -108,4 +111,44 @@ def test_a_home_has_only_one_fund_of_each_kind(session: Session, flat: Flat) -> 
     session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
 
     with pytest.raises(IntegrityError, match="uq_fund_home_id_kind"):
+        session.flush()
+
+
+def test_a_member_keeps_a_fund_only_once_at_a_time(
+    session: Session, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund
+    WHEN  a second current link for him and that fund is saved
+    THEN  the database refuses it
+    """
+    link = {"home_id": flat.home_id, "fund_id": funds.grocery.id}
+    session.add(FundKeeper(**link, membership_id=flat.maruf.id, started_on=TODAY))
+    session.flush()
+
+    session.add(FundKeeper(**link, membership_id=flat.maruf.id, started_on=TODAY))
+
+    with pytest.raises(IntegrityError, match="uq_fund_keeper_current"):
+        session.flush()
+
+
+def test_a_keeper_link_never_ends_before_it_starts(
+    session: Session, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf's link to the grocery fund starts on 21 Nov
+    WHEN  it is saved ending on 20 Nov
+    THEN  the database refuses it
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+            ended_on=TODAY - timedelta(days=1),
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_fund_keeper_ended_on"):
         session.flush()

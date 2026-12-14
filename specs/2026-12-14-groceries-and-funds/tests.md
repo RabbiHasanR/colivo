@@ -126,10 +126,10 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 
 ### B14 — A removed keeper's link is ended, never deleted, and kept in history
 
-- [x] T14.1 unit — `test_a_removed_keeper_is_ended_today_and_kept_with_its_history` (ended_on is the home's today; change_log has the add and the end, with who and when)
-- [x] T14.2 unit — `test_a_member_keeps_a_fund_only_once_at_a_time` (the partial unique index)
-- [x] T14.3 unit — `test_a_keeper_link_never_ends_before_it_starts` (the CHECK)
-- [x] T14.4 unit — `test_a_keeper_added_again_gets_a_new_link` (removed, then added: two links, one ended)
+- [x] T14.1 unit — `test_a_removed_keeper_is_ended_today_and_kept_with_its_history` ✅ (ended_on is the home's today; change_log has the add and the end, with who and when)
+- [x] T14.2 unit — `test_a_member_keeps_a_fund_only_once_at_a_time` ✅ (the partial unique index)
+- [x] T14.3 unit — `test_a_keeper_link_never_ends_before_it_starts` ✅ (the CHECK)
+- [x] T14.4 unit — `test_a_keeper_added_again_gets_a_new_link` ✅ (removed, then added: two links, one ended)
 
 ### B15 — Only the owner chooses; current members of this home only
 
