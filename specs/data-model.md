@@ -495,6 +495,66 @@ shares don't change), only their meals.
   deleting it with its history (breaks "never a delete" for no gain; every
   reader already filters `status = 'approved'`).
 
+### Groceries and funds _(agreed 14 Dec 2026)_
+
+From the Phase 4 spec, Gate 0 (FR-13–FR-15, FR-65–FR-70, FR-74, FR-75,
+FR-91, FR-98, FR-104, FR-105, BR-2, BR-6, BR-23). The first ledger rows;
+the earlier [ledger](#money-storage-a-ledger-agreed-17-nov-2026),
+[funds](#funds-and-holders-agreed-17-nov-2026) and
+[ledger shape](#ledger-shape-one-header-table-agreed-19-nov-2026)
+decisions apply.
+
+- **One `entry` table, built up over groups 2 → 6:** `grocery`, `fund_in`,
+  `give`, `handover`. Each row names its `member_id` (the buyer, the payer
+  in, the shopper given money, the giver of a handover) and, where cash
+  moves between two people, its `holder_id` (who received money put in,
+  who gave grocery money, who receives a handover). Both point to
+  `membership`; they are role names, not actor columns, because a rule reads
+  them.
+- **Its `id` is sent by the client** (NFR-08): a retried save reuses it and
+  is answered with the saved entry.
+- **Shared and pocket parts:** `amount` is the whole (the cost per meal
+  uses it, FR-98); `pocket_part` is the payer's own money, credited to them
+  (BR-6); the shared part is `amount − pocket_part`. `shared_from` says
+  which cash of the person spending it came from: `held` (the fund cash
+  they hold) or `given` (money given to them for groceries); null when it
+  is all pocket.
+- **What each kind does to cash** (all summed from entries, nothing
+  stored):
+
+  | Kind       | Cash goes down (waiting or confirmed: locked at once)  | Cash goes up (confirmed only)                   | Confirmed by                                                                           |
+  | ---------- | ------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+  | `grocery`  | the buyer's `held` or `given` cash, by the shared part | —                                               | the owner or a manager; saved confirmed when they enter it                             |
+  | `fund_in`  | —                                                      | `holder_id`'s held cash in `fund_id`            | the holder who received it; saved confirmed when they enter it                         |
+  | `give`     | `holder_id`'s held cash                                | `member_id`'s given cash (at once)              | nobody: saved confirmed                                                                |
+  | `handover` | `member_id`'s held cash, or given cash for a hand-back | `holder_id`'s held cash, in `to_fund_id` if set | the receiver; "Not received" is `rejected`; to yourself between funds: saved confirmed |
+
+- **Cash per holder** (BR-23) is per fund, per person and per pocket
+  (`held`, `given`). A fund's total is everyone's held plus given cash.
+  From the home fund, free to spend (FR-32) is the held cash until
+  deposits (Phase 7).
+- **Grocery items are `entry.note`** (1a): a detail table would hold one
+  column. The domain sketch's `entry_grocery` is not built; Phase 5's bill
+  payments get the first real detail table. Rejected: `entry_grocery` now.
+- **The receipt is `entry.receipt_id`** (2a), one file per entry, unique,
+  as [Files](#files-s3-and-presigned-urls-agreed-21-nov-2026) links one
+  file. Rejected: an `entry_attachment` link table (no entry has several
+  files yet).
+- **The cap is checked under a lock on the spender's `membership` row**
+  (3a, `SELECT … FOR UPDATE`), then their cash is summed, as away days lock
+  the member's row. Rejected: a cached `holder_cash` row (a second copy
+  that can drift).
+- **No month column yet** (4a): `occurred_on` decides the month an entry
+  counts in, as meals have no month either; Phase 6 adds `month`.
+  Rejected: `month_start` now (nothing reads it).
+- **Funds:** one `grocery` and one `home` row per home, made at sign-up;
+  the migration adds both to existing homes. No `name` column: the words
+  come from `kind`. Keepers are `fund_keeper` links ended, never deleted.
+- **Entries are never updated** except their decision (`status`,
+  `decided_by`, `decided_at`, `reject_reason`, `reject_note`), each in
+  `change_log` (`entity = entry`). No edit, correction or delete until
+  Phases 5 and 8.
+
 ### Current home per request _(agreed 22 Nov 2026)_
 
 A person can be active in several homes (Phase 1b, replacing FR-85). The
@@ -836,6 +896,17 @@ erDiagram
   membership ||--o{ absence : "is away during"
   membership |o--o{ absence : "created or decided by"
 
+  home ||--o{ fund : "keeps a grocery and a home fund"
+  fund ||--o{ fund_keeper : "kept by"
+  membership ||--o{ fund_keeper : keeps
+  home ||--o{ entry : ""
+  fund |o--o{ entry : "cash from"
+  fund |o--o{ entry : "cash to, between funds"
+  membership ||--o{ entry : "member: buyer, payer, shopper, giver"
+  membership |o--o{ entry : "holder: receiver, giver"
+  membership ||--o{ entry : "created or decided by"
+  attachment |o--o| entry : receipt
+
   person {
     uuid id PK
     text phone UK
@@ -1050,6 +1121,40 @@ erDiagram
     uuid decided_by FK
     timestamptz decided_at
   }
+  fund {
+    uuid id PK
+    uuid home_id FK
+    text kind
+  }
+  fund_keeper {
+    uuid id PK
+    uuid home_id FK
+    uuid fund_id FK
+    uuid membership_id FK
+    date started_on
+    date ended_on
+  }
+  entry {
+    uuid id PK
+    uuid home_id FK
+    text kind
+    date occurred_on
+    numeric amount
+    numeric pocket_part
+    text shared_from
+    uuid fund_id FK
+    uuid to_fund_id FK
+    uuid member_id FK
+    uuid holder_id FK
+    text note
+    uuid receipt_id FK
+    text status
+    uuid created_by FK
+    uuid decided_by FK
+    timestamptz decided_at
+    text reject_reason
+    text reject_note
+  }
   membership_period {
     uuid id PK
     uuid home_id FK
@@ -1183,17 +1288,17 @@ Proof of who changed what (FR-27,
 Append-only: `created_at` only, no `updated_at`. Created by the group 4
 migration.
 
-| Column     | Type  | Null | Default | Constraint                                                                                                                                                                                                                                                                                                                                                | Why                                                                                                                                                                                    |
-| ---------- | ----- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                                                                                                                                                                        | Convention                                                                                                                                                                             |
-| home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                                                                                                                                                                                 | Tenant                                                                                                                                                                                 |
-| changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                                                                                                                                                                           | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
-| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10; Phase 3c, built: `absence` in group 2) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
-| entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                                                                                                                                                                         | Which row                                                                                                                                                                              |
-| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                                                                                                                                                                                   | `delete` is the soft delete of Phase 8                                                                                                                                                 |
-| old_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                         | Null on create                                                                                                                                                                         |
-| new_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                         | Null on delete                                                                                                                                                                         |
-| reason     | text  | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                         | Optional now; required for edits and deletes later (FR-77)                                                                                                                             |
+| Column     | Type  | Null | Default | Constraint                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Why                                                                                                                                                                                    |
+| ---------- | ----- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Convention                                                                                                                                                                             |
+| home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Tenant                                                                                                                                                                                 |
+| changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
+| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10; Phase 3c, built: `absence` in group 2; Phase 4, planned: `entry` in group 2, `fund_keeper` in group 3) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
+| entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Which row                                                                                                                                                                              |
+| action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                                                                                                                                                                                                                                                                                          | `delete` is the soft delete of Phase 8                                                                                                                                                 |
+| old_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Null on create                                                                                                                                                                         |
+| new_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Null on delete                                                                                                                                                                         |
+| reason     | text  | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Optional now; required for edits and deletes later (FR-77)                                                                                                                             |
 
 | Index                                                | Serves                    |
 | ---------------------------------------------------- | ------------------------- |
@@ -1401,16 +1506,16 @@ Every uploaded file ([Files](#files-s3-and-presigned-urls-agreed-21-nov-2026));
 the bytes are at `homes/<home_id>/<id>` in the private bucket. Group 5
 migration.
 
-| Column       | Type    | Null | Default     | Constraint                                                                                                                       | Why                                                           |
-| ------------ | ------- | ---- | ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| id           | uuid    | no   | UUIDv7      | PK                                                                                                                               | Also the object key                                           |
-| home_id      | uuid    | no   | —           | FK `home`                                                                                                                        | Tenant                                                        |
-| purpose      | text    | no   | —           | CHECK from `AttachmentPurpose` (`profile_photo`, `id_document`, `contact_photo`, `contact_document`, `home_photo`, `room_photo`) | Allowed types and size, who may upload and see it, encryption |
-| status       | text    | no   | `'pending'` | CHECK in (`pending`, `ready`)                                                                                                    | Ready once the API has checked the object                     |
-| content_type | text    | no   | —           | —                                                                                                                                | From the purpose's list; checked again on finish              |
-| size_bytes   | integer | no   | —           | CHECK `size_bytes > 0`                                                                                                           | Within the purpose's limit                                    |
-| filename     | text    | no   | —           | CHECK 1–200 characters after trim                                                                                                | "Lease agreement.pdf"                                         |
-| created_by   | uuid    | no   | —           | FK `membership`                                                                                                                  | Who uploaded it                                               |
+| Column       | Type    | Null | Default     | Constraint                                                                                                                                                               | Why                                                           |
+| ------------ | ------- | ---- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| id           | uuid    | no   | UUIDv7      | PK                                                                                                                                                                       | Also the object key                                           |
+| home_id      | uuid    | no   | —           | FK `home`                                                                                                                                                                | Tenant                                                        |
+| purpose      | text    | no   | —           | CHECK from `AttachmentPurpose` (`profile_photo`, `id_document`, `contact_photo`, `contact_document`, `home_photo`, `room_photo`; Phase 4, planned: `receipt` in group 2) | Allowed types and size, who may upload and see it, encryption |
+| status       | text    | no   | `'pending'` | CHECK in (`pending`, `ready`)                                                                                                                                            | Ready once the API has checked the object                     |
+| content_type | text    | no   | —           | —                                                                                                                                                                        | From the purpose's list; checked again on finish              |
+| size_bytes   | integer | no   | —           | CHECK `size_bytes > 0`                                                                                                                                                   | Within the purpose's limit                                    |
+| filename     | text    | no   | —           | CHECK 1–200 characters after trim                                                                                                                                        | "Lease agreement.pdf"                                         |
+| created_by   | uuid    | no   | —           | FK `membership`                                                                                                                                                          | Who uploaded it                                               |
 
 | Index                                             | Serves                             |
 | ------------------------------------------------- | ---------------------------------- |
@@ -1605,24 +1710,103 @@ Changed in place; every change is in `change_log` (`entity = absence`).
 Group 2 creates it with `approved` and `cancelled`; group 4 adds
 `pending`, `declined`, `decided_by` and `decided_at`.
 
-| Column        | Type        | Null | Default      | Constraint                                                                                         | Why                                                                     |
-| ------------- | ----------- | ---- | ------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| id            | uuid        | no   | UUIDv7       | PK                                                                                                 | Convention                                                              |
-| home_id       | uuid        | no   | —            | FK `home`                                                                                          | Tenant                                                                  |
-| membership_id | uuid        | no   | —            | FK `membership`                                                                                    | Whose away days                                                         |
-| first_day     | date        | no   | —            | —                                                                                                  | The first day away                                                      |
-| last_day      | date        | no   | —            | CHECK `last_day >= first_day`                                                                      | The last day away (counted), as typed                                   |
-| note          | text        | yes  | —            | CHECK 1–200 characters after trim                                                                  | "Visiting family"; blank is stored as null; seen by the member and staff |
-| status        | text        | no   | `'approved'` | CHECK from `AbsenceStatus` (`approved`, `cancelled`; `pending`, `declined` in group 4)             | Only `approved` makes someone away; `pending` is a request for past days |
-| created_by    | uuid        | no   | —            | FK `membership`                                                                                    | Who added it: the member, or the owner or a manager                     |
-| decided_by    | uuid        | yes  | —            | FK `membership`                                                                                    | Who answered a request (group 4)                                        |
-| decided_at    | timestamptz | yes  | —            | CHECK `(decided_by IS NULL) = (decided_at IS NULL)` and `status <> 'pending' OR decided_at IS NULL` | When; empty on direct adds (group 4)                                    |
+| Column        | Type        | Null | Default      | Constraint                                                                                          | Why                                                                      |
+| ------------- | ----------- | ---- | ------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| id            | uuid        | no   | UUIDv7       | PK                                                                                                  | Convention                                                               |
+| home_id       | uuid        | no   | —            | FK `home`                                                                                           | Tenant                                                                   |
+| membership_id | uuid        | no   | —            | FK `membership`                                                                                     | Whose away days                                                          |
+| first_day     | date        | no   | —            | —                                                                                                   | The first day away                                                       |
+| last_day      | date        | no   | —            | CHECK `last_day >= first_day`                                                                       | The last day away (counted), as typed                                    |
+| note          | text        | yes  | —            | CHECK 1–200 characters after trim                                                                   | "Visiting family"; blank is stored as null; seen by the member and staff |
+| status        | text        | no   | `'approved'` | CHECK from `AbsenceStatus` (`approved`, `cancelled`; `pending`, `declined` in group 4)              | Only `approved` makes someone away; `pending` is a request for past days |
+| created_by    | uuid        | no   | —            | FK `membership`                                                                                     | Who added it: the member, or the owner or a manager                      |
+| decided_by    | uuid        | yes  | —            | FK `membership`                                                                                     | Who answered a request (group 4)                                         |
+| decided_at    | timestamptz | yes  | —            | CHECK `(decided_by IS NULL) = (decided_at IS NULL)` and `status <> 'pending' OR decided_at IS NULL` | When; empty on direct adds (group 4)                                     |
 
-| Index                                                  | Serves                                                                                    |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Index                                                  | Serves                                                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `absence(home_id, last_day) WHERE status = 'approved'` | Home's away line (today to the month end), the Members tags, the grid's month, the guard on defaults |
-| `absence(membership_id, first_day)`                    | The overlap check under the member's row lock; a member's own list                        |
-| `absence(home_id) WHERE status = 'pending'`            | The open away requests on Needs you and Change requests (group 4)                         |
+| `absence(membership_id, first_day)`                    | The overlap check under the member's row lock; a member's own list                                   |
+| `absence(home_id) WHERE status = 'pending'`            | The open away requests on Needs you and Change requests (group 4)                                    |
+
+### fund _(Phase 4, planned)_
+
+A pot of shared cash ([Funds and holders](#funds-and-holders-agreed-17-nov-2026),
+[Groceries and funds](#groceries-and-funds-agreed-14-dec-2026)). Every home
+has one `grocery` and one `home` fund, made at sign-up; the group 3
+migration adds both to existing homes. Its cash is never stored: it is
+summed from `entry`.
+
+| Column  | Type | Null | Default | Constraint                                          | Why                                                      |
+| ------- | ---- | ---- | ------- | --------------------------------------------------- | -------------------------------------------------------- |
+| id      | uuid | no   | UUIDv7  | PK                                                  | Convention                                               |
+| home_id | uuid | no   | —       | FK `home`                                           | Tenant                                                   |
+| kind    | text | no   | —       | CHECK from `FundKind` (`grocery`, `home`, `custom`) | Rules hang on the kind; `custom` is reserved, never made |
+
+| Index                                               | Serves                                      |
+| --------------------------------------------------- | ------------------------------------------- |
+| `fund(home_id, kind) WHERE kind <> 'custom'` UNIQUE | One grocery fund and one home fund per home |
+
+### fund_keeper _(Phase 4, planned)_
+
+A member chosen to keep a fund (FR-65), any number per fund; the owner and
+managers hold both funds without a row. Removed keepers are ended, never
+deleted; every add and end is in `change_log` (`entity = fund_keeper`).
+Group 3 migration.
+
+| Column        | Type | Null | Default | Constraint                     | Why                                      |
+| ------------- | ---- | ---- | ------- | ------------------------------ | ---------------------------------------- |
+| id            | uuid | no   | UUIDv7  | PK                             | Convention                               |
+| home_id       | uuid | no   | —       | FK `home`                      | Tenant                                   |
+| fund_id       | uuid | no   | —       | FK `fund`                      | Which fund                               |
+| membership_id | uuid | no   | —       | FK `membership`                | Who keeps it                             |
+| started_on    | date | no   | today   | —                              | History                                  |
+| ended_on      | date | yes  | —       | CHECK `ended_on >= started_on` | Removed keepers are ended, never deleted |
+
+| Index                                                               | Serves                                                    |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| `fund_keeper(fund_id, membership_id) WHERE ended_on IS NULL` UNIQUE | One current link per fund and member; who holds this fund |
+| `fund_keeper(home_id, membership_id)`                               | Which funds a member keeps (holders, the removal check)   |
+
+### entry _(Phase 4, planned)_
+
+One movement of money: the ledger's header table
+([Ledger shape](#ledger-shape-one-header-table-agreed-19-nov-2026),
+[Groceries and funds](#groceries-and-funds-agreed-14-dec-2026)). Only
+`confirmed` rows count. Never updated except its decision; every confirm,
+reject and withdraw is in `change_log` (`entity = entry`). Built up over the
+Phase 4 groups: group 2 creates it for `grocery`; group 4 adds
+`shared_from`, `fund_id`, `holder_id` and `fund_in`; group 5 adds `give`,
+`handover` and `given`; group 6 adds `to_fund_id`.
+
+| Column        | Type          | Null | Default            | Constraint                                                                                                                                                              | Group | Why                                                                                        |
+| ------------- | ------------- | ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------ |
+| id            | uuid          | no   | sent by the client | PK                                                                                                                                                                      | 2     | A retried save reuses the id and never counts twice (NFR-08)                               |
+| home_id       | uuid          | no   | —                  | FK `home`                                                                                                                                                               | 2     | Tenant                                                                                     |
+| kind          | text          | no   | —                  | CHECK from `EntryKind`: `grocery` (2), `fund_in` (4), `give`, `handover` (5)                                                                                            | 2     | One table for every money event                                                            |
+| occurred_on   | date          | no   | —                  | —                                                                                                                                                                       | 2     | The day bought, paid or handed over; its month is the month it counts in                   |
+| amount        | numeric(12,2) | no   | —                  | CHECK `amount > 0`                                                                                                                                                      | 2     | The whole amount; the cost per meal uses all of it (FR-98)                                 |
+| pocket_part   | numeric(12,2) | no   | —                  | CHECK `pocket_part >= 0 AND pocket_part <= amount`                                                                                                                      | 2     | The member's own money, credited to them (BR-6); shared part = `amount − pocket_part`      |
+| shared_from   | text          | yes  | —                  | CHECK from `SharedFrom` (`held` (4), `given` (5)); CHECK `(shared_from IS NULL) = (pocket_part = amount)`                                                               | 4     | Which cash of the person spending it: the fund cash they hold, or money given to them      |
+| fund_id       | uuid          | yes  | —                  | FK `fund`; CHECK `(fund_id IS NULL) = (shared_from IS NULL)` for `grocery`; not null for the other kinds                                                                | 4     | Which fund's cash moved                                                                    |
+| to_fund_id    | uuid          | yes  | —                  | FK `fund`; CHECK `to_fund_id <> fund_id`, `handover` only                                                                                                               | 6     | Moving cash between the two funds (FR-105)                                                 |
+| member_id     | uuid          | no   | —                  | FK `membership`                                                                                                                                                         | 2     | Whose entry: the buyer, the payer in, the shopper given money, the giver of a handover     |
+| holder_id     | uuid          | yes  | —                  | FK `membership`; not null for `fund_in`, `give`, `handover`; CHECK `holder_id <> member_id` for `give` and `handover` (group 6: unless `to_fund_id` is set)             | 4     | The other side: who received money put in, who gave grocery money, who receives a handover |
+| note          | text          | yes  | —                  | CHECK 1–200 characters after trim                                                                                                                                       | 2     | Groceries' items (required by the API for `grocery`); a note on the others                 |
+| receipt_id    | uuid          | yes  | —                  | FK `attachment`, UNIQUE; CHECK not null for `grocery` and `fund_in`                                                                                                     | 2     | FR-74; optional proof on a handover                                                        |
+| status        | text          | no   | —                  | CHECK from `EntryStatus` (`waiting`, `confirmed`, `rejected`, `withdrawn`)                                                                                              | 2     | Only `confirmed` counts (FR-75)                                                            |
+| created_by    | uuid          | no   | —                  | FK `membership`                                                                                                                                                         | 2     | Who entered it decides who confirms it (FR-75)                                             |
+| decided_by    | uuid          | yes  | —                  | FK `membership`                                                                                                                                                         | 2     | Who confirmed, rejected or withdrew it; null when saved confirmed                          |
+| decided_at    | timestamptz   | yes  | —                  | CHECK `(decided_by IS NULL) = (decided_at IS NULL)`                                                                                                                     | 2     | When                                                                                       |
+| reject_reason | text          | yes  | —                  | CHECK from `RejectReason` (`amount_mismatch`, `receipt_unclear`, `not_received`, `wrong_purpose`, `other`); CHECK `(status = 'rejected') = (reject_reason IS NOT NULL)` | 2     | FR-91                                                                                      |
+| reject_note   | text          | yes  | —                  | CHECK 1–200 characters after trim                                                                                                                                       | 2     | FR-91's optional note                                                                      |
+
+| Index                                                          | Serves                                                               |
+| -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `entry(home_id, kind, occurred_on) WHERE status = 'confirmed'` | The cost per meal: a month's confirmed groceries; the Expenses total |
+| `entry(home_id, fund_id)`                                      | Cash per holder, the Funds page, the spending caps (group 4)         |
+| `entry(home_id) WHERE status = 'waiting'`                      | Needs you and the Waiting rows                                       |
+| `entry(home_id, member_id, occurred_on)`                       | A member's own entries; the removal check                            |
 
 ## Change log
 
@@ -1655,5 +1839,6 @@ Group 2 creates it with `approved` and `cancelled`; group 4 adds
 | Phase 3 (8 Dec 2026)      | Planned (third Gate 0, groups 12–14): no new column; the answer is `sure_at` plus the count, Plan days writes one entry per date and session, undo deletes the entry, the home default of 1 is written as rows. Rejected: an `answer` column, a plan row read live                                                                                                                                                                                                                                                                                                                                                                          |
 | Phase 3 (built)           | Built in `02f87232b295_meal_entries`, `7c4e1a9d2b60_meal_confirmation`, `f19362aee933_session_closing_times`, `7cf1b0626e3e_own_meals`, `4698c40276c5_meal_change_requests`, `5f9314dc74e7_meal_defaults`, `2209e1080a39_own_sessions` and `30cd954ee225_home_default_one`, matching the tables above; `change_log` gains five entity values; Phase 2 data migrates with the starting sessions, weights and defaults                                                                                                                                                                                                                        |
 | Phase 3b (10–11 Dec 2026) | Built: no new table or column. Stays corrected in place; undo a leaving joins two stays into one row (the later deleted, kept in `change_log`); meals follow a corrected stay: the days added take the meals entered (an entry for every day before today and session that is on, 0 included; changed on 11 Dec 2026 from defaults on confirmed days), entries removed and pending requests declined on removed days; Deactivate from a past day removes later meals too; the `membership_period(home_id, membership_id, starts_on)` index built (`4d733c08d8b1`). Open question added: a correction reaching into a closed month (Phase 6) |
-| Phase 3c (11 Dec 2026)    | Planned: new `absence` (group 2: `approved`, `cancelled`; group 4: `pending`, `declined`, `decided_by`, `decided_at`); `change_log` gains `absence`. Meals written as entries (own 0, Not eating) with one guard on defaults; requests are pending rows; cancelling keeps the row. Rejected: away days read live in every meal query, an `absence_request` table, deleting cancelled rows |
-| Phase 3c (built)          | Built in `ef55b0af52de_away_days` (`absence` with `approved`, `cancelled`; `ix_absence_home_id_last_day` partial on approved, `ix_absence_membership_id_first_day`; `change_log` gains `absence`) and `d302aecf25f0_away_requests` (`pending`, `declined`, `decided_by`, `decided_at`, `ck_absence_decided`, `ix_absence_home_id_pending`), matching the table above; Phase 3b data migrates unchanged. Group 6 (Home's away line and buttons) added no column |
+| Phase 3c (11 Dec 2026)    | Planned: new `absence` (group 2: `approved`, `cancelled`; group 4: `pending`, `declined`, `decided_by`, `decided_at`); `change_log` gains `absence`. Meals written as entries (own 0, Not eating) with one guard on defaults; requests are pending rows; cancelling keeps the row. Rejected: away days read live in every meal query, an `absence_request` table, deleting cancelled rows                                                                                                                                                                                                                                                   |
+| Phase 3c (built)          | Built in `ef55b0af52de_away_days` (`absence` with `approved`, `cancelled`; `ix_absence_home_id_last_day` partial on approved, `ix_absence_membership_id_first_day`; `change_log` gains `absence`) and `d302aecf25f0_away_requests` (`pending`, `declined`, `decided_by`, `decided_at`, `ck_absence_decided`, `ix_absence_home_id_pending`), matching the table above; Phase 3b data migrates unchanged. Group 6 (Home's away line and buttons) added no column                                                                                                                                                                              |
+| Phase 4 (14 Dec 2026)     | Planned: new `entry` (group 2: `grocery`; group 4: `shared_from`, `fund_id`, `holder_id`, `fund_in`; group 5: `give`, `handover`, `given`; group 6: `to_fund_id`), `fund` and `fund_keeper` (group 3, with two funds for every existing home); `attachment.purpose` gains `receipt`; `change_log` gains `entry` and `fund_keeper`. Entry ids sent by the client; items in `entry.note`; the receipt as `entry.receipt_id`; the cap under a lock on the spender's row; the month from `occurred_on`. Rejected: `entry_grocery` and `entry_attachment` now, a cached `holder_cash`, a `month_start` column                                    |

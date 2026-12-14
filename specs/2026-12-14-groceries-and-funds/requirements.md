@@ -1,0 +1,404 @@
+# Phase 4 — Groceries and Funds: Requirements
+
+## Context
+
+Phase 4 follows Phase 3c in the [roadmap](../roadmap.md). Phases 1 to 3c
+delivered sign-up and log-in, members and roles, a person in several homes,
+the home's setup (rooms, rent, home rules, contacts, bills, ID documents and
+photos), meals (sessions, the meal grid, confirmation, defaults, Plan days,
+change requests), corrected stays and away days. Billable meals are counted,
+but the cost per meal still shows "—" because no grocery has been recorded
+([tech-stack.md → Known limitations](../tech-stack.md#known-limitations)).
+
+This phase writes the home's **first money**: the first rows of the ledger
+agreed in [data-model.md → Money storage](../data-model.md#money-storage-a-ledger-agreed-17-nov-2026).
+Groceries are recorded with a receipt and count toward the cost per meal
+once confirmed. The grocery fund and the home fund become rows with fund
+keepers. Money put into a fund, money given to a shopper, leftover handed
+back and cash handed between holders all move **cash per holder** (BR-23),
+and nobody can spend more than they hold.
+
+It serves the [mission](../mission.md)'s promise that "who paid what" is
+never argued about: every taka is an entry with a receipt, a status and a
+name, and the cost per meal is worked out from confirmed groceries, never
+typed in. It also prepares Phase 5 (I paid, bills, returns, corrections)
+and Phase 6 (the statement and month close), which read the same entries.
+
+Design references:
+
+- `colivo-design/web/WebExpenses.html`: Expenses, the Groceries tab and
+  the Add groceries form.
+- `colivo-design/web/WebGroceryFund.html`: Expenses → Grocery fund, the
+  funds, who holds them, money put in, spent and with shoppers.
+- `colivo-design/web/WebGiveMoney.html`: Give money, the For groceries
+  half.
+- `colivo-design/web/WebHandover.html`: Hand over cash.
+- `colivo-design/web/WebSetGroceryFund.html`: Settings → Funds and fund
+  keepers.
+- `colivo-design/web/WebKeeperHome.html`, `WebManagerHome.html`,
+  `WebMemberHome.html`: Home, with the "you hold" cards and Needs you.
+- `colivo-design/web/WebReject.html`: the reject dialog.
+- `colivo-design/web/WebConfirm.html`: the "Deactivate Maruf?" dialog of a
+  holder.
+- `colivo-design/web/WebMeals.html`: the Cost per meal card and By member's
+  Cost column.
+
+Technical rules: [tech-stack.md](../tech-stack.md); schema:
+[data-model.md](../data-model.md).
+
+## Scope
+
+**In scope**
+
+- **Groceries from your own pocket:** any member records groceries they
+  bought, with items and a receipt; the owner and managers record them for
+  anyone ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Confirming:** the owner or a manager confirms or rejects (with a reason)
+  waiting entries on Home's **Needs you** and on Expenses' Waiting rows; the
+  sender withdraws their own waiting entry
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **The live cost per meal:** confirmed groceries ÷ billable meals, on Meals
+  and in By member's Cost column
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Funds and fund keepers:** every home has a grocery fund and a home fund;
+  the owner chooses each fund's keepers, any number (moved from Phase 1)
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Money put in:** a member puts money into the grocery fund, naming the
+  holder who got it; that holder confirms; the member is credited
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Spending from a fund:** a holder records groceries paid from the fund
+  cash they hold, never more than they hold
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Give money for groceries:** a grocery fund holder gives cash to a
+  shopper; the shopper spends up to what was given and hands the leftover
+  back ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Split funding:** one entry, one receipt, paid from one shared source
+  plus the buyer's pocket; only the pocket part is credited
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Handovers:** cash passed between holders of a fund, and moved between
+  the grocery fund and the home fund by the owner or a manager; the receiver
+  confirms ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **The home fund as a source** for groceries
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Removing a holder is blocked** while they hold cash or given money, or
+  have money put in or a handover waiting for them (FR-104)
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **The Funds page** and the holders' cards on Home
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+
+**Out of scope**
+
+- The I paid screen and its other purposes (rent, utilities, general
+  payment, deposit), bills, bills to pay and money given for a bill: Phase 5.
+- Fixing and resending a rejected entry, editing a waiting entry,
+  corrections, returns, refunds: Phase 5. Deleting an entry: Phase 8.
+- Payment methods (bKash, cash) on money put in: Phase 5's I paid.
+- Members' credit and due shown as a balance, the statement, month close,
+  opening balances and "carried at close": Phase 6.
+- Deposits, and the home fund's reserved deposit cash (free to spend):
+  Phase 7.
+- The Inbox and notifying anyone: Phase 8. Needs you and the Waiting rows are
+  read when a page opens, as in Phase 3.
+- Custom funds (the `custom` kind is reserved, never made).
+- The mobile app (`MemberBazar`, `Bazar`, `BazarBox`, `GiveBazar`,
+  `SetBazarBox`).
+
+## Features
+
+### Groceries from your own pocket
+
+Who: every member, for themselves; the owner and managers, for anyone.
+
+- **Add groceries:** date (from the home's first month to today), amount
+  (above ৳0, paisa allowed), items (1–200 characters), a receipt
+  (screenshot or photo, required, FR-74) and, for the owner and managers,
+  **Bought by** (any current member). Paid from **their pocket**: the whole
+  amount is the pocket part, credited to the buyer (BR-6).
+- **Who confirms (FR-75):** a member's or a fund keeper's entry waits for the
+  owner or a manager. The owner's and a manager's entries, for themselves or
+  anyone, are saved confirmed ("As the owner your entry is saved right
+  away").
+- **A retried save never counts twice (NFR-08):** the client sends the
+  entry's id; sending it again answers the saved entry.
+- Entries are never edited or deleted in this phase.
+
+### Confirming, rejecting and withdrawing
+
+Who: the confirmer named by FR-75 (below); the sender withdraws.
+
+| Entry                                      | Confirmed by                                                |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| Groceries by a member or a fund keeper     | The owner or a manager (not the sender)                     |
+| Groceries by the owner or a manager        | Nobody: saved confirmed                                     |
+| Money put into a fund                      | The holder named as receiving it (FR-75, FR-104)            |
+| Money given to a shopper                   | Nobody: the holder hands it over in person (Gate 0)         |
+| A handover (cash, leftover, between funds) | The receiving holder (FR-105); to yourself: saved confirmed |
+
+- **Confirm** makes the entry count.
+- **Reject** needs a reason (amount doesn't match, receipt not clear, money
+  not received, wrong purpose, other) and an optional note up to 200
+  characters (FR-91). A rejected entry never changes any balance; the sender
+  sees the reason on the entry. A handover's reject is **Not received**.
+- **Withdraw:** the sender takes back their own waiting entry; it leaves
+  every total.
+- Only `waiting` entries can be confirmed, rejected or withdrawn.
+- Where: Home's **Needs you** card lists the entries waiting for me (beside
+  meal change and away requests); Expenses and Funds show Waiting rows with
+  Confirm and Reject for whoever confirms them.
+
+### The live cost per meal
+
+Who: everyone sees it.
+
+- **Cost per meal** = the month's confirmed grocery entries (their whole
+  amount, every source) ÷ the home's billable meals (BR-2, FR-14), in full
+  precision, shown to 2 decimals (BR-10); 0 with no billable meals.
+- An entry counts in the month of its date.
+- **Meal cost** per member = their billable meals × the cost per meal, in
+  By member's Cost column.
+- October 2026: ৳10,430 ÷ 107 = ৳97.4766…, shown ৳97.48; Rabbi 28 meals
+  ৳2,729.35, Hijam 33 ৳3,216.73, Maruf 46 ৳4,483.93.
+- Money put in, money given and handovers never count toward the cost per
+  meal (FR-14).
+
+### Funds and fund keepers
+
+Who: the owner chooses keepers; everyone sees who holds the funds.
+
+- Every home has one **grocery fund** and one **home fund**, made at sign-up;
+  existing homes get both when migrated.
+- **Holders:** the owner and every manager hold both funds; a fund keeper
+  holds the funds they keep (FR-65, FR-67). A fund can have any number of
+  keepers, and a member can keep both.
+- **Settings → Funds:** the owner adds and removes each fund's keepers from
+  the home's current members. Removing a keeper ends the link (kept, with
+  its dates and history). Removing is blocked while they still hold (group
+  6).
+
+### Money put in
+
+Who: any member puts money in; the named holder confirms.
+
+- **Put money in:** fund (grocery fund in this phase), amount, the holder
+  who got it (that fund's holders), a receipt (FR-74), an optional note.
+- Until the holder confirms it, it is in nobody's cash (FR-75). Once
+  confirmed it is in that holder's cash and the whole amount is credited to
+  the member who put it in (BR-6).
+- A holder recording money they got from a member (Funds or Home → **+
+  Money put in**) names the member; it is saved confirmed.
+
+### Spending from a fund and split funding
+
+Who: a holder, from the cash they hold of that fund.
+
+- **Paid from** on Add groceries offers the buyer's own sources only: their
+  pocket; the grocery fund cash they hold; the home fund cash they hold
+  (group 6); money given to them (group 5); or one of these **+ their
+  pocket** (FR-98).
+- **The cap (FR-70, BR-23):** the shared part can never be more than the
+  buyer holds of that source, even if the fund as a whole has enough; "Can't
+  save: not enough money". From the home fund, free to spend (FR-32) is the
+  cash held, since there are no deposits until Phase 7.
+- **Split:** the buyer enters the total; the shared part defaults to all
+  that is available, up to the total, and can be lowered; the rest is the
+  pocket part, credited to the buyer. The cost per meal uses the total. A
+  split whose pocket part comes to ৳0 is saved as the shared source alone;
+  one with nothing available is all pocket.
+- **Spending locks at once:** a waiting entry already lowers the buyer's
+  cash; a rejected or withdrawn one gives it back.
+- Two spends at the same moment can't both pass the cap.
+
+### Give money for groceries
+
+Who: a grocery fund holder gives; any current member can be the shopper.
+
+- **Give for groceries:** shopper and amount, never more than the giver's
+  grocery fund cash ("You can't give more than the cash you hold, even if
+  another holder has more").
+- It moves at once from the giver's cash to **money with that shopper**; no
+  confirmation. The fund's total doesn't change.
+- **The shopper** records groceries paid from the money given to them, up
+  to what is left; anything above it is their pocket part in the same entry
+  (FR-69). These entries are confirmed by the owner or a manager.
+- **Leftover** is handed back to a grocery fund holder, who confirms it
+  (FR-69, FR-105).
+- You can't give money to yourself.
+
+### Handovers
+
+Who: a holder hands over; the receiving holder confirms.
+
+- **Hand over cash:** fund, the holder it goes to (that fund's other
+  holders), amount (never more than you hold: "Can't send: more than you
+  hold"), an optional photo.
+- Until the receiver confirms, the amount stays in the giver's cash,
+  **locked**; **Not received** releases it. The fund's total never changes
+  (FR-105).
+- **Between funds:** only the owner or a manager moves cash from one fund
+  to the other, to any holder of the other fund, themselves included (saved
+  confirmed when it is to themselves). Both totals change by the same
+  amount. This is how the home fund gets cash in this phase.
+
+### Removing a holder
+
+Who: the owner (fund keepers, the Manager role) and the owner or a manager
+(deactivating).
+
+- Taking a fund keeper or the Manager role away, or deactivating a member,
+  is **blocked** while they hold any cash or given money, or money put in or
+  a handover is waiting for them (FR-104, FR-80). The message says how much
+  and asks them to hand it over first ("He still holds ৳500 of grocery
+  money…").
+- What they did while holding keeps their name (FR-27).
+
+### The Funds page and Home
+
+Who: everyone sees it.
+
+- **Expenses → Grocery fund** (`WebGroceryFund.html`): each fund's total;
+  who holds the funds, each holder's cash, and handovers waiting; the
+  grocery fund's money put in, spent and with shoppers this month (Shopper,
+  Given, Spent, Left or Settled); **Running low** when the grocery fund's
+  cash is under ৳500.
+- **Home** (`WebKeeperHome.html`): a holder sees a "Grocery fund · you hold"
+  card (with money given out to shoppers), with **Give for groceries**, **I
+  spent from the fund** and **+ Money put in**, and a "Home fund · you hold"
+  card with **Hand over cash** and any handover waiting; the grocery fund's
+  in and out this month. Needs you lists the entries waiting for me.
+
+### History
+
+Entries are append-only (FR-27): every confirm, reject and withdraw is a
+`change_log` row (`entity = entry`, with the reason). Every keeper added or
+removed is a `change_log` row (`entity = fund_keeper`).
+
+## Screens
+
+Every screen follows its design. The differences below were agreed with the
+user at Gate 0 (14 Dec 2026) or are marked _(to approve at Gate 1)_. The
+product is called "Colivo", not "Mess Manager". Phase 1 to 3c differences
+still apply.
+
+| Screen                       | Design file                                                                         | Differences                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Expenses → Groceries         | `colivo-design/web/WebExpenses.html`                                                | No **Bills** tab (Phase 5). No "Correction pending" status (Phase 5). Paid from offers only the buyer's own sources; a member's form has no Bought by. Rows waiting for me have Confirm and Reject; my own waiting rows have Withdraw. _(To approve at Gate 1.)_                                                                              |
+| Expenses → Grocery fund      | `colivo-design/web/WebGroceryFund.html`                                             | No "From September · carried at close" card (Phase 6). No "member deposits … free to spend" line on the home fund (Phase 7). The Money put in table's How shows "credited to Maruf" without a payment method (Phase 5). **Put money in** opens a form here, not the I paid screen (Phase 5). Running low under ৳500 _(to approve at Gate 1)_. |
+| Give money                   | `colivo-design/web/WebGiveMoney.html`                                               | Only **For groceries · from the grocery fund**; "To pay a bill · from the home fund" waits for Phase 5.                                                                                                                                                                                                                                       |
+| Hand over cash               | `colivo-design/web/WebHandover.html`                                                | none                                                                                                                                                                                                                                                                                                                                          |
+| Settings → Funds             | `colivo-design/web/WebSetGroceryFund.html`                                          | No "Use a grocery fund · On" switch: both funds always exist, and a home that doesn't use one never puts money in.                                                                                                                                                                                                                            |
+| Home (every role)            | `colivo-design/web/WebKeeperHome.html`, `WebManagerHome.html`, `WebMemberHome.html` | Entries to confirm are on **Needs you** (beside meal change and away requests), not the Inbox (Phase 8). No **My balance** card (Phase 6). The "you hold" cards show only for holders.                                                                                                                                                        |
+| Reject                       | `colivo-design/web/WebReject.html`                                                  | A dialog opened from Needs you or a Waiting row, not from the Inbox; for groceries, money put in and handovers (a handover's reject is **Not received**).                                                                                                                                                                                     |
+| Deactivate, change role      | `colivo-design/web/WebConfirm.html`                                                 | none: "Deactivate Maruf?" with what he holds and "Deactivate after the handover".                                                                                                                                                                                                                                                             |
+| Meals (cost card, By member) | `colivo-design/web/WebMeals.html`                                                   | none: Phase 3's "—" and "Shows after the first groceries" give way to the cost per meal and the Cost column.                                                                                                                                                                                                                                  |
+
+## API
+
+All under `/api/v1/`, in the `StandardResponse` envelope
+([tech-stack.md → API response format](../tech-stack.md#api-response-format)).
+Every endpoint names its home in `X-Colivo-Home`. `EntryOut` is `id`,
+`kind`, `occurred_on`, `amount`, `pocket_part`, `shared_from`, `fund`
+(kind), `to_fund`, `member` and `holder` (id and name), `note`,
+`receipt_id`, `status`, `created_by` and `decided_by` (names),
+`decided_at`, `reject_reason`, `reject_note`, and `can_confirm`,
+`can_withdraw` for the viewer.
+
+| Method | Path                                          | Role                              | Request                                                                                                                                                                                                      | Response                                                                                                                                                                                                                                                                                          |
+| ------ | --------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/entries/groceries`                          | everyone                          | `id` (UUIDv7), `member_id?` (none = me), `occurred_on`, `amount`, `items`, `receipt_id`; `paid_from` (`pocket`; `grocery_fund` group 4; `given` group 5; `home_fund` group 6), `with_pocket`, `shared_part?` | 201 `EntryOut`; the same `id` again 200 with the saved entry. 400 date in the future or before the first month, not enough money, receipt not ready or used; 403 a member naming another; 404 another home's member or receipt; 409 the `id` used for something else; 422 amount, items (group 2) |
+| GET    | `/entries`                                    | everyone                          | `month`, `kind?`, `member_id?`, `paid_from?`, `status?`                                                                                                                                                      | 200 `list[EntryOut]`: the month's entries, latest first, with `total` (confirmed groceries) (group 2; other kinds from groups 4–6)                                                                                                                                                                |
+| GET    | `/entries/waiting`                            | everyone                          | —                                                                                                                                                                                                            | 200 `list[EntryOut]`: the entries waiting for me to confirm, oldest first (group 2)                                                                                                                                                                                                               |
+| POST   | `/entries/{entry_id}/confirm`                 | the confirmer (FR-75)             | —                                                                                                                                                                                                            | 200 `EntryOut`. 403 not the confirmer; 404; 409 not waiting (group 2)                                                                                                                                                                                                                             |
+| POST   | `/entries/{entry_id}/reject`                  | the confirmer                     | `reason`, `note?`                                                                                                                                                                                            | 200 `EntryOut`. 403; 404; 409 not waiting; 422 no reason, note over 200 (group 2)                                                                                                                                                                                                                 |
+| POST   | `/entries/{entry_id}/withdraw`                | the sender                        | —                                                                                                                                                                                                            | 200 `EntryOut`. 403 not the sender; 404; 409 not waiting (group 2)                                                                                                                                                                                                                                |
+| GET    | `/funds`                                      | everyone                          | `month`                                                                                                                                                                                                      | 200 `list[FundOut]`: `id`, `kind`, `keepers` (id, name), `total`, `holders` (id, name, role, `cash`, `locked`, handover waiting), `with_shoppers` (shopper, given, spent, left), `put_in`, `spent` (group 3: kind and keepers; group 4: cash; group 5: shoppers)                                  |
+| PUT    | `/funds/{fund_id}/keepers`                    | owner                             | `membership_ids`                                                                                                                                                                                             | 200 `FundOut`. 400 not a current member of the home, removing one who still holds (group 6); 403; 404; 422 (group 3)                                                                                                                                                                              |
+| POST   | `/entries/fund-in`                            | everyone                          | `id`, `fund_id`, `member_id?` (who put it in; none = me), `holder_id` (none = me, when I am the holder), `occurred_on`, `amount`, `note?`, `receipt_id`                                                      | 201 `EntryOut` (waiting for the holder, or confirmed when I am the holder). 400 not a holder of the fund, date, receipt; 404; 409; 422 (group 4)                                                                                                                                                  |
+| POST   | `/entries/give`                               | grocery fund holders              | `id`, `fund_id` (grocery), `member_id` (shopper), `occurred_on`, `amount`, `note?`                                                                                                                           | 201 `EntryOut`, confirmed. 400 more than I hold, to myself, not a current member; 403 not a holder; 404; 409; 422 (group 5)                                                                                                                                                                       |
+| POST   | `/entries/handover`                           | holders; shoppers for a hand-back | `id`, `fund_id`, `to_fund_id?` (owner, manager), `holder_id`, `from` (`held`, `given`), `occurred_on`, `amount`, `note?`, `receipt_id?`                                                                      | 201 `EntryOut`, waiting for the receiver (confirmed when it is to myself between funds). 400 more than I hold, to myself in one fund, the receiver not a holder; 403 `to_fund_id` by a member or keeper; 404; 409; 422 (group 5: hand-back; group 6: cash and between funds)                      |
+| PUT    | `/members/{member_id}/role` _(changed)_       | owner                             | `role`                                                                                                                                                                                                       | 400 when taking the Manager role from someone who still holds (group 6)                                                                                                                                                                                                                           |
+| POST   | `/members/{member_id}/deactivate` _(changed)_ | owner, manager                    | as before                                                                                                                                                                                                    | 400 while they still hold, with the amount (group 6)                                                                                                                                                                                                                                              |
+| GET    | `/meals` _(changed)_                          | everyone                          | `month`                                                                                                                                                                                                      | 200: `cost_per_meal` filled; each By member row gains `cost` (group 2)                                                                                                                                                                                                                            |
+| POST   | `/files` _(changed)_                          | everyone                          | `purpose = receipt`                                                                                                                                                                                          | 201 as before; PDF, JPEG, PNG or WebP up to 10 MB (group 2)                                                                                                                                                                                                                                       |
+
+The role change and deactivate endpoints are Phase 1's
+(`accounts/router.py`); only the new 400 is added.
+
+## Data model changes
+
+Agreed with the user at Gate 0 on 14 Dec 2026. The full schema and the ER
+diagram are in [data-model.md](../data-model.md); the decision is under
+[Groceries and funds](../data-model.md#groceries-and-funds-agreed-14-dec-2026).
+
+- **New table `entry`:** the ledger's one header table (kind, date, amount,
+  pocket part, where the shared part came from, fund, to fund, member,
+  holder, note, receipt, status, who created and decided it, reject reason
+  and note). Its `id` is sent by the client.
+- **New tables `fund` and `fund_keeper`:** two funds per home; keepers as
+  links with `started_on` and `ended_on`.
+- **`attachment.purpose`** gains `receipt`; **`change_log.entity`** gains
+  `entry` and `fund_keeper`.
+- **Grocery items are `entry.note`** (1a): no `entry_grocery` detail table
+  while it would hold one column. Rejected: a detail table now.
+- **The receipt is `entry.receipt_id`** (2a): one file per entry. Rejected:
+  an `entry_attachment` link table (no entry has several files yet).
+- **The cap is checked under a lock on the spender's `membership` row**
+  (3a), then their cash summed from entries. Rejected: a cached
+  `holder_cash` row (a second copy that can drift).
+- **No month column** (4a): `occurred_on` decides the month until Phase 6
+  adds `month`. Rejected: `month_start` now (nothing reads it).
+- **Migrations:** group 2 `<rev>_groceries.py`; group 3 `<rev>_funds.py`
+  (with two fund rows for every existing home); group 4
+  `<rev>_fund_cash.py`; group 5 `<rev>_given_money.py`; group 6
+  `<rev>_handovers.py`. Phase 3c data is untouched.
+
+## Decisions
+
+| Decision                         | Choice                                                                                                                                                                                                                | Why                                                                                                                                                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Scope                            | Groceries and the cost per meal; the grocery fund and keepers; give money, split and handover; the home fund as a source                                                                                              | User's choice (14 Dec 2026): all four                                                                                                                                                                                                |
+| Groups                           | Groundwork → own-pocket groceries and the cost per meal → funds and keepers → money put in and spending from the fund → give money and leftover → handovers, between funds, the home fund, removing a holder → verify | User's choice: the thinnest money path first                                                                                                                                                                                         |
+| Merge bar                        | Phase 3c's checks, CI green and a `/security-review` of the branch                                                                                                                                                    | User's choice: the first money code                                                                                                                                                                                                  |
+| Items, receipt, cap, month       | `entry.note`, `entry.receipt_id`, a lock on the spender's row, the month from `occurred_on`                                                                                                                           | Gate 0 (1a–4a)                                                                                                                                                                                                                       |
+| Given money                      | Needs no confirmation                                                                                                                                                                                                 | Gate 0: handed over face to face; the design shows it at once                                                                                                                                                                        |
+| A fund keeper's groceries        | Confirmed by the owner or a manager, from their fund cash too                                                                                                                                                         | Gate 0, FR-75                                                                                                                                                                                                                        |
+| Waiting entries                  | Withdrawn by the sender, never edited; no delete or correction                                                                                                                                                        | Gate 0: editing comes with Phase 5's corrections, delete with Phase 8                                                                                                                                                                |
+| Who holds                        | The owner and managers both funds; keepers their own                                                                                                                                                                  | Gate 0, FR-65, FR-67                                                                                                                                                                                                                 |
+| The home fund's cash             | Arrives only by moving cash from the grocery fund; free to spend = cash held                                                                                                                                          | Gate 0: no payments in until Phase 5, no deposits until Phase 7                                                                                                                                                                      |
+| Dates                            | From the home's first month to today                                                                                                                                                                                  | Gate 0: groceries are recorded after they are bought                                                                                                                                                                                 |
+| Use a grocery fund switch        | Left out; both funds always exist                                                                                                                                                                                     | Gate 0                                                                                                                                                                                                                               |
+| Confirming before the Inbox      | Home's Needs you and the Waiting rows                                                                                                                                                                                 | Gate 0: as meal and away requests                                                                                                                                                                                                    |
+| Put money in                     | A form on the Funds page                                                                                                                                                                                              | Gate 0: the I paid screen is Phase 5                                                                                                                                                                                                 |
+| Whose cash a grocery spends      | The buyer's own: their pocket, the cash they hold, money given to them                                                                                                                                                | FR-68: only from the cash they hold; one person, one cap                                                                                                                                                                             |
+| Items                            | Required for groceries (1–200 characters)                                                                                                                                                                             | The confirmer checks the receipt against them                                                                                                                                                                                        |
+| Who sees entries                 | Every member sees every entry of the home, with its receipt and reason                                                                                                                                                | The mission's openness; the design's Expenses list has no per-role filter                                                                                                                                                            |
+| Who chooses keepers              | The owner                                                                                                                                                                                                             | Requirements → Roles: the owner adds the Manager and Fund keeper roles                                                                                                                                                               |
+| Moving between funds to yourself | Allowed, saved confirmed                                                                                                                                                                                              | The owner often holds both funds; nobody else has to confirm their own cash                                                                                                                                                          |
+| A give to yourself               | Refused (CHECK `holder_id <> member_id` for `give` too)                                                                                                                                                               | Cash with yourself as a shopper is still your cash                                                                                                                                                                                   |
+| Running low                      | The grocery fund's cash under ৳500 (`GROCERY_FUND_LOW`)                                                                                                                                                               | The design shows the tag with no rule; one constant, easy to change                                                                                                                                                                  |
+| Module                           | `backend/app/modules/ledger/` (funds, keepers, entries, cash); the cost per meal stays in `meals/service.py`, reading the month's groceries from `ledger`                                                             | One module for every money entry, read again by Phase 5 to 8; replaces the planned `groceries` and `payments` modules in [tech-stack.md](../tech-stack.md#project-conventions) (updated in group 7); meals keeps its own calculation |
+| Retried saves                    | The client sends the id; the same id again answers the saved entry, another body with it is 409                                                                                                                       | NFR-08, [Primary keys](../data-model.md#primary-keys-uuidv7-agreed-19-nov-2026)                                                                                                                                                      |
+
+## Constraints
+
+- Follow [tech-stack.md → Project conventions](../tech-stack.md#project-conventions)
+  and [Validation](../tech-stack.md#validation).
+- Fetch current docs with `ctx7` for every library the phase touches
+  (FastAPI, Pydantic, SQLModel and SQLAlchemy, Alembic, Ember, WarpDrive,
+  Tailwind CSS, MSW, Playwright) before coding, at the installed versions.
+- Every behaviour is built test-first, as in [testing.md](../testing.md).
+- The schema follows [data-model.md](../data-model.md); a change to it is
+  agreed with the user first.
+- Money is `Decimal`, never float, and every money change is one database
+  transaction. Every spend, give and handover checks the cap under a lock on
+  the spender's `membership` row (`SELECT … FOR UPDATE`).
+- Balances are computed from entries, never stored.
+- Every query is scoped to the current home, and roles are checked in the
+  router; who confirms an entry is checked in the service (it depends on the
+  entry).
+- Nothing is erased: entries are append-only, keepers are ended, and every
+  decision is in `change_log`.
+- `api/openapi.json` is exported and the web types regenerated
+  (`make api-types`) after any endpoint change.
+- Config comes from env vars, with `.env.example` updated and no secrets
+  committed (this phase adds none).
+- Alembic migrations apply cleanly to a Phase 3c database.
