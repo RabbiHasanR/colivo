@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -124,4 +125,60 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       .dom('[data-test-receipt-error]')
       .hasText('Add a receipt, screenshot or photo.');
   });
+
+  const refusals = [
+    // [case, status, the API's error, where it shows, its words]
+    [
+      'amount',
+      422,
+      'body.amount: Input should be greater than 0',
+      '[data-test-field="amount"] [data-test-field-error]',
+      'Input should be greater than 0',
+    ],
+    [
+      'items',
+      422,
+      'body.items: String should have at most 200 characters',
+      '[data-test-field="items"] [data-test-field-error]',
+      'String should have at most 200 characters',
+    ],
+    [
+      'date',
+      400,
+      "Groceries can't be dated after today.",
+      '[data-test-groceries-error]',
+      "Groceries can't be dated after today.",
+    ],
+  ] as const;
+  for (const [name, status, error, where, words] of refusals) {
+    test(`shows the API's refusal on the form (${name})`, async function (assert) {
+      // GIVEN the API refuses the groceries: ${error}
+      // WHEN  Maruf saves them with a receipt
+      // THEN  the form shows the API's words where they belong
+      worker.use(
+        ...uploadsApi(),
+        http.post('*/api/v1/entries/groceries', () =>
+          HttpResponse.json(
+            {
+              success: false,
+              message: status === 400 ? error : 'Invalid input',
+              errors: [error],
+            },
+            { status },
+          ),
+        ),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      await render(<template><AddGroceries /></template>);
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-groceries]');
+
+      assert.dom(where).hasText(words);
+    });
+  }
 });

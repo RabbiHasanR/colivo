@@ -74,7 +74,7 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [x] T8.2 unit — `test_groceries_dated_in_the_future_or_before_the_first_month_are_refused` ✅ (parametrised, 400)
 - [x] T8.3 integration — `POST /api/v1/entries/{id}/reject` is 422 with no reason or a 201-character note ✅
 - [x] T8.4 unit (test_models) — `test_entry_checks_refuse_impossible_rows` ✅ (parametrised: amount ≤ 0, pocket part out of range, note length, a decision half set, a reject reason without rejected, a grocery with no receipt)
-- [x] T8.5 web integration — Add groceries shows the API's 422 field messages and the 400 date message (loop over cases)
+- [x] T8.5 web integration — Add groceries shows the API's 422 field messages and the 400 date message (loop over cases) ✅
 - [ ] T8.6 web integration — the reject dialog shows a 422 _(not selected: the dialog always sends a reason and caps the note at 200, so it can't be reached)_
 
 ### B9 — A retried save is saved once

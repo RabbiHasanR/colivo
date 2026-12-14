@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
@@ -120,6 +121,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   @action noop(): void {}
 
+  get fieldErrors(): Record<string, string[]> {
+    return this.refusal?.fieldErrors ?? {};
+  }
+
   /** Why the receipt can't be used, from the form's check or the API. */
   get receiptError(): string | undefined {
     return this.refusal?.fieldErrors['receipt_id']?.[0];
@@ -158,7 +163,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         data-test-add-groceries
         {{on "submit" this.submit}}
       >
-        <Field @label="Date" as |id|>
+        <Field
+          @label="Date"
+          @errors={{get this.fieldErrors "occurred_on"}}
+          data-test-field="occurred_on"
+          as |id|
+        >
           <DateInput
             id={{id}}
             @value={{this.date}}
@@ -166,7 +176,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-date
           />
         </Field>
-        <Field @label="Amount (৳)" as |id|>
+        <Field
+          @label="Amount (৳)"
+          @errors={{get this.fieldErrors "amount"}}
+          data-test-field="amount"
+          as |id|
+        >
           <TextInput
             id={{id}}
             inputmode="decimal"
@@ -175,7 +190,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-amount
           />
         </Field>
-        <Field @label="Items" as |id|>
+        <Field
+          @label="Items"
+          @errors={{get this.fieldErrors "items"}}
+          data-test-field="items"
+          as |id|
+        >
           <TextInput
             id={{id}}
             placeholder="e.g. rice, oil, eggs"
@@ -185,7 +205,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           />
         </Field>
         {{#if this.choosesBuyer}}
-          <Field @label="Bought by" as |id|>
+          <Field
+            @label="Bought by"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
+            as |id|
+          >
             <Select
               id={{id}}
               @options={{this.buyers}}
