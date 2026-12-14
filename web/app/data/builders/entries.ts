@@ -8,6 +8,8 @@ export type Entry = Schemas['EntryOut'];
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
+/** Money put in a fund, as the form sends it (B16, B17). */
+export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
 export type RejectFields = Schemas['RejectIn'];
 export type RejectReason = Schemas['RejectReason'];
@@ -28,6 +30,11 @@ export function getEntries(month?: string) {
 /** Record groceries (B1, B2): the answer is cached as an entry. */
 export function saveGroceries(fields: GroceryFields) {
   return saveRequest('POST', 'entries/groceries', fields, ENTRY);
+}
+
+/** Record money put in a fund (B16, B17): the answer is cached as an entry. */
+export function saveFundIn(fields: FundInFields) {
+  return saveRequest('POST', 'entries/fund-in', fields, ENTRY);
 }
 
 /**

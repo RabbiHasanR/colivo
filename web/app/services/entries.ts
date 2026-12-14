@@ -5,10 +5,12 @@ import {
   getEntries,
   getWaitingEntries,
   rejectEntry,
+  saveFundIn,
   saveGroceries,
   withdrawEntry,
   type EntriesMonth,
   type Entry,
+  type FundInFields,
   type GroceryFields,
   type RejectFields,
 } from '../data/builders/entries';
@@ -21,6 +23,7 @@ import type Store from './store';
 export type {
   EntriesMonth,
   Entry,
+  FundInFields,
   GroceryFields,
   RejectFields,
   RejectReason,
@@ -95,6 +98,18 @@ export default class EntriesService extends Service {
     if (saved.status === 'waiting') this.showWaiting(saved);
     else await this.totalsChanged();
     return saved;
+  }
+
+  /**
+   * Record money put in the grocery fund (B16, B17): the funds list it, so
+   * they are read again when next shown.
+   */
+  async putMoneyIn(fields: FundInFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<Entry>>(
+      saveFundIn(fields),
+    );
+    this.store.markStale('fund');
+    return content.data;
   }
 
   /**

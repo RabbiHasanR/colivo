@@ -160,8 +160,8 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 - [x] T16.6 integration — `POST /entries/fund-in` with amount 0, −1 or 1.234, or no receipt, answers 422 (parametrised) ✅
 - [x] T16.7 integration — the same id sent again answers 200 with the saved entry, saved once ✅
 - [x] T16.8 integration — another home's fund, holder, giver or receipt answers 404 (parametrised) ✅
-- [x] T16.9 web integration — a member's Put money in lists the grocery fund's holders as Who got it chips, has no Who gave it, says it waits for the holder, and sends id, fund_id, holder_id, date, amount and receipt
-- [x] T16.10 web unit — a waiting money put in sends only the POST; the Grocery fund tab reads `funds` again when next shown
+- [x] T16.9 web integration — a member's Put money in lists the grocery fund's holders as Who got it chips, has no Who gave it, says it waits for the holder, and sends id, fund_id, holder_id, date, amount and receipt ✅
+- [x] T16.10 web unit — a waiting money put in sends only the POST; the Grocery fund tab reads `funds` again when next shown ✅
 
 ### B17 — A holder records money a member gave them; saved confirmed
 

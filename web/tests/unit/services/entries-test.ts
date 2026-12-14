@@ -8,14 +8,21 @@ import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
 import {
   ENTRY_ID,
   HIJAM,
+  RECEIPT_ID,
   type EntriesMonth,
   type Entry,
   entriesApi,
   entriesMonth,
   entry,
   groceries,
+  saveFundInApi,
   saveGroceriesApi,
 } from 'colivo-web/tests/helpers/entries';
+import {
+  GROCERY_FUND_ID,
+  SHUSIL,
+  fundsApi,
+} from 'colivo-web/tests/helpers/funds';
 
 interface Owner {
   lookup(name: string): unknown;
@@ -151,5 +158,35 @@ module('Unit | Service | entries', function (hooks) {
       'GET meals',
     ]);
     assert.strictEqual(entries.month?.total, '1070.00');
+  });
+
+  test('a waiting money put in sends only its save; the funds are read again when next shown', async function (assert) {
+    // GIVEN the funds were read for a page now closed
+    // WHEN  Maruf puts ৳2,000 in for Shusil, then the funds are shown again
+    // THEN  putting it in sends only the save; showing them reads them again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      saveFundInApi((fields) => entry({ id: fields.id, kind: 'fund_in' })),
+    );
+    const funds = this.owner.lookup('service:funds');
+    await funds.list();
+    log.clear();
+
+    await entriesService(this.owner).putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: '2026-12-12',
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+    const sent = await log.sent();
+    log.clear();
+    await funds.list();
+
+    assert.deepEqual(sent, ['POST entries/fund-in']);
+    assert.deepEqual(await log.sent(), ['GET funds']);
   });
 });
