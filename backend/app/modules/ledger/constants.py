@@ -15,3 +15,4 @@ STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
 
 # Groceries' items, a note and a reject note: 1 to 200 characters (FR-91).
 NOTE_MAX = 200
+NOT_CURRENT_MEMBER = "{name} isn't a current member."

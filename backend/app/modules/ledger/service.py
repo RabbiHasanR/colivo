@@ -7,8 +7,11 @@ specs/data-model.md → Money storage and → Groceries and funds.
 from datetime import datetime
 
 from sqlmodel import Session
+from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.members import get_member
+from app.modules.accounts.models import STAFF, Membership, MembershipStatus
+from app.modules.ledger.constants import NOT_CURRENT_MEMBER
 from app.modules.ledger.models import Entry, EntryKind, EntryStatus
 from app.modules.ledger.schemas import EntryOut, GroceryIn, MemberRef
 
@@ -16,17 +19,27 @@ from app.modules.ledger.schemas import EntryOut, GroceryIn, MemberRef
 def record_groceries(
     session: Session, recorder: Membership, data: GroceryIn, now: datetime
 ) -> tuple[EntryOut, bool]:
-    """Record groceries someone bought, all from their own pocket (B1).
+    """Record groceries someone bought, all from their own pocket (B1, B2).
+
+    A member's entry waits for the owner or a manager; the owner's and a
+    manager's, for themselves or anyone, are saved confirmed (FR-75).
 
     Args:
         session: The database session.
         recorder: Who records them.
-        data: The groceries.
+        data: The groceries; ``member_id`` names the buyer, none for me.
         now: The current time.
 
     Returns:
         The saved entry, and True when it was saved now.
+
+    Raises:
+        HTTPException: 400 for a member who left; 404 for another home's.
     """
+    buyer = get_member(session, recorder.home_id, data.member_id or recorder.id)
+    if buyer.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    staff = recorder.role in STAFF
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -34,10 +47,10 @@ def record_groceries(
         occurred_on=data.occurred_on,
         amount=data.amount,
         pocket_part=data.amount,
-        member_id=recorder.id,
+        member_id=buyer.id,
         note=data.items,
         receipt_id=data.receipt_id,
-        status=EntryStatus.WAITING,
+        status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
         created_by=recorder.id,
     )
     session.add(entry)
