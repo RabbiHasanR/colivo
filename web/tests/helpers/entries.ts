@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 export type Entry = Schemas['EntryOut'];
 export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
+export type FundInFields = Schemas['FundInIn'];
 export type RejectFields = Schemas['RejectIn'];
 
 /** Maruf's membership, as the owner sees him on an entry. */
@@ -117,4 +118,19 @@ export function decideEntryApi(decided: Entry, rejected: RejectFields[] = []) {
       return answer(decided);
     },
   );
+}
+
+/**
+ * `POST /entries/fund-in` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveFundInApi(
+  saved: (fields: FundInFields) => Entry,
+  sent: FundInFields[] = [],
+) {
+  return http.post('*/api/v1/entries/fund-in', async ({ request }) => {
+    const fields = (await request.json()) as FundInFields;
+    sent.push(fields);
+    return answer(saved(fields), 201);
+  });
 }

@@ -51,6 +51,17 @@ export function homeFund(fields: Partial<Fund> = {}): Fund {
 /** Someone as a fund's keeper. */
 export const keeper = ({ id, name }: Member) => ({ id, name });
 
+export type Holder = Fund['holders'][number];
+
+/** Someone holding `cash` of a fund, as a keeper unless `role` says. */
+export function holder(
+  { id, name }: Member,
+  cash = '0.00',
+  role: Holder['role'] = 'keeper',
+): Holder {
+  return { id, name, role, cash };
+}
+
 /**
  * `GET /funds` answering `funds`, and `PUT /funds/:id/keepers` answering the
  * fund with the keepers sent (named from `PEOPLE`); each body sent goes into
