@@ -9,6 +9,7 @@ import {
   ENTRY_ID,
   HIJAM,
   type EntriesMonth,
+  type Entry,
   entriesApi,
   entriesMonth,
   entry,
@@ -61,6 +62,50 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(
       entries.month?.entries.map((each) => each.id),
       [ENTRY_ID, HIJAMS_ID],
+    );
+  });
+
+  test('a waiting save dated in another month makes that month read again when next opened', async function (assert) {
+    // GIVEN November's groceries (none) were read, then December's are shown
+    // WHEN  Maruf saves ৳450 bought on 20 Nov, which waits, and November is
+    //       opened again
+    // THEN  nothing is read at the save; opening November reads it again,
+    //       and it lists his entry
+    const log = requestLog();
+    const november = entriesMonth({ month: '2026-11-01' });
+    const saved = entry({ occurred_on: '2026-11-20' });
+    let novemberEntries: Entry[] = [];
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month');
+        const data =
+          month === '2026-11-01'
+            ? { ...november, entries: novemberEntries }
+            : entriesMonth({ entries: [hijams], total: '620.00' });
+        return HttpResponse.json({ success: true, message: 'Entries', data });
+      }),
+      saveGroceriesApi(() => {
+        novemberEntries = [saved];
+        return saved;
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth('2026-11-01');
+    await entries.readMonth();
+    log.clear();
+
+    await entries.saveGroceries(groceries({ occurred_on: '2026-11-20' }));
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    await entries.readMonth('2026-11-01');
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/groceries',
+      'GET entries?month=2026-11-01',
+    ]);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID],
     );
   });
 

@@ -141,4 +141,4 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 
 ### B1 — group 2 follow-up: a waiting save dated in another month
 
-- [x] T1.5 web unit — a waiting save dated in a month other than the one on screen sends no read now, and that month is read again when next opened _(regression test for the gap found in group 2)_
+- [x] T1.5 web unit — a waiting save dated in a month other than the one on screen sends no read now, and that month is read again when next opened _(regression test for the gap found in group 2)_ ✅

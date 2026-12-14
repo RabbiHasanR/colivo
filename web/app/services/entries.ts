@@ -109,11 +109,15 @@ export default class EntriesService extends Service {
 
   /**
    * A waiting entry counts nowhere yet, so the month on screen only lists
-   * it: in its place, here and in the cache, with no read (B1).
+   * it: in its place, here and in the cache, with no read (B1). Dated in
+   * another month, the cached months are read again when next opened.
    */
   private showWaiting(entry: Entry): void {
     const { month } = this;
-    if (!month || month.month !== monthOf(entry.occurred_on)) return;
+    if (!month || month.month !== monthOf(entry.occurred_on)) {
+      this.store.markStale('entry');
+      return;
+    }
     const index = placeOf(entry, month.entries);
     this.store.addToList(getEntries(this.asked), 'entry', entry.id, index);
     this.month = {
