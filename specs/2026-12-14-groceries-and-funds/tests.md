@@ -115,9 +115,9 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 
 ### B13 — The owner adds and removes each fund's keepers
 
-- [x] T13.1 unit — `test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones` (unchanged links are untouched; a duplicate id counts once)
-- [x] T13.2 unit — `test_a_member_can_keep_both_funds`
-- [x] T13.3 integration — `PUT /api/v1/funds/{fund_id}/keepers` answers the fund with its keepers A to Z
+- [x] T13.1 unit — `test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones` ✅ (unchanged links are untouched; a duplicate id counts once)
+- [x] T13.2 unit — `test_a_member_can_keep_both_funds` ✅
+- [x] T13.3 integration — `PUT /api/v1/funds/{fund_id}/keepers` answers the fund with its keepers A to Z ✅
 - [x] T13.4 web integration — the owner sees, per fund, "✓ name" for each keeper and "+ name" for each other current member (role member), the note, and Save; pressing a chip toggles it
 - [x] T13.5 web integration — Save sends only the funds whose keepers changed (ids), and nothing when nothing changed
 - [x] T13.6 web integration — a manager or member sees each fund's keepers with no chips to press and no Save

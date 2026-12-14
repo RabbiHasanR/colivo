@@ -86,7 +86,6 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
     assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: the owner chooses fund keepers")
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
@@ -608,3 +607,33 @@ def test_funds_answer_both_funds_grocery_first_with_their_keepers_to_everyone(
             "keepers": [{"id": str(flat.maruf.id), "name": "Maruf"}],
         },
     ]
+
+
+def test_setting_keepers_answers_the_fund_with_its_keepers_a_to_z(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he makes Maruf and Hijam keepers of the grocery fund
+    THEN  the answer is the grocery fund with Hijam, then Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(flat.maruf.id), str(flat.hijam.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "id": str(funds.grocery.id),
+        "kind": "grocery",
+        "keepers": [
+            {"id": str(flat.hijam.id), "name": "Hijam Shusil"},
+            {"id": str(flat.maruf.id), "name": "Maruf"},
+        ],
+    }

@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -12,10 +12,11 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.ledger import service
-from app.modules.ledger.models import Entry, EntryStatus, RejectReason
-from app.modules.ledger.schemas import GroceryIn, PaidFrom, RejectIn
+from app.modules.ledger.models import Entry, EntryStatus, FundKeeper, RejectReason
+from app.modules.ledger.schemas import GroceryIn, KeepersIn, PaidFrom, RejectIn
 from tests.accounts.test_api import member_of_old_fort
-from tests.conftest import MovableClock, a_file
+from tests.conftest import MovableClock, a_file, new_member
+from tests.ledger.conftest import Funds
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -536,3 +537,73 @@ def test_every_decision_is_kept_in_history(
         decider.id,
     )
     assert (change.old_values, change.new_values) == ({"status": "waiting"}, new_values)
+
+
+def keepers(*members: Membership) -> KeepersIn:
+    """A fund's new keepers: these members."""
+    return KeepersIn(membership_ids=[member.id for member in members])
+
+
+def links_of(session: Session, fund_id: uuid.UUID) -> list[FundKeeper]:
+    """Every keeper link of a fund, current and ended."""
+    return list(session.exec(select(FundKeeper).where(FundKeeper.fund_id == fund_id)))
+
+
+def test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Hijam and Maruf keep the grocery fund from 21 Nov
+    WHEN  on 22 Nov Rabbi sets its keepers to Maruf (twice) and Shusil
+    THEN  Hijam's link ends on 22 Nov, Maruf's is untouched, Shusil's starts
+          on 22 Nov; the fund answers Maruf and Shusil
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000001")
+    grocery = funds.grocery.id
+    service.set_keepers(
+        session, flat.rabbi, grocery, keepers(flat.hijam, flat.maruf), clock()
+    )
+    maruf_link = next(
+        link
+        for link in links_of(session, grocery)
+        if link.membership_id == flat.maruf.id
+    )
+    clock.advance(timedelta(days=1))
+
+    fund = service.set_keepers(
+        session, flat.rabbi, grocery, keepers(flat.maruf, flat.maruf, shusil), clock()
+    )
+
+    tomorrow = TODAY + timedelta(days=1)
+    assert {
+        (link.membership_id, link.started_on, link.ended_on)
+        for link in links_of(session, grocery)
+    } == {
+        (flat.hijam.id, TODAY, tomorrow),
+        (flat.maruf.id, TODAY, None),
+        (shusil.id, tomorrow, None),
+    }
+    assert maruf_link.ended_on is None
+    assert [keeper.name for keeper in fund.keepers] == ["Maruf", "Shusil"]
+
+
+def test_a_member_can_keep_both_funds(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund
+    WHEN  Rabbi makes him a keeper of the home fund too
+    THEN  he keeps both
+    """
+    service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+    )
+
+    service.set_keepers(
+        session, flat.rabbi, funds.home.id, keepers(flat.maruf), clock()
+    )
+
+    assert [
+        [keeper.name for keeper in fund.keepers]
+        for fund in service.home_funds(session, flat.home_id)
+    ] == [["Maruf"], ["Maruf"]]

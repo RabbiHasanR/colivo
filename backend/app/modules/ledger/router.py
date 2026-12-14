@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import Request, Response
 from starlette.exceptions import HTTPException
 
-from app.api.deps import CurrentMemberDep
+from app.api.deps import CurrentMemberDep, OwnerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -20,6 +20,7 @@ from app.modules.ledger.schemas import (
     EntryOut,
     FundOut,
     GroceryIn,
+    KeepersIn,
     RejectIn,
 )
 
@@ -116,3 +117,18 @@ def withdraw_entry(
 def funds(membership: CurrentMemberDep, session: SessionDep) -> list[FundOut]:
     """The home's funds, grocery first, with their keepers: for everyone (B12)."""
     return service.home_funds(session, membership.home_id)
+
+
+@router.put("/funds/{fund_id}/keepers")
+def set_keepers(
+    request: Request,
+    fund_id: uuid.UUID,
+    data: KeepersIn,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> FundOut:
+    """Choose a fund's keepers: the whole list; the owner only (B13, B15)."""
+    fund = service.set_keepers(session, owner, fund_id, data, clock())
+    set_response_message(request, "Fund keepers saved")
+    return fund

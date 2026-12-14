@@ -50,6 +50,7 @@ from app.modules.ledger.schemas import (
     EntryOut,
     FundOut,
     GroceryIn,
+    KeepersIn,
     MemberRef,
     RejectIn,
 )
@@ -94,6 +95,56 @@ def fund_out(session: Session, fund: Fund) -> FundOut:
         kind=fund.kind,
         keepers=[MemberRef(id=keeper.id, name=keeper.name) for keeper in keepers],
     )
+
+
+def set_keepers(
+    session: Session,
+    owner: Membership,
+    fund_id: uuid.UUID,
+    data: KeepersIn,
+    now: datetime,
+) -> FundOut:
+    """Make these members a fund's keepers from the home's today (B13).
+
+    The list is the whole new set: a member not on it stops keeping the fund
+    today (their link is ended, never deleted); one already keeping it keeps
+    the same link; a new one gets a link from today.
+
+    Args:
+        session: The database session.
+        owner: The owner choosing.
+        fund_id: The fund.
+        data: Who keeps it from now on.
+        now: The current time.
+
+    Returns:
+        The fund with its keepers.
+    """
+    fund = session.get_one(Fund, fund_id)
+    today = home_today(session, owner.home_id, now)
+    chosen = list(dict.fromkeys(data.membership_ids))
+    current = session.exec(
+        select(FundKeeper).where(
+            FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
+        )
+    ).all()
+    for link in current:
+        if link.membership_id not in chosen:
+            link.ended_on = today
+            session.add(link)
+    kept = {link.membership_id for link in current}
+    for membership_id in chosen:
+        if membership_id not in kept:
+            session.add(
+                FundKeeper(
+                    home_id=fund.home_id,
+                    fund_id=fund.id,
+                    membership_id=membership_id,
+                    started_on=today,
+                )
+            )
+    session.flush()
+    return fund_out(session, fund)
 
 
 def record_groceries(

@@ -95,3 +95,9 @@ class FundOut(BaseModel):
     id: uuid.UUID
     kind: FundKind
     keepers: list[MemberRef]
+
+
+class KeepersIn(BaseModel):
+    """A fund's keepers from now on: the whole list (B13)."""
+
+    membership_ids: list[uuid.UUID]
