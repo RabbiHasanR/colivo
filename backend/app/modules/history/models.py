@@ -26,6 +26,7 @@ class ChangeEntity(StrEnum):
     MEAL_CHANGE_REQUEST = "meal_change_request"
     MEAL_DEFAULT = "meal_default"
     ABSENCE = "absence"
+    ENTRY = "entry"
 
 
 class ChangeAction(StrEnum):

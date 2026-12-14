@@ -12,3 +12,6 @@ SEND_MORE_THAN_HELD = "Can't send: more than you hold."
 
 # Removing a holder who still holds cash (B32).
 STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
+
+# Groceries' items, a note and a reject note: 1 to 200 characters (FR-91).
+NOTE_MAX = 200

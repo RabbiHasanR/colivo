@@ -17,6 +17,7 @@ class AttachmentPurpose(StrEnum):
     CONTACT_DOCUMENT = "contact_document"
     HOME_PHOTO = "home_photo"
     ROOM_PHOTO = "room_photo"
+    RECEIPT = "receipt"
 
 
 class AttachmentStatus(StrEnum):

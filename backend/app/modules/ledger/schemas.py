@@ -1,1 +1,85 @@
 """What the ledger's endpoints take and answer (Phase 4)."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.modules.ledger.constants import NOTE_MAX
+from app.modules.ledger.models import EntryKind, EntryStatus, RejectReason
+
+# An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
+Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+# Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
+]
+
+
+class PaidFrom(StrEnum):
+    """Where groceries were paid from. Groups 4 to 6 add the shared sources."""
+
+    POCKET = "pocket"
+
+
+class GroceryIn(BaseModel):
+    """Groceries someone bought (FR-74, FR-75)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who bought them; none means me. Only the owner and managers name another.
+    member_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    items: Note
+    receipt_id: uuid.UUID
+    paid_from: PaidFrom
+
+
+class RejectIn(BaseModel):
+    """Why an entry is rejected, and an optional note for the sender (FR-91)."""
+
+    reason: RejectReason
+    note: Note | None = None
+
+
+class MemberRef(BaseModel):
+    """A member an entry names."""
+
+    id: uuid.UUID
+    name: str
+
+
+class EntryOut(BaseModel):
+    """One entry, as everyone in the home sees it."""
+
+    id: uuid.UUID
+    kind: EntryKind
+    occurred_on: date
+    amount: Decimal
+    # The buyer's own money, credited to them (BR-6).
+    pocket_part: Decimal
+    member: MemberRef
+    # Groceries' items.
+    note: str | None
+    receipt_id: uuid.UUID | None
+    status: EntryStatus
+    # Who entered it, and who confirmed, rejected or withdrew it.
+    created_by: str
+    decided_by: str | None
+    decided_at: datetime | None
+    reject_reason: RejectReason | None
+    reject_note: str | None
+    # What the one asking may do with it.
+    can_confirm: bool
+    can_withdraw: bool
+
+
+class EntriesOut(BaseModel):
+    """A month's entries, latest first, and its confirmed groceries."""
+
+    entries: list[EntryOut]
+    total: Decimal

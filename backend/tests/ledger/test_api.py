@@ -1,14 +1,17 @@
 import uuid
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
 from sqlmodel import Session
 
+from app.modules.accounts.models import Membership
+from app.modules.files.models import AttachmentPurpose
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
-from tests.conftest import MovableClock, upload
+from tests.conftest import MovableClock, a_file, upload
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -80,3 +83,49 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
         "Maruf": "150.25",
     }
     assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
+
+
+def groceries_body(
+    buyer: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """৳450 of potatoes, onions and eggs bought today from the pocket, with
+    a ready receipt ``buyer`` uploaded, and any field changed."""
+    receipt = a_file(session, buyer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "450.00",
+        "items": "Potatoes, onions, eggs",
+        "receipt_id": str(receipt.id),
+        "paid_from": "pocket",
+    } | changes
+
+
+def test_a_members_groceries_answer_201_waiting_and_his_to_withdraw(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/groceries for ৳450 with his receipt
+    THEN  it answers 201 "Groceries saved" with the waiting entry, which he
+          can withdraw and not confirm
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Groceries saved")
+    entry = body["data"]
+    assert (entry["status"], entry["amount"], entry["member"]["name"]) == (
+        "waiting",
+        "450.00",
+        "Maruf",
+    )
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
