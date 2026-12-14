@@ -1095,3 +1095,30 @@ def test_the_owner_records_groceries_from_marufs_fund_cash(
         for member in (flat.maruf, flat.rabbi)
     }
     assert cash == {"Maruf": Decimal("550.00"), "Rabbi Hasan": Decimal("500.00")}
+
+
+@pytest.mark.parametrize("case", ["holds too little", "holds nothing"])
+def test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳500 of the grocery fund; Maruf holds ৳140 of
+          it as a keeper, or keeps none of it
+    WHEN  Maruf records ৳450 of groceries paid from the grocery fund
+    THEN  it is refused with 400 "Can't save: not enough money.", and his
+          groceries are not saved
+    """
+    holding(session, funds, flat.rabbi, "500", clock)
+    if case == "holds too little":
+        keeps(session, funds.grocery.id, flat.maruf)
+        holding(session, funds, flat.maruf, "140", clock)
+    data = groceries(a_receipt(session, flat.maruf), paid_from=PaidFrom.GROCERY_FUND)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert session.get(Entry, data.id) is None

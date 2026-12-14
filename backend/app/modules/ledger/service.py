@@ -35,6 +35,7 @@ from app.modules.ledger.constants import (
     NOT_A_HOLDER,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
+    NOT_ENOUGH_MONEY,
     NOT_HOLDER_CONFIRMS,
     NOT_SENDER,
     NOT_WAITING,
@@ -265,6 +266,9 @@ def record_groceries(
     shared, fund_id = Decimal(0), None
     if data.paid_from == PaidFrom.GROCERY_FUND:
         shared, fund_id = data.amount, grocery_fund(session, recorder.home_id).id
+        # The buyer's row is locked, so two spends at once take turns (B22).
+        if shared > held_cash(session, fund_id, buyer.id):
+            raise HTTPException(400, NOT_ENOUGH_MONEY)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,

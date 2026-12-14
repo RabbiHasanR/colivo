@@ -192,7 +192,7 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 
 ### B20 — Nobody spends more than they hold
 
-- [x] T20.1 unit — `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` (400 "Can't save: not enough money.", nothing saved; parametrised: fund alone ৳450 with ৳140 held while the owner holds ৳500; a fund part of ৳200 with ৳140 held; holding nothing)
+- [x] T20.1 unit — `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` ✅ (400 "Can't save: not enough money.", nothing saved; parametrised: fund alone ৳450 with ৳140 held while the owner holds ৳500; a fund part of ৳200 with ৳140 held; holding nothing)
 - [ ] T20.2 web integration — the form shows the refusal _(not selected: the existing loop "shows the API's refusal on the form" covers any 400)_
 
 ### B21 — Fund + pocket is one entry; the shared part defaults to all held
