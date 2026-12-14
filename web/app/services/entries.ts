@@ -6,6 +6,7 @@ import {
   getWaitingEntries,
   rejectEntry,
   saveGroceries,
+  withdrawEntry,
   type EntriesMonth,
   type Entry,
   type GroceryFields,
@@ -69,6 +70,14 @@ export default class EntriesService extends Service {
   async reject(id: string, fields: RejectFields): Promise<void> {
     await this.store.request(rejectEntry(id, fields));
     this.leaveWaiting(id);
+  }
+
+  /**
+   * Withdraw my own waiting entry (B4): it counts nowhere, so nothing is
+   * read again; its answer updates the entry where it is shown.
+   */
+  async withdraw(id: string): Promise<void> {
+    await this.store.request(withdrawEntry(id));
   }
 
   /** A decided entry no longer waits for me. */

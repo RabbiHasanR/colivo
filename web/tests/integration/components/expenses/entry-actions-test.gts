@@ -7,9 +7,12 @@ import {
   ENTRY_ID,
   type RejectFields,
   decideEntryApi,
+  entriesApi,
+  entriesMonth,
   entry,
 } from 'colivo-web/tests/helpers/entries';
 import EntryActions from 'colivo-web/components/expenses/entry-actions';
+import EntryStatus from 'colivo-web/components/expenses/entry-status';
 
 module('Integration | Component | expenses/entry-actions', function (hooks) {
   setupRenderingTest(hooks);
@@ -81,5 +84,33 @@ module('Integration | Component | expenses/entry-actions', function (hooks) {
 
     assert.deepEqual(await log.sent(), []);
     assert.dom('[data-test-reject-dialog]').doesNotExist();
+  });
+
+  test('Withdraw on my waiting entry shows it withdrawn, with nothing read again', async function (assert) {
+    // GIVEN December lists my ৳450 of groceries, waiting
+    // WHEN  I press Withdraw on it
+    // THEN  one withdraw is sent; its row reads Withdrawn, with no actions
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [entry({ can_withdraw: true })] })),
+      decideEntryApi(entry({ status: 'withdrawn', decided_by: 'Maruf' })),
+    );
+    const entries = this.owner.lookup('service:entries');
+    await entries.readMonth();
+    const mine = entries.month!.entries[0]!;
+    await render(
+      <template>
+        <EntryStatus @entry={{mine}} />
+        <EntryActions @entry={{mine}} />
+      </template>,
+    );
+    log.clear();
+
+    await click(`[data-test-withdraw-entry="${ENTRY_ID}"]`);
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/withdraw`]);
+    assert.dom('[data-test-entry-status]').hasText('Withdrawn');
+    assert.dom('button').doesNotExist();
   });
 });

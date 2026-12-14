@@ -48,3 +48,8 @@ export function confirmEntry(id: string) {
 export function rejectEntry(id: string, fields: RejectFields) {
   return saveRequest('POST', `entries/${id}/reject`, fields, ENTRY);
 }
+
+/** Withdraw my own waiting entry (B4): it counts nowhere. */
+export function withdrawEntry(id: string) {
+  return saveRequest('POST', `entries/${id}/withdraw`, undefined, ENTRY);
+}

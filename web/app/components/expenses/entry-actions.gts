@@ -25,6 +25,10 @@ export default class EntryActions extends Component<{
     await this.entries.confirm(this.args.entry.id);
   }
 
+  @action async withdraw(): Promise<void> {
+    await this.entries.withdraw(this.args.entry.id);
+  }
+
   @action reject(open: boolean): void {
     this.rejecting = open;
   }
@@ -48,6 +52,7 @@ export default class EntryActions extends Component<{
       <Button
         @variant="danger-link"
         data-test-withdraw-entry={{@entry.id}}
+        {{on "click" this.withdraw}}
       >Withdraw</Button>
     {{/if}}
     {{#if this.rejecting}}
