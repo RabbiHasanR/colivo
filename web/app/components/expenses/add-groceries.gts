@@ -6,9 +6,11 @@ import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
+import { pocketText, whoConfirmsText } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import { byName } from '../../utils/names';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
@@ -16,13 +18,21 @@ import Card from '../ui/card';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
-import Select from '../ui/select';
+import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 
+/** A member who can be the buyer. */
+interface Buyer {
+  id: string;
+  name: string;
+}
+
 interface AddGroceriesSignature {
   Args: {
+    /** The home's current members, for the owner's and managers' Bought by (B2). */
+    members?: Buyer[];
     /** The current time; tests fix it. */
     now?: Date;
   };
@@ -39,6 +49,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   @tracked id = newId();
   @tracked typedDate: string | null = null;
+  @tracked typedBuyer: string | null = null;
   @tracked amount = '';
   @tracked items = '';
   @tracked receipt: UploadedFile | null = null;
@@ -52,8 +63,42 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     );
   }
 
-  get paidFrom() {
-    return [{ value: 'pocket', label: 'My pocket' }];
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
+
+  /** The owner and managers record groceries for anyone (B2). */
+  get choosesBuyer(): boolean {
+    return this.session.isOwnerOrManager;
+  }
+
+  get boughtBy(): string {
+    return this.typedBuyer ?? this.myId;
+  }
+
+  /** Bought by: me first, then the others A to Z. */
+  get buyers(): SelectOption[] {
+    const members = this.args.members ?? [];
+    const me = members.filter((each) => each.id === this.myId);
+    const others = members.filter((each) => each.id !== this.myId);
+    return [...me, ...byName(others)].map((each) => ({
+      value: each.id,
+      label: each.name,
+    }));
+  }
+
+  get paidFrom(): SelectOption[] {
+    return [
+      { value: 'pocket', label: pocketText(this.boughtBy === this.myId) },
+    ];
+  }
+
+  get whoConfirms(): string {
+    return whoConfirmsText(this.session.me?.membership.role);
+  }
+
+  @action setBuyer(value: string): void {
+    this.typedBuyer = value;
   }
 
   @action setDate(value: string): void {
@@ -81,6 +126,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     try {
       await this.entries.saveGroceries({
         id: this.id,
+        ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
         occurred_on: this.date,
         amount: this.amount,
         items: this.items,
@@ -128,6 +174,17 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-items
           />
         </Field>
+        {{#if this.choosesBuyer}}
+          <Field @label="Bought by" as |id|>
+            <Select
+              id={{id}}
+              @options={{this.buyers}}
+              @value={{this.boughtBy}}
+              @onChange={{this.setBuyer}}
+              data-test-groceries-bought-by
+            />
+          </Field>
+        {{/if}}
         <Field @label="Paid from" as |id|>
           <Select
             id={{id}}
@@ -149,8 +206,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           >{{this.refusal.message}}</FormError>
         {{/if}}
         <Button type="submit" data-test-save-groceries>Save groceries</Button>
-        <p class="text-xs text-muted" data-test-groceries-who-confirms>The owner
-          or a manager confirms it before it counts.</p>
+        <p
+          class="text-xs text-muted"
+          data-test-groceries-who-confirms
+        >{{this.whoConfirms}}</p>
       </form>
     </Card>
   </template>

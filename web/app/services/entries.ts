@@ -44,8 +44,20 @@ export default class EntriesService extends Service {
     const { content } = await this.store.request<Doc<Entry>>(
       saveGroceries(fields),
     );
-    this.showWaiting(content.data);
-    return content.data;
+    const saved = content.data;
+    if (saved.status === 'waiting') this.showWaiting(saved);
+    else await this.totalsChanged();
+    return saved;
+  }
+
+  /**
+   * A confirmed entry changes its month's total and cost per meal (B2, B5):
+   * the month on screen is read again, the others and Meals when next shown.
+   */
+  private async totalsChanged(): Promise<void> {
+    this.store.markStale('entry');
+    this.store.markStale('meal-month');
+    if (this.month) await this.readMonth(this.asked);
   }
 
   /**

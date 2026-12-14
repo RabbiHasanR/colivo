@@ -5,6 +5,9 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  HIJAM,
+  MARUF,
+  ME_ID,
   RECEIPT_ID,
   type GroceryFields,
   entry,
@@ -57,4 +60,48 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       paid_from: 'pocket',
     });
   });
+
+  const staff = [
+    ['owner', 'As the owner your entry is saved right away.'],
+    ['manager', 'As a manager your entry is saved right away.'],
+  ] as const;
+  for (const [role, line] of staff) {
+    test(`the ${role}'s form has Bought by, me first, and records for anyone`, async function (assert) {
+      // GIVEN the home's current members: Maruf, Hijam and me (the ${role})
+      // WHEN  I add groceries bought by Maruf
+      // THEN  Bought by lists me first, then the others A to Z; the form
+      //       says mine are saved right away and Maruf paid from his
+      //       pocket; the save names Maruf
+      const sent: GroceryFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me(role);
+      const members = [MARUF, HIJAM, { id: ME_ID, name: 'Rabbi Hasan' }];
+      await render(<template><AddGroceries @members={{members}} /></template>);
+
+      assert.deepEqual(
+        [
+          ...document.querySelectorAll(
+            '[data-test-groceries-bought-by] option',
+          ),
+        ].map((option) => option.textContent?.trim()),
+        ['Rabbi Hasan', 'Hijam Shusil', 'Maruf'],
+      );
+      assert.dom('[data-test-groceries-who-confirms]').hasText(line);
+      await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+      assert
+        .dom('[data-test-groceries-paid-from] option:checked')
+        .hasText('Their pocket');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      assert.strictEqual(sent[0]?.member_id, MARUF.id);
+    });
+  }
 });

@@ -1,11 +1,14 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
+import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
 import {
   ENTRY_ID,
   HIJAM,
+  type EntriesMonth,
   entriesApi,
   entriesMonth,
   entry,
@@ -59,5 +62,49 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.id),
       [ENTRY_ID, HIJAMS_ID],
     );
+  });
+
+  test('a confirmed save reads the month again and marks the meal month stale', async function (assert) {
+    // GIVEN December's groceries (Hijam's ৳620) and Meals were read
+    // WHEN  the owner saves ৳450 of groceries, saved confirmed, and Meals is
+    //       shown again
+    // THEN  the save, one read of the month (its total is now ৳1,070) and
+    //       one read of Meals are sent
+    const log = requestLog();
+    let december: EntriesMonth = entriesMonth({
+      entries: [hijams],
+      total: '620.00',
+    });
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: december,
+        }),
+      ),
+      mealMonthApi(mealMonth()),
+      saveGroceriesApi(() => {
+        const saved = entry({ status: 'confirmed', created_by: 'Rabbi Hasan' });
+        december = { ...december, entries: [saved, hijams], total: '1070.00' };
+        return saved;
+      }),
+    );
+    const entries = entriesService(this.owner);
+    const meals = this.owner.lookup('service:meals');
+    await entries.readMonth();
+    await meals.readMonth();
+    log.clear();
+
+    await entries.saveGroceries(groceries());
+    await meals.readMonth();
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/groceries',
+      'GET entries',
+      'GET meals',
+    ]);
+    assert.strictEqual(entries.month?.total, '1070.00');
   });
 });

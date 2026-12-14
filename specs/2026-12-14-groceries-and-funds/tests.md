@@ -16,8 +16,8 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 - [x] T2.1 unit — `test_the_owners_and_a_managers_groceries_are_saved_confirmed` ✅ (parametrised: owner, manager; for themselves, for Maruf)
 - [x] T2.2 unit — `test_groceries_for_a_member_who_left_are_refused` ✅ (400)
-- [x] T2.3 web integration — the owner's form shows Bought by (current members, "me" first) and "As the owner your entry is saved right away." (a manager: "As a manager …")
-- [x] T2.4 web unit — a confirmed save reads the month again (its total changed) and marks the meal month stale
+- [x] T2.3 web integration — the owner's form shows Bought by (current members, "me" first) and "As the owner your entry is saved right away." (a manager: "As a manager …") ✅
+- [x] T2.4 web unit — a confirmed save reads the month again (its total changed) and marks the meal month stale ✅
 
 ### B3 — Confirm, or reject with a reason; nobody confirms their own
 
