@@ -32,6 +32,8 @@ Router.map(function () {
     // each, linked from the sidebar, for every member.
     this.route('settings', function () {
       this.route('bills');
+      // Who keeps the grocery fund and home fund (Phase 4).
+      this.route('funds');
       this.route('home');
       this.route('rooms');
       // One room, opened from its row (group 15).

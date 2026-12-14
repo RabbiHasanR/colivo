@@ -87,7 +87,7 @@ module('Integration | Component | layout/app-shell', function (hooks) {
   });
 
   for (const role of ['owner', 'manager', 'member'] as const) {
-    test(`lists Home, Meals and Expenses, then the six Home settings pages (${role})`, async function (assert) {
+    test(`lists Home, Meals and Expenses, then the seven Home settings pages (${role})`, async function (assert) {
       // GIVEN someone is logged in to "Our Flat", whatever their role
       // WHEN  the shell is shown
       // THEN  it links to Home, Meals and Expenses, then, under "Home
@@ -118,6 +118,7 @@ module('Integration | Component | layout/app-shell', function (hooks) {
         ['Members', '/members'],
         ['Home rules', '/settings/rules'],
         ['Bills', '/settings/bills'],
+        ['Grocery fund', '/settings/funds'],
         ['Contacts', '/contacts'],
       ]);
     });

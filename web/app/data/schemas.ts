@@ -188,4 +188,6 @@ export const schemas = [
     can_confirm: true,
     can_withdraw: true,
   }),
+  // A fund and its keepers (Phase 4, group 3).
+  resource<Schemas['FundOut']>('fund', { kind: true, keepers: true }),
 ];

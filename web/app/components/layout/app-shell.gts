@@ -211,6 +211,14 @@ export default class AppShell extends Component<AppShellSignature> {
                     r="2.5"
                   /><path d="M6.5 12h.01M17.5 12h.01" /></NavItem>
                 <NavItem
+                  @route="authenticated.settings.funds"
+                  @label="Grocery fund"
+                  data-test-nav-funds
+                  {{on "click" this.closeMenu}}
+                ><rect x="3" y="7" width="18" height="13" rx="2" /><path
+                    d="M3 11h18M16 15.5h2M6 7l9-3 2 3"
+                  /></NavItem>
+                <NavItem
                   @route="authenticated.contacts"
                   @label="Contacts"
                   data-test-nav-contacts
