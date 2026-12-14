@@ -76,7 +76,7 @@ module('Acceptance | groceries', function (hooks) {
       );
       await click('[data-test-log-out]');
       await visit('/');
-      assert.dom('[data-test-needs-you] h2').hasText('Needs you');
+      assert.dom('[data-test-change-requests] h2').hasText('Needs you');
       assert
         .dom(`[data-test-waiting-entry="${saved.id}"]`)
         .includesText('Maruf · ৳450 · Potatoes, onions, eggs');

@@ -2,14 +2,15 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import EmptyState from '../../components/home/empty-state';
+import NeedsYou from '../../components/home/needs-you';
 import SetupChecklist from '../../components/home/setup-checklist';
 import StatCard from '../../components/home/stat-card';
 import Welcome from '../../components/home/welcome';
-import ChangeRequests from '../../components/meals/change-requests';
 import MyMealsToday from '../../components/meals/my-meals-today';
 import TodaysMeals from '../../components/meals/todays-meals';
 import { buttonClasses } from '../../components/ui/button';
 import type { HomeModel } from '../../routes/authenticated/index';
+import type EntriesService from '../../services/entries';
 import type MealsService from '../../services/meals';
 import type { TodaysMeals as Today } from '../../services/meals';
 
@@ -20,6 +21,7 @@ import type { TodaysMeals as Today } from '../../services/meals';
 export default class HomeTemplate extends Component<{
   Args: { model: HomeModel };
 }> {
+  @service declare entries: EntriesService;
   @service declare meals: MealsService;
 
   /** The wide column: my meals, today's meals, or the checklist. */
@@ -31,12 +33,15 @@ export default class HomeTemplate extends Component<{
     );
   }
 
-  /** Members' open change and away requests wait for the owner or a manager (B89, B16). */
+  /**
+   * Members' open change and away requests (B89, B16) and entries to
+   * confirm (B3) wait for the owner or a manager.
+   */
   get needsYou(): boolean {
     const { requests, awayRequests } = this.meals;
-    return (
-      this.args.model.runsHome && requests.length + awayRequests.length > 0
-    );
+    const waiting =
+      requests.length + awayRequests.length + this.entries.waiting.length;
+    return this.args.model.runsHome && waiting > 0;
   }
 
   /** Today's meals, once someone else lives here too (B9). */
@@ -107,7 +112,7 @@ export default class HomeTemplate extends Component<{
           </EmptyState>
         {{/unless}}
         {{#if this.needsYou}}
-          <ChangeRequests @title="Needs you" />
+          <NeedsYou />
         {{else}}
           <EmptyState
             @title="All caught up"

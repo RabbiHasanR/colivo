@@ -8,6 +8,9 @@ export type Entry = Schemas['EntryOut'];
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
+/** Why an entry is rejected, and an optional note (B3). */
+export type RejectFields = Schemas['RejectIn'];
+export type RejectReason = Schemas['RejectReason'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -25,4 +28,23 @@ export function getEntries(month?: string) {
 /** Record groceries (B1, B2): the answer is cached as an entry. */
 export function saveGroceries(fields: GroceryFields) {
   return saveRequest('POST', 'entries/groceries', fields, ENTRY);
+}
+
+/**
+ * The entries waiting for me to confirm, oldest first (B3): Home's Needs
+ * you. Always read from the API, as members send them at any time.
+ */
+export function getWaitingEntries() {
+  const read = readRequest('entries/waiting', ENTRY);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
+/** Confirm a waiting entry (B3): the answer updates the cached entry. */
+export function confirmEntry(id: string) {
+  return saveRequest('POST', `entries/${id}/confirm`, undefined, ENTRY);
+}
+
+/** Reject a waiting entry with a reason (B3): it counts nowhere. */
+export function rejectEntry(id: string, fields: RejectFields) {
+  return saveRequest('POST', `entries/${id}/reject`, fields, ENTRY);
 }

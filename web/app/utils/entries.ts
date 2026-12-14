@@ -1,3 +1,5 @@
+import { formatTaka } from './money';
+
 /** An entry as these helpers need it. */
 interface Dated {
   occurred_on: string;
@@ -30,4 +32,43 @@ export function whoConfirmsText(role: string | undefined): string {
     return 'As a manager your entry is saved right away.';
   }
   return 'The owner or a manager confirms it before it counts.';
+}
+
+/** A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs" (B3). */
+export function waitingText(entry: {
+  member: { name: string };
+  amount: string;
+  note: string | null;
+}): string {
+  return [entry.member.name, formatTaka(entry.amount), entry.note]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The reasons to reject an entry, in the design's order (FR-91). */
+export const REJECT_REASONS = [
+  { value: 'amount_mismatch', label: "Amount doesn't match" },
+  { value: 'receipt_unclear', label: 'Receipt not clear' },
+  { value: 'not_received', label: 'Money not received' },
+  { value: 'wrong_purpose', label: 'Wrong purpose' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+const STATUS_WORDS: Record<string, string> = {
+  waiting: 'Waiting',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+};
+
+/** An entry's status as its row says it: "Rejected · Amount doesn't match" (B3). */
+export function statusText(entry: {
+  status: string;
+  reject_reason: string | null;
+}): string {
+  const reason = REJECT_REASONS.find(
+    (each) => each.value === entry.reject_reason,
+  );
+  const words = STATUS_WORDS[entry.status] ?? entry.status;
+  return reason ? `${words} · ${reason.label}` : words;
 }

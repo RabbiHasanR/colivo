@@ -1,0 +1,85 @@
+import { module, test } from 'qunit';
+import { click, fillIn, findAll, render } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import {
+  ENTRY_ID,
+  type RejectFields,
+  decideEntryApi,
+  entry,
+} from 'colivo-web/tests/helpers/entries';
+import EntryActions from 'colivo-web/components/expenses/entry-actions';
+
+module('Integration | Component | expenses/entry-actions', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  const cases = [
+    // [case, what the API says I may do, the buttons]
+    ['waiting for me', { can_confirm: true }, ['Confirm', 'Reject']],
+    ['mine, waiting', { can_withdraw: true }, ['Withdraw']],
+    ['anything else', {}, []],
+  ] as const;
+  for (const [name, may, buttons] of cases) {
+    test(`a row shows what I may do with the entry (${name})`, async function (assert) {
+      // GIVEN an entry the API says I may: ${JSON.stringify(may)}
+      // WHEN  its row's actions are shown
+      // THEN  they are: ${buttons.join(', ') || 'none'}
+      const shown = entry(may);
+
+      await render(<template><EntryActions @entry={{shown}} /></template>);
+
+      assert.deepEqual(
+        findAll('button').map((button) => button.textContent?.trim()),
+        [...buttons],
+      );
+    });
+  }
+
+  test('Reject sends the chosen reason and note', async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait for me
+    // WHEN  I press Reject, choose "Receipt not clear", write "Blurry photo"
+    //       and press "Reject and tell Maruf"
+    // THEN  the dialog said nothing is counted; one reject is sent with the
+    //       reason and the note, and the dialog closes
+    const rejected: RejectFields[] = [];
+    worker.use(
+      decideEntryApi(
+        entry({ status: 'rejected', reject_reason: 'receipt_unclear' }),
+        rejected,
+      ),
+    );
+    const waiting = entry({ can_confirm: true });
+    await render(<template><EntryActions @entry={{waiting}} /></template>);
+
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+    assert
+      .dom('[data-test-reject-dialog] [data-test-reject-line]')
+      .hasText('Nothing is counted. Maruf sees your reason on the entry.');
+    await click('[data-test-reject-reason="receipt_unclear"]');
+    await fillIn('[data-test-reject-note]', 'Blurry photo');
+    await click('[data-test-reject-send]');
+
+    assert.dom('[data-test-reject-send]').doesNotExist('the dialog has closed');
+    assert.deepEqual(rejected, [
+      { reason: 'receipt_unclear', note: 'Blurry photo' },
+    ]);
+  });
+
+  test('Cancel in the reject dialog sends nothing', async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait for me
+    // WHEN  I press Reject, then Cancel
+    // THEN  nothing is sent and the dialog closes
+    const log = requestLog();
+    worker.use(log.handler);
+    const waiting = entry({ can_confirm: true });
+    await render(<template><EntryActions @entry={{waiting}} /></template>);
+
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+    await click('[data-test-reject-dialog] [data-test-form-cancel]');
+
+    assert.deepEqual(await log.sent(), []);
+    assert.dom('[data-test-reject-dialog]').doesNotExist();
+  });
+});

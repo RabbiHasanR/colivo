@@ -2,6 +2,7 @@ import Route from '@ember/routing/route';
 import { service } from '@ember/service';
 import type CurrentHomeService from '../../services/current-home';
 import type { Setup } from '../../services/current-home';
+import type EntriesService from '../../services/entries';
 import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
@@ -21,6 +22,7 @@ export interface HomeModel {
 export default class AuthenticatedIndexRoute extends Route {
   @service declare session: SessionService;
   @service declare currentHome: CurrentHomeService;
+  @service declare entries: EntriesService;
   @service declare meals: MealsService;
 
   async model(): Promise<HomeModel> {
@@ -31,12 +33,16 @@ export default class AuthenticatedIndexRoute extends Route {
         ? await this.currentHome.loadSetup()
         : null;
     // Home shows `meals.today`, which saves keep up to date, and for the
-    // owner and managers the open change and away requests as Needs you
-    // (B89, B16).
+    // owner and managers the open change and away requests and the entries
+    // waiting for them as Needs you (B89, B16, B3).
     await Promise.all([
       this.meals.readToday(),
       ...(this.session.isOwnerOrManager
-        ? [this.meals.readRequests(), this.meals.readAwayRequests()]
+        ? [
+            this.meals.readRequests(),
+            this.meals.readAwayRequests(),
+            this.entries.readWaiting(),
+          ]
         : []),
     ]);
     return {

@@ -1,11 +1,15 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
+  confirmEntry,
   getEntries,
+  getWaitingEntries,
+  rejectEntry,
   saveGroceries,
   type EntriesMonth,
   type Entry,
   type GroceryFields,
+  type RejectFields,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
 import { placeOf } from '../utils/entries';
@@ -17,6 +21,8 @@ export type {
   EntriesMonth,
   Entry,
   GroceryFields,
+  RejectFields,
+  RejectReason,
 } from '../data/builders/entries';
 
 /** Money recorded in the home (Phase 4): groceries in group 2. */
@@ -25,6 +31,9 @@ export default class EntriesService extends Service {
 
   /** The month on Expenses: its entries, latest first, and its total (B6). */
   @tracked month: EntriesMonth | null = null;
+
+  /** The entries waiting for me to confirm, oldest first: Needs you (B3). */
+  @tracked waiting: Entry[] = [];
 
   /** The month asked for when `month` was read: none for this month. */
   private asked: string | undefined;
@@ -37,6 +46,35 @@ export default class EntriesService extends Service {
     const meta = content.meta as Omit<EntriesMonth, 'entries'>;
     this.asked = month;
     this.month = { ...meta, entries: [...content.data] };
+  }
+
+  /** Read the entries waiting for me (always from the API) for Home (B3). */
+  async readWaiting(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<Entry[]>>(getWaitingEntries());
+    this.waiting = [...content.data];
+  }
+
+  /** Confirm a waiting entry (B3): it counts from now. */
+  async confirm(id: string): Promise<void> {
+    await this.store.request(confirmEntry(id));
+    this.leaveWaiting(id);
+    await this.totalsChanged();
+  }
+
+  /**
+   * Reject a waiting entry (B3): it counts nowhere, so nothing is read
+   * again; its answer updates the entry where it is shown.
+   */
+  async reject(id: string, fields: RejectFields): Promise<void> {
+    await this.store.request(rejectEntry(id, fields));
+    this.leaveWaiting(id);
+  }
+
+  /** A decided entry no longer waits for me. */
+  private leaveWaiting(id: string): void {
+    this.store.removeFromList(getWaitingEntries(), 'entry', id);
+    this.waiting = this.waiting.filter((each) => each.id !== id);
   }
 
   /** Record groceries (B1, B2). */

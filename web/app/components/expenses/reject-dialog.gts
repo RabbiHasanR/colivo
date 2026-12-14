@@ -1,0 +1,118 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type EntriesService from '../../services/entries';
+import type { Entry, RejectReason } from '../../services/entries';
+import { REJECT_REASONS, waitingText } from '../../utils/entries';
+import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { eq } from '../../utils/template';
+import Button from '../ui/button';
+import { choiceClasses } from '../ui/choice-classes';
+import Field from '../ui/field';
+import FormDialog from '../ui/form-dialog';
+import FormError from '../ui/form-error';
+import Stack from '../ui/stack';
+import TextInput from '../ui/text-input';
+
+interface RejectDialogSignature {
+  Args: {
+    entry: Entry;
+    onClose: () => void;
+  };
+}
+
+/**
+ * Reject an entry (colivo-design/web/WebReject.html): why it isn't right
+ * and a note for its sender (B3, FR-91).
+ */
+export default class RejectDialog extends Component<RejectDialogSignature> {
+  @service declare entries: EntriesService;
+
+  readonly reasons = REJECT_REASONS;
+
+  @tracked reason: RejectReason = 'amount_mismatch';
+  @tracked note = '';
+  @tracked refusal: Refusal | null = null;
+
+  get sender(): string {
+    return this.args.entry.member.name;
+  }
+
+  @action choose(reason: RejectReason): void {
+    this.reason = reason;
+  }
+
+  @action setNote(value: string): void {
+    this.note = value;
+  }
+
+  @action
+  async send(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    this.refusal = null;
+    try {
+      await this.entries.reject(this.args.entry.id, {
+        reason: this.reason,
+        note: this.note.trim() || null,
+      });
+    } catch (error) {
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+      return;
+    }
+    this.args.onClose();
+  }
+
+  <template>
+    <FormDialog
+      @title="Reject · why isn't it right?"
+      @onClose={{@onClose}}
+      data-test-reject-dialog
+    >
+      <form {{on "submit" this.send}}>
+        <Stack>
+          <p class="text-sm text-muted">Rejecting {{waitingText @entry}}</p>
+          <div class="flex flex-wrap gap-2" role="radiogroup">
+            {{#each this.reasons as |reason|}}
+              <label
+                class={{choiceClasses (eq reason.value this.reason)}}
+                data-test-reject-reason={{reason.value}}
+              >
+                <input
+                  type="radio"
+                  name="reject-reason"
+                  class="sr-only"
+                  value={{reason.value}}
+                  checked={{eq reason.value this.reason}}
+                  {{on "change" (fn this.choose reason.value)}}
+                />
+                {{reason.label}}
+              </label>
+            {{/each}}
+          </div>
+          <Field @label="Note for {{this.sender}} (optional)" as |id|>
+            <TextInput
+              id={{id}}
+              maxlength="200"
+              @value={{this.note}}
+              @onInput={{this.setNote}}
+              data-test-reject-note
+            />
+          </Field>
+          <p class="text-[13px] text-muted" data-test-reject-line>Nothing is
+            counted.
+            {{this.sender}}
+            sees your reason on the entry.</p>
+          {{#if this.refusal.message}}
+            <FormError>{{this.refusal.message}}</FormError>
+          {{/if}}
+          <Button type="submit" data-test-reject-send>Reject and tell
+            {{this.sender}}</Button>
+        </Stack>
+      </form>
+    </FormDialog>
+  </template>
+}

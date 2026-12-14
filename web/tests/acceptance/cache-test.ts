@@ -118,7 +118,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     // WHEN  they open Rooms, Members, Contacts, Bills and Home & landlord,
     //       go Home, then open each again
     // THEN  each kind of data was read once (Home's open change and away
-    //       requests are always read fresh, B88, B16; Home was opened once)
+    //       requests and waiting entries are always read fresh, B88, B16,
+    //       Phase 4 B3; Home was opened once)
     const reads: string[] = [];
     worker.use(
       loggedInAs('owner'),
@@ -150,6 +151,7 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       'away-days/requests',
       'bill-categories',
       'contacts?status=current',
+      'entries/waiting',
       'home',
       'meal-change-requests',
       'meals/today',
