@@ -34,12 +34,19 @@ export function whoConfirmsText(role: string | undefined): string {
   return 'The owner or a manager confirms it before it counts.';
 }
 
-/** A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs" (B3). */
+/**
+ * A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs"
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18).
+ */
 export function waitingText(entry: {
+  kind: string;
   member: { name: string };
   amount: string;
   note: string | null;
 }): string {
+  if (entry.kind === 'fund_in') {
+    return `${entry.member.name} put ${formatTaka(entry.amount)} in the grocery fund`;
+  }
   return [entry.member.name, formatTaka(entry.amount), entry.note]
     .filter(Boolean)
     .join(' · ');
@@ -53,6 +60,16 @@ export const REJECT_REASONS = [
   { value: 'wrong_purpose', label: 'Wrong purpose' },
   { value: 'other', label: 'Other' },
 ] as const;
+
+/**
+ * The reason a rejection starts at: money put in that never arrived, or
+ * groceries whose amount doesn't match (B3, B18).
+ */
+export function firstRejectReason(
+  kind: string,
+): (typeof REJECT_REASONS)[number]['value'] {
+  return kind === 'fund_in' ? 'not_received' : 'amount_mismatch';
+}
 
 const STATUS_WORDS: Record<string, string> = {
   waiting: 'Waiting',

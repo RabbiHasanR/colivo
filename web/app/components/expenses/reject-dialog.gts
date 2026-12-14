@@ -6,7 +6,11 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry, RejectReason } from '../../services/entries';
-import { REJECT_REASONS, waitingText } from '../../utils/entries';
+import {
+  REJECT_REASONS,
+  firstRejectReason,
+  waitingText,
+} from '../../utils/entries';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -43,7 +47,7 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
 
   readonly reasons = REJECT_REASONS;
 
-  @tracked reason: RejectReason = 'amount_mismatch';
+  @tracked reason: RejectReason = firstRejectReason(this.args.entry.kind);
   @tracked note = '';
   @tracked refusal: Refusal | null = null;
 

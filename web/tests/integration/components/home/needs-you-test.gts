@@ -9,6 +9,7 @@ import {
   decideEntryApi,
   entry,
 } from 'colivo-web/tests/helpers/entries';
+import { SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
 import NeedsYou from 'colivo-web/components/home/needs-you';
 
 module('Integration | Component | home/needs-you', function (hooks) {
@@ -45,5 +46,32 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.dom(`[data-test-waiting-entry="${ENTRY_ID}"]`).doesNotExist();
     assert.dom('[data-test-waiting]').hasText('2');
+  });
+
+  test('lists money put in waiting for its holder; Reject starts at "Money not received"', async function (assert) {
+    // GIVEN Maruf put ৳2,000 in the grocery fund for Shusil, who is looking
+    // WHEN  Shusil sees Needs you and presses Reject on it
+    // THEN  it reads "Maruf put ৳2,000 in the grocery fund", with Confirm
+    //       and Reject; the reject dialog has "Money not received" chosen
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '2000.00',
+        pocket_part: '2000.00',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf put ৳2,000 in the grocery fund');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
   });
 });
