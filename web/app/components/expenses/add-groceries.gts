@@ -7,9 +7,14 @@ import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
-import { paidFromOptions, whoConfirmsText } from '../../utils/entries';
+import {
+  FUND_AND_POCKET,
+  paidFromOptions,
+  whoConfirmsText,
+} from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
+import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
@@ -56,6 +61,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked typedBuyer: string | null = null;
   @tracked typedPaidFrom: string | null = null;
   @tracked amount = '';
+  @tracked sharedPart = '';
   @tracked items = '';
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
@@ -105,6 +111,16 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.typedPaidFrom ?? 'pocket';
   }
 
+  /** Paid from the grocery fund and the buyer's pocket together (B21). */
+  get withPocket(): boolean {
+    return this.paidFromValue === FUND_AND_POCKET;
+  }
+
+  /** The fund's part can be all the buyer holds, and no more (B21). */
+  get upTo(): string {
+    return `Up to ${formatTaka(this.held ?? '0')}`;
+  }
+
   get whoConfirms(): string {
     return whoConfirmsText(this.session.me?.membership.role);
   }
@@ -125,6 +141,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   @action setAmount(value: string): void {
     this.amount = value;
+  }
+
+  @action setSharedPart(value: string): void {
+    this.sharedPart = value;
   }
 
   @action setItems(value: string): void {
@@ -161,7 +181,11 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         items: this.items,
         receipt_id: this.receipt.id,
         paid_from: this.paidFromValue === 'pocket' ? 'pocket' : 'grocery_fund',
-        with_pocket: false,
+        with_pocket: this.withPocket,
+        // Left empty, the API takes all the buyer holds, up to the amount.
+        ...(this.withPocket && this.sharedPart
+          ? { shared_part: this.sharedPart }
+          : {}),
       });
     } catch (error) {
       // Not saved: the same id goes with the next try, so a save whose
@@ -177,6 +201,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   private startAfresh(): void {
     this.id = newId();
     this.amount = '';
+    this.sharedPart = '';
     this.items = '';
     this.receipt = null;
   }
@@ -256,6 +281,23 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-paid-from
           />
         </Field>
+        {{#if this.withPocket}}
+          <Field
+            @label="From the grocery fund (৳)"
+            @errors={{get this.fieldErrors "shared_part"}}
+            data-test-field="shared_part"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              placeholder={{this.upTo}}
+              @value={{this.sharedPart}}
+              @onInput={{this.setSharedPart}}
+              data-test-groceries-shared-part
+            />
+          </Field>
+        {{/if}}
         <FilePicker
           @purpose="receipt"
           @look="required"

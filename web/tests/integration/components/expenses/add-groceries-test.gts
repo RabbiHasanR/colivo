@@ -13,6 +13,7 @@ import {
   RECEIPT_ID,
   type GroceryFields,
   entry,
+  groceries,
   saveGroceriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { holder } from 'colivo-web/tests/helpers/funds';
@@ -170,6 +171,55 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       ['grocery_fund', false],
     );
   });
+
+  const parts = [
+    // [the fund's part, as typed, what is sent for it]
+    ['left empty', '', {}],
+    ['filled', '100', { shared_part: '100' }],
+  ] as const;
+  for (const [what, typed, part] of parts) {
+    test(`Grocery fund + my pocket asks the fund's part, up to what I hold, and sends it only when filled (${what})`, async function (assert) {
+      // GIVEN Maruf (a member) holds ৳140 of the grocery fund
+      // WHEN  he picks "Grocery fund + my pocket" for ৳450 of groceries,
+      //       with From the grocery fund ${what}, and saves
+      // THEN  the field shows only for that choice, offering "Up to ৳140";
+      //       the save sends with_pocket and the part typed, if any
+      const sent: GroceryFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      const holders = [holder({ id: ME_ID, name: 'Maruf' }, '140.00')];
+      await render(<template><AddGroceries @holders={{holders}} /></template>);
+
+      assert.dom('[data-test-groceries-shared-part]').doesNotExist();
+      await fillIn('[data-test-groceries-paid-from]', 'grocery_fund+pocket');
+      assert
+        .dom('[data-test-field="shared_part"]')
+        .includesText('From the grocery fund (৳)');
+      assert
+        .dom('[data-test-groceries-shared-part]')
+        .hasAttribute('placeholder', 'Up to ৳140');
+      if (typed) await fillIn('[data-test-groceries-shared-part]', typed);
+      await fillIn('[data-test-groceries-date]', '2026-12-12');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      assert.deepEqual(sent, [
+        groceries({
+          id: sent[0]?.id,
+          paid_from: 'grocery_fund',
+          with_pocket: true,
+          ...part,
+        }),
+      ]);
+    });
+  }
 
   test('Save asks for the receipt until one is uploaded', async function (assert) {
     // GIVEN Maruf filled in ৳450 of "Potatoes, onions, eggs"

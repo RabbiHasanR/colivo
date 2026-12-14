@@ -202,7 +202,7 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 - [x] T21.3 unit — `test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only` ✅ (parametrised: holds ৳600 for ৳450 → fund only; fund part ৳0 → all pocket, no `shared_from`; holds nothing → all pocket)
 - [x] T21.4 unit — `test_the_cost_per_meal_counts_the_whole_of_fund_groceries` ✅ (confirmed ৳140 fund + ৳310 pocket counts ৳450)
 - [x] T21.5 integration — a fund part above the total, below 0, or sent without `grocery_fund` answers 422 (parametrised) ✅
-- [x] T21.6 web integration — "Grocery fund + my pocket" shows "From the grocery fund (৳)" with "Up to ৳140"; sends `with_pocket` true and `shared_part` only when filled
+- [x] T21.6 web integration — "Grocery fund + my pocket" shows "From the grocery fund (৳)" with "Up to ৳140"; sends `with_pocket` true and `shared_part` only when filled ✅
 
 ### B22 — Two spends at once can't both pass the cap
 
