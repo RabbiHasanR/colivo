@@ -142,3 +142,85 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 ### B1 — group 2 follow-up: a waiting save dated in another month
 
 - [x] T1.5 web unit — a waiting save dated in a month other than the one on screen sends no read now, and that month is read again when next opened _(regression test for the gap found in group 2)_ ✅
+
+## Group 4 — Money put in and spending from the fund
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a member puts money in, the keeper confirms it and spends from the fund
+
+Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only (`FundOut` gains the cash fields); the setup calls of `ledger.home_funds` in `test_api.py` and `test_service.py` pass the month; `web/tests/acceptance/cache-test.ts` › each screen reads its data once lists `funds` (Home reads it). Approved at Gate 2, 14 Dec 2026.
+
+### B16 — A member puts money in, naming the holder; it waits for them
+
+- [x] T16.1 unit — `test_money_put_in_waits_for_the_holder_named` (Maruf puts ৳2,000 in, Hijam got it: waiting, credited to Maruf, holder Hijam, grocery fund, pocket part = amount)
+- [x] T16.2 unit — `test_money_put_in_counts_in_the_holders_cash_only_once_confirmed` (parametrised: waiting ৳0, confirmed ৳2,000, rejected ৳0, withdrawn ৳0)
+- [x] T16.3 unit — `test_money_put_in_the_home_fund_is_refused` (400 "Money is put into the grocery fund.", nothing saved)
+- [x] T16.4 unit — `test_money_put_in_dated_in_the_future_or_before_the_first_month_is_refused` (parametrised, 400 "Money put in can't be dated after today." …)
+- [x] T16.5 integration — `POST /api/v1/entries/fund-in` by a member answers 201 waiting, with `fund` "grocery", the holder and `can_withdraw` true
+- [x] T16.6 integration — `POST /entries/fund-in` with amount 0, −1 or 1.234, or no receipt, answers 422 (parametrised)
+- [x] T16.7 integration — the same id sent again answers 200 with the saved entry, saved once
+- [x] T16.8 integration — another home's fund, holder, giver or receipt answers 404 (parametrised)
+- [x] T16.9 web integration — a member's Put money in lists the grocery fund's holders as Who got it chips, has no Who gave it, says it waits for the holder, and sends id, fund_id, holder_id, date, amount and receipt
+- [x] T16.10 web unit — a waiting money put in sends only the POST; the Grocery fund tab reads `funds` again when next shown
+
+### B17 — A holder records money a member gave them; saved confirmed
+
+- [x] T17.1 unit — `test_money_a_holder_got_is_saved_confirmed_in_their_cash` (parametrised: the owner, a manager, a keeper; decided by them)
+- [x] T17.2 unit — `test_money_put_in_to_someone_who_holds_no_fund_is_refused` (400, nothing saved; parametrised: a member, a keeper of the home fund only, a removed keeper)
+- [x] T17.3 integration — a member naming another giver while not the holder answers 403
+- [x] T17.4 web integration — a holder who picks themselves under Who got it sees Who gave it (current members A to Z) and "Saved right away"; the save sends member_id
+
+### B18 — Only the holder named confirms or rejects money put in
+
+- [x] T18.1 unit — `test_only_the_holder_named_confirms_money_put_in` (parametrised: the owner, a manager and another keeper get 403; Hijam confirms)
+- [x] T18.2 unit — `test_money_put_in_waits_for_its_holder_only` (`waiting_for`: Hijam sees it; the owner doesn't)
+- [x] T18.3 integration — `POST /entries/{id}/reject` of money put in by anyone but its holder answers 403
+- [x] T18.4 web integration — Needs you lists "Maruf put ৳2,000 in the grocery fund" with Confirm and Reject; Reject opens with "Money not received" chosen
+- [ ] T18.5 unit — rejecting keeps "not received" in history _(not selected: T3.2 and T11.1 already cover every reason and decision, whatever the kind)_
+
+### B19 — A holder spends from the fund cash they hold; the cash drops at once
+
+- [x] T19.1 unit — `test_groceries_from_the_fund_take_the_buyers_cash_at_once` (Hijam holds ৳2,000, spends ৳450: waiting, shared part ৳450, pocket ৳0; he holds ৳1,550)
+- [x] T19.2 unit — `test_rejected_or_withdrawn_fund_groceries_give_the_cash_back` (parametrised)
+- [x] T19.3 unit — `test_the_owner_records_groceries_from_marufs_fund_cash` (confirmed; Maruf's cash drops, not the owner's)
+- [x] T19.4 unit (test_models) — `test_fund_cash_checks_refuse_impossible_rows` (parametrised: a shared part with no `shared_from`, fund groceries with no fund, money put in with no fund, a holder on groceries, money put in with no receipt, an unknown `shared_from`)
+- [x] T19.5 integration — `POST /entries/groceries` with `paid_from: grocery_fund` answers 201 with `shared_from`, `shared_part` and `fund`
+- [x] T19.6 web integration — Paid from offers "Grocery fund (৳1,550)" and "Grocery fund + my pocket" for a buyer who holds cash (changing Bought by changes the cash shown), only pocket for one who holds none, and sends `paid_from: grocery_fund`
+- [x] T19.7 web unit — saving, confirming, rejecting or withdrawing fund groceries marks the funds stale with no read now
+- [x] T19.8 web integration — the Groceries table shows Paid from "Grocery fund" or "Grocery fund + pocket", and the source filter has Grocery fund
+- [ ] T19.9 unit — a keeper's fund groceries wait for the owner or a manager _(not selected: T19.1 asserts waiting; T1.1 covers who confirms)_
+
+### B20 — Nobody spends more than they hold
+
+- [x] T20.1 unit — `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` (400 "Can't save: not enough money.", nothing saved; parametrised: fund alone ৳450 with ৳140 held while the owner holds ৳500; a fund part of ৳200 with ৳140 held; holding nothing)
+- [ ] T20.2 web integration — the form shows the refusal _(not selected: the existing loop "shows the API's refusal on the form" covers any 400)_
+
+### B21 — Fund + pocket is one entry; the shared part defaults to all held
+
+- [x] T21.1 unit — `test_fund_and_pocket_groceries_use_all_the_buyer_holds_first` (holds ৳140, ৳450 total: shared ৳140, pocket ৳310, one entry, one receipt)
+- [x] T21.2 unit — `test_the_fund_part_can_be_lowered` (holds ৳900, ৳1,000 total, fund part ৳740: pocket ৳260)
+- [x] T21.3 unit — `test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only` (parametrised: holds ৳600 for ৳450 → fund only; fund part ৳0 → all pocket, no `shared_from`; holds nothing → all pocket)
+- [x] T21.4 unit — `test_the_cost_per_meal_counts_the_whole_of_fund_groceries` (confirmed ৳140 fund + ৳310 pocket counts ৳450)
+- [x] T21.5 integration — a fund part above the total, below 0, or sent without `grocery_fund` answers 422 (parametrised)
+- [x] T21.6 web integration — "Grocery fund + my pocket" shows "From the grocery fund (৳)" with "Up to ৳140"; sends `with_pocket` true and `shared_part` only when filled
+
+### B22 — Two spends at once can't both pass the cap
+
+- [x] T22.1 unit — `test_two_spends_at_once_cannot_both_pass_the_cap` (Hijam holds ৳500; two sessions spend ৳400 each at the same moment: one saved, one "not enough money")
+
+### B23 — Expenses → Grocery fund shows the totals, the holders' cash and the month
+
+- [x] T23.1 unit — `test_funds_show_each_holders_cash_and_the_total` (holders A to Z with role and cash; owner ৳0 counted)
+- [x] T23.2 unit — `test_the_months_money_put_in_and_spends_are_listed_with_totals` (waiting money put in listed, not in the total; waiting spends listed and in the total; another month's left out)
+- [x] T23.3 unit — `test_running_low_when_the_grocery_fund_holds_under_500` (parametrised: ৳499.99 yes, ৳500 no)
+- [x] T23.4 integration — `GET /api/v1/funds?month=` answers the figures; a month not offered answers 400
+- [x] T23.5 web integration — the tab shows the cards (In the fund with Running low, Put in, Spent), Who holds the funds, Money put in "credited to Maruf", and spends with a Waiting tag
+- [x] T23.6 web acceptance (`expenses-test.ts`) — the Groceries and Grocery fund tabs keep the chosen month; November's tab reads `funds?month=2026-11-01`
+
+### B24 — Home: "Grocery fund · you hold ৳140" for holders; Needs you lists money put in
+
+- [x] T24.1 web integration — a holder's card shows "Grocery fund · you hold ৳140", I spent from the fund (to Expenses), + Money put in (opens the dialog), this month's in and out, and Details › to the Grocery fund tab
+- [x] T24.2 web integration — a member who holds no fund sees no card; a holder with ৳0 sees "you hold ৳0"
+- [x] T24.3 web acceptance (`funds-test.ts`) — a keeper's Home reads `funds` and `entries/waiting` once; a member who keeps no fund reads `funds` and no `entries/waiting`
+- [x] T24.4 web unit — confirming money put in from Needs you shows the new cash on the card after one `GET funds`
+- [ ] T24.5 backend — _(not selected: Home uses `GET /funds` (T12.4, T23.4) and `entries/waiting` (T18.2); no new endpoint)_
