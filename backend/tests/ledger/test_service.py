@@ -7,11 +7,11 @@ import pytest
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.models import Membership, MembershipStatus
+from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.ledger import service
-from app.modules.ledger.models import Entry, EntryStatus
-from app.modules.ledger.schemas import GroceryIn, PaidFrom
+from app.modules.ledger.models import Entry, EntryStatus, RejectReason
+from app.modules.ledger.schemas import GroceryIn, PaidFrom, RejectIn
 from tests.conftest import MovableClock, a_file
 from tests.meals.conftest import TODAY, Flat
 
@@ -114,3 +114,114 @@ def test_groceries_for_a_member_who_left_are_refused(
         "Maruf isn't a current member.",
     )
     assert session.exec(select(Entry)).all() == []
+
+
+def maruf_waiting(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
+    """Maruf's ৳450 of groceries today, waiting; the entry's id."""
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    return entry.id
+
+
+def test_confirming_a_waiting_entry_makes_it_count(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) confirms them
+    THEN  they are confirmed by Rabbi, now, and November's confirmed
+          groceries are ৳450
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.confirm_entry(session, flat.rabbi, entry_id, clock())
+
+    assert entry.status == EntryStatus.CONFIRMED
+    assert (entry.decided_by, entry.decided_at) == ("Rabbi Hasan", clock())
+    assert service.confirmed_groceries(
+        session, flat.home_id, date(2026, 11, 1)
+    ) == Decimal("450.00")
+
+
+def test_rejecting_keeps_the_reason_and_the_note(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Hijam (manager) rejects them: the amount doesn't match, "Receipt
+          shows ৳400"
+    THEN  they are rejected by Hijam, now, with that reason and note
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.reject_entry(
+        session,
+        flat.hijam,
+        entry_id,
+        RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳400"),
+        clock(),
+    )
+
+    assert entry.status == EntryStatus.REJECTED
+    assert (entry.decided_by, entry.decided_at) == ("Hijam Shusil", clock())
+    assert (entry.reject_reason, entry.reject_note) == (
+        RejectReason.AMOUNT_MISMATCH,
+        "Receipt shows ৳400",
+    )
+
+
+def test_a_manager_never_confirms_an_entry_they_sent(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait, and then he is made a manager
+    WHEN  Maruf confirms them himself
+    THEN  it is refused with 403 "Someone else confirms your own entry.", and
+          they still wait
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    flat.maruf.role = Role.MANAGER
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, flat.maruf, entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Someone else confirms your own entry.",
+    )
+    assert session.get_one(Entry, entry_id).status == EntryStatus.WAITING
+
+
+def test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf sent ৳450 of groceries, then ৳120 of bread; Rabbi (owner)
+          recorded his own ৳300, confirmed at once
+    WHEN  Rabbi, then Maruf, read the entries waiting for them
+    THEN  Rabbi gets Maruf's two, oldest first, each his to confirm; Maruf,
+          who confirms nothing, gets none
+    """
+    first = maruf_waiting(session, flat, clock)
+    second, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), amount=Decimal(120), items="Bread"),
+        clock(),
+    )
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(300)),
+        clock(),
+    )
+
+    for_rabbi = service.waiting_for(session, flat.rabbi)
+    for_maruf = service.waiting_for(session, flat.maruf)
+
+    assert [entry.id for entry in for_rabbi] == [first, second.id]
+    assert all(entry.can_confirm for entry in for_rabbi)
+    assert for_maruf == []

@@ -27,3 +27,9 @@ def record_groceries(
     set_response_message(request, "Groceries saved")
     response.status_code = 201
     return entry
+
+
+@router.get("/entries/waiting")
+def waiting_for(membership: CurrentMemberDep, session: SessionDep) -> list[EntryOut]:
+    """The entries waiting for me to confirm, oldest first: Needs you (B3)."""
+    return service.waiting_for(session, membership)

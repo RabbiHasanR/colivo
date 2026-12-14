@@ -129,3 +129,26 @@ def test_a_members_groceries_answer_201_waiting_and_his_to_withdraw(
         "Maruf",
     )
     assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+def test_entries_waiting_for_me_answer_200_mine_to_confirm(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf sent ৳450 of groceries, waiting
+    WHEN  Hijam (manager) sends GET /api/v1/entries/waiting
+    THEN  it answers 200 with Maruf's entry, which Hijam can confirm
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post("/api/v1/entries/groceries", json=groceries_body(flat.maruf, session))
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/entries/waiting")
+
+    assert response.status_code == 200
+    [entry] = response.json()["data"]
+    assert (entry["member"]["name"], entry["can_confirm"]) == ("Maruf", True)

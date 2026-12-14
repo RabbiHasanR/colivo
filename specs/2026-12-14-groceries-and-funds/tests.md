@@ -21,11 +21,11 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 ### B3 — Confirm, or reject with a reason; nobody confirms their own
 
-- [x] T3.1 unit — `test_confirming_a_waiting_entry_makes_it_count` (confirmed, decided by and when)
-- [x] T3.2 unit — `test_rejecting_keeps_the_reason_and_the_note`
-- [x] T3.3 unit — `test_a_manager_never_confirms_an_entry_they_sent` (a member made manager while it waits: 403)
-- [x] T3.4 unit — `test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first` (the owner sees Maruf's; Maruf sees none)
-- [x] T3.5 integration — `GET /api/v1/entries/waiting` answers them with `can_confirm` true
+- [x] T3.1 unit — `test_confirming_a_waiting_entry_makes_it_count` ✅ (confirmed, decided by and when)
+- [x] T3.2 unit — `test_rejecting_keeps_the_reason_and_the_note` ✅
+- [x] T3.3 unit — `test_a_manager_never_confirms_an_entry_they_sent` ✅ (a member made manager while it waits: 403)
+- [x] T3.4 unit — `test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first` ✅ (the owner sees Maruf's; Maruf sees none)
+- [x] T3.5 integration — `GET /api/v1/entries/waiting` answers them with `can_confirm` true ✅
 - [x] T3.6 web integration — Needs you lists waiting entries ("Maruf · ৳450 · Potatoes, onions, eggs") with meal and away requests, one count; Confirm takes the row away
 - [x] T3.7 web integration — the reject dialog sends the chosen reason and note ("Reject and tell Maruf"); Cancel sends nothing
 - [x] T3.8 web integration — a rejected row shows "Rejected · Amount doesn't match" and its note

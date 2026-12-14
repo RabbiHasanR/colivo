@@ -4,16 +4,20 @@ Every balance is summed from entries, never stored. See
 specs/data-model.md → Money storage and → Groceries and funds.
 """
 
-from datetime import datetime
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlmodel import Session
+from sqlalchemy import func
+from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus
-from app.modules.ledger.constants import NOT_CURRENT_MEMBER
+from app.modules.homes.dates import next_month_start
+from app.modules.ledger.constants import NOT_CURRENT_MEMBER, OWN_ENTRY
 from app.modules.ledger.models import Entry, EntryKind, EntryStatus
-from app.modules.ledger.schemas import EntryOut, GroceryIn, MemberRef
+from app.modules.ledger.schemas import EntryOut, GroceryIn, MemberRef, RejectIn
 
 
 def record_groceries(
@@ -81,12 +85,165 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         receipt_id=entry.receipt_id,
         status=entry.status,
         created_by=session.get_one(Membership, entry.created_by).name,
-        decided_by=None,
+        decided_by=entry.decided_by
+        and session.get_one(Membership, entry.decided_by).name,
         decided_at=entry.decided_at,
         reject_reason=entry.reject_reason,
         reject_note=entry.reject_note,
-        can_confirm=False,
+        can_confirm=entry.status == EntryStatus.WAITING and is_confirmer(entry, viewer),
         can_withdraw=(
             entry.status == EntryStatus.WAITING and entry.created_by == viewer.id
         ),
     )
+
+
+def confirm_entry(
+    session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
+) -> EntryOut:
+    """Confirm a waiting entry: from now on it counts (B3).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager.
+        entry_id: The entry.
+        now: The current time.
+
+    Returns:
+        The confirmed entry.
+
+    Raises:
+        HTTPException: 403 for anyone but its confirmer.
+    """
+    entry = session.get_one(Entry, entry_id)
+    check_confirmer(entry, decider)
+    return decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+
+
+def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
+    """A month's confirmed groceries: their whole amounts, every source (B5).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+
+    Returns:
+        The total, 0 with none.
+    """
+    total = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.home_id == home_id,
+            Entry.kind == EntryKind.GROCERY,
+            Entry.status == EntryStatus.CONFIRMED,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+    ).one()
+    return total or Decimal(0)
+
+
+def reject_entry(
+    session: Session,
+    decider: Membership,
+    entry_id: uuid.UUID,
+    data: RejectIn,
+    now: datetime,
+) -> EntryOut:
+    """Reject a waiting entry with a reason: it never counts (B3).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager.
+        entry_id: The entry.
+        data: The reason and an optional note for the sender.
+        now: The current time.
+
+    Returns:
+        The rejected entry.
+
+    Raises:
+        HTTPException: 403 for anyone but its confirmer.
+    """
+    entry = session.get_one(Entry, entry_id)
+    check_confirmer(entry, decider)
+    entry.reject_reason, entry.reject_note = data.reason, data.note
+    return decide(session, entry, decider, EntryStatus.REJECTED, now)
+
+
+def check_confirmer(entry: Entry, decider: Membership) -> None:
+    """Refuse anyone FR-75 doesn't let confirm or reject ``entry``.
+
+    Args:
+        entry: The entry.
+        decider: Who wants to confirm or reject it.
+
+    Raises:
+        HTTPException: 403 for its sender.
+    """
+    if entry.created_by == decider.id:
+        raise HTTPException(403, OWN_ENTRY)
+
+
+def decide(
+    session: Session,
+    entry: Entry,
+    decider: Membership,
+    status: EntryStatus,
+    now: datetime,
+) -> EntryOut:
+    """Save a decision on an entry: who made it, and when.
+
+    Args:
+        session: The database session.
+        entry: The waiting entry.
+        decider: Who confirms, rejects or withdraws it.
+        status: The decision.
+        now: The current time.
+
+    Returns:
+        The decided entry.
+    """
+    entry.status = status
+    entry.decided_by, entry.decided_at = decider.id, now
+    session.add(entry)
+    session.commit()
+    return entry_out(session, entry, decider)
+
+
+def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
+    """The entries waiting for ``viewer`` to confirm, oldest first (B3).
+
+    Home's Needs you lists them.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+
+    Returns:
+        The waiting entries they may confirm; none for a member.
+    """
+    waiting = session.exec(
+        select(Entry)
+        .where(Entry.home_id == viewer.home_id, Entry.status == EntryStatus.WAITING)
+        .order_by(col(Entry.created_at), col(Entry.id))
+    )
+    return [
+        entry_out(session, entry, viewer)
+        for entry in waiting
+        if is_confirmer(entry, viewer)
+    ]
+
+
+def is_confirmer(entry: Entry, viewer: Membership) -> bool:
+    """Whether FR-75 lets ``viewer`` confirm or reject ``entry``.
+
+    Groceries: the owner or a manager, never the one who sent them.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    return viewer.role in STAFF and entry.created_by != viewer.id
