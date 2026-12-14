@@ -26,10 +26,10 @@ def record_groceries(
     session: SessionDep,
     clock: ClockDep,
 ) -> EntryOut:
-    """Record groceries (B1)."""
-    entry, _ = service.record_groceries(session, membership, data, clock())
+    """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
+    entry, saved_now = service.record_groceries(session, membership, data, clock())
     set_response_message(request, "Groceries saved")
-    response.status_code = 201
+    response.status_code = 201 if saved_now else 200
     return entry
 
 

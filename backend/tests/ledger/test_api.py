@@ -321,3 +321,26 @@ def test_a_rejection_with_no_reason_or_a_long_note_answers_422(
 
     assert response.status_code == 422
     assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+def test_a_save_sent_again_answers_200_with_the_saved_entry(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries (201), and the answer was lost
+    WHEN  his phone sends the same POST /api/v1/entries/groceries again
+    THEN  it answers 200 "Groceries saved" with the same entry
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = groceries_body(flat.maruf, session)
+    first = client.post("/api/v1/entries/groceries", json=body)
+
+    again = client.post("/api/v1/entries/groceries", json=body)
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["message"] == "Groceries saved"
+    assert again.json()["data"] == first.json()["data"]

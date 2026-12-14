@@ -26,6 +26,7 @@ from app.modules.homes.models import Home
 from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
+    ID_USED,
     NOT_CURRENT_MEMBER,
     OWN_ENTRY,
     RECEIPT_USED,
@@ -46,7 +47,8 @@ def record_groceries(
     """Record groceries someone bought, all from their own pocket (B1, B2).
 
     A member's entry waits for the owner or a manager; the owner's and a
-    manager's, for themselves or anyone, are saved confirmed (FR-75).
+    manager's, for themselves or anyone, are saved confirmed (FR-75). The
+    same save sent again answers the saved entry (B9).
 
     Args:
         session: The database session.
@@ -55,17 +57,26 @@ def record_groceries(
         now: The current time.
 
     Returns:
-        The saved entry, and True when it was saved now.
+        The saved entry, and True when it was saved now, False for a retry.
 
     Raises:
         HTTPException: 400 for a member who left, a day after today or before
             the first month, or a receipt not uploaded,
             for something else or already used; 404 for another home's
-            member or receipt.
+            member or receipt; 409 for an id saved with other details.
     """
-    buyer = get_member(session, recorder.home_id, data.member_id or recorder.id)
+    # Two sends of one save wait for each other on the buyer's row, so the
+    # second finds the first's entry (NFR-08).
+    buyer = get_member(
+        session, recorder.home_id, data.member_id or recorder.id, lock=True
+    )
     if buyer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_groceries(saved, recorder, buyer, data):
+            raise HTTPException(409, ID_USED)
+        return entry_out(session, saved, recorder), False
     check_bought_on(session, recorder.home_id, data.occurred_on, now)
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -89,6 +100,39 @@ def record_groceries(
     session.add(entry)
     session.commit()
     return entry_out(session, entry, recorder), True
+
+
+def same_groceries(
+    saved: Entry, recorder: Membership, buyer: Membership, data: GroceryIn
+) -> bool:
+    """Whether a save sent again is the one already saved (B9).
+
+    Args:
+        saved: The entry saved with the sent id.
+        recorder: Who sends it now.
+        buyer: Who bought them, as sent.
+        data: What is sent.
+
+    Returns:
+        True when it is the same home, buyer, day, amount, items and receipt.
+    """
+    return (
+        saved.home_id,
+        saved.kind,
+        saved.member_id,
+        saved.occurred_on,
+        saved.amount,
+        saved.note,
+        saved.receipt_id,
+    ) == (
+        recorder.home_id,
+        EntryKind.GROCERY,
+        buyer.id,
+        data.occurred_on,
+        data.amount,
+        data.items,
+        data.receipt_id,
+    )
 
 
 def check_bought_on(

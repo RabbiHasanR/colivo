@@ -13,6 +13,7 @@ from app.modules.homes.models import Home
 from app.modules.ledger import service
 from app.modules.ledger.models import Entry, EntryStatus, RejectReason
 from app.modules.ledger.schemas import GroceryIn, PaidFrom, RejectIn
+from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file
 from tests.meals.conftest import TODAY, Flat
 
@@ -426,3 +427,54 @@ def test_groceries_dated_in_the_future_or_before_the_first_month_are_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)
     assert session.exec(select(Entry)).all() == []
+
+
+def test_a_save_sent_twice_is_saved_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries, and the answer was lost
+    WHEN  his phone sends the same save again
+    THEN  it answers the saved entry, not saved again, and there is one entry
+    """
+    sent = groceries(a_receipt(session, flat.maruf))
+    first, _ = service.record_groceries(session, flat.maruf, sent, clock())
+
+    again, saved_now = service.record_groceries(session, flat.maruf, sent, clock())
+
+    assert (again, saved_now) == (first, False)
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize("whose", ["other values", "another home's"])
+def test_an_id_already_used_for_something_else_is_refused(
+    session: Session, flat: Flat, clock: MovableClock, whose: str
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries; Karim, in "Old Fort", saved some too
+    WHEN  Maruf sends ৳500 with his entry's id, or groceries with Karim's id
+    THEN  it is refused with 409 "That entry was already saved with other
+          details.", and nothing changes
+    """
+    first, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    karim = member_of_old_fort(session)
+    karims, _ = service.record_groceries(
+        session, karim, groceries(a_receipt(session, karim)), clock()
+    )
+    used = first.id if whose == "other values" else karims.id
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            flat.maruf,
+            groceries(a_receipt(session, flat.maruf), id=used, amount=Decimal(500)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    assert session.get_one(Entry, used).amount == Decimal(450)
