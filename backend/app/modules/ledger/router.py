@@ -14,7 +14,7 @@ from app.core.utils import set_response_message
 from app.modules.accounts.models import STAFF
 from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
-from app.modules.ledger.constants import NOT_YOUR_GROCERIES
+from app.modules.ledger.constants import NOT_YOUR_GROCERIES, NOT_YOUR_MONEY_IN
 from app.modules.ledger.schemas import (
     EntriesOut,
     EntryOut,
@@ -56,6 +56,9 @@ def record_fund_in(
     clock: ClockDep,
 ) -> EntryOut:
     """Record money put in a fund: 201, or 200 for a retry (B16, B17)."""
+    me = (None, membership.id)
+    if data.member_id not in me and data.holder_id not in me:
+        raise HTTPException(403, NOT_YOUR_MONEY_IN)
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
     response.status_code = 201 if saved_now else 200

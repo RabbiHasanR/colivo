@@ -848,3 +848,81 @@ def test_money_put_in_dated_in_the_future_or_before_the_first_month_is_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)
     assert session.exec(select(Entry)).all() == []
+
+
+def keeps(session: Session, fund_id: uuid.UUID, member: Membership) -> None:
+    """Make ``member`` a keeper of the fund from today."""
+    session.add(
+        FundKeeper(
+            home_id=member.home_id,
+            fund_id=fund_id,
+            membership_id=member.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+
+
+@pytest.mark.parametrize("holder_name", ["rabbi", "hijam", "shusil"])
+def test_money_a_holder_got_is_saved_confirmed_in_their_cash(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    holder_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner), Hijam (manager) or Shusil (a member keeping the
+          grocery fund) got ৳2,000 from Maruf for the grocery fund
+    WHEN  they record it, given by Maruf, received by themselves
+    THEN  it is saved confirmed, credited to Maruf, and they hold ৳2,000
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holder: Membership = (
+        shusil if holder_name == "shusil" else getattr(flat, holder_name)
+    )
+    data = money_in(a_receipt(session, holder), funds, holder, member_id=flat.maruf.id)
+
+    entry, _ = service.record_fund_in(session, holder, data, clock())
+
+    assert (entry.status, entry.member.name) == (EntryStatus.CONFIRMED, "Maruf")
+    assert service.held_cash(session, funds.grocery.id, holder.id) == Decimal("2000.00")
+
+
+@pytest.mark.parametrize(
+    "who",
+    ["a member", "a home fund keeper", "a removed keeper", "a manager who left"],
+)
+def test_money_put_in_to_someone_who_holds_no_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Shusil is a member who keeps no fund, keeps only the home fund, or
+          kept the grocery fund until Rabbi removed him today; or a manager
+          who left the home
+    WHEN  Maruf records ৳2,000 put in the grocery fund, received by Shusil
+    THEN  it is refused with 400 "Shusil doesn't hold the grocery fund.",
+          and nothing is saved
+    """
+    role = Role.MANAGER if who == "a manager who left" else Role.MEMBER
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111", role)
+    if who == "a manager who left":
+        shusil.status = MembershipStatus.INACTIVE
+        session.add(shusil)
+        session.flush()
+    elif who == "a home fund keeper":
+        keeps(session, funds.home.id, shusil)
+    elif who == "a removed keeper":
+        keeps(session, funds.grocery.id, shusil)
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+    data = money_in(a_receipt(session, flat.maruf), funds, shusil)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil doesn't hold the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []

@@ -957,3 +957,30 @@ def test_money_put_in_naming_another_homes_fund_member_or_receipt_answers_404(
     assert (response.status_code, response.json()["message"]) == (404, message)
     assert "Karim" not in response.text
     assert session.exec(select(Entry)).all() == []
+
+
+def test_a_member_recording_money_someone_else_gave_another_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he records ৳2,000 Rabbi gave Hijam for the grocery fund
+    THEN  it answers 403 (only the one who got it records money someone
+          else gave), and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf, session, funds, flat.hijam, member_id=str(flat.rabbi.id)
+        ),
+    )
+
+    assert response.status_code == 403
+    assert session.exec(select(Entry)).all() == []

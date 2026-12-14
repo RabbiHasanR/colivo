@@ -32,6 +32,7 @@ from app.modules.ledger.constants import (
     FUND_NOT_FOUND,
     GROCERY_FUND_ONLY,
     ID_USED,
+    NOT_A_HOLDER,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
     NOT_SENDER,
@@ -348,6 +349,8 @@ def record_fund_in(
         if not same_fund_in(saved, recorder, giver, holder, data):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, recorder), False
+    if not holds_fund(session, holder, fund):
+        raise HTTPException(400, NOT_A_HOLDER.format(name=holder.name))
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -365,12 +368,42 @@ def record_fund_in(
         member_id=giver.id,
         holder_id=holder.id,
         receipt_id=data.receipt_id,
-        status=EntryStatus.WAITING,
+        # The holder who got it confirms it; recording it themselves is that.
+        status=EntryStatus.CONFIRMED
+        if holder.id == recorder.id
+        else EntryStatus.WAITING,
         created_by=recorder.id,
     )
     session.add(entry)
     session.commit()
     return entry_out(session, entry, recorder), True
+
+
+def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
+    """Whether a member may hold a fund's cash (FR-65).
+
+    The owner and the managers always do; a member does while keeping it.
+
+    Args:
+        session: The database session.
+        member: The member.
+        fund: The fund.
+
+    Returns:
+        True for a current member who is staff or one of its current keepers.
+    """
+    if member.status != MembershipStatus.ACTIVE:
+        return False
+    if member.role in STAFF:
+        return True
+    link = session.exec(
+        select(FundKeeper).where(
+            FundKeeper.fund_id == fund.id,
+            FundKeeper.membership_id == member.id,
+            col(FundKeeper.ended_on).is_(None),
+        )
+    ).first()
+    return link is not None
 
 
 def same_fund_in(
