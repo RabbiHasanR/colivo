@@ -1061,3 +1061,44 @@ def test_groceries_from_the_fund_answer_201_with_the_funds_share(
         entry["shared_part"],
         entry["pocket_part"],
     ) == ("grocery", "held", "450.00", "0.00")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "450.01"},
+        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "-1"},
+        {"paid_from": "pocket", "with_pocket": True, "shared_part": "100"},
+        {"paid_from": "grocery_fund", "shared_part": "100"},
+    ],
+    ids=[
+        "above the total",
+        "below ৳0",
+        "from the pocket alone",
+        "from the fund alone",
+    ],
+)
+def test_a_bad_fund_part_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he records ৳450 of groceries with a fund part above the total,
+          below ৳0, or sent without paying from the fund and his pocket
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, **changes),
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []

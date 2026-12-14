@@ -265,10 +265,8 @@ def record_groceries(
     staff = recorder.role in STAFF
     shared, fund_id = Decimal(0), None
     if data.paid_from == PaidFrom.GROCERY_FUND:
-        shared, fund_id = data.amount, grocery_fund(session, recorder.home_id).id
-        # The buyer's row is locked, so two spends at once take turns (B22).
-        if shared > held_cash(session, fund_id, buyer.id):
-            raise HTTPException(400, NOT_ENOUGH_MONEY)
+        fund_id = grocery_fund(session, recorder.home_id).id
+        shared = fund_part(session, fund_id, buyer, data)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -276,8 +274,9 @@ def record_groceries(
         occurred_on=data.occurred_on,
         amount=data.amount,
         pocket_part=data.amount - shared,
+        # A ৳0 fund part is groceries all from the pocket (B21).
         shared_from=SharedFrom.HELD if shared else None,
-        fund_id=fund_id,
+        fund_id=fund_id if shared else None,
         member_id=buyer.id,
         note=data.items,
         receipt_id=data.receipt_id,
@@ -287,6 +286,38 @@ def record_groceries(
     session.add(entry)
     session.commit()
     return entry_out(session, entry, recorder), True
+
+
+def fund_part(
+    session: Session, fund_id: uuid.UUID, buyer: Membership, data: GroceryIn
+) -> Decimal:
+    """How much of groceries the fund cash the buyer holds pays (B20, B21).
+
+    From the fund alone, all of it; with the pocket, the part asked for, or
+    all the buyer holds, up to the total. Called with the buyer's row
+    locked, so two spends at once take turns (B22).
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        buyer: Who bought them and holds the cash.
+        data: The groceries.
+
+    Returns:
+        The fund's part, 0 for none.
+
+    Raises:
+        HTTPException: 400 for more than the buyer holds.
+    """
+    held = held_cash(session, fund_id, buyer.id)
+    shared = data.amount
+    if data.with_pocket:
+        shared = (
+            min(held, data.amount) if data.shared_part is None else data.shared_part
+        )
+    if shared > held:
+        raise HTTPException(400, NOT_ENOUGH_MONEY)
+    return shared
 
 
 def same_groceries(

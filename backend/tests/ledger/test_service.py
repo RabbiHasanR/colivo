@@ -1097,14 +1097,28 @@ def test_the_owner_records_groceries_from_marufs_fund_cash(
     assert cash == {"Maruf": Decimal("550.00"), "Rabbi Hasan": Decimal("500.00")}
 
 
-@pytest.mark.parametrize("case", ["holds too little", "holds nothing"])
+@pytest.mark.parametrize(
+    ("case", "split"),
+    [
+        ("holds too little", {}),
+        ("holds too little", {"with_pocket": True, "shared_part": Decimal(200)}),
+        ("holds nothing", {}),
+    ],
+    ids=["fund alone", "a fund part above what he holds", "holds nothing"],
+)
 def test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    split: dict[str, Any],
 ) -> None:
     """
     GIVEN Rabbi (owner) holds ৳500 of the grocery fund; Maruf holds ৳140 of
           it as a keeper, or keeps none of it
-    WHEN  Maruf records ৳450 of groceries paid from the grocery fund
+    WHEN  Maruf records ৳450 of groceries paid from the grocery fund, or
+          ৳200 from the fund and the rest from his pocket
     THEN  it is refused with 400 "Can't save: not enough money.", and his
           groceries are not saved
     """
@@ -1112,7 +1126,9 @@ def test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
     if case == "holds too little":
         keeps(session, funds.grocery.id, flat.maruf)
         holding(session, funds, flat.maruf, "140", clock)
-    data = groceries(a_receipt(session, flat.maruf), paid_from=PaidFrom.GROCERY_FUND)
+    data = groceries(
+        a_receipt(session, flat.maruf), paid_from=PaidFrom.GROCERY_FUND, **split
+    )
 
     with pytest.raises(HTTPException) as refused:
         service.record_groceries(session, flat.maruf, data, clock())
@@ -1122,3 +1138,129 @@ def test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
         "Can't save: not enough money.",
     )
     assert session.get(Entry, data.id) is None
+
+
+def test_fund_and_pocket_groceries_use_all_the_buyer_holds_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳140 of it
+    WHEN  he records ৳450 of groceries paid from the grocery fund and his
+          pocket, with one receipt, not saying how much from the fund
+    THEN  one entry is saved: ৳140 from the fund (all he holds), ৳310 from
+          his pocket; he holds ৳0
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "140", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.shared_part, entry.pocket_part, entry.receipt_id) == (
+        Decimal("140.00"),
+        Decimal("310.00"),
+        data.receipt_id,
+    )
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+def test_the_fund_part_can_be_lowered(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳900 of it
+    WHEN  he records ৳1,000 of groceries from the fund and his pocket, ৳740
+          of it from the fund
+    THEN  ৳740 is the fund's share and ৳260 his pocket; he holds ৳160
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "900", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        amount=Decimal(1000),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+        shared_part=Decimal(740),
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.shared_part, entry.pocket_part) == (Decimal(740), Decimal(260))
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 160
+
+
+@pytest.mark.parametrize(
+    ("held", "split", "parts"),
+    [
+        ("600", {}, (Decimal(450), Decimal(0), SharedFrom.HELD, FundKind.GROCERY)),
+        ("600", {"shared_part": Decimal(0)}, (Decimal(0), Decimal(450), None, None)),
+        (None, {}, (Decimal(0), Decimal(450), None, None)),
+    ],
+    ids=["holds more than the total", "a fund part of ৳0", "holds nothing"],
+)
+def test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    held: str | None,
+    split: dict[str, Any],
+    parts: tuple[Decimal, Decimal, SharedFrom | None, FundKind | None],
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳600 of it, or keeps none
+    WHEN  he records ৳450 of groceries from the fund and his pocket, the
+          fund's part not said or ৳0
+    THEN  holding more than the total, it is all the fund's (pocket ৳0);
+          with a ৳0 fund part or nothing held, it is all his pocket, with no
+          fund named
+    """
+    if held:
+        keeps(session, funds.grocery.id, flat.maruf)
+        holding(session, funds, flat.maruf, held, clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+        **split,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (
+        entry.shared_part,
+        entry.pocket_part,
+        entry.shared_from,
+        entry.fund,
+    ) == parts
+
+
+def test_the_cost_per_meal_counts_the_whole_of_fund_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳140 of the grocery fund
+    WHEN  he records ৳450 of groceries from the fund and his pocket (saved
+          confirmed: ৳140 fund, ৳310 pocket)
+    THEN  November's groceries for the cost per meal are ৳450
+    """
+    holding(session, funds, flat.rabbi, "140", clock)
+
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            paid_from=PaidFrom.GROCERY_FUND,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert service.confirmed_groceries(
+        session, flat.home_id, date(2026, 11, 1)
+    ) == Decimal("450.00")

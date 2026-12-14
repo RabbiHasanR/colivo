@@ -4,9 +4,9 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.ledger.constants import NOTE_MAX
 from app.modules.ledger.models import (
@@ -19,6 +19,8 @@ from app.modules.ledger.models import (
 
 # An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
 Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+# A part of an amount: ৳0 or more, to the paisa.
+Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 # Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
 Note = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
@@ -45,6 +47,30 @@ class GroceryIn(BaseModel):
     items: Note
     receipt_id: uuid.UUID
     paid_from: PaidFrom
+    # A shared source and the buyer's pocket together, in one entry (FR-69).
+    with_pocket: bool = False
+    # How much of it the shared source pays; none means all the buyer holds.
+    shared_part: Part | None = None
+
+    @model_validator(mode="after")
+    def split_with_the_pocket(self) -> Self:
+        """Check a split names a shared source and stays within the total (B21).
+
+        Returns:
+            The same groceries.
+
+        Raises:
+            ValueError: For the pocket with itself, a shared part without the
+                pocket, or a shared part above the total.
+        """
+        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
+            raise ValueError("The pocket is split with a shared source.")
+        if self.shared_part is not None:
+            if not self.with_pocket:
+                raise ValueError("A shared part is sent with the pocket.")
+            if self.shared_part > self.amount:
+                raise ValueError("The shared part can't be more than the total.")
+        return self
 
 
 class FundInIn(BaseModel):
