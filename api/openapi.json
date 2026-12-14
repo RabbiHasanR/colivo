@@ -5382,6 +5382,384 @@
           }
         }
       }
+    },
+    "/api/v1/entries/groceries": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Groceries",
+        "description": "Record groceries: 201, or 200 with the saved entry for a retry (B1, B9).",
+        "operationId": "record_groceries_api_v1_entries_groceries_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroceryIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/waiting": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Waiting For",
+        "description": "The entries waiting for me to confirm, oldest first: Needs you (B3).",
+        "operationId": "waiting_for_api_v1_entries_waiting_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntryOut"
+                  },
+                  "title": "Response Waiting For Api V1 Entries Waiting Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_EntryOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Month Entries",
+        "description": "A month's entries, by its 1st, latest first; this month when none (B6).",
+        "operationId": "month_entries_api_v1_entries_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntriesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/confirm": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Confirm Entry",
+        "description": "Confirm a waiting entry: from now on it counts; its confirmer only (B3).",
+        "operationId": "confirm_entry_api_v1_entries__entry_id__confirm_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/reject": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Reject Entry",
+        "description": "Reject a waiting entry with a reason; its confirmer only (B3).",
+        "operationId": "reject_entry_api_v1_entries__entry_id__reject_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/withdraw": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Withdraw Entry",
+        "description": "Take back one's own waiting entry; its sender only (B4).",
+        "operationId": "withdraw_entry_api_v1_entries__entry_id__withdraw_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5405,7 +5783,8 @@
           "contact_photo",
           "contact_document",
           "home_photo",
-          "room_photo"
+          "room_photo",
+          "receipt"
         ],
         "title": "AttachmentPurpose",
         "description": "What a file is for: its allowed types and size, who uploads and sees it."
@@ -6806,6 +7185,193 @@
         "title": "DocumentsIn",
         "description": "Add documents, saved together: finished uploads (B112)."
       },
+      "EntriesOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "months": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "months",
+          "entries",
+          "total"
+        ],
+        "title": "EntriesOut",
+        "description": "A month's entries, latest first, and its confirmed groceries (B6)."
+      },
+      "EntryKind": {
+        "type": "string",
+        "enum": [
+          "grocery"
+        ],
+        "title": "EntryKind",
+        "description": "What an entry records. Groups 4 and 5 add `fund_in`, `give`, `handover`."
+      },
+      "EntryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurred_on",
+          "amount",
+          "pocket_part",
+          "member",
+          "note",
+          "receipt_id",
+          "status",
+          "created_by",
+          "decided_by",
+          "decided_at",
+          "reject_reason",
+          "reject_note",
+          "can_confirm",
+          "can_withdraw"
+        ],
+        "title": "EntryOut",
+        "description": "One entry, as everyone in the home sees it."
+      },
+      "EntryStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "confirmed",
+          "rejected",
+          "withdrawn"
+        ],
+        "title": "EntryStatus",
+        "description": "Where an entry is: only `confirmed` counts (FR-75)."
+      },
       "GridAwayOut": {
         "properties": {
           "id": {
@@ -6911,6 +7477,17 @@
             "type": "string",
             "title": "Billable"
           },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
           "away": {
             "items": {
               "$ref": "#/components/schemas/GridAwayOut"
@@ -6926,6 +7503,7 @@
           "lived_days",
           "open_days",
           "billable",
+          "cost",
           "away"
         ],
         "title": "GridMemberOut",
@@ -6960,6 +7538,69 @@
         ],
         "title": "GridSessionOut",
         "description": "A column group of the meal grid: a session on, or with meals."
+      },
+      "GroceryIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Items"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_on",
+          "amount",
+          "items",
+          "receipt_id",
+          "paid_from"
+        ],
+        "title": "GroceryIn",
+        "description": "Groceries someone bought (FR-74, FR-75)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -8303,6 +8944,10 @@
             "type": "string",
             "title": "Billable Meals"
           },
+          "groceries": {
+            "type": "string",
+            "title": "Groceries"
+          },
           "cost_per_meal": {
             "anyOf": [
               {
@@ -8313,6 +8958,17 @@
               }
             ],
             "title": "Cost Per Meal"
+          },
+          "cost_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Total"
           }
         },
         "type": "object",
@@ -8329,7 +8985,9 @@
           "days",
           "home_guests_total",
           "billable_meals",
-          "cost_per_meal"
+          "groceries",
+          "cost_per_meal",
+          "cost_total"
         ],
         "title": "MealMonthOut",
         "description": "The meal grid for a month (B12): logged meals, without weights."
@@ -8913,6 +9571,26 @@
         "title": "MemberPublicOut",
         "description": "A member as every member sees them: no ID document or status (B80).\n\nPhase 3b: their phone and email too, for the current members."
       },
+      "MemberRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MemberRef",
+        "description": "A member an entry names."
+      },
       "MemberUpdateIn": {
         "properties": {
           "name": {
@@ -9087,6 +9765,14 @@
         "title": "NewMealSessionIn",
         "description": "A session the owner or a manager adds on Home rules (B50)."
       },
+      "PaidFrom": {
+        "type": "string",
+        "enum": [
+          "pocket"
+        ],
+        "title": "PaidFrom",
+        "description": "Where groceries were paid from. Groups 4 to 6 add the shared sources."
+      },
       "PhotoIn": {
         "properties": {
           "attachment_id": {
@@ -9240,6 +9926,44 @@
         ],
         "title": "ReactivateIn",
         "description": "Reactivate a member from the date charges start again (FR-92)."
+      },
+      "RejectIn": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/RejectReason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "RejectIn",
+        "description": "Why an entry is rejected, and an optional note for the sender (FR-91)."
+      },
+      "RejectReason": {
+        "type": "string",
+        "enum": [
+          "amount_mismatch",
+          "receipt_unclear",
+          "not_received",
+          "wrong_purpose",
+          "other"
+        ],
+        "title": "RejectReason",
+        "description": "Why an entry was rejected (FR-91)."
       },
       "RentBasis": {
         "type": "string",
@@ -10466,6 +11190,90 @@
           "message"
         ],
         "title": "StandardResponse[ContactOut]"
+      },
+      "StandardResponse_EntriesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntriesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[EntriesOut]"
+      },
+      "StandardResponse_EntryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[EntryOut]"
       },
       "StandardResponse_HealthOut_": {
         "properties": {
@@ -11720,6 +12528,52 @@
           "message"
         ],
         "title": "StandardResponse[list[ChangeRequestOut]]"
+      },
+      "StandardResponse_list_EntryOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[EntryOut]]"
       },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {

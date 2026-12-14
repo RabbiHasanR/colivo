@@ -166,6 +166,8 @@ export const schemas = [
     days: true,
     home_guests_total: true,
     billable_meals: true,
+    groceries: true,
     cost_per_meal: true,
+    cost_total: true,
   }),
 ];

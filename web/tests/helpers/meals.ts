@@ -188,7 +188,7 @@ export function novemberDays(from = 1, to = 30): string[] {
 /**
  * Someone in the grid: the days they lived in the home (all November
  * unless given), those the one asking may change (all they lived), no
- * billable meals and no away days.
+ * billable meals, no cost before groceries and no away days.
  */
 export function gridMember(
   membership_id: string,
@@ -202,6 +202,7 @@ export function gridMember(
     lived_days,
     open_days: open_days ?? lived_days,
     billable: '0',
+    cost: null,
     away: [],
   };
 }
@@ -240,7 +241,9 @@ export function mealMonth(fields: Partial<MealMonth> = {}): MealMonth {
     days: [],
     home_guests_total: 0,
     billable_meals: '0',
+    groceries: '0.00',
     cost_per_meal: null,
+    cost_total: null,
     ...fields,
   };
 }

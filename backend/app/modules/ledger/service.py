@@ -67,9 +67,9 @@ def record_groceries(
 
     Raises:
         HTTPException: 400 for a member who left, a day after today or before
-            the first month, or a receipt not uploaded,
-            for something else or already used; 404 for another home's
-            member or receipt; 409 for an id saved with other details.
+            the first month, or a receipt not uploaded, for something else
+            or already used; 404 for another home's member or receipt; 409
+            for an id saved with other details.
     """
     # Two sends of one save wait for each other on the buyer's row, so the
     # second finds the first's entry (NFR-08).
