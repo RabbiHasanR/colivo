@@ -18,3 +18,5 @@ NOTE_MAX = 200
 NOT_CURRENT_MEMBER = "{name} isn't a current member."
 OWN_ENTRY = "Someone else confirms your own entry."
 RECEIPT_USED = "That receipt is already on another entry."
+AFTER_TODAY = "Groceries can't be dated after today."
+BEFORE_FIRST_MONTH = "Groceries can be recorded from {first}."

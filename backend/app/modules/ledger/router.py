@@ -1,5 +1,6 @@
 """The ledger's endpoints: groceries, confirming and the month's entries (Phase 4)."""
 
+import uuid
 from datetime import date
 
 from fastapi import Request, Response
@@ -11,7 +12,7 @@ from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
-from app.modules.ledger.schemas import EntriesOut, EntryOut, GroceryIn
+from app.modules.ledger.schemas import EntriesOut, EntryOut, GroceryIn, RejectIn
 
 router = CoreRouter()
 
@@ -49,3 +50,20 @@ def month_entries(
     now = clock()
     chosen = month or month_start(home_today(session, membership.home_id, now))
     return service.month_entries(session, membership, chosen, now)
+
+
+@router.post("/entries/{entry_id}/reject")
+def reject_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: RejectIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Reject a waiting entry with a reason; its confirmer only (B3)."""
+    rejected = service.reject_entry(session, membership, entry_id, data, clock())
+    set_response_message(request, "Entry rejected")
+    response.status_code = 200
+    return rejected

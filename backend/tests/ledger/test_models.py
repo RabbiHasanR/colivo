@@ -8,8 +8,8 @@ from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
-from app.modules.ledger.models import Entry, EntryKind, EntryStatus
-from tests.conftest import a_file
+from app.modules.ledger.models import Entry, EntryKind, EntryStatus, RejectReason
+from tests.conftest import TEST_NOW, a_file
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -45,4 +45,45 @@ def test_two_entries_never_share_a_receipt(session: Session, flat: Flat) -> None
     session.add(grocery_row(session, flat.maruf, receipt_id=first.receipt_id))
 
     with pytest.raises(IntegrityError, match="uq_entry_receipt_id"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"amount": Decimal(0), "pocket_part": Decimal(0)}, "ck_entry_amount"),
+        ({"pocket_part": Decimal(500)}, "ck_entry_pocket_part"),
+        ({"pocket_part": Decimal(-1)}, "ck_entry_pocket_part"),
+        ({"note": "   "}, "ck_entry_note"),
+        ({"note": "x" * 201}, "ck_entry_note"),
+        ({"reject_note": "x" * 201}, "ck_entry_reject_note"),
+        ({"receipt_id": None}, "ck_entry_receipt"),
+        ({"decided_at": TEST_NOW}, "ck_entry_decided"),
+        ({"reject_reason": RejectReason.OTHER}, "ck_entry_rejected"),
+        ({"status": EntryStatus.REJECTED}, "ck_entry_rejected"),
+    ],
+    ids=[
+        "৳0",
+        "pocket part above the amount",
+        "pocket part below 0",
+        "blank note",
+        "201-character note",
+        "201-character reject note",
+        "groceries with no receipt",
+        "decided when but not by whom",
+        "a reject reason while waiting",
+        "rejected with no reason",
+    ],
+)
+def test_entry_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, with one thing made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
         session.flush()

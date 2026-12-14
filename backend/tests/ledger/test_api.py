@@ -5,10 +5,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
+from app.modules.ledger.models import Entry
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import member_of_old_fort
@@ -242,3 +243,81 @@ def test_another_homes_receipt_answers_404(
         "File not found.",
     )
     assert "Karim" not in response.text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": "0"},
+        {"amount": "-1"},
+        {"amount": "1.234"},
+        {"items": ""},
+        {"items": "   "},
+        {"items": "x" * 201},
+    ],
+    ids=["৳0", "below ৳0", "3 decimals", "no items", "blank items", "201 characters"],
+)
+def test_bad_groceries_answer_422_and_save_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he records groceries of ৳0, below ৳0 or with 3 decimals, or with
+          items empty, blank or 201 characters long
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session, **changes)
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry)).all() == []
+
+
+def maruf_sends(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> str:
+    """Maruf sends ৳450 of groceries, waiting; the entry's id."""
+    log_in_member(client, redis_client, clock, flat.maruf)
+    saved = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
+    )
+    return saved.json()["data"]["id"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"reason": "other", "note": "x" * 201}],
+    ids=["no reason", "a 201-character note"],
+)
+def test_a_rejection_with_no_reason_or_a_long_note_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    body: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) rejects them with no reason, or a 201-character note
+    THEN  it answers 422, and they still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/reject", json=body)
+
+    assert response.status_code == 422
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"

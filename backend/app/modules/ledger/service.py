@@ -16,9 +16,20 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.service import is_receipt, ready_attachment
-from app.modules.homes.dates import check_month, home_today, next_month_start
+from app.modules.homes.dates import (
+    check_month,
+    home_today,
+    month_text,
+    next_month_start,
+)
 from app.modules.homes.models import Home
-from app.modules.ledger.constants import NOT_CURRENT_MEMBER, OWN_ENTRY, RECEIPT_USED
+from app.modules.ledger.constants import (
+    AFTER_TODAY,
+    BEFORE_FIRST_MONTH,
+    NOT_CURRENT_MEMBER,
+    OWN_ENTRY,
+    RECEIPT_USED,
+)
 from app.modules.ledger.models import Entry, EntryKind, EntryStatus
 from app.modules.ledger.schemas import (
     EntriesOut,
@@ -47,13 +58,15 @@ def record_groceries(
         The saved entry, and True when it was saved now.
 
     Raises:
-        HTTPException: 400 for a member who left, or a receipt not uploaded,
+        HTTPException: 400 for a member who left, a day after today or before
+            the first month, or a receipt not uploaded,
             for something else or already used; 404 for another home's
             member or receipt.
     """
     buyer = get_member(session, recorder.home_id, data.member_id or recorder.id)
     if buyer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    check_bought_on(session, recorder.home_id, data.occurred_on, now)
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
     )
@@ -76,6 +89,29 @@ def record_groceries(
     session.add(entry)
     session.commit()
     return entry_out(session, entry, recorder), True
+
+
+def check_bought_on(
+    session: Session, home_id: uuid.UUID, day: date, now: datetime
+) -> None:
+    """Refuse a day groceries can't be dated: after today, before the first month.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        day: The day they were bought.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 for either.
+    """
+    home = session.get_one(Home, home_id)
+    if day > home_today(session, home_id, now):
+        raise HTTPException(400, AFTER_TODAY)
+    if day < home.first_month:
+        raise HTTPException(
+            400, BEFORE_FIRST_MONTH.format(first=month_text(home.first_month))
+        )
 
 
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:

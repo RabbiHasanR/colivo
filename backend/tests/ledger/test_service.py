@@ -398,3 +398,31 @@ def test_a_receipt_not_uploaded_or_for_something_else_is_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)
     assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        (date(2026, 11, 22), "Groceries can't be dated after today."),
+        (date(2026, 10, 31), "Groceries can be recorded from November 2026."),
+    ],
+    ids=["tomorrow", "before the first month"],
+)
+def test_groceries_dated_in_the_future_or_before_the_first_month_are_refused(
+    session: Session, flat: Flat, clock: MovableClock, day: date, message: str
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf records groceries dated tomorrow, or 31 Oct
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            flat.maruf,
+            groceries(a_receipt(session, flat.maruf), occurred_on=day),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []
