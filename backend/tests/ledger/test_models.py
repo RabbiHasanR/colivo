@@ -114,6 +114,16 @@ def test_a_home_has_only_one_fund_of_each_kind(session: Session, flat: Flat) -> 
         session.flush()
 
 
+def maruf_keeps(flat: Flat, funds: Funds) -> FundKeeper:
+    """Maruf's link to the grocery fund from 21 Nov (unsaved)."""
+    return FundKeeper(
+        home_id=flat.home_id,
+        fund_id=funds.grocery.id,
+        membership_id=flat.maruf.id,
+        started_on=TODAY,
+    )
+
+
 def test_a_member_keeps_a_fund_only_once_at_a_time(
     session: Session, flat: Flat, funds: Funds
 ) -> None:
@@ -122,11 +132,10 @@ def test_a_member_keeps_a_fund_only_once_at_a_time(
     WHEN  a second current link for him and that fund is saved
     THEN  the database refuses it
     """
-    link = {"home_id": flat.home_id, "fund_id": funds.grocery.id}
-    session.add(FundKeeper(**link, membership_id=flat.maruf.id, started_on=TODAY))
+    session.add(maruf_keeps(flat, funds))
     session.flush()
 
-    session.add(FundKeeper(**link, membership_id=flat.maruf.id, started_on=TODAY))
+    session.add(maruf_keeps(flat, funds))
 
     with pytest.raises(IntegrityError, match="uq_fund_keeper_current"):
         session.flush()
