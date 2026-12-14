@@ -116,6 +116,77 @@ def test_the_owner_chooses_the_grocery_fund_keepers(
     ]
 
 
+@pytest.mark.xfail(strict=True, reason="acceptance: B16-B23 money put in, spent")
+def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf keeps Our Flat's grocery fund, and Shusil lives there too
+    WHEN  Shusil puts ৳2,000 in, naming Maruf as the one who got it; Maruf
+          confirms it from the entries waiting for him, then records ৳450
+          of groceries bought today, paid from the grocery fund
+    THEN  the grocery fund holds ৳1,550, all with Maruf; this month ৳2,000
+          was put in, credited to Shusil, and ৳450 spent
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+
+    log_in_member(client, redis_client, clock, shusil)
+    put_in = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(flat.maruf.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "2000.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert put_in.status_code == 201, put_in.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    spent = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "450.00",
+            "items": "Potatoes, onions, eggs",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "grocery_fund",
+        },
+    )
+    assert spent.status_code == 201, spent.text
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert grocery["total"] == "1550.00"
+    assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
+        ("Hijam Shusil", "0.00"),
+        ("Maruf", "1550.00"),
+        ("Rabbi Hasan", "0.00"),
+    ]
+    assert [entry["member"]["name"] for entry in grocery["put_in"]] == ["Shusil"]
+    assert (grocery["put_in_total"], grocery["spent_total"]) == ("2000.00", "450.00")
+
+
 def groceries_body(
     buyer: Membership, session: Session, **changes: Any
 ) -> dict[str, Any]:
