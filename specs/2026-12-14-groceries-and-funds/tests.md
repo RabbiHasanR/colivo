@@ -93,7 +93,7 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [x] T10.3 integration — withdrawing another's entry: 403 ✅
 - [x] T10.4 integration — confirm, reject or withdraw an entry no longer waiting: 409 (parametrised) ✅
 - [x] T10.5 integration — another home's entry answers 404 on confirm, reject and withdraw and is never listed; another home's member as Bought by answers 404 ✅
-- [x] T10.6 web integration — a row action shows the API's 403, 404 or 409 message (loop over cases)
+- [x] T10.6 web integration — a row action shows the API's 403, 404 or 409 message (loop over cases) ✅
 
 ### B11 — Every decision is kept in history
 

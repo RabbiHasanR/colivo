@@ -6,7 +6,9 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
+import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
+import FormError from '../ui/form-error';
 import RejectDialog from './reject-dialog';
 
 /**
@@ -20,13 +22,27 @@ export default class EntryActions extends Component<{
 
   /** The reject dialog is open. */
   @tracked rejecting = false;
+  /** Why the API refused the last action, if it did (B10). */
+  @tracked refused: string | null = null;
+
+  /** Send an action; a refusal (403, 404, 409) shows on the row. */
+  private async send(action: (id: string) => Promise<void>): Promise<void> {
+    this.refused = null;
+    try {
+      await action(this.args.entry.id);
+    } catch (error) {
+      const refusal = refusalFrom(error);
+      if (!refusal) throw error;
+      this.refused = refusal.message;
+    }
+  }
 
   @action async confirm(): Promise<void> {
-    await this.entries.confirm(this.args.entry.id);
+    await this.send((id) => this.entries.confirm(id));
   }
 
   @action async withdraw(): Promise<void> {
-    await this.entries.withdraw(this.args.entry.id);
+    await this.send((id) => this.entries.withdraw(id));
   }
 
   @action reject(open: boolean): void {
@@ -54,6 +70,12 @@ export default class EntryActions extends Component<{
         data-test-withdraw-entry={{@entry.id}}
         {{on "click" this.withdraw}}
       >Withdraw</Button>
+    {{/if}}
+    {{#if this.refused}}
+      <FormError
+        class="basis-full"
+        data-test-entry-error
+      >{{this.refused}}</FormError>
     {{/if}}
     {{#if this.rejecting}}
       <RejectDialog @entry={{@entry}} @onClose={{fn this.reject false}} />

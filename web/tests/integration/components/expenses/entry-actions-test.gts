@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import { click, fillIn, findAll, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -113,4 +114,44 @@ module('Integration | Component | expenses/entry-actions', function (hooks) {
     assert.dom('[data-test-entry-status]').hasText('Withdrawn');
     assert.dom('button').doesNotExist();
   });
+
+  const refusals = [
+    // [case, the button, the entry, status, the API's words]
+    [
+      'not the confirmer',
+      'confirm',
+      { can_confirm: true },
+      403,
+      'Only the owner or a manager confirms this.',
+    ],
+    ['gone', 'confirm', { can_confirm: true }, 404, 'Entry not found.'],
+    [
+      'no longer waiting',
+      'withdraw',
+      { can_withdraw: true },
+      409,
+      'This entry is already confirmed.',
+    ],
+  ] as const;
+  for (const [name, action, may, status, words] of refusals) {
+    test(`a row shows why the API refused its action (${name})`, async function (assert) {
+      // GIVEN the API refuses to ${action} Maruf's entry (${status})
+      // WHEN  I press ${action} on its row
+      // THEN  the row shows the API's words
+      worker.use(
+        http.post(`*/api/v1/entries/:id/${action}`, () =>
+          HttpResponse.json(
+            { success: false, message: words, errors: [words] },
+            { status },
+          ),
+        ),
+      );
+      const shown = entry(may);
+      await render(<template><EntryActions @entry={{shown}} /></template>);
+
+      await click(`[data-test-${action}-entry="${ENTRY_ID}"]`);
+
+      assert.dom('[data-test-entry-error]').hasText(words);
+    });
+  }
 });
