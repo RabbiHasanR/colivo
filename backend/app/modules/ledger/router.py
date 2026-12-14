@@ -1,4 +1,4 @@
-"""The ledger's endpoints: groceries, confirming and the month's entries (Phase 4)."""
+"""The ledger's endpoints: groceries, confirming, entries and funds (Phase 4)."""
 
 import uuid
 from datetime import date
@@ -15,7 +15,13 @@ from app.modules.accounts.models import STAFF
 from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
 from app.modules.ledger.constants import NOT_YOUR_GROCERIES
-from app.modules.ledger.schemas import EntriesOut, EntryOut, GroceryIn, RejectIn
+from app.modules.ledger.schemas import (
+    EntriesOut,
+    EntryOut,
+    FundOut,
+    GroceryIn,
+    RejectIn,
+)
 
 router = CoreRouter()
 
@@ -104,3 +110,9 @@ def withdraw_entry(
     set_response_message(request, "Entry withdrawn")
     response.status_code = 200
     return withdrawn
+
+
+@router.get("/funds")
+def funds(membership: CurrentMemberDep, session: SessionDep) -> list[FundOut]:
+    """The home's funds, grocery first, with their keepers: for everyone (B12)."""
+    return service.home_funds(session, membership.home_id)

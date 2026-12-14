@@ -37,14 +37,63 @@ from app.modules.ledger.constants import (
     OWN_ENTRY,
     RECEIPT_USED,
 )
-from app.modules.ledger.models import Entry, EntryKind, EntryStatus
+from app.modules.ledger.models import (
+    Entry,
+    EntryKind,
+    EntryStatus,
+    Fund,
+    FundKeeper,
+    FundKind,
+)
 from app.modules.ledger.schemas import (
     EntriesOut,
     EntryOut,
+    FundOut,
     GroceryIn,
     MemberRef,
     RejectIn,
 )
+
+
+def add_starting_funds(session: Session, home: Home) -> None:
+    """Give a new home its grocery fund and home fund (not committed, B12).
+
+    Args:
+        session: The database session.
+        home: The new home.
+    """
+    for kind in (FundKind.GROCERY, FundKind.HOME):
+        session.add(Fund(home_id=home.id, kind=kind))
+
+
+def home_funds(session: Session, home_id: uuid.UUID) -> list[FundOut]:
+    """A home's funds, the grocery fund first, each with its keepers (B12).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The grocery fund, then the home fund.
+    """
+    # "grocery" sorts before "home"; no home has a custom fund yet.
+    rows = session.exec(select(Fund).where(Fund.home_id == home_id).order_by(Fund.kind))
+    return [fund_out(session, fund) for fund in rows]
+
+
+def fund_out(session: Session, fund: Fund) -> FundOut:
+    """A fund with its current keepers, A to Z."""
+    keepers = session.exec(
+        select(Membership)
+        .join(FundKeeper, col(FundKeeper.membership_id) == Membership.id)
+        .where(FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None))
+        .order_by(Membership.name)
+    )
+    return FundOut(
+        id=fund.id,
+        kind=fund.kind,
+        keepers=[MemberRef(id=keeper.id, name=keeper.name) for keeper in keepers],
+    )
 
 
 def record_groceries(

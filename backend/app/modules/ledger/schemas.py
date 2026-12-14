@@ -9,7 +9,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.modules.ledger.constants import NOTE_MAX
-from app.modules.ledger.models import EntryKind, EntryStatus, RejectReason
+from app.modules.ledger.models import EntryKind, EntryStatus, FundKind, RejectReason
 
 # An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
 Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
@@ -87,3 +87,11 @@ class EntriesOut(BaseModel):
     entries: list[EntryOut]
     # The month's confirmed groceries, whatever the page filters.
     total: Decimal
+
+
+class FundOut(BaseModel):
+    """A fund and the members keeping it, A to Z (B12, B13)."""
+
+    id: uuid.UUID
+    kind: FundKind
+    keepers: list[MemberRef]

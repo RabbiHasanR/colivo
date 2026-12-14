@@ -10,12 +10,13 @@ from sqlmodel import Session, select
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
 from app.modules.ledger import service as ledger
-from app.modules.ledger.models import Entry
+from app.modules.ledger.models import Entry, FundKeeper
 from app.modules.ledger.schemas import GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
+from tests.ledger.conftest import Funds
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -568,3 +569,42 @@ def test_another_homes_member_as_bought_by_answers_404(
         "Member not found.",
     )
     assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("who", ["rabbi", "hijam", "maruf"])
+def test_funds_answer_both_funds_grocery_first_with_their_keepers_to_everyone(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    who: str,
+) -> None:
+    """
+    GIVEN Maruf keeps Our Flat's home fund
+    WHEN  the owner, a manager or a member reads the funds
+    THEN  both funds are answered, grocery first, with their keepers
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.home.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.get("/api/v1/funds")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == [
+        {"id": str(funds.grocery.id), "kind": "grocery", "keepers": []},
+        {
+            "id": str(funds.home.id),
+            "kind": "home",
+            "keepers": [{"id": str(flat.maruf.id), "name": "Maruf"}],
+        },
+    ]

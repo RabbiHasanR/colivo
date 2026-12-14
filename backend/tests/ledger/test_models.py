@@ -8,7 +8,14 @@ from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
-from app.modules.ledger.models import Entry, EntryKind, EntryStatus, RejectReason
+from app.modules.ledger.models import (
+    Entry,
+    EntryKind,
+    EntryStatus,
+    Fund,
+    FundKind,
+    RejectReason,
+)
 from tests.conftest import TEST_NOW, a_file
 from tests.meals.conftest import TODAY, Flat
 
@@ -86,4 +93,19 @@ def test_entry_checks_refuse_impossible_rows(
     session.add(grocery_row(session, flat.maruf, **changes))
 
     with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+def test_a_home_has_only_one_fund_of_each_kind(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Our Flat has a grocery fund
+    WHEN  a second grocery fund is saved for it
+    THEN  the database refuses it
+    """
+    session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
+    session.flush()
+
+    session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
+
+    with pytest.raises(IntegrityError, match="uq_fund_home_id_kind"):
         session.flush()

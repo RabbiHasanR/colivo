@@ -108,10 +108,10 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 
 ### B12 — Every home has one grocery fund and one home fund
 
-- [x] T12.1 integration — `test_sign_up_gives_the_new_home_a_grocery_fund_and_a_home_fund` (in `backend/tests/accounts/test_api.py`)
-- [x] T12.2 integration — `test_migration_gives_existing_homes_a_grocery_fund_and_a_home_fund` (`backend/tests/ledger/test_migration.py`)
-- [x] T12.3 unit — `test_a_home_has_only_one_fund_of_each_kind` (the partial unique index: a second grocery fund is refused)
-- [x] T12.4 integration — `GET /api/v1/funds` answers both funds, grocery first, with their keepers, to every role (parametrised: owner, manager, member)
+- [x] T12.1 integration — `test_sign_up_gives_the_new_home_a_grocery_fund_and_a_home_fund` ✅ (in `backend/tests/accounts/test_api.py`)
+- [x] T12.2 integration — `test_migration_gives_existing_homes_a_grocery_fund_and_a_home_fund` ✅ (`backend/tests/ledger/test_migration.py`)
+- [x] T12.3 unit — `test_a_home_has_only_one_fund_of_each_kind` ✅ (the partial unique index: a second grocery fund is refused)
+- [x] T12.4 integration — `GET /api/v1/funds` answers both funds, grocery first, with their keepers, to every role (parametrised: owner, manager, member) ✅
 
 ### B13 — The owner adds and removes each fund's keepers
 
