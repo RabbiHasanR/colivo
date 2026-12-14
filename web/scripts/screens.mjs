@@ -363,6 +363,11 @@ const API = {
     total: '3580.00',
   },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
+  // Phase 4, group 3: Maruf keeps the grocery fund; nobody the home fund.
+  funds: [
+    { id: 'f1', kind: 'grocery', keepers: [{ id: 'm3', name: 'Maruf' }] },
+    { id: 'f2', kind: 'home', keepers: [] },
+  ],
   // A member's page reads their away days (Phase 3c, B11): none.
   'away-days': [],
   // Maruf asked to be away on days already past (Phase 3c, B15, B16).
@@ -1017,6 +1022,9 @@ const PAGES = [
     click: '[data-test-reject-entry="e2"]',
   },
   { ...asMember('expenses', '/expenses'), height: 1000 },
+  // Phase 4, group 3: who keeps each fund.
+  { name: 'funds', path: '/settings/funds', loggedIn: true },
+  asMember('funds', '/settings/funds'),
   {
     name: 'meals-cost',
     path: '/meals',
