@@ -116,7 +116,6 @@ def test_the_owner_chooses_the_grocery_fund_keepers(
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: B16-B23 money put in, spent")
 def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries(
     client: TestClient,
     session: Session,
@@ -642,6 +641,11 @@ def test_another_homes_member_as_bought_by_answers_404(
     assert session.exec(select(Entry)).all() == []
 
 
+def keepers_of(fund: dict[str, Any]) -> dict[str, Any]:
+    """A fund as answered, with only its id, kind and keepers."""
+    return {key: fund[key] for key in ("id", "kind", "keepers")}
+
+
 @pytest.mark.parametrize("who", ["rabbi", "hijam", "maruf"])
 def test_funds_answer_both_funds_grocery_first_with_their_keepers_to_everyone(
     client: TestClient,
@@ -671,7 +675,7 @@ def test_funds_answer_both_funds_grocery_first_with_their_keepers_to_everyone(
     response = client.get("/api/v1/funds")
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == [
+    assert [keepers_of(fund) for fund in response.json()["data"]] == [
         {"id": str(funds.grocery.id), "kind": "grocery", "keepers": []},
         {
             "id": str(funds.home.id),
@@ -701,7 +705,7 @@ def test_setting_keepers_answers_the_fund_with_its_keepers_a_to_z(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["data"] == {
+    assert keepers_of(response.json()["data"]) == {
         "id": str(funds.grocery.id),
         "kind": "grocery",
         "keepers": [
@@ -760,7 +764,9 @@ def test_another_homes_fund_or_member_answers_404(
     karim = member_of_old_fort(session)
     ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
     session.flush()
-    [old_fort_fund, _] = ledger.home_funds(session, karim.home_id)
+    [old_fort_fund, _] = ledger.home_funds(
+        session, karim, TODAY.replace(day=1), clock()
+    )
     fund_id, member = (
         (old_fort_fund.id, flat.maruf)
         if other_homes == "fund"
@@ -1102,3 +1108,67 @@ def test_a_bad_fund_part_answers_422_and_saves_nothing(
 
     assert response.status_code == 422, response.text
     assert session.exec(select(Entry)).all() == []
+
+
+def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳700 of his own in the grocery fund today
+    WHEN  Maruf sends GET /api/v1/funds?month=2026-11-01
+    THEN  the grocery fund answers ৳700 put in, ৳700 held, all by Rabbi,
+          nothing spent, and not running low
+    """
+    ledger.record_fund_in(
+        session,
+        flat.rabbi,
+        FundInIn(**fund_in_body(flat.rabbi, session, funds, flat.rabbi, amount="700")),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200, response.text
+    grocery = response.json()["data"][0]
+    assert (grocery["total"], grocery["put_in_total"], grocery["spent_total"]) == (
+        "700.00",
+        "700.00",
+        "0.00",
+    )
+    assert [
+        (each["name"], each["role"], each["cash"]) for each in grocery["holders"]
+    ] == [
+        ("Hijam Shusil", "manager", "0.00"),
+        ("Rabbi Hasan", "owner", "700.00"),
+    ]
+    assert grocery["running_low"] is False
+
+
+@pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
+def test_funds_of_a_month_the_page_doesnt_offer_answer_400(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    month: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf asks for October's or December's funds
+    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds", params={"month": month})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to November 2026.",
+    )

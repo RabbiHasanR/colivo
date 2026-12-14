@@ -134,9 +134,19 @@ def withdraw_entry(
 
 
 @router.get("/funds")
-def funds(membership: CurrentMemberDep, session: SessionDep) -> list[FundOut]:
-    """The home's funds, grocery first, with their keepers: for everyone (B12)."""
-    return service.home_funds(session, membership.home_id)
+def funds(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> list[FundOut]:
+    """The home's funds, grocery first, and a month's money in and out (B23).
+
+    This month when none is asked for.
+    """
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.home_funds(session, membership, chosen, now)
 
 
 @router.put("/funds/{fund_id}/keepers")

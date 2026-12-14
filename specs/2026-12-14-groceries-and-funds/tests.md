@@ -210,10 +210,10 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 
 ### B23 — Expenses → Grocery fund shows the totals, the holders' cash and the month
 
-- [x] T23.1 unit — `test_funds_show_each_holders_cash_and_the_total` (holders A to Z with role and cash; owner ৳0 counted)
-- [x] T23.2 unit — `test_the_months_money_put_in_and_spends_are_listed_with_totals` (waiting money put in listed, not in the total; waiting spends listed and in the total; another month's left out)
-- [x] T23.3 unit — `test_running_low_when_the_grocery_fund_holds_under_500` (parametrised: ৳499.99 yes, ৳500 no)
-- [x] T23.4 integration — `GET /api/v1/funds?month=` answers the figures; a month not offered answers 400
+- [x] T23.1 unit — `test_funds_show_each_holders_cash_and_the_total` ✅ (holders A to Z with role and cash; owner ৳0 counted)
+- [x] T23.2 unit — `test_the_months_money_put_in_and_spends_are_listed_with_totals` ✅ (waiting money put in listed, not in the total; waiting spends listed and in the total; another month's left out)
+- [x] T23.3 unit — `test_running_low_when_the_grocery_fund_holds_under_500` ✅ (parametrised: ৳499.99 yes, ৳500 no)
+- [x] T23.4 integration — `GET /api/v1/funds?month=` answers the figures; a month not offered answers 400 ✅
 - [x] T23.5 web integration — the tab shows the cards (In the fund with Running low, Put in, Spent), Who holds the funds, Money put in "credited to Maruf", and spends with a Waiting tag
 - [x] T23.6 web acceptance (`expenses-test.ts`) — the Groceries and Grocery fund tabs keep the chosen month; November's tab reads `funds?month=2026-11-01`
 

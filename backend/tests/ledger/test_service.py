@@ -26,6 +26,7 @@ from app.modules.ledger.models import (
 from app.modules.ledger.schemas import (
     FundInIn,
     GroceryIn,
+    HolderRole,
     KeepersIn,
     MemberRef,
     PaidFrom,
@@ -622,7 +623,7 @@ def test_a_member_can_keep_both_funds(
 
     assert [
         [keeper.name for keeper in fund.keepers]
-        for fund in service.home_funds(session, flat.home_id)
+        for fund in service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
     ] == [["Maruf"], ["Maruf"]]
 
 
@@ -1353,3 +1354,94 @@ def test_two_spends_at_once_cannot_both_pass_the_cap(engine: Engine) -> None:
             cleanup.execute(
                 text("DELETE FROM home WHERE id = :home"), {"home": home_id}
             )
+
+
+def test_funds_show_each_holders_cash_and_the_total(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,550 of it; Hijam
+          (manager) holds ৳500; Rabbi (owner) holds none; Maruf keeps none
+    WHEN  the funds are read for November
+    THEN  the grocery fund holds ৳2,050, its holders A to Z with their role
+          and cash, Rabbi's ৳0 too, and Maruf not among them
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1550", clock)
+    holding(session, funds, flat.hijam, "500", clock)
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert grocery.total == Decimal("2050.00")
+    assert [(each.name, each.role, each.cash) for each in grocery.holders] == [
+        ("Hijam Shusil", HolderRole.MANAGER, Decimal("500.00")),
+        ("Rabbi Hasan", HolderRole.OWNER, Decimal(0)),
+        ("Shusil", HolderRole.KEEPER, Decimal("1550.00")),
+    ]
+
+
+def test_the_months_money_put_in_and_spends_are_listed_with_totals(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund. On 21 Nov he put ৳1,000 of his own
+          in (confirmed), Maruf put ৳2,000 in for him (still waiting), and
+          he spent ৳300 from the fund (waiting); on 1 Dec he spent ৳100
+    WHEN  November's funds are read
+    THEN  the grocery fund lists both sums put in, ৳1,000 in its total, and
+          the ৳300 spend, ৳300 in its total; December's spend is left out
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, shusil),
+        clock(),
+    )
+    for day, amount in ((TODAY, 300), (date(2026, 12, 1), 100)):
+        clock.now = clock.now.replace(month=day.month, day=day.day)
+        spend = groceries(
+            a_receipt(session, shusil),
+            occurred_on=day,
+            amount=Decimal(amount),
+            paid_from=PaidFrom.GROCERY_FUND,
+        )
+        service.record_groceries(session, shusil, spend, clock())
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert sorted(
+        (each.member.name, each.amount, each.status) for each in grocery.put_in
+    ) == [
+        ("Maruf", Decimal("2000.00"), EntryStatus.WAITING),
+        ("Shusil", Decimal("1000.00"), EntryStatus.CONFIRMED),
+    ]
+    assert grocery.put_in_total == Decimal("1000.00")
+    assert [each.shared_part for each in grocery.spent] == [Decimal("300.00")]
+    assert grocery.spent_total == Decimal("300.00")
+
+
+@pytest.mark.parametrize(
+    ("held", "low"), [("499.99", True), ("500", False)], ids=["৳499.99", "৳500"]
+)
+def test_running_low_when_the_grocery_fund_holds_under_500(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    held: str,
+    low: bool,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳499.99 or ৳500 of the grocery fund, nobody else any
+    WHEN  the funds are read
+    THEN  the grocery fund is running low under ৳500; the home fund never
+    """
+    holding(session, funds, flat.rabbi, held, clock)
+
+    grocery, home = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (grocery.running_low, home.running_low) == (low, False)

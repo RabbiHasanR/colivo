@@ -13,7 +13,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
-from app.modules.accounts.models import STAFF, Membership, MembershipStatus
+from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.service import is_receipt, ready_attachment
 from app.modules.history import service as history
@@ -21,6 +21,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
     check_month,
     home_today,
+    month_start,
     month_text,
     next_month_start,
 )
@@ -30,6 +31,7 @@ from app.modules.ledger.constants import (
     BEFORE_FIRST_MONTH,
     ENTRY_NOT_FOUND,
     FUND_NOT_FOUND,
+    GROCERY_FUND_LOW,
     GROCERY_FUND_ONLY,
     ID_USED,
     NOT_A_HOLDER,
@@ -57,11 +59,16 @@ from app.modules.ledger.schemas import (
     FundInIn,
     FundOut,
     GroceryIn,
+    HolderOut,
+    HolderRole,
     KeepersIn,
     MemberRef,
     PaidFrom,
     RejectIn,
 )
+
+# A holder's role word on the funds page; anyone else holds as a keeper.
+HOLDER_ROLES = {Role.OWNER: HolderRole.OWNER, Role.MANAGER: HolderRole.MANAGER}
 
 
 def add_starting_funds(session: Session, home: Home) -> None:
@@ -75,33 +82,106 @@ def add_starting_funds(session: Session, home: Home) -> None:
         session.add(Fund(home_id=home.id, kind=kind))
 
 
-def home_funds(session: Session, home_id: uuid.UUID) -> list[FundOut]:
-    """A home's funds, the grocery fund first, each with its keepers (B12).
+def home_funds(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> list[FundOut]:
+    """A home's funds, the grocery fund first, for the funds page (B12, B23).
 
     Args:
         session: The database session.
-        home_id: The home.
+        viewer: Who is asking.
+        month: The 1st of the month whose money put in and spends are listed.
+        now: The current time.
 
     Returns:
         The grocery fund, then the home fund.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
     """
+    home = session.get_one(Home, viewer.home_id)
+    check_month(home.first_month, home_today(session, home.id, now), month)
     # "grocery" sorts before "home"; no home has a custom fund yet.
-    rows = session.exec(select(Fund).where(Fund.home_id == home_id).order_by(Fund.kind))
-    return [fund_out(session, fund) for fund in rows]
+    rows = session.exec(
+        select(Fund).where(Fund.home_id == viewer.home_id).order_by(Fund.kind)
+    )
+    return [fund_out(session, fund, viewer, month) for fund in rows]
 
 
-def fund_out(session: Session, fund: Fund) -> FundOut:
-    """A fund with its current keepers, A to Z."""
+def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> FundOut:
+    """A fund with its keepers and the cash its holders hold now, A to Z.
+
+    Args:
+        session: The database session.
+        fund: The fund.
+        viewer: Who is asking.
+        month: The 1st of the month whose money put in and spends are listed.
+
+    Returns:
+        The fund; its total is what its holders hold.
+    """
     keepers = session.exec(
         select(Membership)
         .join(FundKeeper, col(FundKeeper.membership_id) == Membership.id)
         .where(FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None))
         .order_by(Membership.name)
-    )
+    ).all()
+    staff = session.exec(
+        select(Membership).where(
+            Membership.home_id == fund.home_id,
+            col(Membership.role).in_(STAFF),
+            Membership.status == MembershipStatus.ACTIVE,
+        )
+    ).all()
+    holders = [
+        HolderOut(
+            id=holder.id,
+            name=holder.name,
+            role=HOLDER_ROLES.get(holder.role, HolderRole.KEEPER),
+            cash=held_cash(session, fund.id, holder.id),
+        )
+        for holder in sorted(
+            {each.id: each for each in [*staff, *keepers]}.values(),
+            key=lambda each: each.name,
+        )
+    ]
+    # The month's money in and out, waiting too; a rejected or withdrawn one
+    # moved nothing.
+    moved = session.exec(
+        select(Entry)
+        .where(
+            Entry.fund_id == fund.id,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+        .order_by(
+            col(Entry.occurred_on).desc(),
+            col(Entry.created_at).desc(),
+            col(Entry.id).desc(),
+        )
+    ).all()
+    put_in = [entry for entry in moved if entry.kind == EntryKind.FUND_IN]
+    spent = [entry for entry in moved if entry.kind == EntryKind.GROCERY]
+    total = sum((holder.cash for holder in holders), Decimal("0.00"))
     return FundOut(
         id=fund.id,
         kind=fund.kind,
         keepers=[MemberRef(id=keeper.id, name=keeper.name) for keeper in keepers],
+        total=total,
+        holders=holders,
+        put_in=[entry_out(session, entry, viewer) for entry in put_in],
+        # Money put in counts once its holder confirms it.
+        put_in_total=sum(
+            (entry.amount for entry in put_in if entry.status == EntryStatus.CONFIRMED),
+            Decimal("0.00"),
+        ),
+        spent=[entry_out(session, entry, viewer) for entry in spent],
+        # A waiting spend's cash has already left its holder.
+        spent_total=sum(
+            (entry.amount - entry.pocket_part for entry in spent), Decimal("0.00")
+        ),
+        running_low=fund.kind == FundKind.GROCERY and total < GROCERY_FUND_LOW,
     )
 
 
@@ -217,7 +297,7 @@ def set_keepers(
                 },
             )
     session.flush()
-    return fund_out(session, fund)
+    return fund_out(session, fund, owner, month_start(today))
 
 
 def record_groceries(
@@ -535,7 +615,7 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
     ).one()
-    return (received or Decimal(0)) - (spent or Decimal(0))
+    return (received or Decimal("0.00")) - (spent or Decimal("0.00"))
 
 
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:

@@ -145,12 +145,40 @@ class EntriesOut(BaseModel):
     total: Decimal
 
 
+class HolderRole(StrEnum):
+    """Why someone holds a fund's cash (FR-65)."""
+
+    OWNER = "owner"
+    MANAGER = "manager"
+    KEEPER = "keeper"
+
+
+class HolderOut(BaseModel):
+    """Someone who holds a fund's cash, and how much they hold now (B23)."""
+
+    id: uuid.UUID
+    name: str
+    role: HolderRole
+    cash: Decimal
+
+
 class FundOut(BaseModel):
-    """A fund and the members keeping it, A to Z (B12, B13)."""
+    """A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."""
 
     id: uuid.UUID
     kind: FundKind
     keepers: list[MemberRef]
+    # All its holders hold now.
+    total: Decimal
+    holders: list[HolderOut]
+    # The month's money put in, latest first; the total counts confirmed ones.
+    put_in: list[EntryOut]
+    put_in_total: Decimal
+    # The month's groceries paid from it, latest first, and its share of them.
+    spent: list[EntryOut]
+    spent_total: Decimal
+    # The grocery fund holds under ৳500 (FR-70).
+    running_low: bool
 
 
 class KeepersIn(BaseModel):
