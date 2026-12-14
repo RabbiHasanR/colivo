@@ -79,7 +79,11 @@ class EntryOut(BaseModel):
 
 
 class EntriesOut(BaseModel):
-    """A month's entries, latest first, and its confirmed groceries."""
+    """A month's entries, latest first, and its confirmed groceries (B6)."""
 
+    month: date
+    # The months the page offers: the home's first month to this month.
+    months: list[date]
     entries: list[EntryOut]
+    # The month's confirmed groceries, whatever the page filters.
     total: Decimal

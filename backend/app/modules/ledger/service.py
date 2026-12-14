@@ -14,10 +14,17 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus
-from app.modules.homes.dates import next_month_start
+from app.modules.homes.dates import check_month, home_today, next_month_start
+from app.modules.homes.models import Home
 from app.modules.ledger.constants import NOT_CURRENT_MEMBER, OWN_ENTRY
 from app.modules.ledger.models import Entry, EntryKind, EntryStatus
-from app.modules.ledger.schemas import EntryOut, GroceryIn, MemberRef, RejectIn
+from app.modules.ledger.schemas import (
+    EntriesOut,
+    EntryOut,
+    GroceryIn,
+    MemberRef,
+    RejectIn,
+)
 
 
 def record_groceries(
@@ -265,3 +272,45 @@ def withdraw_entry(
     """
     entry = session.get_one(Entry, entry_id)
     return decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
+
+
+def month_entries(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> EntriesOut:
+    """A month's entries for Expenses, latest first, with its total (B6).
+
+    Every member sees every entry of the home (the mission's openness).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        The entries, the month's confirmed groceries, and the months offered.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    months = check_month(home.first_month, home_today(session, home.id, now), month)
+    entries = session.exec(
+        select(Entry)
+        .where(
+            Entry.home_id == home.id,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+        .order_by(
+            col(Entry.occurred_on).desc(),
+            col(Entry.created_at).desc(),
+            col(Entry.id).desc(),
+        )
+    )
+    return EntriesOut(
+        month=month,
+        months=months,
+        entries=[entry_out(session, entry, viewer) for entry in entries],
+        total=confirmed_groceries(session, home.id, month),
+    )

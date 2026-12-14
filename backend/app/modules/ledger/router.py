@@ -1,5 +1,7 @@
 """The ledger's endpoints: groceries, confirming and the month's entries (Phase 4)."""
 
+from datetime import date
+
 from fastapi import Request, Response
 
 from app.api.deps import CurrentMemberDep
@@ -7,8 +9,9 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
+from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
-from app.modules.ledger.schemas import EntryOut, GroceryIn
+from app.modules.ledger.schemas import EntriesOut, EntryOut, GroceryIn
 
 router = CoreRouter()
 
@@ -33,3 +36,16 @@ def record_groceries(
 def waiting_for(membership: CurrentMemberDep, session: SessionDep) -> list[EntryOut]:
     """The entries waiting for me to confirm, oldest first: Needs you (B3)."""
     return service.waiting_for(session, membership)
+
+
+@router.get("/entries")
+def month_entries(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> EntriesOut:
+    """A month's entries, by its 1st, latest first; this month when none (B6)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.month_entries(session, membership, chosen, now)

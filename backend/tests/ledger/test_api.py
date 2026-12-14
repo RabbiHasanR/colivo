@@ -152,3 +152,59 @@ def test_entries_waiting_for_me_answer_200_mine_to_confirm(
     assert response.status_code == 200
     [entry] = response.json()["data"]
     assert (entry["member"]["name"], entry["can_confirm"]) == ("Maruf", True)
+
+
+def test_a_member_reads_everyones_entries_of_the_month(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳300 of groceries today, and Hijam
+          (manager) ৳120
+    WHEN  Maruf (member) sends GET /api/v1/entries?month=2026-11-01
+    THEN  it answers 200 with both, though neither is his, and ৳420 of
+          confirmed groceries
+    """
+    for staff, amount in [(flat.rabbi, "300.00"), (flat.hijam, "120.00")]:
+        log_in_member(client, redis_client, clock, staff)
+        client.post(
+            "/api/v1/entries/groceries",
+            json=groceries_body(staff, session, amount=amount),
+        )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert sorted(each["member"]["name"] for each in listed["entries"]) == [
+        "Hijam Shusil",
+        "Rabbi Hasan",
+    ]
+    assert listed["total"] == "420.00"
+
+
+@pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
+def test_entries_of_a_month_the_page_doesnt_offer_answer_400(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    month: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf asks for October's or December's entries
+    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": month})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to November 2026.",
+    )

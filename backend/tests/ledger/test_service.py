@@ -299,3 +299,42 @@ def test_groceries_count_in_the_month_of_their_date(
     november = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
 
     assert (october, november) == (Decimal(100), Decimal(200))
+
+
+def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Rabbi (owner) recorded ৳100 on
+          31 Oct, ৳200 on 1 Nov and ৳50 on 20 Nov; Maruf sent ৳450 today
+          (21 Nov), waiting
+    WHEN  Maruf reads November's entries
+    THEN  he gets the three November ones, latest first, with ৳250 of
+          confirmed groceries, and October and November to choose from
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(31, 100), (1, 200), (20, 50)]:
+        month = 10 if day == 31 else 11
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi),
+                occurred_on=date(2026, month, day),
+                amount=Decimal(amount),
+            ),
+            clock(),
+        )
+    maruf_waiting(session, flat, clock)
+
+    listed = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [(each.occurred_on.day, each.amount) for each in listed.entries] == [
+        (21, Decimal(450)),
+        (20, Decimal(50)),
+        (1, Decimal(200)),
+    ]
+    assert listed.total == Decimal(250)
+    assert listed.months == [date(2026, 10, 1), date(2026, 11, 1)]

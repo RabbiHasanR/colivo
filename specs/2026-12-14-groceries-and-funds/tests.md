@@ -48,9 +48,9 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 ### B6 — Expenses lists the month's groceries, filtered, with the total
 
-- [x] T6.1 unit — `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total` (another month's are left out)
-- [x] T6.2 integration — `GET /api/v1/entries?month=` shows a member everyone's entries
-- [x] T6.3 integration — `GET /api/v1/entries` for a month the page doesn't offer is 400
+- [x] T6.1 unit — `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total` ✅ (another month's are left out)
+- [x] T6.2 integration — `GET /api/v1/entries?month=` shows a member everyone's entries ✅
+- [x] T6.3 integration — `GET /api/v1/entries` for a month the page doesn't offer is 400 ✅
 - [x] T6.4 web unit — the filters keep the rows of the chosen member, source and status (loop over cases)
 - [x] T6.5 web unit — Paid from says "My pocket" for my entries, "Their pocket" for others'
 - [x] T6.6 web integration — the table shows Date, Items, By, Paid from, Amount, Status and "October total ৳10,430"
