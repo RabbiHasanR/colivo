@@ -24,6 +24,7 @@ from app.modules.homes.dates import (
 )
 from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
+from app.modules.ledger import service as ledger
 from app.modules.meals.constants import (
     AWAY_ON_DAY,
     BEFORE_FIRST_MONTH,
@@ -2216,7 +2217,24 @@ def meal_month(
         )
     ).all()
     billable = billable_meals(session, home.id, month)
+    billable_total = sum(billable.values(), Decimal(0))
+    groceries = ledger.confirmed_groceries(session, home.id, month)
+    # Phase 3's "—" stays for a month with no confirmed groceries.
+    cost = cost_per_meal(groceries, billable_total) if groceries else None
     away = sorted(away_between(session, home.id, month, end), key=lambda a: a.first_day)
+    grid_members = [
+        grid_member(
+            viewer,
+            member,
+            stays,
+            days,
+            (first, last),
+            billable.get(member.id, Decimal(0)),
+            away,
+            cost,
+        )
+        for member in members
+    ]
     return MealMonthOut(
         month=month,
         months=months,
@@ -2232,18 +2250,7 @@ def meal_month(
             )
             for each in sessions
         ],
-        members=[
-            grid_member(
-                viewer,
-                member,
-                stays,
-                days,
-                (first, last),
-                billable.get(member.id, Decimal(0)),
-                away,
-            )
-            for member in members
-        ],
+        members=grid_members,
         entries=[
             GridEntryOut.model_validate(entry, from_attributes=True)
             for entry in entries
@@ -2273,9 +2280,14 @@ def meal_month(
             for day in month_days
         ],
         home_guests_total=sum(day.home_guests for day in month_days),
-        billable_meals=sum(billable.values(), Decimal(0)),
-        # Phase 4 records groceries and passes them to cost_per_meal (B25).
-        cost_per_meal=None,
+        billable_meals=billable_total,
+        groceries=groceries,
+        cost_per_meal=None
+        if cost is None
+        else cost.quantize(PAISA, rounding=ROUND_HALF_UP),
+        cost_total=None
+        if cost is None
+        else sum((each.cost or Decimal(0) for each in grid_members), Decimal(0)),
     )
 
 
@@ -2287,6 +2299,7 @@ def grid_member(
     open_between: tuple[date, date],
     billable: Decimal,
     away: Sequence[Absence],
+    cost: Decimal | None,
 ) -> GridMemberOut:
     """A member's column heading in the grid, with their days (B13, B15, B20).
 
@@ -2298,10 +2311,13 @@ def grid_member(
         open_between: The first and last day ``viewer`` may set meals for.
         billable: Their billable meals that month.
         away: The month's approved away days, everyone's, first day first.
+        cost: The month's cost per meal in full precision; none before
+            groceries.
 
     Returns:
         Their name, the days they lived in the home, the days of those whose
-        meals ``viewer`` may change, their billable meals and away days.
+        meals ``viewer`` may change, their billable meals, what they cost and
+        their away days.
     """
     first, last = open_between
     lived = [
@@ -2316,6 +2332,7 @@ def grid_member(
         lived_days=lived,
         open_days=[day for day in lived if may_change and first <= day <= last],
         billable=billable,
+        cost=None if cost is None else meal_cost(billable, cost),
         away=[
             GridAwayOut.model_validate(each, from_attributes=True)
             for each in away

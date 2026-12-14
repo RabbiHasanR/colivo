@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.ledger import service as ledger
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
     AbsenceStatus,
@@ -33,6 +34,7 @@ from app.modules.meals.schemas import (
 )
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
+from tests.ledger.test_service import a_receipt, groceries
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import away_row, old_fort_request
 
@@ -1513,6 +1515,49 @@ def test_meal_month_has_no_cost_per_meal_until_groceries(
     grid = service.meal_month(session, flat.hijam, date(2026, 11, 1), clock())
 
     assert (grid.cost_per_meal, grid.billable_meals) == (None, 1)
+
+
+def test_meal_month_shows_the_cost_per_meal_from_the_months_confirmed_groceries(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf ate lunch and dinner today and Hijam lunch, all confirmed: 3
+          billable meals; Rabbi (owner) recorded ৳500 of groceries
+          (confirmed) and Maruf ৳999 (still waiting)
+    WHEN  Rabbi reads November's grid
+    THEN  its groceries are ৳500 and the cost per meal ৳500 ÷ 3 = ৳166.67;
+          Maruf's 2 meals cost ৳333.33, Hijam's 1 ৳166.67, Rabbi's none
+          ৳0.00, ৳500.00 in all
+    """
+    for member, kind in [
+        (flat.maruf, "Lunch"),
+        (flat.maruf, "Dinner"),
+        (flat.hijam, "Lunch"),
+    ]:
+        service.save_meal_entry(session, flat.rabbi, meals(flat, member, kind), clock())
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch", "Dinner"), clock())
+    ledger.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(500)),
+        clock(),
+    )
+    ledger.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), amount=Decimal(999)),
+        clock(),
+    )
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (grid.groceries, grid.cost_per_meal) == (Decimal(500), Decimal("166.67"))
+    assert {member.name: member.cost for member in grid.members} == {
+        "Rabbi Hasan": Decimal("0.00"),
+        "Hijam Shusil": Decimal("166.67"),
+        "Maruf": Decimal("333.33"),
+    }
+    assert grid.cost_total == Decimal("500.00")
 
 
 def sessions_in(flat: Flat, **changes: dict[str, object]) -> list[MealSessionIn]:

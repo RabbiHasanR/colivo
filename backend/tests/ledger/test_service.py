@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.homes.models import Home
 from app.modules.ledger import service
 from app.modules.ledger.models import Entry, EntryStatus, RejectReason
 from app.modules.ledger.schemas import GroceryIn, PaidFrom, RejectIn
@@ -268,3 +269,33 @@ def test_waiting_rejected_and_withdrawn_groceries_count_nowhere(
     total = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
 
     assert total == 0
+
+
+def test_groceries_count_in_the_month_of_their_date(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Rabbi (owner) recorded ৳100 of
+          groceries bought on 31 Oct and ৳200 bought on 1 Nov
+    WHEN  October's and November's confirmed groceries are summed
+    THEN  October has ৳100 and November ৳200
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(date(2026, 10, 31), 100), (date(2026, 11, 1), 200)]:
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi),
+                occurred_on=day,
+                amount=Decimal(amount),
+            ),
+            clock(),
+        )
+
+    october = service.confirmed_groceries(session, flat.home_id, date(2026, 10, 1))
+    november = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
+
+    assert (october, november) == (Decimal(100), Decimal(200))
