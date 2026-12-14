@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes.dates import months_offered
 from app.modules.ledger import service as ledger
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
@@ -538,7 +539,7 @@ def test_months_offered_run_from_the_first_month_to_this_month() -> None:
     WHEN  the grid's months are offered
     THEN  they are October and November 2026
     """
-    assert service.months_offered(date(2026, 10, 1), TODAY) == [
+    assert months_offered(date(2026, 10, 1), TODAY) == [
         date(2026, 10, 1),
         date(2026, 11, 1),
     ]

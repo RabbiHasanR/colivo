@@ -3,7 +3,9 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
+from starlette.exceptions import HTTPException
 
+from app.modules.homes.constants import MONTH_NOT_OFFERED
 from app.modules.homes.models import Home
 
 
@@ -31,6 +33,48 @@ def next_month_start(day: date) -> date:
     if day.month == 12:
         return date(day.year + 1, 1, 1)
     return date(day.year, day.month + 1, 1)
+
+
+def months_offered(first_month: date, today: date) -> list[date]:
+    """The months a page offers: the home's first month to this month (B73).
+
+    Args:
+        first_month: The 1st of the home's first month.
+        today: Today in the home.
+
+    Returns:
+        Each month's 1st, oldest first.
+    """
+    last = today.replace(day=1)
+    months = [first_month]
+    while months[-1] < last:
+        months.append(next_month_start(months[-1]))
+    return months
+
+
+def check_month(first_month: date, today: date, month: date) -> list[date]:
+    """Refuse a month a page doesn't offer (B73).
+
+    Args:
+        first_month: The 1st of the home's first month.
+        today: Today in the home.
+        month: The 1st of the month asked for.
+
+    Returns:
+        The months offered, oldest first.
+
+    Raises:
+        HTTPException: 400 for a month before the first or after this one.
+    """
+    months = months_offered(first_month, today)
+    if month not in months:
+        raise HTTPException(
+            400,
+            MONTH_NOT_OFFERED.format(
+                first=month_text(months[0]), last=month_text(months[-1])
+            ),
+        )
+    return months
 
 
 def month_text(day: date) -> str:

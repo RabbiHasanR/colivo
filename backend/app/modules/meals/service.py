@@ -15,10 +15,10 @@ from app.modules.accounts.schemas import StayMealIn
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
+    check_month,
     day_text,
     home_today,
     month_start,
-    month_text,
     next_month_start,
     time_text,
 )
@@ -30,7 +30,6 @@ from app.modules.meals.constants import (
     BEFORE_FIRST_MONTH,
     CONFIRMATION_STAYS,
     MEALS_OUTSIDE,
-    MONTH_NOT_OFFERED,
     NO_SESSION_ON,
     NOT_TODAY,
     OUT_OF_RANGE,
@@ -2158,23 +2157,6 @@ def meal_count(meal: Meal | None, session_id: uuid.UUID) -> MealCountOut:
     )
 
 
-def months_offered(first_month: date, today: date) -> list[date]:
-    """The months the grid offers: the home's first month to this month (B73).
-
-    Args:
-        first_month: The 1st of the home's first month.
-        today: Today in the home.
-
-    Returns:
-        Each month's 1st, oldest first.
-    """
-    last = today.replace(day=1)
-    months = [first_month]
-    while months[-1] < last:
-        months.append(next_month_start(months[-1]))
-    return months
-
-
 def meal_month(
     session: Session, viewer: Membership, month: date, now: datetime
 ) -> MealMonthOut:
@@ -2195,14 +2177,7 @@ def meal_month(
     """
     home = session.get_one(Home, viewer.home_id)
     today = home_today(session, home.id, now)
-    months = months_offered(home.first_month, today)
-    if month not in months:
-        raise HTTPException(
-            400,
-            MONTH_NOT_OFFERED.format(
-                first=month_text(months[0]), last=month_text(months[-1])
-            ),
-        )
+    months = check_month(home.first_month, today, month)
     end = next_month_start(month)
     entries = meals_between(session, home.id, month, end, today)
     month_days = days_between(session, home.id, month, end)

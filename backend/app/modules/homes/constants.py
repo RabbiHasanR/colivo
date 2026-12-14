@@ -45,3 +45,6 @@ RENT_NOT_SET = "Set the monthly rent first."
 RENT_CHANGE_MONTH = (
     "Choose one of the months after the current rent began, up to 12 months ahead."
 )
+
+# A month a page offers: the home's first month to this month (B73).
+MONTH_NOT_OFFERED = "Choose a month from {first} to {last}."
