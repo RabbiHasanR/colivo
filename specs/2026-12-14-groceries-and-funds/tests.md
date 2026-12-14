@@ -96,4 +96,4 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 ### B11 — Every decision is kept in history
 
-- [x] T11.1 unit — `test_every_decision_is_kept_in_history` (parametrised: confirm, reject, withdraw; who, when, old and new status, the reason)
+- [x] T11.1 unit — `test_every_decision_is_kept_in_history` ✅ (parametrised: confirm, reject, withdraw; who, when, old and new status, the reason)

@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.ledger import service
 from app.modules.ledger.models import Entry, EntryStatus, RejectReason
@@ -478,3 +479,60 @@ def test_an_id_already_used_for_something_else_is_refused(
         "That entry was already saved with other details.",
     )
     assert session.get_one(Entry, used).amount == Decimal(450)
+
+
+@pytest.mark.parametrize(
+    ("decision", "who", "new_values"),
+    [
+        ("confirm", "rabbi", {"status": "confirmed"}),
+        (
+            "reject",
+            "rabbi",
+            {
+                "status": "rejected",
+                "reject_reason": "amount_mismatch",
+                "reject_note": "Receipt shows ৳400",
+            },
+        ),
+        ("withdraw", "maruf", {"status": "withdrawn"}),
+    ],
+)
+def test_every_decision_is_kept_in_history(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    decision: str,
+    who: str,
+    new_values: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) confirms or rejects them, or Maruf withdraws them
+    THEN  the history has one change to the entry, by them: from waiting to
+          the decision, with the reason and note of a rejection
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    decider: Membership = getattr(flat, who)
+
+    if decision == "confirm":
+        service.confirm_entry(session, decider, entry_id, clock())
+    if decision == "reject":
+        service.reject_entry(
+            session,
+            decider,
+            entry_id,
+            RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳400"),
+            clock(),
+        )
+    if decision == "withdraw":
+        service.withdraw_entry(session, decider, entry_id, clock())
+
+    [change] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.ENTRY)
+    ).all()
+    assert (change.entity_id, change.action, change.changed_by) == (
+        entry_id,
+        ChangeAction.UPDATE,
+        decider.id,
+    )
+    assert (change.old_values, change.new_values) == ({"status": "waiting"}, new_values)

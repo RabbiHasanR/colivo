@@ -16,6 +16,8 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.service import is_receipt, ready_attachment
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.dates import (
     check_month,
     home_today,
@@ -325,6 +327,8 @@ def decide(
 ) -> EntryOut:
     """Save a decision on a waiting entry: who made it, when, and why.
 
+    The decision is kept in the history (FR-27, B11).
+
     Args:
         session: The database session.
         entry: The entry.
@@ -343,9 +347,23 @@ def decide(
         raise HTTPException(409, NOT_WAITING.format(status=entry.status))
     entry.status = status
     entry.decided_by, entry.decided_at = decider.id, now
+    new_values = {"status": status.value}
     if reason is not None:
         entry.reject_reason, entry.reject_note = reason.reason, reason.note
+        new_values |= {"reject_reason": reason.reason.value}
+        if reason.note:
+            new_values |= {"reject_note": reason.note}
     session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=decider.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE,
+        old_values={"status": EntryStatus.WAITING.value},
+        new_values=new_values,
+    )
     session.commit()
     return entry_out(session, entry, decider)
 
