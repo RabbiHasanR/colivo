@@ -5760,6 +5760,133 @@
           }
         }
       }
+    },
+    "/api/v1/funds": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Funds",
+        "description": "The home's funds, grocery first, with their keepers: for everyone (B12).",
+        "operationId": "funds_api_v1_funds_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FundOut"
+                  },
+                  "title": "Response Funds Api V1 Funds Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_FundOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}/keepers": {
+      "put": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Set Keepers",
+        "description": "Choose a fund's keepers: the whole list; the owner only (B13, B15).",
+        "operationId": "set_keepers_api_v1_funds__fund_id__keepers_put",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepersIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_FundOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7372,6 +7499,43 @@
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
       },
+      "FundKind": {
+        "type": "string",
+        "enum": [
+          "grocery",
+          "home",
+          "custom"
+        ],
+        "title": "FundKind",
+        "description": "Which pot of shared cash: every home has one grocery and one home fund."
+      },
+      "FundOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FundKind"
+          },
+          "keepers": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "Keepers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "keepers"
+        ],
+        "title": "FundOut",
+        "description": "A fund and the members keeping it, A to Z (B12, B13)."
+      },
       "GridAwayOut": {
         "properties": {
           "id": {
@@ -8219,6 +8383,24 @@
         ],
         "title": "IdDocumentOut",
         "description": "A member's current ID document, with 5-minute links to its images."
+      },
+      "KeepersIn": {
+        "properties": {
+          "membership_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Membership Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_ids"
+        ],
+        "title": "KeepersIn",
+        "description": "A fund's keepers from now on: the whole list (B13)."
       },
       "LandlordIn": {
         "properties": {
@@ -11275,6 +11457,48 @@
         ],
         "title": "StandardResponse[EntryOut]"
       },
+      "StandardResponse_FundOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[FundOut]"
+      },
       "StandardResponse_HealthOut_": {
         "properties": {
           "success": {
@@ -12574,6 +12798,52 @@
           "message"
         ],
         "title": "StandardResponse[list[EntryOut]]"
+      },
+      "StandardResponse_list_FundOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FundOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[FundOut]]"
       },
       "StandardResponse_list_HomeChoiceOut__": {
         "properties": {

@@ -1663,6 +1663,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/funds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funds
+         * @description The home's funds, grocery first, with their keepers: for everyone (B12).
+         */
+        get: operations["funds_api_v1_funds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds/{fund_id}/keepers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Keepers
+         * @description Choose a fund's keepers: the whole list; the owner only (B13, B15).
+         */
+        put: operations["set_keepers_api_v1_funds__fund_id__keepers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2334,6 +2374,26 @@ export interface components {
          */
         EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn";
         /**
+         * FundKind
+         * @description Which pot of shared cash: every home has one grocery and one home fund.
+         * @enum {string}
+         */
+        FundKind: "grocery" | "home" | "custom";
+        /**
+         * FundOut
+         * @description A fund and the members keeping it, A to Z (B12, B13).
+         */
+        FundOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["FundKind"];
+            /** Keepers */
+            keepers: components["schemas"]["MemberRef"][];
+        };
+        /**
          * GridAwayOut
          * @description A member's approved away days on the grid, shaded (Phase 3c, B20).
          */
@@ -2683,6 +2743,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * KeepersIn
+         * @description A fund's keepers from now on: the whole list (B13).
+         */
+        KeepersIn: {
+            /** Membership Ids */
+            membership_ids: string[];
         };
         /**
          * LandlordIn
@@ -3907,6 +3975,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[FundOut] */
+        StandardResponse_FundOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["FundOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[HealthOut] */
         StandardResponse_HealthOut_: {
             /** Success */
@@ -4211,6 +4289,17 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["EntryOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[FundOut]] */
+        StandardResponse_list_FundOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["FundOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -7754,6 +7843,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    funds_api_v1_funds_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_FundOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_keepers_api_v1_funds__fund_id__keepers_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                fund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_FundOut_"];
                 };
             };
             /** @description Validation Error */
