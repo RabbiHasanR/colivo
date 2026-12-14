@@ -4,14 +4,17 @@ import uuid
 from datetime import date
 
 from fastapi import Request, Response
+from starlette.exceptions import HTTPException
 
 from app.api.deps import CurrentMemberDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
+from app.modules.accounts.models import STAFF
 from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
+from app.modules.ledger.constants import NOT_YOUR_GROCERIES
 from app.modules.ledger.schemas import EntriesOut, EntryOut, GroceryIn, RejectIn
 
 router = CoreRouter()
@@ -27,6 +30,8 @@ def record_groceries(
     clock: ClockDep,
 ) -> EntryOut:
     """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
+    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_GROCERIES)
     entry, saved_now = service.record_groceries(session, membership, data, clock())
     set_response_message(request, "Groceries saved")
     response.status_code = 201 if saved_now else 200
@@ -52,6 +57,22 @@ def month_entries(
     return service.month_entries(session, membership, chosen, now)
 
 
+@router.post("/entries/{entry_id}/confirm")
+def confirm_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Confirm a waiting entry: from now on it counts; its confirmer only (B3)."""
+    confirmed = service.confirm_entry(session, membership, entry_id, clock())
+    set_response_message(request, "Entry confirmed")
+    response.status_code = 200
+    return confirmed
+
+
 @router.post("/entries/{entry_id}/reject")
 def reject_entry(
     request: Request,
@@ -67,3 +88,19 @@ def reject_entry(
     set_response_message(request, "Entry rejected")
     response.status_code = 200
     return rejected
+
+
+@router.post("/entries/{entry_id}/withdraw")
+def withdraw_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Take back one's own waiting entry; its sender only (B4)."""
+    withdrawn = service.withdraw_entry(session, membership, entry_id, clock())
+    set_response_message(request, "Entry withdrawn")
+    response.status_code = 200
+    return withdrawn

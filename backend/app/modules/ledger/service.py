@@ -26,8 +26,12 @@ from app.modules.homes.models import Home
 from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
+    ENTRY_NOT_FOUND,
     ID_USED,
+    NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
+    NOT_SENDER,
+    NOT_WAITING,
     OWN_ENTRY,
     RECEIPT_USED,
 )
@@ -208,9 +212,10 @@ def confirm_entry(
         The confirmed entry.
 
     Raises:
-        HTTPException: 403 for anyone but its confirmer.
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            confirmer; 409 for an entry no longer waiting.
     """
-    entry = session.get_one(Entry, entry_id)
+    entry = get_entry(session, decider.home_id, entry_id)
     check_confirmer(entry, decider)
     return decide(session, entry, decider, EntryStatus.CONFIRMED, now)
 
@@ -258,12 +263,40 @@ def reject_entry(
         The rejected entry.
 
     Raises:
-        HTTPException: 403 for anyone but its confirmer.
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            confirmer; 409 for an entry no longer waiting.
     """
-    entry = session.get_one(Entry, entry_id)
+    entry = get_entry(session, decider.home_id, entry_id)
     check_confirmer(entry, decider)
-    entry.reject_reason, entry.reject_note = data.reason, data.note
-    return decide(session, entry, decider, EntryStatus.REJECTED, now)
+    return decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
+
+
+def get_entry(session: Session, home_id: uuid.UUID, entry_id: uuid.UUID) -> Entry:
+    """One of the home's entries, locked until the commit.
+
+    Two decisions at the same moment wait for each other, so only one finds
+    it waiting.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        entry_id: The entry.
+
+    Returns:
+        The entry.
+
+    Raises:
+        HTTPException: 404 for another home's entry or an unknown id, so
+            nobody learns another home's entries exist.
+    """
+    entry = session.exec(
+        select(Entry)
+        .where(Entry.id == entry_id, Entry.home_id == home_id)
+        .with_for_update()
+    ).first()
+    if entry is None:
+        raise HTTPException(404, ENTRY_NOT_FOUND)
+    return entry
 
 
 def check_confirmer(entry: Entry, decider: Membership) -> None:
@@ -274,8 +307,10 @@ def check_confirmer(entry: Entry, decider: Membership) -> None:
         decider: Who wants to confirm or reject it.
 
     Raises:
-        HTTPException: 403 for its sender.
+        HTTPException: 403 for a member, and for its sender.
     """
+    if decider.role not in STAFF:
+        raise HTTPException(403, NOT_CONFIRMER)
     if entry.created_by == decider.id:
         raise HTTPException(403, OWN_ENTRY)
 
@@ -286,21 +321,30 @@ def decide(
     decider: Membership,
     status: EntryStatus,
     now: datetime,
+    reason: RejectIn | None = None,
 ) -> EntryOut:
-    """Save a decision on an entry: who made it, and when.
+    """Save a decision on a waiting entry: who made it, when, and why.
 
     Args:
         session: The database session.
-        entry: The waiting entry.
+        entry: The entry.
         decider: Who confirms, rejects or withdraws it.
         status: The decision.
         now: The current time.
+        reason: Why it is rejected, for a rejection.
 
     Returns:
         The decided entry.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
     """
+    if entry.status != EntryStatus.WAITING:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
     entry.status = status
     entry.decided_by, entry.decided_at = decider.id, now
+    if reason is not None:
+        entry.reject_reason, entry.reject_note = reason.reason, reason.note
     session.add(entry)
     session.commit()
     return entry_out(session, entry, decider)
@@ -358,8 +402,14 @@ def withdraw_entry(
 
     Returns:
         The withdrawn entry.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            sender; 409 for an entry no longer waiting.
     """
-    entry = session.get_one(Entry, entry_id)
+    entry = get_entry(session, sender.home_id, entry_id)
+    if entry.created_by != sender.id:
+        raise HTTPException(403, NOT_SENDER)
     return decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
 
 

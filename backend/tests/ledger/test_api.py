@@ -9,19 +9,17 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
+from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry
+from app.modules.ledger.schemas import GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import member_of_old_fort
-from tests.conftest import MovableClock, a_file, upload
+from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a member's groceries, once confirmed, set the cost per meal",
-)
 def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_meal(
     client: TestClient,
     session: Session,
@@ -344,3 +342,199 @@ def test_a_save_sent_again_answers_200_with_the_saved_entry(
     assert (first.status_code, again.status_code) == (201, 200)
     assert again.json()["message"] == "Groceries saved"
     assert again.json()["data"] == first.json()["data"]
+
+
+def test_a_member_recording_groceries_for_someone_else_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he records groceries bought by Hijam
+    THEN  it answers 403 "Only the owner or a manager records groceries for
+          someone else.", and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, member_id=str(flat.hijam.id)),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only the owner or a manager records groceries for someone else.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("action", "body"),
+    [("confirm", None), ("reject", {"reason": "other"})],
+)
+def test_a_member_confirming_or_rejecting_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait; Nila is a member too
+    WHEN  Nila confirms or rejects them
+    THEN  it answers 403 "Only the owner or a manager confirms this.", and
+          they still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    nila = new_member(session, flat.home_id, "Nila", "+8801512345678")
+    log_in_member(client, redis_client, clock, nila)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only the owner or a manager confirms this.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+def test_withdrawing_anothers_entry_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) withdraws them
+    THEN  it answers 403 "Only its sender withdraws an entry.", and they
+          still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/withdraw")
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only its sender withdraws an entry.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+@pytest.mark.parametrize(
+    ("who", "action", "body"),
+    [
+        ("rabbi", "confirm", None),
+        ("rabbi", "reject", {"reason": "other"}),
+        ("maruf", "withdraw", None),
+    ],
+)
+def test_deciding_an_entry_no_longer_waiting_answers_409(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    who: str,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries, already confirmed by Rabbi (owner)
+    WHEN  Rabbi confirms or rejects them, or Maruf withdraws them
+    THEN  it answers 409 "This entry is already confirmed.", and it stays
+          confirmed
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(f"/api/v1/entries/{entry_id}/confirm")
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        409,
+        "This entry is already confirmed.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("whose", "action", "body"),
+    [
+        ("another home's", "confirm", None),
+        ("another home's", "reject", {"reason": "other"}),
+        ("another home's", "withdraw", None),
+        ("nobody's", "confirm", None),
+    ],
+)
+def test_another_homes_entry_answers_404_and_is_never_listed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Karim, in "Old Fort", sent groceries, waiting
+    WHEN  Rabbi (owner of "Our Flat") confirms, rejects or withdraws them, or
+          an entry id that doesn't exist
+    THEN  it answers 404 "Entry not found.", Karim's still wait, and they are
+          in neither Rabbi's month nor his waiting list
+    """
+    karim = member_of_old_fort(session)
+    karims, _ = ledger.record_groceries(
+        session,
+        karim,
+        GroceryIn(**groceries_body(karim, session)),
+        clock(),
+    )
+    entry_id = karims.id if whose == "another home's" else uuid.uuid7()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Entry not found.",
+    )
+    assert session.get_one(Entry, karims.id).status == "waiting"
+    assert client.get("/api/v1/entries").json()["data"]["entries"] == []
+    assert client.get("/api/v1/entries/waiting").json()["data"] == []
+
+
+def test_another_homes_member_as_bought_by_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort"
+    WHEN  Rabbi (owner of "Our Flat") records groceries bought by Karim
+    THEN  it answers 404 "Member not found.", and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, member_id=str(karim.id)),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Member not found.",
+    )
+    assert session.exec(select(Entry)).all() == []
