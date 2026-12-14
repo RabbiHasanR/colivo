@@ -98,3 +98,47 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 ### B11 — Every decision is kept in history
 
 - [x] T11.1 unit — `test_every_decision_is_kept_in_history` ✅ (parametrised: confirm, reject, withdraw; who, when, old and new status, the reason)
+
+## Group 3 — Funds and fund keepers
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_the_owner_chooses_the_grocery_fund_keepers`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › the owner adds a fund keeper on Settings → Funds
+
+Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` (the settings nav lists Grocery fund after Bills: seven Home settings pages, not six; approved at Gate 2, 14 Dec 2026).
+
+### B12 — Every home has one grocery fund and one home fund
+
+- [x] T12.1 integration — `test_sign_up_gives_the_new_home_a_grocery_fund_and_a_home_fund` (in `backend/tests/accounts/test_api.py`)
+- [x] T12.2 integration — `test_migration_gives_existing_homes_a_grocery_fund_and_a_home_fund` (`backend/tests/ledger/test_migration.py`)
+- [x] T12.3 unit — `test_a_home_has_only_one_fund_of_each_kind` (the partial unique index: a second grocery fund is refused)
+- [x] T12.4 integration — `GET /api/v1/funds` answers both funds, grocery first, with their keepers, to every role (parametrised: owner, manager, member)
+
+### B13 — The owner adds and removes each fund's keepers
+
+- [x] T13.1 unit — `test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones` (unchanged links are untouched; a duplicate id counts once)
+- [x] T13.2 unit — `test_a_member_can_keep_both_funds`
+- [x] T13.3 integration — `PUT /api/v1/funds/{fund_id}/keepers` answers the fund with its keepers A to Z
+- [x] T13.4 web integration — the owner sees, per fund, "✓ name" for each keeper and "+ name" for each other current member (role member), the note, and Save; pressing a chip toggles it
+- [x] T13.5 web integration — Save sends only the funds whose keepers changed (ids), and nothing when nothing changed
+- [x] T13.6 web integration — a manager or member sees each fund's keepers with no chips to press and no Save
+- [x] T13.7 web unit — saving keepers updates the cached fund from the answer, with no second read
+- [ ] T13.8 integration — an empty list removes every keeper _(not selected: T13.1 covers ending the missing ones; an empty list is the same rule)_
+
+### B14 — A removed keeper's link is ended, never deleted, and kept in history
+
+- [x] T14.1 unit — `test_a_removed_keeper_is_ended_today_and_kept_with_its_history` (ended_on is the home's today; change_log has the add and the end, with who and when)
+- [x] T14.2 unit — `test_a_member_keeps_a_fund_only_once_at_a_time` (the partial unique index)
+- [x] T14.3 unit — `test_a_keeper_link_never_ends_before_it_starts` (the CHECK)
+- [x] T14.4 unit — `test_a_keeper_added_again_gets_a_new_link` (removed, then added: two links, one ended)
+
+### B15 — Only the owner chooses; current members of this home only
+
+- [x] T15.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager or a member answers 403 (parametrised)
+- [x] T15.2 unit — `test_a_keeper_who_is_not_a_current_member_is_refused` (400, nothing saved)
+- [x] T15.3 integration — another home's fund, or another home's member as a keeper, answers 404 (parametrised)
+- [x] T15.4 integration — `PUT` without `membership_ids` answers 422
+- [x] T15.5 web integration — the page shows the API's refusal (400, 403, 404) on Save and keeps the chosen chips
+
+### B1 — group 2 follow-up: a waiting save dated in another month
+
+- [x] T1.5 web unit — a waiting save dated in a month other than the one on screen sends no read now, and that month is read again when next opened _(regression test for the gap found in group 2)_
