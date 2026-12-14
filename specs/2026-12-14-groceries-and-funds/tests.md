@@ -58,12 +58,12 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 ### B7 — A receipt is required; every member opens it; used once
 
-- [x] T7.1 integration — `POST /api/v1/attachments` takes a member's receipt: a 10 MB PDF yes; 10 MB + 1 byte or a GIF refused (parametrised)
-- [x] T7.2 unit — `test_every_member_may_view_a_receipt_once_an_entry_uses_it` (before that, only its uploader)
-- [x] T7.3 unit — `test_a_receipt_already_on_an_entry_is_refused` (400)
-- [x] T7.4 unit — `test_a_receipt_not_uploaded_or_for_something_else_is_refused` (parametrised, 400)
-- [x] T7.5 integration — another home's receipt answers 404
-- [x] T7.6 unit (test_models) — `test_two_entries_never_share_a_receipt` (the unique rule)
+- [x] T7.1 integration — `POST /api/v1/attachments` takes a member's receipt: a 10 MB PDF yes; 10 MB + 1 byte or a GIF refused (parametrised) ✅
+- [x] T7.2 unit — `test_every_member_may_view_a_receipt_once_an_entry_uses_it` ✅ (before that, only its uploader)
+- [x] T7.3 unit — `test_a_receipt_already_on_an_entry_is_refused` ✅ (400)
+- [x] T7.4 unit — `test_a_receipt_not_uploaded_or_for_something_else_is_refused` ✅ (parametrised, 400)
+- [x] T7.5 integration — another home's receipt answers 404 ✅
+- [x] T7.6 unit (test_models) — `test_two_entries_never_share_a_receipt` ✅ (the unique rule)
 - [x] T7.7 web unit — `checkFile` takes a 10 MB PDF receipt and refuses an 11 MB one
 - [x] T7.8 web integration — Save asks for the receipt until one is uploaded
 - [x] T7.9 web integration — a row's Open opens its receipt

@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
-from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.homes.models import Home
 from app.modules.ledger import service
 from app.modules.ledger.models import Entry, EntryStatus, RejectReason
@@ -338,3 +338,63 @@ def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
     ]
     assert listed.total == Decimal(250)
     assert listed.months == [date(2026, 10, 1), date(2026, 11, 1)]
+
+
+def test_a_receipt_already_on_an_entry_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded ৳450 of groceries with his receipt
+    WHEN  he records other groceries with the same receipt
+    THEN  it is refused with 400 "That receipt is already on another entry."
+    """
+    receipt = a_receipt(session, flat.maruf)
+    service.record_groceries(session, flat.maruf, groceries(receipt), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session, flat.maruf, groceries(receipt, items="Bread"), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "That receipt is already on another entry.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            {"status": AttachmentStatus.PENDING},
+            "The file hasn't arrived; upload it again.",
+        ),
+        (
+            {"purpose": AttachmentPurpose.PROFILE_PHOTO},
+            "That file was uploaded for something else.",
+        ),
+    ],
+    ids=["not uploaded", "a profile photo"],
+)
+def test_a_receipt_not_uploaded_or_for_something_else_is_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    changes: dict[str, Any],
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf started a receipt upload that never arrived, or uploaded a
+          profile photo
+    WHEN  he records groceries with it as the receipt
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    receipt = a_file(
+        session, flat.maruf, **({"purpose": AttachmentPurpose.RECEIPT} | changes)
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, groceries(receipt), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []

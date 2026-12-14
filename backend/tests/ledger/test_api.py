@@ -11,6 +11,7 @@ from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
+from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, upload
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
@@ -208,3 +209,36 @@ def test_entries_of_a_month_the_page_doesnt_offer_answer_400(
         400,
         "Choose a month from November 2026 to November 2026.",
     )
+
+
+def test_another_homes_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim, in "Old Fort", uploaded a receipt
+    WHEN  Maruf records groceries with Karim's receipt as his
+    THEN  it answers 404 "File not found.", and nothing of Old Fort shows
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(
+            flat.maruf,
+            session,
+            receipt_id=str(
+                a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id
+            ),
+        ),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "File not found.",
+    )
+    assert "Karim" not in response.text
