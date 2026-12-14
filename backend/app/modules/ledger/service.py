@@ -29,6 +29,7 @@ from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
     ENTRY_NOT_FOUND,
+    FUND_NOT_FOUND,
     ID_USED,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
@@ -119,10 +120,20 @@ def set_keepers(
 
     Returns:
         The fund with its keepers.
+
+    Raises:
+        HTTPException: 400 for a member who isn't current; 404 for another
+            home's fund or member.
     """
-    fund = session.get_one(Fund, fund_id)
-    today = home_today(session, owner.home_id, now)
+    fund = session.get(Fund, fund_id)
+    if fund is None or fund.home_id != owner.home_id:
+        raise HTTPException(404, FUND_NOT_FOUND)
     chosen = list(dict.fromkeys(data.membership_ids))
+    for membership_id in chosen:
+        keeper = get_member(session, owner.home_id, membership_id)
+        if keeper.status != MembershipStatus.ACTIVE:
+            raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=keeper.name))
+    today = home_today(session, owner.home_id, now)
     current = session.exec(
         select(FundKeeper).where(
             FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)

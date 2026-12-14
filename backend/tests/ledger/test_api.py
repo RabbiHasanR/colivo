@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
+from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, FundKeeper
 from app.modules.ledger.schemas import GroceryIn
@@ -637,3 +638,88 @@ def test_setting_keepers_answers_the_fund_with_its_keepers_a_to_z(
             {"id": str(flat.maruf.id), "name": "Maruf"},
         ],
     }
+
+
+@pytest.mark.parametrize("who", ["hijam", "maruf"])
+def test_only_the_owner_sets_keepers(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    who: str,
+) -> None:
+    """
+    GIVEN Hijam (manager) or Maruf (member) is logged in
+    WHEN  they make Maruf a keeper of the grocery fund
+    THEN  it answers 403, and nobody keeps it
+    """
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(flat.maruf.id)]},
+    )
+
+    assert response.status_code == 403
+    assert session.exec(select(FundKeeper)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [("fund", "Fund not found."), ("member", "Member not found.")],
+)
+def test_another_homes_fund_or_member_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds
+    WHEN  Rabbi (owner of "Our Flat") sets the keepers of Old Fort's grocery
+          fund, or makes Karim a keeper of Our Flat's
+    THEN  it answers 404, and nobody keeps any fund
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    [old_fort_fund, _] = ledger.home_funds(session, karim.home_id)
+    fund_id, member = (
+        (old_fort_fund.id, flat.maruf)
+        if other_homes == "fund"
+        else (funds.grocery.id, karim)
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/funds/{fund_id}/keepers",
+        json={"membership_ids": [str(member.id)]},
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert session.exec(select(FundKeeper)).all() == []
+
+
+def test_keepers_without_membership_ids_answer_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he sets the grocery fund's keepers without a list
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(f"/api/v1/funds/{funds.grocery.id}/keepers", json={})
+
+    assert response.status_code == 422

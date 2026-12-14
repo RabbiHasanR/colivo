@@ -133,10 +133,10 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 
 ### B15 — Only the owner chooses; current members of this home only
 
-- [x] T15.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager or a member answers 403 (parametrised)
-- [x] T15.2 unit — `test_a_keeper_who_is_not_a_current_member_is_refused` (400, nothing saved)
-- [x] T15.3 integration — another home's fund, or another home's member as a keeper, answers 404 (parametrised)
-- [x] T15.4 integration — `PUT` without `membership_ids` answers 422
+- [x] T15.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager or a member answers 403 (parametrised) ✅
+- [x] T15.2 unit — `test_a_keeper_who_is_not_a_current_member_is_refused` ✅ (400, nothing saved)
+- [x] T15.3 integration — another home's fund, or another home's member as a keeper, answers 404 (parametrised) ✅
+- [x] T15.4 integration — `PUT` without `membership_ids` answers 422 ✅
 - [x] T15.5 web integration — the page shows the API's refusal (400, 403, 404) on Save and keeps the chosen chips
 
 ### B1 — group 2 follow-up: a waiting save dated in another month

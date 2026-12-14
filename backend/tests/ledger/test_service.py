@@ -671,3 +671,28 @@ def test_a_keeper_added_again_gets_a_new_link(
         (TODAY, date(2026, 11, 22)),
         (date(2026, 11, 23), None),
     }
+
+
+def test_a_keeper_who_is_not_a_current_member_is_refused(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf has left the home (deactivated)
+    WHEN  Rabbi makes him a keeper of the grocery fund
+    THEN  it is refused with 400 "Maruf isn't a current member.", and nothing
+          is saved
+    """
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(
+            session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf isn't a current member.",
+    )
+    assert links_of(session, funds.grocery.id) == []
