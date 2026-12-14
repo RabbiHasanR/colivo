@@ -247,3 +247,21 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
         True when they may.
     """
     return viewer.role in STAFF and entry.created_by != viewer.id
+
+
+def withdraw_entry(
+    session: Session, sender: Membership, entry_id: uuid.UUID, now: datetime
+) -> EntryOut:
+    """Take back one's own waiting entry: it leaves every total (B4).
+
+    Args:
+        session: The database session.
+        sender: Who sent it.
+        entry_id: The entry.
+        now: The current time.
+
+    Returns:
+        The withdrawn entry.
+    """
+    entry = session.get_one(Entry, entry_id)
+    return decide(session, entry, sender, EntryStatus.WITHDRAWN, now)

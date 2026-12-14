@@ -33,8 +33,8 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 
 ### B4 — The sender withdraws; rejected and withdrawn count nowhere
 
-- [x] T4.1 unit — `test_the_sender_withdraws_their_waiting_entry`
-- [x] T4.2 unit — `test_waiting_rejected_and_withdrawn_groceries_count_nowhere` (parametrised; the month's confirmed groceries)
+- [x] T4.1 unit — `test_the_sender_withdraws_their_waiting_entry` ✅
+- [x] T4.2 unit — `test_waiting_rejected_and_withdrawn_groceries_count_nowhere` ✅ (parametrised; the month's confirmed groceries)
 - [x] T4.3 web integration — Withdraw on my waiting row shows it Withdrawn
 - [ ] T4.4 integration — entries are never edited or deleted _(not selected: there is no edit or delete endpoint to call; Phases 5 and 8 add them with their own tests)_
 

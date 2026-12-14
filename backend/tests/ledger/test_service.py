@@ -225,3 +225,46 @@ def test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first(
     assert [entry.id for entry in for_rabbi] == [first, second.id]
     assert all(entry.can_confirm for entry in for_rabbi)
     assert for_maruf == []
+
+
+def test_the_sender_withdraws_their_waiting_entry(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Maruf withdraws them
+    THEN  they are withdrawn by Maruf, now, and nobody can confirm them
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+    assert entry.status == EntryStatus.WITHDRAWN
+    assert (entry.decided_by, entry.decided_at) == ("Maruf", clock())
+    assert service.waiting_for(session, flat.rabbi) == []
+
+
+@pytest.mark.parametrize("decision", ["waiting", "rejected", "withdrawn"])
+def test_waiting_rejected_and_withdrawn_groceries_count_nowhere(
+    session: Session, flat: Flat, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today are waiting, rejected or withdrawn
+    WHEN  November's confirmed groceries are summed
+    THEN  they come to ৳0
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    if decision == "rejected":
+        service.reject_entry(
+            session,
+            flat.rabbi,
+            entry_id,
+            RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
+            clock(),
+        )
+    if decision == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+    total = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
+
+    assert total == 0
