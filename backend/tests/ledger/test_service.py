@@ -926,3 +926,63 @@ def test_money_put_in_to_someone_who_holds_no_fund_is_refused(
         "Shusil doesn't hold the grocery fund.",
     )
     assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("decider_name", ["rabbi", "hijam", "babu"])
+def test_only_the_holder_named_confirms_money_put_in(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Shusil and Babu keep the grocery fund; Maruf put ৳2,000 in,
+          naming Shusil as the one who got it
+    WHEN  Rabbi (owner), Hijam (manager) or Babu confirms it
+    THEN  it is refused with 403, and it still waits for Shusil
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    for keeper in (shusil, babu):
+        keeps(session, funds.grocery.id, keeper)
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, shusil),
+        clock(),
+    )
+    decider = {"rabbi": flat.rabbi, "hijam": flat.hijam, "babu": babu}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, decider, entry.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, entry.id).status == EntryStatus.WAITING
+
+
+def test_money_put_in_waits_for_its_holder_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in, naming Hijam (manager) as the one who got it
+    WHEN  Hijam and Rabbi (owner) read the entries waiting for them
+    THEN  Hijam's list has it, which he can confirm; Rabbi's is empty
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    hijams = service.waiting_for(session, flat.hijam)
+    rabbis = service.waiting_for(session, flat.rabbi)
+
+    assert [(waiting.id, waiting.can_confirm) for waiting in hijams] == [
+        (entry.id, True)
+    ]
+    assert rabbis == []

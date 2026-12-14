@@ -35,6 +35,7 @@ from app.modules.ledger.constants import (
     NOT_A_HOLDER,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
+    NOT_HOLDER_CONFIRMS,
     NOT_SENDER,
     NOT_WAITING,
     OWN_ENTRY,
@@ -529,7 +530,7 @@ def confirm_entry(
             confirmer; 409 for an entry no longer waiting.
     """
     entry = get_entry(session, decider.home_id, entry_id)
-    check_confirmer(entry, decider)
+    check_confirmer(session, entry, decider)
     return decide(session, entry, decider, EntryStatus.CONFIRMED, now)
 
 
@@ -580,7 +581,7 @@ def reject_entry(
             confirmer; 409 for an entry no longer waiting.
     """
     entry = get_entry(session, decider.home_id, entry_id)
-    check_confirmer(entry, decider)
+    check_confirmer(session, entry, decider)
     return decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
 
 
@@ -612,16 +613,23 @@ def get_entry(session: Session, home_id: uuid.UUID, entry_id: uuid.UUID) -> Entr
     return entry
 
 
-def check_confirmer(entry: Entry, decider: Membership) -> None:
+def check_confirmer(session: Session, entry: Entry, decider: Membership) -> None:
     """Refuse anyone FR-75 doesn't let confirm or reject ``entry``.
 
     Args:
+        session: The database session.
         entry: The entry.
         decider: Who wants to confirm or reject it.
 
     Raises:
-        HTTPException: 403 for a member, and for its sender.
+        HTTPException: 403 for anyone but the holder named in money put in;
+            for groceries, for a member and for its sender.
     """
+    if entry.kind == EntryKind.FUND_IN:
+        if decider.id != entry.holder_id:
+            holder = session.get_one(Membership, entry.holder_id)
+            raise HTTPException(403, NOT_HOLDER_CONFIRMS.format(name=holder.name))
+        return
     if decider.role not in STAFF:
         raise HTTPException(403, NOT_CONFIRMER)
     if entry.created_by == decider.id:
@@ -706,7 +714,8 @@ def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     """Whether FR-75 lets ``viewer`` confirm or reject ``entry``.
 
-    Groceries: the owner or a manager, never the one who sent them.
+    Money put in: the holder named. Groceries: the owner or a manager, never
+    the one who sent them.
 
     Args:
         entry: The entry.
@@ -715,6 +724,8 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     Returns:
         True when they may.
     """
+    if entry.kind == EntryKind.FUND_IN:
+        return viewer.id == entry.holder_id
     return viewer.role in STAFF and entry.created_by != viewer.id
 
 

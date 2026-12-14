@@ -172,9 +172,9 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 
 ### B18 — Only the holder named confirms or rejects money put in
 
-- [x] T18.1 unit — `test_only_the_holder_named_confirms_money_put_in` (parametrised: the owner, a manager and another keeper get 403; Hijam confirms)
-- [x] T18.2 unit — `test_money_put_in_waits_for_its_holder_only` (`waiting_for`: Hijam sees it; the owner doesn't)
-- [x] T18.3 integration — `POST /entries/{id}/reject` of money put in by anyone but its holder answers 403
+- [x] T18.1 unit — `test_only_the_holder_named_confirms_money_put_in` ✅ (parametrised: the owner, a manager and another keeper get 403; the holder confirming is T16.2)
+- [x] T18.2 unit — `test_money_put_in_waits_for_its_holder_only` ✅ (`waiting_for`: Hijam sees it; the owner doesn't)
+- [x] T18.3 integration — `POST /entries/{id}/reject` of money put in by anyone but its holder answers 403 ✅
 - [x] T18.4 web integration — Needs you lists "Maruf put ৳2,000 in the grocery fund" with Confirm and Reject; Reject opens with "Money not received" chosen
 - [ ] T18.5 unit — rejecting keeps "not received" in history _(not selected: T3.2 and T11.1 already cover every reason and decision, whatever the kind)_
 

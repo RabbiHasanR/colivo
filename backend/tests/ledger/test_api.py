@@ -984,3 +984,34 @@ def test_a_member_recording_money_someone_else_gave_another_answers_403(
 
     assert response.status_code == 403
     assert session.exec(select(Entry)).all() == []
+
+
+def test_rejecting_money_put_in_for_someone_else_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in, naming Hijam (manager) as the one who got it
+    WHEN  Rabbi (owner) sends POST /api/v1/entries/{id}/reject, "not received"
+    THEN  it answers 403, and it still waits for Hijam
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam),
+    ).json()["data"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        f"/api/v1/entries/{sent['id']}/reject", json={"reason": "not_received"}
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only Hijam Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, uuid.UUID(sent["id"])).status == "waiting"
