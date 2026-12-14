@@ -168,7 +168,7 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 - [x] T17.1 unit — `test_money_a_holder_got_is_saved_confirmed_in_their_cash` ✅ (parametrised: the owner, a manager, a keeper; decided by them)
 - [x] T17.2 unit — `test_money_put_in_to_someone_who_holds_no_fund_is_refused` ✅ (400, nothing saved; parametrised: a member, a keeper of the home fund only, a removed keeper, a manager who left)
 - [x] T17.3 integration — a member naming another giver while not the holder answers 403 ✅
-- [x] T17.4 web integration — a holder who picks themselves under Who got it sees Who gave it (current members A to Z) and "Saved right away"; the save sends member_id
+- [x] T17.4 web integration — a holder who picks themselves under Who got it sees Who gave it (current members A to Z) and "Saved right away"; the save sends member_id ✅
 
 ### B18 — Only the holder named confirms or rejects money put in
 

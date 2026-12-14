@@ -18,6 +18,8 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
+  HIJAM,
+  MARUF,
   SHUSIL,
   groceryFund,
   holder,
@@ -92,5 +94,53 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
       amount: '2000',
       receipt_id: RECEIPT_ID,
     });
+  });
+
+  test('a holder who got the money names who gave it; it is saved right away', async function (assert) {
+    // GIVEN Shusil (a keeper) is logged in; Hijam, Maruf and Shusil are the
+    //       home's current members
+    // WHEN  he chooses himself under Who got it, and Maruf under Who gave it,
+    //       and saves ৳2,000 with a receipt
+    // THEN  Who gave it lists the members A to Z; the form says it is saved
+    //       right away; the save names Maruf as the giver
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi(
+        (fields) => entry({ id: fields.id, kind: 'fund_in' }),
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    const members = [SHUSIL, MARUF, HIJAM];
+    await render(
+      <template>
+        <PutMoneyIn @fund={{fund}} @members={{members}} @onClose={{noop}} />
+      </template>,
+    );
+
+    await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
+    assert.deepEqual(texts('[data-test-who-gave-it] option'), [
+      'Hijam Shusil',
+      'Maruf',
+      'Shusil',
+    ]);
+    assert
+      .dom('[data-test-fund-in-who-confirms]')
+      .includesText('Saved right away');
+    await fillIn('[data-test-who-gave-it]', MARUF.id);
+    await fillIn('[data-test-fund-in-amount]', '2000');
+    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-fund-in]');
+
+    assert.deepEqual(
+      sent.map(({ member_id, holder_id }) => [member_id, holder_id]),
+      [[MARUF.id, SHUSIL.id]],
+    );
   });
 });

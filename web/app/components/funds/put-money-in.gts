@@ -12,6 +12,7 @@ import type { UploadedFile } from '../../utils/files';
 import { moneyInConfirmsText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import { byName } from '../../utils/names';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
@@ -21,6 +22,7 @@ import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormDialog from '../ui/form-dialog';
 import FormError from '../ui/form-error';
+import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 
@@ -32,6 +34,8 @@ interface PutMoneyInSignature {
   Args: {
     /** The grocery fund: who holds it, to choose who got the money. */
     fund: Fund;
+    /** The home's current members, for a holder's Who gave it (B17). */
+    members?: Array<{ id: string; name: string }>;
     onClose: () => void;
     /** The current time; tests fix it. */
     now?: Date;
@@ -51,6 +55,7 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
   @tracked typedDate: string | null = null;
   @tracked amount = '';
   @tracked holderId: string | null = null;
+  @tracked typedGiver: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
 
@@ -66,9 +71,30 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
     return this.args.fund.holders;
   }
 
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
+
+  /** A holder who got the money themselves says who gave it (B17). */
+  get choosesGiver(): boolean {
+    return this.holderId === this.myId;
+  }
+
+  /** Who gave it: me unless chosen. */
+  get giver(): string {
+    return this.typedGiver ?? this.myId;
+  }
+
+  get givers(): SelectOption[] {
+    return byName(this.args.members ?? []).map((each) => ({
+      value: each.id,
+      label: each.name,
+    }));
+  }
+
   get whoConfirms(): string {
     const holder = this.holders.find((each) => each.id === this.holderId);
-    return moneyInConfirmsText(holder, this.session.me?.membership.id ?? '');
+    return moneyInConfirmsText(holder, this.myId);
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -85,6 +111,10 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
 
   @action choose(id: string): void {
     this.holderId = id;
+  }
+
+  @action setGiver(value: string): void {
+    this.typedGiver = value;
   }
 
   @action uploaded(file: UploadedFile): void {
@@ -108,6 +138,9 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
       await this.entries.putMoneyIn({
         id: this.id,
         fund_id: this.args.fund.id,
+        ...(this.choosesGiver && this.giver !== this.myId
+          ? { member_id: this.giver }
+          : {}),
         holder_id: holderId,
         occurred_on: this.date,
         amount: this.amount,
@@ -187,6 +220,22 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
               >{{error}}</p>
             {{/each}}
           </fieldset>
+          {{#if this.choosesGiver}}
+            <Field
+              @label="Who gave it"
+              @errors={{get this.fieldErrors "member_id"}}
+              data-test-field="member_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.givers}}
+                @value={{this.giver}}
+                @onChange={{this.setGiver}}
+                data-test-who-gave-it
+              />
+            </Field>
+          {{/if}}
           <FilePicker
             @purpose="receipt"
             @look="required"
