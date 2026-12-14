@@ -26,14 +26,26 @@ export const SHUSIL: Member = member({
 /** Our Flat's people, as the owner reads them. */
 export const PEOPLE: Member[] = [owner, HIJAM, MARUF, SHUSIL];
 
-/** Our Flat's grocery fund, nobody keeping it, with any field changed. */
+/** A fund nobody keeps, holding nothing, with nothing in or out this month. */
+const EMPTY = {
+  keepers: [],
+  total: '0.00',
+  holders: [],
+  put_in: [],
+  put_in_total: '0.00',
+  spent: [],
+  spent_total: '0.00',
+  running_low: false,
+};
+
+/** Our Flat's grocery fund, empty, with any field changed. */
 export function groceryFund(fields: Partial<Fund> = {}): Fund {
-  return { id: GROCERY_FUND_ID, kind: 'grocery', keepers: [], ...fields };
+  return { id: GROCERY_FUND_ID, kind: 'grocery', ...EMPTY, ...fields };
 }
 
-/** Our Flat's home fund, nobody keeping it, with any field changed. */
+/** Our Flat's home fund, empty, with any field changed. */
 export function homeFund(fields: Partial<Fund> = {}): Fund {
-  return { id: HOME_FUND_ID, kind: 'home', keepers: [], ...fields };
+  return { id: HOME_FUND_ID, kind: 'home', ...EMPTY, ...fields };
 }
 
 /** Someone as a fund's keeper. */

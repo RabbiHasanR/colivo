@@ -1563,6 +1563,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/fund-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Fund In
+         * @description Record money put in a fund: 201, or 200 for a retry (B16, B17).
+         */
+        post: operations["record_fund_in_api_v1_entries_fund_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/waiting": {
         parameters: {
             query?: never;
@@ -1672,7 +1692,9 @@ export interface paths {
         };
         /**
          * Funds
-         * @description The home's funds, grocery first, with their keepers: for everyone (B12).
+         * @description The home's funds, grocery first, and a month's money in and out (B23).
+         *
+         *     This month when none is asked for.
          */
         get: operations["funds_api_v1_funds_get"];
         put?: never;
@@ -2323,10 +2345,10 @@ export interface components {
         };
         /**
          * EntryKind
-         * @description What an entry records. Groups 4 and 5 add `fund_in`, `give`, `handover`.
+         * @description What an entry records. Group 5 adds `give` and `handover`.
          * @enum {string}
          */
-        EntryKind: "grocery";
+        EntryKind: "grocery" | "fund_in";
         /**
          * EntryOut
          * @description One entry, as everyone in the home sees it.
@@ -2347,7 +2369,12 @@ export interface components {
             amount: string;
             /** Pocket Part */
             pocket_part: string;
+            /** Shared Part */
+            shared_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundKind"] | null;
             member: components["schemas"]["MemberRef"];
+            holder: components["schemas"]["MemberRef"] | null;
             /** Note */
             note: string | null;
             /** Receipt Id */
@@ -2374,6 +2401,38 @@ export interface components {
          */
         EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn";
         /**
+         * FundInIn
+         * @description Money a member put into a fund, received by a holder (FR-68).
+         */
+        FundInIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /** Member Id */
+            member_id?: string | null;
+            /** Holder Id */
+            holder_id?: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
          * FundKind
          * @description Which pot of shared cash: every home has one grocery and one home fund.
          * @enum {string}
@@ -2381,7 +2440,7 @@ export interface components {
         FundKind: "grocery" | "home" | "custom";
         /**
          * FundOut
-         * @description A fund and the members keeping it, A to Z (B12, B13).
+         * @description A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23).
          */
         FundOut: {
             /**
@@ -2392,6 +2451,20 @@ export interface components {
             kind: components["schemas"]["FundKind"];
             /** Keepers */
             keepers: components["schemas"]["MemberRef"][];
+            /** Total */
+            total: string;
+            /** Holders */
+            holders: components["schemas"]["HolderOut"][];
+            /** Put In */
+            put_in: components["schemas"]["EntryOut"][];
+            /** Put In Total */
+            put_in_total: string;
+            /** Spent */
+            spent: components["schemas"]["EntryOut"][];
+            /** Spent Total */
+            spent_total: string;
+            /** Running Low */
+            running_low: boolean;
         };
         /**
          * GridAwayOut
@@ -2510,6 +2583,13 @@ export interface components {
              */
             receipt_id: string;
             paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2524,6 +2604,28 @@ export interface components {
             database: components["schemas"]["ServiceStatus"];
             redis: components["schemas"]["ServiceStatus"];
         };
+        /**
+         * HolderOut
+         * @description Someone who holds a fund's cash, and how much they hold now (B23).
+         */
+        HolderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            role: components["schemas"]["HolderRole"];
+            /** Cash */
+            cash: string;
+        };
+        /**
+         * HolderRole
+         * @description Why someone holds a fund's cash (FR-65).
+         * @enum {string}
+         */
+        HolderRole: "owner" | "manager" | "keeper";
         /**
          * HomeChoiceOut
          * @description One of the person's active homes, for choosing or switching homes.
@@ -3372,10 +3474,10 @@ export interface components {
         };
         /**
          * PaidFrom
-         * @description Where groceries were paid from. Groups 4 to 6 add the shared sources.
+         * @description Where groceries were paid from. Group 5 adds money given.
          * @enum {string}
          */
-        PaidFrom: "pocket";
+        PaidFrom: "pocket" | "grocery_fund";
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -3824,6 +3926,12 @@ export interface components {
             /** Done */
             done: boolean;
         };
+        /**
+         * SharedFrom
+         * @description Which cash of the spender pays an entry's shared part. Group 5 adds `given`.
+         * @enum {string}
+         */
+        SharedFrom: "held";
         /**
          * SignUpIn
          * @description The owner's sign-up: who they are, their code and their new home.
@@ -7689,6 +7797,41 @@ export interface operations {
             };
         };
     };
+    record_fund_in_api_v1_entries_fund_in_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FundInIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     waiting_for_api_v1_entries_waiting_get: {
         parameters: {
             query?: never;
@@ -7858,7 +8001,9 @@ export interface operations {
     };
     funds_api_v1_funds_get: {
         parameters: {
-            query?: never;
+            query?: {
+                month?: string | null;
+            };
             header?: {
                 "X-Colivo-Home"?: string | null;
             };

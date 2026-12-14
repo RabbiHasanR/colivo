@@ -5444,6 +5444,67 @@
         }
       }
     },
+    "/api/v1/entries/fund-in": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Fund In",
+        "description": "Record money put in a fund: 201, or 200 for a retry (B16, B17).",
+        "operationId": "record_fund_in_api_v1_entries_fund_in_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundInIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/waiting": {
       "get": {
         "tags": [
@@ -5767,9 +5828,26 @@
           "Ledger"
         ],
         "summary": "Funds",
-        "description": "The home's funds, grocery first, with their keepers: for everyone (B12).",
+        "description": "The home's funds, grocery first, and a month's money in and out (B23).\n\nThis month when none is asked for.",
         "operationId": "funds_api_v1_funds_get",
         "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
           {
             "name": "X-Colivo-Home",
             "in": "header",
@@ -7352,10 +7430,11 @@
       "EntryKind": {
         "type": "string",
         "enum": [
-          "grocery"
+          "grocery",
+          "fund_in"
         ],
         "title": "EntryKind",
-        "description": "What an entry records. Groups 4 and 5 add `fund_in`, `give`, `handover`."
+        "description": "What an entry records. Group 5 adds `give` and `handover`."
       },
       "EntryOut": {
         "properties": {
@@ -7380,8 +7459,42 @@
             "type": "string",
             "title": "Pocket Part"
           },
+          "shared_part": {
+            "type": "string",
+            "title": "Shared Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "member": {
             "$ref": "#/components/schemas/MemberRef"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -7473,7 +7586,11 @@
           "occurred_on",
           "amount",
           "pocket_part",
+          "shared_part",
+          "shared_from",
+          "fund",
           "member",
+          "holder",
           "note",
           "receipt_id",
           "status",
@@ -7498,6 +7615,76 @@
         ],
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
+      },
+      "FundInIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "fund_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fund Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "holder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fund_id",
+          "occurred_on",
+          "amount",
+          "receipt_id"
+        ],
+        "title": "FundInIn",
+        "description": "Money a member put into a fund, received by a holder (FR-68)."
       },
       "FundKind": {
         "type": "string",
@@ -7525,16 +7712,60 @@
             },
             "type": "array",
             "title": "Keepers"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/HolderOut"
+            },
+            "type": "array",
+            "title": "Holders"
+          },
+          "put_in": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Put In"
+          },
+          "put_in_total": {
+            "type": "string",
+            "title": "Put In Total"
+          },
+          "spent": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Spent"
+          },
+          "spent_total": {
+            "type": "string",
+            "title": "Spent Total"
+          },
+          "running_low": {
+            "type": "boolean",
+            "title": "Running Low"
           }
         },
         "type": "object",
         "required": [
           "id",
           "kind",
-          "keepers"
+          "keepers",
+          "total",
+          "holders",
+          "put_in",
+          "put_in_total",
+          "spent",
+          "spent_total",
+          "running_low"
         ],
         "title": "FundOut",
-        "description": "A fund and the members keeping it, A to Z (B12, B13)."
+        "description": "A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."
       },
       "GridAwayOut": {
         "properties": {
@@ -7752,6 +7983,26 @@
           },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
           }
         },
         "type": "object",
@@ -7795,6 +8046,45 @@
         ],
         "title": "HealthOut",
         "description": "The status of each dependency the backend needs."
+      },
+      "HolderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/HolderRole"
+          },
+          "cash": {
+            "type": "string",
+            "title": "Cash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "cash"
+        ],
+        "title": "HolderOut",
+        "description": "Someone who holds a fund's cash, and how much they hold now (B23)."
+      },
+      "HolderRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "manager",
+          "keeper"
+        ],
+        "title": "HolderRole",
+        "description": "Why someone holds a fund's cash (FR-65)."
       },
       "HomeChoiceOut": {
         "properties": {
@@ -9950,10 +10240,11 @@
       "PaidFrom": {
         "type": "string",
         "enum": [
-          "pocket"
+          "pocket",
+          "grocery_fund"
         ],
         "title": "PaidFrom",
-        "description": "Where groceries were paid from. Groups 4 to 6 add the shared sources."
+        "description": "Where groceries were paid from. Group 5 adds money given."
       },
       "PhotoIn": {
         "properties": {
@@ -10936,6 +11227,14 @@
         ],
         "title": "SetupStep",
         "description": "One step of the new-home checklist (FR-95)."
+      },
+      "SharedFrom": {
+        "type": "string",
+        "enum": [
+          "held"
+        ],
+        "title": "SharedFrom",
+        "description": "Which cash of the spender pays an entry's shared part. Group 5 adds `given`."
       },
       "SignUpIn": {
         "properties": {

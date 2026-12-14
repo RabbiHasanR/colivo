@@ -60,6 +60,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       items: 'Potatoes, onions, eggs',
       receipt_id: RECEIPT_ID,
       paid_from: 'pocket',
+      with_pocket: false,
     });
   });
 

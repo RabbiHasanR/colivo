@@ -147,6 +147,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         items: this.items,
         receipt_id: this.receipt.id,
         paid_from: 'pocket',
+        with_pocket: false,
       });
     } catch (error) {
       // Not saved: the same id goes with the next try, so a save whose

@@ -170,13 +170,18 @@ export const schemas = [
     cost_per_meal: true,
     cost_total: true,
   }),
-  // Money recorded in the home (Phase 4): groceries in group 2.
+  // Money recorded in the home (Phase 4): groceries in group 2, money put in
+  // and spending from a fund in group 4.
   resource<Schemas['EntryOut']>('entry', {
     kind: true,
     occurred_on: true,
     amount: true,
     pocket_part: true,
+    shared_part: true,
+    shared_from: true,
+    fund: true,
     member: true,
+    holder: true,
     note: true,
     receipt_id: true,
     status: true,
@@ -188,6 +193,17 @@ export const schemas = [
     can_confirm: true,
     can_withdraw: true,
   }),
-  // A fund and its keepers (Phase 4, group 3).
-  resource<Schemas['FundOut']>('fund', { kind: true, keepers: true }),
+  // A fund, its keepers (group 3), its holders' cash and a month's money in
+  // and out (group 4).
+  resource<Schemas['FundOut']>('fund', {
+    kind: true,
+    keepers: true,
+    total: true,
+    holders: true,
+    put_in: true,
+    put_in_total: true,
+    spent: true,
+    spent_total: true,
+    running_low: true,
+  }),
 ];

@@ -31,7 +31,11 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     occurred_on: '2026-12-12',
     amount: '450.00',
     pocket_part: '450.00',
+    shared_part: '0.00',
+    shared_from: null,
+    fund: null,
     member: MARUF,
+    holder: null,
     note: 'Potatoes, onions, eggs',
     receipt_id: RECEIPT_ID,
     status: 'waiting',
@@ -55,6 +59,7 @@ export function groceries(fields: Partial<GroceryFields> = {}): GroceryFields {
     items: 'Potatoes, onions, eggs',
     receipt_id: RECEIPT_ID,
     paid_from: 'pocket',
+    with_pocket: false,
     ...fields,
   };
 }
