@@ -1,0 +1,98 @@
+import { http, HttpResponse } from 'msw';
+import type { components } from 'colivo-web/data/types/api.generated';
+
+/** Typed API bodies for groceries (Phase 4, group 2), shared by web tests. */
+type Schemas = components['schemas'];
+export type Entry = Schemas['EntryOut'];
+export type EntriesMonth = Schemas['EntriesOut'];
+export type GroceryFields = Schemas['GroceryIn'];
+export type RejectFields = Schemas['RejectIn'];
+
+/** Maruf's membership, as the owner sees him on an entry. */
+export const MARUF = {
+  id: '01a1fd00-0000-7000-8000-0000000003b1',
+  name: 'Maruf',
+};
+/** The logged-in person's membership (`me()` in accounts.ts). */
+export const ME_ID = '01a1fd00-0000-7000-8000-000000000002';
+export const ENTRY_ID = '01a1fd00-0000-7000-8000-0000000e0001';
+/** The first file `uploadsApi` uploads. */
+export const RECEIPT_ID = '01a1fd00-0000-7000-8000-0000000f0000';
+
+/** Maruf's ৳450 of groceries on 12 Dec, waiting, with any field changed. */
+export function entry(fields: Partial<Entry> = {}): Entry {
+  return {
+    id: ENTRY_ID,
+    kind: 'grocery',
+    occurred_on: '2026-12-12',
+    amount: '450.00',
+    pocket_part: '450.00',
+    member: MARUF,
+    note: 'Potatoes, onions, eggs',
+    receipt_id: RECEIPT_ID,
+    status: 'waiting',
+    created_by: 'Maruf',
+    decided_by: null,
+    decided_at: null,
+    reject_reason: null,
+    reject_note: null,
+    can_confirm: false,
+    can_withdraw: false,
+    ...fields,
+  };
+}
+
+/** December 2026's groceries: none, unless `fields` gives some. */
+export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
+  return {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01'],
+    entries: [],
+    total: '0.00',
+    ...fields,
+  };
+}
+
+const answer = (data: unknown, status = 200) =>
+  HttpResponse.json({ success: true, message: 'Entries', data }, { status });
+
+/** `GET /entries` answering `month`, whichever month is asked for. */
+export function entriesApi(month: EntriesMonth = entriesMonth()) {
+  return http.get('*/api/v1/entries', () => answer(month));
+}
+
+/** `GET /entries/waiting` answering `entries`. */
+export function waitingEntriesApi(entries: Entry[] = []) {
+  return http.get('*/api/v1/entries/waiting', () => answer(entries));
+}
+
+/**
+ * `POST /entries/groceries` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveGroceriesApi(
+  saved: (fields: GroceryFields) => Entry,
+  sent: GroceryFields[] = [],
+) {
+  return http.post('*/api/v1/entries/groceries', async ({ request }) => {
+    const fields = (await request.json()) as GroceryFields;
+    sent.push(fields);
+    return answer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/:id/confirm`, `/reject` and `/withdraw` answering `decided`;
+ * each reject's body goes into `rejected`.
+ */
+export function decideEntryApi(decided: Entry, rejected: RejectFields[] = []) {
+  return http.post(
+    '*/api/v1/entries/:id/:decision',
+    async ({ params, request }) => {
+      if (params['decision'] === 'reject') {
+        rejected.push((await request.json()) as RejectFields);
+      }
+      return answer(decided);
+    },
+  );
+}
