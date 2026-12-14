@@ -9,7 +9,13 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.modules.ledger.constants import NOTE_MAX
-from app.modules.ledger.models import EntryKind, EntryStatus, FundKind, RejectReason
+from app.modules.ledger.models import (
+    EntryKind,
+    EntryStatus,
+    FundKind,
+    RejectReason,
+    SharedFrom,
+)
 
 # An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
 Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
@@ -39,6 +45,21 @@ class GroceryIn(BaseModel):
     paid_from: PaidFrom
 
 
+class FundInIn(BaseModel):
+    """Money a member put into a fund, received by a holder (FR-68)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gave it, credited with it; none means me.
+    member_id: uuid.UUID | None = None
+    # Who got it and holds it from now on; none means me.
+    holder_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    receipt_id: uuid.UUID
+
+
 class RejectIn(BaseModel):
     """Why an entry is rejected, and an optional note for the sender (FR-91)."""
 
@@ -62,7 +83,14 @@ class EntryOut(BaseModel):
     amount: Decimal
     # The buyer's own money, credited to them (BR-6).
     pocket_part: Decimal
+    # The rest of the amount, and which cash paid it; 0 and none when all pocket.
+    shared_part: Decimal
+    shared_from: SharedFrom | None
+    # Which fund's cash moved; none for groceries all from the pocket.
+    fund: FundKind | None
     member: MemberRef
+    # Who received money put in.
+    holder: MemberRef | None
     # Groceries' items.
     note: str | None
     receipt_id: uuid.UUID | None

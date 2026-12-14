@@ -30,6 +30,7 @@ from app.modules.ledger.constants import (
     BEFORE_FIRST_MONTH,
     ENTRY_NOT_FOUND,
     FUND_NOT_FOUND,
+    GROCERY_FUND_ONLY,
     ID_USED,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
@@ -49,6 +50,7 @@ from app.modules.ledger.models import (
 from app.modules.ledger.schemas import (
     EntriesOut,
     EntryOut,
+    FundInIn,
     FundOut,
     GroceryIn,
     KeepersIn,
@@ -98,6 +100,26 @@ def fund_out(session: Session, fund: Fund) -> FundOut:
     )
 
 
+def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
+    """One of the home's funds.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        fund_id: The fund.
+
+    Returns:
+        The fund.
+
+    Raises:
+        HTTPException: 404 for another home's fund or an unknown id.
+    """
+    fund = session.get(Fund, fund_id)
+    if fund is None or fund.home_id != home_id:
+        raise HTTPException(404, FUND_NOT_FOUND)
+    return fund
+
+
 def set_keepers(
     session: Session,
     owner: Membership,
@@ -125,9 +147,7 @@ def set_keepers(
         HTTPException: 400 for a member who isn't current; 404 for another
             home's fund or member.
     """
-    fund = session.get(Fund, fund_id)
-    if fund is None or fund.home_id != owner.home_id:
-        raise HTTPException(404, FUND_NOT_FOUND)
+    fund = get_fund(session, owner.home_id, fund_id)
     chosen = list(dict.fromkeys(data.membership_ids))
     for membership_id in chosen:
         keeper = get_member(session, owner.home_id, membership_id)
@@ -216,7 +236,7 @@ def record_groceries(
         if not same_groceries(saved, recorder, buyer, data):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, recorder), False
-    check_bought_on(session, recorder.home_id, data.occurred_on, now)
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
     )
@@ -274,27 +294,147 @@ def same_groceries(
     )
 
 
-def check_bought_on(
-    session: Session, home_id: uuid.UUID, day: date, now: datetime
+def check_entry_date(
+    session: Session, home_id: uuid.UUID, day: date, now: datetime, what: str
 ) -> None:
-    """Refuse a day groceries can't be dated: after today, before the first month.
+    """Refuse a day an entry can't be dated: after today, before the first month.
 
     Args:
         session: The database session.
         home_id: The home.
-        day: The day they were bought.
+        day: The entry's day.
         now: The current time.
+        what: What is dated, for the message: "Groceries", "Money put in".
 
     Raises:
         HTTPException: 400 for either.
     """
     home = session.get_one(Home, home_id)
     if day > home_today(session, home_id, now):
-        raise HTTPException(400, AFTER_TODAY)
+        raise HTTPException(400, AFTER_TODAY.format(what=what))
     if day < home.first_month:
-        raise HTTPException(
-            400, BEFORE_FIRST_MONTH.format(first=month_text(home.first_month))
+        first = month_text(home.first_month)
+        raise HTTPException(400, BEFORE_FIRST_MONTH.format(what=what, first=first))
+
+
+def record_fund_in(
+    session: Session, recorder: Membership, data: FundInIn, now: datetime
+) -> tuple[EntryOut, bool]:
+    """Record money a member put into a fund, received by a holder (B16, B17).
+
+    It waits for the holder named, and counts in their cash only once they
+    confirm it.
+
+    Args:
+        session: The database session.
+        recorder: Who records it.
+        data: The money; ``member_id`` names who gave it and ``holder_id``
+            who got it, none for me.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    fund = get_fund(session, recorder.home_id, data.fund_id)
+    if fund.kind != FundKind.GROCERY:
+        raise HTTPException(400, GROCERY_FUND_ONLY)
+    # Two sends of one save wait for each other on the giver's row (NFR-08).
+    giver = get_member(
+        session, recorder.home_id, data.member_id or recorder.id, lock=True
+    )
+    holder = get_member(session, recorder.home_id, data.holder_id or recorder.id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_fund_in(saved, recorder, giver, holder, data):
+            raise HTTPException(409, ID_USED)
+        return entry_out(session, saved, recorder), False
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
+    ready_attachment(
+        session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+    )
+    if is_receipt(session, data.receipt_id):
+        raise HTTPException(400, RECEIPT_USED)
+    entry = Entry(
+        id=data.id,
+        home_id=recorder.home_id,
+        kind=EntryKind.FUND_IN,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=data.amount,
+        fund_id=fund.id,
+        member_id=giver.id,
+        holder_id=holder.id,
+        receipt_id=data.receipt_id,
+        status=EntryStatus.WAITING,
+        created_by=recorder.id,
+    )
+    session.add(entry)
+    session.commit()
+    return entry_out(session, entry, recorder), True
+
+
+def same_fund_in(
+    saved: Entry,
+    recorder: Membership,
+    giver: Membership,
+    holder: Membership,
+    data: FundInIn,
+) -> bool:
+    """Whether money put in sent again is the one already saved (NFR-08).
+
+    Args:
+        saved: The entry saved with the sent id.
+        recorder: Who sends it now.
+        giver: Who gave it, as sent.
+        holder: Who got it, as sent.
+        data: What is sent.
+
+    Returns:
+        True when it is the same home, fund, people, day, amount and receipt.
+    """
+    return (
+        saved.home_id,
+        saved.kind,
+        saved.fund_id,
+        saved.member_id,
+        saved.holder_id,
+        saved.occurred_on,
+        saved.amount,
+        saved.receipt_id,
+    ) == (
+        recorder.home_id,
+        EntryKind.FUND_IN,
+        data.fund_id,
+        giver.id,
+        holder.id,
+        data.occurred_on,
+        data.amount,
+        data.receipt_id,
+    )
+
+
+def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
+    """The cash of a fund a member holds now, summed from entries (BR-23).
+
+    In: money put in they received, once confirmed.
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        member_id: The holder.
+
+    Returns:
+        The cash, 0 with none.
+    """
+    received = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.fund_id == fund_id,
+            Entry.kind == EntryKind.FUND_IN,
+            Entry.holder_id == member_id,
+            Entry.status == EntryStatus.CONFIRMED,
         )
+    ).one()
+    return received or Decimal(0)
 
 
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
@@ -309,13 +449,18 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         The entry with its names.
     """
     member = session.get_one(Membership, entry.member_id)
+    holder = entry.holder_id and session.get_one(Membership, entry.holder_id)
     return EntryOut(
         id=entry.id,
         kind=entry.kind,
         occurred_on=entry.occurred_on,
         amount=entry.amount,
         pocket_part=entry.pocket_part,
+        shared_part=entry.amount - entry.pocket_part,
+        shared_from=entry.shared_from,
+        fund=entry.fund_id and session.get_one(Fund, entry.fund_id).kind,
         member=MemberRef(id=member.id, name=member.name),
+        holder=holder and MemberRef(id=holder.id, name=holder.name),
         note=entry.note,
         receipt_id=entry.receipt_id,
         status=entry.status,

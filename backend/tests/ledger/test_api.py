@@ -11,7 +11,7 @@ from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
-from app.modules.ledger.models import Entry, FundKeeper
+from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
 from app.modules.ledger.schemas import GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
@@ -794,3 +794,166 @@ def test_keepers_without_membership_ids_answer_422(
     response = client.put(f"/api/v1/funds/{funds.grocery.id}/keepers", json={})
 
     assert response.status_code == 422
+
+
+def fund_in_body(
+    giver: Membership,
+    session: Session,
+    funds: Funds,
+    holder: Membership,
+    **changes: Any,
+) -> dict[str, Any]:
+    """৳2,000 put in the grocery fund today, received by ``holder``, with a ready
+    receipt ``giver`` uploaded, and any field changed."""
+    receipt = a_file(session, giver, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(funds.grocery.id),
+        "holder_id": str(holder.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2000.00",
+        "receipt_id": str(receipt.id),
+    } | changes
+
+
+def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/fund-in for ৳2,000 he gave Hijam
+    THEN  it answers 201 "Money put in saved" with the waiting entry, in the
+          grocery fund, received by Hijam, which Maruf can withdraw
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam),
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Money put in saved")
+    entry = body["data"]
+    assert (entry["kind"], entry["status"], entry["fund"]) == (
+        "fund_in",
+        "waiting",
+        "grocery",
+    )
+    assert entry["holder"] == {"id": str(flat.hijam.id), "name": "Hijam Shusil"}
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}, {"receipt_id": None}],
+    ids=["৳0", "below ৳0", "3 decimals", "no receipt"],
+)
+def test_bad_money_put_in_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he records money put in of ৳0, below ৳0 or with 3 decimals, or
+          with no receipt
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam, **changes),
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_money_put_in_sent_again_answers_200_and_is_saved_once(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf saved ৳2,000 he put in the grocery fund (201), and the answer
+          was lost
+    WHEN  his phone sends the same POST /api/v1/entries/fund-in again
+    THEN  it answers 200 with the same entry, and one entry is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = fund_in_body(flat.maruf, session, funds, flat.hijam)
+    first = client.post("/api/v1/entries/fund-in", json=body)
+
+    again = client.post("/api/v1/entries/fund-in", json=body)
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["data"] == first.json()["data"]
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [
+        ("fund", "Fund not found."),
+        ("holder", "Member not found."),
+        ("giver", "Member not found."),
+        ("receipt", "File not found."),
+    ],
+)
+def test_money_put_in_naming_another_homes_fund_member_or_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds
+    WHEN  Hijam (manager of "Our Flat") records money put in Old Fort's
+          grocery fund, received by Karim, given by Karim, or with Karim's
+          receipt
+    THEN  it answers 404, Karim's name is never shown, and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_grocery = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
+    changes = {
+        "fund": {"fund_id": str(old_fort_grocery.id)},
+        "holder": {"holder_id": str(karim.id)},
+        "giver": {"member_id": str(karim.id)},
+        "receipt": {
+            "receipt_id": str(
+                a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id
+            )
+        },
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.hijam, session, funds, flat.hijam, **changes),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert session.exec(select(Entry)).all() == []

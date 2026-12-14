@@ -18,8 +18,9 @@ NOTE_MAX = 200
 NOT_CURRENT_MEMBER = "{name} isn't a current member."
 OWN_ENTRY = "Someone else confirms your own entry."
 RECEIPT_USED = "That receipt is already on another entry."
-AFTER_TODAY = "Groceries can't be dated after today."
-BEFORE_FIRST_MONTH = "Groceries can be recorded from {first}."
+# {what}: "Groceries" or "Money put in".
+AFTER_TODAY = "{what} can't be dated after today."
+BEFORE_FIRST_MONTH = "{what} can be recorded from {first}."
 ID_USED = "That entry was already saved with other details."
 NOT_YOUR_GROCERIES = "Only the owner or a manager records groceries for someone else."
 NOT_CONFIRMER = "Only the owner or a manager confirms this."
@@ -27,3 +28,5 @@ NOT_SENDER = "Only its sender withdraws an entry."
 NOT_WAITING = "This entry is already {status}."
 ENTRY_NOT_FOUND = "Entry not found."
 FUND_NOT_FOUND = "Fund not found."
+# Phase 5 lets money be put into the home fund too.
+GROCERY_FUND_ONLY = "Money is put into the grocery fund."

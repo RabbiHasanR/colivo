@@ -18,6 +18,7 @@ from app.modules.ledger.constants import NOT_YOUR_GROCERIES
 from app.modules.ledger.schemas import (
     EntriesOut,
     EntryOut,
+    FundInIn,
     FundOut,
     GroceryIn,
     KeepersIn,
@@ -41,6 +42,22 @@ def record_groceries(
         raise HTTPException(403, NOT_YOUR_GROCERIES)
     entry, saved_now = service.record_groceries(session, membership, data, clock())
     set_response_message(request, "Groceries saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/fund-in")
+def record_fund_in(
+    request: Request,
+    response: Response,
+    data: FundInIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Record money put in a fund: 201, or 200 for a retry (B16, B17)."""
+    entry, saved_now = service.record_fund_in(session, membership, data, clock())
+    set_response_message(request, "Money put in saved")
     response.status_code = 201 if saved_now else 200
     return entry
 

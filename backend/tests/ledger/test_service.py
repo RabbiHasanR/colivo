@@ -12,8 +12,22 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.ledger import service
-from app.modules.ledger.models import Entry, EntryStatus, FundKeeper, RejectReason
-from app.modules.ledger.schemas import GroceryIn, KeepersIn, PaidFrom, RejectIn
+from app.modules.ledger.models import (
+    Entry,
+    EntryKind,
+    EntryStatus,
+    FundKeeper,
+    FundKind,
+    RejectReason,
+)
+from app.modules.ledger.schemas import (
+    FundInIn,
+    GroceryIn,
+    KeepersIn,
+    MemberRef,
+    PaidFrom,
+    RejectIn,
+)
 from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
 from tests.ledger.conftest import Funds
@@ -696,3 +710,141 @@ def test_a_keeper_who_is_not_a_current_member_is_refused(
         "Maruf isn't a current member.",
     )
     assert links_of(session, funds.grocery.id) == []
+
+
+def money_in(
+    receipt: Attachment, funds: Funds, holder: Membership, **changes: Any
+) -> FundInIn:
+    """৳2,000 put into the grocery fund today, received by ``holder``, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": funds.grocery.id,
+        "holder_id": holder.id,
+        "occurred_on": TODAY,
+        "amount": Decimal("2000.00"),
+        "receipt_id": receipt.id,
+    }
+    return FundInIn(**(fields | changes))
+
+
+def test_money_put_in_waits_for_the_holder_named(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) gave ৳2,000 for the grocery fund to Hijam (manager)
+    WHEN  he records it with the receipt, naming Hijam as the one who got it
+    THEN  it waits for Hijam: money put in the grocery fund, credited to
+          Maruf in full, received by Hijam
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    assert (entry.kind, entry.status) == (EntryKind.FUND_IN, EntryStatus.WAITING)
+    assert (entry.fund, entry.holder) == (
+        FundKind.GROCERY,
+        MemberRef(id=flat.hijam.id, name="Hijam Shusil"),
+    )
+    assert (entry.member.name, entry.amount, entry.pocket_part) == (
+        "Maruf",
+        Decimal("2000.00"),
+        Decimal("2000.00"),
+    )
+    assert (entry.shared_from, entry.shared_part) == (None, Decimal(0))
+
+
+@pytest.mark.parametrize(
+    ("decision", "cash"),
+    [
+        ("waiting", Decimal(0)),
+        ("confirmed", Decimal("2000.00")),
+        ("rejected", Decimal(0)),
+        ("withdrawn", Decimal(0)),
+    ],
+)
+def test_money_put_in_counts_in_the_holders_cash_only_once_confirmed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decision: str,
+    cash: Decimal,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in the grocery fund, naming Hijam as the one who
+          got it
+    WHEN  it still waits, Hijam confirms it, Hijam rejects it ("not
+          received") or Maruf withdraws it
+    THEN  Hijam holds ৳2,000 of the grocery fund only once it is confirmed
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+    if decision == "confirmed":
+        service.confirm_entry(session, flat.hijam, entry.id, clock())
+    elif decision == "rejected":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.hijam, entry.id, reason, clock())
+    elif decision == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+
+    assert service.held_cash(session, funds.grocery.id, flat.hijam.id) == cash
+
+
+def test_money_put_in_the_home_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf gave ৳2,000 to Hijam
+    WHEN  he records it as money put in the home fund
+    THEN  it is refused with 400 "Money is put into the grocery fund.", and
+          nothing is saved
+    """
+    data = money_in(
+        a_receipt(session, flat.maruf), funds, flat.hijam, fund_id=funds.home.id
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Money is put into the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        (date(2026, 11, 22), "Money put in can't be dated after today."),
+        (date(2026, 10, 31), "Money put in can be recorded from November 2026."),
+    ],
+    ids=["tomorrow", "before the first month"],
+)
+def test_money_put_in_dated_in_the_future_or_before_the_first_month_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    day: date,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf records money put in dated tomorrow, or 31 Oct
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    data = money_in(a_receipt(session, flat.maruf), funds, flat.hijam, occurred_on=day)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []

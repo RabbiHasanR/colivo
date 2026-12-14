@@ -68,9 +68,18 @@ class FundKeeper(TableBase, table=True):
 
 
 class EntryKind(StrEnum):
-    """What an entry records. Groups 4 and 5 add `fund_in`, `give`, `handover`."""
+    """What an entry records. Group 5 adds `give` and `handover`."""
 
     GROCERY = "grocery"
+    # Money a member put into a fund, received by a holder (FR-68).
+    FUND_IN = "fund_in"
+
+
+class SharedFrom(StrEnum):
+    """Which cash of the spender pays an entry's shared part. Group 5 adds `given`."""
+
+    # The fund cash the spender holds (BR-23).
+    HELD = "held"
 
 
 class EntryStatus(StrEnum):
@@ -104,13 +113,29 @@ class Entry(TableBase, table=True):
         check_in("kind", EntryKind),
         check_in("status", EntryStatus),
         check_in("reject_reason", RejectReason),
+        check_in("shared_from", SharedFrom),
         CheckConstraint("amount > 0", name="amount"),
         CheckConstraint(
             "pocket_part >= 0 AND pocket_part <= amount", name="pocket_part"
         ),
         short_text_check("note", optional=True, max_length=NOTE_MAX),
         short_text_check("reject_note", optional=True, max_length=NOTE_MAX),
-        CheckConstraint("kind <> 'grocery' OR receipt_id IS NOT NULL", name="receipt"),
+        # A shared part says whose cash paid it; none means all pocket.
+        CheckConstraint(
+            "(shared_from IS NULL) = (pocket_part = amount)", name="shared"
+        ),
+        # Groceries name a fund when its cash paid a part; money put in always.
+        CheckConstraint(
+            "(kind = 'grocery' AND (fund_id IS NULL) = (shared_from IS NULL))"
+            " OR (kind <> 'grocery' AND fund_id IS NOT NULL)",
+            name="fund",
+        ),
+        # The other side: who received money put in; groceries have none.
+        CheckConstraint("(kind = 'grocery') = (holder_id IS NULL)", name="holder"),
+        CheckConstraint(
+            "kind NOT IN ('grocery', 'fund_in') OR receipt_id IS NOT NULL",
+            name="receipt",
+        ),
         CheckConstraint("(decided_by IS NULL) = (decided_at IS NULL)", name="decided"),
         CheckConstraint(
             "(status = 'rejected') = (reject_reason IS NOT NULL)", name="rejected"
@@ -134,6 +159,8 @@ class Entry(TableBase, table=True):
             "member_id",
             "occurred_on",
         ),
+        # Cash per holder, the fund page and the spending cap (B19 to B23).
+        Index("ix_entry_home_id_fund_id", "home_id", "fund_id"),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
@@ -142,10 +169,16 @@ class Entry(TableBase, table=True):
     occurred_on: date
     # The whole amount: the cost per meal uses all of it (FR-98).
     amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
-    # The member's own money, credited to them (BR-6).
+    # The member's own money, credited to them (BR-6); the rest is shared.
     pocket_part: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
-    # Whose entry: the buyer of groceries.
+    # Which cash paid the shared part (amount - pocket_part); none when all pocket.
+    shared_from: SharedFrom | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Which fund's cash moved.
+    fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
+    # Whose entry: the buyer of groceries, the member who put money in.
     member_id: uuid.UUID = Field(foreign_key="membership.id")
+    # The other side: the holder who received money put in.
+    holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     # Groceries' items.
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     receipt_id: uuid.UUID | None = Field(
