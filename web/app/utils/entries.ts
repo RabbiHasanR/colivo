@@ -72,3 +72,44 @@ export function statusText(entry: {
   const words = STATUS_WORDS[entry.status] ?? entry.status;
   return reason ? `${words} · ${reason.label}` : words;
 }
+
+/** An entry as the filters and Paid from read it. */
+interface Row {
+  member: { id: string };
+  amount: string;
+  pocket_part: string;
+  status: string;
+}
+
+/**
+ * Where an entry's money came from, for the Source filter: the buyer's
+ * pocket when all of it did (B1); shared money arrives with groups 4–6.
+ */
+function sourceOf(entry: Row): string {
+  return entry.pocket_part === entry.amount ? 'pocket' : 'shared';
+}
+
+/** The Expenses filters (B6); '' is any. */
+export interface EntryFilters {
+  member: string;
+  source: string;
+  status: string;
+}
+
+/** The rows the filters keep, in their order (B6). */
+export function filterEntries<T extends Row>(
+  entries: readonly T[],
+  filters: EntryFilters,
+): T[] {
+  return entries.filter(
+    (entry) =>
+      (!filters.member || entry.member.id === filters.member) &&
+      (!filters.source || sourceOf(entry) === filters.source) &&
+      (!filters.status || entry.status === filters.status),
+  );
+}
+
+/** A row's Paid from, for the person looking (B6). */
+export function paidFromText(entry: Row, myId: string): string {
+  return pocketText(entry.member.id === myId);
+}

@@ -69,3 +69,8 @@ export function monthEnd(month: string): string {
 export function monthOf(isoDate: string): string {
   return `${isoDate.slice(0, 7)}-01`;
 }
+
+/** A month's name alone, from its 1st: `2026-10-01` is `October`. */
+export function monthName(month: string): string {
+  return formatMonth(month).split(' ')[0] ?? '';
+}
