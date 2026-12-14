@@ -243,6 +243,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         </Field>
         <FilePicker
           @purpose="receipt"
+          @look="required"
           @label={{if this.receipt this.receipt.name this.receiptLabel}}
           @onUploaded={{this.uploaded}}
           data-test-receipt

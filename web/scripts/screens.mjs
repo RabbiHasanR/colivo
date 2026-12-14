@@ -287,11 +287,82 @@ function mealMonth(openFrom, locked = false) {
     days,
     home_guests_total: 1,
     billable_meals: sum(confirmed).toFixed(1),
+    // Phase 4: no groceries confirmed in this sample month.
+    groceries: '0.00',
     cost_per_meal: null,
+    cost_total: null,
   };
 }
 
+/**
+ * A grocery entry (Phase 4) as the API sends it: `who` is [membership id,
+ * name], `may` what the person looking may do.
+ */
+function grocery(id, on, items, who, amount, status, changes = {}) {
+  return {
+    id,
+    kind: 'grocery',
+    occurred_on: on,
+    amount,
+    pocket_part: amount,
+    member: { id: who[0], name: who[1] },
+    note: items,
+    receipt_id: `rc-${id}`,
+    status,
+    created_by: who[1],
+    decided_by: status === 'waiting' ? null : 'Rabbi Hasan',
+    decided_at: status === 'waiting' ? null : `${on}T18:00:00+06:00`,
+    reject_reason: null,
+    reject_note: null,
+    can_confirm: false,
+    can_withdraw: false,
+    ...changes,
+  };
+}
+
+const RABBI = ['m1', 'Rabbi Hasan'];
+const HIJAM = ['m2', 'Hijam Shusil'];
+const MARUF = ['m3', 'Maruf'];
+
+/** December's groceries as the owner sees them (WebExpenses.html). */
+const GROCERIES = [
+  grocery(
+    'e1',
+    '2026-12-12',
+    'Rice, oil, chicken',
+    RABBI,
+    '1240.00',
+    'confirmed',
+  ),
+  grocery(
+    'e2',
+    '2026-12-12',
+    'Potatoes, onions, eggs',
+    MARUF,
+    '450.00',
+    'waiting',
+    {
+      can_confirm: true,
+    },
+  ),
+  grocery('e3', '2026-12-10', 'Vegetables, eggs', HIJAM, '620.00', 'confirmed'),
+  grocery('e4', '2026-12-09', 'Eggs, bread', MARUF, '340.00', 'rejected', {
+    reject_reason: 'amount_mismatch',
+    reject_note: 'The receipt shows ৳300.',
+  }),
+  grocery('e5', '2026-12-09', 'Fish, dal', RABBI, '740.00', 'confirmed'),
+  grocery('e6', '2026-12-05', 'Chicken, spices', MARUF, '980.00', 'confirmed'),
+];
+
 const API = {
+  // Phase 4: December's groceries, and Maruf's waiting for the owner.
+  entries: {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01'],
+    entries: GROCERIES,
+    total: '3580.00',
+  },
+  'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   // A member's page reads their away days (Phase 3c, B11): none.
   'away-days': [],
   // Maruf asked to be away on days already past (Phase 3c, B15, B16).
@@ -785,6 +856,15 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  // Maruf sees everyone's groceries; he may withdraw his waiting one.
+  entries: {
+    ...API.entries,
+    entries: GROCERIES.map((each) => ({
+      ...each,
+      can_confirm: false,
+      can_withdraw: each.id === 'e2',
+    })),
+  },
   // Maruf: his own days, from today.
   meals: mealMonth({ m3: '2026-12-06' }, true),
   'meals/today': {
@@ -927,6 +1007,37 @@ function asMember(name, path) {
  * `widths` and `height` when not the usual ones.
  */
 const PAGES = [
+  // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
+  // cost per meal once groceries are confirmed.
+  { name: 'expenses', path: '/expenses', loggedIn: true, height: 1000 },
+  {
+    name: 'expenses-reject',
+    path: '/expenses',
+    loggedIn: true,
+    click: '[data-test-reject-entry="e2"]',
+  },
+  { ...asMember('expenses', '/expenses'), height: 1000 },
+  {
+    name: 'meals-cost',
+    path: '/meals',
+    loggedIn: true,
+    height: 1400,
+    api: {
+      meals: {
+        ...API.meals,
+        groceries: '3580.00',
+        cost_per_meal: (3580 / Number(API.meals.billable_meals)).toFixed(2),
+        cost_total: '3580.00',
+        members: API.meals.members.map((each) => ({
+          ...each,
+          cost: (
+            (Number(each.billable) * 3580) /
+            Number(API.meals.billable_meals)
+          ).toFixed(2),
+        })),
+      },
+    },
+  },
   { name: 'log-in', path: '/log-in', loggedIn: false },
   {
     name: 'create-home',

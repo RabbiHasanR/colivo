@@ -10,12 +10,22 @@ import { REJECT_REASONS, waitingText } from '../../utils/entries';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
-import { choiceClasses } from '../ui/choice-classes';
 import Field from '../ui/field';
 import FormDialog from '../ui/form-dialog';
 import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+
+const REASON =
+  'inline-flex min-h-touch cursor-pointer items-center rounded-full px-3.5 ' +
+  'text-[13px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 ' +
+  'has-focus-visible:outline-owes';
+
+/** A reason chip: brown when chosen, as the design's reject panel. */
+const reasonClasses = (chosen: boolean): string =>
+  chosen
+    ? `${REASON} border-[1.5px] border-owes bg-owes-tint font-semibold text-owes-ink`
+    : `${REASON} border border-field bg-surface font-medium text-ink hover:bg-page`;
 
 interface RejectDialogSignature {
   Args: {
@@ -78,7 +88,7 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
           <div class="flex flex-wrap gap-2" role="radiogroup">
             {{#each this.reasons as |reason|}}
               <label
-                class={{choiceClasses (eq reason.value this.reason)}}
+                class={{reasonClasses (eq reason.value this.reason)}}
                 data-test-reject-reason={{reason.value}}
               >
                 <input
@@ -109,7 +119,8 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
           {{#if this.refusal.message}}
             <FormError>{{this.refusal.message}}</FormError>
           {{/if}}
-          <Button type="submit" data-test-reject-send>Reject and tell
+          <Button type="submit" @variant="danger" data-test-reject-send>Reject
+            and tell
             {{this.sender}}</Button>
         </Stack>
       </form>

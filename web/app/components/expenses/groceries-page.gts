@@ -29,7 +29,9 @@ import EntryStatus from './entry-status';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
-const CELL = 'px-3.5 py-2 text-left whitespace-nowrap';
+const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
+/** The toolbar's drop-downs: 40px, as the design's filters. */
+const FILTER = 'h-10! w-auto! text-sm!';
 
 const SOURCES: SelectOption[] = [
   { value: '', label: 'Any source' },
@@ -147,37 +149,39 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         />
       {{/if}}
     </header>
-    <nav aria-label="Expenses" class="inline-flex self-start {{this.tabTrack}}">
-      <span class={{this.tabClasses}} aria-current="page">Groceries</span>
-    </nav>
+    <div class="flex flex-wrap items-center gap-2">
+      <nav aria-label="Expenses" class="inline-flex {{this.tabTrack}}">
+        <span class={{this.tabClasses}} aria-current="page">Groceries</span>
+      </nav>
+      <div class="flex flex-wrap gap-2">
+        <Select
+          aria-label="Bought by"
+          class={{FILTER}}
+          @options={{this.buyers}}
+          @value={{this.filters.member}}
+          @onChange={{this.byMember}}
+          data-test-filter-member
+        />
+        <Select
+          aria-label="Paid from"
+          class={{FILTER}}
+          @options={{this.sources}}
+          @value={{this.filters.source}}
+          @onChange={{this.bySource}}
+          data-test-filter-source
+        />
+        <Select
+          aria-label="Status"
+          class={{FILTER}}
+          @options={{this.statuses}}
+          @value={{this.filters.status}}
+          @onChange={{this.byStatus}}
+          data-test-filter-status
+        />
+      </div>
+    </div>
     <div class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-3">
-        <div class="flex flex-wrap gap-2">
-          <Select
-            aria-label="Bought by"
-            class="w-auto!"
-            @options={{this.buyers}}
-            @value={{this.filters.member}}
-            @onChange={{this.byMember}}
-            data-test-filter-member
-          />
-          <Select
-            aria-label="Paid from"
-            class="w-auto!"
-            @options={{this.sources}}
-            @value={{this.filters.source}}
-            @onChange={{this.bySource}}
-            data-test-filter-source
-          />
-          <Select
-            aria-label="Status"
-            class="w-auto!"
-            @options={{this.statuses}}
-            @value={{this.filters.status}}
-            @onChange={{this.byStatus}}
-            data-test-filter-status
-          />
-        </div>
         <Card class="flex min-w-0 flex-col overflow-hidden">
           <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">
             Groceries ·
@@ -214,10 +218,14 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     <td class="{{CELL}} text-right">{{formatTaka
                         entry.amount
                       }}</td>
-                    <td class={{CELL}}><EntryStatus @entry={{entry}} /></td>
-                    <td class="{{CELL}} text-right">
-                      <span class="flex items-center justify-end gap-2">
+                    <td class={{CELL}}>
+                      <span class="flex flex-col items-start gap-1.5">
+                        <EntryStatus @entry={{entry}} />
                         <EntryActions @entry={{entry}} />
+                      </span>
+                    </td>
+                    <td class="{{CELL}} text-right">
+                      <span class="flex items-center justify-end">
                         {{#if entry.receipt_id}}
                           <Button
                             @variant="link"
@@ -239,7 +247,8 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     class="border-t-2 border-line font-semibold"
                     data-test-entries-total
                   >
-                    <td class={{CELL}} colspan="4">{{this.monthName}} total</td>
+                    <td></td>
+                    <td class={{CELL}} colspan="3">{{this.monthName}} total</td>
                     <td class="{{CELL}} text-right">{{formatTaka
                         this.entries.month.total
                       }}</td>
