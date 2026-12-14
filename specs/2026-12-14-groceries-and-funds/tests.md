@@ -64,9 +64,9 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [x] T7.4 unit — `test_a_receipt_not_uploaded_or_for_something_else_is_refused` ✅ (parametrised, 400)
 - [x] T7.5 integration — another home's receipt answers 404 ✅
 - [x] T7.6 unit (test_models) — `test_two_entries_never_share_a_receipt` ✅ (the unique rule)
-- [x] T7.7 web unit — `checkFile` takes a 10 MB PDF receipt and refuses an 11 MB one
-- [x] T7.8 web integration — Save asks for the receipt until one is uploaded
-- [x] T7.9 web integration — a row's Open opens its receipt
+- [x] T7.7 web unit — `checkFile` takes a 10 MB PDF receipt and refuses an 11 MB one ✅
+- [x] T7.8 web integration — Save asks for the receipt until one is uploaded ✅
+- [x] T7.9 web integration — a row's Open opens its receipt ✅
 
 ### B8 — Bad groceries and bad rejections are refused; nothing saved
 

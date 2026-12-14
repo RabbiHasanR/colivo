@@ -1,10 +1,13 @@
 import { module, test } from 'qunit';
-import { findAll, render } from '@ember/test-helpers';
+import { click, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
+import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
+  ENTRY_ID,
   ME_ID,
+  RECEIPT_ID,
   entriesApi,
   entriesMonth,
   entry,
@@ -70,5 +73,29 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
       'Waiting',
     ]);
     assert.dom('[data-test-entries-total]').hasText('October total ৳10,430');
+  });
+
+  test("a row's Open opens its receipt", async function (assert) {
+    // GIVEN December lists Maruf's ৳450 of groceries with their receipt
+    // WHEN  I press Open on the row
+    // THEN  the receipt opens in a new tab through its link
+    worker.use(
+      ...uploadsApi(),
+      entriesApi(entriesMonth({ entries: [entry()] })),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+    const tab = { location: { href: '' } };
+    const realOpen = window.open.bind(window);
+    window.open = (() => tab) as unknown as typeof window.open;
+    await render(<template><GroceriesPage /></template>);
+
+    try {
+      await click(`[data-test-open-receipt="${ENTRY_ID}"]`);
+    } finally {
+      window.open = realOpen;
+    }
+
+    assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
   });
 });

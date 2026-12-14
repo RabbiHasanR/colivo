@@ -11,7 +11,7 @@ import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
-import { refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -22,6 +22,7 @@ import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
+const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 
 /** A member who can be the buyer. */
 interface Buyer {
@@ -119,10 +120,19 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   @action noop(): void {}
 
+  /** Why the receipt can't be used, from the form's check or the API. */
+  get receiptError(): string | undefined {
+    return this.refusal?.fieldErrors['receipt_id']?.[0];
+  }
+
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = null;
+    // Every entry needs its receipt (FR-74, B7).
+    this.refusal = this.receipt
+      ? null
+      : checksRefusal({ receipt_id: [NO_RECEIPT] });
+    if (!this.receipt) return;
     try {
       await this.entries.saveGroceries({
         id: this.id,
@@ -130,7 +140,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         occurred_on: this.date,
         amount: this.amount,
         items: this.items,
-        receipt_id: this.receipt?.id ?? '',
+        receipt_id: this.receipt.id,
         paid_from: 'pocket',
       });
     } catch (error) {
@@ -200,6 +210,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           @onUploaded={{this.uploaded}}
           data-test-receipt
         />
+        {{#if this.receiptError}}
+          <FormError data-test-receipt-error>{{this.receiptError}}</FormError>
+        {{/if}}
         {{#if this.refusal.message}}
           <FormError
             data-test-groceries-error

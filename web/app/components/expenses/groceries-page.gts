@@ -1,11 +1,14 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type RouterService from '@ember/routing/router-service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
+import type UploadsService from '../../services/uploads';
 import { dayMonth } from '../../utils/dates';
 import {
   filterEntries,
@@ -15,6 +18,7 @@ import {
 import { formatTaka } from '../../utils/money';
 import { formatMonth, monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
+import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -56,6 +60,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare entries: EntriesService;
   @service declare router: RouterService;
   @service declare session: SessionService;
+  @service declare uploads: UploadsService;
 
   readonly sources = SOURCES;
   readonly statuses = STATUSES;
@@ -97,6 +102,11 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
+
+  /** Open an entry's receipt in a new tab (B7). */
+  @action async openReceipt(id: string): Promise<void> {
+    await this.uploads.open(id);
+  }
 
   @action chooseMonth(month: string): void {
     void this.router.transitionTo('authenticated.expenses', {
@@ -205,9 +215,21 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                         entry.amount
                       }}</td>
                     <td class={{CELL}}><EntryStatus @entry={{entry}} /></td>
-                    <td class="{{CELL}} text-right"><EntryActions
-                        @entry={{entry}}
-                      /></td>
+                    <td class="{{CELL}} text-right">
+                      <span class="flex items-center justify-end gap-2">
+                        <EntryActions @entry={{entry}} />
+                        {{#if entry.receipt_id}}
+                          <Button
+                            @variant="link"
+                            data-test-open-receipt={{entry.id}}
+                            {{on
+                              "click"
+                              (fn this.openReceipt entry.receipt_id)
+                            }}
+                          >Open</Button>
+                        {{/if}}
+                      </span>
+                    </td>
                   </tr>
                 {{/each}}
               </tbody>

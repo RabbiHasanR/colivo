@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -104,4 +105,23 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       assert.strictEqual(sent[0]?.member_id, MARUF.id);
     });
   }
+
+  test('Save asks for the receipt until one is uploaded', async function (assert) {
+    // GIVEN Maruf filled in ৳450 of "Potatoes, onions, eggs"
+    // WHEN  he presses Save groceries without a receipt
+    // THEN  nothing is sent and the form asks for the receipt
+    const log = requestLog();
+    worker.use(log.handler);
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(await log.sent(), []);
+    assert
+      .dom('[data-test-receipt-error]')
+      .hasText('Add a receipt, screenshot or photo.');
+  });
 });
