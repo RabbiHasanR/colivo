@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
-import { pocketText, whoConfirmsText } from '../../utils/entries';
+import { paidFromOptions, whoConfirmsText } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
@@ -35,6 +35,8 @@ interface AddGroceriesSignature {
   Args: {
     /** The home's current members, for the owner's and managers' Bought by (B2). */
     members?: Buyer[];
+    /** Who holds the grocery fund's cash, and how much (B19). */
+    holders?: Array<{ id: string; cash: string }>;
     /** The current time; tests fix it. */
     now?: Date;
   };
@@ -52,6 +54,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked id = newId();
   @tracked typedDate: string | null = null;
   @tracked typedBuyer: string | null = null;
+  @tracked typedPaidFrom: string | null = null;
   @tracked amount = '';
   @tracked items = '';
   @tracked receipt: UploadedFile | null = null;
@@ -89,18 +92,31 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     }));
   }
 
+  /** The buyer's cash in the grocery fund, if they hold any (B19). */
+  get held(): string | undefined {
+    return this.args.holders?.find((each) => each.id === this.boughtBy)?.cash;
+  }
+
   get paidFrom(): SelectOption[] {
-    return [
-      { value: 'pocket', label: pocketText(this.boughtBy === this.myId) },
-    ];
+    return paidFromOptions(this.boughtBy === this.myId, this.held);
+  }
+
+  get paidFromValue(): string {
+    return this.typedPaidFrom ?? 'pocket';
   }
 
   get whoConfirms(): string {
     return whoConfirmsText(this.session.me?.membership.role);
   }
 
+  /** Another buyer has other sources: Paid from starts again at pocket. */
   @action setBuyer(value: string): void {
     this.typedBuyer = value;
+    this.typedPaidFrom = null;
+  }
+
+  @action setPaidFrom(value: string): void {
+    this.typedPaidFrom = value;
   }
 
   @action setDate(value: string): void {
@@ -118,8 +134,6 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @action uploaded(file: UploadedFile): void {
     this.receipt = file;
   }
-
-  @action noop(): void {}
 
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
@@ -146,7 +160,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         amount: this.amount,
         items: this.items,
         receipt_id: this.receipt.id,
-        paid_from: 'pocket',
+        paid_from: this.paidFromValue === 'pocket' ? 'pocket' : 'grocery_fund',
         with_pocket: false,
       });
     } catch (error) {
@@ -237,8 +251,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           <Select
             id={{id}}
             @options={{this.paidFrom}}
-            @value="pocket"
-            @onChange={{this.noop}}
+            @value={{this.paidFromValue}}
+            @onChange={{this.setPaidFrom}}
             data-test-groceries-paid-from
           />
         </Field>

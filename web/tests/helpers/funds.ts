@@ -55,7 +55,7 @@ export type Holder = Fund['holders'][number];
 
 /** Someone holding `cash` of a fund, as a keeper unless `role` says. */
 export function holder(
-  { id, name }: Member,
+  { id, name }: { id: string; name: string },
   cash = '0.00',
   role: Holder['role'] = 'keeper',
 ): Holder {

@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, findAll, render } from '@ember/test-helpers';
+import { click, fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -73,6 +73,71 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
       'Waiting',
     ]);
     assert.dom('[data-test-entries-total]').hasText('October total ৳10,430');
+  });
+
+  test('spends from the grocery fund read as such and have their own filter; money put in is not a row', async function (assert) {
+    // GIVEN December: Hijam's ৳620 all from the grocery fund, my ৳450 with
+    //       ৳300 from the fund and ৳150 from my pocket, Maruf's ৳340 from
+    //       his pocket, and Maruf's ৳2,000 put in the grocery fund
+    // WHEN  the owner sees Expenses' Groceries, then picks Paid from:
+    //       Grocery fund
+    // THEN  Paid from reads "Grocery fund", "Grocery fund + pocket" and
+    //       "Their pocket"; the money put in is not listed; the filter
+    //       keeps the two spends from the fund
+    const fundOnly = entry({
+      id: 'fund-only',
+      member: { id: 'hijam', name: 'Hijam Shusil' },
+      amount: '620.00',
+      pocket_part: '0.00',
+      shared_part: '620.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    });
+    const fundAndPocket = entry({
+      id: 'fund-and-pocket',
+      member: { id: ME_ID, name: 'Rabbi Hasan' },
+      pocket_part: '150.00',
+      shared_part: '300.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    });
+    const pocket = entry({
+      id: 'pocket',
+      amount: '340.00',
+      pocket_part: '340.00',
+    });
+    const putIn = entry({
+      id: 'put-in',
+      kind: 'fund_in',
+      amount: '2000.00',
+      pocket_part: '2000.00',
+      fund: 'grocery',
+      note: null,
+    });
+    worker.use(
+      entriesApi(
+        entriesMonth({ entries: [fundOnly, fundAndPocket, pocket, putIn] }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><GroceriesPage /></template>);
+    const paidFrom = () =>
+      findAll('[data-test-entry]').map((row) => [
+        row.getAttribute('data-test-entry'),
+        row.querySelectorAll('td')[3]?.textContent?.trim(),
+      ]);
+
+    assert.deepEqual(paidFrom(), [
+      ['fund-only', 'Grocery fund'],
+      ['fund-and-pocket', 'Grocery fund + pocket'],
+      ['pocket', 'Their pocket'],
+    ]);
+    await fillIn('[data-test-filter-source]', 'grocery_fund');
+    assert.deepEqual(paidFrom(), [
+      ['fund-only', 'Grocery fund'],
+      ['fund-and-pocket', 'Grocery fund + pocket'],
+    ]);
   });
 
   test("a row's Open opens its receipt", async function (assert) {

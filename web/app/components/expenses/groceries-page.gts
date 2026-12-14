@@ -36,6 +36,7 @@ const FILTER = 'h-10! w-auto! text-sm!';
 const SOURCES: SelectOption[] = [
   { value: '', label: 'Any source' },
   { value: 'pocket', label: 'Own pocket' },
+  { value: 'grocery_fund', label: 'Grocery fund' },
 ];
 
 const STATUSES: SelectOption[] = [
@@ -50,6 +51,8 @@ interface GroceriesPageSignature {
   Args: {
     /** The home's current members, for the owner's and managers' Bought by. */
     members?: Array<{ id: string; name: string }>;
+    /** Who holds the grocery fund's cash, for Add groceries (B19). */
+    holders?: Array<{ id: string; cash: string }>;
   };
 }
 
@@ -87,10 +90,17 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
     return month ? monthName(month) : '';
   }
 
+  /** The month's groceries: money put in shows on the Grocery fund tab. */
+  get groceries(): Entry[] {
+    return (this.entries.month?.entries ?? []).filter(
+      (entry) => entry.kind === 'grocery',
+    );
+  }
+
   /** Everyone, then each buyer in the month A to Z. */
   get buyers(): SelectOption[] {
     const seen = new Map<string, string>();
-    for (const entry of this.entries.month?.entries ?? []) {
+    for (const entry of this.groceries) {
       seen.set(entry.member.id, entry.member.name);
     }
     const members = byName([...seen].map(([id, name]) => ({ id, name }))).map(
@@ -100,7 +110,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   get rows(): Entry[] {
-    return filterEntries(this.entries.month?.entries ?? [], this.filters);
+    return filterEntries(this.groceries, this.filters);
   }
 
   paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
@@ -261,7 +271,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         </Card>
       </div>
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <AddGroceries @members={{@members}} />
+        <AddGroceries @members={{@members}} @holders={{@holders}} />
       </div>
     </div>
   </template>

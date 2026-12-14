@@ -9,6 +9,7 @@ import {
   ENTRY_ID,
   HIJAM,
   RECEIPT_ID,
+  decideEntryApi,
   type EntriesMonth,
   type Entry,
   entriesApi,
@@ -189,4 +190,77 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(sent, ['POST entries/fund-in']);
     assert.deepEqual(await log.sent(), ['GET funds']);
   });
+  /** Maruf's ৳450 of groceries, all from the grocery fund. */
+  const fromTheFund = entry({
+    pocket_part: '0.00',
+    shared_part: '450.00',
+    shared_from: 'held',
+    fund: 'grocery',
+  });
+  const moves = [
+    // [what is done, the entry answered, its request, the funds read again]
+    [
+      'saving fund groceries',
+      fromTheFund,
+      (service: EntriesService) =>
+        service.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+      'POST entries/groceries',
+      ['GET funds'],
+    ],
+    [
+      'confirming fund groceries',
+      { ...fromTheFund, status: 'confirmed' },
+      (service: EntriesService) => service.confirm(ENTRY_ID),
+      `POST entries/${ENTRY_ID}/confirm`,
+      ['GET funds'],
+    ],
+    [
+      'rejecting fund groceries',
+      { ...fromTheFund, status: 'rejected' },
+      (service: EntriesService) =>
+        service.reject(ENTRY_ID, { reason: 'amount_mismatch', note: null }),
+      `POST entries/${ENTRY_ID}/reject`,
+      ['GET funds'],
+    ],
+    [
+      'withdrawing fund groceries',
+      { ...fromTheFund, status: 'withdrawn' },
+      (service: EntriesService) => service.withdraw(ENTRY_ID),
+      `POST entries/${ENTRY_ID}/withdraw`,
+      ['GET funds'],
+    ],
+    [
+      'saving pocket groceries',
+      entry(),
+      (service: EntriesService) => service.saveGroceries(groceries()),
+      'POST entries/groceries',
+      [],
+    ],
+  ] as const;
+  for (const [what, answered, act, request, reads] of moves) {
+    test(`${what} sends only its request; the funds are read again only if it moved their money`, async function (assert) {
+      // GIVEN the funds were read for a page now closed
+      // WHEN  ${what}, then the funds are shown again
+      // THEN  only its request is sent; the funds are read again only
+      //       when the entry is paid from a fund
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        ...fundsApi(),
+        saveGroceriesApi(() => answered),
+        decideEntryApi(answered),
+      );
+      const funds = this.owner.lookup('service:funds');
+      await funds.list();
+      log.clear();
+
+      await act(entriesService(this.owner));
+      const sent = await log.sent();
+      log.clear();
+      await funds.list();
+
+      assert.deepEqual(sent, [request]);
+      assert.deepEqual(await log.sent(), [...reads]);
+    });
+  }
 });

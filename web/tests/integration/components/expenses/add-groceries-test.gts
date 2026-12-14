@@ -15,6 +15,7 @@ import {
   entry,
   saveGroceriesApi,
 } from 'colivo-web/tests/helpers/entries';
+import { holder } from 'colivo-web/tests/helpers/funds';
 import AddGroceries from 'colivo-web/components/expenses/add-groceries';
 
 /** A UUID, as the form makes one for each new entry (NFR-08). */
@@ -107,6 +108,68 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       assert.strictEqual(sent[0]?.member_id, MARUF.id);
     });
   }
+
+  test('Paid from offers the grocery fund to a buyer who holds its cash', async function (assert) {
+    // GIVEN I (the owner) hold ৳1,550 of the grocery fund and Hijam ৳140;
+    //       Maruf holds none
+    // WHEN  I pick the grocery fund for me, then look at Hijam's and
+    //       Maruf's Paid from, then save mine paid from the grocery fund
+    // THEN  mine offers My pocket, Grocery fund (৳1,550) and Grocery fund +
+    //       my pocket; Hijam's starts again at Their pocket and shows his
+    //       ৳140; Maruf's is only Their pocket; the save sends grocery_fund
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
+    const members = [MARUF, HIJAM, rabbi];
+    const holders = [
+      holder(rabbi, '1550.00', 'owner'),
+      holder(HIJAM, '140.00', 'manager'),
+    ];
+    await render(
+      <template>
+        <AddGroceries @members={{members}} @holders={{holders}} />
+      </template>,
+    );
+    const offered = () =>
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim());
+
+    assert.deepEqual(offered(), [
+      'My pocket',
+      'Grocery fund (৳1,550)',
+      'Grocery fund + my pocket',
+    ]);
+    await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
+    await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
+    assert.deepEqual(offered(), [
+      'Their pocket',
+      'Grocery fund (৳140)',
+      'Grocery fund + their pocket',
+    ]);
+    assert
+      .dom('[data-test-groceries-paid-from] option:checked')
+      .hasText('Their pocket');
+    await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+    assert.deepEqual(offered(), ['Their pocket']);
+    await fillIn('[data-test-groceries-bought-by]', ME_ID);
+    await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      [sent[0]?.paid_from, sent[0]?.with_pocket],
+      ['grocery_fund', false],
+    );
+  });
 
   test('Save asks for the receipt until one is uploaded', async function (assert) {
     // GIVEN Maruf filled in ৳450 of "Potatoes, onions, eggs"

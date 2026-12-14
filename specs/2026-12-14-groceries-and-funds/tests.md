@@ -185,9 +185,9 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 - [x] T19.3 unit — `test_the_owner_records_groceries_from_marufs_fund_cash` ✅ (confirmed; Maruf's cash drops, not the owner's)
 - [x] T19.4 unit (test_models) — `test_fund_cash_checks_refuse_impossible_rows` ✅ (parametrised: a shared part with no `shared_from`, fund groceries with no fund, money put in with no fund, a holder on groceries, money put in with no holder, money put in with no receipt, an unknown `shared_from`)
 - [x] T19.5 integration — `POST /entries/groceries` with `paid_from: grocery_fund` answers 201 with `shared_from`, `shared_part` and `fund` ✅
-- [x] T19.6 web integration — Paid from offers "Grocery fund (৳1,550)" and "Grocery fund + my pocket" for a buyer who holds cash (changing Bought by changes the cash shown), only pocket for one who holds none, and sends `paid_from: grocery_fund`
-- [x] T19.7 web unit — saving, confirming, rejecting or withdrawing fund groceries marks the funds stale with no read now
-- [x] T19.8 web integration — the Groceries table shows Paid from "Grocery fund" or "Grocery fund + pocket", and the source filter has Grocery fund
+- [x] T19.6 web integration — Paid from offers "Grocery fund (৳1,550)" and "Grocery fund + my pocket" for a buyer who holds cash (changing Bought by changes the cash shown), only pocket for one who holds none, and sends `paid_from: grocery_fund` ✅
+- [x] T19.7 web unit — saving, confirming, rejecting or withdrawing fund groceries marks the funds stale with no read now ✅
+- [x] T19.8 web integration — the Groceries table shows Paid from "Grocery fund" or "Grocery fund + pocket", and the source filter has Grocery fund; money put in is not a Groceries row ✅
 - [ ] T19.9 unit — a keeper's fund groceries wait for the owner or a manager _(not selected: T19.1 asserts waiting; T1.1 covers who confirms)_
 
 ### B20 — Nobody spends more than they hold

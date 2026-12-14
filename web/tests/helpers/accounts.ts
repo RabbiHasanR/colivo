@@ -102,11 +102,11 @@ export function loggedInAs(
  * since Phase 3, today's meals with only Rabbi living there, no open
  * change or away requests (Meals, owner and managers) and no default meals
  * (My profile, Home rules); since Phase 4, no entries waiting (Home, owner
- * and managers). One handler, so every test that starts with it keeps
- * working.
+ * and managers) and no funds (Expenses). One handler, so every test that
+ * starts with it keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting)$/,
+  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|funds)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/entries/waiting')) {
@@ -115,6 +115,9 @@ export const newHomeSetup = http.get(
         message: 'Entries waiting',
         data: [],
       });
+    }
+    if (path.endsWith('/funds')) {
+      return HttpResponse.json({ success: true, message: 'Funds', data: [] });
     }
     if (path.endsWith('/meal-defaults')) {
       return HttpResponse.json({

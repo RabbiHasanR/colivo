@@ -61,8 +61,9 @@ export default class EntriesService extends Service {
 
   /** Confirm a waiting entry (B3): it counts from now. */
   async confirm(id: string): Promise<void> {
-    await this.store.request(confirmEntry(id));
+    const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
     this.leaveWaiting(id);
+    this.fundsChanged(content.data);
     await this.totalsChanged();
   }
 
@@ -71,8 +72,11 @@ export default class EntriesService extends Service {
    * again; its answer updates the entry where it is shown.
    */
   async reject(id: string, fields: RejectFields): Promise<void> {
-    await this.store.request(rejectEntry(id, fields));
+    const { content } = await this.store.request<Doc<Entry>>(
+      rejectEntry(id, fields),
+    );
     this.leaveWaiting(id);
+    this.fundsChanged(content.data);
   }
 
   /**
@@ -80,7 +84,8 @@ export default class EntriesService extends Service {
    * read again; its answer updates the entry where it is shown.
    */
   async withdraw(id: string): Promise<void> {
-    await this.store.request(withdrawEntry(id));
+    const { content } = await this.store.request<Doc<Entry>>(withdrawEntry(id));
+    this.fundsChanged(content.data);
   }
 
   /** A decided entry no longer waits for me. */
@@ -95,6 +100,7 @@ export default class EntriesService extends Service {
       saveGroceries(fields),
     );
     const saved = content.data;
+    this.fundsChanged(saved);
     if (saved.status === 'waiting') this.showWaiting(saved);
     else await this.totalsChanged();
     return saved;
@@ -110,6 +116,14 @@ export default class EntriesService extends Service {
     );
     this.store.markStale('fund');
     return content.data;
+  }
+
+  /**
+   * A decided entry or groceries paid from a fund move its cash (B18, B19):
+   * the funds are read again when next shown, with no read now.
+   */
+  private fundsChanged(entry: Entry): void {
+    if (entry.fund) this.store.markStale('fund');
   }
 
   /**

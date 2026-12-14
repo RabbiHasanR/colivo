@@ -25,6 +25,29 @@ export function pocketText(mine: boolean): string {
   return mine ? 'My pocket' : 'Their pocket';
 }
 
+/** Paid from: the grocery fund and the buyer's pocket together (B21). */
+export const FUND_AND_POCKET = 'grocery_fund+pocket';
+
+/**
+ * Add groceries' Paid from for a buyer (B19): their pocket, and the
+ * grocery fund alone or with their pocket while they hold its cash.
+ */
+export function paidFromOptions(
+  mine: boolean,
+  held: string | undefined,
+): Array<{ value: string; label: string }> {
+  const pocket = { value: 'pocket', label: pocketText(mine) };
+  if (!held || Number(held) <= 0) return [pocket];
+  return [
+    pocket,
+    { value: 'grocery_fund', label: `Grocery fund (${formatTaka(held)})` },
+    {
+      value: FUND_AND_POCKET,
+      label: `Grocery fund + ${mine ? 'my' : 'their'} pocket`,
+    },
+  ];
+}
+
 /** Under Save groceries: who confirms the entry, by the saver's role (FR-75). */
 export function whoConfirmsText(role: string | undefined): string {
   if (role === 'owner') return 'As the owner your entry is saved right away.';
@@ -100,10 +123,11 @@ interface Row {
 
 /**
  * Where an entry's money came from, for the Source filter: the buyer's
- * pocket when all of it did (B1); shared money arrives with groups 4–6.
+ * pocket when all of it did (B1), else the grocery fund, the only shared
+ * money until Phase 5 (B19).
  */
 function sourceOf(entry: Row): string {
-  return entry.pocket_part === entry.amount ? 'pocket' : 'shared';
+  return entry.pocket_part === entry.amount ? 'pocket' : 'grocery_fund';
 }
 
 /** The Expenses filters (B6); '' is any. */
@@ -126,7 +150,10 @@ export function filterEntries<T extends Row>(
   );
 }
 
-/** A row's Paid from, for the person looking (B6). */
+/** A row's Paid from, for the person looking (B6, B19). */
 export function paidFromText(entry: Row, myId: string): string {
-  return pocketText(entry.member.id === myId);
+  if (sourceOf(entry) === 'pocket') return pocketText(entry.member.id === myId);
+  return Number(entry.pocket_part) > 0
+    ? 'Grocery fund + pocket'
+    : 'Grocery fund';
 }
