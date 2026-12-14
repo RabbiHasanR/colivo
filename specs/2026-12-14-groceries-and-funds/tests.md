@@ -43,8 +43,8 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [ ] T5.0 unit — October 2026 to the paisa and 0 with no billable meals _(not selected: already pinned by Phase 3's `test_cost_per_meal_matches_october_2026_to_the_paisa` and `test_cost_per_meal_is_0_with_no_billable_meals`)_
 - [x] T5.1 unit — `test_meal_month_shows_the_cost_per_meal_from_the_months_confirmed_groceries` ✅ (৳500 confirmed, ৳999 waiting, 3 billable meals: ৳166.67; Maruf 2 meals ৳333.33, Hijam 1 ৳166.67, all ৳500.00)
 - [x] T5.2 unit — `test_groceries_count_in_the_month_of_their_date` ✅ (31 Oct in October, 1 Nov in November)
-- [x] T5.3 web integration — the cost card shows ৳166.67 and "৳500 groceries ÷ 3 billable meals" (Phase 3's "—" test stays for no groceries)
-- [x] T5.4 web integration — By member shows each member's Cost and the All row
+- [x] T5.3 web integration — the cost card shows ৳166.67 and "৳500 groceries ÷ 3 billable meals" (Phase 3's "—" test stays for no groceries) ✅
+- [x] T5.4 web integration — By member shows each member's Cost and the All row ✅
 
 ### B6 — Expenses lists the month's groceries, filtered, with the total
 
