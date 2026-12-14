@@ -12,7 +12,7 @@ from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
-from app.modules.ledger.schemas import GroceryIn
+from app.modules.ledger.schemas import FundInIn, GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
@@ -1015,3 +1015,49 @@ def test_rejecting_money_put_in_for_someone_else_answers_403(
         "Only Hijam Shusil, who got the money, confirms this.",
     )
     assert session.get_one(Entry, uuid.UUID(sent["id"])).status == "waiting"
+
+
+def test_groceries_from_the_fund_answer_201_with_the_funds_share(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he sends POST /api/v1/entries/groceries for ৳450 paid from the
+          grocery fund
+    THEN  it answers 201 with the entry: ৳450 from the grocery fund cash he
+          holds, ৳0 from his pocket
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    ledger.record_fund_in(
+        session,
+        flat.maruf,
+        FundInIn(**fund_in_body(flat.maruf, session, funds, flat.maruf)),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, paid_from="grocery_fund"),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["fund"],
+        entry["shared_from"],
+        entry["shared_part"],
+        entry["pocket_part"],
+    ) == ("grocery", "held", "450.00", "0.00")

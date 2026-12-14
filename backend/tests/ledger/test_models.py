@@ -161,3 +161,50 @@ def test_a_keeper_link_never_ends_before_it_starts(
 
     with pytest.raises(IntegrityError, match="ck_fund_keeper_ended_on"):
         session.flush()
+
+
+@pytest.mark.parametrize(
+    ("case", "check"),
+    [
+        ("a shared part with no source", "ck_entry_shared"),
+        ("fund groceries with no fund", "ck_entry_fund"),
+        ("money put in with no fund", "ck_entry_fund"),
+        ("a holder on groceries", "ck_entry_holder"),
+        ("money put in with no holder", "ck_entry_holder"),
+        ("money put in with no receipt", "ck_entry_receipt"),
+        ("an unknown source", "ck_entry_shared_from"),
+    ],
+)
+def test_fund_cash_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, funds: Funds, case: str, check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, or his ৳450 put in the grocery
+          fund for Hijam, with one thing about whose cash made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    from_fund = {
+        "shared_from": "held",
+        "pocket_part": Decimal(0),
+        "fund_id": funds.grocery.id,
+    }
+    put_in = {
+        "kind": EntryKind.FUND_IN,
+        "note": None,
+        "fund_id": funds.grocery.id,
+        "holder_id": flat.hijam.id,
+    }
+    changes = {
+        "a shared part with no source": {"pocket_part": Decimal(400)},
+        "fund groceries with no fund": from_fund | {"fund_id": None},
+        "money put in with no fund": put_in | {"fund_id": None},
+        "a holder on groceries": {"holder_id": flat.hijam.id},
+        "money put in with no holder": put_in | {"holder_id": None},
+        "money put in with no receipt": put_in | {"receipt_id": None},
+        "an unknown source": from_fund | {"shared_from": "given"},
+    }[case]
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()

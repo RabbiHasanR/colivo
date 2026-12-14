@@ -19,6 +19,7 @@ from app.modules.ledger.models import (
     FundKeeper,
     FundKind,
     RejectReason,
+    SharedFrom,
 )
 from app.modules.ledger.schemas import (
     FundInIn,
@@ -986,3 +987,111 @@ def test_money_put_in_waits_for_its_holder_only(
         (entry.id, True)
     ]
     assert rabbis == []
+
+
+def holding(
+    session: Session,
+    funds: Funds,
+    holder: Membership,
+    amount: str,
+    clock: MovableClock,
+) -> None:
+    """``holder`` put ``amount`` of their own money in the grocery fund: held."""
+    service.record_fund_in(
+        session,
+        holder,
+        money_in(a_receipt(session, holder), funds, holder, amount=Decimal(amount)),
+        clock(),
+    )
+
+
+def test_groceries_from_the_fund_take_the_buyers_cash_at_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he records ৳450 of groceries paid from the grocery fund
+    THEN  they wait for the owner or a manager, all of it the fund's share,
+          none his pocket; and he holds ৳1,550 at once
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.HELD,
+        Decimal("450.00"),
+        Decimal(0),
+    )
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == Decimal("1550.00")
+
+
+@pytest.mark.parametrize("decision", ["rejected", "withdrawn"])
+def test_rejected_or_withdrawn_fund_groceries_give_the_cash_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund, holds ৳2,000 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  Rabbi rejects them, or Shusil withdraws them
+    THEN  Shusil holds ৳2,000 again
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+    entry, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    if decision == "rejected":
+        reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    else:
+        service.withdraw_entry(session, shusil, entry.id, clock())
+
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == Decimal("2000.00")
+
+
+def test_the_owner_records_groceries_from_marufs_fund_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; Rabbi (owner)
+          holds ৳500
+    WHEN  Rabbi records ৳450 of groceries bought by Maruf, paid from the
+          grocery fund
+    THEN  they are saved confirmed, and the cash comes from Maruf's: he holds
+          ৳550, Rabbi still ৳500
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    holding(session, funds, flat.rabbi, "500", clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            member_id=flat.maruf.id,
+            paid_from=PaidFrom.GROCERY_FUND,
+        ),
+        clock(),
+    )
+
+    assert entry.status == EntryStatus.CONFIRMED
+    cash = {
+        member.name: service.held_cash(session, funds.grocery.id, member.id)
+        for member in (flat.maruf, flat.rabbi)
+    }
+    assert cash == {"Maruf": Decimal("550.00"), "Rabbi Hasan": Decimal("500.00")}

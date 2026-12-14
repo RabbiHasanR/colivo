@@ -48,6 +48,7 @@ from app.modules.ledger.models import (
     Fund,
     FundKeeper,
     FundKind,
+    SharedFrom,
 )
 from app.modules.ledger.schemas import (
     EntriesOut,
@@ -57,6 +58,7 @@ from app.modules.ledger.schemas import (
     GroceryIn,
     KeepersIn,
     MemberRef,
+    PaidFrom,
     RejectIn,
 )
 
@@ -100,6 +102,21 @@ def fund_out(session: Session, fund: Fund) -> FundOut:
         kind=fund.kind,
         keepers=[MemberRef(id=keeper.id, name=keeper.name) for keeper in keepers],
     )
+
+
+def grocery_fund(session: Session, home_id: uuid.UUID) -> Fund:
+    """The home's grocery fund.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The fund.
+    """
+    return session.exec(
+        select(Fund).where(Fund.home_id == home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
 
 
 def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
@@ -245,13 +262,18 @@ def record_groceries(
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
     staff = recorder.role in STAFF
+    shared, fund_id = Decimal(0), None
+    if data.paid_from == PaidFrom.GROCERY_FUND:
+        shared, fund_id = data.amount, grocery_fund(session, recorder.home_id).id
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
         kind=EntryKind.GROCERY,
         occurred_on=data.occurred_on,
         amount=data.amount,
-        pocket_part=data.amount,
+        pocket_part=data.amount - shared,
+        shared_from=SharedFrom.HELD if shared else None,
+        fund_id=fund_id,
         member_id=buyer.id,
         note=data.items,
         receipt_id=data.receipt_id,
@@ -450,7 +472,9 @@ def same_fund_in(
 def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
     """The cash of a fund a member holds now, summed from entries (BR-23).
 
-    In: money put in they received, once confirmed.
+    In: money put in they received, once confirmed. Out: the shared part of
+    groceries they bought from it, waiting or confirmed, so a waiting spend
+    holds its cash at once and a rejected or withdrawn one gives it back.
 
     Args:
         session: The database session.
@@ -468,7 +492,15 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
             Entry.status == EntryStatus.CONFIRMED,
         )
     ).one()
-    return received or Decimal(0)
+    spent = session.exec(
+        select(func.sum(Entry.amount - Entry.pocket_part)).where(
+            Entry.fund_id == fund_id,
+            Entry.kind == EntryKind.GROCERY,
+            Entry.member_id == member_id,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+    ).one()
+    return (received or Decimal(0)) - (spent or Decimal(0))
 
 
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
