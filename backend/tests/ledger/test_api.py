@@ -14,7 +14,7 @@ from app.modules.ledger.models import Entry
 from app.modules.ledger.schemas import GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
-from tests.accounts.test_api import member_of_old_fort
+from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
@@ -83,6 +83,36 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
         "Maruf": "150.25",
     }
     assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: the owner chooses fund keepers")
+def test_the_owner_chooses_the_grocery_fund_keepers(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi signs up "Our Flat" and adds Maruf as a member
+    WHEN  he makes Maruf a keeper of the grocery fund
+    THEN  Maruf sees both funds: himself keeping the grocery fund, nobody
+          keeping the home fund
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    funds = client.get("/api/v1/funds").json()["data"]
+    grocery = next(fund for fund in funds if fund["kind"] == "grocery")
+
+    kept = client.put(
+        f"/api/v1/funds/{grocery['id']}/keepers", json={"membership_ids": [maruf_id]}
+    )
+
+    assert kept.status_code == 200, kept.text
+    log_in_member(
+        client, redis_client, clock, session.get_one(Membership, uuid.UUID(maruf_id))
+    )
+    seen = client.get("/api/v1/funds").json()["data"]
+    assert [(fund["kind"], fund["keepers"]) for fund in seen] == [
+        ("grocery", [{"id": maruf_id, "name": "Maruf"}]),
+        ("home", []),
+    ]
 
 
 def groceries_body(
