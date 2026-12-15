@@ -290,9 +290,9 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 
 ### B29 — Money with shoppers on the Grocery fund tab, Give money and Home
 
-- [x] T29.1 unit — `test_funds_show_money_with_shoppers` (rows A to Z: the month's given and latest give day, spent with waiting, left, handing back, can spend; settled this month is listed with ৳0 left; nothing this month and nothing left is not listed; another month's gives are not in Given)
-- [x] T29.2 unit — `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` (held ৳140 + ৳500 with Maruf: total ৳640, with shoppers ৳500, running low)
-- [x] T29.3 unit — `test_spent_from_the_fund_lists_spends_of_held_cash_only` (a spend of given money is not in `spent` or `spent_total`)
+- [x] T29.1 unit — `test_funds_show_money_with_shoppers` ✅ (rows A to Z: the month's given and latest give day, spent with waiting, left, handing back, can spend; settled this month is listed with ৳0 left; nothing this month and nothing left is not listed; another month's gives are not in Given)
+- [x] T29.2 unit — `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` ✅ (held ৳140 + ৳500 with Maruf: total ৳640, with shoppers ৳500, running low)
+- [x] T29.3 unit — `test_spent_from_the_fund_lists_spends_of_held_cash_only` ✅ (a spend of given money is not in `spent` or `spent_total`)
 - [x] T29.4 web integration — the Grocery fund tab shows In the fund ৳140, With shoppers "৳500 · Maruf", the shopper row "Given for groceries, not spent" under Who holds the funds, and With shoppers: "৳500 · 11 Oct", "৳450 (waiting)", ৳50, Settled, "৳80 handing back · waiting"
 - [x] T29.5 web integration — the you-hold card shows "Plus ৳500 given to Maruf for shopping", and no line when nobody holds given money
 - [x] T29.6 web integration — Home's Grocery fund in and out lists "Given for groceries · spent ৳1,450", by Rabbi, Settled, or "৳50 left" (D5)

@@ -197,14 +197,35 @@ class HolderOut(BaseModel):
     cash: Decimal
 
 
+class ShopperOut(BaseModel):
+    """Grocery money given to a shopper: the month's and what is left now (B29)."""
+
+    id: uuid.UUID
+    name: str
+    # Given in the month, and the day of the month's latest give.
+    given: Decimal
+    given_on: date | None
+    # Spent from it in the month, and whether some of that still waits.
+    spent: Decimal
+    spent_waiting: bool
+    # With them now, a hand-back still waiting included.
+    left: Decimal
+    # Handed back, waiting for the holder to confirm it: locked.
+    handing_back: Decimal
+    # What they can still spend: what is left, less what they hand back.
+    can_spend: Decimal
+
+
 class FundOut(BaseModel):
     """A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."""
 
     id: uuid.UUID
     kind: FundKind
     keepers: list[MemberRef]
-    # All its holders hold now.
+    # All of it now: what its holders hold, and the money with shoppers.
     total: Decimal
+    held: Decimal
+    with_shoppers_total: Decimal
     holders: list[HolderOut]
     # The month's money put in, latest first; the total counts confirmed ones.
     put_in: list[EntryOut]
@@ -212,8 +233,10 @@ class FundOut(BaseModel):
     # The month's groceries paid from it, latest first, and its share of them.
     spent: list[EntryOut]
     spent_total: Decimal
-    # The grocery fund holds under ৳500 (FR-70).
+    # The grocery fund's holders hold under ৳500 (FR-70).
     running_low: bool
+    # Money given to shoppers, A to Z: those with some this month or left now.
+    with_shoppers: list[ShopperOut]
 
 
 class KeepersIn(BaseModel):

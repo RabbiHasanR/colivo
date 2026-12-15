@@ -2189,3 +2189,129 @@ def test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refu
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)
     assert service.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
+
+
+def test_funds_show_money_with_shoppers(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the grocery fund. In November he gave Maruf
+          ৳300 on 5 Nov and ৳200 on 11 Nov; Maruf spent ৳420 (waiting) and
+          hands ৳50 back (waiting). He gave Hijam ৳300 on 2 Nov, which she
+          spent. On 1 Dec he gave Babu ৳100, and Shusil ৳50, which she spent
+    WHEN  November's funds are read on 1 Dec
+    THEN  With shoppers lists Babu, Hijam and Maruf, A to Z: what each was
+          given and spent in November, and what each has now; Shusil, with
+          nothing in November and nothing left, isn't listed
+    """
+    holding(session, funds, flat.rabbi, "3000", clock)
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+
+    def gives(shopper: Membership, amount: int, day: date) -> None:
+        data = give(funds, shopper, amount=Decimal(amount), occurred_on=day)
+        service.record_give(session, flat.rabbi, data, clock())
+
+    def spends(shopper: Membership, amount: int, day: date) -> None:
+        data = groceries(
+            a_receipt(session, shopper),
+            amount=Decimal(amount),
+            occurred_on=day,
+            paid_from=PaidFrom.GIVEN,
+        )
+        service.record_groceries(session, shopper, data, clock())
+
+    gives(flat.maruf, 300, date(2026, 11, 5))
+    gives(flat.maruf, 200, date(2026, 11, 11))
+    spends(flat.maruf, 420, date(2026, 11, 12))
+    back = hand_back(funds, flat.rabbi, amount=Decimal(50))
+    service.record_handover(session, flat.maruf, back, clock())
+    gives(flat.hijam, 300, date(2026, 11, 2))
+    spends(flat.hijam, 300, date(2026, 11, 3))
+    clock.now = clock.now.replace(month=12, day=1)
+    gives(babu, 100, date(2026, 12, 1))
+    gives(shusil, 50, date(2026, 12, 1))
+    spends(shusil, 50, date(2026, 12, 1))
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (
+            each.name,
+            each.given,
+            each.given_on,
+            each.spent,
+            each.spent_waiting,
+            each.left,
+            each.handing_back,
+            each.can_spend,
+        )
+        for each in grocery.with_shoppers
+    ] == [
+        ("Babu", 0, None, 0, False, 100, 0, 100),
+        ("Hijam Shusil", 300, date(2026, 11, 2), 300, False, 0, 0, 0),
+        ("Maruf", 500, date(2026, 11, 11), 420, True, 80, 50, 30),
+    ]
+
+
+def test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi held ৳640 of the grocery fund and gave Maruf ৳500 of it
+    WHEN  the funds are read
+    THEN  the grocery fund holds ৳640: ৳140 with its holders, ৳500 with
+          shoppers; it runs low, as its holders hold under ৳500
+    """
+    holding(session, funds, flat.rabbi, "640", clock)
+    service.record_give(session, flat.rabbi, give(funds, flat.maruf), clock())
+
+    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (
+        grocery.total,
+        grocery.held,
+        grocery.with_shoppers_total,
+        grocery.running_low,
+    ) == (640, 140, 500, True)
+
+
+def test_spent_from_the_fund_lists_spends_of_held_cash_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund: he spent ৳300 of it on
+          groceries, and gave Maruf ৳500, who spent ৳420 of that
+    WHEN  the funds are read
+    THEN  Spent from the fund lists Rabbi's ৳300 only, its total ৳300;
+          Maruf's spend shows under With shoppers
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(300),
+            paid_from=PaidFrom.GROCERY_FUND,
+        ),
+        clock(),
+    )
+    service.record_give(session, flat.rabbi, give(funds, flat.maruf), clock())
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+
+    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert [(each.member.name, each.shared_part) for each in grocery.spent] == [
+        ("Rabbi Hasan", 300)
+    ]
+    assert grocery.spent_total == 300

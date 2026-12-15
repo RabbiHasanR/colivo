@@ -5,6 +5,7 @@ specs/data-model.md → Money storage and → Groceries and funds.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -73,6 +74,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     PaidFrom,
     RejectIn,
+    ShopperOut,
 )
 
 # Money put in and a handover are confirmed by the holder who gets it (FR-75,
@@ -130,7 +132,8 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         month: The 1st of the month whose money put in and spends are listed.
 
     Returns:
-        The fund; its total is what its holders hold.
+        The fund; its total is what its holders hold and the money with
+        shoppers.
     """
     keepers = session.exec(
         select(Membership)
@@ -174,26 +177,23 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         )
     ).all()
     put_in = [entry for entry in moved if entry.kind == EntryKind.FUND_IN]
-    spent = [entry for entry in moved if entry.kind == EntryKind.GROCERY]
-    shoppers = session.exec(
-        select(Entry.member_id)
-        .where(Entry.fund_id == fund.id, Entry.kind == EntryKind.GIVE)
-        .distinct()
-    ).all()
-    # Everything its holders hold, and the money given out not yet spent,
-    # a hand-back waiting included.
-    total = sum((holder.cash for holder in holders), Decimal("0.00")) + sum(
-        (
-            given_cash(session, fund.id, each) + handing_back(session, fund.id, each)
-            for each in shoppers
-        ),
-        Decimal("0.00"),
-    )
+    # Spends of money given show under With shoppers instead.
+    spent = [
+        entry
+        for entry in moved
+        if entry.kind == EntryKind.GROCERY and entry.shared_from == SharedFrom.HELD
+    ]
+    shoppers = with_shoppers(session, fund.id, moved)
+    held = sum((holder.cash for holder in holders), Decimal("0.00"))
+    # The money given out not yet spent, a hand-back waiting included.
+    out = sum((shopper.left for shopper in shoppers), Decimal("0.00"))
     return FundOut(
         id=fund.id,
         kind=fund.kind,
         keepers=[MemberRef(id=keeper.id, name=keeper.name) for keeper in keepers],
-        total=total,
+        total=held + out,
+        held=held,
+        with_shoppers_total=out,
         holders=holders,
         put_in=[entry_out(session, entry, viewer) for entry in put_in],
         # Money put in counts once its holder confirms it.
@@ -206,8 +206,74 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         spent_total=sum(
             (entry.amount - entry.pocket_part for entry in spent), Decimal("0.00")
         ),
-        running_low=fund.kind == FundKind.GROCERY and total < GROCERY_FUND_LOW,
+        running_low=fund.kind == FundKind.GROCERY and held < GROCERY_FUND_LOW,
+        with_shoppers=shoppers,
     )
+
+
+def with_shoppers(
+    session: Session, fund_id: uuid.UUID, moved: Sequence[Entry]
+) -> list[ShopperOut]:
+    """Money given to shoppers from a fund, A to Z (B29).
+
+    A shopper is listed while they have some left, or when they were given
+    or spent some in the month.
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        moved: The fund's entries of the month, waiting or confirmed.
+
+    Returns:
+        Each shopper's month: given and spent; and what they have now.
+    """
+    ever_given = (
+        select(Entry.member_id)
+        .where(Entry.fund_id == fund_id, Entry.kind == EntryKind.GIVE)
+        .distinct()
+    )
+    shoppers = session.exec(
+        select(Membership)
+        .where(col(Membership.id).in_(ever_given))
+        .order_by(Membership.name)
+    )
+    rows = []
+    for shopper in shoppers:
+        gives = [
+            entry
+            for entry in moved
+            if entry.kind == EntryKind.GIVE and entry.member_id == shopper.id
+        ]
+        spends = [
+            entry
+            for entry in moved
+            if entry.kind == EntryKind.GROCERY
+            and entry.shared_from == SharedFrom.GIVEN
+            and entry.member_id == shopper.id
+        ]
+        can_spend = given_cash(session, fund_id, shopper.id)
+        locked = handing_back(session, fund_id, shopper.id)
+        if not (gives or spends or can_spend or locked):
+            continue
+        rows.append(
+            ShopperOut(
+                id=shopper.id,
+                name=shopper.name,
+                given=sum((entry.amount for entry in gives), Decimal("0.00")),
+                given_on=max((entry.occurred_on for entry in gives), default=None),
+                spent=sum(
+                    (entry.amount - entry.pocket_part for entry in spends),
+                    Decimal("0.00"),
+                ),
+                spent_waiting=any(
+                    entry.status == EntryStatus.WAITING for entry in spends
+                ),
+                left=can_spend + locked,
+                handing_back=locked,
+                can_spend=can_spend,
+            )
+        )
+    return rows
 
 
 def grocery_fund(session: Session, home_id: uuid.UUID) -> Fund:
