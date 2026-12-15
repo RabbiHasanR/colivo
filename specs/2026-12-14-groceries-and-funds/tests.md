@@ -255,7 +255,7 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 - [x] T26.4 unit — `test_a_give_from_the_home_fund_is_refused` ✅ (400)
 - [x] T26.5 unit — `test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused` ✅ (400; parametrised: both kinds, both dates)
 - [x] T26.6 unit — `test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap` ✅ (two sessions, one saved, one refused; parametrised: give, hand-back)
-- [x] T26.7 web integration — Give money shows the API's refusal (400, 403, 404, 409) and keeps what was typed (loop over cases)
+- [x] T26.7 web integration — Give money shows the API's refusal (400, 403, 404, 409) and keeps what was typed (loop over cases) ✅
 - [ ] T26.8 integration — `POST /entries/give` by a non-holder answers 403 _(not selected: T26.3 raises the 403 in the service; the router adds nothing)_
 
 ### B27 — The shopper spends the money given, + their pocket above it

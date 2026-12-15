@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
@@ -13,10 +14,12 @@ import { newId } from '../../utils/ids';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
+import { refusalFrom, type Refusal } from '../../utils/refusal';
 import StatCard from '../home/stat-card';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Field from '../ui/field';
+import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
@@ -43,6 +46,7 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
   @tracked id = newId();
   @tracked shopperId = '';
   @tracked amount = '';
+  @tracked refusal: Refusal | null = null;
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
@@ -87,6 +91,10 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
       : 'Give money';
   }
 
+  get fieldErrors(): Record<string, string[]> {
+    return this.refusal?.fieldErrors ?? {};
+  }
+
   @action setShopper(value: string): void {
     this.shopperId = value;
   }
@@ -100,13 +108,22 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     event.preventDefault();
     const { fund } = this;
     if (!fund) return;
-    await this.entries.give({
-      id: this.id,
-      fund_id: fund.id,
-      member_id: this.shopperId,
-      occurred_on: todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE),
-      amount: this.amount,
-    });
+    try {
+      await this.entries.give({
+        id: this.id,
+        fund_id: fund.id,
+        member_id: this.shopperId,
+        occurred_on: todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE),
+        amount: this.amount,
+      });
+    } catch (error) {
+      // Not given: the form keeps what was typed, and the same id goes
+      // with the next try.
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+      return;
+    }
+    this.refusal = null;
     // Given: the next give is another one.
     this.id = newId();
     this.shopperId = '';
@@ -131,7 +148,12 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
               data-test-cash-you-hold
             />
           </div>
-          <Field @label="Who is shopping" data-test-field="member_id" as |id|>
+          <Field
+            @label="Who is shopping"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
+            as |id|
+          >
             <Select
               id={{id}}
               @options={{this.shoppers}}
@@ -140,7 +162,12 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
               data-test-give-shopper
             />
           </Field>
-          <Field @label="Amount (৳)" data-test-field="amount" as |id|>
+          <Field
+            @label="Amount (৳)"
+            @errors={{get this.fieldErrors "amount"}}
+            data-test-field="amount"
+            as |id|
+          >
             <TextInput
               id={{id}}
               inputmode="decimal"
@@ -149,6 +176,9 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
               data-test-give-amount
             />
           </Field>
+          {{#if this.refusal.message}}
+            <FormError data-test-give-error>{{this.refusal.message}}</FormError>
+          {{/if}}
           <div>
             <Button
               type="submit"

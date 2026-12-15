@@ -1,8 +1,9 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { click, fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { me } from 'colivo-web/tests/helpers/accounts';
+import { loggedInAs, me } from 'colivo-web/tests/helpers/accounts';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   type GiveFields,
@@ -144,4 +145,47 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     await click('[data-test-save-give]');
     assert.notStrictEqual(sent[1]!.id, sent[0]!.id);
   });
+
+  const refusals = [
+    // [status, the API's words]
+    [400, "You can't give more than the cash you hold."],
+    [403, 'Only a grocery fund holder gives grocery money.'],
+    [404, 'Member not found.'],
+    [409, 'That entry was already saved with other details.'],
+  ] as const;
+  for (const [status, words] of refusals) {
+    test(`shows the API's refusal and keeps what was typed (${status})`, async function (assert) {
+      // GIVEN the API refuses the give with ${status}: ${words}
+      // WHEN  Shusil gives Maruf ৳5,000
+      // THEN  Give money shows the API's words; Maruf and ৳5,000 stay
+      worker.use(
+        http.post('*/api/v1/entries/give', () =>
+          HttpResponse.json(
+            { success: false, message: words, errors: [words] },
+            { status },
+          ),
+        ),
+        // A 403 re-reads who is logged in; Shusil's role is unchanged.
+        loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
+      );
+      this.owner.lookup('service:session').me = me('member', {
+        id: SHUSIL.id,
+        name: 'Shusil',
+      });
+      this.owner.lookup('service:funds').shown = funds;
+      await render(
+        <template>
+          <GiveMoneyPage @members={{members}} @now={{now}} />
+        </template>,
+      );
+      await fillIn('[data-test-give-shopper]', MARUF.id);
+      await fillIn('[data-test-give-amount]', '5000');
+
+      await click('[data-test-save-give]');
+
+      assert.dom('[data-test-give-error]').hasText(words);
+      assert.dom('[data-test-give-shopper]').hasValue(MARUF.id);
+      assert.dom('[data-test-give-amount]').hasValue('5000');
+    });
+  }
 });
