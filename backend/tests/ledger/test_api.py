@@ -186,11 +186,6 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
     assert (grocery["put_in_total"], grocery["spent_total"]) == ("2000.00", "450.00")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a holder gives grocery money; the shopper spends it "
-    "and hands the leftover back",
-)
 def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     client: TestClient,
     session: Session,
