@@ -202,9 +202,37 @@ def test_fund_cash_checks_refuse_impossible_rows(
         "a holder on groceries": {"holder_id": flat.hijam.id},
         "money put in with no holder": put_in | {"holder_id": None},
         "money put in with no receipt": put_in | {"receipt_id": None},
-        "an unknown source": from_fund | {"shared_from": "given"},
+        "an unknown source": from_fund | {"shared_from": "gift"},
     }[case]
     session.add(grocery_row(session, flat.maruf, **changes))
 
     with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize("kind", [EntryKind.GIVE, EntryKind.HANDOVER])
+def test_a_give_or_handover_names_two_different_people(
+    session: Session, flat: Flat, funds: Funds, kind: EntryKind
+) -> None:
+    """
+    GIVEN a ৳500 give, or a handover, of the grocery fund's cash
+    WHEN  it is saved with Maruf on both sides
+    THEN  the database refuses it
+    """
+    session.add(
+        grocery_row(
+            session,
+            flat.maruf,
+            kind=kind,
+            note=None,
+            receipt_id=None,
+            amount=Decimal(500),
+            pocket_part=Decimal(0),
+            shared_from="held",
+            fund_id=funds.grocery.id,
+            holder_id=flat.maruf.id,
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_entry_two_people"):
         session.flush()

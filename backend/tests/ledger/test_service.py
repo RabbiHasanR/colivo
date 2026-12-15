@@ -25,6 +25,7 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     FundInIn,
+    GiveIn,
     GroceryIn,
     HolderRole,
     KeepersIn,
@@ -1445,3 +1446,75 @@ def test_running_low_when_the_grocery_fund_holds_under_500(
     grocery, home = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
 
     assert (grocery.running_low, home.running_low) == (low, False)
+
+
+def give(funds: Funds, shopper: Membership, **changes: Any) -> GiveIn:
+    """৳500 of the grocery fund given to ``shopper`` today, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": funds.grocery.id,
+        "member_id": shopper.id,
+        "occurred_on": TODAY,
+        "amount": Decimal(500),
+    }
+    return GiveIn(**(fields | changes))
+
+
+def test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳2,000 of it
+    WHEN  she gives Maruf ৳500 for groceries
+    THEN  it is saved confirmed, with nobody to decide it; she holds ৳1,500,
+          Maruf can spend ৳500, and the fund still holds ৳2,000
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+
+    entry, _ = service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (entry.kind, entry.status, entry.decided_by) == (
+        EntryKind.GIVE,
+        EntryStatus.CONFIRMED,
+        None,
+    )
+    assert (entry.member.name, entry.holder) == (
+        "Maruf",
+        MemberRef(id=shusil.id, name="Shusil"),
+    )
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == Decimal(1500)
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(500)
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    assert grocery.total == Decimal(2000)
+
+
+@pytest.mark.parametrize("kind", ["give"])
+def test_an_id_sent_again_with_other_details_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund and gave Maruf ৳500
+    WHEN  a give with the same id is sent for ৳400
+    THEN  it is refused with 409 "That entry was already saved with other
+          details.", and the saved one is unchanged
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    first, _ = service.record_give(
+        session, flat.rabbi, give(funds, flat.maruf), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session,
+            flat.rabbi,
+            give(funds, flat.maruf, id=first.id, amount=Decimal(400)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    assert session.get_one(Entry, first.id).amount == Decimal(500)

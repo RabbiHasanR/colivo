@@ -1273,3 +1273,161 @@ def test_funds_of_a_month_the_page_doesnt_offer_answer_400(
         400,
         "Choose a month from November 2026 to November 2026.",
     )
+
+
+def maruf_holds_2000(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """Maruf keeps the grocery fund and holds ৳2,000 of it, put in himself."""
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    ledger.record_fund_in(
+        session,
+        flat.maruf,
+        FundInIn(**fund_in_body(flat.maruf, session, funds, flat.maruf)),
+        clock(),
+    )
+
+
+def give_body(funds: Funds, shopper: Membership, **changes: Any) -> dict[str, Any]:
+    """৳500 of the grocery fund given to ``shopper`` today, with any field changed."""
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(funds.grocery.id),
+        "member_id": str(shopper.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "500.00",
+    } | changes
+
+
+def test_a_keepers_give_answers_201_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he sends POST /api/v1/entries/give for ৳500 to Hijam
+    THEN  it answers 201 "Money given" with the confirmed give: Hijam the
+          shopper, Maruf the giver, nothing for anyone to decide
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post("/api/v1/entries/give", json=give_body(funds, flat.hijam))
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Money given")
+    entry = body["data"]
+    assert (entry["kind"], entry["status"], entry["fund"]) == (
+        "give",
+        "confirmed",
+        "grocery",
+    )
+    assert entry["member"] == {"id": str(flat.hijam.id), "name": "Hijam Shusil"}
+    assert entry["holder"] == {"id": str(flat.maruf.id), "name": "Maruf"}
+    assert (entry["can_confirm"], entry["can_withdraw"]) == (False, False)
+
+
+def test_a_give_sent_again_answers_200_and_is_saved_once(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund and gave Hijam ৳500
+    WHEN  the same give is sent again, as on a slow connection
+    THEN  it answers 200 with the saved give; Maruf holds ৳1,500
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = give_body(funds, flat.hijam)
+    client.post("/api/v1/entries/give", json=body)
+
+    response = client.post("/api/v1/entries/give", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["id"] == body["id"]
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(1500)
+
+
+@pytest.mark.parametrize(
+    "amount", ["0", "-1", "1.234"], ids=["৳0", "below ৳0", "3 decimals"]
+)
+def test_a_bad_give_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    amount: str,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund
+    WHEN  he gives Hijam ৳0, below ৳0 or an amount with 3 decimals
+    THEN  it answers 422, and nothing is given
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/give", json=give_body(funds, flat.hijam, amount=amount)
+    )
+
+    assert response.status_code == 422
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(2000)
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [("fund", "Fund not found."), ("shopper", "Member not found.")],
+)
+def test_a_give_from_another_homes_fund_or_to_its_member_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds; Maruf
+          holds ৳2,000 of Our Flat's grocery fund
+    WHEN  Maruf gives ৳500 from Old Fort's grocery fund, or to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is given
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_grocery = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
+    maruf_holds_2000(session, clock, flat, funds)
+    changes = {
+        "fund": {"fund_id": str(old_fort_grocery.id)},
+        "shopper": {"member_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/give", json=give_body(funds, flat.hijam, **changes)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(2000)

@@ -68,18 +68,24 @@ class FundKeeper(TableBase, table=True):
 
 
 class EntryKind(StrEnum):
-    """What an entry records. Group 5 adds `give` and `handover`."""
+    """What an entry records."""
 
     GROCERY = "grocery"
     # Money a member put into a fund, received by a holder (FR-68).
     FUND_IN = "fund_in"
+    # Grocery money a holder gives a shopper (FR-69).
+    GIVE = "give"
+    # Cash handed to a holder: a shopper's leftover (FR-105).
+    HANDOVER = "handover"
 
 
 class SharedFrom(StrEnum):
-    """Which cash of the spender pays an entry's shared part. Group 5 adds `given`."""
+    """Which cash of the spender pays an entry's shared part."""
 
     # The fund cash the spender holds (BR-23).
     HELD = "held"
+    # Money a holder gave them for groceries (FR-69).
+    GIVEN = "given"
 
 
 class EntryStatus(StrEnum):
@@ -132,6 +138,11 @@ class Entry(TableBase, table=True):
         ),
         # The other side: who received money put in; groceries have none.
         CheckConstraint("(kind = 'grocery') = (holder_id IS NULL)", name="holder"),
+        # Money given or handed over goes from one person to another.
+        CheckConstraint(
+            "kind NOT IN ('give', 'handover') OR holder_id <> member_id",
+            name="two_people",
+        ),
         CheckConstraint(
             "kind NOT IN ('grocery', 'fund_in') OR receipt_id IS NOT NULL",
             name="receipt",
@@ -175,9 +186,11 @@ class Entry(TableBase, table=True):
     shared_from: SharedFrom | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     # Which fund's cash moved.
     fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
-    # Whose entry: the buyer of groceries, the member who put money in.
+    # Whose entry: the buyer of groceries, the member who put money in, the
+    # shopper given money, the shopper handing it back.
     member_id: uuid.UUID = Field(foreign_key="membership.id")
-    # The other side: the holder who received money put in.
+    # The other side: the holder who received money put in, who gave grocery
+    # money, who receives a handover.
     holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     # Groceries' items.
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]

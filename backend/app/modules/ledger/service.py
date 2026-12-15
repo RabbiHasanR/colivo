@@ -58,6 +58,7 @@ from app.modules.ledger.schemas import (
     EntryOut,
     FundInIn,
     FundOut,
+    GiveIn,
     GroceryIn,
     HolderOut,
     HolderRole,
@@ -163,7 +164,15 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
     ).all()
     put_in = [entry for entry in moved if entry.kind == EntryKind.FUND_IN]
     spent = [entry for entry in moved if entry.kind == EntryKind.GROCERY]
-    total = sum((holder.cash for holder in holders), Decimal("0.00"))
+    shoppers = session.exec(
+        select(Entry.member_id)
+        .where(Entry.fund_id == fund.id, Entry.kind == EntryKind.GIVE)
+        .distinct()
+    ).all()
+    # Everything its holders hold, and the money given out not yet spent.
+    total = sum((holder.cash for holder in holders), Decimal("0.00")) + sum(
+        (given_cash(session, fund.id, each) for each in shoppers), Decimal("0.00")
+    )
     return FundOut(
         id=fund.id,
         kind=fund.kind,
@@ -333,7 +342,16 @@ def record_groceries(
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_groceries(saved, recorder, buyer, data):
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.GROCERY,
+            member_id=buyer.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+            note=data.items,
+            receipt_id=data.receipt_id,
+        ):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, recorder), False
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
@@ -400,39 +418,6 @@ def fund_part(
     return shared
 
 
-def same_groceries(
-    saved: Entry, recorder: Membership, buyer: Membership, data: GroceryIn
-) -> bool:
-    """Whether a save sent again is the one already saved (B9).
-
-    Args:
-        saved: The entry saved with the sent id.
-        recorder: Who sends it now.
-        buyer: Who bought them, as sent.
-        data: What is sent.
-
-    Returns:
-        True when it is the same home, buyer, day, amount, items and receipt.
-    """
-    return (
-        saved.home_id,
-        saved.kind,
-        saved.member_id,
-        saved.occurred_on,
-        saved.amount,
-        saved.note,
-        saved.receipt_id,
-    ) == (
-        recorder.home_id,
-        EntryKind.GROCERY,
-        buyer.id,
-        data.occurred_on,
-        data.amount,
-        data.items,
-        data.receipt_id,
-    )
-
-
 def check_entry_date(
     session: Session, home_id: uuid.UUID, day: date, now: datetime, what: str
 ) -> None:
@@ -484,7 +469,17 @@ def record_fund_in(
     holder = get_member(session, recorder.home_id, data.holder_id or recorder.id)
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_fund_in(saved, recorder, giver, holder, data):
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.FUND_IN,
+            fund_id=data.fund_id,
+            member_id=giver.id,
+            holder_id=holder.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+            receipt_id=data.receipt_id,
+        ):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, recorder), False
     if not holds_fund(session, holder, fund):
@@ -544,52 +539,13 @@ def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
     return link is not None
 
 
-def same_fund_in(
-    saved: Entry,
-    recorder: Membership,
-    giver: Membership,
-    holder: Membership,
-    data: FundInIn,
-) -> bool:
-    """Whether money put in sent again is the one already saved (NFR-08).
-
-    Args:
-        saved: The entry saved with the sent id.
-        recorder: Who sends it now.
-        giver: Who gave it, as sent.
-        holder: Who got it, as sent.
-        data: What is sent.
-
-    Returns:
-        True when it is the same home, fund, people, day, amount and receipt.
-    """
-    return (
-        saved.home_id,
-        saved.kind,
-        saved.fund_id,
-        saved.member_id,
-        saved.holder_id,
-        saved.occurred_on,
-        saved.amount,
-        saved.receipt_id,
-    ) == (
-        recorder.home_id,
-        EntryKind.FUND_IN,
-        data.fund_id,
-        giver.id,
-        holder.id,
-        data.occurred_on,
-        data.amount,
-        data.receipt_id,
-    )
-
-
 def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
     """The cash of a fund a member holds now, summed from entries (BR-23).
 
     In: money put in they received, once confirmed. Out: the shared part of
     groceries they bought from it, waiting or confirmed, so a waiting spend
-    holds its cash at once and a rejected or withdrawn one gives it back.
+    holds its cash at once and a rejected or withdrawn one gives it back;
+    and grocery money they gave.
 
     Args:
         session: The database session.
@@ -615,7 +571,110 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
     ).one()
-    return (received or Decimal("0.00")) - (spent or Decimal("0.00"))
+    gave = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.fund_id == fund_id,
+            Entry.kind == EntryKind.GIVE,
+            Entry.holder_id == member_id,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+    ).one()
+    return (
+        (received or Decimal("0.00"))
+        - (spent or Decimal("0.00"))
+        - (gave or Decimal("0.00"))
+    )
+
+
+def record_give(
+    session: Session, giver: Membership, data: GiveIn, now: datetime
+) -> tuple[EntryOut, bool]:
+    """Give a shopper grocery money from the cash the giver holds (B25).
+
+    It moves at once from the giver's cash to money with the shopper; nobody
+    confirms it (the holder hands it over in person).
+
+    Args:
+        session: The database session.
+        giver: The holder giving it.
+        data: The money and the shopper.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    fund = get_fund(session, giver.home_id, data.fund_id)
+    # Two gives at once, or two sends of one, wait for each other on the
+    # giver's row (NFR-08).
+    get_member(session, giver.home_id, giver.id, lock=True)
+    shopper = get_member(session, giver.home_id, data.member_id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=giver.home_id,
+            kind=EntryKind.GIVE,
+            fund_id=fund.id,
+            member_id=shopper.id,
+            holder_id=giver.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+        ):
+            raise HTTPException(409, ID_USED)
+        return entry_out(session, saved, giver), False
+    entry = Entry(
+        id=data.id,
+        home_id=giver.home_id,
+        kind=EntryKind.GIVE,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=Decimal(0),
+        # The giver's held cash pays it.
+        shared_from=SharedFrom.HELD,
+        fund_id=fund.id,
+        member_id=shopper.id,
+        holder_id=giver.id,
+        status=EntryStatus.CONFIRMED,
+        created_by=giver.id,
+    )
+    session.add(entry)
+    session.commit()
+    return entry_out(session, entry, giver), True
+
+
+def same_entry(saved: Entry, **sent: object) -> bool:
+    """Whether a save sent again is the one already saved (NFR-08).
+
+    Args:
+        saved: The entry saved with the sent id.
+        **sent: Its columns as sent now: who, what, when and how much.
+
+    Returns:
+        True when every one of them matches the saved entry.
+    """
+    return all(getattr(saved, column) == value for column, value in sent.items())
+
+
+def given_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
+    """The money given to a shopper they can still spend (B27).
+
+    Args:
+        session: The database session.
+        fund_id: The fund it was given from.
+        member_id: The shopper.
+
+    Returns:
+        The money, 0 with none.
+    """
+    given = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.fund_id == fund_id,
+            Entry.kind == EntryKind.GIVE,
+            Entry.member_id == member_id,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+    ).one()
+    return given or Decimal("0.00")
 
 
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:

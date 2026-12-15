@@ -20,6 +20,7 @@ from app.modules.ledger.schemas import (
     EntryOut,
     FundInIn,
     FundOut,
+    GiveIn,
     GroceryIn,
     KeepersIn,
     RejectIn,
@@ -61,6 +62,26 @@ def record_fund_in(
         raise HTTPException(403, NOT_YOUR_MONEY_IN)
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/give")
+def record_give(
+    request: Request,
+    response: Response,
+    data: GiveIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Give a shopper grocery money: 201, or 200 for a retry (B25).
+
+    Who holds the grocery fund is checked in the service: it depends on its
+    keepers.
+    """
+    entry, saved_now = service.record_give(session, membership, data, clock())
+    set_response_message(request, "Money given")
     response.status_code = 201 if saved_now else 200
     return entry
 

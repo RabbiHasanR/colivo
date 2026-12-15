@@ -88,6 +88,18 @@ class FundInIn(BaseModel):
     receipt_id: uuid.UUID
 
 
+class GiveIn(BaseModel):
+    """Grocery money a holder gives a shopper, from the cash they hold (FR-69)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # The shopper.
+    member_id: uuid.UUID
+    occurred_on: date
+    amount: Amount
+
+
 class RejectIn(BaseModel):
     """Why an entry is rejected, and an optional note for the sender (FR-91)."""
 

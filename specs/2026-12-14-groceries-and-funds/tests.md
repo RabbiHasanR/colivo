@@ -234,13 +234,13 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 
 ### B25 — A holder gives grocery money; it moves at once, with no confirmation
 
-- [x] T25.1 unit — `test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once` (Shusil holds ৳2,000, gives Maruf ৳500: confirmed, no decider; Shusil holds ৳1,500, Maruf can spend ৳500; the fund's total stays ৳2,000)
-- [x] T25.2 unit (test_models) — `test_a_give_or_handover_names_two_different_people` (the CHECK; parametrised: give, handover)
-- [x] T25.3 integration — `POST /api/v1/entries/give` by a keeper answers 201 confirmed, `kind` give, the shopper as `member`, the giver as `holder`, `can_confirm` and `can_withdraw` false
-- [x] T25.4 integration — the same give sent again answers 200 with the saved entry, saved once
-- [x] T25.5 unit — `test_an_id_sent_again_with_other_details_is_refused` (409; parametrised: give, hand-back)
-- [x] T25.6 integration — `POST /entries/give` with amount 0, −1 or 1.234 answers 422 (parametrised)
-- [x] T25.7 integration — another home's fund or shopper answers 404 (parametrised)
+- [x] T25.1 unit — `test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once` ✅ (Shusil holds ৳2,000, gives Maruf ৳500: confirmed, no decider; Shusil holds ৳1,500, Maruf can spend ৳500; the fund's total stays ৳2,000)
+- [x] T25.2 unit (test_models) — `test_a_give_or_handover_names_two_different_people` ✅ (the CHECK; parametrised: give, handover)
+- [x] T25.3 integration — `POST /api/v1/entries/give` by a keeper answers 201 confirmed, `kind` give, the shopper as `member`, the giver as `holder`, `can_confirm` and `can_withdraw` false ✅
+- [x] T25.4 integration — the same give sent again answers 200 with the saved entry, saved once ✅
+- [x] T25.5 unit — `test_an_id_sent_again_with_other_details_is_refused` ✅ (409; parametrised: give, hand-back)
+- [x] T25.6 integration — `POST /entries/give` with amount 0, −1 or 1.234 answers 422 (parametrised) ✅
+- [x] T25.7 integration — another home's fund or shopper answers 404 (parametrised) ✅
 - [x] T25.8 web integration — Give money shows "Grocery fund cash you hold ৳1,500" and "you can give up to ৳1,500"; Who is shopping lists the current members other than me, A to Z; the button reads "Give ৳500 to Maruf"; it sends id, fund_id, member_id, today's date and amount
 - [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id
 - [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too
