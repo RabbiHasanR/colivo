@@ -4,6 +4,7 @@ import {
   click,
   currentURL,
   fillIn,
+  findAll,
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
@@ -409,4 +410,32 @@ module('Acceptance | funds', function (hooks) {
       );
     });
   }
+  test("a member holding the grocery fund chooses who gave money put in from Home's card", async function (assert) {
+    // GIVEN Shusil, a member, holds the grocery fund; Rabbi, Maruf and
+    //       Shusil are the current members; she is logged in
+    // WHEN  on Home she presses + Money put in and says she got it
+    // THEN  Who gave it lists the current members, A to Z
+    worker.use(
+      loggedInAs('member', { id: SHUSIL.id, name: SHUSIL.name }),
+      waitingEntriesApi([]),
+      publicMembersApi([owner, MARUF, SHUSIL]),
+      ...fundsApi([
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        }),
+        homeFund(),
+      ]),
+    );
+    await visit('/');
+    await click('[data-test-money-put-in]');
+    await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
+
+    assert.deepEqual(
+      findAll('[data-test-who-gave-it] option').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['Maruf', 'Rabbi Hasan', 'Shusil'],
+    );
+  });
 });

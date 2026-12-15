@@ -44,19 +44,8 @@ export default class AuthenticatedExpensesRoute extends Route {
     return {
       month: asked,
       funds,
-      members: this.choosesMembers(funds) ? await this.currentMembers() : [],
+      members: this.choosesMembers(funds) ? await this.members.current() : [],
     };
-  }
-
-  /**
-   * The current members: the owner and managers read everyone and keep the
-   * active; a member reads the directory, which lists only current members
-   * (B80).
-   */
-  private async currentMembers(): Promise<Array<{ id: string; name: string }>> {
-    if (!this.session.isOwnerOrManager) return this.members.directory();
-    const members = await this.members.list();
-    return members.filter((member) => member.status === 'active');
   }
 
   override setupController(

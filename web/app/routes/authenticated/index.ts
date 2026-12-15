@@ -66,7 +66,7 @@ export default class AuthenticatedIndexRoute extends Route {
     // (B18), and says who gave money they got (B17).
     const holds = Boolean(heldBy(fundOf(read, 'grocery'), me.membership.id));
     const [, members] = holds
-      ? await Promise.all([this.entries.readWaiting(), this.members.list()])
+      ? await Promise.all([this.entries.readWaiting(), this.members.current()])
       : [null, []];
     return {
       me,
@@ -74,7 +74,7 @@ export default class AuthenticatedIndexRoute extends Route {
       runsHome,
       month: thisMonthLabel(new Date(), DEFAULT_TIME_ZONE),
       funds: read,
-      members: members.filter((member) => member.status === 'active'),
+      members,
     };
   }
 

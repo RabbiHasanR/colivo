@@ -70,6 +70,17 @@ export default class MembersService extends Service {
     return content.data;
   }
 
+  /**
+   * The current members, to choose from: the owner and managers read
+   * everyone and keep the active; a member reads the directory, which
+   * lists only current members (B80).
+   */
+  async current(): Promise<Array<{ id: string; name: string }>> {
+    if (!this.session.isOwnerOrManager) return this.directory();
+    const members = await this.list();
+    return members.filter((member) => member.status === 'active');
+  }
+
   /** The current members, as another member sees them (B80). */
   async directory(): Promise<PublicMember[]> {
     const { content } =
