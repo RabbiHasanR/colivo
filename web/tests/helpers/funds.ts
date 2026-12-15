@@ -30,12 +30,15 @@ export const PEOPLE: Member[] = [owner, HIJAM, MARUF, SHUSIL];
 const EMPTY = {
   keepers: [],
   total: '0.00',
+  held: '0.00',
+  with_shoppers_total: '0.00',
   holders: [],
   put_in: [],
   put_in_total: '0.00',
   spent: [],
   spent_total: '0.00',
   running_low: false,
+  with_shoppers: [],
 };
 
 /** Our Flat's grocery fund, empty, with any field changed. */

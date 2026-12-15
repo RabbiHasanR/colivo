@@ -194,16 +194,19 @@ export const schemas = [
     can_withdraw: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
-  // and out (group 4).
+  // and out (group 4), and the money with shoppers (group 5).
   resource<Schemas['FundOut']>('fund', {
     kind: true,
     keepers: true,
     total: true,
+    held: true,
+    with_shoppers_total: true,
     holders: true,
     put_in: true,
     put_in_total: true,
     spent: true,
     spent_total: true,
     running_low: true,
+    with_shoppers: true,
   }),
 ];

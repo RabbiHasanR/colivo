@@ -1583,6 +1583,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/give": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Give
+         * @description Give a shopper grocery money: 201, or 200 for a retry (B25).
+         *
+         *     Who holds the grocery fund is checked in the service: it depends on its
+         *     keepers.
+         */
+        post: operations["record_give_api_v1_entries_give_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Handover
+         * @description Hand money given back to a holder: 201, or 200 for a retry (B28).
+         */
+        post: operations["record_handover_api_v1_entries_handover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/waiting": {
         parameters: {
             query?: never;
@@ -2345,10 +2388,10 @@ export interface components {
         };
         /**
          * EntryKind
-         * @description What an entry records. Group 5 adds `give` and `handover`.
+         * @description What an entry records.
          * @enum {string}
          */
-        EntryKind: "grocery" | "fund_in";
+        EntryKind: "grocery" | "fund_in" | "give" | "handover";
         /**
          * EntryOut
          * @description One entry, as everyone in the home sees it.
@@ -2453,6 +2496,10 @@ export interface components {
             keepers: components["schemas"]["MemberRef"][];
             /** Total */
             total: string;
+            /** Held */
+            held: string;
+            /** With Shoppers Total */
+            with_shoppers_total: string;
             /** Holders */
             holders: components["schemas"]["HolderOut"][];
             /** Put In */
@@ -2465,6 +2512,36 @@ export interface components {
             spent_total: string;
             /** Running Low */
             running_low: boolean;
+            /** With Shoppers */
+            with_shoppers: components["schemas"]["ShopperOut"][];
+        };
+        /**
+         * GiveIn
+         * @description Grocery money a holder gives a shopper, from the cash they hold (FR-69).
+         */
+        GiveIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
         };
         /**
          * GridAwayOut
@@ -2595,6 +2672,41 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HandoverFrom
+         * @description Which cash of the sender is handed over. Group 6 adds the cash held.
+         * @enum {string}
+         */
+        HandoverFrom: "given";
+        /**
+         * HandoverIn
+         * @description Cash handed to a holder of the fund, who confirms it (FR-105).
+         */
+        HandoverIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            from: components["schemas"]["HandoverFrom"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
         };
         /**
          * HealthOut
@@ -3474,10 +3586,10 @@ export interface components {
         };
         /**
          * PaidFrom
-         * @description Where groceries were paid from. Group 5 adds money given.
+         * @description Where groceries were paid from.
          * @enum {string}
          */
-        PaidFrom: "pocket" | "grocery_fund";
+        PaidFrom: "pocket" | "grocery_fund" | "given";
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -3928,10 +4040,37 @@ export interface components {
         };
         /**
          * SharedFrom
-         * @description Which cash of the spender pays an entry's shared part. Group 5 adds `given`.
+         * @description Which cash of the spender pays an entry's shared part.
          * @enum {string}
          */
-        SharedFrom: "held";
+        SharedFrom: "held" | "given";
+        /**
+         * ShopperOut
+         * @description Grocery money given to a shopper: the month's and what is left now (B29).
+         */
+        ShopperOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Given */
+            given: string;
+            /** Given On */
+            given_on: string | null;
+            /** Spent */
+            spent: string;
+            /** Spent Waiting */
+            spent_waiting: boolean;
+            /** Left */
+            left: string;
+            /** Handing Back */
+            handing_back: string;
+            /** Can Spend */
+            can_spend: string;
+        };
         /**
          * SignUpIn
          * @description The owner's sign-up: who they are, their code and their new home.
@@ -7809,6 +7948,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FundInIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_give_api_v1_entries_give_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_handover_api_v1_entries_handover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoverIn"];
             };
         };
         responses: {
