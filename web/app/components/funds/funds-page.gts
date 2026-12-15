@@ -86,6 +86,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
             @label="In the fund"
             @value={{formatTaka grocery.total}}
             @note={{if grocery.running_low "Running low" ""}}
+            @low={{grocery.running_low}}
             data-test-fund-card="in"
           />
           <StatCard

@@ -48,6 +48,15 @@ export function paidFromOptions(
   ];
 }
 
+/**
+ * Under Paid from, while the grocery fund is offered
+ * (colivo-design/web/WebExpenses.html, B21).
+ */
+export function twoPlacesHint(mine: boolean): string {
+  const pocket = mine ? 'my' : 'their';
+  return `Paid from two places? Pick a "+ ${pocket} pocket" option: one entry, one receipt. The shared money is used first (never more than is there) and only the pocket part is credited.`;
+}
+
 /** Under Save groceries: who confirms the entry, by the saver's role (FR-75). */
 export function whoConfirmsText(role: string | undefined): string {
   if (role === 'owner') return 'As the owner your entry is saved right away.';

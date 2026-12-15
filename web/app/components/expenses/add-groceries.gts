@@ -10,6 +10,7 @@ import { todayIn } from '../../utils/dates';
 import {
   FUND_AND_POCKET,
   paidFromOptions,
+  twoPlacesHint,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
@@ -105,6 +106,13 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   get paidFrom(): SelectOption[] {
     return paidFromOptions(this.boughtBy === this.myId, this.held);
+  }
+
+  /** How to pay from two places, once the grocery fund is offered (B21). */
+  get paidFromHint(): string | undefined {
+    return this.paidFrom.length > 1
+      ? twoPlacesHint(this.boughtBy === this.myId)
+      : undefined;
   }
 
   get paidFromValue(): string {
@@ -272,7 +280,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             />
           </Field>
         {{/if}}
-        <Field @label="Paid from" as |id|>
+        <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
           <Select
             id={{id}}
             @options={{this.paidFrom}}
