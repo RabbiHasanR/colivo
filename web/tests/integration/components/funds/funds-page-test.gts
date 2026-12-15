@@ -70,6 +70,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       ...fundsApi([
         groceryFund({
           total: '140.00',
+          held: '140.00',
           running_low: true,
           holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
           put_in: [putIn],
@@ -136,6 +137,91 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       'Rabbi Hasan',
       'Owner',
       '৳3,120',
+    ]);
+  });
+
+  test('the Grocery fund tab shows the grocery money with shoppers', async function (assert) {
+    // GIVEN Shusil (a keeper) holds ৳140, running low; given for groceries:
+    //       Hijam ৳500 on 10 Dec, ৳420 spent (waiting) and handing the ৳80
+    //       left back; Maruf ৳500 on 11 Dec, not spent; Rabbi ৳1,450 on
+    //       2 Dec, all spent
+    // WHEN  the Grocery fund tab shows December
+    // THEN  In the fund reads ৳140 and With shoppers "৳580 Hijam and
+    //       Maruf"; Who holds the funds adds Hijam's ৳80 and Maruf's ৳500,
+    //       "not spent", for a total of ৳720; With shoppers lists each
+    //       shopper's given, spent and left, or Settled
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        total: '720.00',
+        held: '140.00',
+        running_low: true,
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        with_shoppers: [
+          shopper(HIJAM, '500.00', {
+            given_on: '2026-12-10',
+            spent: '420.00',
+            spent_waiting: true,
+            left: '80.00',
+            handing_back: '80.00',
+            can_spend: '0.00',
+          }),
+          shopper(MARUF),
+          shopper(owner, '1450.00', {
+            given_on: '2026-12-02',
+            spent: '1450.00',
+            left: '0.00',
+            can_spend: '0.00',
+          }),
+        ],
+        with_shoppers_total: '580.00',
+      }),
+      homeFund(),
+    ];
+    await render(<template><FundsPage /></template>);
+
+    const cells = (row: string) =>
+      findAll(`${row} :is(th, td)`).map((each) => each.textContent?.trim());
+    const shopperRow = (id: string) =>
+      [
+        `[data-test-shopper="${id}"] [data-test-shopper-given]`,
+        `[data-test-shopper="${id}"] [data-test-shopper-spent]`,
+        `[data-test-shopper="${id}"] [data-test-shopper-left]`,
+      ].map((cell) => findAll(cell)[0]?.textContent?.trim());
+    assert
+      .dom('[data-test-fund-card="in"]')
+      .hasText('In the fund ৳140 Running low');
+    assert
+      .dom('[data-test-fund-card="with-shoppers"]')
+      .hasText('With shoppers ৳580 Hijam and Maruf');
+    assert.deepEqual(cells('[data-test-holders="grocery"] tbody tr'), [
+      'Rabbi Hasan',
+      'Owner',
+      '৳0',
+      'Shusil',
+      'Fund keeper',
+      '৳140',
+      'Hijam Shusil',
+      'Given for groceries',
+      '৳80',
+      'Maruf',
+      'Given for groceries, not spent',
+      '৳500',
+    ]);
+    assert.dom('[data-test-holders="grocery"] tfoot').hasText('Total ৳720');
+    assert.deepEqual(shopperRow(HIJAM.id), [
+      '৳500 · 10 Dec',
+      '৳420 (waiting)',
+      '৳80',
+    ]);
+    assert
+      .dom(`[data-test-shopper="${HIJAM.id}"] [data-test-handing-back]`)
+      .hasText('৳80 handing back · waiting');
+    assert.deepEqual(shopperRow(MARUF.id), ['৳500 · 11 Dec', '৳0', '৳500']);
+    assert.deepEqual(shopperRow(owner.id), [
+      '৳1,450 · 2 Dec',
+      '৳1,450',
+      'Settled',
     ]);
   });
 

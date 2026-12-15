@@ -1,3 +1,4 @@
+import { dayMonth } from './dates';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 
@@ -102,11 +103,13 @@ export interface InOutRow {
 
 /**
  * A fund's money in and out in its month, latest first (B24); on the same
- * day, spends come before money put in.
+ * day, spends come before money put in, then the money given that day
+ * (B29): "Given for groceries · spent ৳450", Settled or "৳50 left".
  */
 export function inAndOut(fund: {
   put_in: readonly Moved[];
   spent: readonly Moved[];
+  with_shoppers: readonly (Given & { id: string; name: string })[];
 }): InOutRow[] {
   const row = (entry: Moved, isIn: boolean): InOutRow => ({
     id: entry.id,
@@ -116,9 +119,25 @@ export function inAndOut(fund: {
     amount: isIn ? takaIn(entry.amount) : takaOut(entry.shared_part),
     isIn,
   });
+  const given: InOutRow[] = [];
+  for (const shopper of fund.with_shoppers) {
+    // Given in an earlier month: nothing moved this month.
+    if (!shopper.given_on) continue;
+    given.push({
+      id: shopper.id,
+      occurred_on: shopper.given_on,
+      what: `Given for groceries · spent ${formatTaka(shopper.spent)}`,
+      who: firstName(shopper.name),
+      amount: isNone(shopper.left)
+        ? 'Settled'
+        : `${formatTaka(shopper.left)} left`,
+      isIn: false,
+    });
+  }
   return [
     ...fund.spent.map((entry) => row(entry, false)),
     ...fund.put_in.map((entry) => row(entry, true)),
+    ...given,
   ].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
 }
 
@@ -145,4 +164,45 @@ export function withShoppers(fund: {
     amount: formatTaka(fund.with_shoppers_total),
     names: namesText(out.map((each) => firstName(each.name))),
   };
+}
+
+/** Grocery money given to a shopper, as the funds list it (B29). */
+interface Given {
+  given: string;
+  given_on: string | null;
+  spent: string;
+  spent_waiting: boolean;
+  left: string;
+  handing_back: string;
+}
+
+/** Who holds the funds: a shopper's row, "Given for groceries, not spent". */
+export function shopperRoleText(shopper: Given): string {
+  return isNone(shopper.spent)
+    ? 'Given for groceries, not spent'
+    : 'Given for groceries';
+}
+
+/** With shoppers' Given: "৳500 · 11 Dec", the month's latest give day. */
+export function givenText(shopper: Given): string {
+  const amount = formatTaka(shopper.given);
+  return shopper.given_on
+    ? `${amount} · ${dayMonth(shopper.given_on)}`
+    : amount;
+}
+
+/** With shoppers' Spent: "৳450 (waiting)" while a spend waits. */
+export function shopperSpentText(shopper: Given): string {
+  const amount = formatTaka(shopper.spent);
+  return shopper.spent_waiting ? `${amount} (waiting)` : amount;
+}
+
+/** With shoppers' Left: the money left, or Settled with none. */
+export function leftText(shopper: Given): string {
+  return isNone(shopper.left) ? 'Settled' : formatTaka(shopper.left);
+}
+
+/** A hand-back waiting for its holder: "৳80 handing back · waiting" (B28). */
+export function handingBackText(amount: string): string {
+  return `${formatTaka(amount)} handing back · waiting`;
 }

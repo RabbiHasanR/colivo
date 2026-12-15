@@ -146,6 +146,45 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     assert.notStrictEqual(sent[1]!.id, sent[0]!.id);
   });
 
+  test('Money with members now lists each shopper with grocery money left', async function (assert) {
+    // GIVEN Hijam has ৳80 left of money given to him and Maruf ৳500; Rabbi
+    //       spent all he was given
+    // WHEN  Give money shows
+    // THEN  Money with members now lists Hijam ৳80 and Maruf ৳500, each
+    //       "Groceries" from the "Grocery fund"; not Rabbi
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        with_shoppers: [
+          shopper(HIJAM, '500.00', { spent: '420.00', left: '80.00' }),
+          shopper(MARUF),
+          shopper(owner, '1450.00', { spent: '1450.00', left: '0.00' }),
+        ],
+        with_shoppers_total: '580.00',
+      }),
+      homeFund(),
+    ];
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert.deepEqual(
+      findAll('[data-test-with-members] tbody tr').map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) =>
+          cell.textContent?.trim(),
+        ),
+      ),
+      [
+        ['Hijam', 'Groceries', 'Grocery fund', '৳80'],
+        ['Maruf', 'Groceries', 'Grocery fund', '৳500'],
+      ],
+    );
+  });
+
   const refusals = [
     // [status, the API's words]
     [400, "You can't give more than the cash you hold."],

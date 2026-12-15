@@ -10,11 +10,17 @@ import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
 import {
   fundOf,
+  givenText,
+  handingBackText,
   heldBy,
   holderRoleText,
   isNone,
+  leftText,
+  shopperRoleText,
+  shopperSpentText,
   takaIn,
   takaOut,
+  withShoppers,
 } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { firstName } from '../../utils/names';
@@ -124,11 +130,21 @@ export default class FundsPage extends Component<FundsPageSignature> {
         <div class="flex flex-wrap gap-3">
           <StatCard
             @label="In the fund"
-            @value={{formatTaka grocery.total}}
+            @value={{formatTaka grocery.held}}
             @note={{if grocery.running_low "Running low" ""}}
             @low={{grocery.running_low}}
             data-test-fund-card="in"
           />
+          {{#let (withShoppers grocery) as |out|}}
+            {{#if out}}
+              <StatCard
+                @label="With shoppers"
+                @value={{out.amount}}
+                @note={{out.names}}
+                data-test-fund-card="with-shoppers"
+              />
+            {{/if}}
+          {{/let}}
           <StatCard
             @label="Put in this month"
             @value={{formatTaka grocery.put_in_total}}
@@ -285,6 +301,21 @@ export default class FundsPage extends Component<FundsPageSignature> {
                             </td>
                           </tr>
                         {{/each}}
+                        {{#each fund.with_shoppers as |shopper|}}
+                          {{#unless (isNone shopper.left)}}
+                            <tr class="border-t border-divider">
+                              <th scope="row" class="{{CELL}} font-medium">
+                                {{shopper.name}}
+                              </th>
+                              <td class="{{CELL}} text-muted">
+                                {{shopperRoleText shopper}}
+                              </td>
+                              <td class="{{CELL}} text-right">
+                                {{formatTaka shopper.left}}
+                              </td>
+                            </tr>
+                          {{/unless}}
+                        {{/each}}
                       </tbody>
                       <tfoot>
                         <tr class="border-t-2 border-line font-semibold">
@@ -321,6 +352,9 @@ export default class FundsPage extends Component<FundsPageSignature> {
                     <thead>
                       <tr>
                         <th scope="col" class={{HEAD}}>Shopper</th>
+                        <th scope="col" class={{HEAD}}>Given</th>
+                        <th scope="col" class={{HEAD}}>Spent</th>
+                        <th scope="col" class={{HEAD}}>Left</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -339,6 +373,23 @@ export default class FundsPage extends Component<FundsPageSignature> {
                               >Hand back</Button>
                             {{/if}}
                           </th>
+                          <td class={{CELL}} data-test-shopper-given>
+                            {{givenText shopper}}
+                          </td>
+                          <td class={{CELL}} data-test-shopper-spent>
+                            {{shopperSpentText shopper}}
+                          </td>
+                          <td class={{CELL}}>
+                            <span data-test-shopper-left>
+                              {{leftText shopper}}
+                            </span>
+                            {{#unless (isNone shopper.handing_back)}}
+                              <span
+                                class="block text-xs text-muted"
+                                data-test-handing-back
+                              >{{handingBackText shopper.handing_back}}</span>
+                            {{/unless}}
+                          </td>
                         </tr>
                       {{/each}}
                     </tbody>

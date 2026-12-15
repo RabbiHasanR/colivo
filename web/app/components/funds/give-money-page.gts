@@ -9,7 +9,7 @@ import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
-import { fundOf, heldBy, withShoppers } from '../../utils/funds';
+import { fundOf, heldBy, isNone, withShoppers } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
@@ -19,10 +19,15 @@ import StatCard from '../home/stat-card';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import Field from '../ui/field';
+import ScrollBox from '../ui/scroll-box';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+
+const HEAD =
+  'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
+const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 
 interface GiveMoneyPageSignature {
   Args: {
@@ -68,6 +73,13 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     return out
       ? `Plus ${out.amount} out with ${out.names} · you ${upTo}`
       : `You ${upTo}`;
+  }
+
+  /** Money with members now: each shopper with grocery money left (B29). */
+  get withMembers(): Fund['with_shoppers'] {
+    return (this.fund?.with_shoppers ?? []).filter(
+      (each) => !isNone(each.left),
+    );
   }
 
   /** Who is shopping: the current members but me, A to Z. */
@@ -188,5 +200,44 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
         </Stack>
       </form>
     </Card>
+    {{#if this.withMembers.length}}
+      <Card
+        class="flex min-w-0 flex-col overflow-hidden"
+        aria-label="Money with members now"
+      >
+        <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
+          Money with members now
+        </h2>
+        <ScrollBox>
+          <table
+            class="w-full border-collapse text-sm tabular-nums"
+            data-test-with-members
+          >
+            <thead>
+              <tr>
+                <th scope="col" class={{HEAD}}>Member</th>
+                <th scope="col" class={{HEAD}}>For</th>
+                <th scope="col" class={{HEAD}}>From</th>
+                <th scope="col" class="{{HEAD}} text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each this.withMembers as |shopper|}}
+                <tr class="border-t border-divider">
+                  <th scope="row" class="{{CELL}} font-medium">
+                    {{firstName shopper.name}}
+                  </th>
+                  <td class={{CELL}}>Groceries</td>
+                  <td class={{CELL}}>Grocery fund</td>
+                  <td class="{{CELL}} text-right">
+                    {{formatTaka shopper.left}}
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </ScrollBox>
+      </Card>
+    {{/if}}
   </template>
 }

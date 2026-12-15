@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
-import { fundOf, heldBy } from '../../utils/funds';
+import { fundOf, heldBy, withShoppers } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import Button, { buttonClasses } from '../ui/button';
 import PutMoneyIn from './put-money-in';
@@ -37,6 +37,14 @@ export default class YouHoldCard extends Component<YouHoldCardSignature> {
     return fund && mine ? { fund, cash: mine.cash } : undefined;
   }
 
+  /** "Plus ৳500 given to Maruf for shopping", while some is out (B29). */
+  get givenOut(): string | undefined {
+    const out = this.holding && withShoppers(this.holding.fund);
+    return out
+      ? `Plus ${out.amount} given to ${out.names} for shopping`
+      : undefined;
+  }
+
   @action putMoneyIn(): void {
     this.puttingIn = true;
   }
@@ -60,6 +68,11 @@ export default class YouHoldCard extends Component<YouHoldCardSignature> {
                 class="font-display text-[32px] font-semibold tabular-nums"
                 data-test-held
               >{{formatTaka holding.cash}}</span>
+              {{#if this.givenOut}}
+                <span class="text-[13px]" data-test-given-out>
+                  {{this.givenOut}}
+                </span>
+              {{/if}}
             </div>
             <div class="flex flex-wrap gap-2">
               <LinkTo

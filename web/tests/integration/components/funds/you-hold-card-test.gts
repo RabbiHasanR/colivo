@@ -12,6 +12,7 @@ import {
   holder,
   homeFund,
   keeper,
+  shopper,
 } from 'colivo-web/tests/helpers/funds';
 import FundInOut from 'colivo-web/components/funds/fund-in-out';
 import YouHoldCard from 'colivo-web/components/funds/you-hold-card';
@@ -153,4 +154,110 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       }
     });
   }
+  const given = [
+    // [the case, the money with shoppers, the line under the cash]
+    [
+      'given to Maruf',
+      [shopper(MARUF)],
+      'Plus ৳500 given to Maruf for shopping',
+    ],
+    [
+      'all settled',
+      [
+        shopper(MARUF, '500.00', {
+          spent: '500.00',
+          left: '0.00',
+          can_spend: '0.00',
+        }),
+      ],
+      null,
+    ],
+  ] as const;
+  for (const [name, withShoppers, line] of given) {
+    test(`the card says the money given out for shopping (${name})`, async function (assert) {
+      // GIVEN Shusil holds ৳140 of the grocery fund; money ${name}
+      // WHEN  Shusil sees Home
+      // THEN  ${line ? `the card reads "${line}"` : 'the card has no such line'}
+      this.owner.lookup('service:session').me = me('member', {
+        id: SHUSIL.id,
+        name: SHUSIL.name,
+      });
+      this.owner.lookup('service:funds').shown = [
+        groceryFund({
+          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+          with_shoppers: [...withShoppers],
+          with_shoppers_total: line ? '500.00' : '0.00',
+        }),
+        homeFund(),
+      ];
+
+      await render(<template><YouHoldCard /></template>);
+
+      if (line) {
+        assert.dom('[data-test-given-out]').hasText(line);
+      } else {
+        assert.dom('[data-test-given-out]').doesNotExist();
+      }
+    });
+  }
+  test("Home's in and out lists the grocery money given this month, settled or with what is left", async function (assert) {
+    // GIVEN Shusil holds the grocery fund; this month Rabbi was given ৳1,450
+    //       on 2 Dec and spent it all, Maruf ৳500 on 11 Dec and spent
+    //       ৳450; Hijam still has ৳300 given last month; Hijam spent ৳620
+    //       from the fund on 10 Dec
+    // WHEN  Shusil sees Home
+    // THEN  the in and out lists, latest first, "Given for groceries ·
+    //       spent ৳450" by Maruf with "৳50 left", the spend, and "Given for
+    //       groceries · spent ৳1,450" by Rabbi, Settled; nothing for Hijam
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: SHUSIL.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        spent: [
+          entry({
+            id: 'hijams',
+            occurred_on: '2026-12-10',
+            member: HIJAM,
+            amount: '620.00',
+            pocket_part: '0.00',
+            shared_part: '620.00',
+            shared_from: 'held',
+            fund: 'grocery',
+            note: 'Vegetables, eggs',
+            status: 'confirmed',
+          }),
+        ],
+        spent_total: '620.00',
+        with_shoppers: [
+          shopper(HIJAM, '0.00', { given_on: null, left: '300.00' }),
+          shopper(MARUF, '500.00', { spent: '450.00', left: '50.00' }),
+          shopper(owner, '1450.00', {
+            given_on: '2026-12-02',
+            spent: '1450.00',
+            left: '0.00',
+          }),
+        ],
+        with_shoppers_total: '350.00',
+      }),
+      homeFund(),
+    ];
+
+    await render(<template><FundInOut /></template>);
+
+    assert.deepEqual(
+      findAll('[data-test-in-out] tbody tr').map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) =>
+          cell.textContent?.trim(),
+        ),
+      ),
+      [
+        ['11 Dec', 'Given for groceries · spent ৳450', 'Maruf', '৳50 left'],
+        ['10 Dec', 'Vegetables, eggs', 'Hijam', '−৳620'],
+        ['2 Dec', 'Given for groceries · spent ৳1,450', 'Rabbi', 'Settled'],
+      ],
+    );
+  });
 });

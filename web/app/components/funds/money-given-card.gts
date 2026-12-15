@@ -7,7 +7,7 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
-import { fundOf, isNone } from '../../utils/funds';
+import { fundOf, handingBackText, isNone } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import HandBackDialog from './hand-back-dialog';
 
@@ -71,10 +71,9 @@ export default class MoneyGivenCard extends Component {
             >For groceries · {{formatTaka this.mine.left}}</span>
             <span class="text-xs" data-test-given-from>From the grocery fund</span>
             {{#if this.waiting}}
-              <span class="text-xs" data-test-handing-back>{{formatTaka
+              <span class="text-xs" data-test-handing-back>{{handingBackText
                   this.mine.handing_back
-                }}
-                handing back · waiting</span>
+                }}</span>
             {{/if}}
           </span>
           {{#if this.canSpend}}
