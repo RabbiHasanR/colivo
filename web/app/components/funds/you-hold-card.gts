@@ -77,7 +77,7 @@ export default class YouHoldCard extends Component<YouHoldCardSignature> {
             <div class="flex flex-wrap gap-2">
               <LinkTo
                 @route="authenticated.expenses.give"
-                class={{buttonClasses "secondary"}}
+                class={{(buttonClasses)}}
                 data-test-give-for-groceries
               >Give for groceries</LinkTo>
               <LinkTo

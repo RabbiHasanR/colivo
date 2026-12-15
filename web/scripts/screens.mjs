@@ -365,6 +365,26 @@ function fund(id, kind, changes = {}) {
     spent: [],
     spent_total: '0.00',
     running_low: false,
+    // Group 5: the cash its holders hold, and the money with shoppers.
+    held: changes.total ?? '0.00',
+    with_shoppers: [],
+    with_shoppers_total: '0.00',
+    ...changes,
+  };
+}
+
+/** Grocery money given to `who` (group 5), none of it spent yet. */
+function shopper([id, name], given, changes = {}) {
+  return {
+    id,
+    name,
+    given,
+    given_on: '2026-12-11',
+    spent: '0.00',
+    spent_waiting: false,
+    left: given,
+    handing_back: '0.00',
+    can_spend: given,
     ...changes,
   };
 }
@@ -1089,6 +1109,58 @@ const STAFF_AWAY = [
   AWAY['away-days'][1],
 ];
 
+/**
+ * Group 5, as the keeper Maruf sees it (WebGroceryFund.html,
+ * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500; Rabbi spent all
+ * ৳1,450 he was given.
+ */
+const GIVEN_FUNDS = [
+  {
+    ...API.funds[0],
+    total: '640.00',
+    held: '140.00',
+    with_shoppers: [
+      shopper(HIJAM, '500.00'),
+      shopper(RABBI, '1450.00', {
+        given_on: '2026-12-02',
+        spent: '1450.00',
+        left: '0.00',
+        can_spend: '0.00',
+      }),
+    ],
+    with_shoppers_total: '500.00',
+  },
+  API.funds[1],
+];
+
+/**
+ * Group 5, as the shopper Maruf sees it (WebMemberHome.html): Hijam and
+ * Rabbi hold the grocery fund; Maruf was given ৳500 and spent ৳420.
+ */
+const SHOPPER_FUNDS = [
+  {
+    ...API.funds[0],
+    keepers: [],
+    total: '640.00',
+    held: '560.00',
+    running_low: false,
+    holders: [
+      holder(HIJAM, 'manager', '560.00'),
+      holder(RABBI, 'owner', '0.00'),
+    ],
+    with_shoppers: [
+      shopper(MARUF, '500.00', {
+        spent: '420.00',
+        spent_waiting: true,
+        left: '80.00',
+        can_spend: '80.00',
+      }),
+    ],
+    with_shoppers_total: '80.00',
+  },
+  API.funds[1],
+];
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -1127,6 +1199,45 @@ const PAGES = [
     ...asMember('expenses-fund-pocket', '/expenses'),
     height: 1000,
     select: ['[data-test-groceries-paid-from]', 'grocery_fund+pocket'],
+  },
+  // Phase 4, group 5: money given for groceries, on the Grocery fund tab,
+  // Give money and Home, for the keeper who gave it and the shopper.
+  {
+    name: 'expenses-funds-given',
+    path: '/expenses/funds',
+    loggedIn: true,
+    height: 1400,
+    api: { funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('give', '/expenses/give'),
+    api: { ...MEMBER, funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('home-keeper-given', '/'),
+    height: 1200,
+    api: { ...MEMBER, funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('home-given', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+  },
+  {
+    ...asMember('hand-back', '/'),
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+    click: '[data-test-hand-back]',
+  },
+  {
+    ...asMember('expenses-funds-shopper', '/expenses/funds'),
+    height: 1300,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+  },
+  {
+    ...asMember('expenses-given-pocket', '/expenses'),
+    height: 1000,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+    select: ['[data-test-groceries-paid-from]', 'given+pocket'],
   },
   {
     name: 'meals-cost',

@@ -25,6 +25,10 @@ import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 
+/** Under Amount (colivo-design/web/WebGiveMoney.html, D2). */
+const RULES =
+  "You can't give more than the cash you hold, even if another holder has more. Leftover is handed back to a grocery fund holder, who confirms it.";
+
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
@@ -93,14 +97,26 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     ];
   }
 
-  /** "Give ৳500 to Maruf" once both are chosen. */
-  get giveLabel(): string {
+  /** The shopper's first name once a shopper and amount are chosen. */
+  get chosen(): string | undefined {
     const shopper = this.args.members?.find(
       (each) => each.id === this.shopperId,
     );
-    return shopper && this.amount
-      ? `Give ${formatTaka(this.amount)} to ${firstName(shopper.name)}`
+    return shopper && this.amount ? firstName(shopper.name) : undefined;
+  }
+
+  /** "Give ৳500 to Maruf" once both are chosen. */
+  get giveLabel(): string {
+    return this.chosen
+      ? `Give ${formatTaka(this.amount)} to ${this.chosen}`
       : 'Give money';
+  }
+
+  /** The rules, after "Maruf can spend up to ৳500" once both are chosen. */
+  get hint(): string {
+    return this.chosen
+      ? `${this.chosen} can spend up to ${formatTaka(this.amount)} on groceries. ${RULES}`
+      : RULES;
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -143,101 +159,114 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
   }
 
   <template>
-    <Card
-      class="flex min-w-0 flex-col"
-      aria-label="For groceries · from the grocery fund"
-    >
-      <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
-        For groceries · from the grocery fund
-      </h2>
-      <form class="px-4 pt-1 pb-4" {{on "submit" this.submit}}>
-        <Stack>
-          <div class="flex flex-wrap gap-3">
-            <StatCard
-              @label="Grocery fund cash you hold"
-              @value={{this.held}}
-              @note={{this.heldNote}}
-              data-test-cash-you-hold
-            />
-          </div>
-          <Field
-            @label="Who is shopping"
-            @errors={{get this.fieldErrors "member_id"}}
-            data-test-field="member_id"
-            as |id|
-          >
-            <Select
-              id={{id}}
-              @options={{this.shoppers}}
-              @value={{this.shopperId}}
-              @onChange={{this.setShopper}}
-              data-test-give-shopper
-            />
-          </Field>
-          <Field
-            @label="Amount (৳)"
-            @errors={{get this.fieldErrors "amount"}}
-            data-test-field="amount"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              @value={{this.amount}}
-              @onInput={{this.setAmount}}
-              data-test-give-amount
-            />
-          </Field>
-          {{#if this.refusal.message}}
-            <FormError data-test-give-error>{{this.refusal.message}}</FormError>
-          {{/if}}
-          <div>
-            <Button
-              type="submit"
-              data-test-save-give
-            >{{this.giveLabel}}</Button>
-          </div>
-        </Stack>
-      </form>
-    </Card>
-    {{#if this.withMembers.length}}
+    <div class="flex flex-wrap items-start gap-4">
       <Card
-        class="flex min-w-0 flex-col overflow-hidden"
-        aria-label="Money with members now"
+        class="flex min-w-0 flex-[999_1_640px] flex-col"
+        aria-label="For groceries · from the grocery fund"
       >
         <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
-          Money with members now
+          For groceries · from the grocery fund
         </h2>
-        <ScrollBox>
-          <table
-            class="w-full border-collapse text-sm tabular-nums"
-            data-test-with-members
-          >
-            <thead>
-              <tr>
-                <th scope="col" class={{HEAD}}>Member</th>
-                <th scope="col" class={{HEAD}}>For</th>
-                <th scope="col" class={{HEAD}}>From</th>
-                <th scope="col" class="{{HEAD}} text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each this.withMembers as |shopper|}}
-                <tr class="border-t border-divider">
-                  <th scope="row" class="{{CELL}} font-medium">
-                    {{firstName shopper.name}}
-                  </th>
-                  <td class={{CELL}}>Groceries</td>
-                  <td class={{CELL}}>Grocery fund</td>
-                  <td class="{{CELL}} text-right">
-                    {{formatTaka shopper.left}}
-                  </td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </ScrollBox>
+        <form class="px-4 pt-1 pb-4" {{on "submit" this.submit}}>
+          <Stack>
+            <div class="flex flex-wrap gap-3">
+              <StatCard
+                @label="Grocery fund cash you hold"
+                @value={{this.held}}
+                @note={{this.heldNote}}
+                data-test-cash-you-hold
+              />
+            </div>
+            <Field
+              @label="Who is shopping"
+              @errors={{get this.fieldErrors "member_id"}}
+              data-test-field="member_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.shoppers}}
+                @value={{this.shopperId}}
+                @onChange={{this.setShopper}}
+                data-test-give-shopper
+              />
+            </Field>
+            <Field
+              @label="Amount (৳)"
+              @errors={{get this.fieldErrors "amount"}}
+              data-test-field="amount"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                @value={{this.amount}}
+                @onInput={{this.setAmount}}
+                data-test-give-amount
+              />
+            </Field>
+            <p
+              class="rounded-field bg-tag-rent px-3.5 py-3 text-sm text-tag-rent-ink"
+              data-test-give-hint
+            >{{this.hint}}</p>
+            {{#if this.refusal.message}}
+              <FormError
+                data-test-give-error
+              >{{this.refusal.message}}</FormError>
+            {{/if}}
+            <div>
+              <Button
+                type="submit"
+                data-test-save-give
+              >{{this.giveLabel}}</Button>
+            </div>
+          </Stack>
+        </form>
       </Card>
-    {{/if}}
+      <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+        {{#if this.withMembers.length}}
+          <Card
+            class="flex min-w-0 flex-col overflow-hidden"
+            aria-label="Money with members now"
+          >
+            <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
+              Money with members now
+            </h2>
+            <ScrollBox>
+              <table
+                class="w-full border-collapse text-sm tabular-nums"
+                data-test-with-members
+              >
+                <thead>
+                  <tr>
+                    <th scope="col" class={{HEAD}}>Member</th>
+                    <th scope="col" class={{HEAD}}>For</th>
+                    <th scope="col" class={{HEAD}}>From</th>
+                    <th scope="col" class="{{HEAD}} text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{#each this.withMembers as |shopper|}}
+                    <tr class="border-t border-divider">
+                      <th scope="row" class="{{CELL}} font-medium">
+                        {{firstName shopper.name}}
+                      </th>
+                      <td class={{CELL}}>Groceries</td>
+                      <td class={{CELL}}>Grocery fund</td>
+                      <td class="{{CELL}} text-right">
+                        {{formatTaka shopper.left}}
+                      </td>
+                    </tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </ScrollBox>
+          </Card>
+        {{/if}}
+        <p class="rounded-card bg-tag-rent p-4 text-sm text-muted">
+          Only the fund keeper or a manager gives grocery money.
+        </p>
+      </div>
+    </div>
   </template>
 }

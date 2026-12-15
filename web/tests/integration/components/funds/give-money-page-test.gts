@@ -146,6 +146,30 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     assert.notStrictEqual(sent[1]!.id, sent[0]!.id);
   });
 
+  test('the hint says what the shopper can spend once both are chosen', async function (assert) {
+    // GIVEN Shusil holds ৳1,500 of the grocery fund
+    // WHEN  Give money shows, then she chooses Hijam and ৳500
+    // THEN  the hint first gives the rules only, then starts "Hijam can
+    //       spend up to ৳500 on groceries."
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = funds;
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+    const rules =
+      "You can't give more than the cash you hold, even if another holder has more. Leftover is handed back to a grocery fund holder, who confirms it.";
+
+    assert.dom('[data-test-give-hint]').hasText(rules);
+    await fillIn('[data-test-give-shopper]', HIJAM.id);
+    await fillIn('[data-test-give-amount]', '500');
+    assert
+      .dom('[data-test-give-hint]')
+      .hasText(`Hijam can spend up to ৳500 on groceries. ${rules}`);
+  });
+
   test('Money with members now lists each shopper with grocery money left', async function (assert) {
     // GIVEN Hijam has ৳80 left of money given to him and Maruf ৳500; Rabbi
     //       spent all he was given

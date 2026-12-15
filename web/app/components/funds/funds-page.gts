@@ -113,7 +113,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
       {{#if this.givesMoney}}
         <LinkTo
           @route="authenticated.expenses.give"
-          class={{buttonClasses "secondary"}}
+          class={{(buttonClasses)}}
           data-test-give-for-groceries
         >Give for groceries</LinkTo>
       {{/if}}
@@ -310,7 +310,10 @@ export default class FundsPage extends Component<FundsPageSignature> {
                               <td class="{{CELL}} text-muted">
                                 {{shopperRoleText shopper}}
                               </td>
-                              <td class="{{CELL}} text-right">
+                              <td
+                                class="{{CELL}}
+                                  text-right text-tag-grocery-fund-ink"
+                              >
                                 {{formatTaka shopper.left}}
                               </td>
                             </tr>
@@ -335,8 +338,6 @@ export default class FundsPage extends Component<FundsPageSignature> {
                 with the giver, locked, until the receiver confirms.
               </p>
             </Card>
-          </div>
-          <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
             {{#if grocery.with_shoppers.length}}
               <Card
                 class="flex min-w-0 flex-col overflow-hidden"
@@ -354,7 +355,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                         <th scope="col" class={{HEAD}}>Shopper</th>
                         <th scope="col" class={{HEAD}}>Given</th>
                         <th scope="col" class={{HEAD}}>Spent</th>
-                        <th scope="col" class={{HEAD}}>Left</th>
+                        <th scope="col" class="{{HEAD}} text-right">Left</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -366,11 +367,12 @@ export default class FundsPage extends Component<FundsPageSignature> {
                           <th scope="row" class="{{CELL}} font-medium">
                             {{firstName shopper.name}}
                             {{#if (this.handsBack shopper)}}
-                              <Button
-                                @variant="secondary"
+                              <button
+                                type="button"
+                                class="block cursor-pointer text-[13px] font-semibold text-primary"
                                 data-test-hand-back
                                 {{on "click" this.handBack}}
-                              >Hand back</Button>
+                              >Hand back ›</button>
                             {{/if}}
                           </th>
                           <td class={{CELL}} data-test-shopper-given>
@@ -379,7 +381,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                           <td class={{CELL}} data-test-shopper-spent>
                             {{shopperSpentText shopper}}
                           </td>
-                          <td class={{CELL}}>
+                          <td class="{{CELL}} text-right">
                             <span data-test-shopper-left>
                               {{leftText shopper}}
                             </span>
@@ -397,6 +399,8 @@ export default class FundsPage extends Component<FundsPageSignature> {
                 </ScrollBox>
               </Card>
             {{/if}}
+          </div>
+          <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
             <p class="rounded-card bg-tag-rent p-4 text-sm text-muted">
               Money put in is credited to whoever gave it. Spending from the
               grocery fund counts toward the cost per meal but gives no credit
