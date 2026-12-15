@@ -1543,6 +1543,231 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/groceries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Groceries
+         * @description Record groceries: 201, or 200 with the saved entry for a retry (B1, B9).
+         */
+        post: operations["record_groceries_api_v1_entries_groceries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/fund-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Fund In
+         * @description Record money put in a fund: 201, or 200 for a retry (B16, B17).
+         */
+        post: operations["record_fund_in_api_v1_entries_fund_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/give": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Give
+         * @description Give a shopper grocery money: 201, or 200 for a retry (B25).
+         *
+         *     Who holds the grocery fund is checked in the service: it depends on its
+         *     keepers.
+         */
+        post: operations["record_give_api_v1_entries_give_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Handover
+         * @description Hand money given back to a holder: 201, or 200 for a retry (B28).
+         */
+        post: operations["record_handover_api_v1_entries_handover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Waiting For
+         * @description The entries waiting for me to confirm, oldest first: Needs you (B3).
+         */
+        get: operations["waiting_for_api_v1_entries_waiting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Month Entries
+         * @description A month's entries, by its 1st, latest first; this month when none (B6).
+         */
+        get: operations["month_entries_api_v1_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Entry
+         * @description Confirm a waiting entry: from now on it counts; its confirmer only (B3).
+         */
+        post: operations["confirm_entry_api_v1_entries__entry_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Entry
+         * @description Reject a waiting entry with a reason; its confirmer only (B3).
+         */
+        post: operations["reject_entry_api_v1_entries__entry_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Entry
+         * @description Take back one's own waiting entry; its sender only (B4).
+         */
+        post: operations["withdraw_entry_api_v1_entries__entry_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funds
+         * @description The home's funds, grocery first, and a month's money in and out (B23).
+         *
+         *     This month when none is asked for.
+         */
+        get: operations["funds_api_v1_funds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds/{fund_id}/keepers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Keepers
+         * @description Choose a fund's keepers: the whole list; the owner only (B13, B15).
+         */
+        put: operations["set_keepers_api_v1_funds__fund_id__keepers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1561,7 +1786,7 @@ export interface components {
          * @description What a file is for: its allowed types and size, who uploads and sees it.
          * @enum {string}
          */
-        AttachmentPurpose: "profile_photo" | "id_document" | "contact_photo" | "contact_document" | "home_photo" | "room_photo";
+        AttachmentPurpose: "profile_photo" | "id_document" | "contact_photo" | "contact_document" | "home_photo" | "room_photo" | "receipt";
         /**
          * AwayChangeIn
          * @description New dates or note for away days; only the fields sent change (B5).
@@ -2145,6 +2370,180 @@ export interface components {
             attachment_ids: string[];
         };
         /**
+         * EntriesOut
+         * @description A month's entries, latest first, and its confirmed groceries (B6).
+         */
+        EntriesOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Months */
+            months: string[];
+            /** Entries */
+            entries: components["schemas"]["EntryOut"][];
+            /** Total */
+            total: string;
+        };
+        /**
+         * EntryKind
+         * @description What an entry records.
+         * @enum {string}
+         */
+        EntryKind: "grocery" | "fund_in" | "give" | "handover";
+        /**
+         * EntryOut
+         * @description One entry, as everyone in the home sees it.
+         */
+        EntryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: string;
+            /** Pocket Part */
+            pocket_part: string;
+            /** Shared Part */
+            shared_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundKind"] | null;
+            member: components["schemas"]["MemberRef"];
+            holder: components["schemas"]["MemberRef"] | null;
+            /** Note */
+            note: string | null;
+            /** Receipt Id */
+            receipt_id: string | null;
+            status: components["schemas"]["EntryStatus"];
+            /** Created By */
+            created_by: string;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+        };
+        /**
+         * EntryStatus
+         * @description Where an entry is: only `confirmed` counts (FR-75).
+         * @enum {string}
+         */
+        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn";
+        /**
+         * FundInIn
+         * @description Money a member put into a fund, received by a holder (FR-68).
+         */
+        FundInIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /** Member Id */
+            member_id?: string | null;
+            /** Holder Id */
+            holder_id?: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
+         * FundKind
+         * @description Which pot of shared cash: every home has one grocery and one home fund.
+         * @enum {string}
+         */
+        FundKind: "grocery" | "home" | "custom";
+        /**
+         * FundOut
+         * @description A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23).
+         */
+        FundOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["FundKind"];
+            /** Keepers */
+            keepers: components["schemas"]["MemberRef"][];
+            /** Total */
+            total: string;
+            /** Held */
+            held: string;
+            /** With Shoppers Total */
+            with_shoppers_total: string;
+            /** Holders */
+            holders: components["schemas"]["HolderOut"][];
+            /** Put In */
+            put_in: components["schemas"]["EntryOut"][];
+            /** Put In Total */
+            put_in_total: string;
+            /** Spent */
+            spent: components["schemas"]["EntryOut"][];
+            /** Spent Total */
+            spent_total: string;
+            /** Running Low */
+            running_low: boolean;
+            /** With Shoppers */
+            with_shoppers: components["schemas"]["ShopperOut"][];
+        };
+        /**
+         * GiveIn
+         * @description Grocery money a holder gives a shopper, from the cash they hold (FR-69).
+         */
+        GiveIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+        };
+        /**
          * GridAwayOut
          * @description A member's approved away days on the grid, shaded (Phase 3c, B20).
          */
@@ -2212,6 +2611,8 @@ export interface components {
             open_days: string[];
             /** Billable */
             billable: string;
+            /** Cost */
+            cost: string | null;
             /** Away */
             away: components["schemas"]["GridAwayOut"][];
         };
@@ -2232,10 +2633,80 @@ export interface components {
             /** Closed Today */
             closed_today: boolean;
         };
+        /**
+         * GroceryIn
+         * @description Groceries someone bought (FR-74, FR-75).
+         */
+        GroceryIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Id */
+            member_id?: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Items */
+            items: string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HandoverFrom
+         * @description Which cash of the sender is handed over. Group 6 adds the cash held.
+         * @enum {string}
+         */
+        HandoverFrom: "given";
+        /**
+         * HandoverIn
+         * @description Cash handed to a holder of the fund, who confirms it (FR-105).
+         */
+        HandoverIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            from: components["schemas"]["HandoverFrom"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
         };
         /**
          * HealthOut
@@ -2245,6 +2716,28 @@ export interface components {
             database: components["schemas"]["ServiceStatus"];
             redis: components["schemas"]["ServiceStatus"];
         };
+        /**
+         * HolderOut
+         * @description Someone who holds a fund's cash, and how much they hold now (B23).
+         */
+        HolderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            role: components["schemas"]["HolderRole"];
+            /** Cash */
+            cash: string;
+        };
+        /**
+         * HolderRole
+         * @description Why someone holds a fund's cash (FR-65).
+         * @enum {string}
+         */
+        HolderRole: "owner" | "manager" | "keeper";
         /**
          * HomeChoiceOut
          * @description One of the person's active homes, for choosing or switching homes.
@@ -2464,6 +2957,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * KeepersIn
+         * @description A fund's keepers from now on: the whole list (B13).
+         */
+        KeepersIn: {
+            /** Membership Ids */
+            membership_ids: string[];
         };
         /**
          * LandlordIn
@@ -2795,8 +3296,12 @@ export interface components {
             home_guests_total: number;
             /** Billable Meals */
             billable_meals: string;
+            /** Groceries */
+            groceries: string;
             /** Cost Per Meal */
             cost_per_meal: string | null;
+            /** Cost Total */
+            cost_total: string | null;
         };
         /**
          * MealPlanIn
@@ -2995,6 +3500,19 @@ export interface components {
             away_until: string | null;
         };
         /**
+         * MemberRef
+         * @description A member an entry names.
+         */
+        MemberRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * MemberUpdateIn
          * @description Change a member's details; leave out what stays the same.
          *
@@ -3066,6 +3584,12 @@ export interface components {
              */
             closes_at: string;
         };
+        /**
+         * PaidFrom
+         * @description Where groceries were paid from.
+         * @enum {string}
+         */
+        PaidFrom: "pocket" | "grocery_fund" | "given";
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -3151,6 +3675,21 @@ export interface components {
              */
             on: string;
         };
+        /**
+         * RejectIn
+         * @description Why an entry is rejected, and an optional note for the sender (FR-91).
+         */
+        RejectIn: {
+            reason: components["schemas"]["RejectReason"];
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * RejectReason
+         * @description Why an entry was rejected (FR-91).
+         * @enum {string}
+         */
+        RejectReason: "amount_mismatch" | "receipt_unclear" | "not_received" | "wrong_purpose" | "other";
         /**
          * RentBasis
          * @description How the home shares its rent (BR-3): by room, or everyone equally.
@@ -3500,6 +4039,39 @@ export interface components {
             done: boolean;
         };
         /**
+         * SharedFrom
+         * @description Which cash of the spender pays an entry's shared part.
+         * @enum {string}
+         */
+        SharedFrom: "held" | "given";
+        /**
+         * ShopperOut
+         * @description Grocery money given to a shopper: the month's and what is left now (B29).
+         */
+        ShopperOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Given */
+            given: string;
+            /** Given On */
+            given_on: string | null;
+            /** Spent */
+            spent: string;
+            /** Spent Waiting */
+            spent_waiting: boolean;
+            /** Left */
+            left: string;
+            /** Handing Back */
+            handing_back: string;
+            /** Can Spend */
+            can_spend: string;
+        };
+        /**
          * SignUpIn
          * @description The owner's sign-up: who they are, their code and their new home.
          */
@@ -3627,6 +4199,36 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["ContactOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[EntriesOut] */
+        StandardResponse_EntriesOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["EntriesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[EntryOut] */
+        StandardResponse_EntryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["EntryOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[FundOut] */
+        StandardResponse_FundOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["FundOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -3923,6 +4525,28 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["ChangeRequestOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[EntryOut]] */
+        StandardResponse_list_EntryOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["EntryOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[list[FundOut]] */
+        StandardResponse_list_FundOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["FundOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -7264,6 +7888,383 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_AwayChangedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_groceries_api_v1_entries_groceries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_fund_in_api_v1_entries_fund_in_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FundInIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_give_api_v1_entries_give_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_handover_api_v1_entries_handover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoverIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    waiting_for_api_v1_entries_waiting_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_EntryOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    month_entries_api_v1_entries_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntriesOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_entry_api_v1_entries__entry_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_entry_api_v1_entries__entry_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_entry_api_v1_entries__entry_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    funds_api_v1_funds_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_FundOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_keepers_api_v1_funds__fund_id__keepers_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                fund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_FundOut_"];
                 };
             };
             /** @description Validation Error */

@@ -4,12 +4,13 @@ import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { todaysMealsApi } from 'colivo-web/tests/helpers/meals';
+import { fundsApi } from 'colivo-web/tests/helpers/funds';
 import { loggedInAs, meBody } from 'colivo-web/tests/helpers/accounts';
 
 module('Acceptance | first log-in', function (hooks) {
   setupApplicationTest(hooks);
-  // Home reads today's meals (Phase 3).
-  setupMsw(hooks, todaysMealsApi());
+  // Home reads today's meals (Phase 3) and a member's, the funds (Phase 4).
+  setupMsw(hooks, todaysMealsApi(), ...fundsApi([]));
 
   test('a member checks their details once, then goes straight home', async function (assert) {
     // GIVEN Maruf was added to "Our Flat" and hasn't checked his details

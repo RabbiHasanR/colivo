@@ -311,7 +311,7 @@ def upload(
     Returns:
         The attachment's id.
     """
-    started = client.post(
+    response = client.post(
         "/api/v1/attachments",
         json={
             "purpose": purpose,
@@ -319,7 +319,9 @@ def upload(
             "size_bytes": len(content),
             "filename": filename,
         },
-    ).json()["data"]
+    )
+    assert response.status_code == 201, response.text
+    started = response.json()["data"]
     posted = httpx2.post(
         started["url"],
         data=started["fields"],

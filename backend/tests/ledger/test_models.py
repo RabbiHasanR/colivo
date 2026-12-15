@@ -1,0 +1,238 @@
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session
+
+from app.modules.accounts.models import Membership
+from app.modules.files.models import AttachmentPurpose
+from app.modules.ledger.models import (
+    Entry,
+    EntryKind,
+    EntryStatus,
+    Fund,
+    FundKeeper,
+    FundKind,
+    RejectReason,
+)
+from tests.conftest import TEST_NOW, a_file
+from tests.ledger.conftest import Funds
+from tests.meals.conftest import TODAY, Flat
+
+
+def grocery_row(session: Session, buyer: Membership, **changes: Any) -> Entry:
+    """A waiting ৳450 grocery entry ``buyer`` sent with a new receipt, with
+    changes (unsaved)."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "home_id": buyer.home_id,
+        "kind": EntryKind.GROCERY,
+        "occurred_on": TODAY,
+        "amount": Decimal(450),
+        "pocket_part": Decimal(450),
+        "member_id": buyer.id,
+        "note": "Potatoes, onions, eggs",
+        "receipt_id": a_file(session, buyer, purpose=AttachmentPurpose.RECEIPT).id,
+        "status": EntryStatus.WAITING,
+        "created_by": buyer.id,
+    }
+    return Entry(**(fields | changes))
+
+
+def test_two_entries_never_share_a_receipt(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Maruf's grocery entry with his receipt
+    WHEN  a second entry is saved with the same receipt
+    THEN  the database refuses it
+    """
+    first = grocery_row(session, flat.maruf)
+    session.add(first)
+    session.flush()
+
+    session.add(grocery_row(session, flat.maruf, receipt_id=first.receipt_id))
+
+    with pytest.raises(IntegrityError, match="uq_entry_receipt_id"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"amount": Decimal(0), "pocket_part": Decimal(0)}, "ck_entry_amount"),
+        ({"pocket_part": Decimal(500)}, "ck_entry_pocket_part"),
+        ({"pocket_part": Decimal(-1)}, "ck_entry_pocket_part"),
+        ({"note": "   "}, "ck_entry_note"),
+        ({"note": "x" * 201}, "ck_entry_note"),
+        ({"reject_note": "x" * 201}, "ck_entry_reject_note"),
+        ({"receipt_id": None}, "ck_entry_receipt"),
+        ({"decided_at": TEST_NOW}, "ck_entry_decided"),
+        ({"reject_reason": RejectReason.OTHER}, "ck_entry_rejected"),
+        ({"status": EntryStatus.REJECTED}, "ck_entry_rejected"),
+    ],
+    ids=[
+        "৳0",
+        "pocket part above the amount",
+        "pocket part below 0",
+        "blank note",
+        "201-character note",
+        "201-character reject note",
+        "groceries with no receipt",
+        "decided when but not by whom",
+        "a reject reason while waiting",
+        "rejected with no reason",
+    ],
+)
+def test_entry_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, with one thing made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+def test_a_home_has_only_one_fund_of_each_kind(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Our Flat has a grocery fund
+    WHEN  a second grocery fund is saved for it
+    THEN  the database refuses it
+    """
+    session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
+    session.flush()
+
+    session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
+
+    with pytest.raises(IntegrityError, match="uq_fund_home_id_kind"):
+        session.flush()
+
+
+def maruf_keeps(flat: Flat, funds: Funds) -> FundKeeper:
+    """Maruf's link to the grocery fund from 21 Nov (unsaved)."""
+    return FundKeeper(
+        home_id=flat.home_id,
+        fund_id=funds.grocery.id,
+        membership_id=flat.maruf.id,
+        started_on=TODAY,
+    )
+
+
+def test_a_member_keeps_a_fund_only_once_at_a_time(
+    session: Session, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund
+    WHEN  a second current link for him and that fund is saved
+    THEN  the database refuses it
+    """
+    session.add(maruf_keeps(flat, funds))
+    session.flush()
+
+    session.add(maruf_keeps(flat, funds))
+
+    with pytest.raises(IntegrityError, match="uq_fund_keeper_current"):
+        session.flush()
+
+
+def test_a_keeper_link_never_ends_before_it_starts(
+    session: Session, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf's link to the grocery fund starts on 21 Nov
+    WHEN  it is saved ending on 20 Nov
+    THEN  the database refuses it
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+            ended_on=TODAY - timedelta(days=1),
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_fund_keeper_ended_on"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("case", "check"),
+    [
+        ("a shared part with no source", "ck_entry_shared"),
+        ("fund groceries with no fund", "ck_entry_fund"),
+        ("money put in with no fund", "ck_entry_fund"),
+        ("a holder on groceries", "ck_entry_holder"),
+        ("money put in with no holder", "ck_entry_holder"),
+        ("money put in with no receipt", "ck_entry_receipt"),
+        ("an unknown source", "ck_entry_shared_from"),
+    ],
+)
+def test_fund_cash_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, funds: Funds, case: str, check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, or his ৳450 put in the grocery
+          fund for Hijam, with one thing about whose cash made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    from_fund = {
+        "shared_from": "held",
+        "pocket_part": Decimal(0),
+        "fund_id": funds.grocery.id,
+    }
+    put_in = {
+        "kind": EntryKind.FUND_IN,
+        "note": None,
+        "fund_id": funds.grocery.id,
+        "holder_id": flat.hijam.id,
+    }
+    changes = {
+        "a shared part with no source": {"pocket_part": Decimal(400)},
+        "fund groceries with no fund": from_fund | {"fund_id": None},
+        "money put in with no fund": put_in | {"fund_id": None},
+        "a holder on groceries": {"holder_id": flat.hijam.id},
+        "money put in with no holder": put_in | {"holder_id": None},
+        "money put in with no receipt": put_in | {"receipt_id": None},
+        "an unknown source": from_fund | {"shared_from": "gift"},
+    }[case]
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize("kind", [EntryKind.GIVE, EntryKind.HANDOVER])
+def test_a_give_or_handover_names_two_different_people(
+    session: Session, flat: Flat, funds: Funds, kind: EntryKind
+) -> None:
+    """
+    GIVEN a ৳500 give, or a handover, of the grocery fund's cash
+    WHEN  it is saved with Maruf on both sides
+    THEN  the database refuses it
+    """
+    session.add(
+        grocery_row(
+            session,
+            flat.maruf,
+            kind=kind,
+            note=None,
+            receipt_id=None,
+            amount=Decimal(500),
+            pocket_part=Decimal(0),
+            shared_from="held",
+            fund_id=funds.grocery.id,
+            holder_id=flat.maruf.id,
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_entry_two_people"):
+        session.flush()

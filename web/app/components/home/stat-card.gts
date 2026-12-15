@@ -3,8 +3,17 @@ import Card from '../ui/card';
 
 interface StatCardSignature {
   Element: HTMLElement;
-  /** `@empty`: nothing recorded yet, so the value is grey (৳0, —). */
-  Args: { label: string; value: string; note: string; empty?: boolean };
+  /**
+   * `@empty`: nothing recorded yet, so the value is grey (৳0, —); `@low`:
+   * a fund running low, so the value is amber (colivo-design/web/WebGroceryFund.html).
+   */
+  Args: {
+    label: string;
+    value: string;
+    note: string;
+    empty?: boolean;
+    low?: boolean;
+  };
 }
 
 /** One number at the top of a home page (colivo-design/web/WebHomeEmpty.html). */
@@ -13,7 +22,8 @@ const StatCard: TOC<StatCardSignature> = <template>
     <span class="text-xs text-muted">{{@label}}</span>
     <span
       class="font-display text-2xl font-semibold tabular-nums
-        {{if @empty 'text-faint'}}"
+        {{if @empty 'text-faint'}}
+        {{if @low 'text-tag-grocery-fund-ink'}}"
     >{{@value}}</span>
     <span class="text-xs text-muted">{{@note}}</span>
   </Card>

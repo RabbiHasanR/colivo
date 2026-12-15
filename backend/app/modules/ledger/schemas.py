@@ -1,0 +1,245 @@
+"""What the ledger's endpoints take and answer (Phase 4)."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Self
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from app.modules.ledger.constants import NOTE_MAX
+from app.modules.ledger.models import (
+    EntryKind,
+    EntryStatus,
+    FundKind,
+    RejectReason,
+    SharedFrom,
+)
+
+# An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
+Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+# A part of an amount: ৳0 or more, to the paisa.
+Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+# Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
+]
+
+
+class PaidFrom(StrEnum):
+    """Where groceries were paid from."""
+
+    POCKET = "pocket"
+    # The grocery fund cash the buyer holds (BR-23).
+    GROCERY_FUND = "grocery_fund"
+    # Money a holder gave the buyer for groceries (FR-69).
+    GIVEN = "given"
+
+
+class GroceryIn(BaseModel):
+    """Groceries someone bought (FR-74, FR-75)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who bought them; none means me. Only the owner and managers name another.
+    member_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    items: Note
+    receipt_id: uuid.UUID
+    paid_from: PaidFrom
+    # A shared source and the buyer's pocket together, in one entry (FR-69).
+    with_pocket: bool = False
+    # How much of it the shared source pays; none means all the buyer holds.
+    shared_part: Part | None = None
+
+    @model_validator(mode="after")
+    def split_with_the_pocket(self) -> Self:
+        """Check a split names a shared source and stays within the total (B21).
+
+        Returns:
+            The same groceries.
+
+        Raises:
+            ValueError: For the pocket with itself, a shared part without the
+                pocket, or a shared part above the total.
+        """
+        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
+            raise ValueError("The pocket is split with a shared source.")
+        if self.shared_part is not None:
+            if not self.with_pocket:
+                raise ValueError("A shared part is sent with the pocket.")
+            if self.shared_part > self.amount:
+                raise ValueError("The shared part can't be more than the total.")
+        return self
+
+
+class FundInIn(BaseModel):
+    """Money a member put into a fund, received by a holder (FR-68)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gave it, credited with it; none means me.
+    member_id: uuid.UUID | None = None
+    # Who got it and holds it from now on; none means me.
+    holder_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    receipt_id: uuid.UUID
+
+
+class GiveIn(BaseModel):
+    """Grocery money a holder gives a shopper, from the cash they hold (FR-69)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # The shopper.
+    member_id: uuid.UUID
+    occurred_on: date
+    amount: Amount
+
+
+class HandoverFrom(StrEnum):
+    """Which cash of the sender is handed over. Group 6 adds the cash held."""
+
+    # Money given for groceries, handed back (FR-69).
+    GIVEN = "given"
+
+
+class HandoverIn(BaseModel):
+    """Cash handed to a holder of the fund, who confirms it (FR-105)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gets it.
+    holder_id: uuid.UUID
+    # `from` is a Python keyword.
+    source: HandoverFrom = Field(alias="from")
+    occurred_on: date
+    amount: Amount
+
+
+class RejectIn(BaseModel):
+    """Why an entry is rejected, and an optional note for the sender (FR-91)."""
+
+    reason: RejectReason
+    note: Note | None = None
+
+
+class MemberRef(BaseModel):
+    """A member an entry names."""
+
+    id: uuid.UUID
+    name: str
+
+
+class EntryOut(BaseModel):
+    """One entry, as everyone in the home sees it."""
+
+    id: uuid.UUID
+    kind: EntryKind
+    occurred_on: date
+    amount: Decimal
+    # The buyer's own money, credited to them (BR-6).
+    pocket_part: Decimal
+    # The rest of the amount, and which cash paid it; 0 and none when all pocket.
+    shared_part: Decimal
+    shared_from: SharedFrom | None
+    # Which fund's cash moved; none for groceries all from the pocket.
+    fund: FundKind | None
+    member: MemberRef
+    # Who received money put in.
+    holder: MemberRef | None
+    # Groceries' items.
+    note: str | None
+    receipt_id: uuid.UUID | None
+    status: EntryStatus
+    # Who entered it, and who confirmed, rejected or withdrew it.
+    created_by: str
+    decided_by: str | None
+    decided_at: datetime | None
+    reject_reason: RejectReason | None
+    reject_note: str | None
+    # What the one asking may do with it.
+    can_confirm: bool
+    can_withdraw: bool
+
+
+class EntriesOut(BaseModel):
+    """A month's entries, latest first, and its confirmed groceries (B6)."""
+
+    month: date
+    # The months the page offers: the home's first month to this month.
+    months: list[date]
+    entries: list[EntryOut]
+    # The month's confirmed groceries, whatever the page filters.
+    total: Decimal
+
+
+class HolderRole(StrEnum):
+    """Why someone holds a fund's cash (FR-65)."""
+
+    OWNER = "owner"
+    MANAGER = "manager"
+    KEEPER = "keeper"
+
+
+class HolderOut(BaseModel):
+    """Someone who holds a fund's cash, and how much they hold now (B23)."""
+
+    id: uuid.UUID
+    name: str
+    role: HolderRole
+    cash: Decimal
+
+
+class ShopperOut(BaseModel):
+    """Grocery money given to a shopper: the month's and what is left now (B29)."""
+
+    id: uuid.UUID
+    name: str
+    # Given in the month, and the day of the month's latest give.
+    given: Decimal
+    given_on: date | None
+    # Spent from it in the month, and whether some of that still waits.
+    spent: Decimal
+    spent_waiting: bool
+    # With them now, a hand-back still waiting included.
+    left: Decimal
+    # Handed back, waiting for the holder to confirm it: locked.
+    handing_back: Decimal
+    # What they can still spend: what is left, less what they hand back.
+    can_spend: Decimal
+
+
+class FundOut(BaseModel):
+    """A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."""
+
+    id: uuid.UUID
+    kind: FundKind
+    keepers: list[MemberRef]
+    # All of it now: what its holders hold, and the money with shoppers.
+    total: Decimal
+    held: Decimal
+    with_shoppers_total: Decimal
+    holders: list[HolderOut]
+    # The month's money put in, latest first; the total counts confirmed ones.
+    put_in: list[EntryOut]
+    put_in_total: Decimal
+    # The month's groceries paid from it, latest first, and its share of them.
+    spent: list[EntryOut]
+    spent_total: Decimal
+    # The grocery fund's holders hold under ৳500 (FR-70).
+    running_low: bool
+    # Money given to shoppers, A to Z: those with some this month or left now.
+    with_shoppers: list[ShopperOut]
+
+
+class KeepersIn(BaseModel):
+    """A fund's keepers from now on: the whole list (B13)."""
+
+    membership_ids: list[uuid.UUID]

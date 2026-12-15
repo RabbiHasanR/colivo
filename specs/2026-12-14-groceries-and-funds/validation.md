@@ -1,0 +1,245 @@
+# Phase 4 — Groceries and Funds: Validation
+
+Setup from a clean checkout: `cp .env.example .env`, `docker compose up -d`,
+`cd backend && uv sync && uv run alembic upgrade head`,
+`cd web && pnpm install --frozen-lockfile`. `alembic upgrade head` must
+apply this phase's migrations cleanly to a Phase 3c database that has two
+homes, a past member, an owner who doesn't live in the home, confirmed meal
+sessions, away days and uploaded files; each home gets a grocery fund and a
+home fund.
+
+## Behaviours
+
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec).
+Money results match the October 2026 spreadsheet to the paisa (B5). Phase 1
+to 3c behaviours still hold, except that B5 replaces Phase 3's B25 (the
+cost per meal no longer shows "—" once groceries are confirmed) and B32
+adds a refusal to changing a role and deactivating.
+
+### Groceries from your own pocket and the cost per meal (group 2)
+
+- B1 — A member records groceries they bought from their own pocket (date,
+  amount, items, receipt); the entry waits for the owner or a manager and
+  shows on Expenses as Waiting. [backend] [web]
+- B2 — The owner or a manager records groceries for themselves or for any
+  current member (Bought by); the entry is saved confirmed at once, and the
+  form says so. [backend] [web]
+- B3 — The owner or a manager confirms a waiting grocery entry, or rejects
+  it with a reason (amount doesn't match, receipt not clear, money not
+  received, wrong purpose, other) and an optional note, from Home's Needs
+  you or its Waiting row on Expenses; the sender sees the reason on the
+  entry. Nobody confirms their own entry. [backend] [web]
+- B4 — The sender withdraws their own waiting entry; a withdrawn or rejected
+  entry counts nowhere. Entries are never edited or deleted. [backend] [web]
+- B5 — The cost per meal for a month is its confirmed groceries (whole
+  amounts, every source) ÷ the home's billable meals, in full precision,
+  shown to 2 decimals, 0 with no billable meals; By member's Cost column is
+  each member's billable meals × the cost per meal. October 2026: ৳10,430 ÷
+  107 = ৳97.48; Rabbi ৳2,729.35, Hijam ৳3,216.73, Maruf ৳4,483.93, to the
+  paisa. Replaces Phase 3's B25. [backend] [web]
+- B6 — Expenses lists the month's groceries (Date, Items, By, Paid from,
+  Amount, Status), latest first, filtered by Everyone, Any source and Any
+  status, with the month's confirmed total; the month picker moves between
+  months. Every member sees every entry and its receipt. [backend] [web]
+- B7 — A receipt (PDF, JPEG, PNG or WebP, up to 10 MB) is required on
+  groceries; any member uploads their own; every member of the home can
+  open it; a receipt can't be used on two entries, and one that isn't ready
+  or is another home's is refused. [backend] [web]
+- B8 — Groceries are refused with a clear message, and nothing is saved,
+  when the amount is ৳0 or less or has more than 2 decimals, the items are
+  empty or over 200 characters (422), or the date is in the future or
+  before the home's first month (400). A rejection with no reason, or a
+  note over 200 characters, is refused (422). [backend] [web]
+- B9 — A save sent twice with the same id (a retry on slow data) is saved
+  once and answers the saved entry; the same id with different values is
+  refused (409). [backend] [web]
+- B10 — Confirming, rejecting or withdrawing an entry that is no longer
+  waiting is refused (409); a member confirming or rejecting, or anyone
+  withdrawing another's entry, is refused (403); a member recording
+  groceries for someone else is refused (403); another home's entry or
+  member answers 404 and nothing of it is shown. [backend] [web]
+- B11 — Every confirm, reject and withdraw is kept in history (who, when,
+  the reason). [backend]
+
+### Funds and fund keepers (group 3)
+
+- B12 — Every home has exactly one grocery fund and one home fund, from
+  sign-up; homes made before this phase get both when migrated. [backend]
+- B13 — On Settings → Funds the owner adds and removes each fund's keepers
+  from the home's current members, any number per fund, a member keeping
+  both if chosen; the page says the owner and managers always hold both.
+  [backend] [web]
+- B14 — A removed keeper's link is ended, not deleted, and kept in history
+  with who and when; a member is a keeper of a fund only once at a time.
+  [backend]
+- B15 — Only the owner chooses keepers (403); a keeper who is not a current
+  member of the home is refused (400); another home's fund or member
+  answers 404. [backend] [web]
+
+### Money put in and spending from the fund (group 4)
+
+- B16 — A member puts money into the grocery fund, naming the holder who
+  got it, with a receipt; it waits for that holder and is in nobody's cash
+  until they confirm. Confirmed, it is in the holder's cash and credited to
+  the member. [backend] [web]
+- B17 — A holder records money a member gave them (+ Money put in); it is
+  saved confirmed. Naming someone who doesn't hold the fund is refused
+  (400). [backend] [web]
+- B18 — Only the holder named confirms or rejects money put in ("Not
+  received"); anyone else is refused (403). [backend] [web]
+- B19 — A holder records groceries paid from the grocery fund cash they
+  hold; their cash drops at once, while the entry waits too; a rejected or
+  withdrawn entry gives it back. A fund keeper's entry waits for the owner
+  or a manager. [backend] [web]
+- B20 — Nobody spends more than they hold of a fund, even when the fund as a
+  whole has enough: "Can't save: not enough money" (400), nothing saved.
+  [backend] [web]
+- B21 — Groceries paid from the fund + the buyer's pocket are one entry with
+  one receipt: the shared part defaults to all the buyer holds, up to the
+  total, and can be lowered, never raised above it; the rest is the pocket
+  part, credited to the buyer; the cost per meal counts the total. With a
+  pocket part of ৳0 it is saved as from the fund alone; with nothing held it
+  is all pocket. [backend] [web]
+- B22 — Two spends from the same holder at the same moment can't both pass
+  the cap. [backend]
+- B23 — Expenses → Grocery fund shows each fund's total and each holder's
+  cash, and the grocery fund's money put in (credited to whom) and spent
+  this month; "Running low" shows when its cash is under ৳500. [backend]
+  [web]
+- B24 — On Home a grocery fund holder sees "Grocery fund · you hold ৳140"
+  with I spent from the fund and + Money put in, and the fund's in and out
+  this month; Needs you lists money put in waiting for them. Members who
+  hold nothing see no card. [backend] [web]
+
+### Give money for groceries (group 5)
+
+- B25 — A grocery fund holder gives money to a member who is shopping;
+  it moves at once from the holder's cash to money with that shopper, with
+  no confirmation; the fund's total doesn't change. [backend] [web]
+- B26 — A give is refused when it is more than the giver holds ("You can't
+  give more than the cash you hold, even if another holder has more"), to
+  themselves, or to someone who is not a current member (400); a member
+  who holds no fund can't give (403). [backend] [web]
+- B27 — The shopper records groceries paid from money given to them, up to
+  what is left; above it, "+ my pocket" makes the rest their pocket part,
+  credited; without it the save is refused. These entries wait for the
+  owner or a manager. [backend] [web]
+- B28 — The shopper hands the leftover back to a grocery fund holder, who
+  confirms it; until then it stays with the shopper, locked; "Not received"
+  gives it back to the shopper. [backend] [web]
+- B29 — Expenses → Grocery fund and Give money show money with shoppers:
+  Shopper, Given, Spent, Left, or Settled when nothing is left; Home's
+  grocery fund card says "Plus ৳500 given to Maruf for shopping". [backend]
+  [web]
+
+### Handovers, the home fund and removing a holder (group 6)
+
+- B30 — A holder hands cash over to another holder of the same fund, with
+  an optional photo; it stays in the giver's cash, locked, until the
+  receiver confirms; "Not received" releases it; the fund's total never
+  changes; more than they hold is refused ("Can't send: more than you
+  hold"). [backend] [web]
+- B31 — The owner or a manager moves cash between the grocery fund and the
+  home fund, to any holder of the other fund (to themselves: saved
+  confirmed); both totals change by the same amount. A fund keeper or member
+  moving cash between funds is refused (403); a handover to yourself within
+  one fund, or to someone who doesn't hold the fund, is refused (400).
+  [backend] [web]
+- B32 — Taking a fund keeper or the Manager role away, or deactivating a
+  member, is refused (400) while they hold cash or given money of any fund,
+  or money put in or a handover waits for them; the dialog says how much
+  and to hand it over first. [backend] [web]
+- B33 — A holder records groceries paid from the home fund cash they hold
+  (and + their pocket), capped at what they hold of it; they count toward
+  the cost per meal. [backend] [web]
+- B34 — On Home a home fund holder sees "Home fund · you hold" with Hand
+  over cash and any handover waiting ("Handing to Rabbi · waiting"); Needs
+  you lists handovers waiting for me. [backend] [web]
+
+### Across the phase
+
+- B35 — Every endpoint answers another home's entries, funds and members
+  with 404 and never shows them; a cap, a confirmation and a handover never
+  reach across homes. [backend]
+
+## Automated checks
+
+| Check                     | Command                                                                                           | Pass criteria                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast tests                | `make test-fast`                                                                                  | All pass; backend under 60 s, web under 90 s                                                                                                                        |
+| All tests with end-to-end | `docker compose up -d && make test`                                                               | All pass, every earlier journey and `web/e2e/groceries-and-funds.spec.ts`; none skipped                                                                             |
+| Lint                      | `make lint`                                                                                       | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                                                                                                  |
+| Format                    | `make format-check`                                                                               | Ruff format and Prettier report no changes                                                                                                                          |
+| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                                                                                                                |
+| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                                                                                                        |
+| Phase 3c data migrates    | `alembic downgrade d302aecf25f0` (Phase 3c's head), seed the homes above, `alembic upgrade head`  | Succeeds; every home has one grocery fund and one home fund; meals, away days and files unchanged                                                                   |
+| Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `EntryKind`, `EntryStatus`, `SharedFrom`, `RejectReason`, `FundKind`, `AttachmentPurpose.RECEIPT`, `ChangeEntity.ENTRY` and `ChangeEntity.FUND_KEEPER` |
+| October 2026 replay       | `backend/tests/meals/test_service.py` (B5)                                                        | The cost per meal and each member's meal cost match the spreadsheet to the paisa                                                                                    |
+| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                                                                                                             |
+| Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                                                                                                            |
+| Security review           | `/security-review` on the branch                                                                  | No open high or medium finding; each fixed or explained in the pull request                                                                                         |
+| CI                        | `CI OK` on the pull request                                                                       | Green                                                                                                                                                               |
+
+## TDD record
+
+Every group's section in `tests.md` (groups 2–6) is complete: each selected
+test is ✅, each unticked test has its reason, and no `xfail` or
+`test.todo` mark is left. Every earlier test this phase changes (Phase 3's
+B25 tests of "—" on the cost card and By member, and any test pinning the
+exact fields of `GET /meals` or the starting rows of a new home) is named in
+`tests.md` with what changed and why, and was approved at Gate 2. Group 1 is
+groundwork and has no tests.
+
+## Manual checks
+
+1. **End-to-end walkthrough against the design.** As Rabbi (owner,
+   Room A), with Hijam (manager), Maruf (member) and Shusil (member):
+   - Settings → Funds (`WebSetGroceryFund.html`): make Shusil a grocery fund
+     keeper.
+   - Log in as Maruf: Expenses (`WebExpenses.html`) → Add groceries from my
+     pocket, ৳620 with a receipt photo. It shows Waiting.
+   - As Hijam: Home's Needs you lists it; open the receipt; reject it
+     ("Receipt not clear") (`WebReject.html`). As Maruf, see the reason, add
+     it again and withdraw it; add it once more. As Hijam, confirm it: the
+     cost per meal on Meals (`WebMeals.html`) and By member's Cost change.
+   - As Maruf: Expenses → Grocery fund → Put money in ৳2,000 to Shusil. As
+     Shusil, Home (`WebKeeperHome.html`) lists it on Needs you; confirm it.
+     The Funds page (`WebGroceryFund.html`) shows Shusil holding ৳2,000 and
+     "credited to Maruf".
+   - As Shusil: Give money (`WebGiveMoney.html`) ৳500 to Maruf; try ৳5,000:
+     refused. Record "I spent from the fund" ৳900, fund + my pocket, with
+     the fund part lowered to ৳740: ৳160 is her pocket part. Home shows ৳760
+     and "Plus ৳500 given to Maruf".
+   - As Maruf: groceries ৳420 from money given; hand the ৳80 left back to
+     Shusil; Shusil confirms. With shoppers shows Settled.
+   - As Shusil: Hand over cash (`WebHandover.html`) ৳500 to Rabbi; Home shows
+     it locked; as Rabbi confirm it. As Rabbi, move ৳300 from the grocery
+     fund to the home fund to himself; record groceries from the home fund.
+   - As Rabbi: try to take Shusil's fund keeper role away and to deactivate
+     her while she holds cash (`WebConfirm.html`): refused with the amount.
+     After she hands it over, both work.
+   - Enter October 2026's groceries and meals: ৳97.48 per meal and each
+     member's meal cost match the spreadsheet.
+2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,
+   Hand over cash, Settings → Funds, Home with the "you hold" cards and Needs
+   you, and the reject dialog, at **320 px / 768 px / 1280 px**, in light and
+   dark: nothing overflows, tables scroll or stack on a phone, money stays
+   right-aligned.
+3. **Keyboard only:** add groceries with a receipt, confirm and reject from
+   Needs you, withdraw, put money in, give money, hand over, choose keepers;
+   Escape closes each dialog and focus returns to its button.
+4. **Polish:** Lighthouse accessibility 100 on Expenses, Funds, Give money,
+   Hand over and Settings → Funds; a screen reader reads each amount with
+   its taka sign and status; empty states (no groceries this month, nobody
+   holding cash, no shoppers) read well.
+
+## Done means
+
+- Every automated check above passes and every manual check is done.
+- `specs/data-model.md` (`fund`, `fund_keeper` and `entry` marked _built_
+  and matching the migrations), `specs/tech-stack.md` (**Decided in
+  Phase 4**, the `ledger` module, known limitations), `README.md` if setup
+  changed, `specs/roadmap.md` (Phase 4 complete), `colivo-design/requirements.md`
+  (change lines where the build differs) and `CHANGELOG.md` are updated.
+- `api/openapi.json` is current.
+- No secrets, `.env` or database files are committed.

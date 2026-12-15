@@ -1,0 +1,145 @@
+import { module, test } from 'qunit';
+import { click, findAll, render } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import {
+  HOME_FUND_ID,
+  MARUF,
+  PEOPLE,
+  SHUSIL,
+  fundsApi,
+  groceryFund,
+  homeFund,
+  keeper,
+} from 'colivo-web/tests/helpers/funds';
+import FundsPage from 'colivo-web/components/settings/funds-page';
+
+/** The chips of a fund ("grocery", "home"), as they read. */
+const chipsOf = (kind: string) =>
+  findAll(`[data-test-fund="${kind}"] [data-test-keeper]`).map((chip) =>
+    chip.textContent?.trim(),
+  );
+
+module('Integration | Component | settings/funds-page', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test("the owner sees each fund's keepers and the members to add, and toggles them", async function (assert) {
+    // GIVEN Maruf keeps the grocery fund; Shusil and Maruf are members,
+    //       Hijam a manager
+    // WHEN  the owner opens the page and presses "+ Shusil" under the
+    //       grocery fund, then "✓ Maruf"
+    // THEN  each fund offers Maruf and Shusil (not the owner or Hijam), with
+    //       ✓ on its keepers; the presses turn Shusil on and Maruf off; the
+    //       note and Save show
+    const funds = [groceryFund({ keepers: [keeper(MARUF)] }), homeFund()];
+
+    await render(
+      <template>
+        <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.deepEqual(chipsOf('grocery'), ['✓ Maruf', '+ Shusil']);
+    assert.deepEqual(chipsOf('home'), ['+ Maruf', '+ Shusil']);
+    assert
+      .dom('[data-test-funds-note]')
+      .hasText(
+        "The owner and every manager can always hold both funds. Fund keepers receive and confirm money paid to them, spend or give out only the cash they hold, and hand it to other holders. Someone who still holds cash can't be removed until they hand it over.",
+      );
+    assert.dom('[data-test-save-keepers]').hasText('Save');
+
+    await click(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`);
+    await click(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`);
+
+    assert.deepEqual(chipsOf('grocery'), ['+ Maruf', '✓ Shusil']);
+    assert
+      .dom(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`)
+      .hasAria('pressed', 'true');
+  });
+
+  test('Save sends only the funds whose keepers changed, and nothing when none did', async function (assert) {
+    // GIVEN nobody keeps either fund
+    // WHEN  the owner saves with no change; then presses "+ Maruf" under the
+    //       home fund and saves
+    // THEN  the first Save sends nothing; the second sends only the home
+    //       fund's keepers, Maruf
+    const log = requestLog();
+    const sent: Record<string, string[]> = {};
+    worker.use(log.handler, ...fundsApi(undefined, sent));
+    const funds = [groceryFund(), homeFund()];
+    await render(
+      <template>
+        <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{true}} />
+      </template>,
+    );
+
+    await click('[data-test-save-keepers]');
+    assert.deepEqual(await log.sent(), []);
+    await click(`[data-test-fund="home"] [data-test-keeper="${MARUF.id}"]`);
+    await click('[data-test-save-keepers]');
+
+    assert.deepEqual(sent, { [HOME_FUND_ID]: [MARUF.id] });
+    assert.deepEqual(await log.sent(), [`PUT funds/${HOME_FUND_ID}/keepers`]);
+  });
+
+  test("a manager or member sees each fund's keepers, with nothing to press", async function (assert) {
+    // GIVEN Maruf keeps the grocery fund; nobody keeps the home fund
+    // WHEN  someone who isn't the owner opens the page
+    // THEN  the grocery fund reads "✓ Maruf" and the home fund "No fund
+    //       keepers yet.", with no button and no Save
+    const funds = [groceryFund({ keepers: [keeper(MARUF)] }), homeFund()];
+
+    await render(
+      <template>
+        <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{false}} />
+      </template>,
+    );
+
+    assert.deepEqual(chipsOf('grocery'), ['✓ Maruf']);
+    assert
+      .dom('[data-test-fund="home"] [data-test-no-keepers]')
+      .hasText('No fund keepers yet.');
+    assert.dom('[data-test-fund] button').doesNotExist();
+    assert.dom('[data-test-save-keepers]').doesNotExist();
+  });
+
+  const refusals = [
+    [400, "Shusil isn't a current member."],
+    [403, 'Only the owner can do this.'],
+    [404, 'Member not found.'],
+  ] as const;
+  for (const [status, message] of refusals) {
+    test(`shows the API's refusal on Save and keeps the chosen keepers (${status})`, async function (assert) {
+      // GIVEN the API refuses the keepers: ${message}
+      // WHEN  the owner presses "+ Shusil" under the grocery fund and saves
+      // THEN  the page shows the API's words, and Shusil stays chosen
+      worker.use(
+        http.put('*/api/v1/funds/:id/keepers', () =>
+          HttpResponse.json(
+            { success: false, message, errors: [message] },
+            { status },
+          ),
+        ),
+      );
+      const funds = [groceryFund(), homeFund()];
+      await render(
+        <template>
+          <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{true}} />
+        </template>,
+      );
+
+      await click(
+        `[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`,
+      );
+      await click('[data-test-save-keepers]');
+
+      assert.dom('[data-test-funds-error]').hasText(message);
+      assert
+        .dom(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`)
+        .hasText('✓ Shusil');
+    });
+  }
+});

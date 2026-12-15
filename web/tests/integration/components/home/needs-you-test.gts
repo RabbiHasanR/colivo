@@ -1,0 +1,107 @@
+import { module, test } from 'qunit';
+import { click, render } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import { awayDay, changeRequest } from 'colivo-web/tests/helpers/meals';
+import {
+  ENTRY_ID,
+  decideEntryApi,
+  entry,
+} from 'colivo-web/tests/helpers/entries';
+import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
+import NeedsYou from 'colivo-web/components/home/needs-you';
+
+module('Integration | Component | home/needs-you', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test('lists waiting groceries with the meal and away requests; Confirm takes the row away', async function (assert) {
+    // GIVEN Maruf asked to change a lunch and to be away, and sent ৳450 of
+    //       groceries
+    // WHEN  the owner sees Needs you on Home and presses Confirm on the
+    //       groceries
+    // THEN  it counts 3 and lists "Maruf · ৳450 · Potatoes, onions, eggs";
+    //       one confirm is sent, the row leaves and it counts 2
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      decideEntryApi(entry({ status: 'confirmed', decided_by: 'Rabbi Hasan' })),
+    );
+    const meals = this.owner.lookup('service:meals');
+    meals.requests = [changeRequest()];
+    meals.awayRequests = [awayDay('away', '2026-12-18', '2026-12-19')];
+    this.owner.lookup('service:entries').waiting = [
+      entry({ can_confirm: true }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert.dom('[data-test-change-requests] h2').hasText('Needs you');
+    assert.dom('[data-test-waiting]').hasText('3');
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf · ৳450 · Potatoes, onions, eggs');
+    await click(`[data-test-confirm-entry="${ENTRY_ID}"]`);
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
+    assert.dom(`[data-test-waiting-entry="${ENTRY_ID}"]`).doesNotExist();
+    assert.dom('[data-test-waiting]').hasText('2');
+  });
+
+  test('lists money put in waiting for its holder; Reject starts at "Money not received"', async function (assert) {
+    // GIVEN Maruf put ৳2,000 in the grocery fund for Shusil, who is looking
+    // WHEN  Shusil sees Needs you and presses Reject on it
+    // THEN  it reads "Maruf put ৳2,000 in the grocery fund", with Confirm
+    //       and Reject; the reject dialog has "Money not received" chosen
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '2000.00',
+        pocket_part: '2000.00',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf put ৳2,000 in the grocery fund');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+  });
+  test('lists grocery money handed back to its holder; Reject starts at "Money not received"', async function (assert) {
+    // GIVEN Maruf Hasan hands ৳80 of grocery money given to him back to
+    //       Shusil, who is looking
+    // WHEN  Shusil sees Needs you and presses Reject on it
+    // THEN  it reads "Maruf Hasan hands back ৳80 of grocery money", with
+    //       Confirm and Reject; the reject dialog has "Money not received"
+    //       chosen
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'handover',
+        member: { id: MARUF.id, name: 'Maruf Hasan' },
+        amount: '80.00',
+        pocket_part: '0.00',
+        shared_from: 'given',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf Hasan hands back ৳80 of grocery money');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+  });
+});

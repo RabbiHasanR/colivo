@@ -21,6 +21,7 @@ import {
   publicHomeApi,
   rahima,
 } from 'colivo-web/tests/helpers/contacts';
+import { fundsApi } from 'colivo-web/tests/helpers/funds';
 import { publicMembersApi } from 'colivo-web/tests/helpers/members';
 import {
   homeRulesApi,
@@ -41,8 +42,15 @@ const PAGES = [
 
 module('Acceptance | settings nav', function (hooks) {
   setupApplicationTest(hooks);
-  // Home reads today's meals, and Home rules the meal sessions (Phase 3).
-  setupMsw(hooks, todaysMealsApi(), ...mealSessionsApi(), ...mealDefaultsApi());
+  // Home reads today's meals, and Home rules the meal sessions (Phase 3); a
+  // member's Home, the funds (Phase 4).
+  setupMsw(
+    hooks,
+    todaysMealsApi(),
+    ...mealSessionsApi(),
+    ...mealDefaultsApi(),
+    ...fundsApi([]),
+  );
 
   test('acceptance: member opens every Home settings page from the sidebar, read-only', async function (assert) {
     // GIVEN Maruf, a member of "Our Flat", which is all set up

@@ -1,0 +1,1618 @@
+import uuid
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from redis import Redis
+from sqlmodel import Session, select
+
+from app.modules.accounts.models import Membership
+from app.modules.files.models import AttachmentPurpose
+from app.modules.homes.models import Home
+from app.modules.ledger import service as ledger
+from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
+from app.modules.ledger.schemas import FundInIn, GiveIn, GroceryIn
+from app.modules.meals import service as meals_service
+from app.modules.meals.schemas import ConfirmIn, MealEntryIn
+from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
+from tests.conftest import MovableClock, a_file, new_member, upload
+from tests.ledger.conftest import Funds
+from tests.meals.conftest import TODAY, Flat
+from tests.meals.test_api import log_in_member
+
+
+def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_meal(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf and Hijam each ate 1 lunch today (21 Nov), confirmed: 2
+          billable meals in November
+    WHEN  Maruf records ৳300.50 of groceries he bought today (rice, oil)
+          with a receipt, and Rabbi (owner) confirms it from the entries
+          waiting for him
+    THEN  November's cost per meal is ৳150.25: Maruf's and Hijam's lunch
+          cost ৳150.25 each, Rabbi's nothing, ৳300.50 in all
+    """
+    for member in (flat.maruf, flat.hijam):
+        meals_service.save_meal_entry(
+            session,
+            flat.rabbi,
+            MealEntryIn(
+                membership_id=member.id,
+                meal_session_id=flat.sessions["Lunch"].id,
+                served_on=TODAY,
+                own=Decimal(1),
+            ),
+            clock(),
+        )
+    meals_service.confirm_days(
+        session,
+        flat.rabbi,
+        ConfirmIn(served_on=TODAY, meal_session_ids=[flat.sessions["Lunch"].id]),
+        clock(),
+    )
+
+    log_in_member(client, redis_client, clock, flat.maruf)
+    saved = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "300.50",
+            "items": "Rice, oil",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+
+    grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
+
+    assert grid["cost_per_meal"] == "150.25"
+    assert {member["name"]: member["cost"] for member in grid["members"]} == {
+        "Rabbi Hasan": "0.00",
+        "Hijam Shusil": "150.25",
+        "Maruf": "150.25",
+    }
+    assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
+
+
+def test_the_owner_chooses_the_grocery_fund_keepers(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi signs up "Our Flat" and adds Maruf as a member
+    WHEN  he makes Maruf a keeper of the grocery fund
+    THEN  Maruf sees both funds: himself keeping the grocery fund, nobody
+          keeping the home fund
+    """
+    sign_up_owner(client, redis_client, clock)
+    maruf_id = client.post("/api/v1/members", json=maruf_body()).json()["data"]["id"]
+    funds = client.get("/api/v1/funds").json()["data"]
+    grocery = next(fund for fund in funds if fund["kind"] == "grocery")
+
+    kept = client.put(
+        f"/api/v1/funds/{grocery['id']}/keepers", json={"membership_ids": [maruf_id]}
+    )
+
+    assert kept.status_code == 200, kept.text
+    log_in_member(
+        client, redis_client, clock, session.get_one(Membership, uuid.UUID(maruf_id))
+    )
+    seen = client.get("/api/v1/funds").json()["data"]
+    assert [(fund["kind"], fund["keepers"]) for fund in seen] == [
+        ("grocery", [{"id": maruf_id, "name": "Maruf"}]),
+        ("home", []),
+    ]
+
+
+def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf keeps Our Flat's grocery fund, and Shusil lives there too
+    WHEN  Shusil puts ৳2,000 in, naming Maruf as the one who got it; Maruf
+          confirms it from the entries waiting for him, then records ৳450
+          of groceries bought today, paid from the grocery fund
+    THEN  the grocery fund holds ৳1,550, all with Maruf; this month ৳2,000
+          was put in, credited to Shusil, and ৳450 spent
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+
+    log_in_member(client, redis_client, clock, shusil)
+    put_in = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(flat.maruf.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "2000.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert put_in.status_code == 201, put_in.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    spent = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "450.00",
+            "items": "Potatoes, onions, eggs",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "grocery_fund",
+        },
+    )
+    assert spent.status_code == 201, spent.text
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert grocery["total"] == "1550.00"
+    assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
+        ("Hijam Shusil", "0.00"),
+        ("Maruf", "1550.00"),
+        ("Rabbi Hasan", "0.00"),
+    ]
+    assert [entry["member"]["name"] for entry in grocery["put_in"]] == ["Shusil"]
+    assert (grocery["put_in_total"], grocery["spent_total"]) == ("2000.00", "450.00")
+
+
+def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund and holds ৳2,000 of it
+    WHEN  Shusil gives Maruf ৳500 for groceries; Maruf records ৳420 of
+          groceries paid from the money given and hands the ৳80 left back
+          to Shusil, who confirms it from the entries waiting for him
+    THEN  the grocery fund holds ৳1,580, all with Shusil; Maruf was given
+          ৳500 and spent ৳420, and has nothing left
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    receipt = a_file(session, shusil, purpose=AttachmentPurpose.RECEIPT)
+    ledger.record_fund_in(
+        session,
+        shusil,
+        FundInIn(
+            id=uuid.uuid7(),
+            fund_id=funds.grocery.id,
+            occurred_on=TODAY,
+            amount=Decimal(2000),
+            receipt_id=receipt.id,
+        ),
+        clock(),
+    )
+
+    log_in_member(client, redis_client, clock, shusil)
+    given = client.post(
+        "/api/v1/entries/give",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(flat.maruf.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+        },
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    spent = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "420.00",
+            "items": "Rice, dal",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "given",
+        },
+    )
+    assert spent.status_code == 201, spent.text
+    handed = client.post(
+        "/api/v1/entries/handover",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(shusil.id),
+            "from": "given",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "80.00",
+        },
+    )
+    assert handed.status_code == 201, handed.text
+    log_in_member(client, redis_client, clock, shusil)
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert grocery["total"] == "1580.00"
+    assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
+        ("Hijam Shusil", "0.00"),
+        ("Rabbi Hasan", "0.00"),
+        ("Shusil", "1580.00"),
+    ]
+    assert [
+        (each["name"], each["given"], each["spent"], each["left"])
+        for each in grocery["with_shoppers"]
+    ] == [("Maruf", "500.00", "420.00", "0.00")]
+
+
+def groceries_body(
+    buyer: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """৳450 of potatoes, onions and eggs bought today from the pocket, with
+    a ready receipt ``buyer`` uploaded, and any field changed."""
+    receipt = a_file(session, buyer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "450.00",
+        "items": "Potatoes, onions, eggs",
+        "receipt_id": str(receipt.id),
+        "paid_from": "pocket",
+    } | changes
+
+
+def test_a_members_groceries_answer_201_waiting_and_his_to_withdraw(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/groceries for ৳450 with his receipt
+    THEN  it answers 201 "Groceries saved" with the waiting entry, which he
+          can withdraw and not confirm
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Groceries saved")
+    entry = body["data"]
+    assert (entry["status"], entry["amount"], entry["member"]["name"]) == (
+        "waiting",
+        "450.00",
+        "Maruf",
+    )
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+def test_entries_waiting_for_me_answer_200_mine_to_confirm(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf sent ৳450 of groceries, waiting
+    WHEN  Hijam (manager) sends GET /api/v1/entries/waiting
+    THEN  it answers 200 with Maruf's entry, which Hijam can confirm
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    client.post("/api/v1/entries/groceries", json=groceries_body(flat.maruf, session))
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/entries/waiting")
+
+    assert response.status_code == 200
+    [entry] = response.json()["data"]
+    assert (entry["member"]["name"], entry["can_confirm"]) == ("Maruf", True)
+
+
+def test_a_member_reads_everyones_entries_of_the_month(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳300 of groceries today, and Hijam
+          (manager) ৳120
+    WHEN  Maruf (member) sends GET /api/v1/entries?month=2026-11-01
+    THEN  it answers 200 with both, though neither is his, and ৳420 of
+          confirmed groceries
+    """
+    for staff, amount in [(flat.rabbi, "300.00"), (flat.hijam, "120.00")]:
+        log_in_member(client, redis_client, clock, staff)
+        client.post(
+            "/api/v1/entries/groceries",
+            json=groceries_body(staff, session, amount=amount),
+        )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200
+    listed = response.json()["data"]
+    assert sorted(each["member"]["name"] for each in listed["entries"]) == [
+        "Hijam Shusil",
+        "Rabbi Hasan",
+    ]
+    assert listed["total"] == "420.00"
+
+
+@pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
+def test_entries_of_a_month_the_page_doesnt_offer_answer_400(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    month: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf asks for October's or December's entries
+    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": month})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to November 2026.",
+    )
+
+
+def test_another_homes_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim, in "Old Fort", uploaded a receipt
+    WHEN  Maruf records groceries with Karim's receipt as his
+    THEN  it answers 404 "File not found.", and nothing of Old Fort shows
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(
+            flat.maruf,
+            session,
+            receipt_id=str(
+                a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id
+            ),
+        ),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "File not found.",
+    )
+    assert "Karim" not in response.text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": "0"},
+        {"amount": "-1"},
+        {"amount": "1.234"},
+        {"items": ""},
+        {"items": "   "},
+        {"items": "x" * 201},
+    ],
+    ids=["৳0", "below ৳0", "3 decimals", "no items", "blank items", "201 characters"],
+)
+def test_bad_groceries_answer_422_and_save_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he records groceries of ৳0, below ৳0 or with 3 decimals, or with
+          items empty, blank or 201 characters long
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session, **changes)
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry)).all() == []
+
+
+def maruf_sends(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> str:
+    """Maruf sends ৳450 of groceries, waiting; the entry's id."""
+    log_in_member(client, redis_client, clock, flat.maruf)
+    saved = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
+    )
+    return saved.json()["data"]["id"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"reason": "other", "note": "x" * 201}],
+    ids=["no reason", "a 201-character note"],
+)
+def test_a_rejection_with_no_reason_or_a_long_note_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    body: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) rejects them with no reason, or a 201-character note
+    THEN  it answers 422, and they still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/reject", json=body)
+
+    assert response.status_code == 422
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+def test_a_save_sent_again_answers_200_with_the_saved_entry(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries (201), and the answer was lost
+    WHEN  his phone sends the same POST /api/v1/entries/groceries again
+    THEN  it answers 200 "Groceries saved" with the same entry
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = groceries_body(flat.maruf, session)
+    first = client.post("/api/v1/entries/groceries", json=body)
+
+    again = client.post("/api/v1/entries/groceries", json=body)
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["message"] == "Groceries saved"
+    assert again.json()["data"] == first.json()["data"]
+
+
+def test_a_member_recording_groceries_for_someone_else_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he records groceries bought by Hijam
+    THEN  it answers 403 "Only the owner or a manager records groceries for
+          someone else.", and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, member_id=str(flat.hijam.id)),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only the owner or a manager records groceries for someone else.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("action", "body"),
+    [("confirm", None), ("reject", {"reason": "other"})],
+)
+def test_a_member_confirming_or_rejecting_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait; Nila is a member too
+    WHEN  Nila confirms or rejects them
+    THEN  it answers 403 "Only the owner or a manager confirms this.", and
+          they still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    nila = new_member(session, flat.home_id, "Nila", "+8801512345678")
+    log_in_member(client, redis_client, clock, nila)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only the owner or a manager confirms this.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+def test_withdrawing_anothers_entry_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) withdraws them
+    THEN  it answers 403 "Only its sender withdraws an entry.", and they
+          still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/withdraw")
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only its sender withdraws an entry.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+@pytest.mark.parametrize(
+    ("who", "action", "body"),
+    [
+        ("rabbi", "confirm", None),
+        ("rabbi", "reject", {"reason": "other"}),
+        ("maruf", "withdraw", None),
+    ],
+)
+def test_deciding_an_entry_no_longer_waiting_answers_409(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    who: str,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries, already confirmed by Rabbi (owner)
+    WHEN  Rabbi confirms or rejects them, or Maruf withdraws them
+    THEN  it answers 409 "This entry is already confirmed.", and it stays
+          confirmed
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(f"/api/v1/entries/{entry_id}/confirm")
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        409,
+        "This entry is already confirmed.",
+    )
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("whose", "action", "body"),
+    [
+        ("another home's", "confirm", None),
+        ("another home's", "reject", {"reason": "other"}),
+        ("another home's", "withdraw", None),
+        ("nobody's", "confirm", None),
+    ],
+)
+def test_another_homes_entry_answers_404_and_is_never_listed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+    action: str,
+    body: dict[str, str] | None,
+) -> None:
+    """
+    GIVEN Karim, in "Old Fort", sent groceries, waiting
+    WHEN  Rabbi (owner of "Our Flat") confirms, rejects or withdraws them, or
+          an entry id that doesn't exist
+    THEN  it answers 404 "Entry not found.", Karim's still wait, and they are
+          in neither Rabbi's month nor his waiting list
+    """
+    karim = member_of_old_fort(session)
+    karims, _ = ledger.record_groceries(
+        session,
+        karim,
+        GroceryIn(**groceries_body(karim, session)),
+        clock(),
+    )
+    entry_id = karims.id if whose == "another home's" else uuid.uuid7()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Entry not found.",
+    )
+    assert session.get_one(Entry, karims.id).status == "waiting"
+    assert client.get("/api/v1/entries").json()["data"]["entries"] == []
+    assert client.get("/api/v1/entries/waiting").json()["data"] == []
+
+
+def test_another_homes_member_as_bought_by_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort"
+    WHEN  Rabbi (owner of "Our Flat") records groceries bought by Karim
+    THEN  it answers 404 "Member not found.", and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, member_id=str(karim.id)),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Member not found.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def keepers_of(fund: dict[str, Any]) -> dict[str, Any]:
+    """A fund as answered, with only its id, kind and keepers."""
+    return {key: fund[key] for key in ("id", "kind", "keepers")}
+
+
+@pytest.mark.parametrize("who", ["rabbi", "hijam", "maruf"])
+def test_funds_answer_both_funds_grocery_first_with_their_keepers_to_everyone(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    who: str,
+) -> None:
+    """
+    GIVEN Maruf keeps Our Flat's home fund
+    WHEN  the owner, a manager or a member reads the funds
+    THEN  both funds are answered, grocery first, with their keepers
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.home.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.get("/api/v1/funds")
+
+    assert response.status_code == 200, response.text
+    assert [keepers_of(fund) for fund in response.json()["data"]] == [
+        {"id": str(funds.grocery.id), "kind": "grocery", "keepers": []},
+        {
+            "id": str(funds.home.id),
+            "kind": "home",
+            "keepers": [{"id": str(flat.maruf.id), "name": "Maruf"}],
+        },
+    ]
+
+
+def test_setting_keepers_answers_the_fund_with_its_keepers_a_to_z(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he makes Maruf and Hijam keepers of the grocery fund
+    THEN  the answer is the grocery fund with Hijam, then Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(flat.maruf.id), str(flat.hijam.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert keepers_of(response.json()["data"]) == {
+        "id": str(funds.grocery.id),
+        "kind": "grocery",
+        "keepers": [
+            {"id": str(flat.hijam.id), "name": "Hijam Shusil"},
+            {"id": str(flat.maruf.id), "name": "Maruf"},
+        ],
+    }
+
+
+@pytest.mark.parametrize("who", ["hijam", "maruf"])
+def test_only_the_owner_sets_keepers(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    who: str,
+) -> None:
+    """
+    GIVEN Hijam (manager) or Maruf (member) is logged in
+    WHEN  they make Maruf a keeper of the grocery fund
+    THEN  it answers 403, and nobody keeps it
+    """
+    log_in_member(client, redis_client, clock, getattr(flat, who))
+
+    response = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(flat.maruf.id)]},
+    )
+
+    assert response.status_code == 403
+    assert session.exec(select(FundKeeper)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [("fund", "Fund not found."), ("member", "Member not found.")],
+)
+def test_another_homes_fund_or_member_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds
+    WHEN  Rabbi (owner of "Our Flat") sets the keepers of Old Fort's grocery
+          fund, or makes Karim a keeper of Our Flat's
+    THEN  it answers 404, and nobody keeps any fund
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    [old_fort_fund, _] = ledger.home_funds(
+        session, karim, TODAY.replace(day=1), clock()
+    )
+    fund_id, member = (
+        (old_fort_fund.id, flat.maruf)
+        if other_homes == "fund"
+        else (funds.grocery.id, karim)
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/funds/{fund_id}/keepers",
+        json={"membership_ids": [str(member.id)]},
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert session.exec(select(FundKeeper)).all() == []
+
+
+def test_keepers_without_membership_ids_answer_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he sets the grocery fund's keepers without a list
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(f"/api/v1/funds/{funds.grocery.id}/keepers", json={})
+
+    assert response.status_code == 422
+
+
+def fund_in_body(
+    giver: Membership,
+    session: Session,
+    funds: Funds,
+    holder: Membership,
+    **changes: Any,
+) -> dict[str, Any]:
+    """৳2,000 put in the grocery fund today, received by ``holder``, with a ready
+    receipt ``giver`` uploaded, and any field changed."""
+    receipt = a_file(session, giver, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(funds.grocery.id),
+        "holder_id": str(holder.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2000.00",
+        "receipt_id": str(receipt.id),
+    } | changes
+
+
+def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/fund-in for ৳2,000 he gave Hijam
+    THEN  it answers 201 "Money put in saved" with the waiting entry, in the
+          grocery fund, received by Hijam, which Maruf can withdraw
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam),
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Money put in saved")
+    entry = body["data"]
+    assert (entry["kind"], entry["status"], entry["fund"]) == (
+        "fund_in",
+        "waiting",
+        "grocery",
+    )
+    assert entry["holder"] == {"id": str(flat.hijam.id), "name": "Hijam Shusil"}
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}, {"receipt_id": None}],
+    ids=["৳0", "below ৳0", "3 decimals", "no receipt"],
+)
+def test_bad_money_put_in_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he records money put in of ৳0, below ৳0 or with 3 decimals, or
+          with no receipt
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam, **changes),
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_money_put_in_sent_again_answers_200_and_is_saved_once(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf saved ৳2,000 he put in the grocery fund (201), and the answer
+          was lost
+    WHEN  his phone sends the same POST /api/v1/entries/fund-in again
+    THEN  it answers 200 with the same entry, and one entry is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = fund_in_body(flat.maruf, session, funds, flat.hijam)
+    first = client.post("/api/v1/entries/fund-in", json=body)
+
+    again = client.post("/api/v1/entries/fund-in", json=body)
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["data"] == first.json()["data"]
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [
+        ("fund", "Fund not found."),
+        ("holder", "Member not found."),
+        ("giver", "Member not found."),
+        ("receipt", "File not found."),
+    ],
+)
+def test_money_put_in_naming_another_homes_fund_member_or_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds
+    WHEN  Hijam (manager of "Our Flat") records money put in Old Fort's
+          grocery fund, received by Karim, given by Karim, or with Karim's
+          receipt
+    THEN  it answers 404, Karim's name is never shown, and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_grocery = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
+    changes = {
+        "fund": {"fund_id": str(old_fort_grocery.id)},
+        "holder": {"holder_id": str(karim.id)},
+        "giver": {"member_id": str(karim.id)},
+        "receipt": {
+            "receipt_id": str(
+                a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id
+            )
+        },
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.hijam, session, funds, flat.hijam, **changes),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_a_member_recording_money_someone_else_gave_another_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he records ৳2,000 Rabbi gave Hijam for the grocery fund
+    THEN  it answers 403 (only the one who got it records money someone
+          else gave), and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf, session, funds, flat.hijam, member_id=str(flat.rabbi.id)
+        ),
+    )
+
+    assert response.status_code == 403
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_rejecting_money_put_in_for_someone_else_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in, naming Hijam (manager) as the one who got it
+    WHEN  Rabbi (owner) sends POST /api/v1/entries/{id}/reject, "not received"
+    THEN  it answers 403, and it still waits for Hijam
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.hijam),
+    ).json()["data"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        f"/api/v1/entries/{sent['id']}/reject", json={"reason": "not_received"}
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only Hijam Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, uuid.UUID(sent["id"])).status == "waiting"
+
+
+def test_groceries_from_the_fund_answer_201_with_the_funds_share(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he sends POST /api/v1/entries/groceries for ৳450 paid from the
+          grocery fund
+    THEN  it answers 201 with the entry: ৳450 from the grocery fund cash he
+          holds, ৳0 from his pocket
+    """
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    ledger.record_fund_in(
+        session,
+        flat.maruf,
+        FundInIn(**fund_in_body(flat.maruf, session, funds, flat.maruf)),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, paid_from="grocery_fund"),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["fund"],
+        entry["shared_from"],
+        entry["shared_part"],
+        entry["pocket_part"],
+    ) == ("grocery", "held", "450.00", "0.00")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "450.01"},
+        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "-1"},
+        {"paid_from": "pocket", "with_pocket": True, "shared_part": "100"},
+        {"paid_from": "grocery_fund", "shared_part": "100"},
+    ],
+    ids=[
+        "above the total",
+        "below ৳0",
+        "from the pocket alone",
+        "from the fund alone",
+    ],
+)
+def test_a_bad_fund_part_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he records ৳450 of groceries with a fund part above the total,
+          below ৳0, or sent without paying from the fund and his pocket
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, **changes),
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳700 of his own in the grocery fund today
+    WHEN  Maruf sends GET /api/v1/funds?month=2026-11-01
+    THEN  the grocery fund answers ৳700 put in, ৳700 held, all by Rabbi,
+          nothing spent, and not running low
+    """
+    ledger.record_fund_in(
+        session,
+        flat.rabbi,
+        FundInIn(**fund_in_body(flat.rabbi, session, funds, flat.rabbi, amount="700")),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200, response.text
+    grocery = response.json()["data"][0]
+    assert (grocery["total"], grocery["put_in_total"], grocery["spent_total"]) == (
+        "700.00",
+        "700.00",
+        "0.00",
+    )
+    assert [
+        (each["name"], each["role"], each["cash"]) for each in grocery["holders"]
+    ] == [
+        ("Hijam Shusil", "manager", "0.00"),
+        ("Rabbi Hasan", "owner", "700.00"),
+    ]
+    assert grocery["running_low"] is False
+
+
+@pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
+def test_funds_of_a_month_the_page_doesnt_offer_answer_400(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    month: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf asks for October's or December's funds
+    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds", params={"month": month})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to November 2026.",
+    )
+
+
+def maruf_holds_2000(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """Maruf keeps the grocery fund and holds ৳2,000 of it, put in himself."""
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=flat.maruf.id,
+            started_on=TODAY,
+        )
+    )
+    ledger.record_fund_in(
+        session,
+        flat.maruf,
+        FundInIn(**fund_in_body(flat.maruf, session, funds, flat.maruf)),
+        clock(),
+    )
+
+
+def give_body(funds: Funds, shopper: Membership, **changes: Any) -> dict[str, Any]:
+    """৳500 of the grocery fund given to ``shopper`` today, with any field changed."""
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(funds.grocery.id),
+        "member_id": str(shopper.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "500.00",
+    } | changes
+
+
+def test_a_keepers_give_answers_201_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he sends POST /api/v1/entries/give for ৳500 to Hijam
+    THEN  it answers 201 "Money given" with the confirmed give: Hijam the
+          shopper, Maruf the giver, nothing for anyone to decide
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post("/api/v1/entries/give", json=give_body(funds, flat.hijam))
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Money given")
+    entry = body["data"]
+    assert (entry["kind"], entry["status"], entry["fund"]) == (
+        "give",
+        "confirmed",
+        "grocery",
+    )
+    assert entry["member"] == {"id": str(flat.hijam.id), "name": "Hijam Shusil"}
+    assert entry["holder"] == {"id": str(flat.maruf.id), "name": "Maruf"}
+    assert (entry["can_confirm"], entry["can_withdraw"]) == (False, False)
+
+
+def test_a_give_sent_again_answers_200_and_is_saved_once(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund and gave Hijam ৳500
+    WHEN  the same give is sent again, as on a slow connection
+    THEN  it answers 200 with the saved give; Maruf holds ৳1,500
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = give_body(funds, flat.hijam)
+    client.post("/api/v1/entries/give", json=body)
+
+    response = client.post("/api/v1/entries/give", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["id"] == body["id"]
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(1500)
+
+
+@pytest.mark.parametrize(
+    "amount", ["0", "-1", "1.234"], ids=["৳0", "below ৳0", "3 decimals"]
+)
+def test_a_bad_give_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    amount: str,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund
+    WHEN  he gives Hijam ৳0, below ৳0 or an amount with 3 decimals
+    THEN  it answers 422, and nothing is given
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/give", json=give_body(funds, flat.hijam, amount=amount)
+    )
+
+    assert response.status_code == 422
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(2000)
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [("fund", "Fund not found."), ("shopper", "Member not found.")],
+)
+def test_a_give_from_another_homes_fund_or_to_its_member_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds; Maruf
+          holds ৳2,000 of Our Flat's grocery fund
+    WHEN  Maruf gives ৳500 from Old Fort's grocery fund, or to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is given
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_grocery = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
+    maruf_holds_2000(session, clock, flat, funds)
+    changes = {
+        "fund": {"fund_id": str(old_fort_grocery.id)},
+        "shopper": {"member_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/give", json=give_body(funds, flat.hijam, **changes)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(2000)
+
+
+def test_groceries_from_money_given_answer_201_with_its_share(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund and gave Hijam ৳500
+    WHEN  Hijam sends POST /api/v1/entries/groceries for ৳450 paid from the
+          money given
+    THEN  it answers 201 with the entry: ৳450 from the money given in the
+          grocery fund, ৳0 from her pocket
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    ledger.record_give(
+        session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.hijam, session, paid_from="given"),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["fund"],
+        entry["shared_from"],
+        entry["shared_part"],
+        entry["pocket_part"],
+    ) == ("grocery", "given", "450.00", "0.00")
+
+
+def hand_back_body(funds: Funds, holder: Membership, **changes: Any) -> dict[str, Any]:
+    """৳80 of money given handed back to ``holder`` today, with any field changed."""
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(funds.grocery.id),
+        "holder_id": str(holder.id),
+        "from": "given",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "80.00",
+    } | changes
+
+
+def maruf_gave_hijam_500(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """Maruf keeps the grocery fund, held ৳2,000 and gave Hijam ৳500 of it."""
+    maruf_holds_2000(session, clock, flat, funds)
+    ledger.record_give(
+        session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock()
+    )
+
+
+def test_a_hand_back_answers_201_waiting_for_its_holder(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf gave Hijam ৳500 for groceries
+    WHEN  Hijam sends POST /api/v1/entries/handover to hand ৳80 back to Maruf
+    THEN  it answers 201 "Money handed back" with the hand-back waiting for
+          Maruf, from the money given, which Hijam can withdraw
+    """
+    maruf_gave_hijam_500(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/handover", json=hand_back_body(funds, flat.maruf)
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Money handed back")
+    entry = body["data"]
+    assert (entry["kind"], entry["status"], entry["shared_from"]) == (
+        "handover",
+        "waiting",
+        "given",
+    )
+    assert entry["holder"] == {"id": str(flat.maruf.id), "name": "Maruf"}
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}, {"from": "held"}],
+    ids=["৳0", "below ৳0", "3 decimals", "cash held"],
+)
+def test_a_bad_hand_back_answers_422_and_saves_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf gave Hijam ৳500 for groceries
+    WHEN  Hijam hands ৳0, below ৳0 or an amount with 3 decimals back, or
+          hands over cash she holds (not until group 6)
+    THEN  it answers 422, and nothing is handed back
+    """
+    maruf_gave_hijam_500(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/handover", json=hand_back_body(funds, flat.maruf, **changes)
+    )
+
+    assert response.status_code == 422
+    assert ledger.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
+
+
+def test_a_hand_back_sent_again_answers_200_and_is_saved_once(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf gave Hijam ৳500, and she handed ৳80 back to him
+    WHEN  the same hand-back is sent again, as on a slow connection
+    THEN  it answers 200 with the saved hand-back; she can still spend ৳420
+    """
+    maruf_gave_hijam_500(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.hijam)
+    body = hand_back_body(funds, flat.maruf)
+    client.post("/api/v1/entries/handover", json=body)
+
+    response = client.post("/api/v1/entries/handover", json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["id"] == body["id"]
+    assert ledger.given_cash(session, funds.grocery.id, flat.hijam.id) == 420
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [("fund", "Fund not found."), ("holder", "Member not found.")],
+)
+def test_a_hand_back_to_another_homes_fund_or_holder_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds; Maruf
+          gave Hijam ৳500 of Our Flat's grocery fund
+    WHEN  Hijam hands ৳80 back to Old Fort's grocery fund, or to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is handed
+          back
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_grocery = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.GROCERY)
+    ).one()
+    maruf_gave_hijam_500(session, clock, flat, funds)
+    changes = {
+        "fund": {"fund_id": str(old_fort_grocery.id)},
+        "holder": {"holder_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/handover", json=hand_back_body(funds, flat.maruf, **changes)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert ledger.given_cash(session, funds.grocery.id, flat.hijam.id) == 500

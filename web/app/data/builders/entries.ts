@@ -1,0 +1,76 @@
+import { readRequest, saveRequest, type Records } from './request';
+import type { components } from '../types/api.generated';
+
+type Schemas = components['schemas'];
+/** Money recorded in the home (`EntryOut`): groceries in group 2. */
+export type Entry = Schemas['EntryOut'];
+/** A month's entries, the months to choose and its confirmed total (B6). */
+export type EntriesMonth = Schemas['EntriesOut'];
+/** Groceries bought, as the form sends them. */
+export type GroceryFields = Schemas['GroceryIn'];
+/** Money put in a fund, as the form sends it (B16, B17). */
+export type FundInFields = Schemas['FundInIn'];
+/** Why an entry is rejected, and an optional note (B3). */
+export type RejectFields = Schemas['RejectIn'];
+export type RejectReason = Schemas['RejectReason'];
+/** Grocery money a holder gives a shopper, as the form sends it (B25). */
+export type GiveFields = Schemas['GiveIn'];
+/** A shopper's leftover handed back to a holder (B28). */
+export type HandoverFields = Schemas['HandoverIn'];
+
+const ENTRY: Records = { resource: 'entry' };
+
+/**
+ * A month's entries (its 1st), or this month's with none given: a record
+ * per entry, and the month, months and total as the answer's meta (B6).
+ */
+export function getEntries(month?: string) {
+  return readRequest(month ? `entries?month=${month}` : 'entries', {
+    ...ENTRY,
+    list: 'entries',
+  });
+}
+
+/** Record groceries (B1, B2): the answer is cached as an entry. */
+export function saveGroceries(fields: GroceryFields) {
+  return saveRequest('POST', 'entries/groceries', fields, ENTRY);
+}
+
+/** Record money put in a fund (B16, B17): the answer is cached as an entry. */
+export function saveFundIn(fields: FundInFields) {
+  return saveRequest('POST', 'entries/fund-in', fields, ENTRY);
+}
+
+/** Give a shopper grocery money (B25): the answer is cached as an entry. */
+export function saveGive(fields: GiveFields) {
+  return saveRequest('POST', 'entries/give', fields, ENTRY);
+}
+
+/** Hand money back (B28): the answer is cached as an entry. */
+export function saveHandover(fields: HandoverFields) {
+  return saveRequest('POST', 'entries/handover', fields, ENTRY);
+}
+
+/**
+ * The entries waiting for me to confirm, oldest first (B3): Home's Needs
+ * you. Always read from the API, as members send them at any time.
+ */
+export function getWaitingEntries() {
+  const read = readRequest('entries/waiting', ENTRY);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
+/** Confirm a waiting entry (B3): the answer updates the cached entry. */
+export function confirmEntry(id: string) {
+  return saveRequest('POST', `entries/${id}/confirm`, undefined, ENTRY);
+}
+
+/** Reject a waiting entry with a reason (B3): it counts nowhere. */
+export function rejectEntry(id: string, fields: RejectFields) {
+  return saveRequest('POST', `entries/${id}/reject`, fields, ENTRY);
+}
+
+/** Withdraw my own waiting entry (B4): it counts nowhere. */
+export function withdrawEntry(id: string) {
+  return saveRequest('POST', `entries/${id}/withdraw`, undefined, ENTRY);
+}

@@ -5,6 +5,7 @@ type Variant =
   | 'secondary'
   | 'outline'
   | 'dashed'
+  | 'danger'
   | 'danger-outline'
   | 'link'
   | 'danger-link';
@@ -31,6 +32,8 @@ const VARIANTS: Record<Variant, string> = {
   // "+ Add phone", "+ Add email": something optional to add (colivo-design).
   dashed:
     'border border-dashed border-primary bg-surface px-3.5 text-primary hover:bg-primary-tint',
+  // "Reject and tell Maruf": the main action of a refusal.
+  danger: 'bg-owes px-[18px] text-white hover:bg-owes-ink',
   // "Mark as left": a change that can't be undone here.
   'danger-outline':
     'border border-owes bg-surface px-3.5 text-owes hover:bg-owes-tint',

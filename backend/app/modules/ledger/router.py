@@ -1,0 +1,202 @@
+"""The ledger's endpoints: groceries, confirming, entries and funds (Phase 4)."""
+
+import uuid
+from datetime import date
+
+from fastapi import Request, Response
+from starlette.exceptions import HTTPException
+
+from app.api.deps import CurrentMemberDep, OwnerDep
+from app.core.clock import ClockDep
+from app.core.database import SessionDep
+from app.core.router import CoreRouter
+from app.core.utils import set_response_message
+from app.modules.accounts.models import STAFF
+from app.modules.homes.dates import home_today, month_start
+from app.modules.ledger import service
+from app.modules.ledger.constants import NOT_YOUR_GROCERIES, NOT_YOUR_MONEY_IN
+from app.modules.ledger.schemas import (
+    EntriesOut,
+    EntryOut,
+    FundInIn,
+    FundOut,
+    GiveIn,
+    GroceryIn,
+    HandoverIn,
+    KeepersIn,
+    RejectIn,
+)
+
+router = CoreRouter()
+
+
+@router.post("/entries/groceries")
+def record_groceries(
+    request: Request,
+    response: Response,
+    data: GroceryIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
+    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_GROCERIES)
+    entry, saved_now = service.record_groceries(session, membership, data, clock())
+    set_response_message(request, "Groceries saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/fund-in")
+def record_fund_in(
+    request: Request,
+    response: Response,
+    data: FundInIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Record money put in a fund: 201, or 200 for a retry (B16, B17)."""
+    me = (None, membership.id)
+    if data.member_id not in me and data.holder_id not in me:
+        raise HTTPException(403, NOT_YOUR_MONEY_IN)
+    entry, saved_now = service.record_fund_in(session, membership, data, clock())
+    set_response_message(request, "Money put in saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/give")
+def record_give(
+    request: Request,
+    response: Response,
+    data: GiveIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Give a shopper grocery money: 201, or 200 for a retry (B25).
+
+    Who holds the grocery fund is checked in the service: it depends on its
+    keepers.
+    """
+    entry, saved_now = service.record_give(session, membership, data, clock())
+    set_response_message(request, "Money given")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/handover")
+def record_handover(
+    request: Request,
+    response: Response,
+    data: HandoverIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Hand money given back to a holder: 201, or 200 for a retry (B28)."""
+    entry, saved_now = service.record_handover(session, membership, data, clock())
+    set_response_message(request, "Money handed back")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.get("/entries/waiting")
+def waiting_for(membership: CurrentMemberDep, session: SessionDep) -> list[EntryOut]:
+    """The entries waiting for me to confirm, oldest first: Needs you (B3)."""
+    return service.waiting_for(session, membership)
+
+
+@router.get("/entries")
+def month_entries(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> EntriesOut:
+    """A month's entries, by its 1st, latest first; this month when none (B6)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.month_entries(session, membership, chosen, now)
+
+
+@router.post("/entries/{entry_id}/confirm")
+def confirm_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Confirm a waiting entry: from now on it counts; its confirmer only (B3)."""
+    confirmed = service.confirm_entry(session, membership, entry_id, clock())
+    set_response_message(request, "Entry confirmed")
+    response.status_code = 200
+    return confirmed
+
+
+@router.post("/entries/{entry_id}/reject")
+def reject_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: RejectIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Reject a waiting entry with a reason; its confirmer only (B3)."""
+    rejected = service.reject_entry(session, membership, entry_id, data, clock())
+    set_response_message(request, "Entry rejected")
+    response.status_code = 200
+    return rejected
+
+
+@router.post("/entries/{entry_id}/withdraw")
+def withdraw_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Take back one's own waiting entry; its sender only (B4)."""
+    withdrawn = service.withdraw_entry(session, membership, entry_id, clock())
+    set_response_message(request, "Entry withdrawn")
+    response.status_code = 200
+    return withdrawn
+
+
+@router.get("/funds")
+def funds(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> list[FundOut]:
+    """The home's funds, grocery first, and a month's money in and out (B23).
+
+    This month when none is asked for.
+    """
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.home_funds(session, membership, chosen, now)
+
+
+@router.put("/funds/{fund_id}/keepers")
+def set_keepers(
+    request: Request,
+    fund_id: uuid.UUID,
+    data: KeepersIn,
+    owner: OwnerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> FundOut:
+    """Choose a fund's keepers: the whole list; the owner only (B13, B15)."""
+    fund = service.set_keepers(session, owner, fund_id, data, clock())
+    set_response_message(request, "Fund keepers saved")
+    return fund

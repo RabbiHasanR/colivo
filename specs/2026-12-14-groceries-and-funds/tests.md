@@ -1,0 +1,301 @@
+# Phase 4 — Groceries and Funds: Tests
+
+## Group 2 — Groceries from your own pocket and the cost per meal
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_meal`
+Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groceries and the owner confirms them on Home
+
+### B1 — A member records groceries from their own pocket; they wait
+
+- [x] T1.1 unit — `test_a_members_groceries_wait_for_the_owner_or_a_manager` ✅ (waiting, pocket part = amount, created by them)
+- [x] T1.2 integration — `POST /api/v1/entries/groceries` by a member answers 201 with the waiting entry, `can_withdraw` true ✅
+- [x] T1.3 web integration — a member's Add groceries has no Bought by, says "The owner or a manager confirms it before it counts.", and sends date, amount, items, receipt and `paid_from: pocket` ✅
+- [x] T1.4 web unit — a member's waiting save adds the entry to the cached month with no second read ✅
+
+### B2 — The owner or a manager records for anyone; saved confirmed
+
+- [x] T2.1 unit — `test_the_owners_and_a_managers_groceries_are_saved_confirmed` ✅ (parametrised: owner, manager; for themselves, for Maruf)
+- [x] T2.2 unit — `test_groceries_for_a_member_who_left_are_refused` ✅ (400)
+- [x] T2.3 web integration — the owner's form shows Bought by (current members, "me" first) and "As the owner your entry is saved right away." (a manager: "As a manager …") ✅
+- [x] T2.4 web unit — a confirmed save reads the month again (its total changed) and marks the meal month stale ✅
+
+### B3 — Confirm, or reject with a reason; nobody confirms their own
+
+- [x] T3.1 unit — `test_confirming_a_waiting_entry_makes_it_count` ✅ (confirmed, decided by and when)
+- [x] T3.2 unit — `test_rejecting_keeps_the_reason_and_the_note` ✅
+- [x] T3.3 unit — `test_a_manager_never_confirms_an_entry_they_sent` ✅ (a member made manager while it waits: 403)
+- [x] T3.4 unit — `test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first` ✅ (the owner sees Maruf's; Maruf sees none)
+- [x] T3.5 integration — `GET /api/v1/entries/waiting` answers them with `can_confirm` true ✅
+- [x] T3.6 web integration — Needs you lists waiting entries ("Maruf · ৳450 · Potatoes, onions, eggs") with meal and away requests, one count; Confirm takes the row away ✅
+- [x] T3.7 web integration — the reject dialog sends the chosen reason and note ("Reject and tell Maruf"); Cancel sends nothing ✅
+- [x] T3.8 web integration — a rejected row shows "Rejected · Amount doesn't match" and its note ✅
+- [x] T3.9 web integration — a row shows Confirm and Reject when `can_confirm`, Withdraw when `can_withdraw`, nothing otherwise (loop over cases) ✅
+
+### B4 — The sender withdraws; rejected and withdrawn count nowhere
+
+- [x] T4.1 unit — `test_the_sender_withdraws_their_waiting_entry` ✅
+- [x] T4.2 unit — `test_waiting_rejected_and_withdrawn_groceries_count_nowhere` ✅ (parametrised; the month's confirmed groceries)
+- [x] T4.3 web integration — Withdraw on my waiting row shows it Withdrawn ✅
+- [ ] T4.4 integration — entries are never edited or deleted _(not selected: there is no edit or delete endpoint to call; Phases 5 and 8 add them with their own tests)_
+
+### B5 — The cost per meal from confirmed groceries; By member's Cost
+
+- [ ] T5.0 unit — October 2026 to the paisa and 0 with no billable meals _(not selected: already pinned by Phase 3's `test_cost_per_meal_matches_october_2026_to_the_paisa` and `test_cost_per_meal_is_0_with_no_billable_meals`)_
+- [x] T5.1 unit — `test_meal_month_shows_the_cost_per_meal_from_the_months_confirmed_groceries` ✅ (৳500 confirmed, ৳999 waiting, 3 billable meals: ৳166.67; Maruf 2 meals ৳333.33, Hijam 1 ৳166.67, all ৳500.00)
+- [x] T5.2 unit — `test_groceries_count_in_the_month_of_their_date` ✅ (31 Oct in October, 1 Nov in November)
+- [x] T5.3 web integration — the cost card shows ৳166.67 and "৳500 groceries ÷ 3 billable meals" (Phase 3's "—" test stays for no groceries) ✅
+- [x] T5.4 web integration — By member shows each member's Cost and the All row ✅
+
+### B6 — Expenses lists the month's groceries, filtered, with the total
+
+- [x] T6.1 unit — `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total` ✅ (another month's are left out)
+- [x] T6.2 integration — `GET /api/v1/entries?month=` shows a member everyone's entries ✅
+- [x] T6.3 integration — `GET /api/v1/entries` for a month the page doesn't offer is 400 ✅
+- [x] T6.4 web unit — the filters keep the rows of the chosen member, source and status (loop over cases) ✅
+- [x] T6.5 web unit — Paid from says "My pocket" for my entries, "Their pocket" for others' ✅
+- [x] T6.6 web integration — the table shows Date, Items, By, Paid from, Amount, Status and "October total ৳10,430" ✅
+- [x] T6.7 web acceptance — the month picker shows another month's groceries ✅
+
+### B7 — A receipt is required; every member opens it; used once
+
+- [x] T7.1 integration — `POST /api/v1/attachments` takes a member's receipt: a 10 MB PDF yes; 10 MB + 1 byte or a GIF refused (parametrised) ✅
+- [x] T7.2 unit — `test_every_member_may_view_a_receipt_once_an_entry_uses_it` ✅ (before that, only its uploader)
+- [x] T7.3 unit — `test_a_receipt_already_on_an_entry_is_refused` ✅ (400)
+- [x] T7.4 unit — `test_a_receipt_not_uploaded_or_for_something_else_is_refused` ✅ (parametrised, 400)
+- [x] T7.5 integration — another home's receipt answers 404 ✅
+- [x] T7.6 unit (test_models) — `test_two_entries_never_share_a_receipt` ✅ (the unique rule)
+- [x] T7.7 web unit — `checkFile` takes a 10 MB PDF receipt and refuses an 11 MB one ✅
+- [x] T7.8 web integration — Save asks for the receipt until one is uploaded ✅
+- [x] T7.9 web integration — a row's Open opens its receipt ✅
+
+### B8 — Bad groceries and bad rejections are refused; nothing saved
+
+- [x] T8.1 integration — `POST /api/v1/entries/groceries` is 422 for amount 0, −1, 1.234 and items empty, blank or 201 characters (parametrised) ✅
+- [x] T8.2 unit — `test_groceries_dated_in_the_future_or_before_the_first_month_are_refused` ✅ (parametrised, 400)
+- [x] T8.3 integration — `POST /api/v1/entries/{id}/reject` is 422 with no reason or a 201-character note ✅
+- [x] T8.4 unit (test_models) — `test_entry_checks_refuse_impossible_rows` ✅ (parametrised: amount ≤ 0, pocket part out of range, note length, a decision half set, a reject reason without rejected, a grocery with no receipt)
+- [x] T8.5 web integration — Add groceries shows the API's 422 field messages and the 400 date message (loop over cases) ✅
+- [ ] T8.6 web integration — the reject dialog shows a 422 _(not selected: the dialog always sends a reason and caps the note at 200, so it can't be reached)_
+
+### B9 — A retried save is saved once
+
+- [x] T9.1 unit — `test_a_save_sent_twice_is_saved_once` ✅
+- [x] T9.2 unit — `test_an_id_already_used_for_something_else_is_refused` ✅ (other values, another home's: 409, parametrised)
+- [x] T9.3 integration — the repeat answers 200 with the saved entry ✅
+- [x] T9.4 web integration — Save after a failed send sends the same id again ✅
+- [x] T9.5 web integration — a 409 shows its message on the form ✅
+- [x] T9.6 web integration — after a save the form is empty and the next groceries get a new id _(added while building: without it a second entry reused the first one's id)_ ✅
+
+### B10 — Wrong person 403, not waiting 409, another home 404
+
+- [x] T10.1 integration — a member recording groceries for someone else: 403 ✅
+- [x] T10.2 integration — a member confirming or rejecting: 403 (parametrised) ✅
+- [x] T10.3 integration — withdrawing another's entry: 403 ✅
+- [x] T10.4 integration — confirm, reject or withdraw an entry no longer waiting: 409 (parametrised) ✅
+- [x] T10.5 integration — another home's entry answers 404 on confirm, reject and withdraw and is never listed; another home's member as Bought by answers 404 ✅
+- [x] T10.6 web integration — a row action shows the API's 403, 404 or 409 message (loop over cases) ✅
+
+### B11 — Every decision is kept in history
+
+- [x] T11.1 unit — `test_every_decision_is_kept_in_history` ✅ (parametrised: confirm, reject, withdraw; who, when, old and new status, the reason)
+
+## Group 3 — Funds and fund keepers
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_the_owner_chooses_the_grocery_fund_keepers`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › the owner adds a fund keeper on Settings → Funds
+
+Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` (the settings nav lists Grocery fund after Bills: seven Home settings pages, not six; approved at Gate 2, 14 Dec 2026).
+
+### B12 — Every home has one grocery fund and one home fund
+
+- [x] T12.1 integration — `test_sign_up_gives_the_new_home_a_grocery_fund_and_a_home_fund` ✅ (in `backend/tests/accounts/test_api.py`)
+- [x] T12.2 integration — `test_migration_gives_existing_homes_a_grocery_fund_and_a_home_fund` ✅ (`backend/tests/ledger/test_migration.py`)
+- [x] T12.3 unit — `test_a_home_has_only_one_fund_of_each_kind` ✅ (the partial unique index: a second grocery fund is refused)
+- [x] T12.4 integration — `GET /api/v1/funds` answers both funds, grocery first, with their keepers, to every role (parametrised: owner, manager, member) ✅
+
+### B13 — The owner adds and removes each fund's keepers
+
+- [x] T13.1 unit — `test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones` ✅ (unchanged links are untouched; a duplicate id counts once)
+- [x] T13.2 unit — `test_a_member_can_keep_both_funds` ✅
+- [x] T13.3 integration — `PUT /api/v1/funds/{fund_id}/keepers` answers the fund with its keepers A to Z ✅
+- [x] T13.4 web integration — the owner sees, per fund, "✓ name" for each keeper and "+ name" for each other current member (role member), the note, and Save; pressing a chip toggles it ✅
+- [x] T13.5 web integration — Save sends only the funds whose keepers changed (ids), and nothing when nothing changed ✅
+- [x] T13.6 web integration — a manager or member sees each fund's keepers with no chips to press and no Save ✅
+- [x] T13.7 web unit — saving keepers updates the cached fund from the answer, with no second read ✅
+- [ ] T13.8 integration — an empty list removes every keeper _(not selected: T13.1 covers ending the missing ones; an empty list is the same rule)_
+
+### B14 — A removed keeper's link is ended, never deleted, and kept in history
+
+- [x] T14.1 unit — `test_a_removed_keeper_is_ended_today_and_kept_with_its_history` ✅ (ended_on is the home's today; change_log has the add and the end, with who and when)
+- [x] T14.2 unit — `test_a_member_keeps_a_fund_only_once_at_a_time` ✅ (the partial unique index)
+- [x] T14.3 unit — `test_a_keeper_link_never_ends_before_it_starts` ✅ (the CHECK)
+- [x] T14.4 unit — `test_a_keeper_added_again_gets_a_new_link` ✅ (removed, then added: two links, one ended)
+
+### B15 — Only the owner chooses; current members of this home only
+
+- [x] T15.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager or a member answers 403 (parametrised) ✅
+- [x] T15.2 unit — `test_a_keeper_who_is_not_a_current_member_is_refused` ✅ (400, nothing saved)
+- [x] T15.3 integration — another home's fund, or another home's member as a keeper, answers 404 (parametrised) ✅
+- [x] T15.4 integration — `PUT` without `membership_ids` answers 422 ✅
+- [x] T15.5 web integration — the page shows the API's refusal (400, 403, 404) on Save and keeps the chosen chips ✅
+
+### B1 — group 2 follow-up: a waiting save dated in another month
+
+- [x] T1.5 web unit — a waiting save dated in a month other than the one on screen sends no read now, and that month is read again when next opened _(regression test for the gap found in group 2)_ ✅
+
+## Group 4 — Money put in and spending from the fund
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a member puts money in, the keeper confirms it and spends from the fund
+
+Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only (`FundOut` gains the cash fields); the setup calls of `ledger.home_funds` in `test_api.py` and `test_service.py` pass the month; `web/tests/acceptance/cache-test.ts` › each screen reads its data once lists `funds` (Home reads it). Approved at Gate 2, 14 Dec 2026. Approved while building, 15 Dec 2026: a member's Home reads `funds`, so `first-log-in-test.ts` and `settings-nav-test.ts` answer it with no funds, and `away-days-test.ts` › Home shows coming away days… lists `GET funds` among its reads. Changed with the contract, reported to the user: `add-groceries-test.gts` › a member's form… expects `with_pocket: false` in the body sent.
+
+### B16 — A member puts money in, naming the holder; it waits for them
+
+- [x] T16.1 unit — `test_money_put_in_waits_for_the_holder_named` ✅ (Maruf puts ৳2,000 in, Hijam got it: waiting, credited to Maruf, holder Hijam, grocery fund, pocket part = amount)
+- [x] T16.2 unit — `test_money_put_in_counts_in_the_holders_cash_only_once_confirmed` ✅ (parametrised: waiting ৳0, confirmed ৳2,000, rejected ৳0, withdrawn ৳0)
+- [x] T16.3 unit — `test_money_put_in_the_home_fund_is_refused` ✅ (400 "Money is put into the grocery fund.", nothing saved)
+- [x] T16.4 unit — `test_money_put_in_dated_in_the_future_or_before_the_first_month_is_refused` ✅ (parametrised, 400 "Money put in can't be dated after today." …)
+- [x] T16.5 integration — `POST /api/v1/entries/fund-in` by a member answers 201 waiting, with `fund` "grocery", the holder and `can_withdraw` true ✅
+- [x] T16.6 integration — `POST /entries/fund-in` with amount 0, −1 or 1.234, or no receipt, answers 422 (parametrised) ✅
+- [x] T16.7 integration — the same id sent again answers 200 with the saved entry, saved once ✅
+- [x] T16.8 integration — another home's fund, holder, giver or receipt answers 404 (parametrised) ✅
+- [x] T16.9 web integration — a member's Put money in lists the grocery fund's holders as Who got it chips, has no Who gave it, says it waits for the holder, and sends id, fund_id, holder_id, date, amount and receipt ✅
+- [x] T16.10 web unit — a waiting money put in sends only the POST; the Grocery fund tab reads `funds` again when next shown ✅
+
+### B17 — A holder records money a member gave them; saved confirmed
+
+- [x] T17.1 unit — `test_money_a_holder_got_is_saved_confirmed_in_their_cash` ✅ (parametrised: the owner, a manager, a keeper; decided by them)
+- [x] T17.2 unit — `test_money_put_in_to_someone_who_holds_no_fund_is_refused` ✅ (400, nothing saved; parametrised: a member, a keeper of the home fund only, a removed keeper, a manager who left)
+- [x] T17.3 integration — a member naming another giver while not the holder answers 403 ✅
+- [x] T17.4 web integration — a holder who picks themselves under Who got it sees Who gave it (current members A to Z) and "Saved right away"; the save sends member_id ✅
+
+### B18 — Only the holder named confirms or rejects money put in
+
+- [x] T18.1 unit — `test_only_the_holder_named_confirms_money_put_in` ✅ (parametrised: the owner, a manager and another keeper get 403; the holder confirming is T16.2)
+- [x] T18.2 unit — `test_money_put_in_waits_for_its_holder_only` ✅ (`waiting_for`: Hijam sees it; the owner doesn't)
+- [x] T18.3 integration — `POST /entries/{id}/reject` of money put in by anyone but its holder answers 403 ✅
+- [x] T18.4 web integration — Needs you lists "Maruf put ৳2,000 in the grocery fund" with Confirm and Reject; Reject opens with "Money not received" chosen ✅
+- [ ] T18.5 unit — rejecting keeps "not received" in history _(not selected: T3.2 and T11.1 already cover every reason and decision, whatever the kind)_
+
+### B19 — A holder spends from the fund cash they hold; the cash drops at once
+
+- [x] T19.1 unit — `test_groceries_from_the_fund_take_the_buyers_cash_at_once` ✅ (Shusil, a keeper, holds ৳2,000, spends ৳450: waiting, shared part ৳450, pocket ৳0, the grocery fund; he holds ৳1,550)
+- [x] T19.2 unit — `test_rejected_or_withdrawn_fund_groceries_give_the_cash_back` ✅ (parametrised)
+- [x] T19.3 unit — `test_the_owner_records_groceries_from_marufs_fund_cash` ✅ (confirmed; Maruf's cash drops, not the owner's)
+- [x] T19.4 unit (test_models) — `test_fund_cash_checks_refuse_impossible_rows` ✅ (parametrised: a shared part with no `shared_from`, fund groceries with no fund, money put in with no fund, a holder on groceries, money put in with no holder, money put in with no receipt, an unknown `shared_from`)
+- [x] T19.5 integration — `POST /entries/groceries` with `paid_from: grocery_fund` answers 201 with `shared_from`, `shared_part` and `fund` ✅
+- [x] T19.6 web integration — Paid from offers "Grocery fund (৳1,550)" and "Grocery fund + my pocket" for a buyer who holds cash (changing Bought by changes the cash shown), only pocket for one who holds none, and sends `paid_from: grocery_fund` ✅
+- [x] T19.7 web unit — saving, confirming, rejecting or withdrawing fund groceries marks the funds stale with no read now ✅
+- [x] T19.8 web integration — the Groceries table shows Paid from "Grocery fund" or "Grocery fund + pocket", and the source filter has Grocery fund; money put in is not a Groceries row ✅
+- [ ] T19.9 unit — a keeper's fund groceries wait for the owner or a manager _(not selected: T19.1 asserts waiting; T1.1 covers who confirms)_
+
+### B20 — Nobody spends more than they hold
+
+- [x] T20.1 unit — `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` ✅ (400 "Can't save: not enough money.", nothing saved; parametrised: fund alone ৳450 with ৳140 held while the owner holds ৳500; a fund part of ৳200 with ৳140 held; holding nothing)
+- [ ] T20.2 web integration — the form shows the refusal _(not selected: the existing loop "shows the API's refusal on the form" covers any 400)_
+
+### B21 — Fund + pocket is one entry; the shared part defaults to all held
+
+- [x] T21.1 unit — `test_fund_and_pocket_groceries_use_all_the_buyer_holds_first` ✅ (holds ৳140, ৳450 total: shared ৳140, pocket ৳310, one entry, one receipt)
+- [x] T21.2 unit — `test_the_fund_part_can_be_lowered` ✅ (holds ৳900, ৳1,000 total, fund part ৳740: pocket ৳260)
+- [x] T21.3 unit — `test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only` ✅ (parametrised: holds ৳600 for ৳450 → fund only; fund part ৳0 → all pocket, no `shared_from`; holds nothing → all pocket)
+- [x] T21.4 unit — `test_the_cost_per_meal_counts_the_whole_of_fund_groceries` ✅ (confirmed ৳140 fund + ৳310 pocket counts ৳450)
+- [x] T21.5 integration — a fund part above the total, below 0, or sent without `grocery_fund` answers 422 (parametrised) ✅
+- [x] T21.6 web integration — "Grocery fund + my pocket" shows "From the grocery fund (৳)" with "Up to ৳140"; sends `with_pocket` true and `shared_part` only when filled ✅
+
+### B22 — Two spends at once can't both pass the cap
+
+- [x] T22.1 unit — `test_two_spends_at_once_cannot_both_pass_the_cap` ✅ (Hijam holds ৳500; two sessions spend ৳400 each at the same moment: one saved, one "not enough money")
+
+### B23 — Expenses → Grocery fund shows the totals, the holders' cash and the month
+
+- [x] T23.1 unit — `test_funds_show_each_holders_cash_and_the_total` ✅ (holders A to Z with role and cash; owner ৳0 counted)
+- [x] T23.2 unit — `test_the_months_money_put_in_and_spends_are_listed_with_totals` ✅ (waiting money put in listed, not in the total; waiting spends listed and in the total; another month's left out)
+- [x] T23.3 unit — `test_running_low_when_the_grocery_fund_holds_under_500` ✅ (parametrised: ৳499.99 yes, ৳500 no)
+- [x] T23.4 integration — `GET /api/v1/funds?month=` answers the figures; a month not offered answers 400 ✅
+- [x] T23.5 web integration — the tab shows the cards (In the fund with Running low, Put in, Spent), Who holds the funds, Money put in "credited to Maruf", and spends with a Waiting tag ✅
+- [x] T23.6 web acceptance (`expenses-test.ts`) — the Groceries and Grocery fund tabs keep the chosen month; November's tab reads `funds?month=2026-11-01` ✅
+
+### B24 — Home: "Grocery fund · you hold ৳140" for holders; Needs you lists money put in
+
+- [x] T24.1 web integration — a holder's card shows "Grocery fund · you hold ৳140", I spent from the fund (to Expenses), + Money put in (opens the dialog), this month's in and out, and Details › to the Grocery fund tab ✅
+- [x] T24.2 web integration — a member who holds no fund sees no card; a holder with ৳0 sees "you hold ৳0" ✅
+- [x] T24.3 web acceptance (`funds-test.ts`) — a keeper's Home reads `funds` and `entries/waiting` once; a member who keeps no fund reads `funds` and no `entries/waiting` ✅
+- [x] T24.4 web unit — confirming money put in from Needs you shows the new cash on the card after one `GET funds` ✅
+- [ ] T24.5 backend — _(not selected: Home uses `GET /funds` (T12.4, T23.4) and `entries/waiting` (T18.2); no new endpoint)_
+
+## Group 5 — Give money for groceries and leftover
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper gives grocery money and the shopper hands the leftover back
+
+Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders hold), not `total`, which now counts money with shoppers too; the MSW fund fixtures gain `held`, `with_shoppers` and `with_shoppers_total`. Approved at Gate 2, 15 Dec 2026.
+
+### B25 — A holder gives grocery money; it moves at once, with no confirmation
+
+- [x] T25.1 unit — `test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once` ✅ (Shusil holds ৳2,000, gives Maruf ৳500: confirmed, no decider; Shusil holds ৳1,500, Maruf can spend ৳500; the fund's total stays ৳2,000)
+- [x] T25.2 unit (test_models) — `test_a_give_or_handover_names_two_different_people` ✅ (the CHECK; parametrised: give, handover)
+- [x] T25.3 integration — `POST /api/v1/entries/give` by a keeper answers 201 confirmed, `kind` give, the shopper as `member`, the giver as `holder`, `can_confirm` and `can_withdraw` false ✅
+- [x] T25.4 integration — the same give sent again answers 200 with the saved entry, saved once ✅
+- [x] T25.5 unit — `test_an_id_sent_again_with_other_details_is_refused` ✅ (409; parametrised: give, hand-back)
+- [x] T25.6 integration — `POST /entries/give` with amount 0, −1 or 1.234 answers 422 (parametrised) ✅
+- [x] T25.7 integration — another home's fund or shopper answers 404 (parametrised) ✅
+- [x] T25.8 web integration — Give money shows "Grocery fund cash you hold ৳1,500" and "you can give up to ৳1,500"; Who is shopping lists the current members other than me, A to Z; the button reads "Give ৳500 to Maruf"; it sends id, fund_id, member_id, today's date and amount ✅
+- [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id ✅
+- [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too ✅
+- [x] T25.11 web acceptance — a member who holds no fund opening `/expenses/give` lands on the Grocery fund tab ✅
+- [x] T25.13 web integration — Give money's hint gives the rules, and starts "Hijam can spend up to ৳500 on groceries." once a shopper and amount are chosen (D2; added while matching the design) ✅
+- [ ] T25.12 unit (test_models) — the new kinds and `given` in their CHECKs _(not selected: `test_every_check_matches_its_enum` already checks every enum value)_
+
+### B26 — A give is refused above the cash held, to yourself, to a past member, or by a non-holder
+
+- [x] T26.1 unit — `test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough` ✅ (400 "You can't give more than the cash you hold.", nothing saved; Shusil holds ৳140, the owner ৳2,000, she gives ৳500)
+- [x] T26.2 unit — `test_a_give_to_yourself_or_to_someone_not_current_is_refused` ✅ (400; parametrised: herself, a member who left)
+- [x] T26.3 unit — `test_a_give_by_someone_who_holds_no_grocery_fund_is_refused` ✅ (403; parametrised: a member, a keeper of the home fund only, a removed keeper)
+- [x] T26.4 unit — `test_a_give_from_the_home_fund_is_refused` ✅ (400)
+- [x] T26.5 unit — `test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused` ✅ (400; parametrised: both kinds, both dates)
+- [x] T26.6 unit — `test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap` ✅ (two sessions, one saved, one refused; parametrised: give, hand-back)
+- [x] T26.7 web integration — Give money shows the API's refusal (400, 403, 404, 409) and keeps what was typed (loop over cases) ✅
+- [ ] T26.8 integration — `POST /entries/give` by a non-holder answers 403 _(not selected: T26.3 raises the 403 in the service; the router adds nothing)_
+
+### B27 — The shopper spends the money given, + their pocket above it
+
+- [x] T27.1 unit — `test_groceries_from_money_given_take_the_shoppers_given_cash` ✅ (Maruf given ৳500 spends ৳420: waiting for the owner or a manager, `shared_from` given, the grocery fund, pocket ৳0; he can spend ৳80; Shusil's held cash doesn't change)
+- [x] T27.2 unit — `test_given_money_and_pocket_use_all_the_given_money_first` ✅ (given ৳500, ৳620 total: shared ৳500, pocket ৳120, one entry)
+- [x] T27.3 unit — `test_spending_more_than_was_given_is_refused` ✅ (400 "Can't save: not enough money."; parametrised: ৳620 from given alone, a given part of ৳600, nothing given)
+- [x] T27.4 unit — `test_rejected_or_withdrawn_given_groceries_give_the_money_back` ✅ (parametrised)
+- [x] T27.5 integration — `POST /entries/groceries` with `paid_from: given` answers 201 with `shared_from` given and `fund` grocery ✅
+- [x] T27.6 web integration — Paid from offers "Grocery money given (৳500)" and "Grocery money given + my pocket" (with "Up to ৳500") to a buyer with money given, beside the grocery fund options for a holder, and none for a buyer with nothing given; it sends `paid_from: given` ✅
+- [x] T27.7 web unit — Paid from reads "Grocery money given" or "Grocery money given + pocket", and the source filter has Grocery money given (loop over cases) ✅
+- [ ] T27.8 unit — the cost per meal counts groceries paid from given money _(not selected: `confirmed_groceries` sums every source; T21.4 covers it)_
+
+### B28 — The shopper hands the leftover back; the holder confirms it, or says Not received
+
+- [x] T28.1 unit — `test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms` ✅ (Maruf given ৳500 spent ৳420 and hands ৳80 to Shusil: waiting; ৳80 left, ৳80 handing back, ৳0 to spend; confirmed: ৳0 left and Shusil holds ৳80 more; the fund's total never changes)
+- [x] T28.2 unit — `test_not_received_gives_the_money_back_to_the_shopper` ✅ (rejected `not_received`: Maruf can spend ৳80 again)
+- [x] T28.3 unit — `test_only_the_receiving_holder_confirms_a_hand_back` ✅ (403; parametrised: the owner, another keeper)
+- [x] T28.4 unit — `test_a_hand_back_waits_for_its_receiver_only` ✅ (`waiting_for`: Shusil sees it; the owner doesn't)
+- [x] T28.5 unit — `test_handing_back_more_than_is_left_is_refused` ✅ (400 "Can't send: more than you hold."; parametrised: above what is left, a second while the first waits)
+- [x] T28.6 unit — `test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refused` ✅ (400; parametrised: himself as a holder, a member, a removed keeper)
+- [x] T28.7 integration — `POST /api/v1/entries/handover` answers 201 waiting: `kind` handover, `shared_from` given, the holder, `can_withdraw` true ✅
+- [x] T28.8 integration — `POST /entries/handover` with amount 0, −1, 1.234 or `from: held` answers 422 (parametrised) ✅
+- [x] T28.9 integration — the same hand-back sent again answers 200, saved once ✅
+- [x] T28.10 integration — another home's fund or holder answers 404 (parametrised) ✅
+- [x] T28.11 web integration — the hand-back dialog lists the grocery fund's holders other than me as Give it to chips, takes the amount, reads "Hand back ৳80 to Shusil", and sends id, fund_id, holder_id, `from: given`, today's date and amount ✅
+- [x] T28.12 web integration — the dialog shows the API's refusal (400, 404, 409) and stays open (loop over cases) ✅
+- [x] T28.13 web integration — a member's Home shows "Money given to you": "For groceries · ৳500", "From the grocery fund", Spend › to Expenses and Hand back › opening the dialog; "৳80 handing back · waiting" while it waits; no card with nothing given ✅
+- [x] T28.14 web integration — my own With shoppers row has Hand back; other rows don't ✅
+- [x] T28.15 web integration — Needs you lists "Maruf Hasan hands back ৳80 of grocery money" with Confirm and Reject; Reject opens with "Money not received" chosen ✅
+- [x] T28.16 web unit — a hand-back sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise ✅
+
+### B29 — Money with shoppers on the Grocery fund tab, Give money and Home
+
+- [x] T29.1 unit — `test_funds_show_money_with_shoppers` ✅ (rows A to Z: the month's given and latest give day, spent with waiting, left, handing back, can spend; settled this month is listed with ৳0 left; nothing this month and nothing left is not listed; another month's gives are not in Given)
+- [x] T29.2 unit — `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` ✅ (held ৳140 + ৳500 with Maruf: total ৳640, with shoppers ৳500, running low)
+- [x] T29.3 unit — `test_spent_from_the_fund_lists_spends_of_held_cash_only` ✅ (a spend of given money is not in `spent` or `spent_total`)
+- [x] T29.4 web integration — the Grocery fund tab shows In the fund ৳140, With shoppers "৳500 · Maruf", the shopper row "Given for groceries, not spent" under Who holds the funds, and With shoppers: "৳500 · 11 Oct", "৳450 (waiting)", ৳50, Settled, "৳80 handing back · waiting" ✅
+- [x] T29.5 web integration — the you-hold card shows "Plus ৳500 given to Maruf for shopping", and no line when nobody holds given money ✅
+- [x] T29.6 web integration — Home's Grocery fund in and out lists "Given for groceries · spent ৳1,450", by Rabbi, Settled, or "৳50 left" (D5) ✅
+- [x] T29.7 web integration — Give money's Money with members now lists each shopper with money left: Member, Groceries, Grocery fund, Amount ✅
+- [ ] T29.8 integration — `GET /funds` answers `with_shoppers` _(not selected: T23.4 covers the endpoint; the figures are the service's, T29.1)_

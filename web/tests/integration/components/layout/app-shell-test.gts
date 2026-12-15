@@ -87,11 +87,11 @@ module('Integration | Component | layout/app-shell', function (hooks) {
   });
 
   for (const role of ['owner', 'manager', 'member'] as const) {
-    test(`lists Home and Meals, then the six Home settings pages (${role})`, async function (assert) {
+    test(`lists Home, Meals and Expenses, then the seven Home settings pages (${role})`, async function (assert) {
       // GIVEN someone is logged in to "Our Flat", whatever their role
       // WHEN  the shell is shown
-      // THEN  it links to Home and Meals, then, under "Home settings", to
-      //       each page
+      // THEN  it links to Home, Meals and Expenses, then, under "Home
+      //       settings", to each page
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       this.owner.lookup('service:session').me = me(role);
 
@@ -109,6 +109,7 @@ module('Integration | Component | layout/app-shell', function (hooks) {
       assert.deepEqual(linksIn('[data-test-nav-main]'), [
         ['Home', '/'],
         ['Meals', '/meals'],
+        ['Expenses', '/expenses'],
       ]);
       assert.dom('[data-test-nav-settings-title]').hasText('Home settings');
       assert.deepEqual(linksIn('[data-test-nav-settings]'), [
@@ -117,6 +118,7 @@ module('Integration | Component | layout/app-shell', function (hooks) {
         ['Members', '/members'],
         ['Home rules', '/settings/rules'],
         ['Bills', '/settings/bills'],
+        ['Grocery fund', '/settings/funds'],
         ['Contacts', '/contacts'],
       ]);
     });

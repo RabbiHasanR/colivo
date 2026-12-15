@@ -14,6 +14,13 @@ Router.map(function () {
   this.route('authenticated', { path: '' }, function () {
     // The meal grid (Phase 3), a month at a time: `?month=2026-11-01`.
     this.route('meals');
+    // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its tabs
+    // are Groceries (the index) and the Grocery fund (group 4); Give money
+    // for groceries (group 5) reads the same funds and members.
+    this.route('expenses', function () {
+      this.route('funds');
+      this.route('give');
+    });
     // The list, and a member's own page (group 17).
     this.route('members', function () {
       this.route('member', { path: '/:member_id' });
@@ -30,6 +37,8 @@ Router.map(function () {
     // each, linked from the sidebar, for every member.
     this.route('settings', function () {
       this.route('bills');
+      // Who keeps the grocery fund and home fund (Phase 4).
+      this.route('funds');
       this.route('home');
       this.route('rooms');
       // One room, opened from its row (group 15).

@@ -44,4 +44,8 @@ PURPOSE_RULES: dict[AttachmentPurpose, PurposeRule] = {
         IMAGE_TYPES, IMAGE_MAX_BYTES, IMAGES_ONLY, uploaders=(Role.OWNER,)
     ),
     AttachmentPurpose.ROOM_PHOTO: IMAGE,
+    # Groceries' receipts (Phase 4): anyone, for what they record (FR-74).
+    AttachmentPurpose.RECEIPT: PurposeRule(
+        DOCUMENT_TYPES, DOCUMENT_MAX_BYTES, IMAGES_OR_PDF, uploaders=tuple(Role)
+    ),
 }

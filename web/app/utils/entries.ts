@@ -1,0 +1,200 @@
+import { formatTaka } from './money';
+
+/** An entry as these helpers need it. */
+interface Dated {
+  occurred_on: string;
+}
+
+/**
+ * Where a newly saved entry goes in a month's list, latest first as the API
+ * lists them: before the first entry dated on or before it, since it was
+ * made last.
+ */
+export function placeOf(entry: Dated, entries: readonly Dated[]): number {
+  const index = entries.findIndex(
+    (each) => each.occurred_on <= entry.occurred_on,
+  );
+  return index === -1 ? entries.length : index;
+}
+
+/**
+ * Paid from, for the buyer's own pocket: "My pocket" when the buyer is the
+ * person looking, else "Their pocket" (B1, B6).
+ */
+export function pocketText(mine: boolean): string {
+  return mine ? 'My pocket' : 'Their pocket';
+}
+
+/** Shared money a buyer can spend: its value, words and cash. */
+interface Source {
+  value: string;
+  name: string;
+  cash: string | undefined;
+}
+
+/**
+ * Add groceries' Paid from for a buyer: their pocket; the grocery fund
+ * cash they hold (B19) and the grocery money given to them (B27), each
+ * alone or with their pocket ("+ pocket"), while they have some.
+ */
+export function paidFromOptions(
+  mine: boolean,
+  held: string | undefined,
+  given: string | undefined,
+): Array<{ value: string; label: string }> {
+  const sources: Source[] = [
+    { value: 'grocery_fund', name: 'Grocery fund', cash: held },
+    { value: 'given', name: 'Grocery money given', cash: given },
+  ].filter((each) => Number(each.cash ?? 0) > 0);
+  const pocket = mine ? 'my' : 'their';
+  return [
+    { value: 'pocket', label: pocketText(mine) },
+    ...sources.map(({ value, name, cash }) => ({
+      value,
+      label: `${name} (${formatTaka(cash ?? '0')})`,
+    })),
+    ...sources.map(({ value, name }) => ({
+      value: `${value}+pocket`,
+      label: `${name} + ${pocket} pocket`,
+    })),
+  ];
+}
+
+/**
+ * Under Paid from, while the grocery fund is offered
+ * (colivo-design/web/WebExpenses.html, B21).
+ */
+export function twoPlacesHint(mine: boolean): string {
+  const pocket = mine ? 'my' : 'their';
+  return `Paid from two places? Pick a "+ ${pocket} pocket" option: one entry, one receipt. The shared money is used first (never more than is there) and only the pocket part is credited.`;
+}
+
+/** Under Save groceries: who confirms the entry, by the saver's role (FR-75). */
+export function whoConfirmsText(role: string | undefined): string {
+  if (role === 'owner') return 'As the owner your entry is saved right away.';
+  if (role === 'manager') {
+    return 'As a manager your entry is saved right away.';
+  }
+  return 'The owner or a manager confirms it before it counts.';
+}
+
+/**
+ * A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs"
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18); a
+ * hand-back, "Maruf hands back ৳80 of grocery money" (B28).
+ */
+export function waitingText(entry: {
+  kind: string;
+  member: { name: string };
+  amount: string;
+  note: string | null;
+}): string {
+  if (entry.kind === 'fund_in') {
+    return `${entry.member.name} put ${formatTaka(entry.amount)} in the grocery fund`;
+  }
+  if (entry.kind === 'handover') {
+    return `${entry.member.name} hands back ${formatTaka(entry.amount)} of grocery money`;
+  }
+  return [entry.member.name, formatTaka(entry.amount), entry.note]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The reasons to reject an entry, in the design's order (FR-91). */
+export const REJECT_REASONS = [
+  { value: 'amount_mismatch', label: "Amount doesn't match" },
+  { value: 'receipt_unclear', label: 'Receipt not clear' },
+  { value: 'not_received', label: 'Money not received' },
+  { value: 'wrong_purpose', label: 'Wrong purpose' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+/**
+ * The reason a rejection starts at: money put in or handed back that never
+ * arrived, or groceries whose amount doesn't match (B3, B18, B28).
+ */
+export function firstRejectReason(
+  kind: string,
+): (typeof REJECT_REASONS)[number]['value'] {
+  return kind === 'grocery' ? 'amount_mismatch' : 'not_received';
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  waiting: 'Waiting',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+};
+
+/** An entry's status as its row says it: "Rejected · Amount doesn't match" (B3). */
+export function statusText(entry: {
+  status: string;
+  reject_reason: string | null;
+}): string {
+  const reason = REJECT_REASONS.find(
+    (each) => each.value === entry.reject_reason,
+  );
+  const words = STATUS_WORDS[entry.status] ?? entry.status;
+  return reason ? `${words} · ${reason.label}` : words;
+}
+
+/** An entry as the filters and Paid from read it. */
+interface Row {
+  member: { id: string };
+  amount: string;
+  pocket_part: string;
+  shared_from: string | null;
+  status: string;
+}
+
+/**
+ * Where an entry's money came from, for the Source filter: the buyer's
+ * pocket when all of it did (B1), else the grocery money given to them
+ * (B27) or the grocery fund cash they hold (B19).
+ */
+function sourceOf(entry: Row): string {
+  if (entry.pocket_part === entry.amount) return 'pocket';
+  return entry.shared_from === 'given' ? 'given' : 'grocery_fund';
+}
+
+/** Paid from, by an entry's shared source. */
+const SOURCE_WORDS: Record<string, string> = {
+  grocery_fund: 'Grocery fund',
+  given: 'Grocery money given',
+};
+
+/** The Source filter's choices (B6). */
+export const SOURCE_FILTERS = [
+  { value: '', label: 'Any source' },
+  { value: 'pocket', label: 'Own pocket' },
+  { value: 'grocery_fund', label: 'Grocery fund' },
+  { value: 'given', label: 'Grocery money given' },
+];
+
+/** The Expenses filters (B6); '' is any. */
+export interface EntryFilters {
+  member: string;
+  source: string;
+  status: string;
+}
+
+/** The rows the filters keep, in their order (B6). */
+export function filterEntries<T extends Row>(
+  entries: readonly T[],
+  filters: EntryFilters,
+): T[] {
+  return entries.filter(
+    (entry) =>
+      (!filters.member || entry.member.id === filters.member) &&
+      (!filters.source || sourceOf(entry) === filters.source) &&
+      (!filters.status || entry.status === filters.status),
+  );
+}
+
+/** A row's Paid from, for the person looking (B6, B19). */
+export function paidFromText(entry: Row, myId: string): string {
+  const source = sourceOf(entry);
+  if (source === 'pocket') return pocketText(entry.member.id === myId);
+  const words = SOURCE_WORDS[source] ?? source;
+  return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
+}

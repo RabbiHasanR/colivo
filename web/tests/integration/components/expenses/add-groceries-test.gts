@@ -1,0 +1,463 @@
+import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import {
+  HIJAM,
+  MARUF,
+  ME_ID,
+  RECEIPT_ID,
+  type GroceryFields,
+  entry,
+  groceries,
+  saveGroceriesApi,
+} from 'colivo-web/tests/helpers/entries';
+import { holder, shopper } from 'colivo-web/tests/helpers/funds';
+import AddGroceries from 'colivo-web/components/expenses/add-groceries';
+
+/** A UUID, as the form makes one for each new entry (NFR-08). */
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+module('Integration | Component | expenses/add-groceries', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test("a member's form has no Bought by and sends groceries from their pocket", async function (assert) {
+    // GIVEN Maruf (a member) is logged in
+    // WHEN  he adds ৳450 of "Potatoes, onions, eggs" bought on 12 Dec, with
+    //       a receipt, and presses Save groceries
+    // THEN  the form has no Bought by and says who confirms it; one save is
+    //       sent with a new id, the date, amount, items, receipt and his pocket
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+
+    assert.dom('[data-test-groceries-bought-by]').doesNotExist();
+    assert
+      .dom('[data-test-groceries-who-confirms]')
+      .hasText('The owner or a manager confirms it before it counts.');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, ...fields } = sent[0]!;
+    assert.true(UUID.test(id), `${id} is a UUIDv7`);
+    assert.deepEqual(fields, {
+      occurred_on: '2026-12-12',
+      amount: '450',
+      items: 'Potatoes, onions, eggs',
+      receipt_id: RECEIPT_ID,
+      paid_from: 'pocket',
+      with_pocket: false,
+    });
+  });
+
+  const staff = [
+    ['owner', 'As the owner your entry is saved right away.'],
+    ['manager', 'As a manager your entry is saved right away.'],
+  ] as const;
+  for (const [role, line] of staff) {
+    test(`the ${role}'s form has Bought by, me first, and records for anyone`, async function (assert) {
+      // GIVEN the home's current members: Maruf, Hijam and me (the ${role})
+      // WHEN  I add groceries bought by Maruf
+      // THEN  Bought by lists me first, then the others A to Z; the form
+      //       says mine are saved right away and Maruf paid from his
+      //       pocket; the save names Maruf
+      const sent: GroceryFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me(role);
+      const members = [MARUF, HIJAM, { id: ME_ID, name: 'Rabbi Hasan' }];
+      await render(<template><AddGroceries @members={{members}} /></template>);
+
+      assert.deepEqual(
+        [
+          ...document.querySelectorAll(
+            '[data-test-groceries-bought-by] option',
+          ),
+        ].map((option) => option.textContent?.trim()),
+        ['Rabbi Hasan', 'Hijam Shusil', 'Maruf'],
+      );
+      assert.dom('[data-test-groceries-who-confirms]').hasText(line);
+      await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+      assert
+        .dom('[data-test-groceries-paid-from] option:checked')
+        .hasText('Their pocket');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      assert.strictEqual(sent[0]?.member_id, MARUF.id);
+    });
+  }
+
+  test('Paid from offers the grocery fund to a buyer who holds its cash', async function (assert) {
+    // GIVEN I (the owner) hold ৳1,550 of the grocery fund and Hijam ৳140;
+    //       Maruf holds none
+    // WHEN  I pick the grocery fund for me, then look at Hijam's and
+    //       Maruf's Paid from, then save mine paid from the grocery fund
+    // THEN  mine offers My pocket, Grocery fund (৳1,550) and Grocery fund +
+    //       my pocket; Hijam's starts again at Their pocket and shows his
+    //       ৳140; Maruf's is only Their pocket; the save sends grocery_fund
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
+    const members = [MARUF, HIJAM, rabbi];
+    const holders = [
+      holder(rabbi, '1550.00', 'owner'),
+      holder(HIJAM, '140.00', 'manager'),
+    ];
+    await render(
+      <template>
+        <AddGroceries @members={{members}} @holders={{holders}} />
+      </template>,
+    );
+    const offered = () =>
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim());
+
+    assert.deepEqual(offered(), [
+      'My pocket',
+      'Grocery fund (৳1,550)',
+      'Grocery fund + my pocket',
+    ]);
+    await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
+    await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
+    assert.deepEqual(offered(), [
+      'Their pocket',
+      'Grocery fund (৳140)',
+      'Grocery fund + their pocket',
+    ]);
+    assert
+      .dom('[data-test-groceries-paid-from] option:checked')
+      .hasText('Their pocket');
+    await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+    assert.deepEqual(offered(), ['Their pocket']);
+    await fillIn('[data-test-groceries-bought-by]', ME_ID);
+    await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      [sent[0]?.paid_from, sent[0]?.with_pocket],
+      ['grocery_fund', false],
+    );
+  });
+
+  test('Paid from offers the grocery money given to a buyer who has some left', async function (assert) {
+    // GIVEN Hijam holds ৳140 of the grocery fund and can spend ৳300 given
+    //       to him; Maruf can spend ৳500 given to him; I (the owner) have
+    //       neither
+    // WHEN  I look at Paid from for me, Hijam and Maruf, then save Maruf's
+    //       ৳600 paid from "Grocery money given + their pocket"
+    // THEN  mine is only My pocket; Hijam's adds the money given beside the
+    //       grocery fund; Maruf's offers it alone; the part field reads
+    //       "From the money given (৳)", "Up to ৳500"; the save sends given
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
+    const members = [MARUF, HIJAM, rabbi];
+    const holders = [holder(HIJAM, '140.00', 'manager')];
+    const shoppers = [shopper(HIJAM, '300.00'), shopper(MARUF, '500.00')];
+    await render(
+      <template>
+        <AddGroceries
+          @members={{members}}
+          @holders={{holders}}
+          @shoppers={{shoppers}}
+        />
+      </template>,
+    );
+    const offered = () =>
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim());
+
+    assert.deepEqual(offered(), ['My pocket']);
+    await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
+    assert.deepEqual(offered(), [
+      'Their pocket',
+      'Grocery fund (৳140)',
+      'Grocery money given (৳300)',
+      'Grocery fund + their pocket',
+      'Grocery money given + their pocket',
+    ]);
+    await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+    assert.deepEqual(offered(), [
+      'Their pocket',
+      'Grocery money given (৳500)',
+      'Grocery money given + their pocket',
+    ]);
+    await fillIn('[data-test-groceries-paid-from]', 'given+pocket');
+    assert
+      .dom('[data-test-field="shared_part"]')
+      .includesText('From the money given (৳)');
+    assert
+      .dom('[data-test-groceries-shared-part]')
+      .hasAttribute('placeholder', 'Up to ৳500');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await fillIn('[data-test-groceries-amount]', '600');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(sent, [
+      groceries({
+        id: sent[0]?.id,
+        member_id: MARUF.id,
+        amount: '600',
+        paid_from: 'given',
+        with_pocket: true,
+      }),
+    ]);
+  });
+
+  const parts = [
+    // [the fund's part, as typed, what is sent for it]
+    ['left empty', '', {}],
+    ['filled', '100', { shared_part: '100' }],
+  ] as const;
+  for (const [what, typed, part] of parts) {
+    test(`Grocery fund + my pocket asks the fund's part, up to what I hold, and sends it only when filled (${what})`, async function (assert) {
+      // GIVEN Maruf (a member) holds ৳140 of the grocery fund
+      // WHEN  he picks "Grocery fund + my pocket" for ৳450 of groceries,
+      //       with From the grocery fund ${what}, and saves
+      // THEN  the field shows only for that choice, offering "Up to ৳140";
+      //       the save sends with_pocket and the part typed, if any
+      const sent: GroceryFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      const holders = [holder({ id: ME_ID, name: 'Maruf' }, '140.00')];
+      await render(<template><AddGroceries @holders={{holders}} /></template>);
+
+      assert.dom('[data-test-groceries-shared-part]').doesNotExist();
+      await fillIn('[data-test-groceries-paid-from]', 'grocery_fund+pocket');
+      assert
+        .dom('[data-test-field="shared_part"]')
+        .includesText('From the grocery fund (৳)');
+      assert
+        .dom('[data-test-groceries-shared-part]')
+        .hasAttribute('placeholder', 'Up to ৳140');
+      if (typed) await fillIn('[data-test-groceries-shared-part]', typed);
+      await fillIn('[data-test-groceries-date]', '2026-12-12');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      assert.deepEqual(sent, [
+        groceries({
+          id: sent[0]?.id,
+          paid_from: 'grocery_fund',
+          with_pocket: true,
+          ...part,
+        }),
+      ]);
+    });
+  }
+
+  test('Save asks for the receipt until one is uploaded', async function (assert) {
+    // GIVEN Maruf filled in ৳450 of "Potatoes, onions, eggs"
+    // WHEN  he presses Save groceries without a receipt
+    // THEN  nothing is sent and the form asks for the receipt
+    const log = requestLog();
+    worker.use(log.handler);
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(await log.sent(), []);
+    assert
+      .dom('[data-test-receipt-error]')
+      .hasText('Add a receipt, screenshot or photo.');
+  });
+
+  const refusals = [
+    // [case, status, the API's error, where it shows, its words]
+    [
+      'amount',
+      422,
+      'body.amount: Input should be greater than 0',
+      '[data-test-field="amount"] [data-test-field-error]',
+      'Input should be greater than 0',
+    ],
+    [
+      'items',
+      422,
+      'body.items: String should have at most 200 characters',
+      '[data-test-field="items"] [data-test-field-error]',
+      'String should have at most 200 characters',
+    ],
+    [
+      'date',
+      400,
+      "Groceries can't be dated after today.",
+      '[data-test-groceries-error]',
+      "Groceries can't be dated after today.",
+    ],
+  ] as const;
+  for (const [name, status, error, where, words] of refusals) {
+    test(`shows the API's refusal on the form (${name})`, async function (assert) {
+      // GIVEN the API refuses the groceries: ${error}
+      // WHEN  Maruf saves them with a receipt
+      // THEN  the form shows the API's words where they belong
+      worker.use(
+        ...uploadsApi(),
+        http.post('*/api/v1/entries/groceries', () =>
+          HttpResponse.json(
+            {
+              success: false,
+              message: status === 400 ? error : 'Invalid input',
+              errors: [error],
+            },
+            { status },
+          ),
+        ),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      await render(<template><AddGroceries /></template>);
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-groceries]');
+
+      assert.dom(where).hasText(words);
+    });
+  }
+
+  /** Fill in Maruf's ৳450 of groceries with a receipt, and press Save. */
+  async function saveMarufs(): Promise<void> {
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+  }
+
+  test('after a save the form is empty, and the next groceries get a new id', async function (assert) {
+    // GIVEN Maruf saved ৳450 of groceries
+    // WHEN  he fills the form in again and saves
+    // THEN  the form was empty after the first save; the second save has
+    //       another id, so it is a new entry
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await saveMarufs();
+    assert.dom('[data-test-groceries-amount]').hasValue('');
+    assert.dom('[data-test-groceries-items]').hasValue('');
+
+    await saveMarufs();
+
+    assert.notStrictEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  test('Save after a failed send sends the same id again', async function (assert) {
+    // GIVEN Maruf's save of ৳450 of groceries failed on the server
+    // WHEN  he presses Save groceries again
+    // THEN  the second send has the same id, so the API saves it once
+    const sent: GroceryFields[] = [];
+    let failed = false;
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/groceries', async ({ request }) => {
+        sent.push((await request.json()) as GroceryFields);
+        if (failed) {
+          return HttpResponse.json(
+            { success: true, message: 'Groceries saved', data: entry() },
+            { status: 201 },
+          );
+        }
+        failed = true;
+        return HttpResponse.json(
+          { success: false, message: 'Something went wrong.' },
+          { status: 500 },
+        );
+      }),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await saveMarufs();
+
+    await click('[data-test-save-groceries]');
+
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  test('a 409 shows its message on the form', async function (assert) {
+    // GIVEN the API says this entry's id was saved with other details (409)
+    // WHEN  Maruf saves his groceries
+    // THEN  the form shows the API's words
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/groceries', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'That entry was already saved with other details.',
+            errors: ['That entry was already saved with other details.'],
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+
+    await saveMarufs();
+
+    assert
+      .dom('[data-test-groceries-error]')
+      .hasText('That entry was already saved with other details.');
+  });
+});

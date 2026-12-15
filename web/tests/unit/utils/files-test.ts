@@ -40,4 +40,18 @@ module('Unit | Utils | files', function () {
       );
     }
   });
+
+  test('checkFile takes a 10 MB PDF receipt and refuses an 11 MB one', function (assert) {
+    // GIVEN a receipt chosen for groceries (FR-74)
+    // WHEN  it is checked before uploading
+    // THEN  a 10 MB PDF passes; 11 MB is refused with the API's words
+    assert.strictEqual(
+      checkFile('receipt', { type: 'application/pdf', size: 10 * MB }),
+      null,
+    );
+    assert.strictEqual(
+      checkFile('receipt', { type: 'application/pdf', size: 11 * MB }),
+      'That file is too big; the most is 10 MB.',
+    );
+  });
 });
