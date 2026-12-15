@@ -186,6 +186,107 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
     assert (grocery["put_in_total"], grocery["spent_total"]) == ("2000.00", "450.00")
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a holder gives grocery money; the shopper spends it "
+    "and hands the leftover back",
+)
+def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund and holds ৳2,000 of it
+    WHEN  Shusil gives Maruf ৳500 for groceries; Maruf records ৳420 of
+          groceries paid from the money given and hands the ৳80 left back
+          to Shusil, who confirms it from the entries waiting for him
+    THEN  the grocery fund holds ৳1,580, all with Shusil; Maruf was given
+          ৳500 and spent ৳420, and has nothing left
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    receipt = a_file(session, shusil, purpose=AttachmentPurpose.RECEIPT)
+    ledger.record_fund_in(
+        session,
+        shusil,
+        FundInIn(
+            id=uuid.uuid7(),
+            fund_id=funds.grocery.id,
+            occurred_on=TODAY,
+            amount=Decimal(2000),
+            receipt_id=receipt.id,
+        ),
+        clock(),
+    )
+
+    log_in_member(client, redis_client, clock, shusil)
+    given = client.post(
+        "/api/v1/entries/give",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(flat.maruf.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+        },
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    spent = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "420.00",
+            "items": "Rice, dal",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "given",
+        },
+    )
+    assert spent.status_code == 201, spent.text
+    handed = client.post(
+        "/api/v1/entries/handover",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(shusil.id),
+            "from": "given",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "80.00",
+        },
+    )
+    assert handed.status_code == 201, handed.text
+    log_in_member(client, redis_client, clock, shusil)
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert grocery["total"] == "1580.00"
+    assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
+        ("Hijam Shusil", "0.00"),
+        ("Rabbi Hasan", "0.00"),
+        ("Shusil", "1580.00"),
+    ]
+    assert [
+        (each["name"], each["given"], each["spent"], each["left"])
+        for each in grocery["with_shoppers"]
+    ] == [("Maruf", "500.00", "420.00", "0.00")]
+
+
 def groceries_body(
     buyer: Membership, session: Session, **changes: Any
 ) -> dict[str, Any]:
