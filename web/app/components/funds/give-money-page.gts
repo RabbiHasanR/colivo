@@ -1,0 +1,162 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { action } from '@ember/object';
+import { on } from '@ember/modifier';
+import { service } from '@ember/service';
+import type EntriesService from '../../services/entries';
+import type FundsService from '../../services/funds';
+import type { Fund } from '../../services/funds';
+import type SessionService from '../../services/session';
+import { todayIn } from '../../utils/dates';
+import { fundOf, heldBy, withShoppers } from '../../utils/funds';
+import { newId } from '../../utils/ids';
+import { formatTaka } from '../../utils/money';
+import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import { byName, firstName } from '../../utils/names';
+import StatCard from '../home/stat-card';
+import Button from '../ui/button';
+import Card from '../ui/card';
+import Field from '../ui/field';
+import Select, { type SelectOption } from '../ui/select';
+import Stack from '../ui/stack';
+import TextInput from '../ui/text-input';
+
+interface GiveMoneyPageSignature {
+  Args: {
+    /** The home's current members, to choose who is shopping. */
+    members?: Array<{ id: string; name: string }>;
+    /** The current time; tests fix it. */
+    now?: Date;
+  };
+}
+
+/**
+ * Give money (colivo-design/web/WebGiveMoney.html), for groceries: a
+ * grocery fund holder gives a shopper cash from what they hold (B25).
+ * Each give gets its own id, kept until it is saved.
+ */
+export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
+  @service declare entries: EntriesService;
+  @service declare funds: FundsService;
+  @service declare session: SessionService;
+
+  @tracked id = newId();
+  @tracked shopperId = '';
+  @tracked amount = '';
+
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
+
+  get fund(): Fund | undefined {
+    return fundOf(this.funds.shown, 'grocery');
+  }
+
+  /** The grocery fund cash I hold. */
+  get held(): string {
+    return formatTaka(heldBy(this.fund, this.myId)?.cash ?? '0');
+  }
+
+  /** "Plus ৳500 out with Maruf · you can give up to ৳140". */
+  get heldNote(): string {
+    const out = this.fund && withShoppers(this.fund);
+    const upTo = `can give up to ${this.held}`;
+    return out
+      ? `Plus ${out.amount} out with ${out.names} · you ${upTo}`
+      : `You ${upTo}`;
+  }
+
+  /** Who is shopping: the current members but me, A to Z. */
+  get shoppers(): SelectOption[] {
+    const others = (this.args.members ?? []).filter(
+      (each) => each.id !== this.myId,
+    );
+    return [
+      { value: '', label: 'Choose who is shopping' },
+      ...byName(others).map((each) => ({ value: each.id, label: each.name })),
+    ];
+  }
+
+  /** "Give ৳500 to Maruf" once both are chosen. */
+  get giveLabel(): string {
+    const shopper = this.args.members?.find(
+      (each) => each.id === this.shopperId,
+    );
+    return shopper && this.amount
+      ? `Give ${formatTaka(this.amount)} to ${firstName(shopper.name)}`
+      : 'Give money';
+  }
+
+  @action setShopper(value: string): void {
+    this.shopperId = value;
+  }
+
+  @action setAmount(value: string): void {
+    this.amount = value;
+  }
+
+  @action
+  async submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const { fund } = this;
+    if (!fund) return;
+    await this.entries.give({
+      id: this.id,
+      fund_id: fund.id,
+      member_id: this.shopperId,
+      occurred_on: todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE),
+      amount: this.amount,
+    });
+    // Given: the next give is another one.
+    this.id = newId();
+    this.shopperId = '';
+    this.amount = '';
+  }
+
+  <template>
+    <Card
+      class="flex min-w-0 flex-col"
+      aria-label="For groceries · from the grocery fund"
+    >
+      <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
+        For groceries · from the grocery fund
+      </h2>
+      <form class="px-4 pt-1 pb-4" {{on "submit" this.submit}}>
+        <Stack>
+          <div class="flex flex-wrap gap-3">
+            <StatCard
+              @label="Grocery fund cash you hold"
+              @value={{this.held}}
+              @note={{this.heldNote}}
+              data-test-cash-you-hold
+            />
+          </div>
+          <Field @label="Who is shopping" data-test-field="member_id" as |id|>
+            <Select
+              id={{id}}
+              @options={{this.shoppers}}
+              @value={{this.shopperId}}
+              @onChange={{this.setShopper}}
+              data-test-give-shopper
+            />
+          </Field>
+          <Field @label="Amount (৳)" data-test-field="amount" as |id|>
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              @value={{this.amount}}
+              @onInput={{this.setAmount}}
+              data-test-give-amount
+            />
+          </Field>
+          <div>
+            <Button
+              type="submit"
+              data-test-save-give
+            >{{this.giveLabel}}</Button>
+          </div>
+        </Stack>
+      </form>
+    </Card>
+  </template>
+}

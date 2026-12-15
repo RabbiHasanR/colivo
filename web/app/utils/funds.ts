@@ -121,3 +121,28 @@ export function inAndOut(fund: {
     ...fund.put_in.map((entry) => row(entry, true)),
   ].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
 }
+
+/** Whether an amount the API sends ("0.00") is no money at all. */
+export const isNone = (amount: string): boolean => /^0+(\.0+)?$/.test(amount);
+
+/** Names in a sentence: "Maruf", "Maruf and Rabbi", "Babu, Maruf and Rabbi". */
+export function namesText(names: readonly string[]): string {
+  if (names.length < 2) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The grocery money with shoppers now (B29), "৳500 … Maruf": the amount
+ * and their first names; none when nobody has any.
+ */
+export function withShoppers(fund: {
+  with_shoppers: readonly { name: string; left: string }[];
+  with_shoppers_total: string;
+}): { amount: string; names: string } | null {
+  const out = fund.with_shoppers.filter((each) => !isNone(each.left));
+  if (out.length === 0) return null;
+  return {
+    amount: formatTaka(fund.with_shoppers_total),
+    names: namesText(out.map((each) => firstName(each.name))),
+  };
+}

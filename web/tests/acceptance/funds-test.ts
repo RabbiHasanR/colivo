@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import {
+  click,
+  currentURL,
+  fillIn,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -346,6 +352,28 @@ module('Acceptance | funds', function (hooks) {
       assert.dom('[data-test-you-hold]').includesText('৳1,580');
     },
   );
+
+  test('a member who holds no fund opening Give money lands on the Grocery fund tab', async function (assert) {
+    // GIVEN Shusil keeps the grocery fund; Maruf, a member, keeps none
+    // WHEN  Maruf opens /expenses/give
+    // THEN  he is on Expenses → Grocery fund, with no Give for groceries
+    worker.use(
+      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
+      entriesApi(),
+      ...fundsApi([
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
+        }),
+        homeFund(),
+      ]),
+    );
+
+    await visit('/expenses/give');
+
+    assert.strictEqual(currentURL(), '/expenses/funds');
+    assert.dom('[data-test-give-for-groceries]').doesNotExist();
+  });
 
   const homes = [
     // [who opens Home, the funds and waiting entries read]

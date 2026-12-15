@@ -2,16 +2,24 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
+import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
-import { fundOf, holderRoleText, takaIn, takaOut } from '../../utils/funds';
+import {
+  fundOf,
+  heldBy,
+  holderRoleText,
+  takaIn,
+  takaOut,
+} from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { firstName } from '../../utils/names';
 import ExpensesTabs from '../expenses/expenses-tabs';
 import StatCard from '../home/stat-card';
-import Button from '../ui/button';
+import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import Notice from '../ui/notice';
 import ScrollBox from '../ui/scroll-box';
@@ -40,11 +48,17 @@ interface FundsPageSignature {
  */
 export default class FundsPage extends Component<FundsPageSignature> {
   @service declare funds: FundsService;
+  @service declare session: SessionService;
 
   @tracked puttingIn = false;
 
   get grocery(): Fund | undefined {
     return fundOf(this.funds.shown, 'grocery');
+  }
+
+  /** Only a grocery fund holder gives grocery money (B25). */
+  get givesMoney(): boolean {
+    return Boolean(heldBy(this.grocery, this.session.me?.membership.id ?? ''));
   }
 
   get home(): Fund | undefined {
@@ -71,6 +85,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
       <p class="grow text-[13px] text-muted" data-test-funds-subtitle>
         {{this.subtitle}}
       </p>
+      {{#if this.givesMoney}}
+        <LinkTo
+          @route="authenticated.expenses.give"
+          class={{buttonClasses "secondary"}}
+          data-test-give-for-groceries
+        >Give for groceries</LinkTo>
+      {{/if}}
       {{#if this.grocery}}
         <Button
           @variant="secondary"

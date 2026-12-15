@@ -6,11 +6,13 @@ import {
   getWaitingEntries,
   rejectEntry,
   saveFundIn,
+  saveGive,
   saveGroceries,
   withdrawEntry,
   type EntriesMonth,
   type Entry,
   type FundInFields,
+  type GiveFields,
   type GroceryFields,
   type RejectFields,
 } from '../data/builders/entries';
@@ -25,6 +27,7 @@ export type {
   EntriesMonth,
   Entry,
   FundInFields,
+  GiveFields,
   GroceryFields,
   RejectFields,
   RejectReason,
@@ -115,6 +118,16 @@ export default class EntriesService extends Service {
     const { content } = await this.store.request<Doc<Entry>>(
       saveFundIn(fields),
     );
+    await this.funds.changed();
+    return content.data;
+  }
+
+  /**
+   * Give a shopper grocery money (B25): it moves at once, so the funds are
+   * read again.
+   */
+  async give(fields: GiveFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<Entry>>(saveGive(fields));
     await this.funds.changed();
     return content.data;
   }

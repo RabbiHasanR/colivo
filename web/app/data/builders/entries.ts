@@ -13,6 +13,8 @@ export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
 export type RejectFields = Schemas['RejectIn'];
 export type RejectReason = Schemas['RejectReason'];
+/** Grocery money a holder gives a shopper, as the form sends it (B25). */
+export type GiveFields = Schemas['GiveIn'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -35,6 +37,11 @@ export function saveGroceries(fields: GroceryFields) {
 /** Record money put in a fund (B16, B17): the answer is cached as an entry. */
 export function saveFundIn(fields: FundInFields) {
   return saveRequest('POST', 'entries/fund-in', fields, ENTRY);
+}
+
+/** Give a shopper grocery money (B25): the answer is cached as an entry. */
+export function saveGive(fields: GiveFields) {
+  return saveRequest('POST', 'entries/give', fields, ENTRY);
 }
 
 /**

@@ -6,6 +6,7 @@ import { me } from 'colivo-web/tests/helpers/accounts';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { HIJAM, entry } from 'colivo-web/tests/helpers/entries';
 import {
+  MARUF,
   SHUSIL,
   fundsApi,
   groceryFund,
@@ -14,6 +15,7 @@ import {
   keeper,
 } from 'colivo-web/tests/helpers/funds';
 import FundsPage from 'colivo-web/components/funds/funds-page';
+import YouHoldCard from 'colivo-web/components/funds/you-hold-card';
 
 module('Integration | Component | funds/funds-page', function (hooks) {
   setupRenderingTest(hooks);
@@ -135,4 +137,47 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       '৳3,120',
     ]);
   });
+
+  const viewers = [
+    // [who is logged in, their role, how many Give for groceries they see]
+    ['Rabbi, the owner', owner, 'owner', 2],
+    ['Shusil, a keeper', SHUSIL, 'member', 2],
+    ['Maruf, who holds no fund', MARUF, 'member', 0],
+  ] as const;
+  for (const [who, person, role, links] of viewers) {
+    test(`Give for groceries shows for a grocery fund holder only (${who})`, async function (assert) {
+      // GIVEN Rabbi (owner) and Shusil (keeper) hold the grocery fund
+      // WHEN  ${who} sees the Grocery fund tab and the "you hold" card
+      // THEN  ${links ? 'both have Give for groceries, opening Give money' : 'neither has Give for groceries'}
+      worker.use(
+        ...fundsApi([
+          groceryFund({
+            keepers: [keeper(SHUSIL)],
+            holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
+          }),
+          homeFund(),
+        ]),
+      );
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me(role, {
+        id: person.id,
+        name: person.name,
+      });
+      const funds = this.owner.lookup('service:funds');
+      funds.show(await funds.list());
+
+      await render(
+        <template>
+          <FundsPage />
+          <YouHoldCard />
+        </template>,
+      );
+
+      const found = findAll('[data-test-give-for-groceries]');
+      assert.strictEqual(found.length, links);
+      for (const link of found) {
+        assert.dom(link).hasAttribute('href', '/expenses/give');
+      }
+    });
+  }
 });

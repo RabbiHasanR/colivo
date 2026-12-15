@@ -241,10 +241,10 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 - [x] T25.5 unit — `test_an_id_sent_again_with_other_details_is_refused` ✅ (409; parametrised: give, hand-back)
 - [x] T25.6 integration — `POST /entries/give` with amount 0, −1 or 1.234 answers 422 (parametrised) ✅
 - [x] T25.7 integration — another home's fund or shopper answers 404 (parametrised) ✅
-- [x] T25.8 web integration — Give money shows "Grocery fund cash you hold ৳1,500" and "you can give up to ৳1,500"; Who is shopping lists the current members other than me, A to Z; the button reads "Give ৳500 to Maruf"; it sends id, fund_id, member_id, today's date and amount
-- [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id
-- [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too
-- [x] T25.11 web acceptance — a member who holds no fund opening `/expenses/give` lands on the Grocery fund tab
+- [x] T25.8 web integration — Give money shows "Grocery fund cash you hold ৳1,500" and "you can give up to ৳1,500"; Who is shopping lists the current members other than me, A to Z; the button reads "Give ৳500 to Maruf"; it sends id, fund_id, member_id, today's date and amount ✅
+- [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id ✅
+- [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too ✅
+- [x] T25.11 web acceptance — a member who holds no fund opening `/expenses/give` lands on the Grocery fund tab ✅
 - [ ] T25.12 unit (test_models) — the new kinds and `given` in their CHECKs _(not selected: `test_every_check_matches_its_enum` already checks every enum value)_
 
 ### B26 — A give is refused above the cash held, to yourself, to a past member, or by a non-holder
