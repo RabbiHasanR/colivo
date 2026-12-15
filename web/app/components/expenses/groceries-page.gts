@@ -13,6 +13,7 @@ import { dayMonth } from '../../utils/dates';
 import {
   filterEntries,
   paidFromText,
+  SOURCE_FILTERS,
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
@@ -33,12 +34,6 @@ const HEAD =
 const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 /** The toolbar's drop-downs: 40px, as the design's filters. */
 const FILTER = 'h-10! w-auto! text-sm!';
-
-const SOURCES: SelectOption[] = [
-  { value: '', label: 'Any source' },
-  { value: 'pocket', label: 'Own pocket' },
-  { value: 'grocery_fund', label: 'Grocery fund' },
-];
 
 const STATUSES: SelectOption[] = [
   { value: '', label: 'Any status' },
@@ -66,7 +61,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
 
-  readonly sources = SOURCES;
+  readonly sources = SOURCE_FILTERS;
   readonly statuses = STATUSES;
 
   @tracked filters: EntryFilters = { member: '', source: '', status: '' };
@@ -102,6 +97,11 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   /** Who holds the grocery fund's cash, for Add groceries (B19). */
   get holders(): Array<{ id: string; cash: string }> {
     return fundOf(this.funds.shown, 'grocery')?.holders ?? [];
+  }
+
+  /** Who was given grocery money, for Add groceries (B27). */
+  get shoppers(): Array<{ id: string; can_spend: string }> {
+    return fundOf(this.funds.shown, 'grocery')?.with_shoppers ?? [];
   }
 
   get rows(): Entry[] {
@@ -242,7 +242,11 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         </Card>
       </div>
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <AddGroceries @members={{@members}} @holders={{this.holders}} />
+        <AddGroceries
+          @members={{@members}}
+          @holders={{this.holders}}
+          @shoppers={{this.shoppers}}
+        />
       </div>
     </div>
   </template>

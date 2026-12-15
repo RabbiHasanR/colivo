@@ -5,10 +5,10 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
+import type { GroceryFields } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
-  FUND_AND_POCKET,
   paidFromOptions,
   twoPlacesHint,
   whoConfirmsText,
@@ -43,6 +43,8 @@ interface AddGroceriesSignature {
     members?: Buyer[];
     /** Who holds the grocery fund's cash, and how much (B19). */
     holders?: Array<{ id: string; cash: string }>;
+    /** Who was given grocery money, and how much they can spend (B27). */
+    shoppers?: Array<{ id: string; can_spend: string }>;
     /** The current time; tests fix it. */
     now?: Date;
   };
@@ -104,8 +106,14 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.args.holders?.find((each) => each.id === this.boughtBy)?.cash;
   }
 
+  /** The grocery money given to the buyer they can still spend (B27). */
+  get given(): string | undefined {
+    return this.args.shoppers?.find((each) => each.id === this.boughtBy)
+      ?.can_spend;
+  }
+
   get paidFrom(): SelectOption[] {
-    return paidFromOptions(this.boughtBy === this.myId, this.held);
+    return paidFromOptions(this.boughtBy === this.myId, this.held, this.given);
   }
 
   /** How to pay from two places, once the grocery fund is offered (B21). */
@@ -119,14 +127,30 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.typedPaidFrom ?? 'pocket';
   }
 
-  /** Paid from the grocery fund and the buyer's pocket together (B21). */
-  get withPocket(): boolean {
-    return this.paidFromValue === FUND_AND_POCKET;
+  /** The source the API is sent: pocket, grocery_fund or given. */
+  get source(): GroceryFields['paid_from'] {
+    // Every Paid from value is a source, or one with "+pocket".
+    return this.paidFromValue.replace(
+      '+pocket',
+      '',
+    ) as GroceryFields['paid_from'];
   }
 
-  /** The fund's part can be all the buyer holds, and no more (B21). */
+  /** Paid from shared money and the buyer's pocket together (B21, B27). */
+  get withPocket(): boolean {
+    return this.paidFromValue.endsWith('+pocket');
+  }
+
+  get sharedPartLabel(): string {
+    return this.source === 'given'
+      ? 'From the money given (৳)'
+      : 'From the grocery fund (৳)';
+  }
+
+  /** The shared part can be all the buyer has of it, and no more (B21). */
   get upTo(): string {
-    return `Up to ${formatTaka(this.held ?? '0')}`;
+    const cash = this.source === 'given' ? this.given : this.held;
+    return `Up to ${formatTaka(cash ?? '0')}`;
   }
 
   get whoConfirms(): string {
@@ -188,7 +212,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         amount: this.amount,
         items: this.items,
         receipt_id: this.receipt.id,
-        paid_from: this.paidFromValue === 'pocket' ? 'pocket' : 'grocery_fund',
+        paid_from: this.source,
         with_pocket: this.withPocket,
         // Left empty, the API takes all the buyer holds, up to the amount.
         ...(this.withPocket && this.sharedPart
@@ -291,7 +315,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         </Field>
         {{#if this.withPocket}}
           <Field
-            @label="From the grocery fund (৳)"
+            @label={{this.sharedPartLabel}}
             @errors={{get this.fieldErrors "shared_part"}}
             data-test-field="shared_part"
             as |id|

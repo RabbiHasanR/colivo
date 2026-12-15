@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
 import {
+  SOURCE_FILTERS,
   filterEntries,
   paidFromText,
   type EntryFilters,
@@ -58,4 +59,36 @@ module('Unit | Utils | entries', function () {
     assert.strictEqual(paidFromText(mine, ME_ID), 'My pocket');
     assert.strictEqual(paidFromText(marufs, ME_ID), 'Their pocket');
   });
+  const given = [
+    // [the case, the entry's pocket part of ৳450, its Paid from]
+    ['all from the money given', '0.00', 'Grocery money given'],
+    ['with the pocket', '50.00', 'Grocery money given + pocket'],
+  ] as const;
+  for (const [name, pocketPart, words] of given) {
+    test(`Paid from and the source filter read grocery money given (${name})`, function (assert) {
+      // GIVEN Maruf's ৳450 of groceries paid from money given to him, with
+      //       ৳${pocketPart} from his pocket; and my own from my pocket
+      // WHEN  Paid from is shown, and the rows are filtered by given money
+      // THEN  it reads "${words}"; the filter offers Grocery money given
+      //       and keeps only Maruf's
+      const marufsGiven = entry({
+        id: 'marufs-given',
+        pocket_part: pocketPart,
+        shared_from: 'given',
+      });
+
+      assert.strictEqual(paidFromText(marufsGiven, ME_ID), words);
+      assert.deepEqual(
+        SOURCE_FILTERS.map((each) => each.label),
+        ['Any source', 'Own pocket', 'Grocery fund', 'Grocery money given'],
+      );
+      assert.deepEqual(
+        filterEntries([mine, marufsGiven, hijams], {
+          ...any,
+          source: 'given',
+        }).map((each) => each.id),
+        ['marufs-given'],
+      );
+    });
+  }
 });
