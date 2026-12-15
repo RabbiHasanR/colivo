@@ -23,6 +23,10 @@ import {
   GROCERY_FUND_ID,
   SHUSIL,
   fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+  keeper,
 } from 'colivo-web/tests/helpers/funds';
 
 interface Owner {
@@ -263,4 +267,43 @@ module('Unit | Service | entries', function (hooks) {
       assert.deepEqual(await log.sent(), [...reads]);
     });
   }
+
+  test('confirming money put in while the funds show reads them again once, with the new cash', async function (assert) {
+    // GIVEN Shusil's Home shows the grocery fund: he holds ৳140, and Maruf's
+    //       ৳2,000 put in waits for him
+    // WHEN  he confirms it
+    // THEN  the confirm is sent, then the funds are read once; they show
+    //       that he holds ৳2,140
+    const log = requestLog();
+    const fundWith = (cash: string) => [
+      groceryFund({ holders: [holder(SHUSIL, cash)] }),
+      homeFund(),
+    ];
+    worker.use(
+      log.handler,
+      ...fundsApi(fundWith('140.00')),
+      decideEntryApi(
+        entry({
+          kind: 'fund_in',
+          amount: '2000.00',
+          pocket_part: '2000.00',
+          fund: 'grocery',
+          holder: keeper(SHUSIL),
+          status: 'confirmed',
+        }),
+      ),
+    );
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list());
+    worker.use(log.handler, ...fundsApi(fundWith('2140.00')));
+    log.clear();
+
+    await entriesService(this.owner).confirm(ENTRY_ID);
+
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${ENTRY_ID}/confirm`,
+      'GET funds',
+    ]);
+    assert.strictEqual(funds.shown?.[0]?.holders[0]?.cash, '2140.00');
+  });
 });

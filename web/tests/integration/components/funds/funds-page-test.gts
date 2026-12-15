@@ -81,7 +81,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       ]),
     );
     this.owner.lookup('service:session').me = me('owner');
-    await this.owner.lookup('service:funds').read('2026-12-01');
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list('2026-12-01'), '2026-12-01');
 
     await render(<template><FundsPage /></template>);
 

@@ -148,7 +148,7 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`
 Web acceptance: `web/tests/acceptance/funds-test.ts` › a member puts money in, the keeper confirms it and spends from the fund
 
-Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only (`FundOut` gains the cash fields); the setup calls of `ledger.home_funds` in `test_api.py` and `test_service.py` pass the month; `web/tests/acceptance/cache-test.ts` › each screen reads its data once lists `funds` (Home reads it). Approved at Gate 2, 14 Dec 2026.
+Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only (`FundOut` gains the cash fields); the setup calls of `ledger.home_funds` in `test_api.py` and `test_service.py` pass the month; `web/tests/acceptance/cache-test.ts` › each screen reads its data once lists `funds` (Home reads it). Approved at Gate 2, 14 Dec 2026. Approved while building, 15 Dec 2026: a member's Home reads `funds`, so `first-log-in-test.ts` and `settings-nav-test.ts` answer it with no funds, and `away-days-test.ts` › Home shows coming away days… lists `GET funds` among its reads. Changed with the contract, reported to the user: `add-groceries-test.gts` › a member's form… expects `with_pocket: false` in the body sent.
 
 ### B16 — A member puts money in, naming the holder; it waits for them
 
@@ -219,8 +219,8 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 
 ### B24 — Home: "Grocery fund · you hold ৳140" for holders; Needs you lists money put in
 
-- [x] T24.1 web integration — a holder's card shows "Grocery fund · you hold ৳140", I spent from the fund (to Expenses), + Money put in (opens the dialog), this month's in and out, and Details › to the Grocery fund tab
-- [x] T24.2 web integration — a member who holds no fund sees no card; a holder with ৳0 sees "you hold ৳0"
-- [x] T24.3 web acceptance (`funds-test.ts`) — a keeper's Home reads `funds` and `entries/waiting` once; a member who keeps no fund reads `funds` and no `entries/waiting`
-- [x] T24.4 web unit — confirming money put in from Needs you shows the new cash on the card after one `GET funds`
+- [x] T24.1 web integration — a holder's card shows "Grocery fund · you hold ৳140", I spent from the fund (to Expenses), + Money put in (opens the dialog), this month's in and out, and Details › to the Grocery fund tab ✅
+- [x] T24.2 web integration — a member who holds no fund sees no card; a holder with ৳0 sees "you hold ৳0" ✅
+- [x] T24.3 web acceptance (`funds-test.ts`) — a keeper's Home reads `funds` and `entries/waiting` once; a member who keeps no fund reads `funds` and no `entries/waiting` ✅
+- [x] T24.4 web unit — confirming money put in from Needs you shows the new cash on the card after one `GET funds` ✅
 - [ ] T24.5 backend — _(not selected: Home uses `GET /funds` (T12.4, T23.4) and `entries/waiting` (T18.2); no new endpoint)_

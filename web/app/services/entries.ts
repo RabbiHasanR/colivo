@@ -17,6 +17,7 @@ import {
 import type { Doc } from '../data/builders/request';
 import { placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
+import type FundsService from './funds';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -31,6 +32,7 @@ export type {
 
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
+  @service declare funds: FundsService;
   @service declare store: Store;
 
   /** The month on Expenses: its entries, latest first, and its total (B6). */
@@ -63,7 +65,7 @@ export default class EntriesService extends Service {
   async confirm(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
     this.leaveWaiting(id);
-    this.fundsChanged(content.data);
+    await this.fundsChanged(content.data);
     await this.totalsChanged();
   }
 
@@ -76,7 +78,7 @@ export default class EntriesService extends Service {
       rejectEntry(id, fields),
     );
     this.leaveWaiting(id);
-    this.fundsChanged(content.data);
+    await this.fundsChanged(content.data);
   }
 
   /**
@@ -85,7 +87,7 @@ export default class EntriesService extends Service {
    */
   async withdraw(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(withdrawEntry(id));
-    this.fundsChanged(content.data);
+    await this.fundsChanged(content.data);
   }
 
   /** A decided entry no longer waits for me. */
@@ -100,30 +102,30 @@ export default class EntriesService extends Service {
       saveGroceries(fields),
     );
     const saved = content.data;
-    this.fundsChanged(saved);
+    await this.fundsChanged(saved);
     if (saved.status === 'waiting') this.showWaiting(saved);
     else await this.totalsChanged();
     return saved;
   }
 
   /**
-   * Record money put in the grocery fund (B16, B17): the funds list it, so
-   * they are read again when next shown.
+   * Record money put in the grocery fund (B16, B17): the funds list it.
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<Entry>>(
       saveFundIn(fields),
     );
-    this.store.markStale('fund');
+    await this.funds.changed();
     return content.data;
   }
 
   /**
-   * A decided entry or groceries paid from a fund move its cash (B18, B19):
-   * the funds are read again when next shown, with no read now.
+   * A decided entry or groceries paid from a fund move its cash (B18, B19,
+   * B24): the funds on screen are read again now, the others when next
+   * shown.
    */
-  private fundsChanged(entry: Entry): void {
-    if (entry.fund) this.store.markStale('fund');
+  private async fundsChanged(entry: Entry): Promise<void> {
+    if (entry.fund) await this.funds.changed();
   }
 
   /**

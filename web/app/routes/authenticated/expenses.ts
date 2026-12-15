@@ -1,12 +1,19 @@
+import type Controller from '@ember/controller';
 import Route from '@ember/routing/route';
+import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
+import type { Fund } from '../../services/funds';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import { fundOf } from '../../utils/funds';
 
 export interface ExpensesModel {
+  /** The month asked for: none for this month. */
+  month: string | undefined;
+  /** The month's funds, put on screen for both tabs. */
+  funds: Fund[];
   /**
    * The home's current members: the owner's and managers' Bought by (B2),
    * and a holder's Who gave it (B17).
@@ -29,20 +36,32 @@ export default class AuthenticatedExpensesRoute extends Route {
   queryParams = { month: { refreshModel: true } };
 
   async model({ month }: { month?: string | null }): Promise<ExpensesModel> {
-    await Promise.all([
-      this.entries.readMonth(month ?? undefined),
-      this.funds.read(month ?? undefined),
+    const asked = month ?? undefined;
+    const [, funds] = await Promise.all([
+      this.entries.readMonth(asked),
+      this.funds.list(asked),
     ]);
-    const members = this.choosesMembers ? await this.members.list() : [];
+    const members = this.choosesMembers(funds) ? await this.members.list() : [];
     return {
+      month: asked,
+      funds,
       members: members.filter((member) => member.status === 'active'),
     };
   }
 
+  override setupController(
+    controller: Controller,
+    model: ExpensesModel,
+    transition: Transition,
+  ): void {
+    super.setupController(controller, model, transition);
+    this.funds.show(model.funds, model.month);
+  }
+
   /** The owner and managers, and whoever holds the grocery fund's cash. */
-  private get choosesMembers(): boolean {
+  private choosesMembers(funds: Fund[]): boolean {
     const myId = this.session.me?.membership.id;
-    const holders = fundOf(this.funds.shown, 'grocery')?.holders ?? [];
+    const holders = fundOf(funds, 'grocery')?.holders ?? [];
     return (
       this.session.isOwnerOrManager || holders.some((each) => each.id === myId)
     );

@@ -350,7 +350,8 @@ module('Acceptance | away days', function (hooks) {
     // WHEN  Maruf opens Home
     // THEN  it says "Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov", I'm away…
     //       reads "I'm away · until 22 Nov" and Plan days… "Plan days ·
-    //       until 25 Nov", from today's meals alone
+    //       until 25 Nov", from today's meals alone (the funds are read
+    //       for the "you hold" card, Phase 4)
     const log = requestLog();
     const maruf = todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0');
     maruf.away_until = '2026-11-22';
@@ -396,6 +397,10 @@ module('Acceptance | away days', function (hooks) {
       .hasText('Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov');
     assert.dom('[data-test-away-days]').hasText("I'm away · until 22 Nov");
     assert.dom('[data-test-plan-days]').hasText('Plan days · until 25 Nov');
-    assert.deepEqual(await log.sent(), ['GET me', 'GET meals/today']);
+    assert.deepEqual(await log.sent(), [
+      'GET me',
+      'GET funds',
+      'GET meals/today',
+    ]);
   });
 });

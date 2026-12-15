@@ -6,7 +6,7 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import { dayMonth } from '../../utils/dates';
-import { fundOf, holderRoleText } from '../../utils/funds';
+import { fundOf, holderRoleText, takaIn, takaOut } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { firstName } from '../../utils/names';
 import ExpensesTabs from '../expenses/expenses-tabs';
@@ -23,8 +23,6 @@ const HEAD =
 const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 const TABLE = 'w-full border-collapse text-sm tabular-nums';
 
-const plus = (amount: string): string => `+${formatTaka(amount)}`;
-const minus = (amount: string): string => `−${formatTaka(amount)}`;
 /** Money put in counts for whoever gave it (B16). */
 const creditedTo = (entry: { member: { name: string } }): string =>
   `credited to ${firstName(entry.member.name)}`;
@@ -139,7 +137,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                           {{/if}}
                         </td>
                         <td class="{{CELL}} text-right text-primary">
-                          {{plus entry.amount}}
+                          {{takaIn entry.amount}}
                         </td>
                       </tr>
                     {{/each}}
@@ -151,7 +149,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                     >
                       <td class={{CELL}} colspan="3">Put in</td>
                       <td class="{{CELL}} text-right">
-                        {{plus grocery.put_in_total}}
+                        {{takaIn grocery.put_in_total}}
                       </td>
                     </tr>
                   </tfoot>
@@ -192,7 +190,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                         </td>
                         <td class={{CELL}}>{{firstName entry.member.name}}</td>
                         <td class="{{CELL}} text-right">
-                          {{minus entry.shared_part}}
+                          {{takaOut entry.shared_part}}
                         </td>
                       </tr>
                     {{/each}}
@@ -204,7 +202,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                     >
                       <td class={{CELL}} colspan="3">Spent</td>
                       <td class="{{CELL}} text-right">
-                        {{minus grocery.spent_total}}
+                        {{takaOut grocery.spent_total}}
                       </td>
                     </tr>
                   </tfoot>

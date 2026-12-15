@@ -1,3 +1,4 @@
+import { formatTaka } from './money';
 import { byName, firstName } from './names';
 
 interface Person {
@@ -63,4 +64,60 @@ const ROLE_WORDS: Record<string, string> = {
 /** Why someone holds a fund, under Who holds the funds (B23). */
 export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;
+}
+
+/** Money into a fund: "+৳2,000". */
+export const takaIn = (amount: string): string => `+${formatTaka(amount)}`;
+
+/** Money out of a fund: "−৳620". */
+export const takaOut = (amount: string): string => `−${formatTaka(amount)}`;
+
+/** Me among a fund's holders, with the cash I hold, if I hold it (B24). */
+export function heldBy<T extends { id: string }>(
+  fund: { holders: readonly T[] } | undefined,
+  myId: string,
+): T | undefined {
+  return fund?.holders.find((each) => each.id === myId);
+}
+
+interface Moved {
+  id: string;
+  occurred_on: string;
+  member: { name: string };
+  amount: string;
+  shared_part: string;
+  note: string | null;
+}
+
+/** A row of a fund's in and out on Home. */
+export interface InOutRow {
+  id: string;
+  occurred_on: string;
+  what: string;
+  who: string;
+  amount: string;
+  /** Money put in, rather than spent. */
+  isIn: boolean;
+}
+
+/**
+ * A fund's money in and out in its month, latest first (B24); on the same
+ * day, spends come before money put in.
+ */
+export function inAndOut(fund: {
+  put_in: readonly Moved[];
+  spent: readonly Moved[];
+}): InOutRow[] {
+  const row = (entry: Moved, isIn: boolean): InOutRow => ({
+    id: entry.id,
+    occurred_on: entry.occurred_on,
+    what: isIn ? 'Money put in' : (entry.note ?? ''),
+    who: firstName(entry.member.name),
+    amount: isIn ? takaIn(entry.amount) : takaOut(entry.shared_part),
+    isIn,
+  });
+  return [
+    ...fund.spent.map((entry) => row(entry, false)),
+    ...fund.put_in.map((entry) => row(entry, true)),
+  ].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
 }

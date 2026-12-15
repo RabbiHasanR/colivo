@@ -11,8 +11,14 @@ export type { Fund } from '../data/builders/funds';
 export default class FundsService extends Service {
   @service declare store: Store;
 
-  /** The funds on screen: Expenses' tabs (B23). */
+  /**
+   * The funds on screen: Expenses' tabs (B23) and a member's Home (B24);
+   * none once they close.
+   */
   @tracked shown: Fund[] | null = null;
+
+  /** The month of the funds on screen: none for this month. */
+  private month: string | undefined;
 
   /** The funds, grocery first, with a month's money in and out (B12, B23). */
   async list(month?: string): Promise<Fund[]> {
@@ -20,9 +26,22 @@ export default class FundsService extends Service {
     return content.data;
   }
 
-  /** Show a month's funds (its 1st), or this month's (B23). */
-  async read(month?: string): Promise<void> {
-    this.shown = await this.list(month);
+  /**
+   * Put a month's funds (its 1st), or this month's, on screen (B23). A
+   * route calls it from `setupController`, after the page it leaves closed.
+   */
+  show(funds: Fund[], month?: string): void {
+    this.shown = funds;
+    this.month = month;
+  }
+
+  /**
+   * Money moved in a fund (B18, B19): the funds on screen are read again
+   * now, the others when next shown.
+   */
+  async changed(): Promise<void> {
+    this.store.markStale('fund');
+    if (this.shown) this.shown = await this.list(this.month);
   }
 
   /** Make these members a fund's keepers (B13): the owner only. */

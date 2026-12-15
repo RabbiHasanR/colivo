@@ -1,6 +1,8 @@
 import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
+import FundInOut from '../../components/funds/fund-in-out';
+import YouHoldCard from '../../components/funds/you-hold-card';
 import EmptyState from '../../components/home/empty-state';
 import NeedsYou from '../../components/home/needs-you';
 import SetupChecklist from '../../components/home/setup-checklist';
@@ -35,13 +37,15 @@ export default class HomeTemplate extends Component<{
 
   /**
    * Members' open change and away requests (B89, B16) and entries to
-   * confirm (B3) wait for the owner or a manager.
+   * confirm (B3) wait for the owner or a manager; money put in waits for
+   * the holder who got it (B18).
    */
   get needsYou(): boolean {
     const { requests, awayRequests } = this.meals;
-    const waiting =
-      requests.length + awayRequests.length + this.entries.waiting.length;
-    return this.args.model.runsHome && waiting > 0;
+    const forStaff = this.args.model.runsHome
+      ? requests.length + awayRequests.length
+      : 0;
+    return forStaff + this.entries.waiting.length > 0;
   }
 
   /** Today's meals, once someone else lives here too (B9). */
@@ -52,6 +56,7 @@ export default class HomeTemplate extends Component<{
 
   <template>
     <Welcome @me={{@model.me}} @month={{@model.month}} />
+    <YouHoldCard @members={{@model.members}} />
     <div class="flex flex-wrap gap-3">
       <StatCard
         @label="Home fund"
@@ -81,6 +86,7 @@ export default class HomeTemplate extends Component<{
     <div class="flex flex-wrap items-start gap-4">
       {{#if this.hasMain}}
         <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
+          <FundInOut />
           <MyMealsToday />
           {{#if this.sharedToday}}
             <TodaysMeals
