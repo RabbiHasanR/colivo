@@ -245,7 +245,7 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 - [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id ✅
 - [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too ✅
 - [x] T25.11 web acceptance — a member who holds no fund opening `/expenses/give` lands on the Grocery fund tab ✅
-- [x] T25.12 web integration — Give money's hint gives the rules, and starts "Hijam can spend up to ৳500 on groceries." once a shopper and amount are chosen (D2; added while matching the design) ✅
+- [x] T25.13 web integration — Give money's hint gives the rules, and starts "Hijam can spend up to ৳500 on groceries." once a shopper and amount are chosen (D2; added while matching the design) ✅
 - [ ] T25.12 unit (test_models) — the new kinds and `given` in their CHECKs _(not selected: `test_every_check_matches_its_enum` already checks every enum value)_
 
 ### B26 — A give is refused above the cash held, to yourself, to a past member, or by a non-holder
