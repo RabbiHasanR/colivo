@@ -1759,3 +1759,150 @@ def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
             cleanup.execute(
                 text("DELETE FROM home WHERE id = :home"), {"home": home_id}
             )
+
+
+def shusil_gave_maruf_500(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Membership:
+    """Shusil keeps the grocery fund, held ৳2,000 and gave Maruf ৳500 of it."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+    service.record_give(session, shusil, give(funds, flat.maruf), clock())
+    return shusil
+
+
+def test_groceries_from_money_given_take_the_shoppers_given_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries
+    WHEN  Maruf records ৳420 of groceries paid from the money given
+    THEN  they wait for the owner or a manager, all of it from the money
+          given in the grocery fund, none his pocket; he can spend ৳80
+          more, and holds none of the fund's cash; Shusil still holds ৳1,500
+    """
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.GIVEN,
+        Decimal(420),
+        Decimal(0),
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 80
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
+
+
+def test_given_money_and_pocket_use_all_the_given_money_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries
+    WHEN  Maruf records ৳620 of groceries from the money given + his pocket
+    THEN  one entry is saved: ৳500 from the money given, ৳120 his pocket
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(620),
+            paid_from=PaidFrom.GIVEN,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.GIVEN,
+        Decimal(500),
+        Decimal(120),
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": Decimal(620)},
+        {"amount": Decimal(700), "with_pocket": True, "shared_part": Decimal(600)},
+        {"amount": Decimal(100), "member_id": "hijam"},
+    ],
+    ids=["৳620 from the money given", "a given part of ৳600", "nothing given"],
+)
+def test_spending_more_than_was_given_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries; Hijam was given nothing
+    WHEN  Maruf records ৳620 from the money given alone, or ৳700 with ৳600
+          of it from the money given; or Rabbi records ৳100 Hijam bought
+          from money given to him
+    THEN  it is refused with 400 "Can't save: not enough money.", and
+          nothing is saved
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+    recorder, buyer = flat.maruf, {}
+    if changes.get("member_id") == "hijam":
+        recorder, buyer = flat.rabbi, {"member_id": flat.hijam.id}
+    data = groceries(
+        a_receipt(session, recorder),
+        paid_from=PaidFrom.GIVEN,
+        **(changes | buyer),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, recorder, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
+    kinds = session.exec(select(Entry.kind)).all()
+    assert EntryKind.GROCERY not in kinds
+
+
+@pytest.mark.parametrize("decision", ["rejected", "withdrawn"])
+def test_rejected_or_withdrawn_given_groceries_give_the_money_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500, and Maruf spent ৳450 of it on groceries
+          still waiting
+    WHEN  Rabbi rejects them, or Maruf withdraws them
+    THEN  Maruf can spend ৳500 again
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), paid_from=PaidFrom.GIVEN),
+        clock(),
+    )
+
+    if decision == "rejected":
+        reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    else:
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500

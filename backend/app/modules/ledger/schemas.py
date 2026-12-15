@@ -28,11 +28,13 @@ Note = Annotated[
 
 
 class PaidFrom(StrEnum):
-    """Where groceries were paid from. Group 5 adds money given."""
+    """Where groceries were paid from."""
 
     POCKET = "pocket"
     # The grocery fund cash the buyer holds (BR-23).
     GROCERY_FUND = "grocery_fund"
+    # Money a holder gave the buyer for groceries (FR-69).
+    GIVEN = "given"
 
 
 class GroceryIn(BaseModel):

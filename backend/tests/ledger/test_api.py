@@ -12,7 +12,7 @@ from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
-from app.modules.ledger.schemas import FundInIn, GroceryIn
+from app.modules.ledger.schemas import FundInIn, GiveIn, GroceryIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
@@ -1431,3 +1431,39 @@ def test_a_give_from_another_homes_fund_or_to_its_member_answers_404(
     assert (response.status_code, response.json()["message"]) == (404, message)
     assert "Karim" not in response.text
     assert ledger.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(2000)
+
+
+def test_groceries_from_money_given_answer_201_with_its_share(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund and gave Hijam ৳500
+    WHEN  Hijam sends POST /api/v1/entries/groceries for ৳450 paid from the
+          money given
+    THEN  it answers 201 with the entry: ৳450 from the money given in the
+          grocery fund, ৳0 from her pocket
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    ledger.record_give(
+        session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.hijam, session, paid_from="given"),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["fund"],
+        entry["shared_from"],
+        entry["shared_part"],
+        entry["pocket_part"],
+    ) == ("grocery", "given", "450.00", "0.00")

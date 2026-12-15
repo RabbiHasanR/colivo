@@ -260,11 +260,11 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 
 ### B27 — The shopper spends the money given, + their pocket above it
 
-- [x] T27.1 unit — `test_groceries_from_money_given_take_the_shoppers_given_cash` (Maruf given ৳500 spends ৳420: waiting for the owner or a manager, `shared_from` given, the grocery fund, pocket ৳0; he can spend ৳80; Shusil's held cash doesn't change)
-- [x] T27.2 unit — `test_given_money_and_pocket_use_all_the_given_money_first` (given ৳500, ৳620 total: shared ৳500, pocket ৳120, one entry)
-- [x] T27.3 unit — `test_spending_more_than_was_given_is_refused` (400 "Can't save: not enough money."; parametrised: ৳620 from given alone, a given part of ৳600, nothing given)
-- [x] T27.4 unit — `test_rejected_or_withdrawn_given_groceries_give_the_money_back` (parametrised)
-- [x] T27.5 integration — `POST /entries/groceries` with `paid_from: given` answers 201 with `shared_from` given and `fund` grocery
+- [x] T27.1 unit — `test_groceries_from_money_given_take_the_shoppers_given_cash` ✅ (Maruf given ৳500 spends ৳420: waiting for the owner or a manager, `shared_from` given, the grocery fund, pocket ৳0; he can spend ৳80; Shusil's held cash doesn't change)
+- [x] T27.2 unit — `test_given_money_and_pocket_use_all_the_given_money_first` ✅ (given ৳500, ৳620 total: shared ৳500, pocket ৳120, one entry)
+- [x] T27.3 unit — `test_spending_more_than_was_given_is_refused` ✅ (400 "Can't save: not enough money."; parametrised: ৳620 from given alone, a given part of ৳600, nothing given)
+- [x] T27.4 unit — `test_rejected_or_withdrawn_given_groceries_give_the_money_back` ✅ (parametrised)
+- [x] T27.5 integration — `POST /entries/groceries` with `paid_from: given` answers 201 with `shared_from` given and `fund` grocery ✅
 - [x] T27.6 web integration — Paid from offers "Grocery money given (৳500)" and "Grocery money given + my pocket" (with "Up to ৳500") to a buyer with money given, beside the grocery fund options for a holder, and none for a buyer with nothing given; it sends `paid_from: given`
 - [x] T27.7 web unit — Paid from reads "Grocery money given" or "Grocery money given + pocket", and the source filter has Grocery money given (loop over cases)
 - [ ] T27.8 unit — the cost per meal counts groceries paid from given money _(not selected: `confirmed_groceries` sums every source; T21.4 covers it)_
