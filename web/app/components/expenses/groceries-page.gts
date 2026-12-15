@@ -4,8 +4,8 @@ import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type RouterService from '@ember/routing/router-service';
 import type EntriesService from '../../services/entries';
+import type FundsService from '../../services/funds';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
 import type UploadsService from '../../services/uploads';
@@ -16,16 +16,17 @@ import {
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
-import { formatMonth, monthName } from '../../utils/months';
+import { fundOf } from '../../utils/funds';
+import { monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
-import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import AddGroceries from './add-groceries';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
+import ExpensesTabs from './expenses-tabs';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -51,8 +52,6 @@ interface GroceriesPageSignature {
   Args: {
     /** The home's current members, for the owner's and managers' Bought by. */
     members?: Array<{ id: string; name: string }>;
-    /** Who holds the grocery fund's cash, for Add groceries (B19). */
-    holders?: Array<{ id: string; cash: string }>;
   };
 }
 
@@ -63,26 +62,17 @@ interface GroceriesPageSignature {
  */
 export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare entries: EntriesService;
-  @service declare router: RouterService;
+  @service declare funds: FundsService;
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
 
   readonly sources = SOURCES;
   readonly statuses = STATUSES;
-  readonly tabClasses = segmentClasses(true);
-  readonly tabTrack = SEGMENT_TRACK;
 
   @tracked filters: EntryFilters = { member: '', source: '', status: '' };
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
-  }
-
-  get monthOptions(): SelectOption[] {
-    return (this.entries.month?.months ?? []).map((value) => ({
-      value,
-      label: formatMonth(value),
-    }));
   }
 
   get monthName(): string {
@@ -109,6 +99,11 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
     return [{ value: '', label: 'Everyone' }, ...members];
   }
 
+  /** Who holds the grocery fund's cash, for Add groceries (B19). */
+  get holders(): Array<{ id: string; cash: string }> {
+    return fundOf(this.funds.shown, 'grocery')?.holders ?? [];
+  }
+
   get rows(): Entry[] {
     return filterEntries(this.groceries, this.filters);
   }
@@ -118,12 +113,6 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   /** Open an entry's receipt in a new tab (B7). */
   @action async openReceipt(id: string): Promise<void> {
     await this.uploads.open(id);
-  }
-
-  @action chooseMonth(month: string): void {
-    void this.router.transitionTo('authenticated.expenses', {
-      queryParams: { month },
-    });
   }
 
   @action filterBy(field: keyof EntryFilters, value: string): void {
@@ -143,26 +132,8 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   <template>
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <p class="text-[13px] text-muted">Groceries, bills and the grocery fund</p>
-        <h1 class="text-3xl font-semibold">Expenses</h1>
-      </div>
-      {{#if this.entries.month}}
-        <Select
-          aria-label="Month"
-          class="h-10! w-auto! text-sm! font-medium"
-          @options={{this.monthOptions}}
-          @value={{this.entries.month.month}}
-          @onChange={{this.chooseMonth}}
-          data-test-expenses-month
-        />
-      {{/if}}
-    </header>
     <div class="flex flex-wrap items-center gap-2">
-      <nav aria-label="Expenses" class="inline-flex {{this.tabTrack}}">
-        <span class={{this.tabClasses}} aria-current="page">Groceries</span>
-      </nav>
+      <ExpensesTabs @current="groceries" />
       <div class="flex flex-wrap gap-2">
         <Select
           aria-label="Bought by"
@@ -271,7 +242,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         </Card>
       </div>
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <AddGroceries @members={{@members}} @holders={{@holders}} />
+        <AddGroceries @members={{@members}} @holders={{this.holders}} />
       </div>
     </div>
   </template>

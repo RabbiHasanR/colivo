@@ -1,10 +1,13 @@
 import type { TOC } from '@ember/component/template-only';
-import GroceriesPage from '../../components/expenses/groceries-page';
-import type { ExpensesModel } from '../../routes/authenticated/expenses';
+import ExpensesHeader from '../../components/expenses/expenses-header';
 
-/** Expenses (colivo-design/web/WebExpenses.html): Groceries in Phase 4. */
-const ExpensesTemplate: TOC<{ Args: { model: ExpensesModel } }> = <template>
-  <GroceriesPage @members={{@model.members}} @holders={{@model.holders}} />
+/**
+ * Expenses (colivo-design/web/WebExpenses.html): the header and month
+ * picker, above the Groceries or Grocery fund tab.
+ */
+const ExpensesTemplate: TOC<{ Args: { model: unknown } }> = <template>
+  <ExpensesHeader />
+  {{outlet}}
 </template>;
 
 export default ExpensesTemplate;

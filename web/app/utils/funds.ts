@@ -45,3 +45,22 @@ export function moneyInConfirmsText(
   if (holder.id === myId) return 'Saved right away: you got it.';
   return `${firstName(holder.name)} confirms it before it counts.`;
 }
+
+/** One of the home's funds, by kind: 'grocery' or 'home'. */
+export function fundOf<T extends { kind: string }>(
+  funds: readonly T[] | null | undefined,
+  kind: string,
+): T | undefined {
+  return funds?.find((fund) => fund.kind === kind);
+}
+
+const ROLE_WORDS: Record<string, string> = {
+  owner: 'Owner',
+  manager: 'Manager',
+  keeper: 'Fund keeper',
+};
+
+/** Why someone holds a fund, under Who holds the funds (B23). */
+export function holderRoleText(role: string): string {
+  return ROLE_WORDS[role] ?? role;
+}

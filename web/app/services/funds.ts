@@ -1,4 +1,5 @@
 import Service, { service } from '@ember/service';
+import { tracked } from '@glimmer/tracking';
 import { getFunds, saveKeepers, type Fund } from '../data/builders/funds';
 import type { Doc } from '../data/builders/request';
 import type Store from './store';
@@ -10,10 +11,18 @@ export type { Fund } from '../data/builders/funds';
 export default class FundsService extends Service {
   @service declare store: Store;
 
-  /** The funds, grocery first, with their keepers (B12). */
-  async list(): Promise<Fund[]> {
-    const { content } = await this.store.request<Doc<Fund[]>>(getFunds());
+  /** The funds on screen: Expenses' tabs (B23). */
+  @tracked shown: Fund[] | null = null;
+
+  /** The funds, grocery first, with a month's money in and out (B12, B23). */
+  async list(month?: string): Promise<Fund[]> {
+    const { content } = await this.store.request<Doc<Fund[]>>(getFunds(month));
     return content.data;
+  }
+
+  /** Show a month's funds (its 1st), or this month's (B23). */
+  async read(month?: string): Promise<void> {
+    this.shown = await this.list(month);
   }
 
   /** Make these members a fund's keepers (B13): the owner only. */

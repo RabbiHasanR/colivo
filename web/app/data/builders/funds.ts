@@ -7,9 +7,13 @@ export type Fund = Schemas['FundOut'];
 
 const FUND: Records = { resource: 'fund' };
 
-/** The home's funds, grocery first, with their keepers: read once, cached. */
-export function getFunds() {
-  return readRequest('funds', FUND);
+/**
+ * The home's funds, grocery first: their keepers, the holders' cash today,
+ * and a month's (its 1st, else this month's) money in and out (B12, B23).
+ * Read once per month, cached.
+ */
+export function getFunds(month?: string) {
+  return readRequest(month ? `funds?month=${month}` : 'funds', FUND);
 }
 
 /** A fund's keepers from now on (B13): the answer updates the cached fund. */

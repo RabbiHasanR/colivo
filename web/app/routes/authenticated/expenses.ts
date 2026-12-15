@@ -4,18 +4,21 @@ import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
+import { fundOf } from '../../utils/funds';
 
 export interface ExpensesModel {
-  /** The home's current members, for the owner's and managers' Bought by. */
+  /**
+   * The home's current members: the owner's and managers' Bought by (B2),
+   * and a holder's Who gave it (B17).
+   */
   members: Array<{ id: string; name: string }>;
-  /** Who holds the grocery fund's cash, for Add groceries' Paid from. */
-  holders: Array<{ id: string; cash: string }>;
 }
 
 /**
- * Expenses (Phase 4): the month in the URL, else this month (B6); for the
- * owner and managers, the current members to record groceries for (B2);
- * the grocery fund's holders, to spend from it (B19).
+ * Expenses (Phase 4) and its tabs, a month at a time: the month in the URL,
+ * else this month (B6). Both tabs share the month's entries and funds
+ * (B23), and the current members for the owner, managers and the grocery
+ * fund's holders.
  */
 export default class AuthenticatedExpensesRoute extends Route {
   @service declare entries: EntriesService;
@@ -26,19 +29,28 @@ export default class AuthenticatedExpensesRoute extends Route {
   queryParams = { month: { refreshModel: true } };
 
   async model({ month }: { month?: string | null }): Promise<ExpensesModel> {
-    const [, members, funds] = await Promise.all([
+    await Promise.all([
       this.entries.readMonth(month ?? undefined),
-      this.session.isOwnerOrManager ? this.members.list() : [],
-      this.funds.list(),
+      this.funds.read(month ?? undefined),
     ]);
+    const members = this.choosesMembers ? await this.members.list() : [];
     return {
       members: members.filter((member) => member.status === 'active'),
-      holders: funds.find((fund) => fund.kind === 'grocery')?.holders ?? [],
     };
   }
 
-  /** `entries.month` is the month on screen: none once Expenses closes. */
+  /** The owner and managers, and whoever holds the grocery fund's cash. */
+  private get choosesMembers(): boolean {
+    const myId = this.session.me?.membership.id;
+    const holders = fundOf(this.funds.shown, 'grocery')?.holders ?? [];
+    return (
+      this.session.isOwnerOrManager || holders.some((each) => each.id === myId)
+    );
+  }
+
+  /** What `entries` and `funds` show is on screen: none once Expenses closes. */
   override deactivate(): void {
     this.entries.month = null;
+    this.funds.shown = null;
   }
 }
