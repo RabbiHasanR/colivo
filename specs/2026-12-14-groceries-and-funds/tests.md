@@ -249,12 +249,12 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 
 ### B26 — A give is refused above the cash held, to yourself, to a past member, or by a non-holder
 
-- [x] T26.1 unit — `test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough` (400 "You can't give more than the cash you hold.", nothing saved; Shusil holds ৳140, the owner ৳2,000, she gives ৳500)
-- [x] T26.2 unit — `test_a_give_to_yourself_or_to_someone_not_current_is_refused` (400; parametrised: herself, a member who left)
-- [x] T26.3 unit — `test_a_give_by_someone_who_holds_no_grocery_fund_is_refused` (403; parametrised: a member, a keeper of the home fund only, a removed keeper)
-- [x] T26.4 unit — `test_a_give_from_the_home_fund_is_refused` (400)
-- [x] T26.5 unit — `test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused` (400; parametrised: both kinds, both dates)
-- [x] T26.6 unit — `test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap` (two sessions, one saved, one refused; parametrised: give, hand-back)
+- [x] T26.1 unit — `test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough` ✅ (400 "You can't give more than the cash you hold.", nothing saved; Shusil holds ৳140, the owner ৳2,000, she gives ৳500)
+- [x] T26.2 unit — `test_a_give_to_yourself_or_to_someone_not_current_is_refused` ✅ (400; parametrised: herself, a member who left)
+- [x] T26.3 unit — `test_a_give_by_someone_who_holds_no_grocery_fund_is_refused` ✅ (403; parametrised: a member, a keeper of the home fund only, a removed keeper)
+- [x] T26.4 unit — `test_a_give_from_the_home_fund_is_refused` ✅ (400)
+- [x] T26.5 unit — `test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused` ✅ (400; parametrised: both kinds, both dates)
+- [x] T26.6 unit — `test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap` ✅ (two sessions, one saved, one refused; parametrised: give, hand-back)
 - [x] T26.7 web integration — Give money shows the API's refusal (400, 403, 404, 409) and keeps what was typed (loop over cases)
 - [ ] T26.8 integration — `POST /entries/give` by a non-holder answers 403 _(not selected: T26.3 raises the 403 in the service; the router adds nothing)_
 

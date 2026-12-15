@@ -9,6 +9,11 @@ GROCERY_FUND_LOW = Decimal(500)
 NOT_ENOUGH_MONEY = "Can't save: not enough money."
 GIVE_MORE_THAN_HELD = "You can't give more than the cash you hold."
 SEND_MORE_THAN_HELD = "Can't send: more than you hold."
+# Money given stays your own cash (B26).
+GIVE_TO_YOURSELF = "You can't give money to yourself."
+# Phase 5 gives money for a bill from the home fund.
+GIVEN_FROM_GROCERY_FUND = "Grocery money is given from the grocery fund."
+NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
 
 # Removing a holder who still holds cash (B32).
 STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
@@ -18,7 +23,7 @@ NOTE_MAX = 200
 NOT_CURRENT_MEMBER = "{name} isn't a current member."
 OWN_ENTRY = "Someone else confirms your own entry."
 RECEIPT_USED = "That receipt is already on another entry."
-# {what}: "Groceries" or "Money put in".
+# {what}: "Groceries", "Money put in", "Money given" or "A hand-back".
 AFTER_TODAY = "{what} can't be dated after today."
 BEFORE_FIRST_MONTH = "{what} can be recorded from {first}."
 ID_USED = "That entry was already saved with other details."

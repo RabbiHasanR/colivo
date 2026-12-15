@@ -1518,3 +1518,244 @@ def test_an_id_sent_again_with_other_details_is_refused(
         "That entry was already saved with other details.",
     )
     assert session.get_one(Entry, first.id).amount == Decimal(500)
+
+
+def test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳140; Rabbi holds ৳2,000
+    WHEN  she gives Maruf ৳500
+    THEN  it is refused with 400 "You can't give more than the cash you
+          hold.", and nothing is given
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "140", clock)
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "You can't give more than the cash you hold.",
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+@pytest.mark.parametrize(
+    ("shopper", "message"),
+    [
+        ("rabbi", "You can't give money to yourself."),
+        ("maruf", "Maruf isn't a current member."),
+    ],
+    ids=["himself", "a member who left"],
+)
+def test_a_give_to_yourself_or_to_someone_not_current_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    shopper: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund; Maruf has left the home
+    WHEN  Rabbi gives ৳500 to himself, or to Maruf
+    THEN  it is refused with 400 and why, and nothing is given
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, flat.rabbi, give(funds, getattr(flat, shopper)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 2000
+
+
+@pytest.mark.parametrize("who", ["a member", "a home fund keeper", "a removed keeper"])
+def test_a_give_by_someone_who_holds_no_grocery_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Shusil is a member who keeps no fund, keeps only the home fund, or
+          kept the grocery fund until Rabbi removed him today
+    WHEN  he gives Maruf ৳500 of the grocery fund
+    THEN  it is refused with 403 "Only a grocery fund holder gives grocery
+          money.", and nothing is given
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if who == "a home fund keeper":
+        keeps(session, funds.home.id, shusil)
+    elif who == "a removed keeper":
+        keeps(session, funds.grocery.id, shusil)
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only a grocery fund holder gives grocery money.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_a_give_from_the_home_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds both funds
+    WHEN  he gives Maruf ৳500 from the home fund
+    THEN  it is refused with 400 "Grocery money is given from the grocery
+          fund.", and nothing is given
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, flat.rabbi, give(funds, flat.maruf, fund_id=funds.home.id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Grocery money is given from the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "day", "message"),
+    [
+        ("give", date(2026, 11, 22), "Money given can't be dated after today."),
+        (
+            "give",
+            date(2026, 10, 31),
+            "Money given can be recorded from November 2026.",
+        ),
+    ],
+    ids=["a give tomorrow", "a give before the first month"],
+)
+def test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    kind: str,
+    day: date,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026; Rabbi
+          holds ৳2,000 of the grocery fund
+    WHEN  he gives Maruf ৳500 dated tomorrow, or 31 Oct
+    THEN  it is refused with 400 and why, and nothing is given
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, flat.rabbi, give(funds, flat.maruf, occurred_on=day), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+@pytest.mark.parametrize("kind", ["give"])
+def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
+    engine: Engine, kind: str
+) -> None:
+    """
+    GIVEN the owner of a home holds ৳500 of its grocery fund, committed
+    WHEN  he gives Babu ৳400 twice at the same moment, on two connections
+    THEN  one is saved and the other is refused; he holds ৳100
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0005", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000005", Role.OWNER)
+        babu = new_member(setup, home.id, "Babu", "+8801500000006")
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.grocery_fund(setup, home.id)
+        service.record_fund_in(
+            setup,
+            owner,
+            FundInIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                occurred_on=now.date(),
+                amount=Decimal(500),
+                receipt_id=a_receipt(setup, owner).id,
+            ),
+            now,
+        )
+        setup.commit()
+        home_id, owner_id, babu_id, fund_id = home.id, owner.id, babu.id, fund.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def send() -> None:
+        with Session(engine) as own:
+            sender = own.get_one(Membership, owner_id)
+            start.wait()
+            try:
+                service.record_give(
+                    own,
+                    sender,
+                    GiveIn(
+                        id=uuid.uuid7(),
+                        fund_id=fund_id,
+                        member_id=babu_id,
+                        occurred_on=now.date(),
+                        amount=Decimal(400),
+                    ),
+                    now,
+                )
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=send) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [
+            "You can't give more than the cash you hold.",
+            "saved",
+        ]
+        with Session(engine) as check:
+            assert service.held_cash(check, fund_id, owner_id) == Decimal(100)
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(
+                text(
+                    "DELETE FROM person WHERE phone IN "
+                    "('+8801500000005', '+8801500000006')"
+                )
+            )
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )

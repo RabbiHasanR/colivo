@@ -31,9 +31,13 @@ from app.modules.ledger.constants import (
     BEFORE_FIRST_MONTH,
     ENTRY_NOT_FOUND,
     FUND_NOT_FOUND,
+    GIVE_MORE_THAN_HELD,
+    GIVE_TO_YOURSELF,
+    GIVEN_FROM_GROCERY_FUND,
     GROCERY_FUND_LOW,
     GROCERY_FUND_ONLY,
     ID_USED,
+    NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
@@ -428,7 +432,8 @@ def check_entry_date(
         home_id: The home.
         day: The entry's day.
         now: The current time.
-        what: What is dated, for the message: "Groceries", "Money put in".
+        what: What is dated, for the message: "Groceries", "Money put in",
+            "Money given".
 
     Raises:
         HTTPException: 400 for either.
@@ -604,6 +609,8 @@ def record_give(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, giver.home_id, data.fund_id)
+    if fund.kind != FundKind.GROCERY:
+        raise HTTPException(400, GIVEN_FROM_GROCERY_FUND)
     # Two gives at once, or two sends of one, wait for each other on the
     # giver's row (NFR-08).
     get_member(session, giver.home_id, giver.id, lock=True)
@@ -622,6 +629,15 @@ def record_give(
         ):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, giver), False
+    if not holds_fund(session, giver, fund):
+        raise HTTPException(403, NOT_A_GIVER)
+    if shopper.id == giver.id:
+        raise HTTPException(400, GIVE_TO_YOURSELF)
+    if shopper.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=shopper.name))
+    check_entry_date(session, giver.home_id, data.occurred_on, now, "Money given")
+    if data.amount > held_cash(session, fund.id, giver.id):
+        raise HTTPException(400, GIVE_MORE_THAN_HELD)
     entry = Entry(
         id=data.id,
         home_id=giver.home_id,
