@@ -11,11 +11,15 @@ import {
 } from 'colivo-web/tests/helpers/accounts';
 import {
   type FundInFields,
+  type GiveFields,
   type GroceryFields,
+  type HandoverFields,
   entriesApi,
   entry,
   saveFundInApi,
+  saveGiveApi,
   saveGroceriesApi,
+  saveHandoverApi,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -34,6 +38,7 @@ import {
   holder,
   homeFund,
   keeper,
+  shopper,
 } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | funds', function (hooks) {
@@ -186,6 +191,161 @@ module('Acceptance | funds', function (hooks) {
       [['grocery_fund', false]],
     );
   });
+
+  test.todo(
+    'acceptance: a keeper gives grocery money and the shopper hands the leftover back',
+    async function (assert) {
+      // GIVEN Shusil keeps the grocery fund and holds ৳2,000; she is logged in
+      // WHEN  from Home's "Give for groceries" she gives Maruf ৳500; she logs
+      //       out, Maruf logs in and, having spent ৳420, hands the ৳80 left
+      //       back to Shusil from Home's "Money given to you"; he logs out,
+      //       Shusil logs in and confirms it from Needs you
+      // THEN  the give sent names Maruf and ৳500 from the grocery fund; the
+      //       hand-back sent names Shusil, ৳80 of money given; Needs you lists
+      //       "Maruf hands back ৳80 of grocery money"; once confirmed,
+      //       Shusil's card reads "you hold ৳1,580"
+      const given: GiveFields[] = [];
+      const handed: HandoverFields[] = [];
+      let shusilHolds = '2000.00';
+      let marufHas = shopper(MARUF);
+      const fundsNow = () => [
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [
+            holder(owner, '0.00', 'owner'),
+            holder(SHUSIL, shusilHolds),
+          ],
+          with_shoppers: shusilHolds === '2000.00' ? [] : [marufHas],
+        }),
+        homeFund(),
+      ];
+      const logOut = http.post('*/api/v1/auth/log-out', () => {
+        worker.use(notLoggedIn);
+        return HttpResponse.json({ success: true, message: 'Logged out' });
+      });
+      worker.use(
+        loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
+        entriesApi(),
+        publicMembersApi(PEOPLE),
+        http.get('*/api/v1/funds', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Funds',
+            data: fundsNow(),
+          }),
+        ),
+        saveGiveApi((fields) => {
+          shusilHolds = '1500.00';
+          return entry({
+            id: fields.id,
+            kind: 'give',
+            amount: '500.00',
+            pocket_part: '0.00',
+            shared_part: '500.00',
+            shared_from: 'held',
+            fund: 'grocery',
+            holder: keeper(SHUSIL),
+            note: null,
+            receipt_id: null,
+            status: 'confirmed',
+          });
+        }, given),
+        logOut,
+      );
+      await visit('/');
+      await click('[data-test-give-for-groceries]');
+      await fillIn('[data-test-give-shopper]', MARUF.id);
+      await fillIn('[data-test-give-amount]', '500');
+      await click('[data-test-save-give]');
+
+      assert.deepEqual(
+        given.map(({ fund_id, member_id, amount }) => [
+          fund_id,
+          member_id,
+          amount,
+        ]),
+        [[GROCERY_FUND_ID, MARUF.id, '500']],
+      );
+
+      marufHas = shopper(MARUF, '500.00', {
+        spent: '420.00',
+        left: '80.00',
+        can_spend: '80.00',
+      });
+      worker.use(
+        saveHandoverApi((fields) => {
+          marufHas = { ...marufHas, handing_back: '80.00', can_spend: '0.00' };
+          return entry({
+            id: fields.id,
+            kind: 'handover',
+            amount: '80.00',
+            pocket_part: '0.00',
+            shared_part: '80.00',
+            shared_from: 'given',
+            fund: 'grocery',
+            holder: keeper(SHUSIL),
+            note: null,
+            receipt_id: null,
+            can_withdraw: true,
+          });
+        }, handed),
+      );
+      await click('[data-test-log-out]');
+      // Maruf logs in on this computer.
+      worker.use(loggedInAs('member', { id: MARUF.id, name: 'Maruf' }));
+      await visit('/');
+      await click('[data-test-hand-back]');
+      await click(`[data-test-hand-back-to="${SHUSIL.id}"]`);
+      await fillIn('[data-test-hand-back-amount]', '80');
+      await click('[data-test-save-hand-back]');
+
+      assert.deepEqual(
+        handed.map(({ fund_id, holder_id, from, amount }) => [
+          fund_id,
+          holder_id,
+          from,
+          amount,
+        ]),
+        [[GROCERY_FUND_ID, SHUSIL.id, 'given', '80']],
+      );
+
+      const waiting = entry({
+        id: handed[0]!.id,
+        kind: 'handover',
+        amount: '80.00',
+        pocket_part: '0.00',
+        shared_part: '80.00',
+        shared_from: 'given',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        receipt_id: null,
+        can_confirm: true,
+      });
+      worker.use(
+        waitingEntriesApi([waiting]),
+        http.post('*/api/v1/entries/:id/confirm', () => {
+          shusilHolds = '1580.00';
+          marufHas = { ...marufHas, left: '0.00', handing_back: '0.00' };
+          return HttpResponse.json({
+            success: true,
+            message: 'Entry confirmed',
+            data: { ...waiting, status: 'confirmed', can_confirm: false },
+          });
+        }),
+      );
+      await click('[data-test-log-out]');
+      worker.use(loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }));
+      await visit('/');
+      assert
+        .dom(`[data-test-waiting-entry="${waiting.id}"]`)
+        .includesText('Maruf hands back ৳80 of grocery money');
+
+      await click(`[data-test-confirm-entry="${waiting.id}"]`);
+
+      assert.dom('[data-test-you-hold]').includesText('৳1,580');
+    },
+  );
 
   const homes = [
     // [who opens Home, the funds and waiting entries read]

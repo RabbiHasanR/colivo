@@ -8,6 +8,8 @@ export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 export type FundInFields = Schemas['FundInIn'];
 export type RejectFields = Schemas['RejectIn'];
+export type GiveFields = Schemas['GiveIn'];
+export type HandoverFields = Schemas['HandoverIn'];
 
 /** Maruf's membership, as the owner sees him on an entry. */
 export const MARUF = {
@@ -130,6 +132,36 @@ export function saveFundInApi(
 ) {
   return http.post('*/api/v1/entries/fund-in', async ({ request }) => {
     const fields = (await request.json()) as FundInFields;
+    sent.push(fields);
+    return answer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/give` answering 201 with `saved(fields)`; each body sent
+ * goes into `sent`.
+ */
+export function saveGiveApi(
+  saved: (fields: GiveFields) => Entry,
+  sent: GiveFields[] = [],
+) {
+  return http.post('*/api/v1/entries/give', async ({ request }) => {
+    const fields = (await request.json()) as GiveFields;
+    sent.push(fields);
+    return answer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/handover` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveHandoverApi(
+  saved: (fields: HandoverFields) => Entry,
+  sent: HandoverFields[] = [],
+) {
+  return http.post('*/api/v1/entries/handover', async ({ request }) => {
+    const fields = (await request.json()) as HandoverFields;
     sent.push(fields);
     return answer(saved(fields), 201);
   });

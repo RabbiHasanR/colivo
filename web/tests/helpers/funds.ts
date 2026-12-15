@@ -94,3 +94,28 @@ export function fundsApi(
     }),
   ];
 }
+
+export type Shopper = Fund['with_shoppers'][number];
+
+/**
+ * Someone given `given` of the grocery fund on 11 Dec, with all of it left
+ * to spend, with any field changed.
+ */
+export function shopper(
+  { id, name }: { id: string; name: string },
+  given = '500.00',
+  fields: Partial<Shopper> = {},
+): Shopper {
+  return {
+    id,
+    name,
+    given,
+    given_on: '2026-12-11',
+    spent: '0.00',
+    spent_waiting: false,
+    left: given,
+    handing_back: '0.00',
+    can_spend: given,
+    ...fields,
+  };
+}
