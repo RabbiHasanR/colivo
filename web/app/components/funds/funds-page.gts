@@ -12,6 +12,7 @@ import {
   fundOf,
   heldBy,
   holderRoleText,
+  isNone,
   takaIn,
   takaOut,
 } from '../../utils/funds';
@@ -24,6 +25,7 @@ import Card from '../ui/card';
 import Notice from '../ui/notice';
 import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
+import HandBackDialog from './hand-back-dialog';
 import PutMoneyIn from './put-money-in';
 
 const HEAD =
@@ -51,6 +53,11 @@ export default class FundsPage extends Component<FundsPageSignature> {
   @service declare session: SessionService;
 
   @tracked puttingIn = false;
+  @tracked handingBack = false;
+
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
 
   get grocery(): Fund | undefined {
     return fundOf(this.funds.shown, 'grocery');
@@ -58,7 +65,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   /** Only a grocery fund holder gives grocery money (B25). */
   get givesMoney(): boolean {
-    return Boolean(heldBy(this.grocery, this.session.me?.membership.id ?? ''));
+    return Boolean(heldBy(this.grocery, this.myId));
   }
 
   get home(): Fund | undefined {
@@ -77,6 +84,18 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   @action closePutMoneyIn(): void {
     this.puttingIn = false;
+  }
+
+  /** My own row: I hand back what is left to spend (B28). */
+  handsBack = (shopper: { id: string; can_spend: string }): boolean =>
+    shopper.id === this.myId && !isNone(shopper.can_spend);
+
+  @action handBack(): void {
+    this.handingBack = true;
+  }
+
+  @action closeHandBack(): void {
+    this.handingBack = false;
   }
 
   <template>
@@ -287,6 +306,46 @@ export default class FundsPage extends Component<FundsPageSignature> {
             </Card>
           </div>
           <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+            {{#if grocery.with_shoppers.length}}
+              <Card
+                class="flex min-w-0 flex-col overflow-hidden"
+                aria-label="With shoppers"
+              >
+                <h2
+                  class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold"
+                >
+                  With shoppers
+                </h2>
+                <ScrollBox>
+                  <table class={{TABLE}}>
+                    <thead>
+                      <tr>
+                        <th scope="col" class={{HEAD}}>Shopper</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {{#each grocery.with_shoppers as |shopper|}}
+                        <tr
+                          class="border-t border-divider"
+                          data-test-shopper={{shopper.id}}
+                        >
+                          <th scope="row" class="{{CELL}} font-medium">
+                            {{firstName shopper.name}}
+                            {{#if (this.handsBack shopper)}}
+                              <Button
+                                @variant="secondary"
+                                data-test-hand-back
+                                {{on "click" this.handBack}}
+                              >Hand back</Button>
+                            {{/if}}
+                          </th>
+                        </tr>
+                      {{/each}}
+                    </tbody>
+                  </table>
+                </ScrollBox>
+              </Card>
+            {{/if}}
             <p class="rounded-card bg-tag-rent p-4 text-sm text-muted">
               Money put in is credited to whoever gave it. Spending from the
               grocery fund counts toward the cost per meal but gives no credit
@@ -297,6 +356,9 @@ export default class FundsPage extends Component<FundsPageSignature> {
               money out, and never more than is in the fund.</Notice>
           </div>
         </div>
+        {{#if this.handingBack}}
+          <HandBackDialog @fund={{grocery}} @onClose={{this.closeHandBack}} />
+        {{/if}}
         {{#if this.puttingIn}}
           <PutMoneyIn
             @fund={{grocery}}

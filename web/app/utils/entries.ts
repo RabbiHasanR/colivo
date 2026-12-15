@@ -80,7 +80,8 @@ export function whoConfirmsText(role: string | undefined): string {
 
 /**
  * A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs"
- * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18).
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18); a
+ * hand-back, "Maruf hands back ৳80 of grocery money" (B28).
  */
 export function waitingText(entry: {
   kind: string;
@@ -90,6 +91,9 @@ export function waitingText(entry: {
 }): string {
   if (entry.kind === 'fund_in') {
     return `${entry.member.name} put ${formatTaka(entry.amount)} in the grocery fund`;
+  }
+  if (entry.kind === 'handover') {
+    return `${entry.member.name} hands back ${formatTaka(entry.amount)} of grocery money`;
   }
   return [entry.member.name, formatTaka(entry.amount), entry.note]
     .filter(Boolean)
@@ -106,13 +110,13 @@ export const REJECT_REASONS = [
 ] as const;
 
 /**
- * The reason a rejection starts at: money put in that never arrived, or
- * groceries whose amount doesn't match (B3, B18).
+ * The reason a rejection starts at: money put in or handed back that never
+ * arrived, or groceries whose amount doesn't match (B3, B18, B28).
  */
 export function firstRejectReason(
   kind: string,
 ): (typeof REJECT_REASONS)[number]['value'] {
-  return kind === 'fund_in' ? 'not_received' : 'amount_mismatch';
+  return kind === 'grocery' ? 'amount_mismatch' : 'not_received';
 }
 
 const STATUS_WORDS: Record<string, string> = {

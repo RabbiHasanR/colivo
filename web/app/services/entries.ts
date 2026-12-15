@@ -8,12 +8,14 @@ import {
   saveFundIn,
   saveGive,
   saveGroceries,
+  saveHandover,
   withdrawEntry,
   type EntriesMonth,
   type Entry,
   type FundInFields,
   type GiveFields,
   type GroceryFields,
+  type HandoverFields,
   type RejectFields,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
@@ -29,6 +31,7 @@ export type {
   FundInFields,
   GiveFields,
   GroceryFields,
+  HandoverFields,
   RejectFields,
   RejectReason,
 } from '../data/builders/entries';
@@ -128,6 +131,18 @@ export default class EntriesService extends Service {
    */
   async give(fields: GiveFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<Entry>>(saveGive(fields));
+    await this.funds.changed();
+    return content.data;
+  }
+
+  /**
+   * Hand a shopper's leftover back to a holder (B28): it is locked with
+   * the shopper at once, so the funds are read again.
+   */
+  async handBack(fields: HandoverFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<Entry>>(
+      saveHandover(fields),
+    );
     await this.funds.changed();
     return content.data;
   }

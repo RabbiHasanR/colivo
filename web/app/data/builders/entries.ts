@@ -15,6 +15,8 @@ export type RejectFields = Schemas['RejectIn'];
 export type RejectReason = Schemas['RejectReason'];
 /** Grocery money a holder gives a shopper, as the form sends it (B25). */
 export type GiveFields = Schemas['GiveIn'];
+/** A shopper's leftover handed back to a holder (B28). */
+export type HandoverFields = Schemas['HandoverIn'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -42,6 +44,11 @@ export function saveFundIn(fields: FundInFields) {
 /** Give a shopper grocery money (B25): the answer is cached as an entry. */
 export function saveGive(fields: GiveFields) {
   return saveRequest('POST', 'entries/give', fields, ENTRY);
+}
+
+/** Hand money back (B28): the answer is cached as an entry. */
+export function saveHandover(fields: HandoverFields) {
+  return saveRequest('POST', 'entries/handover', fields, ENTRY);
 }
 
 /**

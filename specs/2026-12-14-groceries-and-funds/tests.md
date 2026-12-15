@@ -281,12 +281,12 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 - [x] T28.8 integration — `POST /entries/handover` with amount 0, −1, 1.234 or `from: held` answers 422 (parametrised) ✅
 - [x] T28.9 integration — the same hand-back sent again answers 200, saved once ✅
 - [x] T28.10 integration — another home's fund or holder answers 404 (parametrised) ✅
-- [x] T28.11 web integration — the hand-back dialog lists the grocery fund's holders other than me as Give it to chips, takes the amount, reads "Hand back ৳80 to Shusil", and sends id, fund_id, holder_id, `from: given`, today's date and amount
-- [x] T28.12 web integration — the dialog shows the API's refusal (400, 404, 409) and stays open (loop over cases)
-- [x] T28.13 web integration — a member's Home shows "Money given to you": "For groceries · ৳500", "From the grocery fund", Spend › to Expenses and Hand back › opening the dialog; "৳80 handing back · waiting" while it waits; no card with nothing given
-- [x] T28.14 web integration — my own With shoppers row has Hand back; other rows don't
-- [x] T28.15 web integration — Needs you lists "Maruf Hasan hands back ৳80 of grocery money" with Confirm and Reject; Reject opens with "Money not received" chosen
-- [x] T28.16 web unit — a hand-back sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise
+- [x] T28.11 web integration — the hand-back dialog lists the grocery fund's holders other than me as Give it to chips, takes the amount, reads "Hand back ৳80 to Shusil", and sends id, fund_id, holder_id, `from: given`, today's date and amount ✅
+- [x] T28.12 web integration — the dialog shows the API's refusal (400, 404, 409) and stays open (loop over cases) ✅
+- [x] T28.13 web integration — a member's Home shows "Money given to you": "For groceries · ৳500", "From the grocery fund", Spend › to Expenses and Hand back › opening the dialog; "৳80 handing back · waiting" while it waits; no card with nothing given ✅
+- [x] T28.14 web integration — my own With shoppers row has Hand back; other rows don't ✅
+- [x] T28.15 web integration — Needs you lists "Maruf Hasan hands back ৳80 of grocery money" with Confirm and Reject; Reject opens with "Money not received" chosen ✅
+- [x] T28.16 web unit — a hand-back sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise ✅
 
 ### B29 — Money with shoppers on the Grocery fund tab, Give money and Home
 

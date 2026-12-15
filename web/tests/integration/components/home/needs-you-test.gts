@@ -9,7 +9,7 @@ import {
   decideEntryApi,
   entry,
 } from 'colivo-web/tests/helpers/entries';
-import { SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
+import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
 import NeedsYou from 'colivo-web/components/home/needs-you';
 
 module('Integration | Component | home/needs-you', function (hooks) {
@@ -69,6 +69,36 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert
       .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
       .includesText('Maruf put ৳2,000 in the grocery fund');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+  });
+  test('lists grocery money handed back to its holder; Reject starts at "Money not received"', async function (assert) {
+    // GIVEN Maruf Hasan hands ৳80 of grocery money given to him back to
+    //       Shusil, who is looking
+    // WHEN  Shusil sees Needs you and presses Reject on it
+    // THEN  it reads "Maruf Hasan hands back ৳80 of grocery money", with
+    //       Confirm and Reject; the reject dialog has "Money not received"
+    //       chosen
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'handover',
+        member: { id: MARUF.id, name: 'Maruf Hasan' },
+        amount: '80.00',
+        pocket_part: '0.00',
+        shared_from: 'given',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf Hasan hands back ৳80 of grocery money');
     assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
     await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
 

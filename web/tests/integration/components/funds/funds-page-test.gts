@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { findAll, render } from '@ember/test-helpers';
+import { click, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -13,6 +13,7 @@ import {
   holder,
   homeFund,
   keeper,
+  shopper,
 } from 'colivo-web/tests/helpers/funds';
 import FundsPage from 'colivo-web/components/funds/funds-page';
 import YouHoldCard from 'colivo-web/components/funds/you-hold-card';
@@ -180,4 +181,32 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       }
     });
   }
+  test('my own With shoppers row has Hand back; the others do not', async function (assert) {
+    // GIVEN Shusil gave me (Maruf) ৳500 and Hijam ৳300 for groceries
+    // WHEN  I see the Grocery fund tab, and press Hand back on my row
+    // THEN  only my row has Hand back, and it opens the hand-back dialog
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        keepers: [keeper(SHUSIL)],
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '700.00')],
+        with_shoppers: [shopper(HIJAM, '300.00'), shopper(MARUF)],
+        with_shoppers_total: '800.00',
+      }),
+      homeFund(),
+    ];
+    await render(<template><FundsPage /></template>);
+
+    assert
+      .dom(`[data-test-shopper="${MARUF.id}"] [data-test-hand-back]`)
+      .exists();
+    assert
+      .dom(`[data-test-shopper="${HIJAM.id}"] [data-test-hand-back]`)
+      .doesNotExist();
+    await click(`[data-test-shopper="${MARUF.id}"] [data-test-hand-back]`);
+    assert.dom('[data-test-hand-back-dialog]').exists();
+  });
 });

@@ -18,9 +18,11 @@ import {
   groceries,
   saveFundInApi,
   saveGroceriesApi,
+  saveHandoverApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
+  MARUF,
   SHUSIL,
   fundsApi,
   groceryFund,
@@ -306,4 +308,73 @@ module('Unit | Service | entries', function (hooks) {
     ]);
     assert.strictEqual(funds.shown?.[0]?.holders[0]?.cash, '2140.00');
   });
+  /** Maruf's ৳80 of grocery money handed back to Shusil. */
+  const handBack = entry({
+    kind: 'handover',
+    member: MARUF,
+    amount: '80.00',
+    pocket_part: '0.00',
+    shared_from: 'given',
+    fund: 'grocery',
+    holder: keeper(SHUSIL),
+    note: null,
+  });
+  const handBacks = [
+    // [what is done, the entry answered, its request]
+    [
+      'sending a hand-back',
+      handBack,
+      (service: EntriesService) =>
+        service.handBack({
+          id: ENTRY_ID,
+          fund_id: GROCERY_FUND_ID,
+          holder_id: SHUSIL.id,
+          from: 'given',
+          occurred_on: '2026-12-12',
+          amount: '80',
+        }),
+      'POST entries/handover',
+    ],
+    [
+      'confirming a hand-back',
+      { ...handBack, status: 'confirmed' },
+      (service: EntriesService) => service.confirm(ENTRY_ID),
+      `POST entries/${ENTRY_ID}/confirm`,
+    ],
+    [
+      'rejecting a hand-back',
+      { ...handBack, status: 'rejected' },
+      (service: EntriesService) =>
+        service.reject(ENTRY_ID, { reason: 'not_received', note: null }),
+      `POST entries/${ENTRY_ID}/reject`,
+    ],
+  ] as const;
+  for (const [what, answered, act, request] of handBacks) {
+    for (const shown of [true, false]) {
+      test(`${what} reads the funds again: now if they show, else when next shown (${shown ? 'shown' : 'closed'})`, async function (assert) {
+        // GIVEN the funds were read for a page that ${shown ? 'shows' : 'is now closed'}
+        // WHEN  ${what}, then the funds are shown again
+        // THEN  ${shown ? 'its request, then the funds once; showing them again reads nothing' : 'only its request; showing them again reads the funds'}
+        const log = requestLog();
+        worker.use(
+          log.handler,
+          ...fundsApi(),
+          saveHandoverApi(() => answered),
+          decideEntryApi(answered),
+        );
+        const funds = this.owner.lookup('service:funds');
+        const read = await funds.list();
+        if (shown) funds.show(read);
+        log.clear();
+
+        await act(entriesService(this.owner));
+        const sent = await log.sent();
+        log.clear();
+        await funds.list();
+
+        assert.deepEqual(sent, shown ? [request, 'GET funds'] : [request]);
+        assert.deepEqual(await log.sent(), shown ? [] : ['GET funds']);
+      });
+    }
+  }
 });

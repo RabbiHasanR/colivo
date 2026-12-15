@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import FundInOut from '../../components/funds/fund-in-out';
+import MoneyGivenCard from '../../components/funds/money-given-card';
 import YouHoldCard from '../../components/funds/you-hold-card';
 import EmptyState from '../../components/home/empty-state';
 import NeedsYou from '../../components/home/needs-you';
@@ -100,6 +101,7 @@ export default class HomeTemplate extends Component<{
         </div>
       {{/if}}
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+        <MoneyGivenCard />
         {{#unless this.sharedToday}}
           <EmptyState
             @title="Today's meals"
