@@ -224,3 +224,77 @@ Tests that change: T12.4 and T13.3 compare each fund's id, kind and keepers only
 - [x] T24.3 web acceptance (`funds-test.ts`) — a keeper's Home reads `funds` and `entries/waiting` once; a member who keeps no fund reads `funds` and no `entries/waiting` ✅
 - [x] T24.4 web unit — confirming money put in from Needs you shows the new cash on the card after one `GET funds` ✅
 - [ ] T24.5 backend — _(not selected: Home uses `GET /funds` (T12.4, T23.4) and `entries/waiting` (T18.2); no new endpoint)_
+
+## Group 5 — Give money for groceries and leftover
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper gives grocery money and the shopper hands the leftover back
+
+Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders hold), not `total`, which now counts money with shoppers too; the MSW fund fixtures gain `held`, `with_shoppers` and `with_shoppers_total`. Approved at Gate 2, 15 Dec 2026.
+
+### B25 — A holder gives grocery money; it moves at once, with no confirmation
+
+- [x] T25.1 unit — `test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once` (Shusil holds ৳2,000, gives Maruf ৳500: confirmed, no decider; Shusil holds ৳1,500, Maruf can spend ৳500; the fund's total stays ৳2,000)
+- [x] T25.2 unit (test_models) — `test_a_give_or_handover_names_two_different_people` (the CHECK; parametrised: give, handover)
+- [x] T25.3 integration — `POST /api/v1/entries/give` by a keeper answers 201 confirmed, `kind` give, the shopper as `member`, the giver as `holder`, `can_confirm` and `can_withdraw` false
+- [x] T25.4 integration — the same give sent again answers 200 with the saved entry, saved once
+- [x] T25.5 unit — `test_an_id_sent_again_with_other_details_is_refused` (409; parametrised: give, hand-back)
+- [x] T25.6 integration — `POST /entries/give` with amount 0, −1 or 1.234 answers 422 (parametrised)
+- [x] T25.7 integration — another home's fund or shopper answers 404 (parametrised)
+- [x] T25.8 web integration — Give money shows "Grocery fund cash you hold ৳1,500" and "you can give up to ৳1,500"; Who is shopping lists the current members other than me, A to Z; the button reads "Give ৳500 to Maruf"; it sends id, fund_id, member_id, today's date and amount
+- [x] T25.9 web integration — after a give the form is empty, the figures show the funds read again once, and the next give gets a new id
+- [x] T25.10 web integration — the Grocery fund tab's Give for groceries shows for holders only (loop: owner, keeper, member); the you-hold card has it too
+- [x] T25.11 web acceptance — a member who holds no fund opening `/expenses/give` lands on the Grocery fund tab
+- [ ] T25.12 unit (test_models) — the new kinds and `given` in their CHECKs _(not selected: `test_every_check_matches_its_enum` already checks every enum value)_
+
+### B26 — A give is refused above the cash held, to yourself, to a past member, or by a non-holder
+
+- [x] T26.1 unit — `test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough` (400 "You can't give more than the cash you hold.", nothing saved; Shusil holds ৳140, the owner ৳2,000, she gives ৳500)
+- [x] T26.2 unit — `test_a_give_to_yourself_or_to_someone_not_current_is_refused` (400; parametrised: herself, a member who left)
+- [x] T26.3 unit — `test_a_give_by_someone_who_holds_no_grocery_fund_is_refused` (403; parametrised: a member, a keeper of the home fund only, a removed keeper)
+- [x] T26.4 unit — `test_a_give_from_the_home_fund_is_refused` (400)
+- [x] T26.5 unit — `test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused` (400; parametrised: both kinds, both dates)
+- [x] T26.6 unit — `test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap` (two sessions, one saved, one refused; parametrised: give, hand-back)
+- [x] T26.7 web integration — Give money shows the API's refusal (400, 403, 404, 409) and keeps what was typed (loop over cases)
+- [ ] T26.8 integration — `POST /entries/give` by a non-holder answers 403 _(not selected: T26.3 raises the 403 in the service; the router adds nothing)_
+
+### B27 — The shopper spends the money given, + their pocket above it
+
+- [x] T27.1 unit — `test_groceries_from_money_given_take_the_shoppers_given_cash` (Maruf given ৳500 spends ৳420: waiting for the owner or a manager, `shared_from` given, the grocery fund, pocket ৳0; he can spend ৳80; Shusil's held cash doesn't change)
+- [x] T27.2 unit — `test_given_money_and_pocket_use_all_the_given_money_first` (given ৳500, ৳620 total: shared ৳500, pocket ৳120, one entry)
+- [x] T27.3 unit — `test_spending_more_than_was_given_is_refused` (400 "Can't save: not enough money."; parametrised: ৳620 from given alone, a given part of ৳600, nothing given)
+- [x] T27.4 unit — `test_rejected_or_withdrawn_given_groceries_give_the_money_back` (parametrised)
+- [x] T27.5 integration — `POST /entries/groceries` with `paid_from: given` answers 201 with `shared_from` given and `fund` grocery
+- [x] T27.6 web integration — Paid from offers "Grocery money given (৳500)" and "Grocery money given + my pocket" (with "Up to ৳500") to a buyer with money given, beside the grocery fund options for a holder, and none for a buyer with nothing given; it sends `paid_from: given`
+- [x] T27.7 web unit — Paid from reads "Grocery money given" or "Grocery money given + pocket", and the source filter has Grocery money given (loop over cases)
+- [ ] T27.8 unit — the cost per meal counts groceries paid from given money _(not selected: `confirmed_groceries` sums every source; T21.4 covers it)_
+
+### B28 — The shopper hands the leftover back; the holder confirms it, or says Not received
+
+- [x] T28.1 unit — `test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms` (Maruf given ৳500 spent ৳420 and hands ৳80 to Shusil: waiting; ৳80 left, ৳80 handing back, ৳0 to spend; confirmed: ৳0 left and Shusil holds ৳80 more; the fund's total never changes)
+- [x] T28.2 unit — `test_not_received_gives_the_money_back_to_the_shopper` (rejected `not_received`: Maruf can spend ৳80 again)
+- [x] T28.3 unit — `test_only_the_receiving_holder_confirms_a_hand_back` (403; parametrised: the owner, another keeper)
+- [x] T28.4 unit — `test_a_hand_back_waits_for_its_receiver_only` (`waiting_for`: Shusil sees it; the owner doesn't)
+- [x] T28.5 unit — `test_handing_back_more_than_is_left_is_refused` (400 "Can't send: more than you hold."; parametrised: above what is left, a second while the first waits)
+- [x] T28.6 unit — `test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refused` (400; parametrised: himself as a holder, a member, a removed keeper)
+- [x] T28.7 integration — `POST /api/v1/entries/handover` answers 201 waiting: `kind` handover, `shared_from` given, the holder, `can_withdraw` true
+- [x] T28.8 integration — `POST /entries/handover` with amount 0, −1, 1.234 or `from: held` answers 422 (parametrised)
+- [x] T28.9 integration — the same hand-back sent again answers 200, saved once
+- [x] T28.10 integration — another home's fund or holder answers 404 (parametrised)
+- [x] T28.11 web integration — the hand-back dialog lists the grocery fund's holders other than me as Give it to chips, takes the amount, reads "Hand back ৳80 to Shusil", and sends id, fund_id, holder_id, `from: given`, today's date and amount
+- [x] T28.12 web integration — the dialog shows the API's refusal (400, 404, 409) and stays open (loop over cases)
+- [x] T28.13 web integration — a member's Home shows "Money given to you": "For groceries · ৳500", "From the grocery fund", Spend › to Expenses and Hand back › opening the dialog; "৳80 handing back · waiting" while it waits; no card with nothing given
+- [x] T28.14 web integration — my own With shoppers row has Hand back; other rows don't
+- [x] T28.15 web integration — Needs you lists "Maruf Hasan hands back ৳80 of grocery money" with Confirm and Reject; Reject opens with "Money not received" chosen
+- [x] T28.16 web unit — a hand-back sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise
+
+### B29 — Money with shoppers on the Grocery fund tab, Give money and Home
+
+- [x] T29.1 unit — `test_funds_show_money_with_shoppers` (rows A to Z: the month's given and latest give day, spent with waiting, left, handing back, can spend; settled this month is listed with ৳0 left; nothing this month and nothing left is not listed; another month's gives are not in Given)
+- [x] T29.2 unit — `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` (held ৳140 + ৳500 with Maruf: total ৳640, with shoppers ৳500, running low)
+- [x] T29.3 unit — `test_spent_from_the_fund_lists_spends_of_held_cash_only` (a spend of given money is not in `spent` or `spent_total`)
+- [x] T29.4 web integration — the Grocery fund tab shows In the fund ৳140, With shoppers "৳500 · Maruf", the shopper row "Given for groceries, not spent" under Who holds the funds, and With shoppers: "৳500 · 11 Oct", "৳450 (waiting)", ৳50, Settled, "৳80 handing back · waiting"
+- [x] T29.5 web integration — the you-hold card shows "Plus ৳500 given to Maruf for shopping", and no line when nobody holds given money
+- [x] T29.6 web integration — Home's Grocery fund in and out lists "Given for groceries · spent ৳1,450", by Rabbi, Settled, or "৳50 left" (D5)
+- [x] T29.7 web integration — Give money's Money with members now lists each shopper with money left: Member, Groceries, Grocery fund, Amount
+- [ ] T29.8 integration — `GET /funds` answers `with_shoppers` _(not selected: T23.4 covers the endpoint; the figures are the service's, T29.1)_
