@@ -102,6 +102,27 @@ class GiveIn(BaseModel):
     amount: Amount
 
 
+class HandoverFrom(StrEnum):
+    """Which cash of the sender is handed over. Group 6 adds the cash held."""
+
+    # Money given for groceries, handed back (FR-69).
+    GIVEN = "given"
+
+
+class HandoverIn(BaseModel):
+    """Cash handed to a holder of the fund, who confirms it (FR-105)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gets it.
+    holder_id: uuid.UUID
+    # `from` is a Python keyword.
+    source: HandoverFrom = Field(alias="from")
+    occurred_on: date
+    amount: Amount
+
+
 class RejectIn(BaseModel):
     """Why an entry is rejected, and an optional note for the sender (FR-91)."""
 

@@ -13,6 +13,8 @@ SEND_MORE_THAN_HELD = "Can't send: more than you hold."
 GIVE_TO_YOURSELF = "You can't give money to yourself."
 # Phase 5 gives money for a bill from the home fund.
 GIVEN_FROM_GROCERY_FUND = "Grocery money is given from the grocery fund."
+# A hand-back goes to another holder (B28).
+HAND_TO_YOURSELF = "You can't hand money to yourself."
 NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
 
 # Removing a holder who still holds cash (B32).

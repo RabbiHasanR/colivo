@@ -271,16 +271,16 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 
 ### B28 — The shopper hands the leftover back; the holder confirms it, or says Not received
 
-- [x] T28.1 unit — `test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms` (Maruf given ৳500 spent ৳420 and hands ৳80 to Shusil: waiting; ৳80 left, ৳80 handing back, ৳0 to spend; confirmed: ৳0 left and Shusil holds ৳80 more; the fund's total never changes)
-- [x] T28.2 unit — `test_not_received_gives_the_money_back_to_the_shopper` (rejected `not_received`: Maruf can spend ৳80 again)
-- [x] T28.3 unit — `test_only_the_receiving_holder_confirms_a_hand_back` (403; parametrised: the owner, another keeper)
-- [x] T28.4 unit — `test_a_hand_back_waits_for_its_receiver_only` (`waiting_for`: Shusil sees it; the owner doesn't)
-- [x] T28.5 unit — `test_handing_back_more_than_is_left_is_refused` (400 "Can't send: more than you hold."; parametrised: above what is left, a second while the first waits)
-- [x] T28.6 unit — `test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refused` (400; parametrised: himself as a holder, a member, a removed keeper)
-- [x] T28.7 integration — `POST /api/v1/entries/handover` answers 201 waiting: `kind` handover, `shared_from` given, the holder, `can_withdraw` true
-- [x] T28.8 integration — `POST /entries/handover` with amount 0, −1, 1.234 or `from: held` answers 422 (parametrised)
-- [x] T28.9 integration — the same hand-back sent again answers 200, saved once
-- [x] T28.10 integration — another home's fund or holder answers 404 (parametrised)
+- [x] T28.1 unit — `test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms` ✅ (Maruf given ৳500 spent ৳420 and hands ৳80 to Shusil: waiting; ৳80 left, ৳80 handing back, ৳0 to spend; confirmed: ৳0 left and Shusil holds ৳80 more; the fund's total never changes)
+- [x] T28.2 unit — `test_not_received_gives_the_money_back_to_the_shopper` ✅ (rejected `not_received`: Maruf can spend ৳80 again)
+- [x] T28.3 unit — `test_only_the_receiving_holder_confirms_a_hand_back` ✅ (403; parametrised: the owner, another keeper)
+- [x] T28.4 unit — `test_a_hand_back_waits_for_its_receiver_only` ✅ (`waiting_for`: Shusil sees it; the owner doesn't)
+- [x] T28.5 unit — `test_handing_back_more_than_is_left_is_refused` ✅ (400 "Can't send: more than you hold."; parametrised: above what is left, a second while the first waits)
+- [x] T28.6 unit — `test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refused` ✅ (400; parametrised: himself as a holder, a member, a removed keeper)
+- [x] T28.7 integration — `POST /api/v1/entries/handover` answers 201 waiting: `kind` handover, `shared_from` given, the holder, `can_withdraw` true ✅
+- [x] T28.8 integration — `POST /entries/handover` with amount 0, −1, 1.234 or `from: held` answers 422 (parametrised) ✅
+- [x] T28.9 integration — the same hand-back sent again answers 200, saved once ✅
+- [x] T28.10 integration — another home's fund or holder answers 404 (parametrised) ✅
 - [x] T28.11 web integration — the hand-back dialog lists the grocery fund's holders other than me as Give it to chips, takes the amount, reads "Hand back ৳80 to Shusil", and sends id, fund_id, holder_id, `from: given`, today's date and amount
 - [x] T28.12 web integration — the dialog shows the API's refusal (400, 404, 409) and stays open (loop over cases)
 - [x] T28.13 web integration — a member's Home shows "Money given to you": "For groceries · ৳500", "From the grocery fund", Spend › to Expenses and Hand back › opening the dialog; "৳80 handing back · waiting" while it waits; no card with nothing given

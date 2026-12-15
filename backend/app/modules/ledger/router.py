@@ -22,6 +22,7 @@ from app.modules.ledger.schemas import (
     FundOut,
     GiveIn,
     GroceryIn,
+    HandoverIn,
     KeepersIn,
     RejectIn,
 )
@@ -82,6 +83,22 @@ def record_give(
     """
     entry, saved_now = service.record_give(session, membership, data, clock())
     set_response_message(request, "Money given")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/handover")
+def record_handover(
+    request: Request,
+    response: Response,
+    data: HandoverIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Hand money given back to a holder: 201, or 200 for a retry (B28)."""
+    entry, saved_now = service.record_handover(session, membership, data, clock())
+    set_response_message(request, "Money handed back")
     response.status_code = 201 if saved_now else 200
     return entry
 
