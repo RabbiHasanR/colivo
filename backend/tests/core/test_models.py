@@ -7,14 +7,17 @@ from sqlmodel import Session, SQLModel
 
 
 def enum_columns() -> list[tuple[str, str, type[StrEnum]]]:
-    """Every (table, column, enum) where a model types a column as a StrEnum."""
+    """Every (table, column, enum) where a model types a column as a StrEnum,
+    nullable or not."""
     found: list[tuple[str, str, type[StrEnum]]] = []
     for mapper in SQLModel._sa_registry.mappers:  # pyright: ignore[reportPrivateUsage]
         model = mapper.class_
         table = model.__table__.name
         for name, hint in typing.get_type_hints(model).items():
-            if isinstance(hint, type) and issubclass(hint, StrEnum):
-                found.append((table, name, hint))
+            # A nullable column's hint is `SomeEnum | None`: look inside it.
+            for each in typing.get_args(hint) or (hint,):
+                if isinstance(each, type) and issubclass(each, StrEnum):
+                    found.append((table, name, each))
     return found
 
 
