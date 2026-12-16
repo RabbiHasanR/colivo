@@ -236,3 +236,37 @@ def test_a_give_or_handover_names_two_different_people(
 
     with pytest.raises(IntegrityError, match="ck_entry_two_people"):
         session.flush()
+
+
+@pytest.mark.parametrize("case", ["a grocery entry", "the same fund"])
+def test_to_fund_is_for_handovers_to_another_fund(
+    session: Session, flat: Flat, funds: Funds, case: str
+) -> None:
+    """
+    GIVEN groceries paid from the grocery fund, or a handover of its cash
+          from Rabbi to Hijam
+    WHEN  it is saved moving into the home fund (the groceries), or into
+          the grocery fund itself (the handover)
+    THEN  the database refuses it
+    """
+    is_handover = case == "the same fund"
+    session.add(
+        grocery_row(
+            session,
+            flat.rabbi,
+            kind=EntryKind.HANDOVER if is_handover else EntryKind.GROCERY,
+            note=None if is_handover else "Rice",
+            receipt_id=None
+            if is_handover
+            else a_file(session, flat.rabbi, purpose=AttachmentPurpose.RECEIPT).id,
+            amount=Decimal(500),
+            pocket_part=Decimal(0),
+            shared_from="held",
+            fund_id=funds.grocery.id,
+            to_fund_id=funds.grocery.id if is_handover else funds.home.id,
+            holder_id=flat.hijam.id if is_handover else None,
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_entry_to_fund"):
+        session.flush()

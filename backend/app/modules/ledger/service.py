@@ -149,12 +149,7 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         )
     ).all()
     holders = [
-        HolderOut(
-            id=holder.id,
-            name=holder.name,
-            role=HOLDER_ROLES.get(holder.role, HolderRole.KEEPER),
-            cash=held_cash(session, fund.id, holder.id),
-        )
+        holder_out(session, fund.id, holder)
         for holder in sorted(
             {each.id: each for each in [*staff, *keepers]}.values(),
             key=lambda each: each.name,
@@ -208,6 +203,48 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         ),
         running_low=fund.kind == FundKind.GROCERY and held < GROCERY_FUND_LOW,
         with_shoppers=shoppers,
+    )
+
+
+def holder_out(session: Session, fund_id: uuid.UUID, holder: Membership) -> HolderOut:
+    """A holder of a fund: what they hold, and what of it is locked (B23, B30).
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        holder: The holder.
+
+    Returns:
+        The holder with their cash; a waiting handover stays in it, locked.
+    """
+    can_spend = held_cash(session, fund_id, holder.id)
+    waiting = session.exec(
+        select(Entry).where(
+            Entry.fund_id == fund_id,
+            Entry.kind == EntryKind.HANDOVER,
+            Entry.shared_from == SharedFrom.HELD,
+            Entry.member_id == holder.id,
+            Entry.status == EntryStatus.WAITING,
+        )
+    ).all()
+    locked = sum((entry.amount for entry in waiting), Decimal("0.00"))
+    receivers = {
+        receiver.id: receiver
+        for receiver in (
+            session.get_one(Membership, entry.holder_id) for entry in waiting
+        )
+    }
+    return HolderOut(
+        id=holder.id,
+        name=holder.name,
+        role=HOLDER_ROLES.get(holder.role, HolderRole.KEEPER),
+        cash=can_spend + locked,
+        locked=locked,
+        can_spend=can_spend,
+        handing_to=[
+            MemberRef(id=each.id, name=each.name)
+            for each in sorted(receivers.values(), key=lambda each: each.name)
+        ],
     )
 
 
@@ -626,9 +663,10 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
     """The cash of a fund a member holds now, summed from entries (BR-23).
 
     In: money put in and handovers they received, once confirmed. Out: the
-    shared part of groceries they bought from it, waiting or confirmed, so a
-    waiting spend holds its cash at once and a rejected or withdrawn one
-    gives it back; and grocery money they gave.
+    shared part of groceries they bought from it and the cash they hand
+    over, waiting or confirmed, so a waiting spend or handover holds its
+    cash at once and a rejected or withdrawn one gives it back; and grocery
+    money they gave.
 
     Args:
         session: The database session.
@@ -649,7 +687,7 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
     spent = session.exec(
         select(func.sum(Entry.amount - Entry.pocket_part)).where(
             Entry.fund_id == fund_id,
-            Entry.kind == EntryKind.GROCERY,
+            col(Entry.kind).in_([EntryKind.GROCERY, EntryKind.HANDOVER]),
             Entry.shared_from == SharedFrom.HELD,
             Entry.member_id == member_id,
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
@@ -740,14 +778,16 @@ def record_give(
 def record_handover(
     session: Session, sender: Membership, data: HandoverIn, now: datetime
 ) -> tuple[EntryOut, bool]:
-    """Hand money given back to a grocery fund holder, who confirms it (B28).
+    """Hand cash to a holder of the fund, who confirms it (B28, B30).
 
-    Until they confirm it, it stays with the shopper, locked: they can't
-    spend it, and the holder doesn't hold it yet.
+    The cash is the fund cash the sender holds, or money given them for
+    groceries handed back. Until the receiver confirms it, it stays with the
+    sender, locked: they can't spend it, and the receiver doesn't hold it
+    yet.
 
     Args:
         session: The database session.
-        sender: The shopper handing it back.
+        sender: Who hands it over.
         data: The money and the holder it goes to.
         now: The current time.
 
@@ -755,7 +795,8 @@ def record_handover(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, sender.home_id, data.fund_id)
-    # Two hand-backs at once, or two sends of one, wait for each other on the
+    source = SharedFrom(data.source.value)
+    # Two handovers at once, or two sends of one, wait for each other on the
     # sender's row (NFR-08).
     get_member(session, sender.home_id, sender.id, lock=True)
     receiver = get_member(session, sender.home_id, data.holder_id)
@@ -768,7 +809,7 @@ def record_handover(
             fund_id=fund.id,
             member_id=sender.id,
             holder_id=receiver.id,
-            shared_from=SharedFrom.GIVEN,
+            shared_from=source,
             occurred_on=data.occurred_on,
             amount=data.amount,
         ):
@@ -778,9 +819,21 @@ def record_handover(
         raise HTTPException(400, HAND_TO_YOURSELF)
     if not holds_fund(session, receiver, fund):
         raise HTTPException(400, NOT_A_HOLDER.format(name=receiver.name))
-    check_entry_date(session, sender.home_id, data.occurred_on, now, "A hand-back")
-    if data.amount > given_cash(session, fund.id, sender.id):
+    what = "A handover" if source == SharedFrom.HELD else "A hand-back"
+    check_entry_date(session, sender.home_id, data.occurred_on, now, what)
+    cash = (
+        held_cash(session, fund.id, sender.id)
+        if source == SharedFrom.HELD
+        else given_cash(session, fund.id, sender.id)
+    )
+    if data.amount > cash:
         raise HTTPException(400, SEND_MORE_THAN_HELD)
+    if data.receipt_id is not None:
+        ready_attachment(
+            session, sender.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
     entry = Entry(
         id=data.id,
         home_id=sender.home_id,
@@ -788,10 +841,11 @@ def record_handover(
         occurred_on=data.occurred_on,
         amount=data.amount,
         pocket_part=Decimal(0),
-        shared_from=SharedFrom.GIVEN,
+        shared_from=source,
         fund_id=fund.id,
         member_id=sender.id,
         holder_id=receiver.id,
+        receipt_id=data.receipt_id,
         status=EntryStatus.WAITING,
         created_by=sender.id,
     )
@@ -893,6 +947,7 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         shared_part=entry.amount - entry.pocket_part,
         shared_from=entry.shared_from,
         fund=entry.fund_id and session.get_one(Fund, entry.fund_id).kind,
+        to_fund=entry.to_fund_id and session.get_one(Fund, entry.to_fund_id).kind,
         member=MemberRef(id=member.id, name=member.name),
         holder=holder and MemberRef(id=holder.id, name=holder.name),
         note=entry.note,

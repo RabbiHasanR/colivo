@@ -138,10 +138,17 @@ class Entry(TableBase, table=True):
         ),
         # The other side: who received money put in; groceries have none.
         CheckConstraint("(kind = 'grocery') = (holder_id IS NULL)", name="holder"),
-        # Money given or handed over goes from one person to another.
+        # Money given or handed over goes from one person to another; only a
+        # move between the funds may go to yourself.
         CheckConstraint(
-            "kind NOT IN ('give', 'handover') OR holder_id <> member_id",
+            "kind NOT IN ('give', 'handover') OR holder_id <> member_id"
+            " OR to_fund_id IS NOT NULL",
             name="two_people",
+        ),
+        # A handover may move cash into the other fund.
+        CheckConstraint(
+            "to_fund_id IS NULL OR (kind = 'handover' AND to_fund_id <> fund_id)",
+            name="to_fund",
         ),
         CheckConstraint(
             "kind NOT IN ('grocery', 'fund_in') OR receipt_id IS NOT NULL",
@@ -186,6 +193,8 @@ class Entry(TableBase, table=True):
     shared_from: SharedFrom | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     # Which fund's cash moved.
     fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
+    # A handover's other fund: the cash moves into it (FR-105).
+    to_fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
     # Whose entry: the buyer of groceries, the member who put money in, the
     # shopper given money, the shopper handing it back.
     member_id: uuid.UUID = Field(foreign_key="membership.id")

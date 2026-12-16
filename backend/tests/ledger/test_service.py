@@ -1696,18 +1696,19 @@ def test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_re
     [
         ("give", "You can't give more than the cash you hold."),
         ("hand-back", "Can't send: more than you hold."),
+        ("handover", "Can't send: more than you hold."),
     ],
 )
-def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
+def test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap(
     engine: Engine, kind: str, refusal: str
 ) -> None:
     """
     GIVEN the owner of a home holds ৳500 of its grocery fund, committed; or
-          he gave Babu all ৳500 of it
-    WHEN  he gives Babu ৳400, or Babu hands ৳400 back to him, twice at the
-          same moment, on two connections
+          he gave Babu all ৳500 of it; Babu keeps the fund for a handover
+    WHEN  he gives Babu ৳400, Babu hands ৳400 back to him, or he hands ৳400
+          to Babu, twice at the same moment, on two connections
     THEN  one is saved and the other is refused; ৳100 is left to give or
-          hand back
+          hand over
     """
     now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
     with Session(engine) as setup:
@@ -1740,6 +1741,8 @@ def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
                 amount=Decimal(500),
             )
             service.record_give(setup, owner, all_500, now)
+        if kind == "handover":
+            keeps(setup, fund.id, babu)
         setup.commit()
         home_id, owner_id, babu_id, fund_id = home.id, owner.id, babu.id, fund.id
     start = threading.Barrier(2)
@@ -1760,14 +1763,28 @@ def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
                         amount=Decimal(400),
                     )
                     service.record_give(own, owner, data, now)
+                elif kind == "handover":
+                    cash = HandoverIn.model_validate(
+                        {
+                            "id": uuid.uuid7(),
+                            "fund_id": fund_id,
+                            "holder_id": babu_id,
+                            "from": HandoverFrom.HELD,
+                            "occurred_on": now.date(),
+                            "amount": Decimal(400),
+                        }
+                    )
+                    service.record_handover(own, owner, cash, now)
                 else:
-                    back = HandoverIn(
-                        id=uuid.uuid7(),
-                        fund_id=fund_id,
-                        holder_id=owner_id,
-                        occurred_on=now.date(),
-                        amount=Decimal(400),
-                        **{"from": HandoverFrom.GIVEN},
+                    back = HandoverIn.model_validate(
+                        {
+                            "id": uuid.uuid7(),
+                            "fund_id": fund_id,
+                            "holder_id": owner_id,
+                            "from": HandoverFrom.GIVEN,
+                            "occurred_on": now.date(),
+                            "amount": Decimal(400),
+                        }
                     )
                     service.record_handover(own, babu, back, now)
                 outcomes.append("saved")
@@ -1784,9 +1801,9 @@ def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
         assert sorted(outcomes) == [refusal, "saved"]
         with Session(engine) as check:
             left = (
-                service.held_cash(check, fund_id, owner_id)
-                if kind == "give"
-                else service.given_cash(check, fund_id, babu_id)
+                service.given_cash(check, fund_id, babu_id)
+                if kind == "hand-back"
+                else service.held_cash(check, fund_id, owner_id)
             )
             assert left == Decimal(100)
     finally:
@@ -1795,6 +1812,7 @@ def test_two_gives_or_hand_backs_at_once_cannot_both_pass_the_cap(
                 "change_log",
                 "entry",
                 "attachment",
+                "fund_keeper",
                 "fund",
                 "membership_period",
                 "membership",
@@ -2315,3 +2333,216 @@ def test_spent_from_the_fund_lists_spends_of_held_cash_only(
         ("Rabbi Hasan", 300)
     ]
     assert grocery.spent_total == 300
+
+
+def handover(fund_id: uuid.UUID, holder: Membership, **changes: Any) -> HandoverIn:
+    """৳1,000 of the fund cash held, handed to ``holder`` today, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": fund_id,
+        "holder_id": holder.id,
+        "from": HandoverFrom.HELD,
+        "occurred_on": TODAY,
+        "amount": Decimal(1000),
+    }
+    return HandoverIn(**(fields | changes))
+
+
+def shusil_holds_1000(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Membership:
+    """Shusil keeps the grocery fund and holds ৳1,000 of it."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    return shusil
+
+
+def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it
+    WHEN  she hands all ৳1,000 to Rabbi, and later Rabbi confirms it
+    THEN  until then it waits for Rabbi: Shusil still holds ৳1,000, all of
+          it locked, so she can spend nothing, and Rabbi holds nothing;
+          once confirmed, Rabbi holds ৳1,000 and Shusil nothing; the fund
+          holds ৳1,000 all along
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    month = date(2026, 11, 1)
+
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.rabbi), clock()
+    )
+
+    assert (entry.kind, entry.status, entry.shared_from, entry.holder) == (
+        EntryKind.HANDOVER,
+        EntryStatus.WAITING,
+        SharedFrom.HELD,
+        MemberRef(id=flat.rabbi.id, name="Rabbi Hasan"),
+    )
+    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    holders = {each.name: each for each in grocery.holders}
+    assert (
+        holders["Shusil"].cash,
+        holders["Shusil"].locked,
+        holders["Shusil"].can_spend,
+        holders["Shusil"].handing_to,
+    ) == (1000, 1000, 0, [MemberRef(id=flat.rabbi.id, name="Rabbi Hasan")])
+    assert (holders["Rabbi Hasan"].cash, grocery.total) == (0, 1000)
+    service.confirm_entry(session, flat.rabbi, entry.id, clock())
+    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    holders = {each.name: each for each in grocery.holders}
+    assert (holders["Shusil"].cash, holders["Shusil"].locked) == (0, 0)
+    assert (holders["Rabbi Hasan"].cash, grocery.total) == (1000, 1000)
+
+
+def test_not_received_releases_a_handover_to_the_giver(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil, holding ৳1,000 of the grocery fund, hands it all to Rabbi
+    WHEN  Rabbi answers "Not received"
+    THEN  Shusil can spend the ৳1,000 again, and Rabbi doesn't hold it
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.rabbi), clock()
+    )
+
+    service.reject_entry(
+        session,
+        flat.rabbi,
+        entry.id,
+        RejectIn(reason=RejectReason.NOT_RECEIVED),
+        clock(),
+    )
+
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1000
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 0
+
+
+@pytest.mark.parametrize(
+    ("sender_name", "amount", "handed_before"),
+    [("shusil", 1500, 0), ("shusil", 600, 1), ("maruf", 100, 0)],
+    ids=["above the cash held", "a second while the first waits", "holds nothing"],
+)
+def test_handing_over_more_than_you_can_spend_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    sender_name: str,
+    amount: int,
+    handed_before: int,
+) -> None:
+    """
+    GIVEN Shusil holds ৳1,000 of the grocery fund (and has handed ৳600 of
+          it to Rabbi, still waiting); Maruf holds none
+    WHEN  Shusil hands Rabbi ৳1,500 (or ৳600 more), or Maruf hands ৳100
+    THEN  it is refused with 400 "Can't send: more than you hold.", and
+          nothing more is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    if handed_before:
+        service.record_handover(
+            session,
+            shusil,
+            handover(funds.grocery.id, flat.rabbi, amount=Decimal(600)),
+            clock(),
+        )
+    sender = {"shusil": shusil, "maruf": flat.maruf}[sender_name]
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(
+            session,
+            sender,
+            handover(funds.grocery.id, flat.rabbi, amount=Decimal(amount)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't send: more than you hold.",
+    )
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert len(handed.all()) == handed_before
+
+
+def test_only_the_receiving_holder_confirms_a_handover(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil, holding ৳1,000 of the grocery fund, hands it to Hijam
+          (manager)
+    WHEN  Rabbi (owner) confirms it, and both read the entries waiting for
+          them
+    THEN  Rabbi is refused with 403 "Only Hijam Shusil, who got the money,
+          confirms this."; it waits for Hijam alone
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.hijam), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, flat.rabbi, entry.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Hijam Shusil, who got the money, confirms this.",
+    )
+    assert [each.id for each in service.waiting_for(session, flat.hijam)] == [entry.id]
+    assert service.waiting_for(session, flat.rabbi) == []
+
+
+@pytest.mark.parametrize(
+    ("photo_of", "status", "message"),
+    [
+        ("shusil pending", 400, "The file hasn't arrived; upload it again."),
+        ("on an entry", 400, "That receipt is already on another entry."),
+        ("another home", 404, "File not found."),
+    ],
+    ids=["not uploaded", "already on another entry", "another home's file"],
+)
+def test_a_handover_photo_is_a_ready_receipt_used_once(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    photo_of: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN Shusil holds ৳1,000 of the grocery fund
+    WHEN  she hands it to Rabbi with a photo whose upload never arrived, the
+          receipt of her own money put in, or a file of Karim's in Old Fort
+    THEN  it is refused with that status and why, and nothing is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    if photo_of == "shusil pending":
+        photo = a_file(
+            session,
+            shusil,
+            purpose=AttachmentPurpose.RECEIPT,
+            status=AttachmentStatus.PENDING,
+        )
+    elif photo_of == "on an entry":
+        put_in = session.exec(select(Entry).where(Entry.kind == EntryKind.FUND_IN))
+        photo = session.get_one(Attachment, put_in.one().receipt_id)
+    else:
+        photo = a_receipt(session, member_of_old_fort(session))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(
+            session,
+            shusil,
+            handover(funds.grocery.id, flat.rabbi, receipt_id=photo.id),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (status, message)
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert handed.all() == []

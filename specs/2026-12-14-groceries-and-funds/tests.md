@@ -307,20 +307,20 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper hands cash to 
 
 New behaviour: B36 (Home's stat cards show the home fund, the cost per meal and the month's groceries), added to `validation.md` with this section (sketch choice 8, agreed 16 Dec 2026).
 
-Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026.
+Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`.
 
 ### B30 — A holder hands cash to another holder of the same fund; locked until confirmed
 
-- [x] T30.1 unit — `test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms` (Shusil holds ৳1,000 of the home fund, hands ৳1,000 to Rabbi: waiting; Shusil's cash ৳1,000, locked ৳1,000, can spend ৳0; Rabbi ৳0; confirmed: Shusil ৳0, Rabbi ৳1,000; the fund's total stays ৳1,000 throughout)
-- [x] T30.2 unit — `test_not_received_releases_a_handover_to_the_giver` (rejected `not_received`: Shusil can spend ৳1,000 again)
-- [x] T30.3 unit — `test_handing_over_more_than_you_can_spend_is_refused` (400 "Can't send: more than you hold."; parametrised: above the cash held, a second while the first waits, someone who holds nothing)
-- [x] T30.4 unit — `test_only_the_receiving_holder_confirms_a_handover` (403 for the owner when it goes to a manager; `waiting_for` lists it for the receiver only)
-- [x] T30.5 unit — `test_a_handover_photo_is_a_ready_receipt_used_once` (400 not uploaded or already on another entry; 404 another home's file)
-- [x] T30.6 unit — `test_two_handovers_at_once_cannot_both_pass_the_cap` (two sessions: one saved, one refused)
-- [x] T30.7 integration — `POST /entries/handover` with `from: held` answers 201 waiting: `kind` handover, `shared_from` held, `to_fund` null, the receiver as `holder`, `can_withdraw` true
-- [x] T30.8 integration — the same handover sent again answers 200, saved once; with other details 409
-- [x] T30.9 integration — `POST /entries/handover` with `to_fund_id` and `from: given` answers 422
-- [x] T30.10 unit (test_models) — `test_to_fund_is_for_handovers_to_another_fund` (the CHECK; parametrised: on a grocery entry, the same fund)
+- [x] T30.1 unit — `test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms` ✅ (Shusil holds ৳1,000 of the grocery fund (home fund cash needs B31), hands ৳1,000 to Rabbi: waiting; Shusil's cash ৳1,000, locked ৳1,000, can spend ৳0; Rabbi ৳0; confirmed: Shusil ৳0, Rabbi ৳1,000; the fund's total stays ৳1,000 throughout)
+- [x] T30.2 unit — `test_not_received_releases_a_handover_to_the_giver` ✅ (rejected `not_received`: Shusil can spend ৳1,000 again)
+- [x] T30.3 unit — `test_handing_over_more_than_you_can_spend_is_refused` ✅ (400 "Can't send: more than you hold."; parametrised: above the cash held, a second while the first waits, someone who holds nothing)
+- [x] T30.4 unit — `test_only_the_receiving_holder_confirms_a_handover` ✅ (403 for the owner when it goes to a manager; `waiting_for` lists it for the receiver only)
+- [x] T30.5 unit — `test_a_handover_photo_is_a_ready_receipt_used_once` ✅ (400 not uploaded or already on another entry; 404 another home's file)
+- [x] T30.6 unit — `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap` ✅ (group 5's T26.6 gains a handover case and its new name; two sessions: one saved, one refused)
+- [x] T30.7 integration — `POST /entries/handover` with `from: held` answers 201 waiting: `kind` handover, `shared_from` held, `to_fund` null, the receiver as `holder`, `can_withdraw` true, with the photo ✅
+- [x] T30.8 integration — the same handover sent again answers 200, saved once; with other details 409 ✅
+- [x] T30.9 integration — `POST /entries/handover` with `to_fund_id` and `from: given`, or into the same fund, answers 422 (parametrised) ✅
+- [x] T30.10 unit (test_models) — `test_to_fund_is_for_handovers_to_another_fund` ✅ (the CHECK; parametrised: on a grocery entry, the same fund)
 - [x] T30.11 web integration — Hand over cash shows Which fund (the funds I hold), Give it to (that fund's other holders), "You hold ৳1,000 of this fund" and "Send to Rabbi to confirm"; it sends id, fund_id, holder_id, `from: held`, today's date, amount and the photo id
 - [x] T30.12 web integration — an amount above what I can spend shows "You hold only ৳140 of the grocery fund, so you can't hand over more." and the button reads "Can't send: more than you hold" (disabled)
 - [x] T30.13 web integration — Hand over cash shows the API's refusal (400, 404, 409) and keeps what was typed (loop over cases)

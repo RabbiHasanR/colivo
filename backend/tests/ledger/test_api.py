@@ -1628,8 +1628,8 @@ def test_a_hand_back_answers_201_waiting_for_its_holder(
 
 @pytest.mark.parametrize(
     "changes",
-    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}, {"from": "held"}],
-    ids=["৳0", "below ৳0", "3 decimals", "cash held"],
+    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}],
+    ids=["৳0", "below ৳0", "3 decimals"],
 )
 def test_a_bad_hand_back_answers_422_and_saves_nothing(
     client: TestClient,
@@ -1642,8 +1642,7 @@ def test_a_bad_hand_back_answers_422_and_saves_nothing(
 ) -> None:
     """
     GIVEN Maruf gave Hijam ৳500 for groceries
-    WHEN  Hijam hands ৳0, below ৳0 or an amount with 3 decimals back, or
-          hands over cash she holds (not until group 6)
+    WHEN  Hijam hands ৳0, below ৳0 or an amount with 3 decimals back
     THEN  it answers 422, and nothing is handed back
     """
     maruf_gave_hijam_500(session, clock, flat, funds)
@@ -1723,3 +1722,118 @@ def test_a_hand_back_to_another_homes_fund_or_holder_answers_404(
     assert (response.status_code, response.json()["message"]) == (404, message)
     assert "Karim" not in response.text
     assert ledger.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
+
+
+def handover_body(fund: Fund, holder: Membership, **changes: Any) -> dict[str, Any]:
+    """৳1,000 of the fund's cash held, handed to ``holder`` today, with changes."""
+    return {
+        "id": str(uuid.uuid7()),
+        "fund_id": str(fund.id),
+        "holder_id": str(holder.id),
+        "from": "held",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "1000.00",
+    } | changes
+
+
+def test_a_handover_answers_201_waiting_for_its_receiver(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  Maruf sends POST /api/v1/entries/handover to hand ৳1,000 of it to
+          Rabbi, with a photo
+    THEN  it answers 201 "Cash handed over" with the handover waiting for
+          Rabbi, from the cash held, in no other fund, with the photo, which
+          Maruf can withdraw
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    photo = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(funds.grocery, flat.rabbi, receipt_id=str(photo.id)),
+    )
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (201, "Cash handed over")
+    entry = body["data"]
+    assert (
+        entry["kind"],
+        entry["status"],
+        entry["shared_from"],
+        entry["fund"],
+        entry["to_fund"],
+        entry["receipt_id"],
+    ) == ("handover", "waiting", "held", "grocery", None, str(photo.id))
+    assert entry["holder"] == {"id": str(flat.rabbi.id), "name": "Rabbi Hasan"}
+    assert (entry["can_withdraw"], entry["can_confirm"]) == (True, False)
+
+
+def test_a_handover_sent_again_answers_200_once_and_409_with_other_details(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf holds ৳2,000 of the grocery fund and handed ৳1,000 to Rabbi
+    WHEN  his phone sends the same handover again, then its id with ৳900
+    THEN  the first answers 200 with the saved handover, the second 409;
+          there is one handover
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = handover_body(funds.grocery, flat.rabbi)
+    first = client.post("/api/v1/entries/handover", json=body)
+
+    again = client.post("/api/v1/entries/handover", json=body)
+    other = client.post("/api/v1/entries/handover", json=body | {"amount": "900.00"})
+
+    assert (again.status_code, again.json()["data"]) == (200, first.json()["data"])
+    assert other.status_code == 409
+    handed = session.exec(select(Entry).where(Entry.kind == "handover"))
+    assert len(handed.all()) == 1
+
+
+@pytest.mark.parametrize("case", ["money given", "the same fund"])
+def test_a_move_between_funds_of_money_given_or_to_the_same_fund_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    case: str,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  Hijam moves money given into the home fund, or Maruf moves cash
+          from the grocery fund into the grocery fund
+    THEN  it answers 422, and nothing is handed over
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    sender = flat.hijam if case == "money given" else flat.maruf
+    to_fund = funds.home if case == "money given" else funds.grocery
+    log_in_member(client, redis_client, clock, sender)
+
+    response = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(
+            funds.grocery,
+            flat.rabbi,
+            to_fund_id=str(to_fund.id),
+            **({"from": "given"} if case == "money given" else {}),
+        ),
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry).where(Entry.kind == "handover")).all() == []

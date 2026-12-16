@@ -22,6 +22,7 @@ from app.modules.ledger.schemas import (
     FundOut,
     GiveIn,
     GroceryIn,
+    HandoverFrom,
     HandoverIn,
     KeepersIn,
     RejectIn,
@@ -96,9 +97,12 @@ def record_handover(
     session: SessionDep,
     clock: ClockDep,
 ) -> EntryOut:
-    """Hand money given back to a holder: 201, or 200 for a retry (B28)."""
+    """Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30)."""
     entry, saved_now = service.record_handover(session, membership, data, clock())
-    set_response_message(request, "Money handed back")
+    handed_back = data.source == HandoverFrom.GIVEN
+    set_response_message(
+        request, "Money handed back" if handed_back else "Cash handed over"
+    )
     response.status_code = 201 if saved_now else 200
     return entry
 

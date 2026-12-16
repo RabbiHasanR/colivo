@@ -103,8 +103,10 @@ class GiveIn(BaseModel):
 
 
 class HandoverFrom(StrEnum):
-    """Which cash of the sender is handed over. Group 6 adds the cash held."""
+    """Which cash of the sender is handed over."""
 
+    # The fund cash they hold, handed to another holder (FR-105).
+    HELD = "held"
     # Money given for groceries, handed back (FR-69).
     GIVEN = "given"
 
@@ -115,12 +117,34 @@ class HandoverIn(BaseModel):
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     fund_id: uuid.UUID
+    # The other fund, when the owner or a manager moves cash into it.
+    to_fund_id: uuid.UUID | None = None
     # Who gets it.
     holder_id: uuid.UUID
     # `from` is a Python keyword.
     source: HandoverFrom = Field(alias="from")
     occurred_on: date
     amount: Amount
+    # An optional photo or screenshot of the handover.
+    receipt_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def move_held_cash_to_the_other_fund(self) -> Self:
+        """Check a move between funds is cash held, into the other fund (B31).
+
+        Returns:
+            The same handover.
+
+        Raises:
+            ValueError: For money given moved, or a move into the same fund.
+        """
+        if self.to_fund_id is None:
+            return self
+        if self.source != HandoverFrom.HELD:
+            raise ValueError("Only cash held moves between the funds.")
+        if self.to_fund_id == self.fund_id:
+            raise ValueError("Cash moves into the other fund.")
+        return self
 
 
 class RejectIn(BaseModel):
@@ -151,6 +175,8 @@ class EntryOut(BaseModel):
     shared_from: SharedFrom | None
     # Which fund's cash moved; none for groceries all from the pocket.
     fund: FundKind | None
+    # A handover's other fund, which the cash moves into.
+    to_fund: FundKind | None
     member: MemberRef
     # Who received money put in.
     holder: MemberRef | None
@@ -189,12 +215,19 @@ class HolderRole(StrEnum):
 
 
 class HolderOut(BaseModel):
-    """Someone who holds a fund's cash, and how much they hold now (B23)."""
+    """Someone who holds a fund's cash, and how much they hold now (B23, B30)."""
 
     id: uuid.UUID
     name: str
     role: HolderRole
+    # All they hold now, a handover still waiting included.
     cash: Decimal
+    # Handed over, waiting for its receiver to confirm it: locked.
+    locked: Decimal
+    # What they can still spend, give or hand over: the cash, less what is locked.
+    can_spend: Decimal
+    # Who their waiting handovers go to, A to Z.
+    handing_to: list[MemberRef]
 
 
 class ShopperOut(BaseModel):
