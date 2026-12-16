@@ -87,6 +87,57 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
     assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: saving and confirming groceries answer the month's new total",
+)
+def test_saving_confirmed_groceries_answers_the_months_new_total(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf recorded ৳300 of groceries today (21 Nov), still waiting
+    WHEN  Rabbi (owner) records ৳500 of groceries today, saved confirmed,
+          then confirms Maruf's
+    THEN  his save answers November's confirmed total ৳500, and the
+          confirm answers ৳800
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    marufs = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "300.00",
+            "items": "Rice",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    ).json()["data"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    saved = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+            "items": "Fish, eggs",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    )
+    confirmed = client.post(f"/api/v1/entries/{marufs['id']}/confirm")
+
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["data"]["month_total"] == "500.00"
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["data"]["month_total"] == "800.00"
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
