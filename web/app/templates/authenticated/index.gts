@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import FundInOut from '../../components/funds/fund-in-out';
+import HomeFundCard from '../../components/funds/home-fund-card';
 import MoneyGivenCard from '../../components/funds/money-given-card';
 import YouHoldCard from '../../components/funds/you-hold-card';
 import EmptyState from '../../components/home/empty-state';
@@ -58,6 +59,7 @@ export default class HomeTemplate extends Component<{
   <template>
     <Welcome @me={{@model.me}} @month={{@model.month}} />
     <YouHoldCard @members={{@model.members}} />
+    <HomeFundCard />
     <div class="flex flex-wrap gap-3">
       <StatCard
         @label="Home fund"

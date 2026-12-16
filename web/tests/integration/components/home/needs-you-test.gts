@@ -74,13 +74,13 @@ module('Integration | Component | home/needs-you', function (hooks) {
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
   });
-  test('lists grocery money handed back to its holder; Reject starts at "Money not received"', async function (assert) {
+  test('lists grocery money handed back to its holder; Not received starts at "Money not received"', async function (assert) {
     // GIVEN Maruf Hasan hands ৳80 of grocery money given to him back to
     //       Shusil, who is looking
-    // WHEN  Shusil sees Needs you and presses Reject on it
+    // WHEN  Shusil sees Needs you and presses Not received on it
     // THEN  it reads "Maruf Hasan hands back ৳80 of grocery money", with
-    //       Confirm and Reject; the reject dialog has "Money not received"
-    //       chosen
+    //       Confirm and Not received; the reject dialog has "Money not
+    //       received" chosen
     this.owner.lookup('service:entries').waiting = [
       entry({
         kind: 'handover',
@@ -100,6 +100,40 @@ module('Integration | Component | home/needs-you', function (hooks) {
       .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
       .includesText('Maruf Hasan hands back ৳80 of grocery money');
     assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+  });
+
+  test('lists cash handed over to its receiver, with Confirm and Not received', async function (assert) {
+    // GIVEN Hijam Shusil hands ৳1,000 of the home fund to Shusil, who is
+    //       looking
+    // WHEN  Shusil sees Needs you and presses Not received on it
+    // THEN  it reads "Hijam Shusil hands over ৳1,000 of the home fund",
+    //       with Confirm and Not received; the reject dialog has "Money not
+    //       received" chosen
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'handover',
+        member: { id: MARUF.id, name: 'Hijam Shusil' },
+        amount: '1000.00',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'home',
+        holder: keeper(SHUSIL),
+        note: null,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil hands over ৳1,000 of the home fund');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert
+      .dom(`[data-test-reject-entry="${ENTRY_ID}"]`)
+      .hasText('Not received');
     await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();

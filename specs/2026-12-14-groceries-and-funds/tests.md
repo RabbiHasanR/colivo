@@ -366,10 +366,10 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 ### B34 — Home: "Home fund · you hold"; Needs you lists handovers waiting for me
 
 - [x] T34.1 integration — `GET /funds` answers each holder's `cash`, `locked`, `can_spend` and `handing_to` ✅
-- [x] T34.2 web integration — a home fund keeper's Home shows "Home fund · you hold ৳1,000", All holders ›, Hand over cash (to `/expenses/handover?fund=home`), and while one waits "Handing to Rabbi · waiting" with "It stays with you, locked, until Rabbi confirms it."; no card for someone who doesn't hold the home fund
-- [x] T34.3 web integration — Needs you lists a handover waiting for me with Confirm and Not received; Not received opens the reject dialog with "Money not received" chosen
-- [x] T34.4 web unit — a handover sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise
-- [ ] T34.5 web acceptance — a home fund keeper (a member) sees handovers waiting for them on Needs you _(not selected: the main web acceptance covers the owner's side; T34.3 covers the list)_
+- [x] T34.2 web integration — a home fund keeper's Home shows "Home fund · you hold ৳1,000", All holders ›, Hand over cash (to `/expenses/handover?fund=home`), and while one waits "Handing to Rabbi · waiting" with "It stays with you, locked, until Rabbi confirms it."; no card for someone who doesn't hold the home fund ✅
+- [x] T34.3 web integration — Needs you lists a handover waiting for me with Confirm and Not received; Not received opens the reject dialog with "Money not received" chosen ✅
+- [ ] T34.4 web unit — a handover sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise _(deselected while building, 16 Dec 2026: T28.16 already covers it; `handOver`, `confirm` and `reject` read the funds alike for every handover, held cash or a hand-back, so a second test would repeat it)_
+- [x] T34.5 web acceptance — a home fund keeper (a member) sees handovers waiting for them on Needs you _(selected while building, 16 Dec 2026: Home reading what waits for a home fund keeper needed a red test)_ ✅
 
 ### B35 — group 6: another home's funds and members (404)
 

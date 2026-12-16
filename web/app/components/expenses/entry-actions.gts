@@ -25,6 +25,11 @@ export default class EntryActions extends Component<{
   /** Why the API refused the last action, if it did (B10). */
   @tracked refused: string | null = null;
 
+  /** Cash handed over is refused as never received (B34, B28). */
+  get rejectLabel(): string {
+    return this.args.entry.kind === 'handover' ? 'Not received' : 'Reject';
+  }
+
   /** Send an action; a refusal (403, 404, 409) shows on the row. */
   private async send(action: (id: string) => Promise<void>): Promise<void> {
     this.refused = null;
@@ -62,7 +67,7 @@ export default class EntryActions extends Component<{
           @variant="link"
           data-test-reject-entry={{@entry.id}}
           {{on "click" (fn this.reject true)}}
-        >Reject</Button>
+        >{{this.rejectLabel}}</Button>
       </span>
     {{else if @entry.can_withdraw}}
       <Button

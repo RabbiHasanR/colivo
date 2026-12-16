@@ -63,8 +63,12 @@ export default class AuthenticatedIndexRoute extends Route {
     ]);
     const read = await funds;
     // A member holding the grocery fund confirms money put in for them
-    // (B18), and says who gave money they got (B17).
-    const holds = Boolean(heldBy(fundOf(read, 'grocery'), me.membership.id));
+    // (B18), and says who gave money they got (B17); a holder of either
+    // fund confirms cash handed to them (B34).
+    const holds = Boolean(
+      heldBy(fundOf(read, 'grocery'), me.membership.id) ??
+      heldBy(fundOf(read, 'home'), me.membership.id),
+    );
     const [, members] = holds
       ? await Promise.all([this.entries.readWaiting(), this.members.current()])
       : [null, []];

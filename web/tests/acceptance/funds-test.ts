@@ -551,6 +551,47 @@ module('Acceptance | funds', function (hooks) {
       );
     });
   }
+  test('a home fund keeper sees a handover waiting for them on Needs you', async function (assert) {
+    // GIVEN Maruf, a member, keeps the home fund; Rabbi hands them ৳1,000
+    //       of it, waiting
+    // WHEN  Maruf opens Home
+    // THEN  the home fund card shows, and Needs you lists "Rabbi Hasan
+    //       hands over ৳1,000 of the home fund"
+    worker.use(
+      loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
+      waitingEntriesApi([
+        entry({
+          kind: 'handover',
+          member: { id: owner.id, name: owner.name },
+          holder: { id: MARUF.id, name: MARUF.name },
+          amount: '1000.00',
+          pocket_part: '0.00',
+          shared_part: '1000.00',
+          shared_from: 'held',
+          fund: 'home',
+          note: null,
+          receipt_id: null,
+          can_confirm: true,
+        }),
+      ]),
+      publicMembersApi([owner, MARUF, SHUSIL]),
+      ...fundsApi([
+        groceryFund(),
+        homeFund({
+          keepers: [keeper(MARUF)],
+          holders: [holder(owner, '1000.00', 'owner'), holder(MARUF)],
+        }),
+      ]),
+    );
+
+    await visit('/');
+
+    assert.dom('[data-test-home-fund-card]').exists();
+    assert
+      .dom('[data-test-waiting-entry]')
+      .includesText('Rabbi Hasan hands over ৳1,000 of the home fund');
+  });
+
   test("a member holding the grocery fund chooses who gave money put in from Home's card", async function (assert) {
     // GIVEN Shusil, a member, holds the grocery fund; Rabbi, Maruf and
     //       Shusil are the current members; she is logged in
