@@ -364,7 +364,7 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B34 — Home: "Home fund · you hold"; Needs you lists handovers waiting for me
 
-- [x] T34.1 integration — `GET /funds` answers each holder's `cash`, `locked`, `can_spend` and `handing_to`
+- [x] T34.1 integration — `GET /funds` answers each holder's `cash`, `locked`, `can_spend` and `handing_to` ✅
 - [x] T34.2 web integration — a home fund keeper's Home shows "Home fund · you hold ৳1,000", All holders ›, Hand over cash (to `/expenses/handover?fund=home`), and while one waits "Handing to Rabbi · waiting" with "It stays with you, locked, until Rabbi confirms it."; no card for someone who doesn't hold the home fund
 - [x] T34.3 web integration — Needs you lists a handover waiting for me with Confirm and Not received; Not received opens the reject dialog with "Money not received" chosen
 - [x] T34.4 web unit — a handover sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise

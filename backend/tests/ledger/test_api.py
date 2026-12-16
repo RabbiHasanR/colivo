@@ -12,7 +12,7 @@ from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
-from app.modules.ledger.schemas import FundInIn, GiveIn, GroceryIn
+from app.modules.ledger.schemas import FundInIn, GiveIn, GroceryIn, HandoverIn
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
@@ -2124,3 +2124,43 @@ def test_groceries_from_the_home_fund_answer_201_from_the_home_fund(
         "held",
     )
     assert entry["shared_part"] == "200.00"
+
+
+def test_funds_answer_each_holders_cash_locked_and_handing_to(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund, holds ৳2,000 of it and hands ৳1,000
+          to Rabbi, waiting
+    WHEN  Hijam sends GET /api/v1/funds
+    THEN  Maruf holds ৳2,000, ৳1,000 locked, can spend ৳1,000 and is handing
+          to Rabbi; Rabbi holds nothing yet
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    ledger.record_handover(
+        session,
+        flat.maruf,
+        HandoverIn.model_validate(handover_body(funds.grocery, flat.rabbi)),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/funds")
+
+    grocery = response.json()["data"][0]
+    holders = {each["name"]: each for each in grocery["holders"]}
+    assert {
+        key: holders["Maruf"][key]
+        for key in ("cash", "locked", "can_spend", "handing_to")
+    } == {
+        "cash": "2000.00",
+        "locked": "1000.00",
+        "can_spend": "1000.00",
+        "handing_to": [{"id": str(flat.rabbi.id), "name": "Rabbi Hasan"}],
+    }
+    assert (holders["Rabbi Hasan"]["cash"], grocery["total"]) == ("0.00", "2000.00")
