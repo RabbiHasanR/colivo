@@ -1,5 +1,6 @@
 import { module, test } from 'qunit';
-import { click, fillIn, visit } from '@ember/test-helpers';
+import { click, currentURL, fillIn, visit } from '@ember/test-helpers';
+import { HttpResponse, http } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
@@ -10,6 +11,7 @@ import {
   editEntryApi,
   entriesApi,
   entriesMonth,
+  ENTRY_ID,
   entry,
   entryApi,
   historyRow,
@@ -110,4 +112,25 @@ module('Acceptance | entry page', function (hooks) {
       assert.dom(`[data-test-entry="${waiting.id}"]`).doesNotExist();
     },
   );
+
+  test('an entry the API does not find lands on Expenses', async function (assert) {
+    // GIVEN an entry that isn't there (deleted from the database, or
+    //       another home's)
+    // WHEN  its page is visited
+    // THEN  Expenses opens instead
+    worker.use(
+      loggedInAs('member'),
+      entriesApi(),
+      http.get(`*/api/v1/entries/${ENTRY_ID}`, () =>
+        HttpResponse.json(
+          { success: false, message: 'Entry not found.' },
+          { status: 404 },
+        ),
+      ),
+    );
+
+    await visit(`/expenses/entries/${ENTRY_ID}`);
+
+    assert.strictEqual(currentURL(), '/expenses');
+  });
 });

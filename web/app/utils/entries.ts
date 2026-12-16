@@ -1,3 +1,4 @@
+import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
 
@@ -243,4 +244,118 @@ export function itemsText(entry: {
   lines: ReadonlyArray<{ name: string }>;
 }): string {
   return entry.note ?? entry.lines.map((line) => line.name).join(', ');
+}
+
+/** The reasons to delete groceries, in the dialog's order (FR-96). */
+export const DELETE_REASONS = [
+  { value: 'entered_twice', label: 'Entered twice' },
+  { value: 'wrong_amount', label: 'Wrong amount' },
+  { value: 'wrong_date', label: 'Wrong date' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+/** A history row as these helpers read it (`HistoryOut`). */
+interface HistoryRow {
+  action: string;
+  changes: ReadonlyArray<{
+    field: string;
+    old: string | ReadonlyArray<{ name: string; price: string }> | null;
+    new: string | ReadonlyArray<{ name: string; price: string }> | null;
+  }>;
+  reason?: string | null;
+  note?: string | null;
+}
+
+type ChangeValue = HistoryRow['changes'][number]['old'];
+
+/** What happened, for every row but an edit. */
+const ACTION_WORDS: Record<string, string> = {
+  created: 'Created',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  deleted: 'Deleted',
+};
+
+/** An edited field's name, as the form calls it. */
+const FIELD_WORDS: Record<string, string> = {
+  occurred_on: 'Date',
+  amount: 'Amount',
+  paid_from: 'Paid from',
+  shared_part: 'Shared part',
+};
+
+/** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
+function paidFromWords(value: string, mine: boolean): string {
+  const [source = '', pocket] = value.split('+');
+  if (source === 'pocket') return pocketText(mine);
+  const words = SOURCE_WORDS[source] ?? source;
+  return pocket ? `${words} + pocket` : words;
+}
+
+/** One side of an edited field, or "—" for none. */
+function valueText(field: string, value: ChangeValue, mine: boolean): string {
+  if (value === null || value.length === 0) return '—';
+  if (typeof value !== 'string') {
+    return value
+      .map((line) => `${line.name} ${formatTaka(line.price)}`)
+      .join(', ');
+  }
+  if (field === 'occurred_on') return dayMonth(value);
+  if (field === 'amount' || field === 'shared_part') return formatTaka(value);
+  if (field === 'paid_from') return paidFromWords(value, mine);
+  return value;
+}
+
+/** The items before or after an edit: written out, or priced. */
+function itemsSide(
+  changes: HistoryRow['changes'],
+  side: 'old' | 'new',
+  mine: boolean,
+): string {
+  const values = changes
+    .map((change) => valueText(change.field, change[side], mine))
+    .filter((text) => text !== '—');
+  return values.join(', ') || '—';
+}
+
+/**
+ * A history row's Change cell (B40): what happened, or for an edit each
+ * field "old → new" in the form's order, "Amount ৳1,420 → ৳1,240"; items
+ * written out and priced items read as one "Items" change. `mine`: the
+ * entry's buyer is the person looking (Paid from's "My pocket").
+ */
+export function historyText(row: HistoryRow, mine: boolean): string {
+  if (row.action !== 'edited') return ACTION_WORDS[row.action] ?? row.action;
+  const isItems = (field: string) => field === 'items' || field === 'lines';
+  const items = row.changes.filter((change) => isItems(change.field));
+  const pieces: string[] = [];
+  for (const change of row.changes) {
+    if (isItems(change.field)) {
+      if (change !== items[0]) continue;
+      const before = itemsSide(items, 'old', mine);
+      pieces.push(`Items ${before} → ${itemsSide(items, 'new', mine)}`);
+    } else if (change.field === 'receipt') {
+      pieces.push('Receipt replaced');
+    } else {
+      const words = FIELD_WORDS[change.field] ?? change.field;
+      const before = valueText(change.field, change.old, mine);
+      pieces.push(
+        `${words} ${before} → ${valueText(change.field, change.new, mine)}`,
+      );
+    }
+  }
+  return pieces.join(' · ');
+}
+
+/**
+ * A history row's Reason cell (B40): a rejection's or a delete's reason
+ * and its note, or why an edit was made, the notes in quotes.
+ */
+export function historyReason(row: HistoryRow): string {
+  const reasons = [...REJECT_REASONS, ...DELETE_REASONS];
+  const reason = row.action === 'edited' ? undefined : row.reason;
+  const label = reasons.find((each) => each.value === reason)?.label;
+  const note = row.note ? `"${row.note}"` : undefined;
+  return [label, note].filter(Boolean).join(' · ');
 }

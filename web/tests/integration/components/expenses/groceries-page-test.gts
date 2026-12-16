@@ -1,13 +1,11 @@
 import { module, test } from 'qunit';
-import { click, fillIn, findAll, render } from '@ember/test-helpers';
+import { fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
-import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
   ENTRY_ID,
   ME_ID,
-  RECEIPT_ID,
   entriesApi,
   entriesMonth,
   entry,
@@ -140,28 +138,20 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
     ]);
   });
 
-  test("a row's Open opens its receipt", async function (assert) {
-    // GIVEN December lists Maruf's ৳450 of groceries with their receipt
-    // WHEN  I press Open on the row
-    // THEN  the receipt opens in a new tab through its link
-    worker.use(
-      ...uploadsApi(),
-      entriesApi(entriesMonth({ entries: [entry()] })),
-    );
+  test("a row's Open opens the entry's page", async function (assert) {
+    // GIVEN December lists Maruf's ৳450 of groceries
+    // WHEN  Expenses shows the month
+    // THEN  the row's Open goes to the entry's page
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    worker.use(entriesApi(entriesMonth({ entries: [entry()] })));
     this.owner.lookup('service:session').me = me('member');
     await this.owner.lookup('service:entries').readMonth();
-    const tab = { location: { href: '' } };
-    const realOpen = window.open.bind(window);
-    window.open = (() => tab) as unknown as typeof window.open;
+
     await render(<template><GroceriesPage /></template>);
 
-    try {
-      await click(`[data-test-open-receipt="${ENTRY_ID}"]`);
-    } finally {
-      window.open = realOpen;
-    }
-
-    assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
+    assert
+      .dom(`[data-test-open-entry="${ENTRY_ID}"]`)
+      .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
   });
 
   test('a row with priced items names them', async function (assert) {

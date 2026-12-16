@@ -14,7 +14,9 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  entryApi,
   groceries,
+  historyRow,
   saveFundInApi,
   saveGroceriesApi,
   saveHandoverApi,
@@ -408,4 +410,39 @@ module('Unit | Service | entries', function (hooks) {
       });
     }
   }
+
+  test('an entry is always read from the API, and a decision on it shows the answer with no second read', async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait
+    // WHEN  the owner opens them twice, then confirms them
+    // THEN  two reads and the confirm are sent; the opened entry is
+    //       confirmed, its history starting with Confirmed
+    const log = requestLog();
+    const waiting = entry({ can_confirm: true, history: [historyRow()] });
+    worker.use(
+      log.handler,
+      entryApi(waiting),
+      decideEntryApi(
+        entry({
+          status: 'confirmed',
+          history: [historyRow({ action: 'confirmed' }), historyRow()],
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+
+    await entries.open(ENTRY_ID);
+    await entries.open(ENTRY_ID);
+    await entries.confirm(ENTRY_ID);
+
+    assert.deepEqual(await log.sent(), [
+      `GET entries/${ENTRY_ID}`,
+      `GET entries/${ENTRY_ID}`,
+      `POST entries/${ENTRY_ID}/confirm`,
+    ]);
+    assert.strictEqual(entries.opened?.status, 'confirmed');
+    assert.deepEqual(
+      entries.opened?.history?.map((row) => row.action),
+      ['confirmed', 'created'],
+    );
+  });
 });

@@ -21,6 +21,8 @@ Router.map(function () {
       this.route('funds');
       this.route('give');
       this.route('handover');
+      // One entry, with its history (group 9).
+      this.route('entry', { path: '/entries/:entry_id' });
     });
     // The list, and a member's own page (group 17).
     this.route('members', function () {

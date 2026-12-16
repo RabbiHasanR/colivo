@@ -440,13 +440,13 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 - [x] T40.1 unit — `test_an_entry_is_read_with_its_items_status_and_history` (Maruf's priced items, rejected by Hijam with "Amount doesn't match" and a note: lines in order, the reject reason and note; history latest first: Rejected by Hijam with reason and note, then Created by Maruf) ✅
 - [x] T40.2 unit — `test_decisions_answer_the_entry_with_its_history` (parametrised: confirm, reject, withdraw; each answer's history starts with that decision; a month's list answers `history` null) ✅
 - [x] T40.3 integration — `GET /api/v1/entries/{id}` answers any member of the home the entry with `history`; `can_edit` and `can_delete` are false for a member looking at another's entry ✅
-- [x] T40.4 web integration — the entry page shows "Grocery entry · October", the items as its title, the amount, "12 Oct 2026 · bought by Maruf · paid from their pocket", the priced items each with its price (or the description), Open receipt, and the status with its reason and note
-- [x] T40.5 web integration — History lists When, Who, Change and Reason: Created; Edited "Amount ৳1,420 → ৳1,240" with "typo"; Rejected "Amount doesn't match" with its note
-- [x] T40.6 web unit — `historyText` writes each change: amount, date, items, priced items ("Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200"), "Receipt replaced", Paid from ("My pocket → Grocery fund + pocket"), the shared part (loop over cases)
-- [x] T40.7 web integration — the page shows Edit when `can_edit`, Delete when `can_delete`, Confirm and Reject when `can_confirm`, Withdraw when `can_withdraw`, and none otherwise (loop over cases)
-- [x] T40.8 web unit — opening an entry always reads it from the API; confirming, rejecting or withdrawing it on the page shows the answer, history included, with no second read
-- [x] T40.9 web integration — an Expenses row's Open goes to the entry page (replaces T7.9); Needs you's entry rows have Details ›
-- [x] T40.10 web acceptance — an entry that answers 404 lands on Expenses
+- [x] T40.4 web integration — the entry page shows "Grocery entry · October", the items as its title, the amount, "12 Oct 2026 · bought by Maruf · paid from their pocket", the priced items each with its price (or the description), Open receipt, and the status with its reason and note ✅
+- [x] T40.5 web integration — History lists When, Who, Change and Reason: Created; Edited "Amount ৳1,420 → ৳1,240" with "typo"; Rejected "Amount doesn't match" with its note ✅
+- [x] T40.6 web unit — `historyText` writes each change: amount, date, items, priced items ("Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200"), "Receipt replaced", Paid from ("My pocket → Grocery fund + pocket"), the shared part (loop over cases) ✅
+- [x] T40.7 web integration — the page shows Edit when `can_edit`, Delete when `can_delete`, Confirm and Reject when `can_confirm`, Withdraw when `can_withdraw`, and none otherwise (loop over cases) ✅
+- [x] T40.8 web unit — opening an entry always reads it from the API; confirming, rejecting or withdrawing it on the page shows the answer, history included, with no second read ✅
+- [x] T40.9 web integration — an Expenses row's Open goes to the entry page (replaces T7.9); Needs you's entry rows have Details › ✅
+- [x] T40.10 web acceptance — an entry that answers 404 lands on Expenses ✅
 - [ ] T40.11 unit — a deleted entry is still read with its history _(not selected: the backend acceptance test reads it after the delete)_
 
 ### B41 — The sender, the owner or a manager edits waiting groceries

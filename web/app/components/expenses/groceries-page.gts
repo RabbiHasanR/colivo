@@ -1,14 +1,12 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
-import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
-import type UploadsService from '../../services/uploads';
 import { dayMonth } from '../../utils/dates';
 import {
   filterEntries,
@@ -21,7 +19,7 @@ import { formatTaka } from '../../utils/money';
 import { fundOf } from '../../utils/funds';
 import { monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
-import Button from '../ui/button';
+import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -35,6 +33,8 @@ const HEAD =
 const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 /** The toolbar's drop-downs: 40px, as the design's filters. */
 const FILTER = 'h-10! w-auto! text-sm!';
+/** A row's Open: a link to its page, looking like the design's link button. */
+const OPEN = buttonClasses('link');
 
 const STATUSES: SelectOption[] = [
   { value: '', label: 'Any status' },
@@ -60,7 +60,6 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
   @service declare session: SessionService;
-  @service declare uploads: UploadsService;
 
   readonly sources = SOURCE_FILTERS;
   readonly statuses = STATUSES;
@@ -115,11 +114,6 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
-
-  /** Open an entry's receipt in a new tab (B7). */
-  @action async openReceipt(id: string): Promise<void> {
-    await this.uploads.open(id);
-  }
 
   @action filterBy(field: keyof EntryFilters, value: string): void {
     this.filters = { ...this.filters, [field]: value };
@@ -215,16 +209,12 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     </td>
                     <td class="{{CELL}} text-right">
                       <span class="flex items-center justify-end">
-                        {{#if entry.receipt_id}}
-                          <Button
-                            @variant="link"
-                            data-test-open-receipt={{entry.id}}
-                            {{on
-                              "click"
-                              (fn this.openReceipt entry.receipt_id)
-                            }}
-                          >Open</Button>
-                        {{/if}}
+                        <LinkTo
+                          @route="authenticated.expenses.entry"
+                          @model={{entry.id}}
+                          class={{OPEN}}
+                          data-test-open-entry={{entry.id}}
+                        >Open</LinkTo>
                       </span>
                     </td>
                   </tr>

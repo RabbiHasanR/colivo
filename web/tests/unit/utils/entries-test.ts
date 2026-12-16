@@ -2,13 +2,21 @@ import { module, test } from 'qunit';
 import {
   SOURCE_FILTERS,
   filterEntries,
+  historyReason,
+  historyText,
   itemsText,
   linesSum,
   paidFromText,
   waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
-import { HIJAM, ME_ID, entry } from 'colivo-web/tests/helpers/entries';
+import {
+  HIJAM,
+  ME_ID,
+  entry,
+  historyRow,
+  type History,
+} from 'colivo-web/tests/helpers/entries';
 
 const MARUF_ID = '01a1fd00-0000-7000-8000-0000000003b1';
 
@@ -223,4 +231,110 @@ module('Unit | Utils | entries', function () {
       'Maruf · ৳900.50 · Rice, Oil, Chicken',
     );
   });
+
+  const rice = { name: 'Rice', price: '300.00' };
+  const histories: Array<[string, Partial<History>, string, string]> = [
+    // [the case, the history row, its Change, its Reason]
+    ['created', {}, 'Created', ''],
+    [
+      'the amount',
+      {
+        action: 'edited',
+        changes: [{ field: 'amount', old: '1420.00', new: '1240.00' }],
+        note: 'typo',
+      },
+      'Amount ৳1,420 → ৳1,240',
+      '"typo"',
+    ],
+    [
+      'the date',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'occurred_on', old: '2026-12-12', new: '2026-12-11' },
+        ],
+      },
+      'Date 12 Dec → 11 Dec',
+      '',
+    ],
+    [
+      'items written out become priced',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'items', old: 'Rice, oil', new: null },
+          {
+            field: 'lines',
+            old: [],
+            new: [rice, { name: 'Oil', price: '200.00' }],
+          },
+        ],
+      },
+      'Items Rice, oil → Rice ৳300, Oil ৳200',
+      '',
+    ],
+    [
+      'a price',
+      {
+        action: 'edited',
+        changes: [
+          {
+            field: 'lines',
+            old: [rice, { name: 'Oil', price: '180.00' }],
+            new: [rice, { name: 'Oil', price: '200.00' }],
+          },
+        ],
+      },
+      'Items Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200',
+      '',
+    ],
+    [
+      'the receipt and Paid from',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'receipt', old: 'one', new: 'two' },
+          { field: 'paid_from', old: 'pocket', new: 'grocery_fund+pocket' },
+        ],
+      },
+      'Receipt replaced · Paid from My pocket → Grocery fund + pocket',
+      '',
+    ],
+    [
+      'the shared part',
+      {
+        action: 'edited',
+        changes: [{ field: 'shared_part', old: '450.00', new: '500.00' }],
+      },
+      'Shared part ৳450 → ৳500',
+      '',
+    ],
+    [
+      'rejected',
+      {
+        action: 'rejected',
+        reason: 'amount_mismatch',
+        note: 'Receipt shows ৳850',
+      },
+      'Rejected',
+      'Amount doesn\'t match · "Receipt shows ৳850"',
+    ],
+    [
+      'deleted',
+      { action: 'deleted', reason: 'entered_twice' },
+      'Deleted',
+      'Entered twice',
+    ],
+  ];
+  for (const [name, fields, change, reason] of histories) {
+    test(`a history row says what changed and why (${name})`, function (assert) {
+      // GIVEN a history row of my entry: ${name}
+      // WHEN  its Change and Reason are written
+      // THEN  they read "${change}" and "${reason}"
+      const row = historyRow(fields);
+
+      assert.strictEqual(historyText(row, true), change);
+      assert.strictEqual(historyReason(row), reason);
+    });
+  }
 });

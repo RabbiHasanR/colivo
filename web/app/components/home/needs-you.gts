@@ -1,12 +1,21 @@
 import Component from '@glimmer/component';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type MealsService from '../../services/meals';
 import { waitingText } from '../../utils/entries';
 import EntryActions from '../expenses/entry-actions';
 import RequestRows from '../meals/request-rows';
+import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import Tag from '../ui/tag';
+
+/** Details ›: a link that looks like the design's link button. */
+const DETAILS = buttonClasses('link');
+
+/** Only groceries have a page (B40). */
+const isGroceries = (entry: { kind: string }): boolean =>
+  entry.kind === 'grocery';
 
 /**
  * Needs you on Home, for the owner and managers
@@ -36,7 +45,17 @@ export default class NeedsYou extends Component {
           data-test-waiting-entry={{entry.id}}
         >
           <span class="text-sm">{{waitingText entry}}</span>
-          <EntryActions @entry={{entry}} />
+          <span class="flex flex-wrap items-center gap-2">
+            <EntryActions @entry={{entry}} />
+            {{#if (isGroceries entry)}}
+              <LinkTo
+                @route="authenticated.expenses.entry"
+                @model={{entry.id}}
+                class={{DETAILS}}
+                data-test-entry-details={{entry.id}}
+              >Details ›</LinkTo>
+            {{/if}}
+          </span>
         </div>
       {{/each}}
     </Card>

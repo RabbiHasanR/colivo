@@ -138,4 +138,21 @@ module('Integration | Component | home/needs-you', function (hooks) {
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
   });
+
+  test("a waiting grocery row's Details › opens the entry's page", async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait for me
+    // WHEN  Needs you lists them
+    // THEN  the row's Details › goes to the entry's page
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:entries').waiting = [
+      entry({ can_confirm: true }),
+    ];
+
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-entry-details="${ENTRY_ID}"]`)
+      .hasText('Details ›')
+      .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
+  });
 });

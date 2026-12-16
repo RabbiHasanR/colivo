@@ -3,6 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import {
   confirmEntry,
   getEntries,
+  getEntry,
   getWaitingEntries,
   rejectEntry,
   saveFundIn,
@@ -51,6 +52,9 @@ export default class EntriesService extends Service {
    */
   @tracked waiting: Entry[] = [];
 
+  /** The entry on its page, with its history (B40); a plain copy. */
+  @tracked opened: Entry | null = null;
+
   /** The month asked for when `month` was read: none for this month. */
   private asked: string | undefined;
 
@@ -62,6 +66,12 @@ export default class EntriesService extends Service {
     const meta = content.meta as Omit<EntriesMonth, 'entries'>;
     this.asked = month;
     this.month = { ...meta, entries: [...content.data] };
+  }
+
+  /** Open an entry on its page, with its history (B40). */
+  async open(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
+    this.opened = { ...content.data };
   }
 
   /** Read the entries waiting for me (always from the API) for Home (B3). */
@@ -78,6 +88,7 @@ export default class EntriesService extends Service {
   async confirm(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
     const confirmed = content.data;
+    this.showOpened(confirmed);
     this.leaveWaiting(id);
     await this.fundsChanged(confirmed);
     this.totalsChanged();
@@ -98,6 +109,7 @@ export default class EntriesService extends Service {
     const { content } = await this.store.request<Doc<Entry>>(
       rejectEntry(id, fields),
     );
+    this.showOpened(content.data);
     this.leaveWaiting(id);
     await this.fundsChanged(content.data);
   }
@@ -108,7 +120,13 @@ export default class EntriesService extends Service {
    */
   async withdraw(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(withdrawEntry(id));
+    this.showOpened(content.data);
     await this.fundsChanged(content.data);
+  }
+
+  /** The entry on its page takes an answer about it, history included (B40). */
+  private showOpened(entry: Entry): void {
+    if (this.opened?.id === entry.id) this.opened = { ...entry };
   }
 
   /** A decided entry no longer waits for me. */

@@ -60,6 +60,15 @@ export function getWaitingEntries() {
   return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
 }
 
+/**
+ * One entry with its history, for its page (B40). Always read from the
+ * API, as anyone may decide on it at any time.
+ */
+export function getEntry(id: string) {
+  const read = readRequest(`entries/${id}`, ENTRY);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
 /** Confirm a waiting entry (B3): the answer updates the cached entry. */
 export function confirmEntry(id: string) {
   return saveRequest('POST', `entries/${id}/confirm`, undefined, ENTRY);
