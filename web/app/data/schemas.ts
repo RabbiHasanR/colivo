@@ -196,6 +196,8 @@ export const schemas = [
     reject_note: true,
     can_confirm: true,
     can_withdraw: true,
+    // Groceries' month's confirmed total after a save or confirm (group 7).
+    month_total: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5).
