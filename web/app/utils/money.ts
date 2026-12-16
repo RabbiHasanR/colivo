@@ -43,3 +43,21 @@ export function amountToType(amount: string | null | undefined): string {
   const cents = paisa.padEnd(2, '0');
   return cents === '00' ? whole : `${whole}.${cents}`;
 }
+
+/** The amount stepper's smallest amount and its step: ৳50 (WebHandover.html). */
+const STEP_PAISA = 5000;
+
+/**
+ * The amount typed, one ৳50 step up (`by` 1) or down (`by` -1), never under
+ * ৳50: "140.50" → "190.50". Worked in whole paisa, so no amount passes
+ * through a float; what isn't an amount counts as nothing.
+ */
+export function stepTaka(typed: string, by: 1 | -1): string {
+  const [, whole = '0', cents = ''] =
+    /^(\d+)(?:\.(\d{1,2}))?$/.exec(typed.trim()) ?? [];
+  const paisa = Number(whole) * 100 + Number(cents.padEnd(2, '0'));
+  const next = Math.max(STEP_PAISA, paisa + by * STEP_PAISA);
+  const rest = next % 100;
+  const taka = String((next - rest) / 100);
+  return rest ? `${taka}.${String(rest).padStart(2, '0')}` : taka;
+}

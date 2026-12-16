@@ -67,6 +67,23 @@ export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
+/**
+ * Who holds the funds: why someone holds a fund, and their handover
+ * waiting, "Fund keeper · handing ৳1,000 to Rabbi, waiting" (B30).
+ */
+export function holderText(holder: {
+  role: string;
+  locked: string;
+  handing_to: ReadonlyArray<{ name: string }>;
+}): string {
+  const role = holderRoleText(holder.role);
+  if (isNone(holder.locked)) return role;
+  const names = namesText(
+    holder.handing_to.map((each) => firstName(each.name)),
+  );
+  return `${role} · handing ${formatTaka(holder.locked)} to ${names}, waiting`;
+}
+
 /** Money into a fund: "+৳2,000". */
 export const takaIn = (amount: string): string => `+${formatTaka(amount)}`;
 

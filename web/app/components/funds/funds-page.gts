@@ -13,7 +13,7 @@ import {
   givenText,
   handingBackText,
   heldBy,
-  holderRoleText,
+  holderText,
   isNone,
   leftText,
   shopperRoleText,
@@ -78,6 +78,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
     return fundOf(this.funds.shown, 'home');
   }
 
+  /** A holder of either fund hands their cash over (B30). */
+  get handsOver(): boolean {
+    return Boolean(
+      heldBy(this.grocery, this.myId) ?? heldBy(this.home, this.myId),
+    );
+  }
+
   get subtitle(): string {
     const grocery = formatTaka(this.grocery?.total ?? '0');
     const home = formatTaka(this.home?.total ?? '0');
@@ -110,6 +117,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
       <p class="grow text-[13px] text-muted" data-test-funds-subtitle>
         {{this.subtitle}}
       </p>
+      {{#if this.handsOver}}
+        <LinkTo
+          @route="authenticated.expenses.handover"
+          class={{buttonClasses "secondary"}}
+          data-test-hand-over-cash
+        >Hand over cash</LinkTo>
+      {{/if}}
       {{#if this.givesMoney}}
         <LinkTo
           @route="authenticated.expenses.give"
@@ -289,12 +303,18 @@ export default class FundsPage extends Component<FundsPageSignature> {
                       </thead>
                       <tbody>
                         {{#each fund.holders as |holder|}}
-                          <tr class="border-t border-divider">
+                          <tr
+                            class="border-t border-divider"
+                            data-test-holder={{holder.id}}
+                          >
                             <th scope="row" class="{{CELL}} font-medium">
                               {{holder.name}}
                             </th>
-                            <td class="{{CELL}} text-muted">
-                              {{holderRoleText holder.role}}
+                            <td
+                              class="{{CELL}} text-muted"
+                              data-test-holder-role
+                            >
+                              {{holderText holder}}
                             </td>
                             <td class="{{CELL}} text-right">
                               {{formatTaka holder.cash}}

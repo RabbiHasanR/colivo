@@ -321,12 +321,12 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T30.8 integration — the same handover sent again answers 200, saved once; with other details 409 ✅
 - [x] T30.9 integration — `POST /entries/handover` with `to_fund_id` and `from: given`, or into the same fund, answers 422 (parametrised) ✅
 - [x] T30.10 unit (test_models) — `test_to_fund_is_for_handovers_to_another_fund` ✅ (the CHECK; parametrised: on a grocery entry, the same fund)
-- [x] T30.11 web integration — Hand over cash shows Which fund (the funds I hold), Give it to (that fund's other holders), "You hold ৳1,000 of this fund" and "Send to Rabbi to confirm"; it sends id, fund_id, holder_id, `from: held`, today's date, amount and the photo id
-- [x] T30.12 web integration — an amount above what I can spend shows "You hold only ৳140 of the grocery fund, so you can't hand over more." and the button reads "Can't send: more than you hold" (disabled)
-- [x] T30.13 web integration — Hand over cash shows the API's refusal (400, 404, 409) and keeps what was typed (loop over cases)
-- [x] T30.14 web integration — − and + change the amount by ৳50, and the amount can be typed
-- [x] T30.15 web integration — the Grocery fund tab's Hand over cash shows for holders of either fund only (loop: keeper, home fund keeper, member); a holder's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting"
-- [x] T30.16 web acceptance — a member who holds no fund opening `/expenses/handover` lands on the Grocery fund tab
+- [x] T30.11 web integration — Hand over cash shows Which fund (the funds I hold), Give it to (that fund's other holders), "You hold ৳1,000 of this fund" and "Send to Rabbi to confirm"; it sends id, fund_id, holder_id, `from: held`, today's date, amount and the photo id ✅
+- [x] T30.12 web integration — an amount above what I can spend shows "You hold only ৳140 of the grocery fund, so you can't hand over more." and the button reads "Can't send: more than you hold" (disabled) ✅
+- [x] T30.13 web integration — Hand over cash shows the API's refusal (400, 404, 409) and keeps what was typed (loop over cases) ✅
+- [x] T30.14 web integration — − and + change the amount by ৳50, and the amount can be typed ✅
+- [x] T30.15 web integration — the Grocery fund tab's Hand over cash shows for holders of either fund only (loop: keeper, home fund keeper, member); a holder's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting" ✅
+- [x] T30.16 web acceptance — a member who holds no fund opening `/expenses/handover` lands on the Grocery fund tab ✅
 - [ ] T30.17 unit — a handover changes nothing in the cost per meal _(not selected: `confirmed_groceries` reads groceries only; T21.4 covers it)_
 
 ### B31 — The owner or a manager moves cash between the funds

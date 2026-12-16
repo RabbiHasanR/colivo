@@ -325,7 +325,7 @@ module('Unit | Service | entries', function (hooks) {
       'sending a hand-back',
       handBack,
       (service: EntriesService) =>
-        service.handBack({
+        service.handOver({
           id: ENTRY_ID,
           fund_id: GROCERY_FUND_ID,
           holder_id: SHUSIL.id,

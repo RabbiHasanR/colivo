@@ -494,6 +494,28 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-give-for-groceries]').doesNotExist();
   });
 
+  test('a member who holds no fund opening Hand over cash lands on the Grocery fund tab', async function (assert) {
+    // GIVEN Shusil keeps the grocery fund; Maruf, a member, holds no fund
+    // WHEN  Maruf opens /expenses/handover
+    // THEN  they are on Expenses → Grocery fund, with no Hand over cash
+    worker.use(
+      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
+      entriesApi(),
+      ...fundsApi([
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
+        }),
+        homeFund(),
+      ]),
+    );
+
+    await visit('/expenses/handover');
+
+    assert.strictEqual(currentURL(), '/expenses/funds');
+    assert.dom('[data-test-hand-over-cash]').doesNotExist();
+  });
+
   const homes = [
     // [who opens Home, the funds and waiting entries read]
     [

@@ -136,10 +136,10 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Hand a shopper's leftover back to a holder (B28): it is locked with
-   * the shopper at once, so the funds are read again.
+   * Hand cash to a holder (B30, B31), or a shopper's leftover back (B28):
+   * it is locked with the sender at once, so the funds are read again.
    */
-  async handBack(fields: HandoverFields): Promise<Entry> {
+  async handOver(fields: HandoverFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<Entry>>(
       saveHandover(fields),
     );

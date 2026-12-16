@@ -267,6 +267,78 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       }
     });
   }
+  const handers = [
+    // [who is logged in, the funds, whether they see Hand over cash]
+    [
+      'Shusil, a grocery fund keeper',
+      SHUSIL,
+      [groceryFund({ holders: [holder(SHUSIL, '140.00')] }), homeFund()],
+      true,
+    ],
+    [
+      'Maruf, a home fund keeper',
+      MARUF,
+      [groceryFund(), homeFund({ holders: [holder(MARUF, '300.00')] })],
+      true,
+    ],
+    [
+      'Maruf, who holds no fund',
+      MARUF,
+      [groceryFund({ holders: [holder(SHUSIL, '140.00')] }), homeFund()],
+      false,
+    ],
+  ] as const;
+  for (const [who, person, shown, sees] of handers) {
+    test(`Hand over cash shows for a holder of either fund only (${who})`, async function (assert) {
+      // GIVEN ${who}
+      // WHEN  they see the Grocery fund tab
+      // THEN  ${sees ? 'Hand over cash opens Hand over cash' : 'there is no Hand over cash'}
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('member', {
+        id: person.id,
+        name: person.name,
+      });
+      this.owner.lookup('service:funds').shown = [...shown];
+
+      await render(<template><FundsPage /></template>);
+
+      if (sees) {
+        assert
+          .dom('[data-test-hand-over-cash]')
+          .hasAttribute('href', '/expenses/handover');
+      } else {
+        assert.dom('[data-test-hand-over-cash]').doesNotExist();
+      }
+    });
+  }
+
+  test("a holder's row says who their waiting handover goes to", async function (assert) {
+    // GIVEN Hijam Shusil holds ৳1,000, all of it handing to Rabbi, waiting
+    // WHEN  I see the Grocery fund tab
+    // THEN  Hijam's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting"
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [
+          holder(owner, '0.00', 'owner'),
+          {
+            ...holder(HIJAM, '1000.00'),
+            locked: '1000.00',
+            can_spend: '0.00',
+            handing_to: [{ id: owner.id, name: owner.name }],
+          },
+        ],
+      }),
+      homeFund(),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    assert
+      .dom(`[data-test-holder="${HIJAM.id}"] [data-test-holder-role]`)
+      .hasText('Fund keeper · handing ৳1,000 to Rabbi, waiting');
+  });
+
   test('my own With shoppers row has Hand back; the others do not', async function (assert) {
     // GIVEN Shusil gave me (Maruf) ৳500 and Hijam ৳300 for groceries
     // WHEN  I see the Grocery fund tab, and press Hand back on my row

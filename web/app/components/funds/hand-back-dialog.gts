@@ -79,7 +79,7 @@ export default class HandBackDialog extends Component<HandBackDialogSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     try {
-      await this.entries.handBack({
+      await this.entries.handOver({
         id: this.id,
         fund_id: this.args.fund.id,
         holder_id: this.holderId ?? '',

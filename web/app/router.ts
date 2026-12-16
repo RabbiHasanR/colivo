@@ -20,6 +20,7 @@ Router.map(function () {
     this.route('expenses', function () {
       this.route('funds');
       this.route('give');
+      this.route('handover');
     });
     // The list, and a member's own page (group 17).
     this.route('members', function () {
