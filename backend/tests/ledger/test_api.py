@@ -134,6 +134,54 @@ def test_saving_confirmed_groceries_answers_the_months_new_total(
     assert confirmed.json()["data"]["month_total"] == "800.00"
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: groceries saved as priced items count their sum"
+)
+def test_groceries_saved_as_priced_items_count_their_sum(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN nothing is recorded in November
+    WHEN  Maruf records groceries bought today as three items, Rice ৳300,
+          Oil ৳180.50 and Chicken ৳420, and Rabbi (owner) confirms them
+    THEN  the entry's amount is ৳900.50 with the three items in order, and
+          November's confirmed groceries are ৳900.50
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    saved = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "lines": [
+                {"name": "Rice", "price": "300"},
+                {"name": "Oil", "price": "180.50"},
+                {"name": "Chicken", "price": "420"},
+            ],
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    confirmed = client.post(f"/api/v1/entries/{saved.json()['data']['id']}/confirm")
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = confirmed.json()["data"]
+    assert (entry["amount"], entry["note"]) == ("900.50", None)
+    assert entry["lines"] == [
+        {"name": "Rice", "price": "300.00"},
+        {"name": "Oil", "price": "180.50"},
+        {"name": "Chicken", "price": "420.00"},
+    ]
+    assert entry["month_total"] == "900.50"
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
