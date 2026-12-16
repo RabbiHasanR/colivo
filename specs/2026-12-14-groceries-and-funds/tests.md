@@ -299,3 +299,84 @@ Tests that change: T23.5's "In the fund" card shows `held` (the cash the holders
 - [x] T29.6 web integration — Home's Grocery fund in and out lists "Given for groceries · spent ৳1,450", by Rabbi, Settled, or "৳50 left" (D5) ✅
 - [x] T29.7 web integration — Give money's Money with members now lists each shopper with money left: Member, Groceries, Grocery fund, Amount ✅
 - [ ] T29.8 integration — `GET /funds` answers `with_shoppers` _(not selected: T23.4 covers the endpoint; the figures are the service's, T29.1)_
+
+## Group 6 — Handovers, the home fund and removing a holder
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_cash_is_handed_over_and_a_holder_is_removed_only_after`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper hands cash to the owner, who confirms, then removes the keeper
+
+New behaviour: B36 (Home's stat cards show the home fund, the cost per meal and the month's groceries), added to `validation.md` with this section (sketch choice 8, agreed 16 Dec 2026).
+
+Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026.
+
+### B30 — A holder hands cash to another holder of the same fund; locked until confirmed
+
+- [x] T30.1 unit — `test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms` (Shusil holds ৳1,000 of the home fund, hands ৳1,000 to Rabbi: waiting; Shusil's cash ৳1,000, locked ৳1,000, can spend ৳0; Rabbi ৳0; confirmed: Shusil ৳0, Rabbi ৳1,000; the fund's total stays ৳1,000 throughout)
+- [x] T30.2 unit — `test_not_received_releases_a_handover_to_the_giver` (rejected `not_received`: Shusil can spend ৳1,000 again)
+- [x] T30.3 unit — `test_handing_over_more_than_you_can_spend_is_refused` (400 "Can't send: more than you hold."; parametrised: above the cash held, a second while the first waits, someone who holds nothing)
+- [x] T30.4 unit — `test_only_the_receiving_holder_confirms_a_handover` (403 for the owner when it goes to a manager; `waiting_for` lists it for the receiver only)
+- [x] T30.5 unit — `test_a_handover_photo_is_a_ready_receipt_used_once` (400 not uploaded or already on another entry; 404 another home's file)
+- [x] T30.6 unit — `test_two_handovers_at_once_cannot_both_pass_the_cap` (two sessions: one saved, one refused)
+- [x] T30.7 integration — `POST /entries/handover` with `from: held` answers 201 waiting: `kind` handover, `shared_from` held, `to_fund` null, the receiver as `holder`, `can_withdraw` true
+- [x] T30.8 integration — the same handover sent again answers 200, saved once; with other details 409
+- [x] T30.9 integration — `POST /entries/handover` with `to_fund_id` and `from: given` answers 422
+- [x] T30.10 unit (test_models) — `test_to_fund_is_for_handovers_to_another_fund` (the CHECK; parametrised: on a grocery entry, the same fund)
+- [x] T30.11 web integration — Hand over cash shows Which fund (the funds I hold), Give it to (that fund's other holders), "You hold ৳1,000 of this fund" and "Send to Rabbi to confirm"; it sends id, fund_id, holder_id, `from: held`, today's date, amount and the photo id
+- [x] T30.12 web integration — an amount above what I can spend shows "You hold only ৳140 of the grocery fund, so you can't hand over more." and the button reads "Can't send: more than you hold" (disabled)
+- [x] T30.13 web integration — Hand over cash shows the API's refusal (400, 404, 409) and keeps what was typed (loop over cases)
+- [x] T30.14 web integration — − and + change the amount by ৳50, and the amount can be typed
+- [x] T30.15 web integration — the Grocery fund tab's Hand over cash shows for holders of either fund only (loop: keeper, home fund keeper, member); a holder's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting"
+- [x] T30.16 web acceptance — a member who holds no fund opening `/expenses/handover` lands on the Grocery fund tab
+- [ ] T30.17 unit — a handover changes nothing in the cost per meal _(not selected: `confirmed_groceries` reads groceries only; T21.4 covers it)_
+
+### B31 — The owner or a manager moves cash between the funds
+
+- [x] T31.1 unit — `test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them` (Rabbi holds ৳2,000 of the grocery fund, moves ৳300 to Hijam in the home fund: waiting, the grocery total ৳2,000; confirmed: grocery ৳1,700, home ৳300, Hijam holds ৳300 of the home fund)
+- [x] T31.2 unit — `test_moving_cash_to_yourself_between_funds_is_saved_confirmed` (no decider; Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund at once)
+- [x] T31.3 unit — `test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused` (400; parametrised: herself in one fund, a member, a keeper of the other fund only, a removed keeper)
+- [x] T31.4 integration — `POST /entries/handover` with `to_fund_id` by a keeper or a member answers 403 (parametrised)
+- [x] T31.5 integration — `POST /entries/handover` with `to_fund_id` by the owner to themselves answers 201 confirmed with `to_fund` home
+- [x] T31.6 web integration — for the owner, Where it goes offers Same fund and "To the home fund"; between funds, Give it to lists the home fund's holders with me; to myself the button reads "Move ৳300 to the home fund"; it sends `to_fund_id`
+- [x] T31.7 web integration — a keeper sees no Where it goes
+- [x] T31.8 web unit — Needs you's words: "Hijam Shusil hands over ৳1,000 of the home fund", "Rabbi Hasan moves ৳300 from the grocery fund to the home fund", and the hand-back (loop over cases)
+
+### B32 — Removing a holder is refused while they still hold money
+
+- [x] T32.1 unit — `test_still_holds_counts_cash_given_money_and_money_waiting_for_them` (parametrised: held cash, cash locked in a handover, money given left, a hand-back waiting, money put in waiting for them, a handover waiting for them; ৳0 once all are settled)
+- [x] T32.2 unit — `test_ending_a_keeper_who_still_holds_is_refused` (400 "Hijam Shusil still holds ৳140. They hand it over first."; the link stays open; after the handover is confirmed, ending works)
+- [x] T32.3 integration — `PUT /members/{id}/role` to member answers 400 with the message while the manager still holds money; 200 after
+- [x] T32.4 integration — `POST /members/{id}/deactivate` answers 400 with the message while the member still holds money (parametrised: a keeper's cash, a shopper's money given); nothing changes
+- [x] T32.5 integration — `GET /members` answers `still_holds` for each member
+- [x] T32.6 web integration — the deactivate dialog for a member who still holds shows "Maruf still holds ৳500." and "They hand it over first; you can deactivate them once it is confirmed.", and the button reads "Deactivate after the handover" (disabled); with ৳0 it is as before
+- [x] T32.7 web integration — Remove manager shows the API's refusal next to the button
+- [x] T32.8 web integration — a keeper chip reads "✓ Hijam Shusil · holds ৳140" and can't be pressed while they still hold; with ৳0 it can be
+- [ ] T32.9 web integration — Settings → Funds shows the API's refusal on Save _(not selected: the B15 refusal test covers the same 400 path)_
+
+### B33 — A holder spends from the home fund cash they hold
+
+- [x] T33.1 unit — `test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash` (Rabbi holds ৳300 of the home fund, spends ৳200: `shared_from` held, the home fund, saved confirmed; he can spend ৳100; his grocery fund cash doesn't change)
+- [x] T33.2 unit — `test_home_fund_and_pocket_use_all_the_home_fund_cash_first` (৳300 held, ৳500 total: shared ৳300, pocket ৳200)
+- [x] T33.3 unit — `test_spending_more_home_fund_cash_than_you_hold_is_refused` (400 "Can't save: not enough money."; parametrised: alone above it, a member who holds none)
+- [x] T33.4 unit — `test_home_fund_groceries_count_toward_the_cost_per_meal` (confirmed: in the month's `confirmed_groceries`)
+- [x] T33.5 integration — `POST /entries/groceries` with `paid_from: home_fund` answers 201 with `fund` home
+- [x] T33.6 web integration — Paid from offers "Home fund (৳300)" and "Home fund + my pocket" to a buyer who can spend home fund cash, none to one who can't; it sends `paid_from: home_fund`
+- [x] T33.7 web unit — Paid from reads "Home fund" or "Home fund + pocket", and the source filter has Home fund (loop over cases)
+
+### B34 — Home: "Home fund · you hold"; Needs you lists handovers waiting for me
+
+- [x] T34.1 integration — `GET /funds` answers each holder's `cash`, `locked`, `can_spend` and `handing_to`
+- [x] T34.2 web integration — a home fund keeper's Home shows "Home fund · you hold ৳1,000", All holders ›, Hand over cash (to `/expenses/handover?fund=home`), and while one waits "Handing to Rabbi · waiting" with "It stays with you, locked, until Rabbi confirms it."; no card for someone who doesn't hold the home fund
+- [x] T34.3 web integration — Needs you lists a handover waiting for me with Confirm and Not received; Not received opens the reject dialog with "Money not received" chosen
+- [x] T34.4 web unit — a handover sent, confirmed or rejected reads the funds on screen again once, and marks them stale otherwise
+- [ ] T34.5 web acceptance — a home fund keeper (a member) sees handovers waiting for them on Needs you _(not selected: the main web acceptance covers the owner's side; T34.3 covers the list)_
+
+### B35 — group 6: another home's funds and members (404)
+
+- [x] T35.1 integration — `POST /entries/handover` with another home's fund, `to_fund_id` or receiver answers 404 (parametrised)
+- [ ] T35.2 integration — `POST /entries/groceries` with `paid_from: home_fund` never takes another home's cash _(not selected: the fund is looked up from the recorder's home; T33.1 shows the right fund)_
+
+### B36 — Home's stat cards: home fund, cost per meal, groceries
+
+- [x] T36.1 web integration — Home shows the home fund's total ("Home fund ৳300"), the cost per meal ("৳97.48 · 107 meals") and the month's groceries ("৳10,430"), as the API answers them
+- [x] T36.2 web integration — with no groceries yet, the cost per meal keeps "—" and "Shows after the first groceries"
+- [ ] T36.3 unit — the figures themselves _(not selected: `GET /funds` and `GET /meals` already test them, B5 and B23)_

@@ -155,6 +155,10 @@ adds a refusal to changing a role and deactivating.
 - B34 — On Home a home fund holder sees "Home fund · you hold" with Hand
   over cash and any handover waiting ("Handing to Rabbi · waiting"); Needs
   you lists handovers waiting for me. [backend] [web]
+- B36 — Home's stat cards show the home fund's total, the cost per meal
+  with the month's meals, and the month's groceries, as the API answers
+  them; with no groceries the cost per meal keeps "—" (added at group 6's
+  Gate 2, 16 Dec 2026). [web]
 
 ### Across the phase
 
