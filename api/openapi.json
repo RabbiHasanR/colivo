@@ -5751,6 +5751,207 @@
         }
       }
     },
+    "/api/v1/entries/{entry_id}": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Read Entry",
+        "description": "One entry with its history, for its page; deleted ones too (B40).",
+        "operationId": "read_entry_api_v1_entries__entry_id__get",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Edit Groceries",
+        "description": "Edit waiting groceries; they still wait (B41).\n\nWho may edit them is checked in the service: it depends on the entry.",
+        "operationId": "edit_groceries_api_v1_entries__entry_id__put",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroceryEditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/delete": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Delete Entry",
+        "description": "Delete groceries with a reason; they leave every total (B42).\n\nWho may delete them is checked in the service: it depends on the entry.",
+        "operationId": "delete_entry_api_v1_entries__entry_id__delete_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/{entry_id}/confirm": {
       "post": {
         "tags": [
@@ -6624,6 +6825,55 @@
         "title": "BillableOut",
         "description": "A member's billable meals in a month (BR-2)."
       },
+      "ChangeOut": {
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/EntryField"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "title": "ChangeOut",
+        "description": "One field an edit changed: its old and new value (B41)."
+      },
       "ChangeRequestIn": {
         "properties": {
           "meal_session_id": {
@@ -7463,6 +7713,43 @@
         "title": "DeactivateIn",
         "description": "Deactivate a member from a date: today or earlier (FR-92)."
       },
+      "DeleteIn": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/DeleteReason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "DeleteIn",
+        "description": "Why groceries are deleted, and an optional note (B42, FR-96)."
+      },
+      "DeleteReason": {
+        "type": "string",
+        "enum": [
+          "entered_twice",
+          "wrong_amount",
+          "wrong_date",
+          "other"
+        ],
+        "title": "DeleteReason",
+        "description": "Why groceries were deleted (FR-96)."
+      },
       "DocumentOut": {
         "properties": {
           "id": {
@@ -7548,6 +7835,20 @@
         ],
         "title": "EntriesOut",
         "description": "A month's entries, latest first, and its confirmed groceries (B6)."
+      },
+      "EntryField": {
+        "type": "string",
+        "enum": [
+          "occurred_on",
+          "amount",
+          "items",
+          "lines",
+          "receipt",
+          "paid_from",
+          "shared_part"
+        ],
+        "title": "EntryField",
+        "description": "A field of groceries an edit can change (B41)."
       },
       "EntryKind": {
         "type": "string",
@@ -7712,6 +8013,27 @@
             ],
             "title": "Reject Note"
           },
+          "delete_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delete_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Note"
+          },
           "can_confirm": {
             "type": "boolean",
             "title": "Can Confirm"
@@ -7719,6 +8041,14 @@
           "can_withdraw": {
             "type": "boolean",
             "title": "Can Withdraw"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
           },
           "month_total": {
             "anyOf": [
@@ -7730,6 +8060,30 @@
               }
             ],
             "title": "Month Total"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History"
+          },
+          "spendable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpendableOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7753,8 +8107,12 @@
           "decided_at",
           "reject_reason",
           "reject_note",
+          "delete_reason",
+          "delete_note",
           "can_confirm",
-          "can_withdraw"
+          "can_withdraw",
+          "can_edit",
+          "can_delete"
         ],
         "title": "EntryOut",
         "description": "One entry, as everyone in the home sees it."
@@ -7765,7 +8123,8 @@
           "waiting",
           "confirmed",
           "rejected",
-          "withdrawn"
+          "withdrawn",
+          "deleted"
         ],
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
@@ -8152,25 +8511,8 @@
         "title": "GridSessionOut",
         "description": "A column group of the meal grid: a session on, or with meals."
       },
-      "GroceryIn": {
+      "GroceryEditIn": {
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "member_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Id"
-          },
           "occurred_on": {
             "type": "string",
             "format": "date",
@@ -8247,14 +8589,133 @@
               }
             ],
             "title": "Shared Part"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "type": "object",
         "required": [
-          "id",
           "occurred_on",
           "receipt_id",
           "paid_from"
+        ],
+        "title": "GroceryEditIn",
+        "description": "Waiting groceries as edited: the buyer never changes (B41, FR-103)."
+      },
+      "GroceryIn": {
+        "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "receipt_id",
+          "paid_from",
+          "id"
         ],
         "title": "GroceryIn",
         "description": "Groceries someone bought (FR-74, FR-75)."
@@ -8371,6 +8832,76 @@
         ],
         "title": "HealthOut",
         "description": "The status of each dependency the backend needs."
+      },
+      "HistoryAction": {
+        "type": "string",
+        "enum": [
+          "created",
+          "edited",
+          "confirmed",
+          "rejected",
+          "withdrawn",
+          "deleted"
+        ],
+        "title": "HistoryAction",
+        "description": "What happened to an entry, in its history (B40)."
+      },
+      "HistoryOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "action": {
+            "$ref": "#/components/schemas/HistoryAction"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeOut"
+            },
+            "type": "array",
+            "title": "Changes",
+            "default": []
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "$ref": "#/components/schemas/DeleteReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "by",
+          "action"
+        ],
+        "title": "HistoryOut",
+        "description": "One row of an entry's history, latest first (B40, FR-27)."
       },
       "HolderOut": {
         "properties": {
@@ -11797,6 +12328,30 @@
         ],
         "title": "SkippedOut",
         "description": "A planned meal left as it is, whose, and why (B56, B78)."
+      },
+      "SpendableOut": {
+        "properties": {
+          "grocery_fund": {
+            "type": "string",
+            "title": "Grocery Fund"
+          },
+          "given": {
+            "type": "string",
+            "title": "Given"
+          },
+          "home_fund": {
+            "type": "string",
+            "title": "Home Fund"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grocery_fund",
+          "given",
+          "home_fund"
+        ],
+        "title": "SpendableOut",
+        "description": "What a buyer can spend of each shared source on groceries they edit (B41).\n\nThe groceries' own shared part counts as not spent."
       },
       "StandardResponse_AwayChangedOut_": {
         "properties": {

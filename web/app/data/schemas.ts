@@ -200,6 +200,14 @@ export const schemas = [
     can_withdraw: true,
     // Groceries' month's confirmed total after a save or confirm (group 7).
     month_total: true,
+    // Why it was deleted, what the viewer may do, its history and what its
+    // buyer can spend on it, on its page (group 9).
+    delete_reason: true,
+    delete_note: true,
+    can_edit: true,
+    can_delete: true,
+    history: true,
+    spendable: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5).

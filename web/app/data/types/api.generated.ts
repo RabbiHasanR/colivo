@@ -1668,6 +1668,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Entry
+         * @description One entry with its history, for its page; deleted ones too (B40).
+         */
+        get: operations["read_entry_api_v1_entries__entry_id__get"];
+        /**
+         * Edit Groceries
+         * @description Edit waiting groceries; they still wait (B41).
+         *
+         *     Who may edit them is checked in the service: it depends on the entry.
+         */
+        put: operations["edit_groceries_api_v1_entries__entry_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Entry
+         * @description Delete groceries with a reason; they leave every total (B42).
+         *
+         *     Who may delete them is checked in the service: it depends on the entry.
+         */
+        post: operations["delete_entry_api_v1_entries__entry_id__delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/{entry_id}/confirm": {
         parameters: {
             query?: never;
@@ -1976,6 +2024,17 @@ export interface components {
             membership_id: string;
             /** Billable */
             billable: string;
+        };
+        /**
+         * ChangeOut
+         * @description One field an edit changed: its old and new value (B41).
+         */
+        ChangeOut: {
+            field: components["schemas"]["EntryField"];
+            /** Old */
+            old: string | components["schemas"]["LineOut"][] | null;
+            /** New */
+            new: string | components["schemas"]["LineOut"][] | null;
         };
         /**
          * ChangeRequestIn
@@ -2347,6 +2406,21 @@ export interface components {
             reason?: string | null;
         };
         /**
+         * DeleteIn
+         * @description Why groceries are deleted, and an optional note (B42, FR-96).
+         */
+        DeleteIn: {
+            reason: components["schemas"]["DeleteReason"];
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * DeleteReason
+         * @description Why groceries were deleted (FR-96).
+         * @enum {string}
+         */
+        DeleteReason: "entered_twice" | "wrong_amount" | "wrong_date" | "other";
+        /**
          * DocumentOut
          * @description A record's document: open it through its link (owner and managers).
          */
@@ -2388,6 +2462,12 @@ export interface components {
             /** Total */
             total: string;
         };
+        /**
+         * EntryField
+         * @description A field of groceries an edit can change (B41).
+         * @enum {string}
+         */
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part";
         /**
          * EntryKind
          * @description What an entry records.
@@ -2440,19 +2520,29 @@ export interface components {
             reject_reason: components["schemas"]["RejectReason"] | null;
             /** Reject Note */
             reject_note: string | null;
+            delete_reason: components["schemas"]["DeleteReason"] | null;
+            /** Delete Note */
+            delete_note: string | null;
             /** Can Confirm */
             can_confirm: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Delete */
+            can_delete: boolean;
             /** Month Total */
             month_total?: string | null;
+            /** History */
+            history?: components["schemas"]["HistoryOut"][] | null;
+            spendable?: components["schemas"]["SpendableOut"] | null;
         };
         /**
          * EntryStatus
          * @description Where an entry is: only `confirmed` counts (FR-75).
          * @enum {string}
          */
-        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn";
+        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted";
         /**
          * FundInIn
          * @description Money a member put into a fund, received by a holder (FR-68).
@@ -2644,17 +2734,10 @@ export interface components {
             closed_today: boolean;
         };
         /**
-         * GroceryIn
-         * @description Groceries someone bought (FR-74, FR-75).
+         * GroceryEditIn
+         * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
          */
-        GroceryIn: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Member Id */
-            member_id?: string | null;
+        GroceryEditIn: {
             /**
              * Occurred On
              * Format: date
@@ -2679,6 +2762,45 @@ export interface components {
             with_pocket: boolean;
             /** Shared Part */
             shared_part?: number | string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * GroceryIn
+         * @description Groceries someone bought (FR-74, FR-75).
+         */
+        GroceryIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount?: number | string | null;
+            /** Items */
+            items?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Id */
+            member_id?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2731,6 +2853,35 @@ export interface components {
         HealthOut: {
             database: components["schemas"]["ServiceStatus"];
             redis: components["schemas"]["ServiceStatus"];
+        };
+        /**
+         * HistoryAction
+         * @description What happened to an entry, in its history (B40).
+         * @enum {string}
+         */
+        HistoryAction: "created" | "edited" | "confirmed" | "rejected" | "withdrawn" | "deleted";
+        /**
+         * HistoryOut
+         * @description One row of an entry's history, latest first (B40, FR-27).
+         */
+        HistoryOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string;
+            action: components["schemas"]["HistoryAction"];
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["ChangeOut"][];
+            /** Reason */
+            reason?: components["schemas"]["RejectReason"] | components["schemas"]["DeleteReason"] | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * HolderOut
@@ -4165,6 +4316,20 @@ export interface components {
              */
             served_on: string;
             reason: components["schemas"]["SkipReason"];
+        };
+        /**
+         * SpendableOut
+         * @description What a buyer can spend of each shared source on groceries they edit (B41).
+         *
+         *     The groceries' own shared part counts as not spent.
+         */
+        SpendableOut: {
+            /** Grocery Fund */
+            grocery_fund: string;
+            /** Given */
+            given: string;
+            /** Home Fund */
+            home_fund: string;
         };
         /** StandardResponse[AwayChangedOut] */
         StandardResponse_AwayChangedOut_: {
@@ -8136,6 +8301,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_EntriesOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_entry_api_v1_entries__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_groceries_api_v1_entries__entry_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_entry_api_v1_entries__entry_id__delete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
                 };
             };
             /** @description Validation Error */
