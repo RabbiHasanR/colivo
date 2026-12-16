@@ -319,6 +319,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           <TextInput
             id={{id}}
             inputmode="decimal"
+            class="read-only:bg-page read-only:text-ink-soft"
             readonly={{this.hasLines}}
             @value={{this.amountShown}}
             @onInput={{this.setAmount}}
@@ -343,23 +344,25 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         {{/unless}}
         {{#each this.lines as |line index|}}
           <div class="flex items-center gap-2" data-test-line={{index}}>
-            <TextInput
-              class="min-w-0 flex-1"
-              aria-label="Item"
-              placeholder="Item"
-              @value={{line.name}}
-              @onInput={{fn this.setLineName index}}
-              data-test-line-name
-            />
-            <TextInput
-              class="w-28"
-              inputmode="decimal"
-              aria-label="Price (৳)"
-              placeholder="৳"
-              @value={{line.price}}
-              @onInput={{fn this.setLinePrice index}}
-              data-test-line-price
-            />
+            <div class="min-w-0 flex-1">
+              <TextInput
+                aria-label="Item"
+                placeholder="Item"
+                @value={{line.name}}
+                @onInput={{fn this.setLineName index}}
+                data-test-line-name
+              />
+            </div>
+            <div class="w-28 shrink-0">
+              <TextInput
+                inputmode="decimal"
+                aria-label="Price (৳)"
+                placeholder="Price"
+                @value={{line.price}}
+                @onInput={{fn this.setLinePrice index}}
+                data-test-line-price
+              />
+            </div>
             <button
               type="button"
               class="px-2 text-lg text-muted hover:text-ink"
