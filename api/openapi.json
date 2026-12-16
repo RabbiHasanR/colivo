@@ -7711,6 +7711,17 @@
           "can_withdraw": {
             "type": "boolean",
             "title": "Can Withdraw"
+          },
+          "month_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Total"
           }
         },
         "type": "object",

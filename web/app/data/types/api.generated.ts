@@ -2439,6 +2439,8 @@ export interface components {
             can_confirm: boolean;
             /** Can Withdraw */
             can_withdraw: boolean;
+            /** Month Total */
+            month_total?: string | null;
         };
         /**
          * EntryStatus
