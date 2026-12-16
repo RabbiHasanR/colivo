@@ -630,6 +630,27 @@ def test_a_member_can_keep_both_funds(
     ] == [["Maruf"], ["Maruf"]]
 
 
+def test_chosen_keepers_are_saved_when_the_request_ends(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN the grocery fund has no keepers
+    WHEN  Rabbi makes Maruf its keeper and the request ends
+    THEN  Maruf still keeps it
+    """
+    session.commit()
+
+    service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+    )
+    # As the end of the request does: what wasn't committed goes.
+    session.rollback()
+
+    assert [link.membership_id for link in links_of(session, funds.grocery.id)] == [
+        flat.maruf.id
+    ]
+
+
 def test_a_removed_keeper_is_ended_today_and_kept_with_its_history(
     session: Session, clock: MovableClock, flat: Flat, funds: Funds
 ) -> None:

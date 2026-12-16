@@ -435,7 +435,7 @@ def set_keepers(
                     "started_on": today.isoformat(),
                 },
             )
-    session.flush()
+    session.commit()
     return fund_out(session, fund, owner, month_start(today))
 
 

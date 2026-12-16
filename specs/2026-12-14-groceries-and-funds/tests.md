@@ -123,6 +123,7 @@ Tests that change: `web/tests/integration/components/layout/app-shell-test.gts` 
 - [x] T13.6 web integration — a manager or member sees each fund's keepers with no chips to press and no Save ✅
 - [x] T13.7 web unit — saving keepers updates the cached fund from the answer, with no second read ✅
 - [ ] T13.8 integration — an empty list removes every keeper _(not selected: T13.1 covers ending the missing ones; an empty list is the same rule)_
+- [x] T13.9 unit — `test_chosen_keepers_are_saved_when_the_request_ends` ✅ _(added 16 Dec 2026 in step 7: the end-to-end journey found that saving keepers answered 200 but was never committed)_
 
 ### B14 — A removed keeper's link is ended, never deleted, and kept in history
 
