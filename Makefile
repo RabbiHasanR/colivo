@@ -35,7 +35,7 @@ api-types: ## Regenerate web/app/data/types/api.generated.ts from api/openapi.js
 # ── Backend ─────────────────────────────────────────────────────────────
 
 backend-test-fast: ## Backend unit + integration tests (not slow)
-	$(call backend,uv run pytest -m "not slow")
+	$(call backend,uv run pytest -m "not slow" -n 4 --dist loadgroup)
 
 backend-test: ## Every backend test, slow included
 	$(call backend,uv run pytest)
