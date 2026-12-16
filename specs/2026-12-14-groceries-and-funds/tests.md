@@ -336,9 +336,9 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T31.3 unit — `test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused` ✅ (400; parametrised: herself in one fund, a member, a keeper of the other fund only, a removed keeper, into the home fund to a grocery keeper: "Shusil doesn't hold the home fund.")
 - [x] T31.4 integration — `POST /entries/handover` with `to_fund_id` by a keeper or a member answers 403 (parametrised) ✅
 - [x] T31.5 integration — `POST /entries/handover` with `to_fund_id` by the owner to themselves answers 201 confirmed with `to_fund` home ✅
-- [x] T31.6 web integration — for the owner, Where it goes offers Same fund and "To the home fund"; between funds, Give it to lists the home fund's holders with me; to myself the button reads "Move ৳300 to the home fund"; it sends `to_fund_id`
-- [x] T31.7 web integration — a keeper sees no Where it goes
-- [x] T31.8 web unit — Needs you's words: "Hijam Shusil hands over ৳1,000 of the home fund", "Rabbi Hasan moves ৳300 from the grocery fund to the home fund", and the hand-back (loop over cases)
+- [x] T31.6 web integration — for the owner, Where it goes offers Same fund and "To the home fund"; between funds, Give it to lists the home fund's holders with me; to myself the button reads "Move ৳300 to the home fund"; it sends `to_fund_id` ✅
+- [x] T31.7 web integration — a keeper sees no Where it goes ✅
+- [x] T31.8 web unit — Needs you's words: "Hijam Shusil hands over ৳1,000 of the home fund", "Rabbi Hasan moves ৳300 from the grocery fund to the home fund", and the hand-back (loop over cases) ✅
 
 ### B32 — Removing a holder is refused while they still hold money
 

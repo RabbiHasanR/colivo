@@ -62,6 +62,11 @@ const ROLE_WORDS: Record<string, string> = {
   keeper: 'Fund keeper',
 };
 
+/** A fund in words: "home fund", "grocery fund". */
+export function fundWords(kind: string | null): string {
+  return kind === 'home' ? 'home fund' : 'grocery fund';
+}
+
 /** Why someone holds a fund, under Who holds the funds (B23). */
 export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;

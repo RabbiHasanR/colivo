@@ -1,3 +1,4 @@
+import { fundWords } from './funds';
 import { formatTaka } from './money';
 
 /** An entry as these helpers need it. */
@@ -81,23 +82,34 @@ export function whoConfirmsText(role: string | undefined): string {
 /**
  * A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs"
  * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18); a
- * hand-back, "Maruf hands back ৳80 of grocery money" (B28).
+ * hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
+ * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
+ * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
  */
 export function waitingText(entry: {
   kind: string;
   member: { name: string };
   amount: string;
   note: string | null;
+  shared_from: string | null;
+  fund: string | null;
+  to_fund: string | null;
 }): string {
+  const { name } = entry.member;
+  const amount = formatTaka(entry.amount);
   if (entry.kind === 'fund_in') {
-    return `${entry.member.name} put ${formatTaka(entry.amount)} in the grocery fund`;
+    return `${name} put ${amount} in the grocery fund`;
+  }
+  if (entry.kind === 'handover' && entry.shared_from === 'given') {
+    return `${name} hands back ${amount} of grocery money`;
+  }
+  if (entry.kind === 'handover' && entry.to_fund) {
+    return `${name} moves ${amount} from the ${fundWords(entry.fund)} to the ${fundWords(entry.to_fund)}`;
   }
   if (entry.kind === 'handover') {
-    return `${entry.member.name} hands back ${formatTaka(entry.amount)} of grocery money`;
+    return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
   }
-  return [entry.member.name, formatTaka(entry.amount), entry.note]
-    .filter(Boolean)
-    .join(' · ');
+  return [name, amount, entry.note].filter(Boolean).join(' · ');
 }
 
 /** The reasons to reject an entry, in the design's order (FR-91). */

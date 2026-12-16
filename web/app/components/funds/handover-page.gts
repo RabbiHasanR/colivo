@@ -10,7 +10,7 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
-import { heldBy, holderRoleText } from '../../utils/funds';
+import { fundWords, heldBy, holderRoleText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { formatTaka, stepTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
@@ -61,6 +61,8 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
   @tracked id = newId();
   @tracked chosenKind: string | null = null;
   @tracked holderId: string | null = null;
+  /** Where it goes: to the other fund, not the same one (B31). */
+  @tracked moving = false;
   @tracked amount = '';
   @tracked photo: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
@@ -108,15 +110,39 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
 
   /** Why it can't be sent, while it can't. */
   get hint(): string | undefined {
-    if (!this.tooMuch) return undefined;
-    const fund = this.fund?.kind === 'home' ? 'home fund' : 'grocery fund';
-    return `You hold only ${formatTaka(this.canSpend)} of the ${fund}, so you can't hand over more.`;
+    if (!this.tooMuch || !this.fund) return undefined;
+    return `You hold only ${formatTaka(this.canSpend)} of the ${fundWords(this.fund.kind)}, so you can't hand over more.`;
   }
 
-  /** Give it to: the fund's other holders. */
+  /** The fund I don't hand from, for the owner or a manager to move to. */
+  get otherFund(): Fund | undefined {
+    if (!this.session.isOwnerOrManager) return undefined;
+    return this.funds.shown?.find((each) => each.kind !== this.fund?.kind);
+  }
+
+  /** Where it goes: "To the home fund", for the owner or a manager (B31). */
+  get movesTo(): string | undefined {
+    const { otherFund } = this;
+    return otherFund ? `To the ${fundWords(otherFund.kind)}` : undefined;
+  }
+
+  /** Where it goes: the same fund. */
+  get staying(): boolean {
+    return !this.moving;
+  }
+
+  /** The fund it goes to: the other one, while moving. */
+  get receivingFund(): Fund | undefined {
+    return this.moving ? this.otherFund : this.fund;
+  }
+
+  /**
+   * Give it to: the fund's other holders, or, moving, the other fund's
+   * holders with me.
+   */
   get people(): Person[] {
-    return (this.fund?.holders ?? [])
-      .filter((each) => each.id !== this.myId)
+    return (this.receivingFund?.holders ?? [])
+      .filter((each) => this.moving || each.id !== this.myId)
       .map((each) => ({
         id: each.id,
         label: `${each.name} · ${holderRoleText(each.role).toLowerCase()}`,
@@ -125,14 +151,23 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
 
   /** Who gets it, once chosen. */
   get receiver(): { id: string; name: string } | undefined {
-    return this.fund?.holders.find((each) => each.id === this.holderId);
+    return this.receivingFund?.holders.find(
+      (each) => each.id === this.holderId,
+    );
   }
 
-  /** "Send to Rabbi to confirm" once someone is chosen. */
+  /**
+   * "Send to Rabbi to confirm" once someone is chosen, or "Move ৳300 to the
+   * home fund" to myself.
+   */
   get saveLabel(): string {
     if (this.tooMuch) return "Can't send: more than you hold";
-    const { receiver } = this;
-    return receiver ? `Send to ${firstName(receiver.name)} to confirm` : 'Send';
+    const { receiver, receivingFund } = this;
+    if (!receiver || !receivingFund) return 'Send';
+    if (receiver.id === this.myId) {
+      return `Move ${formatTaka(this.amount)} to the ${fundWords(receivingFund.kind)}`;
+    }
+    return `Send to ${firstName(receiver.name)} to confirm`;
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -141,6 +176,11 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
 
   @action chooseFund(kind: string): void {
     this.chosenKind = kind;
+    this.holderId = null;
+  }
+
+  @action chooseWhere(moving: boolean): void {
+    this.moving = moving;
     this.holderId = null;
   }
 
@@ -163,12 +203,13 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const { fund, photo } = this;
-    if (!fund) return;
+    const { fund, photo, receivingFund } = this;
+    if (!fund || !receivingFund) return;
     try {
       await this.entries.handOver({
         id: this.id,
         fund_id: fund.id,
+        ...(receivingFund === fund ? {} : { to_fund_id: receivingFund.id }),
         holder_id: this.holderId ?? '',
         from: 'held',
         occurred_on: todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE),
@@ -215,6 +256,39 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
               {{/each}}
             </div>
           </fieldset>
+          {{#if this.movesTo}}
+            <fieldset class="flex min-w-0 flex-col gap-1.5">
+              <legend class="pb-1.5 text-xs text-muted">Where it goes</legend>
+              <div class="flex flex-wrap gap-2">
+                <label
+                  class={{choiceClasses this.staying}}
+                  data-test-handover-where="same"
+                >
+                  <input
+                    type="radio"
+                    class="sr-only"
+                    name="where"
+                    checked={{this.staying}}
+                    {{on "change" (fn this.chooseWhere false)}}
+                  />
+                  Same fund
+                </label>
+                <label
+                  class={{choiceClasses this.moving}}
+                  data-test-handover-where="other"
+                >
+                  <input
+                    type="radio"
+                    class="sr-only"
+                    name="where"
+                    checked={{this.moving}}
+                    {{on "change" (fn this.chooseWhere true)}}
+                  />
+                  {{this.movesTo}}
+                </label>
+              </div>
+            </fieldset>
+          {{/if}}
           <fieldset
             class="flex min-w-0 flex-col gap-1.5"
             data-test-field="holder_id"

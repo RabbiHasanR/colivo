@@ -3,6 +3,7 @@ import {
   SOURCE_FILTERS,
   filterEntries,
   paidFromText,
+  waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
 import { HIJAM, ME_ID, entry } from 'colivo-web/tests/helpers/entries';
@@ -89,6 +90,51 @@ module('Unit | Utils | entries', function () {
         }).map((each) => each.id),
         ['marufs-given'],
       );
+    });
+  }
+
+  const handovers = [
+    // [what is handed, the entry, Needs you's words]
+    [
+      'cash of a fund',
+      entry({
+        kind: 'handover',
+        member: HIJAM,
+        amount: '1000.00',
+        shared_from: 'held',
+        fund: 'home',
+      }),
+      'Hijam Shusil hands over ৳1,000 of the home fund',
+    ],
+    [
+      'cash to the other fund',
+      entry({
+        kind: 'handover',
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        amount: '300.00',
+        shared_from: 'held',
+        fund: 'grocery',
+        to_fund: 'home',
+      }),
+      'Rabbi Hasan moves ৳300 from the grocery fund to the home fund',
+    ],
+    [
+      "a shopper's leftover",
+      entry({
+        kind: 'handover',
+        amount: '80.00',
+        shared_from: 'given',
+        fund: 'grocery',
+      }),
+      'Maruf hands back ৳80 of grocery money',
+    ],
+  ] as const;
+  for (const [what, handover, words] of handovers) {
+    test(`Needs you says what a handover hands (${what})`, function (assert) {
+      // GIVEN a handover of ${what}, waiting
+      // WHEN  Needs you lists it
+      // THEN  it reads "${words}"
+      assert.strictEqual(waitingText(handover), words);
     });
   }
 });
