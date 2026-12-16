@@ -199,6 +199,55 @@ class LineOut(BaseModel):
     price: Decimal
 
 
+class HistoryAction(StrEnum):
+    """What happened to an entry, in its history (B40)."""
+
+    CREATED = "created"
+    EDITED = "edited"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
+    DELETED = "deleted"
+
+
+class EntryField(StrEnum):
+    """A field of groceries an edit can change (B41)."""
+
+    OCCURRED_ON = "occurred_on"
+    AMOUNT = "amount"
+    # The items written out.
+    ITEMS = "items"
+    # The priced items.
+    LINES = "lines"
+    RECEIPT = "receipt"
+    # The form's Paid from: "pocket", "grocery_fund+pocket" and so on.
+    PAID_FROM = "paid_from"
+    SHARED_PART = "shared_part"
+
+
+class ChangeOut(BaseModel):
+    """One field an edit changed: its old and new value (B41)."""
+
+    field: EntryField
+    old: str | list[LineOut] | None
+    new: str | list[LineOut] | None
+
+
+class HistoryOut(BaseModel):
+    """One row of an entry's history, latest first (B40, FR-27)."""
+
+    at: datetime
+    # Who did it.
+    by: str
+    action: HistoryAction
+    # What an edit changed; none for the others.
+    changes: list[ChangeOut] = []
+    # Why it was rejected.
+    reason: RejectReason | None = None
+    # The note of a rejection, or why an edit was made.
+    note: str | None = None
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -233,9 +282,15 @@ class EntryOut(BaseModel):
     # What the one asking may do with it.
     can_confirm: bool
     can_withdraw: bool
+    # Edit it while it waits, delete it (B41, B42).
+    can_edit: bool
+    can_delete: bool
     # Groceries' month's confirmed total after this save or confirm (B37), so
     # the page needs no second read; none in every other answer.
     month_total: Decimal | None = None
+    # Its history, latest first, in an answer about this one entry (B40);
+    # none in lists.
+    history: list[HistoryOut] | None = None
 
 
 class EntriesOut(BaseModel):

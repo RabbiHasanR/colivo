@@ -135,6 +135,14 @@ def month_entries(
     return service.month_entries(session, membership, chosen, now)
 
 
+@router.get("/entries/{entry_id}")
+def read_entry(
+    entry_id: uuid.UUID, membership: CurrentMemberDep, session: SessionDep
+) -> EntryOut:
+    """One entry with its history, for its page; deleted ones too (B40)."""
+    return service.read_entry(session, membership, entry_id)
+
+
 @router.post("/entries/{entry_id}/confirm")
 def confirm_entry(
     request: Request,

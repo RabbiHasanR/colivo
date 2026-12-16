@@ -275,6 +275,44 @@ def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
     ]
 
 
+def test_any_member_reads_an_entry_with_its_history(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
+    WHEN  Maruf (member) opens the entry
+    THEN  it answers 200 with the entry and its history, Created by Rabbi;
+          Maruf may neither edit nor delete it
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    entry_id = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+            "items": "Fish, eggs",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    ).json()["data"]["id"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    read = client.get(f"/api/v1/entries/{entry_id}")
+
+    assert read.status_code == 200, read.text
+    entry = read.json()["data"]
+    assert (entry["id"], entry["status"]) == (entry_id, "confirmed")
+    assert [(row["by"], row["action"]) for row in entry["history"]] == [
+        ("Rabbi Hasan", "created")
+    ]
+    assert (entry["can_edit"], entry["can_delete"]) == (False, False)
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:

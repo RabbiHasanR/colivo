@@ -18,7 +18,7 @@ from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Rol
 from app.modules.files.models import AttachmentPurpose
 from app.modules.files.service import is_receipt, ready_attachment
 from app.modules.history import service as history
-from app.modules.history.models import ChangeAction, ChangeEntity
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.dates import (
     check_month,
     home_today,
@@ -70,6 +70,8 @@ from app.modules.ledger.schemas import (
     GiveIn,
     GroceryIn,
     HandoverIn,
+    HistoryAction,
+    HistoryOut,
     HolderOut,
     HolderRole,
     KeepersIn,
@@ -1083,6 +1085,126 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         can_withdraw=(
             entry.status == EntryStatus.WAITING and entry.created_by == viewer.id
         ),
+        can_edit=may_edit(entry, viewer),
+        can_delete=may_delete(entry, viewer),
+    )
+
+
+def may_edit(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may edit ``entry`` (B41, FR-103).
+
+    Waiting groceries, by their sender, the owner or a manager.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    return (
+        entry.kind == EntryKind.GROCERY
+        and entry.status == EntryStatus.WAITING
+        and (entry.created_by == viewer.id or viewer.role in STAFF)
+    )
+
+
+def may_delete(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may delete ``entry`` (B42, FR-96).
+
+    Groceries: the sender while they wait; the owner or a manager whatever
+    their status, once.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    if entry.kind != EntryKind.GROCERY:
+        return False
+    if viewer.role in STAFF:
+        return True
+    return entry.created_by == viewer.id and entry.status == EntryStatus.WAITING
+
+
+def read_entry(session: Session, viewer: Membership, entry_id: uuid.UUID) -> EntryOut:
+    """One entry with its history, for its page (B40); deleted ones too.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking: any member of the home.
+        entry_id: The entry.
+
+    Returns:
+        The entry, with its history latest first.
+
+    Raises:
+        HTTPException: 404 for another home's entry or an unknown id.
+    """
+    entry = get_entry(session, viewer.home_id, entry_id)
+    return entry_with_history(session, entry, viewer)
+
+
+def entry_with_history(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
+    """An entry as ``viewer`` sees it on its page: with its history (B40).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        The entry, with its history latest first: its decisions and edits
+        from the change log, then its creation.
+    """
+    created = HistoryOut.model_validate(
+        {
+            "at": entry.created_at,
+            "by": session.get_one(Membership, entry.created_by).name,
+            "action": HistoryAction.CREATED,
+        }
+    )
+    changes = history.changes_of(session, entry.home_id, ChangeEntity.ENTRY, entry.id)
+    rows = [created, *(history_row(session, change) for change in changes)]
+    return entry_out(session, entry, viewer).model_copy(update={"history": rows[::-1]})
+
+
+def history_row(session: Session, change: ChangeLog) -> HistoryOut:
+    """One change of an entry as its history shows it (B40, B41).
+
+    A decision names its new status; an edit, the fields it changed.
+
+    Args:
+        session: The database session.
+        change: The change log row.
+
+    Returns:
+        The history row.
+    """
+    new = change.new_values or {}
+    row = {
+        "at": change.created_at,
+        "by": session.get_one(Membership, change.changed_by).name,
+    }
+    if "status" in new:
+        return HistoryOut.model_validate(
+            row
+            | {
+                "action": new["status"],
+                "reason": new.get("reject_reason"),
+                "note": new.get("reject_note"),
+            }
+        )
+    old = change.old_values or {}
+    changes = [
+        {"field": field, "old": old.get(field), "new": value}
+        for field, value in new.items()
+    ]
+    return HistoryOut.model_validate(
+        row
+        | {"action": HistoryAction.EDITED, "changes": changes, "note": change.reason}
     )
 
 
@@ -1104,7 +1226,7 @@ def confirm_entry(
         HTTPException: 404 for another home's entry; 403 for anyone but its
             confirmer; 409 for an entry no longer waiting.
     """
-    entry = get_entry(session, decider.home_id, entry_id)
+    entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
     confirmed = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
     if entry.kind != EntryKind.GROCERY:
@@ -1173,21 +1295,22 @@ def reject_entry(
         HTTPException: 404 for another home's entry; 403 for anyone but its
             confirmer; 409 for an entry no longer waiting.
     """
-    entry = get_entry(session, decider.home_id, entry_id)
+    entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
     return decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
 
 
-def get_entry(session: Session, home_id: uuid.UUID, entry_id: uuid.UUID) -> Entry:
-    """One of the home's entries, locked until the commit.
-
-    Two decisions at the same moment wait for each other, so only one finds
-    it waiting.
+def get_entry(
+    session: Session, home_id: uuid.UUID, entry_id: uuid.UUID, *, lock: bool = False
+) -> Entry:
+    """One of the home's entries.
 
     Args:
         session: The database session.
         home_id: The home the request is for.
         entry_id: The entry.
+        lock: Lock it until the commit, so two decisions at the same moment
+            wait for each other and only one finds it waiting.
 
     Returns:
         The entry.
@@ -1196,11 +1319,10 @@ def get_entry(session: Session, home_id: uuid.UUID, entry_id: uuid.UUID) -> Entr
         HTTPException: 404 for another home's entry or an unknown id, so
             nobody learns another home's entries exist.
     """
-    entry = session.exec(
-        select(Entry)
-        .where(Entry.id == entry_id, Entry.home_id == home_id)
-        .with_for_update()
-    ).first()
+    query = select(Entry).where(Entry.id == entry_id, Entry.home_id == home_id)
+    if lock:
+        query = query.with_for_update()
+    entry = session.exec(query).first()
     if entry is None:
         raise HTTPException(404, ENTRY_NOT_FOUND)
     return entry
@@ -1251,7 +1373,7 @@ def decide(
         reason: Why it is rejected, for a rejection.
 
     Returns:
-        The decided entry.
+        The decided entry, with its history.
 
     Raises:
         HTTPException: 409 for an entry no longer waiting.
@@ -1278,7 +1400,7 @@ def decide(
         new_values=new_values,
     )
     session.commit()
-    return entry_out(session, entry, decider)
+    return entry_with_history(session, entry, decider)
 
 
 def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
@@ -1341,7 +1463,7 @@ def withdraw_entry(
         HTTPException: 404 for another home's entry; 403 for anyone but its
             sender; 409 for an entry no longer waiting.
     """
-    entry = get_entry(session, sender.home_id, entry_id)
+    entry = get_entry(session, sender.home_id, entry_id, lock=True)
     if entry.created_by != sender.id:
         raise HTTPException(403, NOT_SENDER)
     return decide(session, entry, sender, EntryStatus.WITHDRAWN, now)

@@ -29,6 +29,7 @@ from app.modules.ledger.schemas import (
     GroceryIn,
     HandoverFrom,
     HandoverIn,
+    HistoryAction,
     HolderRole,
     KeepersIn,
     LineIn,
@@ -3138,3 +3139,102 @@ def test_home_fund_groceries_count_toward_the_cost_per_meal(
     )
 
     assert service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1)) == 200
+
+
+# Group 9: the entry page, editing and deleting.
+
+
+def test_an_entry_is_read_with_its_items_status_and_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded Rice ৳300, Oil ৳180.50 and Chicken ৳420, and Hijam
+          (manager) rejected them: the amount doesn't match, "Receipt shows
+          ৳850"
+    WHEN  Rabbi (owner) opens the entry
+    THEN  it has its three items in order, the reject reason and note, and
+          its history latest first: Rejected by Hijam with that reason and
+          note, then Created by Maruf
+    """
+    saved, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+        ),
+        clock(),
+    )
+    service.reject_entry(
+        session,
+        flat.hijam,
+        saved.id,
+        RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳850"),
+        clock(),
+    )
+
+    entry = service.read_entry(session, flat.rabbi, saved.id)
+
+    assert [line.name for line in entry.lines] == ["Rice", "Oil", "Chicken"]
+    assert (entry.status, entry.reject_reason, entry.reject_note) == (
+        EntryStatus.REJECTED,
+        RejectReason.AMOUNT_MISMATCH,
+        "Receipt shows ৳850",
+    )
+    assert [
+        (row.by, row.action, row.changes, row.reason, row.note)
+        for row in entry.history or []
+    ] == [
+        (
+            "Hijam Shusil",
+            HistoryAction.REJECTED,
+            [],
+            RejectReason.AMOUNT_MISMATCH,
+            "Receipt shows ৳850",
+        ),
+        ("Maruf", HistoryAction.CREATED, [], None, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("decision", "action"),
+    [
+        ("confirm", HistoryAction.CONFIRMED),
+        ("reject", HistoryAction.REJECTED),
+        ("withdraw", HistoryAction.WITHDRAWN),
+    ],
+)
+def test_decisions_answer_the_entry_with_its_history(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    decision: str,
+    action: HistoryAction,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) confirms or rejects them, or Maruf withdraws them
+    THEN  the answer's history starts with that decision, then Created;
+          November's list answers no history
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = RejectIn(reason=RejectReason.OTHER)
+    decide = {
+        "confirm": lambda: service.confirm_entry(
+            session, flat.rabbi, entry_id, clock()
+        ),
+        "reject": lambda: service.reject_entry(
+            session, flat.rabbi, entry_id, reason, clock()
+        ),
+        "withdraw": lambda: service.withdraw_entry(
+            session, flat.maruf, entry_id, clock()
+        ),
+    }[decision]
+
+    entry = decide()
+
+    assert [row.action for row in entry.history or []] == [
+        action,
+        HistoryAction.CREATED,
+    ]
+    month = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert [listed.history for listed in month.entries] == [None]
