@@ -14,8 +14,8 @@ const TONES: Record<Entry['status'], TagTone> = {
 const toneOf = (entry: Entry): TagTone => TONES[entry.status];
 
 /**
- * An entry's status in its row (colivo-design/web/WebExpenses.html), with
- * the note a rejection left (B3).
+ * An entry's status in its row (colivo-design/web/WebExpenses.html) and
+ * on its page, with the note a rejection (B3) or a delete (B42) left.
  */
 const EntryStatus: TOC<{ Args: { entry: Entry } }> = <template>
   <span class="flex flex-col items-start gap-1">
@@ -27,6 +27,12 @@ const EntryStatus: TOC<{ Args: { entry: Entry } }> = <template>
         class="text-xs whitespace-normal text-muted"
         data-test-rejected-note
       >{{@entry.reject_note}}</span>
+    {{/if}}
+    {{#if @entry.delete_note}}
+      <span
+        class="text-xs whitespace-normal text-muted"
+        data-test-deleted-note
+      >{{@entry.delete_note}}</span>
     {{/if}}
   </span>
 </template>;

@@ -22,6 +22,7 @@ import Button from '../ui/button';
 import Card from '../ui/card';
 import FormDialog from '../ui/form-dialog';
 import AddGroceries from './add-groceries';
+import DeleteDialog from './delete-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
 
@@ -45,6 +46,8 @@ export default class EntryPage extends Component {
 
   /** The edit form is open (B41). */
   @tracked editing = false;
+  /** The delete dialog is open (B42). */
+  @tracked deleting = false;
 
   get entry(): Entry | null {
     return this.entries.opened;
@@ -74,6 +77,10 @@ export default class EntryPage extends Component {
 
   @action edit(open: boolean): void {
     this.editing = open;
+  }
+
+  @action delete(open: boolean): void {
+    this.deleting = open;
   }
 
   /** Open the receipt in a new tab, as a row does (B7). */
@@ -140,6 +147,7 @@ export default class EntryPage extends Component {
                   <Button
                     @variant="danger-outline"
                     data-test-delete-entry
+                    {{on "click" (fn this.delete true)}}
                   >Delete</Button>
                 {{/if}}
                 <EntryActions @entry={{this.entry}} />
@@ -185,6 +193,9 @@ export default class EntryPage extends Component {
         <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>
           <AddGroceries @entry={{this.entry}} @onSaved={{fn this.edit false}} />
         </FormDialog>
+      {{/if}}
+      {{#if this.deleting}}
+        <DeleteDialog @entry={{this.entry}} @onClose={{fn this.delete false}} />
       {{/if}}
     {{/if}}
   </template>

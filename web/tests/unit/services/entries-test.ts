@@ -10,6 +10,7 @@ import {
   HIJAM,
   RECEIPT_ID,
   decideEntryApi,
+  deleteEntryApi,
   editEntryApi,
   type Entry,
   entriesApi,
@@ -563,5 +564,98 @@ module('Unit | Service | entries', function (hooks) {
         what,
       );
     }
+  });
+
+  test('deleting a confirmed entry takes it out of the month on screen with the total the answer gives; Meals, the months and the funds are read again when next shown', async function (assert) {
+    // GIVEN December lists Maruf's ৳450 from the grocery fund, confirmed,
+    //       and Hijam's ৳620: ৳1,070 in all; Meals and the funds were read
+    // WHEN  the owner deletes Maruf's, the answer carrying ৳620 as the new
+    //       total; then Meals, December and the funds are shown again
+    // THEN  only the delete is sent; December lists Hijam's alone at ৳620;
+    //       showing Meals, December and the funds reads each again
+    const log = requestLog();
+    const fromTheFund: Partial<Entry> = {
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+      status: 'confirmed',
+    };
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      mealMonthApi(mealMonth()),
+      entriesApi(
+        entriesMonth({
+          entries: [entry(fromTheFund), hijams],
+          total: '1070.00',
+        }),
+      ),
+      deleteEntryApi(
+        entry({
+          ...fromTheFund,
+          status: 'deleted',
+          delete_reason: 'entered_twice',
+          month_total: '620.00',
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    const meals = this.owner.lookup('service:meals');
+    const funds = this.owner.lookup('service:funds');
+    await entries.readMonth();
+    await meals.readMonth();
+    await funds.list();
+    log.clear();
+
+    await entries.delete(ENTRY_ID, { reason: 'entered_twice', note: null });
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/delete`]);
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [HIJAMS_ID],
+    );
+    assert.strictEqual(entries.month?.total, '620.00');
+    log.clear();
+    await meals.readMonth();
+    await entries.readMonth();
+    await funds.list();
+    assert.deepEqual(await log.sent(), [
+      'GET meals',
+      'GET entries',
+      'GET funds',
+    ]);
+  });
+
+  test('deleting a waiting entry takes it off Needs you and shows it deleted on its page', async function (assert) {
+    // GIVEN Maruf's ৳450 wait for the owner, on Needs you and on its page
+    // WHEN  the owner deletes them as entered twice
+    // THEN  Needs you is empty, and the page shows them deleted with the
+    //       answer's history
+    worker.use(
+      deleteEntryApi(
+        entry({
+          status: 'deleted',
+          delete_reason: 'entered_twice',
+          history: [
+            historyRow({ action: 'deleted', reason: 'entered_twice' }),
+            historyRow(),
+          ],
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    const waiting = entry({ can_confirm: true, can_delete: true });
+    entries.waiting = [waiting];
+    entries.opened = waiting;
+
+    await entries.delete(ENTRY_ID, { reason: 'entered_twice', note: null });
+
+    assert.deepEqual(entries.waiting, []);
+    assert.strictEqual(entries.opened?.status, 'deleted');
+    assert.deepEqual(
+      entries.opened?.history?.map(({ action }) => action),
+      ['deleted', 'created'],
+    );
   });
 });

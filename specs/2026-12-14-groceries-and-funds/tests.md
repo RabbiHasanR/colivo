@@ -476,9 +476,9 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 - [x] T42.6 unit — `test_a_deleted_entry_is_never_decided_edited_or_deleted_again` (409; parametrised: confirm, reject, withdraw, edit, delete; and deleting money put in is 409) ✅
 - [x] T42.7 unit (test_models) — `test_a_delete_reason_goes_with_the_deleted_status_only` (the CHECKs; parametrised: deleted with no reason, a reason on a waiting entry, a 201-character note) ✅
 - [x] T42.8 integration — `POST /api/v1/entries/{id}/delete` answers 200 deleted with `month_total` and `history`; no reason, or a 201-character note, answers 422 ✅
-- [x] T42.9 web integration — the delete dialog offers Entered twice, Wrong amount, Wrong date and Other, a note, and "It leaves every total. Its history keeps it."; Delete sends the reason and note; Cancel sends nothing; the API's refusal (403, 404, 409) shows and the dialog stays open (loop over cases)
-- [x] T42.10 web unit — a delete takes the entry out of the month on screen and out of Needs you, sets the total from the answer, marks Meals stale, and shows the deleted entry on the page; no second read
-- [x] T42.11 web integration — a deleted entry's status reads "Deleted · Entered twice" with its note
+- [x] T42.9 web integration — the delete dialog offers Entered twice, Wrong amount, Wrong date and Other, a note, and "It leaves every total. Its history keeps it."; Delete sends the reason and note; Cancel sends nothing; the API's refusal (403, 404, 409) shows and the dialog stays open (loop over cases) ✅
+- [x] T42.10 web unit — a delete takes the entry out of the month on screen and out of Needs you, sets the total from the answer, marks Meals stale, and shows the deleted entry on the page; no second read ✅
+- [x] T42.11 web integration — a deleted entry's status reads "Deleted · Entered twice" with its note ✅
 - [ ] T42.12 integration — 403 through the router _(not selected: the service raises it, T42.5; the router adds nothing)_
 
 ### B35 — group 9: another home's entries (404)

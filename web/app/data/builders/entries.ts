@@ -10,6 +10,8 @@ export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 /** Waiting groceries edited, as the form sends them (B41). */
 export type GroceryEditFields = Schemas['GroceryEditIn'];
+/** Why groceries are deleted, and an optional note (B42). */
+export type DeleteFields = Schemas['DeleteIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
 export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
@@ -89,4 +91,9 @@ export function withdrawEntry(id: string) {
 /** Edit waiting groceries (B41): the answer updates the cached entry. */
 export function editEntry(id: string, fields: GroceryEditFields) {
   return saveRequest('PUT', `entries/${id}`, fields, ENTRY);
+}
+
+/** Delete groceries with a reason (B42): they leave every total. */
+export function deleteEntry(id: string, fields: DeleteFields) {
+  return saveRequest('POST', `entries/${id}/delete`, fields, ENTRY);
 }

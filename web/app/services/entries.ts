@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   confirmEntry,
+  deleteEntry,
   editEntry,
   getEntries,
   getEntry,
@@ -13,6 +14,7 @@ import {
   saveHandover,
   withdrawEntry,
   type EntriesMonth,
+  type DeleteFields,
   type Entry,
   type FundInFields,
   type GiveFields,
@@ -29,6 +31,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  DeleteFields,
   EntriesMonth,
   Entry,
   FundInFields,
@@ -95,13 +98,7 @@ export default class EntriesService extends Service {
     this.leaveWaiting(id);
     await this.fundsChanged(confirmed);
     this.totalsChanged();
-    const { month } = this;
-    if (
-      confirmed.month_total &&
-      month?.month === monthOf(confirmed.occurred_on)
-    ) {
-      this.month = { ...month, total: confirmed.month_total };
-    }
+    this.showTotal(confirmed);
   }
 
   /**
@@ -130,6 +127,14 @@ export default class EntriesService extends Service {
   /** The entry on its page takes an answer about it, history included (B40). */
   private showOpened(entry: Entry): void {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
+  }
+
+  /** The month on screen takes the total an answer about it gives (B37). */
+  private showTotal(entry: Entry): void {
+    const { month } = this;
+    if (entry.month_total && month?.month === monthOf(entry.occurred_on)) {
+      this.month = { ...month, total: entry.month_total };
+    }
   }
 
   /** An entry leaves the month on screen, here and in the cache. */
@@ -179,6 +184,25 @@ export default class EntriesService extends Service {
     if (before?.fund) await this.funds.changed();
     else await this.fundsChanged(edited);
     return edited;
+  }
+
+  /**
+   * Delete groceries with a reason (B42): they leave the month on screen
+   * and Needs you, the month takes the answer's total, and Meals, the
+   * months and any fund they spent from are read again when next shown.
+   * Their page shows them deleted.
+   */
+  async delete(id: string, fields: DeleteFields): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry>>(
+      deleteEntry(id, fields),
+    );
+    const deleted = content.data;
+    this.showOpened(deleted);
+    this.leaveWaiting(id);
+    this.leaveMonth(id);
+    await this.fundsChanged(deleted);
+    this.totalsChanged();
+    this.showTotal(deleted);
   }
 
   /**

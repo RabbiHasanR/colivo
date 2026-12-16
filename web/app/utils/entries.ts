@@ -133,21 +133,34 @@ export function firstRejectReason(
   return kind === 'grocery' ? 'amount_mismatch' : 'not_received';
 }
 
+/** The reasons to delete groceries, in the dialog's order (FR-96). */
+export const DELETE_REASONS = [
+  { value: 'entered_twice', label: 'Entered twice' },
+  { value: 'wrong_amount', label: 'Wrong amount' },
+  { value: 'wrong_date', label: 'Wrong date' },
+  { value: 'other', label: 'Other' },
+] as const;
+
 const STATUS_WORDS: Record<string, string> = {
   waiting: 'Waiting',
   confirmed: 'Confirmed',
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
+  deleted: 'Deleted',
 };
 
-/** An entry's status as its row says it: "Rejected · Amount doesn't match" (B3). */
+/**
+ * An entry's status as its row and page say it: "Rejected · Amount doesn't
+ * match" (B3), "Deleted · Entered twice" (B42).
+ */
 export function statusText(entry: {
   status: string;
   reject_reason: string | null;
+  delete_reason?: string | null;
 }): string {
-  const reason = REJECT_REASONS.find(
-    (each) => each.value === entry.reject_reason,
-  );
+  const reasons = [...REJECT_REASONS, ...DELETE_REASONS];
+  const chosen = entry.reject_reason ?? entry.delete_reason;
+  const reason = reasons.find((each) => each.value === chosen);
   const words = STATUS_WORDS[entry.status] ?? entry.status;
   return reason ? `${words} · ${reason.label}` : words;
 }
@@ -252,14 +265,6 @@ export function itemsText(entry: {
 }): string {
   return entry.note ?? entry.lines.map((line) => line.name).join(', ');
 }
-
-/** The reasons to delete groceries, in the dialog's order (FR-96). */
-export const DELETE_REASONS = [
-  { value: 'entered_twice', label: 'Entered twice' },
-  { value: 'wrong_amount', label: 'Wrong amount' },
-  { value: 'wrong_date', label: 'Wrong date' },
-  { value: 'other', label: 'Other' },
-] as const;
 
 /** A history row as these helpers read it (`HistoryOut`). */
 interface HistoryRow {
