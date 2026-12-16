@@ -42,6 +42,10 @@ NOT_SENDER = "Only its sender withdraws an entry."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
 GROCERIES_ONLY = "Only groceries can be {what}."
+# Deleting groceries (B42).
+NOT_YOUR_DELETE = (
+    "Only the owner or a manager deletes this; its sender only while it waits."
+)
 NOT_WAITING = "This entry is already {status}."
 ENTRY_NOT_FOUND = "Entry not found."
 FUND_NOT_FOUND = "Fund not found."

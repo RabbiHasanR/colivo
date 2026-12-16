@@ -387,6 +387,86 @@ def test_an_edit_with_both_written_out_and_priced_items_answers_422(
     assert read["amount"] == "450.00"
 
 
+def test_a_delete_answers_200_with_the_months_total_and_history(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
+    WHEN  he deletes them: wrong date, "It was October"
+    THEN  it answers 200: deleted with that reason and note, November's
+          confirmed groceries ৳0, its history Deleted then Created
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    entry_id = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+            "items": "Fish, eggs",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    ).json()["data"]["id"]
+
+    deleted = client.post(
+        f"/api/v1/entries/{entry_id}/delete",
+        json={"reason": "wrong_date", "note": "It was October"},
+    )
+
+    assert deleted.status_code == 200, deleted.text
+    entry = deleted.json()["data"]
+    assert (entry["status"], entry["delete_reason"], entry["delete_note"]) == (
+        "deleted",
+        "wrong_date",
+        "It was October",
+    )
+    assert entry["month_total"] == "0"
+    assert [row["action"] for row in entry["history"]] == ["deleted", "created"]
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"reason": "other", "note": "x" * 201}], ids=["no reason", "long note"]
+)
+def test_a_bad_delete_answers_422_and_deletes_nothing(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+    body: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he deletes them with no reason, or a note of 201 characters
+    THEN  it answers 422, and they still wait
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    entry_id = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "450.00",
+            "items": "Rice, oil",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    ).json()["data"]["id"]
+
+    deleted = client.post(f"/api/v1/entries/{entry_id}/delete", json=body)
+
+    assert deleted.status_code == 422, deleted.text
+    read = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
+    assert read["status"] == "waiting"
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:

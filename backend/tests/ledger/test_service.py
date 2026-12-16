@@ -15,6 +15,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
 from app.modules.ledger import service
 from app.modules.ledger.models import (
+    DeleteReason,
     Entry,
     EntryKind,
     EntryStatus,
@@ -24,6 +25,7 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    DeleteIn,
     FundInIn,
     GiveIn,
     GroceryEditIn,
@@ -3556,5 +3558,252 @@ def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
         service.edit_groceries(
             session, flat.maruf, saved.id, edited(receipt.id), clock()
         )
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
+
+
+def test_the_sender_deletes_their_waiting_groceries_with_a_reason(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he deletes them: entered twice, "Saved it again by mistake"
+    THEN  they are deleted by him, now, with that reason and note, and one
+          history row keeps it: waiting → deleted, with the reason and note
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.delete_entry(
+        session,
+        flat.maruf,
+        entry_id,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE, note="Saved it again by mistake"),
+        clock(),
+    )
+
+    assert (entry.status, entry.delete_reason, entry.delete_note) == (
+        EntryStatus.DELETED,
+        DeleteReason.ENTERED_TWICE,
+        "Saved it again by mistake",
+    )
+    assert (entry.decided_by, entry.decided_at) == ("Maruf", clock())
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == entry_id)
+    ).all()
+    assert [(row.action, row.old_values, row.new_values) for row in changes] == [
+        (
+            ChangeAction.DELETE,
+            {"status": "waiting"},
+            {
+                "status": "deleted",
+                "delete_reason": "entered_twice",
+                "delete_note": "Saved it again by mistake",
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize("deleter_name", ["rabbi", "hijam"])
+@pytest.mark.parametrize("status", ["waiting", "confirmed", "rejected", "withdrawn"])
+def test_the_owner_or_a_manager_deletes_groceries_whatever_their_status(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    deleter_name: str,
+    status: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today: waiting, confirmed by Rabbi,
+          rejected by Rabbi or withdrawn by Maruf
+    WHEN  Rabbi (owner) or Hijam (manager) deletes them: wrong amount
+    THEN  they are deleted by them, and the earlier decision stays in the
+          history below the delete
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    if status == "confirmed":
+        service.confirm_entry(session, flat.rabbi, entry_id, clock())
+    if status == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
+    if status == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry_id, clock())
+    deleter: Membership = getattr(flat, deleter_name)
+
+    entry = service.delete_entry(
+        session,
+        deleter,
+        entry_id,
+        DeleteIn(reason=DeleteReason.WRONG_AMOUNT),
+        clock(),
+    )
+
+    assert (entry.status, entry.decided_by) == (EntryStatus.DELETED, deleter.name)
+    earlier = [] if status == "waiting" else [HistoryAction(status)]
+    assert [row.action for row in entry.history or []] == [
+        HistoryAction.DELETED,
+        *earlier,
+        HistoryAction.CREATED,
+    ]
+
+
+def test_a_deleted_entry_leaves_the_months_list_and_total(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
+    WHEN  he deletes them: entered twice
+    THEN  the answer's month total is ৳0, November lists no entry, and its
+          confirmed groceries (the cost per meal's) are ৳0
+    """
+    saved, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(500)),
+        clock(),
+    )
+
+    entry = service.delete_entry(
+        session,
+        flat.rabbi,
+        saved.id,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+        clock(),
+    )
+
+    assert entry.month_total == Decimal(0)
+    november = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert (november.entries, november.total) == ([], Decimal(0))
+
+
+@pytest.mark.parametrize("source", ["held cash", "money given"])
+def test_deleted_fund_groceries_give_the_cash_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, source: str
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳500 of the grocery fund and spent ৳450 of
+          it on groceries, saved confirmed; or Shusil gave Maruf ৳500 and
+          Maruf spent ৳450 of it on groceries still waiting
+    WHEN  the groceries are deleted by whoever bought them
+    THEN  the buyer can spend ৳500 again
+    """
+    if source == "held cash":
+        buyer, paid_from = flat.hijam, PaidFrom.GROCERY_FUND
+        holding(session, funds, buyer, "500", clock)
+        cash_of = service.held_cash
+    else:
+        buyer, paid_from = flat.maruf, PaidFrom.GIVEN
+        shusil_gave_maruf_500(session, flat, funds, clock)
+        cash_of = service.given_cash
+    entry, _ = service.record_groceries(
+        session,
+        buyer,
+        groceries(a_receipt(session, buyer), paid_from=paid_from),
+        clock(),
+    )
+
+    service.delete_entry(
+        session, buyer, entry.id, DeleteIn(reason=DeleteReason.OTHER), clock()
+    )
+
+    assert cash_of(session, funds.grocery.id, buyer.id) == Decimal(500)
+
+
+@pytest.mark.parametrize("case", ["another's waiting", "own confirmed", "own rejected"])
+def test_a_member_deleting_anothers_or_a_decided_entry_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today: waiting, confirmed by Rabbi or
+          rejected by Rabbi
+    WHEN  Shusil (member) deletes the waiting ones, or Maruf deletes his
+          confirmed or rejected ones
+    THEN  it is refused with 403, and they are not deleted
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    deleter = flat.maruf
+    if case == "another's waiting":
+        deleter = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if case == "own confirmed":
+        service.confirm_entry(session, flat.rabbi, entry_id, clock())
+    if case == "own rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.delete_entry(
+            session, deleter, entry_id, DeleteIn(reason=DeleteReason.OTHER), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only the owner or a manager deletes this; its sender only while it waits.",
+    )
+    assert session.get_one(Entry, entry_id).status != EntryStatus.DELETED
+
+
+@pytest.mark.parametrize(
+    ("action", "message"),
+    [
+        ("confirm", "This entry is already deleted."),
+        ("reject", "This entry is already deleted."),
+        ("withdraw", "This entry is already deleted."),
+        ("edit", "This entry is already deleted."),
+        ("delete", "This entry is already deleted."),
+        ("delete money put in", "Only groceries can be deleted."),
+    ],
+)
+def test_a_deleted_entry_is_never_decided_edited_or_deleted_again(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    action: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf deleted his ৳450 of groceries while they waited; or Maruf
+          put ৳2,000 in for Hijam, waiting
+    WHEN  Rabbi confirms, rejects or deletes the groceries, or Maruf
+          withdraws or edits them; or Rabbi deletes the money put in
+    THEN  it is refused with 409 and that message
+    """
+    receipt = a_receipt(session, flat.maruf)
+    if action == "delete money put in":
+        entry, _ = service.record_fund_in(
+            session, flat.maruf, money_in(receipt, funds, flat.hijam), clock()
+        )
+    else:
+        entry, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+        service.delete_entry(
+            session, flat.maruf, entry.id, DeleteIn(reason=DeleteReason.OTHER), clock()
+        )
+    reason = RejectIn(reason=RejectReason.OTHER)
+    delete = DeleteIn(reason=DeleteReason.OTHER)
+    act = {
+        "confirm": lambda: service.confirm_entry(
+            session, flat.rabbi, entry.id, clock()
+        ),
+        "reject": lambda: service.reject_entry(
+            session, flat.rabbi, entry.id, reason, clock()
+        ),
+        "withdraw": lambda: service.withdraw_entry(
+            session, flat.maruf, entry.id, clock()
+        ),
+        "edit": lambda: service.edit_groceries(
+            session, flat.maruf, entry.id, edited(receipt.id), clock()
+        ),
+        "delete": lambda: service.delete_entry(
+            session, flat.rabbi, entry.id, delete, clock()
+        ),
+        "delete money put in": lambda: service.delete_entry(
+            session, flat.rabbi, entry.id, delete, clock()
+        ),
+    }[action]
+
+    with pytest.raises(HTTPException) as refused:
+        act()
 
     assert (refused.value.status_code, refused.value.detail) == (409, message)

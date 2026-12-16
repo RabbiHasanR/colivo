@@ -20,6 +20,7 @@ from app.modules.ledger.constants import (
     NOT_YOUR_MONEY_IN,
 )
 from app.modules.ledger.schemas import (
+    DeleteIn,
     EntriesOut,
     EntryOut,
     FundInIn,
@@ -160,6 +161,26 @@ def edit_groceries(
     edited = service.edit_groceries(session, membership, entry_id, data, clock())
     set_response_message(request, "Groceries saved")
     return edited
+
+
+@router.post("/entries/{entry_id}/delete")
+def delete_entry(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: DeleteIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Delete groceries with a reason; they leave every total (B42).
+
+    Who may delete them is checked in the service: it depends on the entry.
+    """
+    deleted = service.delete_entry(session, membership, entry_id, data, clock())
+    set_response_message(request, "Entry deleted")
+    response.status_code = 200
+    return deleted
 
 
 @router.post("/entries/{entry_id}/confirm")

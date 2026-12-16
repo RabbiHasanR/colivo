@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
 from app.modules.ledger.models import (
+    DeleteReason,
     Entry,
     EntryItem,
     EntryKind,
@@ -303,4 +304,35 @@ def test_an_item_has_a_name_a_price_above_0_and_its_own_place(
     session.add(EntryItem(entry_id=entry.id, **(fields | item)))
 
     with pytest.raises(IntegrityError, match=constraint):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"status": EntryStatus.DELETED}, "ck_entry_deleted"),
+        ({"delete_reason": DeleteReason.OTHER}, "ck_entry_deleted"),
+        (
+            {
+                "status": EntryStatus.DELETED,
+                "delete_reason": DeleteReason.OTHER,
+                "delete_note": "x" * 201,
+            },
+            "ck_entry_delete_note",
+        ),
+    ],
+    ids=["deleted with no reason", "a reason while waiting", "a 201-character note"],
+)
+def test_a_delete_reason_goes_with_the_deleted_status_only(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting grocery entry
+    WHEN  it is saved deleted with no reason, with a delete reason while it
+          waits, or with a delete note of 201 characters
+    THEN  the database refuses it
+    """
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
         session.flush()

@@ -104,6 +104,8 @@ class EntryStatus(StrEnum):
     CONFIRMED = "confirmed"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
+    # Taken out of every total and list, kept with its history (FR-96).
+    DELETED = "deleted"
 
 
 class RejectReason(StrEnum):
@@ -116,12 +118,22 @@ class RejectReason(StrEnum):
     OTHER = "other"
 
 
+class DeleteReason(StrEnum):
+    """Why groceries were deleted (FR-96)."""
+
+    ENTERED_TWICE = "entered_twice"
+    WRONG_AMOUNT = "wrong_amount"
+    WRONG_DATE = "wrong_date"
+    OTHER = "other"
+
+
 class Entry(TableBase, table=True):
     """One movement of money: the ledger's header row.
 
-    Never changed except its decision (status, who decided, when, why); each
-    decision is in ``change_log``. Its ``id`` comes from the client, so a
-    retried save is answered with the saved entry (NFR-08).
+    Never changed except its decision (status, who decided, when, why), or
+    while it waits an edit (B41); each is in ``change_log``. Its ``id``
+    comes from the client, so a retried save is answered with the saved
+    entry (NFR-08).
     """
 
     __table_args__ = (
@@ -129,12 +141,14 @@ class Entry(TableBase, table=True):
         check_in("status", EntryStatus),
         check_in("reject_reason", RejectReason),
         check_in("shared_from", SharedFrom),
+        check_in("delete_reason", DeleteReason),
         CheckConstraint("amount > 0", name="amount"),
         CheckConstraint(
             "pocket_part >= 0 AND pocket_part <= amount", name="pocket_part"
         ),
         short_text_check("note", optional=True, max_length=NOTE_MAX),
         short_text_check("reject_note", optional=True, max_length=NOTE_MAX),
+        short_text_check("delete_note", optional=True, max_length=NOTE_MAX),
         # A shared part says whose cash paid it; none means all pocket.
         CheckConstraint(
             "(shared_from IS NULL) = (pocket_part = amount)", name="shared"
@@ -166,6 +180,10 @@ class Entry(TableBase, table=True):
         CheckConstraint("(decided_by IS NULL) = (decided_at IS NULL)", name="decided"),
         CheckConstraint(
             "(status = 'rejected') = (reject_reason IS NOT NULL)", name="rejected"
+        ),
+        # A delete needs a reason (FR-96).
+        CheckConstraint(
+            "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
         ),
         # The cost per meal and the Expenses total: a month's confirmed groceries.
         Index(
@@ -226,6 +244,10 @@ class Entry(TableBase, table=True):
     )
     reject_reason: RejectReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     reject_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Why it was deleted, and a note (FR-96); who and when are decided_by
+    # and decided_at.
+    delete_reason: DeleteReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    delete_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
 
 
 class EntryItem(AppendOnlyBase, table=True):

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
 from app.modules.ledger.models import (
+    DeleteReason,
     EntryKind,
     EntryStatus,
     FundKind,
@@ -197,6 +198,13 @@ class RejectIn(BaseModel):
     note: Note | None = None
 
 
+class DeleteIn(BaseModel):
+    """Why groceries are deleted, and an optional note (B42, FR-96)."""
+
+    reason: DeleteReason
+    note: Note | None = None
+
+
 class MemberRef(BaseModel):
     """A member an entry names."""
 
@@ -254,9 +262,9 @@ class HistoryOut(BaseModel):
     action: HistoryAction
     # What an edit changed; none for the others.
     changes: list[ChangeOut] = []
-    # Why it was rejected.
-    reason: RejectReason | None = None
-    # The note of a rejection, or why an edit was made.
+    # Why it was rejected or deleted.
+    reason: RejectReason | DeleteReason | None = None
+    # The note of a rejection or a delete, or why an edit was made.
     note: str | None = None
 
 
@@ -302,6 +310,9 @@ class EntryOut(BaseModel):
     decided_at: datetime | None
     reject_reason: RejectReason | None
     reject_note: str | None
+    # Why it was deleted, and a note (B42).
+    delete_reason: DeleteReason | None
+    delete_note: str | None
     # What the one asking may do with it.
     can_confirm: bool
     can_withdraw: bool

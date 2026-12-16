@@ -49,6 +49,7 @@ from app.modules.ledger.constants import (
     NOT_HOLDER_CONFIRMS,
     NOT_SENDER,
     NOT_WAITING,
+    NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
     OWN_ENTRY,
     RECEIPT_USED,
@@ -66,6 +67,7 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    DeleteIn,
     EntriesOut,
     EntryField,
     EntryOut,
@@ -1284,6 +1286,8 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         decided_at=entry.decided_at,
         reject_reason=entry.reject_reason,
         reject_note=entry.reject_note,
+        delete_reason=entry.delete_reason,
+        delete_note=entry.delete_note,
         can_confirm=entry.status == EntryStatus.WAITING and is_confirmer(entry, viewer),
         can_withdraw=(
             entry.status == EntryStatus.WAITING and entry.created_by == viewer.id
@@ -1325,11 +1329,81 @@ def may_delete(entry: Entry, viewer: Membership) -> bool:
     Returns:
         True when they may.
     """
-    if entry.kind != EntryKind.GROCERY:
+    if entry.kind != EntryKind.GROCERY or entry.status == EntryStatus.DELETED:
         return False
     if viewer.role in STAFF:
         return True
     return entry.created_by == viewer.id and entry.status == EntryStatus.WAITING
+
+
+def delete_entry(
+    session: Session,
+    deleter: Membership,
+    entry_id: uuid.UUID,
+    data: DeleteIn,
+    now: datetime,
+) -> EntryOut:
+    """Delete groceries with a reason: they leave every total (B42, FR-96).
+
+    Soft: the row stays, deleted, with its page and history. Who confirmed
+    it before stays in the history.
+
+    Args:
+        session: The database session.
+        deleter: Its sender while it waits; the owner or a manager.
+        entry_id: The entry.
+        data: Why, and an optional note.
+        now: The current time.
+
+    Returns:
+        The deleted entry, with its history and its month's confirmed
+        groceries now (B37).
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for a member
+            deleting another's or a decided entry; 409 for one already
+            deleted, or anything but groceries.
+    """
+    entry = get_entry(session, deleter.home_id, entry_id, lock=True)
+    senders = entry.created_by == deleter.id and entry.status == EntryStatus.WAITING
+    if deleter.role not in STAFF and not senders:
+        raise HTTPException(403, NOT_YOUR_DELETE)
+    if entry.status == EntryStatus.DELETED:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+    if entry.kind != EntryKind.GROCERY:
+        raise HTTPException(409, GROCERIES_ONLY.format(what="deleted"))
+    # Read back from the database, the status is a plain string. A
+    # rejection's reason and note move to the history (CHECK `rejected`).
+    old_values = {
+        "status": str(entry.status),
+        "reject_reason": entry.reject_reason and str(entry.reject_reason),
+        "reject_note": entry.reject_note,
+    }
+    entry.status = EntryStatus.DELETED
+    entry.decided_by, entry.decided_at = deleter.id, now
+    entry.reject_reason, entry.reject_note = None, None
+    entry.delete_reason, entry.delete_note = data.reason, data.note
+    new_values = {
+        "status": EntryStatus.DELETED.value,
+        "delete_reason": data.reason.value,
+    }
+    if data.note:
+        new_values |= {"delete_note": data.note}
+    session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=deleter.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.DELETE,
+        old_values={key: value for key, value in old_values.items() if value},
+        new_values=new_values,
+    )
+    session.commit()
+    return with_month_total(
+        session, deleter.home_id, entry_page(session, entry, deleter)
+    )
 
 
 def read_entry(session: Session, viewer: Membership, entry_id: uuid.UUID) -> EntryOut:
@@ -1420,8 +1494,8 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
             row
             | {
                 "action": new["status"],
-                "reason": new.get("reject_reason"),
-                "note": new.get("reject_note"),
+                "reason": new.get("reject_reason") or new.get("delete_reason"),
+                "note": new.get("reject_note") or new.get("delete_note"),
             }
         )
     old = change.old_values or {}
@@ -1701,7 +1775,8 @@ def month_entries(
 ) -> EntriesOut:
     """A month's entries for Expenses, latest first, with its total (B6).
 
-    Every member sees every entry of the home (the mission's openness).
+    Every member sees every entry of the home (the mission's openness);
+    deleted ones are left out (B42).
 
     Args:
         session: The database session.
@@ -1723,6 +1798,8 @@ def month_entries(
             Entry.home_id == home.id,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
+            # A deleted entry is only on its own page (B42).
+            Entry.status != EntryStatus.DELETED,
         )
         .order_by(
             col(Entry.occurred_on).desc(),

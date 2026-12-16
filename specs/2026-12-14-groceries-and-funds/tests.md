@@ -468,14 +468,14 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 
 ### B42 — Groceries are deleted with a reason; they leave every total
 
-- [x] T42.1 unit — `test_the_sender_deletes_their_waiting_groceries_with_a_reason` (deleted, "entered_twice" and a note, `decided_by` and `decided_at`; a `change_log` delete row with the old status, the reason and the note)
-- [x] T42.2 unit — `test_the_owner_or_a_manager_deletes_groceries_whatever_their_status` (parametrised: waiting, confirmed, rejected, withdrawn; a confirmed entry's confirmer stays in its history)
-- [x] T42.3 unit — `test_a_deleted_entry_leaves_the_months_list_and_total` (৳500 confirmed then deleted: not in `month_entries`; the month's confirmed groceries ৳0; the answer's `month_total` ৳0)
-- [x] T42.4 unit — `test_deleted_fund_groceries_give_the_cash_back` (pins it; parametrised: held cash, money given)
-- [x] T42.5 unit — `test_a_member_deleting_anothers_or_a_decided_entry_is_refused` (403; parametrised: another's waiting entry, their own confirmed or rejected one)
-- [x] T42.6 unit — `test_a_deleted_entry_is_never_decided_edited_or_deleted_again` (409; parametrised: confirm, reject, withdraw, edit, delete; and deleting money put in is 409)
-- [x] T42.7 unit (test_models) — `test_a_delete_reason_goes_with_the_deleted_status_only` (the CHECKs; parametrised: deleted with no reason, a reason on a waiting entry, a 201-character note)
-- [x] T42.8 integration — `POST /api/v1/entries/{id}/delete` answers 200 deleted with `month_total` and `history`; no reason, or a 201-character note, answers 422
+- [x] T42.1 unit — `test_the_sender_deletes_their_waiting_groceries_with_a_reason` (deleted, "entered_twice" and a note, `decided_by` and `decided_at`; a `change_log` delete row with the old status, the reason and the note) ✅
+- [x] T42.2 unit — `test_the_owner_or_a_manager_deletes_groceries_whatever_their_status` (parametrised: waiting, confirmed, rejected, withdrawn; a confirmed entry's confirmer stays in its history; found while building: deleting a rejected entry moves its reject reason and note to the history, as CHECK `rejected` allows a reason only on a rejected row) ✅
+- [x] T42.3 unit — `test_a_deleted_entry_leaves_the_months_list_and_total` (৳500 confirmed then deleted: not in `month_entries`; the month's confirmed groceries ৳0; the answer's `month_total` ৳0) ✅
+- [x] T42.4 unit — `test_deleted_fund_groceries_give_the_cash_back` (pins it; parametrised: held cash, money given) ✅
+- [x] T42.5 unit — `test_a_member_deleting_anothers_or_a_decided_entry_is_refused` (403; parametrised: another's waiting entry, their own confirmed or rejected one) ✅
+- [x] T42.6 unit — `test_a_deleted_entry_is_never_decided_edited_or_deleted_again` (409; parametrised: confirm, reject, withdraw, edit, delete; and deleting money put in is 409) ✅
+- [x] T42.7 unit (test_models) — `test_a_delete_reason_goes_with_the_deleted_status_only` (the CHECKs; parametrised: deleted with no reason, a reason on a waiting entry, a 201-character note) ✅
+- [x] T42.8 integration — `POST /api/v1/entries/{id}/delete` answers 200 deleted with `month_total` and `history`; no reason, or a 201-character note, answers 422 ✅
 - [x] T42.9 web integration — the delete dialog offers Entered twice, Wrong amount, Wrong date and Other, a note, and "It leaves every total. Its history keeps it."; Delete sends the reason and note; Cancel sends nothing; the API's refusal (403, 404, 409) shows and the dialog stays open (loop over cases)
 - [x] T42.10 web unit — a delete takes the entry out of the month on screen and out of Needs you, sets the total from the answer, marks Meals stale, and shows the deleted entry on the page; no second read
 - [x] T42.11 web integration — a deleted entry's status reads "Deleted · Entered twice" with its note
