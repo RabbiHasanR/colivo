@@ -553,7 +553,38 @@ decisions apply.
 - **Entries are never updated** except their decision (`status`,
   `decided_by`, `decided_at`, `reject_reason`, `reject_note`), each in
   `change_log` (`entity = entry`). No edit, correction or delete until
-  Phases 5 and 8.
+  Phases 5 and 8. _Changed on 16 Dec 2026: see below._
+
+### Entry items, editing and deleting _(agreed 16 Dec 2026)_
+
+From the manual check of Phase 4 group 2, before the merge (groups 8–9;
+FR-96, FR-103). The [ledger](#money-storage-a-ledger-agreed-17-nov-2026)
+rule stands for **confirmed** entries: they are never updated, and their
+corrections are Phase 5's linked entries.
+
+- **`entry_item`:** groceries can be priced items (`entry_id`,
+  `position`, `name`, `price`), 1–50 per entry, every one priced. With
+  items, `entry.amount` is their sum, set by the backend, and `entry.note`
+  is empty; the single-amount form keeps its items in `note`. One of the
+  two is checked by the service (a CHECK can't see another table).
+  Replaces 1a for priced items. Rejected: a JSON column (the database
+  can't check a price or a name).
+- **Editing a waiting entry** updates its row in place and replaces its
+  `entry_item` rows; the old values, items included, are in `change_log`
+  (`action = update`). Waiting entries count nowhere but in the spender's
+  locked cash, which the edit checks again under the same row lock.
+  Rejected: a new linked entry for each edit of a waiting entry (nothing
+  confirmed is overwritten, so there is nothing to keep apart).
+- **Deleting is soft (FR-96):** `status` gains `deleted`, with
+  `delete_reason` (`entered_twice`, `wrong_amount`, `wrong_date`, `other`)
+  and `delete_note`; who and when are `decided_by` and `decided_at`, the
+  earlier decision staying in `change_log`. Only `waiting` and `confirmed`
+  rows count anywhere, so a deleted entry leaves every total and gives any
+  fund cash back to its spender. Groceries only for now: deleting money put
+  in, given or handed over could leave someone's cash below ৳0. Rejected: a
+  hard delete (the proof of who paid what, and the receipt's link, would
+  go), and a cancelling linked entry (a status does the same while totals
+  read only confirmed rows; Phase 5 may revisit with corrections).
 
 ### Current home per request _(agreed 22 Nov 2026)_
 
@@ -906,6 +937,7 @@ erDiagram
   membership |o--o{ entry : "holder: receiver, giver"
   membership ||--o{ entry : "created or decided by"
   attachment |o--o| entry : receipt
+  entry ||--o{ entry_item : items
 
   person {
     uuid id PK
@@ -1154,6 +1186,15 @@ erDiagram
     timestamptz decided_at
     text reject_reason
     text reject_note
+    text delete_reason
+    text delete_note
+  }
+  entry_item {
+    uuid id PK
+    uuid entry_id FK
+    smallint position
+    text name
+    numeric price
   }
   membership_period {
     uuid id PK
@@ -1768,16 +1809,35 @@ Group 3 migration.
 | `fund_keeper(fund_id, membership_id) WHERE ended_on IS NULL` UNIQUE | One current link per fund and member; who holds this fund |
 | `fund_keeper(home_id, membership_id)`                               | Which funds a member keeps (holders, the removal check)   |
 
+### entry_item _(Phase 4 group 8, planned)_
+
+An entry's priced items
+([Entry items, editing and deleting](#entry-items-editing-and-deleting-agreed-16-dec-2026)).
+Replaced, never edited, while its entry waits; never changed after.
+
+| Column     | Type          | Null | Default | Constraint                              | Why                                 |
+| ---------- | ------------- | ---- | ------- | --------------------------------------- | ----------------------------------- |
+| id         | uuid          | no   | UUIDv7  | PK                                      | —                                   |
+| entry_id   | uuid          | no   | —       | FK `entry`                              | Whose item                          |
+| position   | smallint      | no   | —       | UNIQUE `(entry_id, position)`, `>= 0`   | The order typed                     |
+| name       | text          | no   | —       | CHECK 1–100 characters after trim       | "Rice"                              |
+| price      | numeric(12,2) | no   | —       | CHECK `price > 0`                       | The entry's amount is their sum     |
+| created_at | timestamptz   | no   | `now()` | —                                       | —                                   |
+
+The UNIQUE index on `(entry_id, position)` serves reading an entry's items.
+
 ### entry _(Phase 4, planned)_
 
 One movement of money: the ledger's header table
 ([Ledger shape](#ledger-shape-one-header-table-agreed-19-nov-2026),
 [Groceries and funds](#groceries-and-funds-agreed-14-dec-2026)). Only
 `confirmed` rows count. Never updated except its decision; every confirm,
-reject and withdraw is in `change_log` (`entity = entry`). Built up over the
+reject, withdraw, edit of a waiting entry and delete is in `change_log`
+(`entity = entry`). Built up over the
 Phase 4 groups: group 2 creates it for `grocery`; group 4 adds
 `shared_from`, `fund_id`, `holder_id` and `fund_in`; group 5 adds `give`,
-`handover` and `given`; group 6 adds `to_fund_id`.
+`handover` and `given`; group 6 adds `to_fund_id`; group 9 adds `deleted`,
+`delete_reason` and `delete_note`.
 
 | Column        | Type          | Null | Default            | Constraint                                                                                                                                                              | Group | Why                                                                                        |
 | ------------- | ------------- | ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------ |
@@ -1794,12 +1854,14 @@ Phase 4 groups: group 2 creates it for `grocery`; group 4 adds
 | holder_id     | uuid          | yes  | —                  | FK `membership`; not null for `fund_in`, `give`, `handover`; CHECK `holder_id <> member_id` for `give` and `handover` (group 6: unless `to_fund_id` is set)             | 4     | The other side: who received money put in, who gave grocery money, who receives a handover |
 | note          | text          | yes  | —                  | CHECK 1–200 characters after trim                                                                                                                                       | 2     | Groceries' items (required by the API for `grocery`); a note on the others                 |
 | receipt_id    | uuid          | yes  | —                  | FK `attachment`, UNIQUE; CHECK not null for `grocery` and `fund_in`                                                                                                     | 2     | FR-74; optional proof on a handover                                                        |
-| status        | text          | no   | —                  | CHECK from `EntryStatus` (`waiting`, `confirmed`, `rejected`, `withdrawn`)                                                                                              | 2     | Only `confirmed` counts (FR-75)                                                            |
+| status        | text          | no   | —                  | CHECK from `EntryStatus` (`waiting`, `confirmed`, `rejected`, `withdrawn`; `deleted` group 9)                                                                           | 2     | Only `confirmed` counts (FR-75)                                                            |
 | created_by    | uuid          | no   | —                  | FK `membership`                                                                                                                                                         | 2     | Who entered it decides who confirms it (FR-75)                                             |
 | decided_by    | uuid          | yes  | —                  | FK `membership`                                                                                                                                                         | 2     | Who confirmed, rejected or withdrew it; null when saved confirmed                          |
 | decided_at    | timestamptz   | yes  | —                  | CHECK `(decided_by IS NULL) = (decided_at IS NULL)`                                                                                                                     | 2     | When                                                                                       |
 | reject_reason | text          | yes  | —                  | CHECK from `RejectReason` (`amount_mismatch`, `receipt_unclear`, `not_received`, `wrong_purpose`, `other`); CHECK `(status = 'rejected') = (reject_reason IS NOT NULL)` | 2     | FR-91                                                                                      |
 | reject_note   | text          | yes  | —                  | CHECK 1–200 characters after trim                                                                                                                                       | 2     | FR-91's optional note                                                                      |
+| delete_reason | text          | yes  | —                  | CHECK from `DeleteReason` (`entered_twice`, `wrong_amount`, `wrong_date`, `other`); CHECK `(status = 'deleted') = (delete_reason IS NOT NULL)`                          | 9     | FR-96: a delete needs a reason                                                             |
+| delete_note   | text          | yes  | —                  | CHECK 1–200 characters after trim                                                                                                                                       | 9     | The delete's optional note                                                                 |
 
 | Index                                                          | Serves                                                               |
 | -------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -1842,3 +1904,4 @@ Phase 4 groups: group 2 creates it for `grocery`; group 4 adds
 | Phase 3c (11 Dec 2026)    | Planned: new `absence` (group 2: `approved`, `cancelled`; group 4: `pending`, `declined`, `decided_by`, `decided_at`); `change_log` gains `absence`. Meals written as entries (own 0, Not eating) with one guard on defaults; requests are pending rows; cancelling keeps the row. Rejected: away days read live in every meal query, an `absence_request` table, deleting cancelled rows                                                                                                                                                                                                                                                   |
 | Phase 3c (built)          | Built in `ef55b0af52de_away_days` (`absence` with `approved`, `cancelled`; `ix_absence_home_id_last_day` partial on approved, `ix_absence_membership_id_first_day`; `change_log` gains `absence`) and `d302aecf25f0_away_requests` (`pending`, `declined`, `decided_by`, `decided_at`, `ck_absence_decided`, `ix_absence_home_id_pending`), matching the table above; Phase 3b data migrates unchanged. Group 6 (Home's away line and buttons) added no column                                                                                                                                                                              |
 | Phase 4 (14 Dec 2026)     | Planned: new `entry` (group 2: `grocery`; group 4: `shared_from`, `fund_id`, `holder_id`, `fund_in`; group 5: `give`, `handover`, `given`; group 6: `to_fund_id`), `fund` and `fund_keeper` (group 3, with two funds for every existing home); `attachment.purpose` gains `receipt`; `change_log` gains `entry` and `fund_keeper`. Entry ids sent by the client; items in `entry.note`; the receipt as `entry.receipt_id`; the cap under a lock on the spender's row; the month from `occurred_on`. Rejected: `entry_grocery` and `entry_attachment` now, a cached `holder_cash`, a `month_start` column                                    |
+| Phase 4 (16 Dec 2026)     | Planned (second Gate 0, groups 8–9, after the group 2 manual check): new `entry_item` (priced items, the amount their sum); `entry.status` gains `deleted`, with `delete_reason` and `delete_note`; a waiting entry is edited in place, its old values in `change_log`. Rejected: a JSON items column, a hard delete, a cancelling entry |

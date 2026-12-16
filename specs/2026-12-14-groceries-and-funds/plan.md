@@ -300,7 +300,158 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
   groceries and the cost per meal changes on Meals; Shusil hands the rest
   to the owner, who confirms, then removes her as keeper.
 
-## 7. Verify and document
+## 7. No second read after saving (added 16 Dec 2026)
+
+From the manual check of group 2: groups 7–10 are built before group 11,
+and Phase 4 is merged only after them.
+
+- **Behaviours:** B37.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_saving_confirmed_groceries_answers_the_months_new_total`;
+  web `web/tests/acceptance/groceries-test.ts` › the owner saves groceries
+  and the total changes with no second read.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/service.py`: the month's confirmed grocery total for an entry's
+  date (the one `GET /entries` already uses).
+- `ledger/router.py`: `POST /entries/groceries` and
+  `POST /entries/{entry_id}/confirm` answer `meta.total`.
+- Tests in `backend/tests/ledger/test_api.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `services/entries.ts`: `saveGroceries` and `confirm` put a confirmed
+  entry in the cached month in its place (as `showWaiting`) and set the
+  total from the answer; `totalsChanged` no longer reads the month, only
+  marks the meal month stale. **Tests that change:** T2.4 (a confirmed save
+  reads the month again).
+
+## 8. Items with prices (added 16 Dec 2026)
+
+- **Behaviours:** B38, B39.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_groceries_saved_as_priced_items_count_their_sum`;
+  web `web/tests/acceptance/groceries-test.ts` › a member adds groceries as
+  three priced items.
+- **Tables:** `entry_item` (new: `id`, `entry_id`, `position`, `name`,
+  `price`, `created_at`; UNIQUE `(entry_id, position)`; CHECK `price > 0`,
+  name 1–100), in `backend/alembic/versions/<rev>_entry_items.py`.
+
+### Backend
+
+- `ledger/models.py`: `EntryItem`; the group's migration.
+- `ledger/schemas.py`: `LineIn` (`name`, `price`); `GroceryIn` takes
+  `amount` and `items`, or `lines`, never both (a `model_validator`);
+  `EntryOut.lines`.
+- `ledger/service.py`: record groceries with lines (amount = their sum,
+  then the same paid-from, split and cap path); list and read entries with
+  their lines (one query for the month, not one per entry).
+- Tests in `backend/tests/ledger/{test_service,test_api,test_models}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `components/expenses/add-groceries.gts`: **+ Add item** lines (name,
+  price, ×), the Amount turning into the running sum once a line exists;
+  sends `lines` instead of `amount` and `items`.
+- `utils/entries.ts`: an entry's item names for rows and Needs you; the
+  running sum (display only, the one sum the web makes).
+- Tests in `web/tests/unit/utils/…`,
+  `web/tests/integration/components/expenses/…` and the acceptance test.
+
+## 9. The entry page, editing and deleting (added 16 Dec 2026)
+
+- **Behaviours:** B40–B42.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both`;
+  web `web/tests/acceptance/entry-test.ts` › a member opens their waiting
+  entry, edits it and deletes it.
+- **Tables:** `entry.status` gains `deleted`; `entry` gains `delete_reason`
+  and `delete_note` with CHECK `(status = 'deleted') = (delete_reason IS NOT
+  NULL)`; the confirmed and waiting indexes are unchanged (a deleted entry
+  is neither), in `backend/alembic/versions/<rev>_entry_delete.py`.
+
+### Backend
+
+- `ledger/models.py`: `EntryStatus.DELETED`, `DeleteReason`, the columns
+  and CHECKs; the group's migration.
+- `ledger/schemas.py`: `GroceryEditIn`, `DeleteIn`, `HistoryOut`;
+  `EntryOut` gains `delete_reason`, `delete_note`, `can_edit`,
+  `can_delete`.
+- `ledger/service.py`: read one entry with its history (from
+  `history/`); edit a waiting grocery entry (who may, the cap again under
+  the buyer's lock not counting the entry, replace its lines, `change_log`
+  with old and new values); delete (who may, by status; reason; history);
+  the month's list leaves deleted entries out; cash per holder already
+  counts only waiting and confirmed spends (a test pins it).
+- `ledger/router.py`: `GET /entries/{entry_id}`, `PUT /entries/{entry_id}`,
+  `POST /entries/{entry_id}/delete`.
+- Tests in `backend/tests/ledger/{test_service,test_api,test_models}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `router.ts`: `authenticated/expenses/entry` at `/expenses/entries/:id`.
+- `data/builders/entries.ts`: get, edit and delete; `services/entries.ts`:
+  edit and delete update the cached entry from the answer (a deleted one
+  leaves the cached month; a confirmed one marks totals as group 7).
+- `components/expenses/entry-page.gts` (`WebEntryHistory.html`): the entry
+  card, items, receipt, status, Edit, Delete, Confirm, Reject, Withdraw,
+  the History table; `delete-dialog.gts` (reasons, note).
+- `components/expenses/add-groceries.gts`: filled from an entry for Edit,
+  sending `PUT`.
+- `components/expenses/groceries-page.gts`: a row opens the entry page;
+  Needs you's entry rows gain **Details ›**.
+- Tests in `web/tests/integration/components/expenses/…` and the
+  acceptance test.
+
+## 10. Home: quick add and Your entries (added 16 Dec 2026)
+
+- **Behaviours:** B43, B44.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_my_rejected_and_deleted_entries_are_my_updates`;
+  web `web/tests/acceptance/groceries-test.ts` › a member adds groceries from
+  Home and later sees them rejected on Home.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/constants.py`: `ENTRY_UPDATES_DAYS = 30`.
+- `ledger/service.py`: my entries someone else rejected or deleted since
+  then, latest first.
+- `ledger/router.py`: `GET /entries/updates`.
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `components/home/quick-actions.gts`: **Add groceries** opening
+  `add-groceries.gts` in a dialog.
+- `components/home/your-entries.gts`; the index route reads
+  `GET /entries/updates` on every visit (as Needs you).
+- Tests in `web/tests/integration/components/home/…` and the acceptance
+  test.
+- **End-to-end:** `web/e2e/groceries-and-funds.spec.ts` gains: Maruf adds
+  priced items from Home, edits one, Hijam rejects it, Maruf sees it on
+  Your entries; the owner deletes a confirmed entry and the cost per meal
+  drops.
+
+## 11. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks
@@ -310,8 +461,8 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
 - `specs/tech-stack.md`: **Decided in Phase 4** (the `ledger` module
   replacing the planned `groceries` and `payments`; entries with
   client-made ids; the cap under the spender's row lock; cash per holder
-  summed from entries); **Known limitations** (no edit, correction or delete
-  of an entry until Phases 5 and 8; no payment method on money put in; the
+  summed from entries); **Known limitations** (only a waiting entry is edited
+  and only groceries are deleted until Phase 5's corrections; no payment method on money put in; the
   home fund gets cash only from the grocery fund until Phase 5; nobody is
   told until the Inbox, Phase 8); remove "Cost per meal shows '—'".
 - `colivo-design/requirements.md`: change lines where the build differs

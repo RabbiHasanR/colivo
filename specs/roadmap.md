@@ -280,6 +280,17 @@ After this phase, groceries are recorded with who paid and from where.
   (FR-104, decided 22 Nov 2026 for the Manager role). Phase 5 adds payments
   waiting for them to the same check.
 
+### Fixing entries (added 16 Dec 2026, from the group 2 manual check)
+
+- Groceries as **priced items**; the amount is their sum.
+- The **entry page** with its history; a **waiting** entry is edited by its
+  sender, the owner or a manager (moved here from Phase 5).
+- **Deleting groceries** (soft, with a reason, FR-96): the sender while it
+  waits, the owner or a manager any (moved here from Phase 8; other kinds
+  later).
+- Home: quick **Add groceries**, and **Your entries** showing a member
+  their rejected or deleted entries until the Inbox.
+
 ## Phase 5 — Bills, payments and confirmation ⏳ Not started
 
 `[backend] [web]`
@@ -395,7 +406,8 @@ After this phase, everyone sees what needs them and nothing is lost.
 - **Inbox** per role: things to confirm and updates.
 - **Messages**: home group chat and one-to-one.
 - **History** on every entry; soft delete with a reason, per the deletion
-  rules.
+  rules (groceries' delete and entry page came in Phase 4). Home's **Your
+  entries** card (Phase 4) folds into the Inbox.
 - **Meal change requests notify** (asked for on 10 Dec 2026): when a
   member asks, the owner and managers get a notification; when one of
   them approves or declines, the member gets one with the answer. Then

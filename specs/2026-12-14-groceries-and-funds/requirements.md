@@ -86,19 +86,34 @@ Technical rules: [tech-stack.md](../tech-stack.md); schema:
 - **The Funds page** and the holders' cards on Home
   ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
 
+Added after the manual check of group 2 (16 Dec 2026), before Phase 4 is
+merged (groups 7–10):
+
+- **Saving reads nothing twice:** saving or confirming groceries answers the
+  month's new total, so Expenses needs no second read.
+- **Items with prices:** groceries can be a list of items, each with a name
+  and a price; the amount is their sum.
+- **The entry page:** a row opens the entry, with its items, receipt and
+  history; a waiting entry can be edited; a grocery entry can be deleted
+  with a reason (FR-96, FR-103's "while it waits").
+- **Home:** a quick Add groceries, and "Your entries" telling a member
+  that their entry was rejected or deleted, until the Inbox (Phase 8).
+
 **Out of scope**
 
 - The I paid screen and its other purposes (rent, utilities, general
   payment, deposit), bills, bills to pay and money given for a bill: Phase 5.
-- Fixing and resending a rejected entry, editing a waiting entry,
-  corrections, returns, refunds: Phase 5. Deleting an entry: Phase 8.
+- Fixing and resending a rejected entry, corrections of a confirmed entry
+  (a member's request and the owner's or a manager's direct correction,
+  FR-103), returns, refunds: Phase 5. Deleting money put in, money given or
+  a handover: later (each needs a check that nobody's cash goes below ৳0).
 - Payment methods (bKash, cash) on money put in: Phase 5's I paid.
 - Members' credit and due shown as a balance, the statement, month close,
   opening balances and "carried at close": Phase 6.
 - Deposits, and the home fund's reserved deposit cash (free to spend):
   Phase 7.
-- The Inbox and notifying anyone: Phase 8. Needs you and the Waiting rows are
-  read when a page opens, as in Phase 3.
+- The Inbox and notifying anyone: Phase 8. Needs you, the Waiting rows and
+  Home's "Your entries" are read when a page opens, as in Phase 3.
 - Custom funds (the `custom` kind is reserved, never made).
 - The mobile app (`MemberBazar`, `Bazar`, `BazarBox`, `GiveBazar`,
   `SetBazarBox`).
@@ -110,7 +125,8 @@ Technical rules: [tech-stack.md](../tech-stack.md); schema:
 Who: every member, for themselves; the owner and managers, for anyone.
 
 - **Add groceries:** date (from the home's first month to today), amount
-  (above ৳0, paisa allowed), items (1–200 characters), a receipt
+  (above ৳0, paisa allowed) and items (1–200 characters), **or** a list of
+  1–50 items each with a name and a price (group 8), a receipt
   (screenshot or photo, required, FR-74) and, for the owner and managers,
   **Bought by** (any current member). Paid from **their pocket**: the whole
   amount is the pocket part, credited to the buyer (BR-6).
@@ -120,7 +136,64 @@ Who: every member, for themselves; the owner and managers, for anyone.
   away").
 - **A retried save never counts twice (NFR-08):** the client sends the
   entry's id; sending it again answers the saved entry.
-- Entries are never edited or deleted in this phase.
+- A waiting entry can be edited and a grocery entry deleted (group 9);
+  a confirmed entry is never edited in this phase (Phase 5's corrections).
+
+### Items with prices (group 8)
+
+Who: whoever records groceries.
+
+- **Two ways to fill the form:** one amount with the items written out (as
+  before), or **+ Add item** lines, each a name (1–100 characters) and a
+  price (above ৳0, paisa allowed); 1–50 lines, every line priced.
+- With lines, the backend sets the entry's amount to the sum of the prices;
+  the form shows the running sum while you type (display only: the saved
+  amount is the backend's). Paid from, the split and the cap work on that
+  sum as on a typed amount.
+- Expenses and Needs you name the items ("Rice, Oil, Chicken"); the entry
+  page lists each with its price.
+
+### The entry page, editing and deleting (group 9)
+
+Who: everyone opens an entry; editing and deleting as below.
+
+- **Open:** a row on Expenses, or **Details ›** on Needs you, opens
+  `/expenses/entries/:id` (`WebEntryHistory.html`): amount, date, bought
+  by, paid from, the items (with prices) or the description, the receipt,
+  the status (with the reject reason and note) and its **History** (When,
+  Who, Change, Reason) from `change_log`. Confirm, Reject and Withdraw are
+  here too, for whoever may use them.
+- **Edit (FR-103, while it waits):** the sender, the owner or a manager
+  edits a **waiting** grocery entry: date, amount or items, receipt, paid
+  from and the split. Bought by can't change (delete and enter it again).
+  It still waits; the cap is checked again under the buyer's lock, not
+  counting the entry itself; the history shows the old and new values. A
+  confirmed, rejected, withdrawn or deleted entry can't be edited (Phase 5
+  corrects confirmed entries).
+- **Delete (FR-96, soft):** with a reason (entered twice, wrong amount,
+  wrong date, other) and an optional note up to 200 characters. The sender
+  deletes their own **waiting** grocery entry; the owner or a manager
+  deletes **any** grocery entry that isn't deleted, waiting or confirmed.
+  A deleted entry leaves Expenses' list and every total: the cost per meal,
+  and any fund cash it spent goes back to the buyer. Its page and history
+  keep it ("Deleted by Rabbi · Entered twice"). Nothing deleted is ever
+  confirmed, edited or deleted again. There are no closed months yet
+  (Phase 6 stops deleting in a closed month).
+- **Withdraw stays as it is:** the sender takes back a waiting entry,
+  which stays in the list as Withdrawn; Delete is the way to remove one.
+
+### Home: quick add and "Your entries" (group 10)
+
+Who: everyone.
+
+- **Quick actions → Add groceries** on Home opens the Add groceries form in
+  a dialog, the same form as Expenses'. Saved, the dialog closes and Home's
+  figures show the entry.
+- **Your entries:** my entries that someone else rejected or deleted in the
+  last 30 days (`ENTRY_UPDATES_DAYS`), latest first: "Rabbi rejected your
+  groceries ৳450 · Amount doesn't match", with the note, each opening its
+  entry page. Read when Home opens; no card when there are none. The Inbox
+  replaces it in Phase 8.
 
 ### Confirming, rejecting and withdrawing
 
@@ -269,7 +342,9 @@ Who: everyone sees it.
 ### History
 
 Entries are append-only (FR-27): every confirm, reject and withdraw is a
-`change_log` row (`entity = entry`, with the reason). Every keeper added or
+`change_log` row (`entity = entry`, with the reason). From group 9 every edit
+of a waiting entry (old and new values, items included) and every delete
+(with its reason) is one too; the entry page reads them. Every keeper added or
 removed is a `change_log` row (`entity = fund_keeper`).
 
 ## Screens
@@ -281,14 +356,16 @@ still apply.
 
 | Screen                       | Design file                                                                         | Differences                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Expenses → Groceries         | `colivo-design/web/WebExpenses.html`                                                | No **Bills** tab (Phase 5). No "Correction pending" status (Phase 5). Paid from offers only the buyer's own sources; a member's form has no Bought by. Rows waiting for me have Confirm and Reject; my own waiting rows have Withdraw. A row's **Open** opens its receipt (the entry page `WebEntryHistory.html` is not in this phase). A member's form says "The owner or a manager confirms it before it counts." The Grocery fund tab and **Give money** arrive with groups 4 and 5 (agreed 14 Dec 2026, group 2 sketch). Add groceries has a **Date** field, which the design lacks: an entry may be dated from the home's first month to today (found while matching the design, 14 Dec 2026). Group 5: Paid from reads "Grocery money given (৳500)", with its amount like the grocery fund option, and "Grocery money given + my pocket" asks "From the money given (৳)"; the Source filter adds **Grocery money given** (the design shows only "Any source"); rows read "Grocery money given" or "Grocery money given + pocket" (agreed at Gate 2, 15 Dec 2026).                     |
+| Expenses → Groceries         | `colivo-design/web/WebExpenses.html`                                                | No **Bills** tab (Phase 5). No "Correction pending" status (Phase 5). Paid from offers only the buyer's own sources; a member's form has no Bought by. Rows waiting for me have Confirm and Reject; my own waiting rows have Withdraw. A row's **Open** opens its receipt (the entry page `WebEntryHistory.html` is not in this phase). A member's form says "The owner or a manager confirms it before it counts." The Grocery fund tab and **Give money** arrive with groups 4 and 5 (agreed 14 Dec 2026, group 2 sketch). Add groceries has a **Date** field, which the design lacks: an entry may be dated from the home's first month to today (found while matching the design, 14 Dec 2026). Group 5: Paid from reads "Grocery money given (৳500)", with its amount like the grocery fund option, and "Grocery money given + my pocket" asks "From the money given (৳)"; the Source filter adds **Grocery money given** (the design shows only "Any source"); rows read "Grocery money given" or "Grocery money given + pocket" (agreed at Gate 2, 15 Dec 2026). Groups 7–10 (16 Dec 2026): a row opens the entry page instead of its receipt; Add groceries gains **+ Add item** lines (name and price, a × to remove) under the single Items field, and the Amount shows their running sum, read-only, once a line is added (the design has one Items field) _(to approve at Gate 1)_; deleted entries are not listed.                     |
 | Expenses → Grocery fund      | `colivo-design/web/WebGroceryFund.html`                                             | No "From September · carried at close" card (Phase 6). No "member deposits … free to spend" line on the home fund (Phase 7). The Money put in table's How shows "credited to Maruf" without a payment method (Phase 5). **Put money in** opens a form here, not the I paid screen (Phase 5). Running low under ৳500 _(to approve at Gate 1)_. Agreed at the group 4 sketch (14 Dec 2026): it is the **Grocery fund** tab of Expenses, under Expenses' header and month picker, so its subtitle "Who holds the home's cash · grocery fund ৳140 · home fund ৳0" sits beside the tabs with **Put money in**; spends and money put in still waiting show a **Waiting** tag; roles read Owner, Manager, Fund keeper. Group 5 (agreed at the group 5 sketch, 15 Dec 2026): **In the fund** is the cash the holders hold; the subtitle's grocery fund total adds the money with shoppers. My own **With shoppers** row has **Hand back ›** (D4). While a hand-back waits, the row reads "৳80 handing back · waiting", which the design doesn't show (D6).                                          |
 | Give money                   | `colivo-design/web/WebGiveMoney.html`                                               | Only **For groceries · from the grocery fund**; "To pay a bill · from the home fund" waits for Phase 5. Who is shopping leaves out the giver, as a give to yourself is refused (D1). The hint drops "You keep ৳140" (that would be money arithmetic on the web) and starts "Maruf can spend up to ৳500 on groceries." only once a shopper and amount are chosen (D2). The subtitle and footer drop the bill halves: "Hand cash to a member who will shop. They can spend only what you give." and "Only the fund keeper or a manager gives grocery money." (D3). Who is shopping starts at "Choose who is shopping", so nobody is chosen by mistake _(found while matching the design, 15 Dec 2026; to confirm)_.                                                                                                                                                                                                                                                                                                                                                                           |
 | Hand over cash               | `colivo-design/web/WebHandover.html`                                                | Agreed at the group 6 sketch (16 Dec 2026): the hint drops "After Rabbi confirms: you ৳1,000 → ৳0" (money arithmetic on the web, as D2) and keeps "You hold only ৳140 of the grocery fund, so you can't hand over more."; the owner and managers get a **Where it goes** row (Same fund · To the home fund), which the design lacks, and Give it to then lists the other fund's holders with themselves; to themselves the button reads "Move ৳300 to the home fund". The amount stepper's middle can be typed. No note field (the design has only the photo). It opens at `/expenses/handover?fund=home` from the home fund card. |
 | Settings → Funds             | `colivo-design/web/WebSetGroceryFund.html`                                          | No "Use a grocery fund · On" switch: both funds always exist, and a home that doesn't use one never puts money in. Agreed at the group 3 sketch (14 Dec 2026): the page keeps the design's words (**Grocery fund** in the sidebar, title and card) at `/settings/funds`, after Bills, with no Sections card (as every settings page since Phase 2); everyone sees it, and managers and members see each fund's keepers as plain chips ("No fund keepers yet." when none) with no Save; the chips offer current members whose role is member, and anyone keeping the fund now; the note leaves out "a home fund keeper can also pay bills" until Phase 5; "· holds ৳140" on a chip and the chip that can't be pressed while its keeper holds cash come with group 6. Group 6: "· holds ৳140" shows the keeper's cash of that fund; a keeper who still holds money of any fund can't be pressed (the note's rule is per person). |
-| Home (every role)            | `colivo-design/web/WebKeeperHome.html`, `WebManagerHome.html`, `WebMemberHome.html` | Entries to confirm are on **Needs you** (beside meal change and away requests), not the Inbox (Phase 8). No **My balance** card (Phase 6). The "you hold" card and "Grocery fund in and out" show only for members who hold the grocery fund; the owner's and managers' Home designs have none, so their Home doesn't read the funds (found while building group 4, 15 Dec 2026). Needs you names the full name ("Hijam Shusil put ৳1,000 in the grocery fund"), as it does for groceries. The empty home's "Cost per meal" and "Groceries" stat cards keep "—" and ৳0 in group 2; filling them is decided with group 6 (agreed 14 Dec 2026). Group 5 (agreed at the group 5 sketch, 15 Dec 2026): "Money given to you" reads "From the grocery fund" without the giver's name, which the funds list doesn't carry; beside **Spend ›** it has **Hand back ›**, which opens a hand-back dialog that has no design (D4); "৳80 handing back · waiting" shows while a hand-back waits (D6). The keeper's "Grocery fund in and out" lists the month's gives, "Given for groceries · spent ৳1,450 | Rabbi | Settled", or "৳50 left" while unsettled (D5). Group 6 (agreed at the group 6 sketch, 16 Dec 2026): the "Home fund · you hold" card shows for members who hold the home fund; its line "Maruf's rent cash, which you confirmed" (rent is Phase 5) becomes "It stays with you, locked, until Rabbi confirms it."; a handover's reject button reads **Not received**, a hand-back's too. The stat cards are filled (B36): Home fund with its total, Cost per meal with the month's meals, Groceries with the month's confirmed groceries. Chosen while building (16 Dec 2026): the Home fund card's note lists who holds it, "Rabbi ৳200 · Maruf ৳100" (the line under WebManagerHome's home fund), and keeps "No payments yet" while nobody holds any; Cost per meal's note is the month's billable meals, "107 meals"; the owner's and managers' Home now reads the funds for this card but still shows no fund cards. |
+| Home (every role)            | `colivo-design/web/WebKeeperHome.html`, `WebManagerHome.html`, `WebMemberHome.html` | Entries to confirm are on **Needs you** (beside meal change and away requests), not the Inbox (Phase 8). No **My balance** card (Phase 6). The "you hold" card and "Grocery fund in and out" show only for members who hold the grocery fund; the owner's and managers' Home designs have none, so their Home doesn't read the funds (found while building group 4, 15 Dec 2026). Needs you names the full name ("Hijam Shusil put ৳1,000 in the grocery fund"), as it does for groceries. The empty home's "Cost per meal" and "Groceries" stat cards keep "—" and ৳0 in group 2; filling them is decided with group 6 (agreed 14 Dec 2026). Group 5 (agreed at the group 5 sketch, 15 Dec 2026): "Money given to you" reads "From the grocery fund" without the giver's name, which the funds list doesn't carry; beside **Spend ›** it has **Hand back ›**, which opens a hand-back dialog that has no design (D4); "৳80 handing back · waiting" shows while a hand-back waits (D6). The keeper's "Grocery fund in and out" lists the month's gives, "Given for groceries · spent ৳1,450 | Rabbi | Settled", or "৳50 left" while unsettled (D5). Group 6 (agreed at the group 6 sketch, 16 Dec 2026): the "Home fund · you hold" card shows for members who hold the home fund; its line "Maruf's rent cash, which you confirmed" (rent is Phase 5) becomes "It stays with you, locked, until Rabbi confirms it."; a handover's reject button reads **Not received**, a hand-back's too. The stat cards are filled (B36): Home fund with its total, Cost per meal with the month's meals, Groceries with the month's confirmed groceries. Chosen while building (16 Dec 2026): the Home fund card's note lists who holds it, "Rabbi ৳200 · Maruf ৳100" (the line under WebManagerHome's home fund), and keeps "No payments yet" while nobody holds any; Cost per meal's note is the month's billable meals, "107 meals"; the owner's and managers' Home now reads the funds for this card but still shows no fund cards. Groups 9–10 (16 Dec 2026): Needs you's entry rows gain **Details ›**; a **Quick actions** card with only **Add groceries** (WebManagerHome has six: Log meals, Record payment, Add member, Give money and Bills to pay are left out, being elsewhere or later), shown to every role though only the manager's design has it, opening the form in a dialog; a **Your entries** card with no design (the Inbox, `WebMyInbox.html`, is Phase 8) _(to approve at Gate 1)_. |
 | Reject                       | `colivo-design/web/WebReject.html`                                                  | A dialog opened from Needs you or a Waiting row, not from the Inbox; for groceries, money put in and handovers (a handover's reject is **Not received**). Its line reads "Nothing is counted. Maruf sees your reason on the entry." instead of "He gets your reason and can fix it and send again": fixing and resending is Phase 5, there is no Inbox yet, and it names no pronoun (agreed 14 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Deactivate, change role      | `colivo-design/web/WebConfirm.html`                                                 | "Deactivate Maruf?" with what they hold and a disabled "Deactivate after the handover". Agreed at the group 6 sketch (16 Dec 2026): "He still holds ৳500 of grocery money" reads "Maruf still holds ৳500." (every fund together, no pronoun) and "They hand it over first; you can deactivate them once it is confirmed."; "Maruf still owes ৳1,240" waits for Phase 6. Remove manager has no dialog: the refusal shows next to the button. |
+| Entry page (group 9)         | `colivo-design/web/WebEntryHistory.html`                                            | At `/expenses/entries/:id`, under Expenses' header. No **Return or exchange** (Phase 5). **Edit** shows only while the entry waits, for the sender, the owner or a manager, and opens the Add groceries form filled in; **Delete** shows for whoever may delete it. The entry card lists the items with their prices when it has lines, and the status with the reject or delete reason. Confirm, Reject and Withdraw sit beside Edit for whoever may use them. History rows: Created, Edited (each field "old → new"), Confirmed, Rejected, Withdrawn, Deleted, with the reason _(to approve at Gate 1)_. |
+| Delete dialog (group 9)      | none (follows `WebReject.html`)                                                     | "Delete this entry?", the reasons (Entered twice, Wrong amount, Wrong date, Other), an optional note, "It leaves every total. Its history keeps it.", **Delete** and Cancel _(to approve at Gate 1)_. |
 | Meals (cost card, By member) | `colivo-design/web/WebMeals.html`                                                   | none: Phase 3's "—" and "Shows after the first groceries" give way to the cost per meal and the Cost column.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## API
@@ -300,7 +377,9 @@ Every endpoint names its home in `X-Colivo-Home`. `EntryOut` is `id`,
 (kind), `to_fund`, `member` and `holder` (id and name), `note`,
 `receipt_id`, `status`, `created_by` and `decided_by` (names),
 `decided_at`, `reject_reason`, `reject_note`, and `can_confirm`,
-`can_withdraw` for the viewer.
+`can_withdraw` for the viewer. Groups 8–9 add `lines` (`name`, `price`),
+`delete_reason`, `delete_note`, `can_edit` and `can_delete`. `GET /entries`
+leaves deleted entries out.
 
 | Method | Path                                          | Role                              | Request                                                                                                                                                                                                      | Response                                                                                                                                                                                                                                                                                          |
 | ------ | --------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -318,6 +397,12 @@ Every endpoint names its home in `X-Colivo-Home`. `EntryOut` is `id`,
 | PUT    | `/members/{member_id}/role` _(changed)_       | owner                             | `role`                                                                                                                                                                                                       | 400 when taking the Manager role from someone who still holds (group 6)                                                                                                                                                                                                                           |
 | POST   | `/members/{member_id}/deactivate` _(changed)_ | owner, manager                    | as before                                                                                                                                                                                                    | 400 while they still hold, with the amount (group 6)                                                                                                                                                                                                                                              |
 | GET    | `/meals` _(changed)_                          | everyone                          | `month`                                                                                                                                                                                                      | 200: gains `groceries` (the month's confirmed groceries); `cost_per_meal` (rounded to the paisa), each member's `cost` and `cost_total` are filled once the month has a confirmed grocery, none before (group 2)                                                                                  |
+| POST   | `/entries/groceries` _(changed)_              | everyone                          | either `amount` and `items`, or `lines` (1–50 of `name`, `price`), never both                                                                                                                              | as above; the answer's `meta.total` is the month's confirmed groceries after the save. 422 both or neither, a line without a price (groups 7, 8)                                                                                                                                                  |
+| POST   | `/entries/{entry_id}/confirm` _(changed)_     | the confirmer                     | —                                                                                                                                                                                                            | as above, with `meta.total` (group 7)                                                                                                                                                                                                                                                             |
+| GET    | `/entries/{entry_id}`                         | everyone                          | —                                                                                                                                                                                                            | 200 `EntryOut` with `history` (`at`, `by`, `action`, `changes` of old and new values, `reason`), deleted entries too. 404 (group 9)                                                                                                                                                              |
+| PUT    | `/entries/{entry_id}`                         | the sender, owner, manager        | as `POST /entries/groceries` without `id` and `member_id`                                                                                                                                                   | 200 `EntryOut`, still waiting. 400 as the POST; 403 a member editing another's; 404; 409 not waiting or not groceries; 422 (group 9)                                                                                                                                                             |
+| POST   | `/entries/{entry_id}/delete`                  | the sender (waiting); owner, manager | `reason`, `note?`                                                                                                                                                                                         | 200 `EntryOut`, deleted. 403 a member deleting another's or a decided entry; 404; 409 already deleted or not groceries; 422 no reason, note over 200 (group 9)                                                                                                                                   |
+| GET    | `/entries/updates`                            | everyone                          | —                                                                                                                                                                                                            | 200 `list[EntryOut]`: my entries someone else rejected or deleted in the last 30 days, latest first (group 10)                                                                                                                                                                                   |
 | POST   | `/attachments` _(changed)_                    | everyone                          | `purpose = receipt`                                                                                                                                                                                          | 201 as before; PDF, JPEG, PNG or WebP up to 10 MB (group 2)                                                                                                                                                                                                                                       |
 
 The role change and deactivate endpoints are Phase 1's
@@ -346,10 +431,25 @@ diagram are in [data-model.md](../data-model.md); the decision is under
   `holder_cash` row (a second copy that can drift).
 - **No month column** (4a): `occurred_on` decides the month until Phase 6
   adds `month`. Rejected: `month_start` now (nothing reads it).
+- **New table `entry_item`** (group 8, agreed 16 Dec 2026): an entry's
+  priced items (`entry_id`, `position`, `name`, `price`). With items the
+  entry's `amount` is their sum and `note` is empty. Replaces 1a for
+  groceries entered as lines; the single-amount form keeps `entry.note`.
+  Rejected: a JSON column (the database can't check a price).
+- **Deleting** (group 9, agreed 16 Dec 2026): `entry.status` gains
+  `deleted`; `entry` gains `delete_reason` and `delete_note`; who deleted
+  it and when are `decided_by` and `decided_at` (the confirmer, if any,
+  stays in `change_log`). Rejected: a hard delete (FR-96, and "who paid
+  what" would lose its proof) and a cancelling entry (a status leaves
+  every total just as well while only confirmed entries count).
+- **Editing a waiting entry** updates its row in place and replaces its
+  `entry_item` rows, the old values in `change_log`. Confirmed entries are
+  still never updated.
 - **Migrations:** group 2 `<rev>_groceries.py`; group 3 `<rev>_funds.py`
   (with two fund rows for every existing home); group 4
   `<rev>_fund_cash.py`; group 5 `<rev>_given_money.py`; group 6
-  `<rev>_handovers.py`. Phase 3c data is untouched.
+  `<rev>_handovers.py`; group 8 `<rev>_entry_items.py`; group 9
+  `<rev>_entry_delete.py`. Phase 3c data is untouched.
 
 ## Decisions
 
@@ -361,7 +461,12 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Items, receipt, cap, month       | `entry.note`, `entry.receipt_id`, a lock on the spender's row, the month from `occurred_on`                                                                                                                           | Gate 0 (1a–4a)                                                                                                                                                                                                                       |
 | Given money                      | Needs no confirmation                                                                                                                                                                                                 | Gate 0: handed over face to face; the design shows it at once                                                                                                                                                                        |
 | A fund keeper's groceries        | Confirmed by the owner or a manager, from their fund cash too                                                                                                                                                         | Gate 0, FR-75                                                                                                                                                                                                                        |
-| Waiting entries                  | Withdrawn by the sender, never edited; no delete or correction                                                                                                                                                        | Gate 0: editing comes with Phase 5's corrections, delete with Phase 8                                                                                                                                                                |
+| Waiting entries                  | Withdrawn by the sender, never edited; no delete or correction                                                                                                                                                        | Gate 0: editing comes with Phase 5's corrections, delete with Phase 8. **Replaced 16 Dec 2026** by the rows below                                                                                                                  |
+| Editing (16 Dec 2026)            | A waiting grocery entry, by the sender, the owner or a manager; confirmed entries wait for Phase 5's corrections                                                                                                      | FR-103 lets the sender edit while it waits; a confirmed edit needs linked corrections, built once in Phase 5 for members and the owner alike                                                                                       |
+| Deleting (16 Dec 2026)           | Soft: status `deleted` with a reason; groceries only; the sender while waiting, the owner or a manager any                                                                                                            | FR-96; other kinds could leave someone's cash below ৳0. Withdraw stays (it stays listed); Delete removes it from the list                                                                                                           |
+| Item lines (16 Dec 2026)         | `entry_item`, every line priced, the amount their sum from the backend; the form shows a running sum                                                                                                                  | User's choice after the group 2 manual check; the running sum is display only, an agreed exception to "the web never adds money"                                                                                                   |
+| No second read (16 Dec 2026)     | Saving and confirming answer the month's total in `meta.total`                                                                                                                                                        | The web never adds money, so the answer brings the total instead of a second `GET /entries`                                                                                                                                         |
+| Told before the Inbox            | Home's "Your entries": my entries rejected or deleted by someone else in 30 days, worked out from entries                                                                                                            | No `notification` table until Phase 8 (data-model.md → Inbox: worked out from entries)                                                                                                                                              |
 | Who holds                        | The owner and managers both funds; keepers their own                                                                                                                                                                  | Gate 0, FR-65, FR-67                                                                                                                                                                                                                 |
 | The home fund's cash             | Arrives only by moving cash from the grocery fund; free to spend = cash held                                                                                                                                          | Gate 0: no payments in until Phase 5, no deposits until Phase 7                                                                                                                                                                      |
 | Dates                            | From the home's first month to today                                                                                                                                                                                  | Gate 0: groceries are recorded after they are bought                                                                                                                                                                                 |

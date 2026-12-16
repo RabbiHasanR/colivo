@@ -30,7 +30,8 @@ adds a refusal to changing a role and deactivating.
   you or its Waiting row on Expenses; the sender sees the reason on the
   entry. Nobody confirms their own entry. [backend] [web]
 - B4 — The sender withdraws their own waiting entry; a withdrawn or rejected
-  entry counts nowhere. Entries are never edited or deleted. [backend] [web]
+  entry counts nowhere. A confirmed entry is never edited (B41, B42 add
+  editing a waiting entry and deleting). [backend] [web]
 - B5 — The cost per meal for a month is its confirmed groceries (whole
   amounts, every source) ÷ the home's billable meals, in full precision,
   shown to 2 decimals, 0 with no billable meals; By member's Cost column is
@@ -160,11 +161,59 @@ adds a refusal to changing a role and deactivating.
   them; with no groceries the cost per meal keeps "—" (added at group 6's
   Gate 2, 16 Dec 2026). [web]
 
+### No second read (group 7, added 16 Dec 2026)
+
+- B37 — Saving groceries and confirming an entry answer the month's new
+  confirmed total; Expenses shows the entry and the total without reading
+  the month again. [backend] [web]
+
+### Items with prices (group 8, added 16 Dec 2026)
+
+- B38 — Groceries can be recorded as 1–50 items, each with a name (1–100
+  characters) and a price above ৳0; the entry's amount is the sum of the
+  prices, worked out by the backend, and paid from, the split and the cap
+  use it. Sending both an amount and items, or neither, or an item without
+  a price is refused (422). [backend] [web]
+- B39 — Add groceries shows the running sum of the item prices while they
+  are typed, and lines can be added and removed; Expenses and Needs you
+  name the items ("Rice, Oil, Chicken"). [web]
+
+### The entry page, editing and deleting (group 9, added 16 Dec 2026)
+
+- B40 — Any member of the home opens an entry from its Expenses row or
+  Needs you's Details ›: amount, date, bought by, paid from, the items with
+  prices or the description, the receipt, the status with its reason, and
+  its history (who, when, what changed, why); another home's entry is 404.
+  [backend] [web]
+- B41 — The sender, the owner or a manager edits a waiting grocery entry
+  (date, amount or items, receipt, paid from); it still waits, the cap is
+  checked again without counting the entry itself, and the history shows
+  old and new values. A member editing another's entry is refused (403);
+  editing an entry that isn't waiting, or isn't groceries, is refused
+  (409). [backend] [web]
+- B42 — A grocery entry is deleted with a reason and an optional note: by
+  its sender while it waits, or by the owner or a manager whatever its
+  status. It leaves Expenses' list, the month's total, the cost per meal
+  and the buyer's spent fund cash; its page and history keep it. A member
+  deleting another's entry or a decided one is refused (403); a deleted
+  entry can't be confirmed, edited or deleted again (409). Withdraw is
+  unchanged. [backend] [web]
+
+### Home: quick add and Your entries (group 10, added 16 Dec 2026)
+
+- B43 — Home's Quick actions → Add groceries opens the Add groceries form in
+  a dialog for every role; saved, it closes and Home shows the entry
+  (Needs you, the stat cards) as it would after saving on Expenses. [web]
+- B44 — Home's Your entries lists my entries that someone else rejected or
+  deleted in the last 30 days, latest first, with who, the reason and the
+  note, each opening its entry page; no card when there are none. [backend]
+  [web]
+
 ### Across the phase
 
 - B35 — Every endpoint answers another home's entries, funds and members
-  with 404 and never shows them; a cap, a confirmation and a handover never
-  reach across homes. [backend]
+  with 404 and never shows them; a cap, a confirmation, a handover, an edit
+  and a delete never reach across homes. [backend]
 
 ## Automated checks
 
@@ -177,7 +226,7 @@ adds a refusal to changing a role and deactivating.
 | No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                                                                                                                |
 | Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                                                                                                        |
 | Phase 3c data migrates    | `alembic downgrade d302aecf25f0` (Phase 3c's head), seed the homes above, `alembic upgrade head`  | Succeeds; every home has one grocery fund and one home fund; meals, away days and files unchanged                                                                   |
-| Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `EntryKind`, `EntryStatus`, `SharedFrom`, `RejectReason`, `FundKind`, `AttachmentPurpose.RECEIPT`, `ChangeEntity.ENTRY` and `ChangeEntity.FUND_KEEPER` |
+| Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `EntryKind`, `EntryStatus`, `SharedFrom`, `RejectReason`, `FundKind`, `AttachmentPurpose.RECEIPT`, `ChangeEntity.ENTRY`, `ChangeEntity.FUND_KEEPER`, `EntryStatus.DELETED` and `DeleteReason` |
 | October 2026 replay       | `backend/tests/meals/test_service.py` (B5)                                                        | The cost per meal and each member's meal cost match the spreadsheet to the paisa                                                                                    |
 | Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                                                                                                             |
 | Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                                                                                                            |
@@ -186,7 +235,7 @@ adds a refusal to changing a role and deactivating.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–6) is complete: each selected
+Every group's section in `tests.md` (groups 2–6 and 7–10) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 3's
 B25 tests of "—" on the cost card and By member, and any test pinning the
@@ -222,6 +271,15 @@ groundwork and has no tests.
    - As Rabbi: try to take Shusil's fund keeper role away and to deactivate
      her while she holds cash (`WebConfirm.html`): refused with the amount.
      After she hands it over, both work.
+   - Groups 7–10, as Maruf: from Home's Quick actions add groceries as
+     three items (Rice ৳300, Oil ৳180, Chicken ৳420): the form shows
+     ৳900 as they are typed. Open it from Expenses (`WebEntryHistory.html`),
+     edit Oil to ৳200: the history shows ৳180 → ৳200. Add another and
+     delete it ("Entered twice"): it leaves the list. As Hijam, reject the
+     first ("Receipt not clear"); as Maruf, Home's Your entries shows it.
+     As Rabbi, save groceries confirmed and watch the network: one POST,
+     no `GET /entries`; delete a confirmed one: the total and the cost per
+     meal drop.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,
