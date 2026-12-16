@@ -14,7 +14,11 @@ from app.core.utils import set_response_message
 from app.modules.accounts.models import STAFF
 from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
-from app.modules.ledger.constants import NOT_YOUR_GROCERIES, NOT_YOUR_MONEY_IN
+from app.modules.ledger.constants import (
+    MOVE_FOR_STAFF,
+    NOT_YOUR_GROCERIES,
+    NOT_YOUR_MONEY_IN,
+)
 from app.modules.ledger.schemas import (
     EntriesOut,
     EntryOut,
@@ -97,7 +101,12 @@ def record_handover(
     session: SessionDep,
     clock: ClockDep,
 ) -> EntryOut:
-    """Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30)."""
+    """Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).
+
+    Only the owner or a manager moves cash between the funds (B31).
+    """
+    if data.to_fund_id is not None and membership.role not in STAFF:
+        raise HTTPException(403, MOVE_FOR_STAFF)
     entry, saved_now = service.record_handover(session, membership, data, clock())
     handed_back = data.source == HandoverFrom.GIVEN
     set_response_message(

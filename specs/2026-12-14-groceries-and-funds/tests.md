@@ -331,11 +331,11 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B31 — The owner or a manager moves cash between the funds
 
-- [x] T31.1 unit — `test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them` (Rabbi holds ৳2,000 of the grocery fund, moves ৳300 to Hijam in the home fund: waiting, the grocery total ৳2,000; confirmed: grocery ৳1,700, home ৳300, Hijam holds ৳300 of the home fund)
-- [x] T31.2 unit — `test_moving_cash_to_yourself_between_funds_is_saved_confirmed` (no decider; Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund at once)
-- [x] T31.3 unit — `test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused` (400; parametrised: herself in one fund, a member, a keeper of the other fund only, a removed keeper)
-- [x] T31.4 integration — `POST /entries/handover` with `to_fund_id` by a keeper or a member answers 403 (parametrised)
-- [x] T31.5 integration — `POST /entries/handover` with `to_fund_id` by the owner to themselves answers 201 confirmed with `to_fund` home
+- [x] T31.1 unit — `test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them` ✅ (Rabbi holds ৳2,000 of the grocery fund, moves ৳300 to Hijam in the home fund: waiting, the grocery total ৳2,000; confirmed: grocery ৳1,700, home ৳300, Hijam holds ৳300 of the home fund)
+- [x] T31.2 unit — `test_moving_cash_to_yourself_between_funds_is_saved_confirmed` ✅ (no decider; Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund at once)
+- [x] T31.3 unit — `test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused` ✅ (400; parametrised: herself in one fund, a member, a keeper of the other fund only, a removed keeper, into the home fund to a grocery keeper: "Shusil doesn't hold the home fund.")
+- [x] T31.4 integration — `POST /entries/handover` with `to_fund_id` by a keeper or a member answers 403 (parametrised) ✅
+- [x] T31.5 integration — `POST /entries/handover` with `to_fund_id` by the owner to themselves answers 201 confirmed with `to_fund` home ✅
 - [x] T31.6 web integration — for the owner, Where it goes offers Same fund and "To the home fund"; between funds, Give it to lists the home fund's holders with me; to myself the button reads "Move ৳300 to the home fund"; it sends `to_fund_id`
 - [x] T31.7 web integration — a keeper sees no Where it goes
 - [x] T31.8 web unit — Needs you's words: "Hijam Shusil hands over ৳1,000 of the home fund", "Rabbi Hasan moves ৳300 from the grocery fund to the home fund", and the hand-back (loop over cases)
@@ -372,7 +372,7 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B35 — group 6: another home's funds and members (404)
 
-- [x] T35.1 integration — `POST /entries/handover` with another home's fund, `to_fund_id` or receiver answers 404 (parametrised)
+- [x] T35.1 integration — `POST /entries/handover` with another home's fund, `to_fund_id` or receiver answers 404 (parametrised) ✅
 - [ ] T35.2 integration — `POST /entries/groceries` with `paid_from: home_fund` never takes another home's cash _(not selected: the fund is looked up from the recorder's home; T33.1 shows the right fund)_
 
 ### B36 — Home's stat cards: home fund, cost per meal, groceries

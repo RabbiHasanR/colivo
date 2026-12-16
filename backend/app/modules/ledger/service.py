@@ -81,6 +81,13 @@ from app.modules.ledger.schemas import (
 # FR-105).
 HOLDER_CONFIRMS = (EntryKind.FUND_IN, EntryKind.HANDOVER)
 
+# A fund in a sentence.
+FUND_WORDS = {
+    FundKind.GROCERY: "grocery fund",
+    FundKind.HOME: "home fund",
+    FundKind.CUSTOM: "fund",
+}
+
 # A holder's role word on the funds page; anyone else holds as a keeper.
 HOLDER_ROLES = {Role.OWNER: HolderRole.OWNER, Role.MANAGER: HolderRole.MANAGER}
 
@@ -603,7 +610,9 @@ def record_fund_in(
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, recorder), False
     if not holds_fund(session, holder, fund):
-        raise HTTPException(400, NOT_A_HOLDER.format(name=holder.name))
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+        )
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -678,7 +687,8 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
     """
     received = session.exec(
         select(func.sum(Entry.amount)).where(
-            Entry.fund_id == fund_id,
+            # A move between the funds lands in its other fund.
+            func.coalesce(Entry.to_fund_id, Entry.fund_id) == fund_id,
             col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.HANDOVER]),
             Entry.holder_id == member_id,
             Entry.status == EntryStatus.CONFIRMED,
@@ -795,6 +805,9 @@ def record_handover(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, sender.home_id, data.fund_id)
+    to_fund = data.to_fund_id and get_fund(session, sender.home_id, data.to_fund_id)
+    # The cash ends up in the other fund for a move between the funds.
+    receiving = to_fund or fund
     source = SharedFrom(data.source.value)
     # Two handovers at once, or two sends of one, wait for each other on the
     # sender's row (NFR-08).
@@ -807,6 +820,7 @@ def record_handover(
             home_id=sender.home_id,
             kind=EntryKind.HANDOVER,
             fund_id=fund.id,
+            to_fund_id=data.to_fund_id,
             member_id=sender.id,
             holder_id=receiver.id,
             shared_from=source,
@@ -815,10 +829,14 @@ def record_handover(
         ):
             raise HTTPException(409, ID_USED)
         return entry_out(session, saved, sender), False
-    if receiver.id == sender.id:
+    to_yourself = receiver.id == sender.id
+    if to_yourself and to_fund is None:
         raise HTTPException(400, HAND_TO_YOURSELF)
-    if not holds_fund(session, receiver, fund):
-        raise HTTPException(400, NOT_A_HOLDER.format(name=receiver.name))
+    if not holds_fund(session, receiver, receiving):
+        fund_words = FUND_WORDS[receiving.kind]
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=receiver.name, fund=fund_words)
+        )
     what = "A handover" if source == SharedFrom.HELD else "A hand-back"
     check_entry_date(session, sender.home_id, data.occurred_on, now, what)
     cash = (
@@ -843,10 +861,12 @@ def record_handover(
         pocket_part=Decimal(0),
         shared_from=source,
         fund_id=fund.id,
+        to_fund_id=data.to_fund_id,
         member_id=sender.id,
         holder_id=receiver.id,
         receipt_id=data.receipt_id,
-        status=EntryStatus.WAITING,
+        # Cash moved to yourself between the funds has nobody else to confirm it.
+        status=EntryStatus.CONFIRMED if to_yourself else EntryStatus.WAITING,
         created_by=sender.id,
     )
     session.add(entry)

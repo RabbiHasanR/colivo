@@ -1837,3 +1837,137 @@ def test_a_move_between_funds_of_money_given_or_to_the_same_fund_answers_422(
 
     assert response.status_code == 422
     assert session.exec(select(Entry).where(Entry.kind == "handover")).all() == []
+
+
+@pytest.mark.parametrize("who", ["a keeper", "a member"])
+def test_a_move_between_funds_by_a_keeper_or_member_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    who: str,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it; Shusil is a
+          member
+    WHEN  Maruf, or Shusil, moves ৳1,000 of it into the home fund to Rabbi
+    THEN  it answers 403 "Only the owner or a manager moves cash between the
+          funds.", and nothing is handed over
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    log_in_member(
+        client, redis_client, clock, flat.maruf if who == "a keeper" else shusil
+    )
+
+    response = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(funds.grocery, flat.rabbi, to_fund_id=str(funds.home.id)),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        403,
+        "Only the owner or a manager moves cash between the funds.",
+    )
+    assert session.exec(select(Entry).where(Entry.kind == "handover")).all() == []
+
+
+def test_the_owner_moving_cash_to_himself_answers_201_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he sends POST /api/v1/entries/handover to move ৳300 into the home
+          fund, to himself
+    THEN  it answers 201 with the move confirmed, from the grocery fund to
+          the home fund, with nothing left to decide
+    """
+    ledger.record_fund_in(
+        session,
+        flat.rabbi,
+        FundInIn(**fund_in_body(flat.rabbi, session, funds, flat.rabbi)),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(
+            funds.grocery,
+            flat.rabbi,
+            to_fund_id=str(funds.home.id),
+            amount="300.00",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["fund"], entry["to_fund"]) == (
+        "confirmed",
+        "grocery",
+        "home",
+    )
+    assert (entry["can_confirm"], entry["can_withdraw"]) == (False, False)
+
+
+@pytest.mark.parametrize(
+    ("other_homes", "message"),
+    [
+        ("fund", "Fund not found."),
+        ("to_fund", "Fund not found."),
+        ("holder", "Member not found."),
+    ],
+)
+def test_a_handover_naming_another_homes_fund_or_holder_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own funds; Rabbi
+          (owner) holds ৳2,000 of Our Flat's grocery fund
+    WHEN  Rabbi hands ৳1,000 from Old Fort's grocery fund, moves it into Old
+          Fort's home fund, or hands it to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is handed
+          over
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort = {
+        fund.kind: fund
+        for fund in session.exec(select(Fund).where(Fund.home_id == karim.home_id))
+    }
+    ledger.record_fund_in(
+        session,
+        flat.rabbi,
+        FundInIn(**fund_in_body(flat.rabbi, session, funds, flat.rabbi)),
+        clock(),
+    )
+    changes = {
+        "fund": {"fund_id": str(old_fort[FundKind.GROCERY].id)},
+        "to_fund": {"to_fund_id": str(old_fort[FundKind.HOME].id)},
+        "holder": {"holder_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(funds.grocery, flat.hijam, **changes),
+    )
+
+    assert (response.status_code, response.json()["message"]) == (404, message)
+    assert "Karim" not in response.text
+    assert session.exec(select(Entry).where(Entry.kind == "handover")).all() == []

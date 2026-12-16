@@ -2546,3 +2546,135 @@ def test_a_handover_photo_is_a_ready_receipt_used_once(
     assert (refused.value.status_code, refused.value.detail) == (status, message)
     handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
     assert handed.all() == []
+
+
+def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to Hijam (manager), and
+          later Hijam confirms it
+    THEN  until then it waits for Hijam and the grocery fund still holds
+          ৳2,000; once confirmed, the grocery fund holds ৳1,700 and the
+          home fund ৳300, all with Hijam
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    month = date(2026, 11, 1)
+
+    entry, _ = service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id,
+            flat.hijam,
+            to_fund_id=funds.home.id,
+            amount=Decimal(300),
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund, entry.to_fund) == (
+        EntryStatus.WAITING,
+        FundKind.GROCERY,
+        FundKind.HOME,
+    )
+    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    assert (grocery.total, home.total) == (2000, 0)
+    service.confirm_entry(session, flat.hijam, entry.id, clock())
+    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    assert (grocery.total, home.total) == (1700, 300)
+    assert service.held_cash(session, funds.home.id, flat.hijam.id) == 300
+
+
+def test_moving_cash_to_yourself_between_funds_is_saved_confirmed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to himself
+    THEN  it is saved confirmed, with nobody to decide it; he holds ৳1,700
+          of the grocery fund and ৳300 of the home fund at once
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    entry, _ = service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id,
+            flat.rabbi,
+            to_fund_id=funds.home.id,
+            amount=Decimal(300),
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.decided_by) == (EntryStatus.CONFIRMED, None)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 1700
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 300
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("herself in one fund", "You can't hand money to yourself."),
+        ("a member", "Maruf doesn't hold the grocery fund."),
+        ("a keeper of the other fund only", "Babu doesn't hold the grocery fund."),
+        ("a removed keeper", "Babu doesn't hold the grocery fund."),
+        (
+            "into the home fund to a grocery keeper",
+            "Shusil doesn't hold the home fund.",
+        ),
+    ],
+    ids=[
+        "herself in one fund",
+        "a member",
+        "a keeper of the other fund only",
+        "a removed keeper",
+        "into the home fund to a grocery keeper",
+    ],
+)
+def test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it; Babu keeps
+          the home fund only, or kept the grocery fund until today; Rabbi
+          (owner) holds ৳1,000 of the grocery fund
+    WHEN  Shusil hands cash to herself, Maruf (a member) or Babu; or Rabbi
+          moves cash into the home fund to Shusil
+    THEN  it is refused with 400 and why, and nothing is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    holding(session, funds, flat.rabbi, "1000", clock)
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    if case == "a keeper of the other fund only":
+        keeps(session, funds.home.id, babu)
+    if case == "a removed keeper":
+        keeps(session, funds.grocery.id, babu)
+        service.set_keepers(
+            session, flat.rabbi, funds.grocery.id, keepers(shusil), clock()
+        )
+    sender, data = {
+        "herself in one fund": (shusil, handover(funds.grocery.id, shusil)),
+        "a member": (shusil, handover(funds.grocery.id, flat.maruf)),
+        "a keeper of the other fund only": (shusil, handover(funds.grocery.id, babu)),
+        "a removed keeper": (shusil, handover(funds.grocery.id, babu)),
+        "into the home fund to a grocery keeper": (
+            flat.rabbi,
+            handover(funds.grocery.id, shusil, to_fund_id=funds.home.id),
+        ),
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(session, sender, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert handed.all() == []

@@ -16,6 +16,8 @@ GIVEN_FROM_GROCERY_FUND = "Grocery money is given from the grocery fund."
 # A hand-back goes to another holder (B28).
 HAND_TO_YOURSELF = "You can't hand money to yourself."
 NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
+# Moving cash between the grocery fund and the home fund (B31).
+MOVE_FOR_STAFF = "Only the owner or a manager moves cash between the funds."
 
 # Removing a holder who still holds cash (B32).
 STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
@@ -39,4 +41,5 @@ ENTRY_NOT_FOUND = "Entry not found."
 FUND_NOT_FOUND = "Fund not found."
 # Phase 5 lets money be put into the home fund too.
 GROCERY_FUND_ONLY = "Money is put into the grocery fund."
-NOT_A_HOLDER = "{name} doesn't hold the grocery fund."
+# {fund}: "grocery fund" or "home fund".
+NOT_A_HOLDER = "{name} doesn't hold the {fund}."
