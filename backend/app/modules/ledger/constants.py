@@ -39,6 +39,9 @@ NOT_YOUR_MONEY_IN = "Only the one who got the money records it for someone else.
 NOT_CONFIRMER = "Only the owner or a manager confirms this."
 NOT_HOLDER_CONFIRMS = "Only {name}, who got the money, confirms this."
 NOT_SENDER = "Only its sender withdraws an entry."
+# Editing waiting groceries (B41).
+NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
+GROCERIES_ONLY = "Only groceries can be {what}."
 NOT_WAITING = "This entry is already {status}."
 ENTRY_NOT_FOUND = "Entry not found."
 FUND_NOT_FOUND = "Fund not found."

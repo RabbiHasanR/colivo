@@ -51,13 +51,9 @@ class PaidFrom(StrEnum):
     HOME_FUND = "home_fund"
 
 
-class GroceryIn(BaseModel):
-    """Groceries someone bought (FR-74, FR-75)."""
+class GroceryFields(BaseModel):
+    """What groceries are: saved new, or edited while they wait (B1, B41)."""
 
-    # Made by the client, so a retried save never counts twice (NFR-08).
-    id: uuid.UUID
-    # Who bought them; none means me. Only the owner and managers name another.
-    member_id: uuid.UUID | None = None
     occurred_on: date
     # The amount and the items written out, or priced items instead (B38).
     amount: Amount | None = None
@@ -104,6 +100,22 @@ class GroceryIn(BaseModel):
             if self.shared_part > self.total:
                 raise ValueError("The shared part can't be more than the total.")
         return self
+
+
+class GroceryIn(GroceryFields):
+    """Groceries someone bought (FR-74, FR-75)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who bought them; none means me. Only the owner and managers name another.
+    member_id: uuid.UUID | None = None
+
+
+class GroceryEditIn(GroceryFields):
+    """Waiting groceries as edited: the buyer never changes (B41, FR-103)."""
+
+    # Why they were edited, for the history.
+    reason: Note | None = None
 
 
 class FundInIn(BaseModel):
@@ -248,6 +260,17 @@ class HistoryOut(BaseModel):
     note: str | None = None
 
 
+class SpendableOut(BaseModel):
+    """What a buyer can spend of each shared source on groceries they edit (B41).
+
+    The groceries' own shared part counts as not spent.
+    """
+
+    grocery_fund: Decimal
+    given: Decimal
+    home_fund: Decimal
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -291,6 +314,8 @@ class EntryOut(BaseModel):
     # Its history, latest first, in an answer about this one entry (B40);
     # none in lists.
     history: list[HistoryOut] | None = None
+    # What the buyer can spend on it, for the one who may edit it (B41).
+    spendable: SpendableOut | None = None
 
 
 class EntriesOut(BaseModel):

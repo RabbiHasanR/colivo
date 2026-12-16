@@ -451,15 +451,15 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 
 ### B41 — The sender, the owner or a manager edits waiting groceries
 
-- [x] T41.1 unit — `test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new` (Maruf's ৳450 "Rice, oil" becomes priced items Rice ৳300 and Oil ৳200, same receipt, reason "typo": still waiting, amount ৳500, items replaced, no note; one `change_log` update holding the old and new amount, items and lines, with the reason)
-- [x] T41.2 unit — `test_the_owner_or_a_manager_edits_a_members_waiting_groceries` (parametrised: owner, manager; still waiting, the buyer unchanged)
-- [x] T41.3 unit — `test_an_edit_checks_the_cap_without_counting_the_entry_itself` (Shusil holds ৳500, with ৳450 of fund groceries waiting: edited to ৳500 from the fund it saves; ৳501 is 400 "Can't save: not enough money." and nothing changes)
-- [x] T41.4 unit — `test_spendable_is_what_the_buyer_can_spend_not_counting_this_entry` (the same entry: `spendable.grocery_fund` ৳500; null when the viewer can't edit)
-- [x] T41.5 unit — `test_an_edit_that_changes_nothing_records_no_history` (a retried PUT)
-- [x] T41.6 unit — `test_an_edit_refuses_a_bad_date_or_receipt` (400; parametrised: after today, before the first month, a receipt already on another entry)
-- [x] T41.7 unit — `test_a_member_editing_anothers_entry_is_refused` (403)
-- [x] T41.8 unit — `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` (409; parametrised: confirmed, rejected, withdrawn, money put in)
-- [x] T41.9 integration — `PUT /api/v1/entries/{id}` answers 200 still waiting, with `history` and `spendable`; both an amount and items answers 422
+- [x] T41.1 unit — `test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new` (Maruf's ৳450 "Rice, oil" becomes priced items Rice ৳300 and Oil ৳200, same receipt, reason "typo": still waiting, amount ৳500, items replaced, no note; one `change_log` update holding the old and new amount, items and lines, with the reason) ✅
+- [x] T41.2 unit — `test_the_owner_or_a_manager_edits_a_members_waiting_groceries` (parametrised: owner, manager; still waiting, the buyer unchanged) ✅
+- [x] T41.3 unit — `test_an_edit_checks_the_cap_without_counting_the_entry_itself` (Shusil holds ৳500, with ৳450 of fund groceries waiting: edited to ৳500 from the fund it saves; ৳501 is 400 "Can't save: not enough money." and nothing changes) ✅
+- [x] T41.4 unit — `test_spendable_is_what_the_buyer_can_spend_not_counting_this_entry` (the same entry: `spendable.grocery_fund` ৳500; null when the viewer can't edit) ✅
+- [x] T41.5 unit — `test_an_edit_that_changes_nothing_records_no_history` (a retried PUT) ✅
+- [x] T41.6 unit — `test_an_edit_refuses_a_bad_date_or_receipt` (400; parametrised: after today, before the first month, a receipt already on another entry) ✅
+- [x] T41.7 unit — `test_a_member_editing_anothers_entry_is_refused` (403) ✅
+- [x] T41.8 unit — `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` (409; parametrised: confirmed, rejected, withdrawn, money put in) ✅
+- [x] T41.9 integration — `PUT /api/v1/entries/{id}` answers 200 still waiting, with `history` and `spendable`; an amount with items and priced items too answers 422 ✅
 - [x] T41.10 web integration — Edit opens the form filled from the entry (date, amount and items or the priced items, Paid from, the shared part) with no Bought by, an optional "Why", and "Save changes"; it sends a PUT with no `id` or `member_id`
 - [x] T41.11 web integration — editing fund groceries offers Paid from from `spendable` ("Grocery fund (৳500)")
 - [x] T41.12 web integration — the edit form shows the API's refusal (400, 403, 409, 422) and stays open (loop over cases)

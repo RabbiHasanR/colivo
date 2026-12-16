@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import func
 from sqlmodel import Session, col, select
@@ -35,6 +36,7 @@ from app.modules.ledger.constants import (
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
     GIVEN_FROM_GROCERY_FUND,
+    GROCERIES_ONLY,
     GROCERY_FUND_LOW,
     GROCERY_FUND_ONLY,
     HAND_TO_YOURSELF,
@@ -47,6 +49,7 @@ from app.modules.ledger.constants import (
     NOT_HOLDER_CONFIRMS,
     NOT_SENDER,
     NOT_WAITING,
+    NOT_YOUR_EDIT,
     OWN_ENTRY,
     RECEIPT_USED,
     SEND_MORE_THAN_HELD,
@@ -64,10 +67,13 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     EntriesOut,
+    EntryField,
     EntryOut,
     FundInIn,
     FundOut,
     GiveIn,
+    GroceryEditIn,
+    GroceryFields,
     GroceryIn,
     HandoverIn,
     HistoryAction,
@@ -80,6 +86,7 @@ from app.modules.ledger.schemas import (
     PaidFrom,
     RejectIn,
     ShopperOut,
+    SpendableOut,
 )
 
 # Money put in and a handover are confirmed by the holder who gets it (FR-75,
@@ -499,18 +506,7 @@ def record_groceries(
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
     staff = recorder.role in STAFF
-    shared, fund_id, source = Decimal(0), None, None
-    if data.paid_from != PaidFrom.POCKET:
-        kind = (
-            FundKind.HOME if data.paid_from == PaidFrom.HOME_FUND else FundKind.GROCERY
-        )
-        fund_id = fund_by_kind(session, recorder.home_id, kind).id
-        source, cash = (
-            (SharedFrom.GIVEN, given_cash(session, fund_id, buyer.id))
-            if data.paid_from == PaidFrom.GIVEN
-            else (SharedFrom.HELD, held_cash(session, fund_id, buyer.id))
-        )
-        shared = shared_part(cash, data)
+    shared, fund_id, source = spend(session, recorder.home_id, buyer.id, data, None)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -518,9 +514,8 @@ def record_groceries(
         occurred_on=data.occurred_on,
         amount=data.total,
         pocket_part=data.total - shared,
-        # A ৳0 shared part is groceries all from the pocket (B21).
-        shared_from=source if shared else None,
-        fund_id=fund_id if shared else None,
+        shared_from=source,
+        fund_id=fund_id,
         member_id=buyer.id,
         note=data.items,
         receipt_id=data.receipt_id,
@@ -541,7 +536,215 @@ def record_groceries(
     ), True
 
 
-def shared_part(cash: Decimal, data: GroceryIn) -> Decimal:
+def edit_groceries(
+    session: Session,
+    editor: Membership,
+    entry_id: uuid.UUID,
+    data: GroceryEditIn,
+    now: datetime,
+) -> EntryOut:
+    """Edit waiting groceries: they still wait (B41, FR-103).
+
+    The buyer never changes. The row is changed in place and its items
+    replaced; the history keeps the old and new values of what changed.
+
+    Args:
+        session: The database session.
+        editor: Their sender, the owner or a manager.
+        entry_id: The entry.
+        data: The groceries as they are now, and why.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for a member
+            editing another's; 409 for anything but waiting groceries; 400
+            as when they were saved: the buyer left, the date, the receipt,
+            not enough money.
+    """
+    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    if entry.created_by != editor.id and editor.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_EDIT)
+    if entry.kind != EntryKind.GROCERY:
+        raise HTTPException(409, GROCERIES_ONLY.format(what="edited"))
+    if entry.status != EntryStatus.WAITING:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+    # The cap is checked again under the buyer's lock, as when saved (B22).
+    buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
+    if buyer.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    check_entry_date(session, editor.home_id, data.occurred_on, now, "Groceries")
+    if data.receipt_id != entry.receipt_id:
+        ready_attachment(
+            session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    shared, fund_id, source = spend(session, editor.home_id, buyer.id, data, entry)
+    old = edit_values(session, entry, lines_of(session, entry.id))
+    entry.occurred_on, entry.amount = data.occurred_on, data.total
+    entry.pocket_part = data.total - shared
+    entry.shared_from, entry.fund_id = source, fund_id
+    entry.note, entry.receipt_id = data.items, data.receipt_id
+    lines = [LineOut(name=line.name, price=line.price) for line in data.lines or []]
+    new = edit_values(session, entry, lines)
+    changed = [field for field in new if new[field] != old[field]]
+    if changed:
+        replace_items(session, entry.id, lines)
+        session.add(entry)
+        history.record_change(
+            session,
+            home_id=entry.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.UPDATE,
+            old_values={field: old[field] for field in changed},
+            new_values={field: new[field] for field in changed},
+            reason=data.reason,
+        )
+    session.commit()
+    return entry_page(session, entry, editor)
+
+
+def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[str, Any]:
+    """What an edit of groceries can change, as their history keeps it (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries.
+        lines: Their priced items.
+
+    Returns:
+        Each field an edit can change, by its ``EntryField`` name, as JSON;
+        money to the paisa, so ৳500 and ৳500.00 are no change.
+    """
+    return {
+        EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
+        EntryField.AMOUNT: f"{entry.amount:.2f}",
+        EntryField.ITEMS: entry.note,
+        EntryField.LINES: [
+            {"name": line.name, "price": f"{line.price:.2f}"} for line in lines
+        ],
+        EntryField.RECEIPT: str(entry.receipt_id),
+        EntryField.PAID_FROM: paid_from_of(session, entry),
+        EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
+    }
+
+
+def paid_from_of(session: Session, entry: Entry) -> str:
+    """Groceries' Paid from, as the form names it: "grocery_fund+pocket" (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries.
+
+    Returns:
+        The source, with "+pocket" when the buyer's pocket paid a part too.
+    """
+    if entry.shared_from is None:
+        return PaidFrom.POCKET
+    fund = session.get_one(Fund, entry.fund_id)
+    source = (
+        PaidFrom.GIVEN
+        if entry.shared_from == SharedFrom.GIVEN
+        else PaidFrom.HOME_FUND
+        if fund.kind == FundKind.HOME
+        else PaidFrom.GROCERY_FUND
+    )
+    return f"{source}+pocket" if entry.pocket_part else source
+
+
+def replace_items(session: Session, entry_id: uuid.UUID, lines: list[LineOut]) -> None:
+    """Replace waiting groceries' priced items with ``lines`` (B41).
+
+    Args:
+        session: The database session.
+        entry_id: The groceries.
+        lines: Their items now, in order.
+    """
+    for item in session.exec(select(EntryItem).where(EntryItem.entry_id == entry_id)):
+        session.delete(item)
+    session.flush()
+    for position, line in enumerate(lines):
+        session.add(
+            EntryItem(
+                entry_id=entry_id, position=position, name=line.name, price=line.price
+            )
+        )
+
+
+def spend(
+    session: Session,
+    home_id: uuid.UUID,
+    buyer_id: uuid.UUID,
+    data: GroceryFields,
+    own: Entry | None,
+) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
+    """What of groceries the buyer's shared cash pays, and from where (B19 to B33).
+
+    Called with the buyer's row locked, so two spends at once take turns
+    (B22).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        buyer_id: Who bought them.
+        data: The groceries, with Paid from.
+        own: The groceries being edited, whose cash the buyer has back for
+            them (B41); none for new ones.
+
+    Returns:
+        The shared part, its fund and which cash paid it; 0 and none for
+        groceries all from the pocket, a ৳0 shared part included (B21).
+
+    Raises:
+        HTTPException: 400 for more than the buyer has.
+    """
+    if data.paid_from == PaidFrom.POCKET:
+        return Decimal(0), None, None
+    kind = FundKind.HOME if data.paid_from == PaidFrom.HOME_FUND else FundKind.GROCERY
+    fund_id = fund_by_kind(session, home_id, kind).id
+    source = SharedFrom.GIVEN if data.paid_from == PaidFrom.GIVEN else SharedFrom.HELD
+    shared = shared_part(cash_for(session, fund_id, buyer_id, source, own), data)
+    if not shared:
+        return Decimal(0), None, None
+    return shared, fund_id, source
+
+
+def cash_for(
+    session: Session,
+    fund_id: uuid.UUID,
+    buyer_id: uuid.UUID,
+    source: SharedFrom,
+    own: Entry | None,
+) -> Decimal:
+    """What a buyer can spend of a fund's cash they hold or money given (B41).
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        buyer_id: The buyer.
+        source: The cash they hold, or the money given to them.
+        own: Groceries being edited: the part they paid from this cash
+            counts as not spent; none for new ones.
+
+    Returns:
+        The cash they can spend.
+    """
+    cash = (
+        given_cash(session, fund_id, buyer_id)
+        if source == SharedFrom.GIVEN
+        else held_cash(session, fund_id, buyer_id)
+    )
+    if own is not None and own.fund_id == fund_id and own.shared_from == source:
+        cash += own.amount - own.pocket_part
+    return cash
+
+
+def shared_part(cash: Decimal, data: GroceryFields) -> Decimal:
     """How much of groceries the buyer's fund cash or money given pays (B20, B21, B27).
 
     From it alone, all of it; with the pocket, the part asked for, or all
@@ -1144,11 +1347,11 @@ def read_entry(session: Session, viewer: Membership, entry_id: uuid.UUID) -> Ent
         HTTPException: 404 for another home's entry or an unknown id.
     """
     entry = get_entry(session, viewer.home_id, entry_id)
-    return entry_with_history(session, entry, viewer)
+    return entry_page(session, entry, viewer)
 
 
-def entry_with_history(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
-    """An entry as ``viewer`` sees it on its page: with its history (B40).
+def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
+    """An entry as ``viewer`` sees it on its page (B40, B41).
 
     Args:
         session: The database session.
@@ -1157,7 +1360,8 @@ def entry_with_history(session: Session, entry: Entry, viewer: Membership) -> En
 
     Returns:
         The entry, with its history latest first: its decisions and edits
-        from the change log, then its creation.
+        from the change log, then its creation; and, for one who may edit
+        it, what its buyer can spend on it.
     """
     created = HistoryOut.model_validate(
         {
@@ -1168,7 +1372,30 @@ def entry_with_history(session: Session, entry: Entry, viewer: Membership) -> En
     )
     changes = history.changes_of(session, entry.home_id, ChangeEntity.ENTRY, entry.id)
     rows = [created, *(history_row(session, change) for change in changes)]
-    return entry_out(session, entry, viewer).model_copy(update={"history": rows[::-1]})
+    out = entry_out(session, entry, viewer)
+    spendable = spendable_on(session, entry) if out.can_edit else None
+    return out.model_copy(update={"history": rows[::-1], "spendable": spendable})
+
+
+def spendable_on(session: Session, entry: Entry) -> SpendableOut:
+    """What groceries' buyer can spend on them from each shared source (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries, whose own shared part counts as not spent.
+
+    Returns:
+        The grocery fund cash they hold, the money given to them, and the
+        home fund cash they hold.
+    """
+    grocery = fund_by_kind(session, entry.home_id, FundKind.GROCERY).id
+    home = fund_by_kind(session, entry.home_id, FundKind.HOME).id
+    buyer = entry.member_id
+    return SpendableOut(
+        grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, entry),
+        given=cash_for(session, grocery, buyer, SharedFrom.GIVEN, entry),
+        home_fund=cash_for(session, home, buyer, SharedFrom.HELD, entry),
+    )
 
 
 def history_row(session: Session, change: ChangeLog) -> HistoryOut:
@@ -1400,7 +1627,7 @@ def decide(
         new_values=new_values,
     )
     session.commit()
-    return entry_with_history(session, entry, decider)
+    return entry_page(session, entry, decider)
 
 
 def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:

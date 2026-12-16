@@ -313,6 +313,80 @@ def test_any_member_reads_an_entry_with_its_history(
     assert (entry["can_edit"], entry["can_delete"]) == (False, False)
 
 
+def test_an_edit_answers_200_still_waiting_with_history_and_spendable(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he edits them to ৳400
+    THEN  it answers 200: still waiting, ৳400, its history Edited then
+          Created, and what he can spend on it (nothing shared)
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = {
+        "occurred_on": TODAY.isoformat(),
+        "amount": "450.00",
+        "items": "Rice, oil",
+        "receipt_id": upload(client, "receipt"),
+        "paid_from": "pocket",
+    }
+    entry_id = client.post(
+        "/api/v1/entries/groceries", json=body | {"id": str(uuid.uuid7())}
+    ).json()["data"]["id"]
+
+    edited = client.put(f"/api/v1/entries/{entry_id}", json=body | {"amount": "400"})
+
+    assert edited.status_code == 200, edited.text
+    entry = edited.json()["data"]
+    assert (entry["status"], entry["amount"]) == ("waiting", "400.00")
+    assert [row["action"] for row in entry["history"]] == ["edited", "created"]
+    assert entry["spendable"] == {
+        "grocery_fund": "0.00",
+        "given": "0.00",
+        "home_fund": "0.00",
+    }
+
+
+def test_an_edit_with_both_written_out_and_priced_items_answers_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he edits them sending an amount with items and priced items too
+    THEN  it answers 422 and they stay ৳450
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = {
+        "occurred_on": TODAY.isoformat(),
+        "amount": "450.00",
+        "items": "Rice, oil",
+        "receipt_id": upload(client, "receipt"),
+        "paid_from": "pocket",
+    }
+    entry_id = client.post(
+        "/api/v1/entries/groceries", json=body | {"id": str(uuid.uuid7())}
+    ).json()["data"]["id"]
+
+    edited = client.put(
+        f"/api/v1/entries/{entry_id}",
+        json=body | {"lines": [{"name": "Rice", "price": "300"}]},
+    )
+
+    assert edited.status_code == 422, edited.text
+    read = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
+    assert read["amount"] == "450.00"
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:

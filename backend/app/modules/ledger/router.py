@@ -25,6 +25,7 @@ from app.modules.ledger.schemas import (
     FundInIn,
     FundOut,
     GiveIn,
+    GroceryEditIn,
     GroceryIn,
     HandoverFrom,
     HandoverIn,
@@ -141,6 +142,24 @@ def read_entry(
 ) -> EntryOut:
     """One entry with its history, for its page; deleted ones too (B40)."""
     return service.read_entry(session, membership, entry_id)
+
+
+@router.put("/entries/{entry_id}")
+def edit_groceries(
+    request: Request,
+    entry_id: uuid.UUID,
+    data: GroceryEditIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> EntryOut:
+    """Edit waiting groceries; they still wait (B41).
+
+    Who may edit them is checked in the service: it depends on the entry.
+    """
+    edited = service.edit_groceries(session, membership, entry_id, data, clock())
+    set_response_message(request, "Groceries saved")
+    return edited
 
 
 @router.post("/entries/{entry_id}/confirm")

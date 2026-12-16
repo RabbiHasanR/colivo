@@ -26,6 +26,7 @@ from app.modules.ledger.models import (
 from app.modules.ledger.schemas import (
     FundInIn,
     GiveIn,
+    GroceryEditIn,
     GroceryIn,
     HandoverFrom,
     HandoverIn,
@@ -36,6 +37,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     PaidFrom,
     RejectIn,
+    SpendableOut,
 )
 from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
@@ -3238,3 +3240,321 @@ def test_decisions_answer_the_entry_with_its_history(
     ]
     month = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
     assert [listed.history for listed in month.entries] == [None]
+
+
+def edited(receipt_id: uuid.UUID, **changes: Any) -> GroceryEditIn:
+    """Groceries edited into ৳450 of potatoes, onions and eggs from my pocket."""
+    fields: dict[str, Any] = {
+        "occurred_on": TODAY,
+        "amount": Decimal("450.00"),
+        "items": "Potatoes, onions, eggs",
+        "receipt_id": receipt_id,
+        "paid_from": PaidFrom.POCKET,
+    }
+    return GroceryEditIn(**(fields | changes))
+
+
+def test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today, "Rice, oil", wait
+    WHEN  he edits them into Rice ৳300 and Oil ৳200, with the same receipt,
+          because of a "typo"
+    THEN  they still wait, ৳500 with those two items and no note, and one
+          history row keeps the old and new amount, items and priced items,
+          with his reason
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, items="Rice, oil"), clock()
+    )
+    lines = [
+        LineIn(name="Rice", price=Decimal("300")),
+        LineIn(name="Oil", price=Decimal("200")),
+    ]
+
+    entry = service.edit_groceries(
+        session,
+        flat.maruf,
+        saved.id,
+        edited(receipt.id, amount=None, items=None, lines=lines, reason="typo"),
+        clock(),
+    )
+
+    assert (entry.status, entry.amount, entry.pocket_part, entry.note) == (
+        EntryStatus.WAITING,
+        Decimal("500.00"),
+        Decimal("500.00"),
+        None,
+    )
+    assert [(line.name, line.price) for line in entry.lines] == [
+        ("Rice", Decimal("300.00")),
+        ("Oil", Decimal("200.00")),
+    ]
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == saved.id)
+    ).all()
+    assert [
+        (row.action, row.old_values, row.new_values, row.reason) for row in changes
+    ] == [
+        (
+            ChangeAction.UPDATE,
+            {"amount": "450.00", "items": "Rice, oil", "lines": []},
+            {
+                "amount": "500.00",
+                "items": None,
+                "lines": [
+                    {"name": "Rice", "price": "300.00"},
+                    {"name": "Oil", "price": "200.00"},
+                ],
+            },
+            "typo",
+        )
+    ]
+
+
+@pytest.mark.parametrize("editor_name", ["rabbi", "hijam"])
+def test_the_owner_or_a_manager_edits_a_members_waiting_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, editor_name: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) or Hijam (manager) edits them to ৳400
+    THEN  they still wait, ৳400, still bought by Maruf
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    editor: Membership = getattr(flat, editor_name)
+
+    entry = service.edit_groceries(
+        session, editor, saved.id, edited(receipt.id, amount=Decimal(400)), clock()
+    )
+
+    assert (entry.status, entry.amount, entry.member.name) == (
+        EntryStatus.WAITING,
+        Decimal("400.00"),
+        "Maruf",
+    )
+
+
+def test_an_edit_checks_the_cap_without_counting_the_entry_itself(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳500 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  he edits them to ৳501 from the grocery fund, then to ৳500
+    THEN  ৳501 is refused with 400 "Can't save: not enough money." and
+          nothing changes; ৳500 is saved, all from the fund
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "500", clock)
+    receipt = a_receipt(session, shusil)
+    saved, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(receipt, paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+    from_fund = {"paid_from": PaidFrom.GROCERY_FUND}
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session,
+            shusil,
+            saved.id,
+            edited(receipt.id, amount=Decimal(501), **from_fund),
+            clock(),
+        )
+    entry = service.edit_groceries(
+        session,
+        shusil,
+        saved.id,
+        edited(receipt.id, amount=Decimal(500), **from_fund),
+        clock(),
+    )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert (entry.amount, entry.shared_part) == (Decimal("500.00"), Decimal("500.00"))
+
+
+def test_spendable_is_what_the_buyer_can_spend_not_counting_this_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳500 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  Shusil opens the entry, and Maruf (member) does
+    THEN  Shusil sees he can spend ৳500 of the grocery fund on it, nothing
+          given and nothing of the home fund; Maruf, who can't edit it,
+          sees nothing
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "500", clock)
+    saved, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    his = service.read_entry(session, shusil, saved.id)
+    marufs = service.read_entry(session, flat.maruf, saved.id)
+
+    assert his.spendable == SpendableOut(
+        grocery_fund=Decimal(500), given=Decimal(0), home_fund=Decimal(0)
+    )
+    assert marufs.spendable is None
+
+
+def test_an_edit_that_changes_nothing_records_no_history(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he saves them unchanged, as a retried edit would
+    THEN  their history has no edit
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+
+    entry = service.edit_groceries(
+        session, flat.maruf, saved.id, edited(receipt.id), clock()
+    )
+
+    assert [row.action for row in entry.history or []] == [HistoryAction.CREATED]
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("after today", "Groceries can't be dated after today."),
+        ("before the first month", "Groceries can be recorded from November 2026."),
+        ("a receipt already used", "That receipt is already on another entry."),
+    ],
+)
+def test_an_edit_refuses_a_bad_date_or_receipt(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait, and his other groceries have
+          a receipt of their own
+    WHEN  he edits them to tomorrow, to 31 Oct (before November 2026, the
+          first month), or to the other groceries' receipt
+    THEN  it is refused with 400 and that message, and nothing changes
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    other, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    change = {
+        "after today": {"occurred_on": TODAY + timedelta(days=1)},
+        "before the first month": {"occurred_on": date(2026, 10, 31)},
+        "a receipt already used": {"receipt_id": other.receipt_id},
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session,
+            flat.maruf,
+            saved.id,
+            edited(**({"receipt_id": receipt.id} | change)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.get_one(Entry, saved.id).receipt_id == receipt.id
+
+
+def test_a_member_editing_anothers_entry_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Shusil (member) edits them to ৳400
+    THEN  it is refused with 403 "Only its sender, the owner or a manager
+          edits an entry.", and they stay ৳450
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session, shusil, saved.id, edited(receipt.id, amount=Decimal(400)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only its sender, the owner or a manager edits an entry.",
+    )
+    assert session.get_one(Entry, saved.id).amount == Decimal("450.00")
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("confirmed", "This entry is already confirmed."),
+        ("rejected", "This entry is already rejected."),
+        ("withdrawn", "This entry is already withdrawn."),
+        ("money put in", "Only groceries can be edited."),
+    ],
+)
+def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today, confirmed by Rabbi, rejected by
+          Rabbi or withdrawn by Maruf; or ৳2,000 Maruf put in for Hijam,
+          waiting
+    WHEN  Maruf edits it
+    THEN  it is refused with 409 and that message
+    """
+    receipt = a_receipt(session, flat.maruf)
+    if case == "money put in":
+        saved, _ = service.record_fund_in(
+            session, flat.maruf, money_in(receipt, funds, flat.hijam), clock()
+        )
+    else:
+        saved, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+    if case == "confirmed":
+        service.confirm_entry(session, flat.rabbi, saved.id, clock())
+    if case == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    if case == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, saved.id, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session, flat.maruf, saved.id, edited(receipt.id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
