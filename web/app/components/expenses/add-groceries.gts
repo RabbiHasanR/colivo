@@ -11,6 +11,7 @@ import { todayIn } from '../../utils/dates';
 import {
   paidFromOptions,
   twoPlacesHint,
+  type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
@@ -28,6 +29,13 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 
+/** The shared part's label, by Paid from's source. */
+const PART_LABELS: Record<string, string> = {
+  grocery_fund: 'From the grocery fund (৳)',
+  given: 'From the money given (৳)',
+  home_fund: 'From the home fund (৳)',
+};
+
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 
@@ -41,8 +49,10 @@ interface AddGroceriesSignature {
   Args: {
     /** The home's current members, for the owner's and managers' Bought by (B2). */
     members?: Buyer[];
-    /** Who holds the grocery fund's cash, and how much (B19). */
-    holders?: Array<{ id: string; cash: string }>;
+    /** Who holds the grocery fund's cash, and how much they can spend (B19). */
+    holders?: Array<{ id: string; can_spend: string }>;
+    /** Who holds the home fund's cash, and how much they can spend (B33). */
+    homeHolders?: Array<{ id: string; can_spend: string }>;
     /** Who was given grocery money, and how much they can spend (B27). */
     shoppers?: Array<{ id: string; can_spend: string }>;
     /** The current time; tests fix it. */
@@ -101,19 +111,23 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     }));
   }
 
-  /** The buyer's cash in the grocery fund, if they hold any (B19). */
-  get held(): string | undefined {
-    return this.args.holders?.find((each) => each.id === this.boughtBy)?.cash;
-  }
-
-  /** The grocery money given to the buyer they can still spend (B27). */
-  get given(): string | undefined {
-    return this.args.shoppers?.find((each) => each.id === this.boughtBy)
-      ?.can_spend;
+  /**
+   * What the buyer can spend of the grocery fund cash they hold (B19), the
+   * grocery money given to them (B27) and the home fund cash they hold
+   * (B33).
+   */
+  get spendable(): Spendable {
+    const spends = (people?: Array<{ id: string; can_spend: string }>) =>
+      people?.find((each) => each.id === this.boughtBy)?.can_spend;
+    return {
+      grocery_fund: spends(this.args.holders),
+      given: spends(this.args.shoppers),
+      home_fund: spends(this.args.homeHolders),
+    };
   }
 
   get paidFrom(): SelectOption[] {
-    return paidFromOptions(this.boughtBy === this.myId, this.held, this.given);
+    return paidFromOptions(this.boughtBy === this.myId, this.spendable);
   }
 
   /** How to pay from two places, once the grocery fund is offered (B21). */
@@ -142,14 +156,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   }
 
   get sharedPartLabel(): string {
-    return this.source === 'given'
-      ? 'From the money given (৳)'
-      : 'From the grocery fund (৳)';
+    return PART_LABELS[this.source] ?? '';
   }
 
   /** The shared part can be all the buyer has of it, and no more (B21). */
   get upTo(): string {
-    const cash = this.source === 'given' ? this.given : this.held;
+    const cash = this.spendable[this.source];
     return `Up to ${formatTaka(cash ?? '0')}`;
   }
 

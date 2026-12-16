@@ -65,9 +65,9 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     return fundOf(this.funds.shown, 'grocery');
   }
 
-  /** The grocery fund cash I hold. */
+  /** The grocery fund cash I hold and can give: none locked (B30). */
   get held(): string {
-    return formatTaka(heldBy(this.fund, this.myId)?.cash ?? '0');
+    return formatTaka(heldBy(this.fund, this.myId)?.can_spend ?? '0');
   }
 
   /** "Plus ৳500 out with Maruf · you can give up to ৳140". */

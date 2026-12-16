@@ -26,33 +26,33 @@ export function pocketText(mine: boolean): string {
   return mine ? 'My pocket' : 'Their pocket';
 }
 
-/** Shared money a buyer can spend: its value, words and cash. */
-interface Source {
-  value: string;
-  name: string;
-  cash: string | undefined;
-}
+/**
+ * What a buyer can spend of each shared source, by its value:
+ * grocery_fund, given, home_fund.
+ */
+export type Spendable = Record<string, string | undefined>;
 
 /**
  * Add groceries' Paid from for a buyer: their pocket; the grocery fund
- * cash they hold (B19) and the grocery money given to them (B27), each
- * alone or with their pocket ("+ pocket"), while they have some.
+ * cash they hold (B19), the grocery money given to them (B27) and the home
+ * fund cash they hold (B33), each alone or with their pocket ("+ pocket"),
+ * while they can spend some.
  */
 export function paidFromOptions(
   mine: boolean,
-  held: string | undefined,
-  given: string | undefined,
+  spendable: Spendable,
 ): Array<{ value: string; label: string }> {
-  const sources: Source[] = [
-    { value: 'grocery_fund', name: 'Grocery fund', cash: held },
-    { value: 'given', name: 'Grocery money given', cash: given },
-  ].filter((each) => Number(each.cash ?? 0) > 0);
+  const sources = [
+    { value: 'grocery_fund', name: 'Grocery fund' },
+    { value: 'given', name: 'Grocery money given' },
+    { value: 'home_fund', name: 'Home fund' },
+  ].filter(({ value }) => Number(spendable[value] ?? 0) > 0);
   const pocket = mine ? 'my' : 'their';
   return [
     { value: 'pocket', label: pocketText(mine) },
-    ...sources.map(({ value, name, cash }) => ({
+    ...sources.map(({ value, name }) => ({
       value,
-      label: `${name} (${formatTaka(cash ?? '0')})`,
+      label: `${name} (${formatTaka(spendable[value] ?? '0')})`,
     })),
     ...sources.map(({ value, name }) => ({
       value: `${value}+pocket`,
@@ -156,23 +156,27 @@ interface Row {
   amount: string;
   pocket_part: string;
   shared_from: string | null;
+  fund: string | null;
   status: string;
 }
 
 /**
  * Where an entry's money came from, for the Source filter: the buyer's
  * pocket when all of it did (B1), else the grocery money given to them
- * (B27) or the grocery fund cash they hold (B19).
+ * (B27), or the cash they hold of the home fund (B33) or the grocery fund
+ * (B19).
  */
 function sourceOf(entry: Row): string {
   if (entry.pocket_part === entry.amount) return 'pocket';
-  return entry.shared_from === 'given' ? 'given' : 'grocery_fund';
+  if (entry.shared_from === 'given') return 'given';
+  return entry.fund === 'home' ? 'home_fund' : 'grocery_fund';
 }
 
 /** Paid from, by an entry's shared source. */
 const SOURCE_WORDS: Record<string, string> = {
   grocery_fund: 'Grocery fund',
   given: 'Grocery money given',
+  home_fund: 'Home fund',
 };
 
 /** The Source filter's choices (B6). */
@@ -181,6 +185,7 @@ export const SOURCE_FILTERS = [
   { value: 'pocket', label: 'Own pocket' },
   { value: 'grocery_fund', label: 'Grocery fund' },
   { value: 'given', label: 'Grocery money given' },
+  { value: 'home_fund', label: 'Home fund' },
 ];
 
 /** The Expenses filters (B6); '' is any. */

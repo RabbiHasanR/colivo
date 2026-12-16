@@ -146,6 +146,41 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     assert.notStrictEqual(sent[1]!.id, sent[0]!.id);
   });
 
+  test('Give money counts only the cash I can spend, not what a handover locks', async function (assert) {
+    // GIVEN Shusil holds ৳1,500 of the grocery fund, ৳1,000 of it locked
+    //       in a handover waiting for Rabbi
+    // WHEN  Give money shows
+    // THEN  it reads "Grocery fund cash you hold ৳500" and "you can give up
+    //       to ৳500"
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        keepers: [keeper(SHUSIL)],
+        holders: [
+          holder(owner, '0.00', 'owner'),
+          {
+            ...holder(SHUSIL, '1500.00'),
+            locked: '1000.00',
+            can_spend: '500.00',
+          },
+        ],
+      }),
+      homeFund(),
+    ];
+
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert.dom('[data-test-cash-you-hold]').includesText('৳500');
+    assert
+      .dom('[data-test-cash-you-hold]')
+      .includesText('You can give up to ৳500');
+  });
+
   test('the hint says what the shopper can spend once both are chosen', async function (assert) {
     // GIVEN Shusil holds ৳1,500 of the grocery fund
     // WHEN  Give money shows, then she chooses Hijam and ৳500

@@ -95,8 +95,13 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   /** Who holds the grocery fund's cash, for Add groceries (B19). */
-  get holders(): Array<{ id: string; cash: string }> {
+  get holders(): Array<{ id: string; can_spend: string }> {
     return fundOf(this.funds.shown, 'grocery')?.holders ?? [];
+  }
+
+  /** Who holds the home fund's cash, for Add groceries (B33). */
+  get homeHolders(): Array<{ id: string; can_spend: string }> {
+    return fundOf(this.funds.shown, 'home')?.holders ?? [];
   }
 
   /** Who was given grocery money, for Add groceries (B27). */
@@ -245,6 +250,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         <AddGroceries
           @members={{@members}}
           @holders={{this.holders}}
+          @homeHolders={{this.homeHolders}}
           @shoppers={{this.shoppers}}
         />
       </div>

@@ -307,7 +307,7 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper hands cash to 
 
 New behaviour: B36 (Home's stat cards show the home fund, the cost per meal and the month's groceries), added to `validation.md` with this section (sketch choice 8, agreed 16 Dec 2026).
 
-Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`; Phase 1c's `test_members_list_says_whose_log_in_can_be_changed`, which pins the staff list's fields, gains `still_holds`.
+Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`; Phase 1c's `test_members_list_says_whose_log_in_can_be_changed`, which pins the staff list's fields, gains `still_holds`. T27.7's pinned Source filter list gains Home fund (B33).
 
 ### B30 — A holder hands cash to another holder of the same fund; locked until confirmed
 
@@ -327,6 +327,7 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T30.14 web integration — − and + change the amount by ৳50, and the amount can be typed ✅
 - [x] T30.15 web integration — the Grocery fund tab's Hand over cash shows for holders of either fund only (loop: keeper, home fund keeper, member); a holder's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting" ✅
 - [x] T30.16 web acceptance — a member who holds no fund opening `/expenses/handover` lands on the Grocery fund tab ✅
+- [x] T30.18 web integration — Give money counts only the cash I can spend: holding ৳1,500 with ৳1,000 locked reads "Grocery fund cash you hold ৳500" and "you can give up to ৳500" _(added while building, 16 Dec 2026: the approved move of T25.8 to `can_spend` needed its own red test)_ ✅
 - [ ] T30.17 unit — a handover changes nothing in the cost per meal _(not selected: `confirmed_groceries` reads groceries only; T21.4 covers it)_
 
 ### B31 — The owner or a manager moves cash between the funds
@@ -359,8 +360,8 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T33.3 unit — `test_spending_more_home_fund_cash_than_you_hold_is_refused` ✅ (400 "Can't save: not enough money."; parametrised: alone above it, a member who holds none)
 - [x] T33.4 unit — `test_home_fund_groceries_count_toward_the_cost_per_meal` ✅ (confirmed: in the month's `confirmed_groceries`)
 - [x] T33.5 integration — `POST /entries/groceries` with `paid_from: home_fund` answers 201 with `fund` home ✅
-- [x] T33.6 web integration — Paid from offers "Home fund (৳300)" and "Home fund + my pocket" to a buyer who can spend home fund cash, none to one who can't; it sends `paid_from: home_fund`
-- [x] T33.7 web unit — Paid from reads "Home fund" or "Home fund + pocket", and the source filter has Home fund (loop over cases)
+- [x] T33.6 web integration — Paid from offers "Home fund (৳300)" and "Home fund + my pocket" to a buyer who can spend home fund cash, none to one who can't; it sends `paid_from: home_fund` ✅
+- [x] T33.7 web unit — Paid from reads "Home fund" or "Home fund + pocket", and the source filter has Home fund (loop over cases) ✅
 
 ### B34 — Home: "Home fund · you hold"; Needs you lists handovers waiting for me
 

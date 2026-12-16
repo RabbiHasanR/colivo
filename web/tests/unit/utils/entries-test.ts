@@ -81,7 +81,13 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(paidFromText(marufsGiven, ME_ID), words);
       assert.deepEqual(
         SOURCE_FILTERS.map((each) => each.label),
-        ['Any source', 'Own pocket', 'Grocery fund', 'Grocery money given'],
+        [
+          'Any source',
+          'Own pocket',
+          'Grocery fund',
+          'Grocery money given',
+          'Home fund',
+        ],
       );
       assert.deepEqual(
         filterEntries([mine, marufsGiven, hijams], {
@@ -89,6 +95,43 @@ module('Unit | Utils | entries', function () {
           source: 'given',
         }).map((each) => each.id),
         ['marufs-given'],
+      );
+    });
+  }
+
+  const homeFund = [
+    // [the case, the entry's pocket part of ৳450, its Paid from]
+    ['all from the home fund', '0.00', 'Home fund'],
+    ['with the pocket', '50.00', 'Home fund + pocket'],
+  ] as const;
+  for (const [name, pocketPart, words] of homeFund) {
+    test(`Paid from and the source filter read the home fund (${name})`, function (assert) {
+      // GIVEN Hijam's ৳450 of groceries paid from the home fund cash they
+      //       hold, with ৳${pocketPart} from their pocket; my own from my
+      //       pocket; and Maruf's from the grocery fund
+      // WHEN  Paid from is shown, and the rows are filtered by the home fund
+      // THEN  it reads "${words}", and the filter keeps only Hijam's
+      const hijamsHome = entry({
+        id: 'hijams-home',
+        member: HIJAM,
+        pocket_part: pocketPart,
+        shared_from: 'held',
+        fund: 'home',
+      });
+      const marufsFund = entry({
+        id: 'marufs-fund',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'grocery',
+      });
+
+      assert.strictEqual(paidFromText(hijamsHome, ME_ID), words);
+      assert.deepEqual(
+        filterEntries([mine, hijamsHome, marufsFund], {
+          ...any,
+          source: 'home_fund',
+        }).map((each) => each.id),
+        ['hijams-home'],
       );
     });
   }

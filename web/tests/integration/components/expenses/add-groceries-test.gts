@@ -246,6 +246,67 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     ]);
   });
 
+  test('Paid from offers the home fund cash a buyer can spend', async function (assert) {
+    // GIVEN I (the owner) hold ৳500 of the home fund, ৳200 of it locked in
+    //       a handover; Maruf holds none of it
+    // WHEN  I look at Paid from for me and Maruf, then save my ৳450 paid
+    //       from "Home fund + my pocket"
+    // THEN  mine offers Home fund (৳300) and Home fund + my pocket, and the
+    //       part field reads "From the home fund (৳)", "Up to ৳300";
+    //       Maruf's is only Their pocket; the save sends home_fund
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
+    const members = [MARUF, rabbi];
+    const homeHolders = [
+      {
+        ...holder(rabbi, '500.00', 'owner'),
+        locked: '200.00',
+        can_spend: '300.00',
+      },
+    ];
+    await render(
+      <template>
+        <AddGroceries @members={{members}} @homeHolders={{homeHolders}} />
+      </template>,
+    );
+    const offered = () =>
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim());
+
+    assert.deepEqual(offered(), [
+      'My pocket',
+      'Home fund (৳300)',
+      'Home fund + my pocket',
+    ]);
+    await fillIn('[data-test-groceries-bought-by]', MARUF.id);
+    assert.deepEqual(offered(), ['Their pocket']);
+    await fillIn('[data-test-groceries-bought-by]', ME_ID);
+    await fillIn('[data-test-groceries-paid-from]', 'home_fund+pocket');
+    assert
+      .dom('[data-test-field="shared_part"]')
+      .includesText('From the home fund (৳)');
+    assert
+      .dom('[data-test-groceries-shared-part]')
+      .hasAttribute('placeholder', 'Up to ৳300');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      [sent[0]?.paid_from, sent[0]?.with_pocket],
+      ['home_fund', true],
+    );
+  });
+
   const parts = [
     // [the fund's part, as typed, what is sent for it]
     ['left empty', '', {}],
