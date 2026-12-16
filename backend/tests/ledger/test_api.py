@@ -134,9 +134,6 @@ def test_saving_confirmed_groceries_answers_the_months_new_total(
     assert confirmed.json()["data"]["month_total"] == "800.00"
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: groceries saved as priced items count their sum"
-)
 def test_groceries_saved_as_priced_items_count_their_sum(
     client: TestClient,
     redis_client: Redis,
@@ -661,6 +658,55 @@ def test_bad_groceries_answer_422_and_save_nothing(
     GIVEN Maruf is logged in
     WHEN  he records groceries of ৳0, below ৳0 or with 3 decimals, or with
           items empty, blank or 201 characters long
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session, **changes)
+    )
+
+    assert response.status_code == 422
+    assert session.exec(select(Entry)).all() == []
+
+
+ONLY_ITEMS = {"amount": None, "items": None}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"lines": [{"name": "Rice", "price": "300"}]},
+        ONLY_ITEMS,
+        ONLY_ITEMS | {"lines": []},
+        ONLY_ITEMS | {"lines": [{"name": "Rice"}]},
+        ONLY_ITEMS | {"lines": [{"name": "Rice", "price": "0"}]},
+        ONLY_ITEMS | {"lines": [{"name": "  ", "price": "300"}]},
+        ONLY_ITEMS | {"lines": [{"name": "Rice", "price": "1"}] * 51},
+    ],
+    ids=[
+        "both forms",
+        "neither",
+        "no items",
+        "an item without a price",
+        "a price of 0",
+        "a blank name",
+        "51 items",
+    ],
+)
+def test_bad_priced_items_answer_422_and_save_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Maruf is logged in
+    WHEN  he records groceries with both an amount and priced items, with
+          neither, with no items, or with an item without a price, priced
+          ৳0, with a blank name, or 51 of them
     THEN  it answers 422, and nothing is saved
     """
     log_in_member(client, redis_client, clock, flat.maruf)

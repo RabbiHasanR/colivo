@@ -24,6 +24,9 @@ STILL_HOLDS = "{name} still holds ৳{amount}. They hand it over first."
 
 # Groceries' items, a note and a reject note: 1 to 200 characters (FR-91).
 NOTE_MAX = 200
+# A grocery item's name, and how many items one entry has at most (B38).
+ITEM_NAME_MAX = 100
+ITEMS_MAX = 50
 NOT_CURRENT_MEMBER = "{name} isn't a current member."
 OWN_ENTRY = "Someone else confirms your own entry."
 RECEIPT_USED = "That receipt is already on another entry."

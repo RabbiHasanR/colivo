@@ -31,6 +31,7 @@ from app.modules.ledger.schemas import (
     HandoverIn,
     HolderRole,
     KeepersIn,
+    LineIn,
     MemberRef,
     PaidFrom,
     RejectIn,
@@ -151,6 +152,39 @@ def test_saving_groceries_answers_their_months_confirmed_total(
     entry, _ = service.record_groceries(session, recorder, data, clock())
 
     assert entry.month_total == month_total
+
+
+def three_items() -> list[LineIn]:
+    """Rice ৳300, Oil ৳180.50 and Chicken ৳420: ৳900.50 in all."""
+    return [
+        LineIn(name="Rice", price=Decimal("300")),
+        LineIn(name="Oil", price=Decimal("180.50")),
+        LineIn(name="Chicken", price=Decimal("420")),
+    ]
+
+
+def test_groceries_as_priced_items_are_saved_with_their_sum(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf bought Rice for ৳300, Oil for ৳180.50 and Chicken for ৳420
+    WHEN  he records them as three priced items
+    THEN  the entry's amount and pocket part are ৳900.50, the items are kept
+          in that order, and there is no note
+    """
+    data = groceries(
+        a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.amount, entry.pocket_part) == (Decimal("900.50"), Decimal("900.50"))
+    assert [(line.name, line.price) for line in entry.lines] == [
+        ("Rice", Decimal("300.00")),
+        ("Oil", Decimal("180.50")),
+        ("Chicken", Decimal("420.00")),
+    ]
+    assert entry.note is None
 
 
 def test_groceries_for_a_member_who_left_are_refused(
@@ -400,6 +434,36 @@ def test_groceries_count_in_the_month_of_their_date(
     assert (october, november) == (Decimal(100), Decimal(200))
 
 
+@pytest.mark.parametrize("listed_by", ["the month's entries", "waiting for me"])
+def test_a_months_and_the_waiting_entries_carry_their_items(
+    session: Session, flat: Flat, clock: MovableClock, listed_by: str
+) -> None:
+    """
+    GIVEN Maruf recorded Rice ৳300, Oil ৳180.50 and Chicken ৳420 as priced
+          items, waiting
+    WHEN  Rabbi (owner) reads November's entries, or the entries waiting for
+          him
+    THEN  the entry lists its three items in order
+    """
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+        ),
+        clock(),
+    )
+
+    if listed_by == "waiting for me":
+        [entry] = service.waiting_for(session, flat.rabbi)
+    else:
+        [entry] = service.month_entries(
+            session, flat.rabbi, date(2026, 11, 1), clock()
+        ).entries
+
+    assert [line.name for line in entry.lines] == ["Rice", "Oil", "Chicken"]
+
+
 def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
@@ -542,6 +606,42 @@ def test_a_save_sent_twice_is_saved_once(
 
     assert (again, saved_now) == (first, False)
     assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize("sent_again", ["the same items", "other items"])
+def test_priced_items_sent_again_answer_the_saved_entry_unless_they_differ(
+    session: Session, flat: Flat, clock: MovableClock, sent_again: str
+) -> None:
+    """
+    GIVEN Maruf saved Rice ৳300, Oil ৳180.50 and Chicken ৳420 as priced items
+    WHEN  the save is sent again with the same items, or with Rice ৳480.50
+          and Chicken ৳420 (the same ৳900.50 total)
+    THEN  the same items answer the saved entry, saved once; other items are
+          refused with 409, and the saved items stay
+    """
+    receipt = a_receipt(session, flat.maruf)
+    first = groceries(receipt, amount=None, items=None, lines=three_items())
+    saved, _ = service.record_groceries(session, flat.maruf, first, clock())
+    lines = (
+        three_items()
+        if sent_again == "the same items"
+        else [
+            LineIn(name="Rice", price=Decimal("480.50")),
+            LineIn(name="Chicken", price=Decimal("420")),
+        ]
+    )
+    again = first.model_copy(update={"lines": lines})
+
+    if sent_again == "the same items":
+        answered, saved_now = service.record_groceries(
+            session, flat.maruf, again, clock()
+        )
+        assert (answered, saved_now) == (saved, False)
+    else:
+        with pytest.raises(HTTPException) as refused:
+            service.record_groceries(session, flat.maruf, again, clock())
+        assert refused.value.status_code == 409
+    assert len(service.lines_of(session, saved.id)) == 3
 
 
 @pytest.mark.parametrize("whose", ["other values", "another home's"])
@@ -1268,6 +1368,36 @@ def test_fund_and_pocket_groceries_use_all_the_buyer_holds_first(
         data.receipt_id,
     )
     assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+def test_a_split_of_priced_items_uses_their_sum(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳500 of it
+    WHEN  he records Rice ৳300, Oil ৳180.50 and Chicken ৳420 paid from the
+          grocery fund and his pocket
+    THEN  the fund pays ৳500 (all he holds) and his pocket ৳400.50, of the
+          items' ৳900.50
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "500", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        amount=None,
+        items=None,
+        lines=three_items(),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.amount, entry.shared_part, entry.pocket_part) == (
+        Decimal("900.50"),
+        Decimal("500.00"),
+        Decimal("400.50"),
+    )
 
 
 def test_the_fund_part_can_be_lowered(

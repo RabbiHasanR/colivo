@@ -11,6 +11,7 @@ from app.modules.accounts.models import Membership
 from app.modules.files.models import AttachmentPurpose
 from app.modules.ledger.models import (
     Entry,
+    EntryItem,
     EntryKind,
     EntryStatus,
     Fund,
@@ -269,4 +270,37 @@ def test_to_fund_is_for_handovers_to_another_fund(
     )
 
     with pytest.raises(IntegrityError, match="ck_entry_to_fund"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("item", "constraint"),
+    [
+        ({"price": Decimal(0)}, "ck_entry_item_price"),
+        ({"name": "   "}, "ck_entry_item_name"),
+        ({"position": 0}, "uq_entry_item_entry_id"),
+    ],
+    ids=["price of 0", "blank name", "two items in one place"],
+)
+def test_an_item_has_a_name_a_price_above_0_and_its_own_place(
+    session: Session, flat: Flat, item: dict[str, Any], constraint: str
+) -> None:
+    """
+    GIVEN Maruf's grocery entry with Rice ৳300 as its first item
+    WHEN  an item is saved with a price of ৳0, a blank name, or in the
+          first item's place
+    THEN  the database refuses it
+    """
+    entry = grocery_row(session, flat.maruf, note=None)
+    session.add(entry)
+    session.flush()
+    session.add(
+        EntryItem(entry_id=entry.id, position=0, name="Rice", price=Decimal(300))
+    )
+    session.flush()
+    fields: dict[str, Any] = {"position": 1, "name": "Oil", "price": Decimal(180)}
+
+    session.add(EntryItem(entry_id=entry.id, **(fields | item)))
+
+    with pytest.raises(IntegrityError, match=constraint):
         session.flush()

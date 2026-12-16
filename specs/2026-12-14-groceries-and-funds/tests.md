@@ -410,12 +410,12 @@ Tests that change: none. `GroceryIn.amount` and `items` become optional (sent to
 
 ### B38 — Groceries as 1–50 priced items; the amount is their sum
 
-- [x] T38.1 unit — `test_groceries_as_priced_items_are_saved_with_their_sum` (Maruf: Rice ৳300, Oil ৳180.50, Chicken ৳420: amount and pocket part ৳900.50, the items in that order, no note)
-- [x] T38.2 unit — `test_a_split_of_priced_items_uses_their_sum` (Maruf holds ৳500 of the grocery fund; items of ৳900, grocery fund + his pocket: shared ৳500, pocket ৳400)
-- [x] T38.3 unit — `test_priced_items_sent_again_answer_the_saved_entry_unless_they_differ` (parametrised: the same items → the saved entry, saved once; other items of the same total → 409)
-- [x] T38.4 unit — `test_a_months_and_the_waiting_entries_carry_their_items` (parametrised: `month_entries`, `waiting_for`)
-- [x] T38.5 unit (test_models) — `test_an_item_has_a_name_a_price_above_0_and_its_own_place` (the CHECKs and UNIQUE; parametrised: price 0, a blank name, two items in one place)
-- [x] T38.6 integration — `POST /entries/groceries` answers 422 for both forms, neither, no items, an item without a price, a price of 0, a blank name, 51 items (parametrised)
+- [x] T38.1 unit — `test_groceries_as_priced_items_are_saved_with_their_sum` ✅ (Maruf: Rice ৳300, Oil ৳180.50, Chicken ৳420: amount and pocket part ৳900.50, the items in that order, no note)
+- [x] T38.2 unit — `test_a_split_of_priced_items_uses_their_sum` ✅ (Maruf holds ৳500 of the grocery fund; items of ৳900, grocery fund + his pocket: shared ৳500, pocket ৳400)
+- [x] T38.3 unit — `test_priced_items_sent_again_answer_the_saved_entry_unless_they_differ` ✅ (parametrised: the same items → the saved entry, saved once; other items of the same total → 409)
+- [x] T38.4 unit — `test_a_months_and_the_waiting_entries_carry_their_items` ✅ (parametrised: `month_entries`, `waiting_for`)
+- [x] T38.5 unit (test_models) — `test_an_item_has_a_name_a_price_above_0_and_its_own_place` ✅ (the CHECKs and UNIQUE; parametrised: price 0, a blank name, two items in one place)
+- [x] T38.6 integration — `POST /entries/groceries` `test_bad_priced_items_answer_422_and_save_nothing` ✅ (parametrised: both forms, neither, no items, an item without a price, a price of 0, a blank name, 51 items)
 - [ ] T38.7 integration — another home's entry or 403 _(not selected: no new lookup or role; the existing tests of the endpoint stand)_
 
 ### B39 — The form's running sum; rows and Needs you name the items

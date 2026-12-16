@@ -8,7 +8,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.modules.ledger.constants import NOTE_MAX
+from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
 from app.modules.ledger.models import (
     EntryKind,
     EntryStatus,
@@ -25,6 +25,18 @@ Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Note = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
 ]
+# A grocery item's name: 1 to 100 characters, trimmed.
+ItemName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ITEM_NAME_MAX),
+]
+
+
+class LineIn(BaseModel):
+    """One grocery item and its price (B38)."""
+
+    name: ItemName
+    price: Amount
 
 
 class PaidFrom(StrEnum):
@@ -47,8 +59,12 @@ class GroceryIn(BaseModel):
     # Who bought them; none means me. Only the owner and managers name another.
     member_id: uuid.UUID | None = None
     occurred_on: date
-    amount: Amount
-    items: Note
+    # The amount and the items written out, or priced items instead (B38).
+    amount: Amount | None = None
+    items: Note | None = None
+    lines: Annotated[list[LineIn], Field(min_length=1, max_length=ITEMS_MAX)] | None = (
+        None
+    )
     receipt_id: uuid.UUID
     paid_from: PaidFrom
     # A shared source and the buyer's pocket together, in one entry (FR-69).
@@ -56,23 +72,36 @@ class GroceryIn(BaseModel):
     # How much of it the shared source pays; none means all the buyer holds.
     shared_part: Part | None = None
 
+    @property
+    def total(self) -> Decimal:
+        """The whole amount: the one typed, or the sum of the items' prices (B38)."""
+        if self.lines is None:
+            return self.amount or Decimal(0)
+        return sum((line.price for line in self.lines), Decimal(0))
+
     @model_validator(mode="after")
     def split_with_the_pocket(self) -> Self:
-        """Check a split names a shared source and stays within the total (B21).
+        """Check the groceries' form, and that a split stays within the total.
 
         Returns:
             The same groceries.
 
         Raises:
-            ValueError: For the pocket with itself, a shared part without the
-                pocket, or a shared part above the total.
+            ValueError: For both an amount and items, or neither (B38); for
+                the pocket with itself, a shared part without the pocket, or
+                a shared part above the total (B21).
         """
+        written_out = self.amount is not None and self.items is not None
+        if written_out == (self.lines is not None) or (
+            self.lines is not None and (self.amount, self.items) != (None, None)
+        ):
+            raise ValueError("Send the amount and items, or priced items.")
         if self.with_pocket and self.paid_from == PaidFrom.POCKET:
             raise ValueError("The pocket is split with a shared source.")
         if self.shared_part is not None:
             if not self.with_pocket:
                 raise ValueError("A shared part is sent with the pocket.")
-            if self.shared_part > self.amount:
+            if self.shared_part > self.total:
                 raise ValueError("The shared part can't be more than the total.")
         return self
 
@@ -163,6 +192,13 @@ class MemberRef(BaseModel):
     name: str
 
 
+class LineOut(BaseModel):
+    """One grocery item and its price, as saved (B38)."""
+
+    name: str
+    price: Decimal
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -182,8 +218,10 @@ class EntryOut(BaseModel):
     member: MemberRef
     # Who received money put in.
     holder: MemberRef | None
-    # Groceries' items.
+    # Groceries' items written out.
     note: str | None
+    # Or their priced items, in order (B38).
+    lines: list[LineOut] = []
     receipt_id: uuid.UUID | None
     status: EntryStatus
     # Who entered it, and who confirmed, rejected or withdrew it.

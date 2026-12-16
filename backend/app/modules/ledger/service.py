@@ -54,6 +54,7 @@ from app.modules.ledger.constants import (
 )
 from app.modules.ledger.models import (
     Entry,
+    EntryItem,
     EntryKind,
     EntryStatus,
     Fund,
@@ -72,6 +73,7 @@ from app.modules.ledger.schemas import (
     HolderOut,
     HolderRole,
     KeepersIn,
+    LineOut,
     MemberRef,
     PaidFrom,
     RejectIn,
@@ -478,10 +480,12 @@ def record_groceries(
             kind=EntryKind.GROCERY,
             member_id=buyer.id,
             occurred_on=data.occurred_on,
-            amount=data.amount,
+            amount=data.total,
             note=data.items,
             receipt_id=data.receipt_id,
-        ):
+        ) or lines_of(session, saved.id) != [
+            LineOut(name=line.name, price=line.price) for line in data.lines or []
+        ]:
             raise HTTPException(409, ID_USED)
         return with_month_total(
             session, recorder.home_id, entry_out(session, saved, recorder)
@@ -510,8 +514,8 @@ def record_groceries(
         home_id=recorder.home_id,
         kind=EntryKind.GROCERY,
         occurred_on=data.occurred_on,
-        amount=data.amount,
-        pocket_part=data.amount - shared,
+        amount=data.total,
+        pocket_part=data.total - shared,
         # A ৳0 shared part is groceries all from the pocket (B21).
         shared_from=source if shared else None,
         fund_id=fund_id if shared else None,
@@ -522,6 +526,13 @@ def record_groceries(
         created_by=recorder.id,
     )
     session.add(entry)
+    session.flush()
+    for position, line in enumerate(data.lines or []):
+        session.add(
+            EntryItem(
+                entry_id=entry.id, position=position, name=line.name, price=line.price
+            )
+        )
     session.commit()
     return with_month_total(
         session, recorder.home_id, entry_out(session, entry, recorder)
@@ -545,11 +556,9 @@ def shared_part(cash: Decimal, data: GroceryIn) -> Decimal:
     Raises:
         HTTPException: 400 for more than the buyer has.
     """
-    shared = data.amount
+    shared = data.total
     if data.with_pocket:
-        shared = (
-            min(cash, data.amount) if data.shared_part is None else data.shared_part
-        )
+        shared = min(cash, data.total) if data.shared_part is None else data.shared_part
     if shared > cash:
         raise HTTPException(400, NOT_ENOUGH_MONEY)
     return shared
@@ -1017,6 +1026,24 @@ def given_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> De
     return (given or Decimal("0.00")) - (spent or Decimal("0.00"))
 
 
+def lines_of(session: Session, entry_id: uuid.UUID) -> list[LineOut]:
+    """An entry's priced items, in order (B38).
+
+    Args:
+        session: The database session.
+        entry_id: The entry.
+
+    Returns:
+        Its items, none for items written out.
+    """
+    items = session.exec(
+        select(EntryItem)
+        .where(EntryItem.entry_id == entry_id)
+        .order_by(col(EntryItem.position))
+    ).all()
+    return [LineOut(name=item.name, price=item.price) for item in items]
+
+
 def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     """An entry as ``viewer`` sees it.
 
@@ -1043,6 +1070,7 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         member=MemberRef(id=member.id, name=member.name),
         holder=holder and MemberRef(id=holder.id, name=holder.name),
         note=entry.note,
+        lines=lines_of(session, entry.id),
         receipt_id=entry.receipt_id,
         status=entry.status,
         created_by=session.get_one(Membership, entry.created_by).name,

@@ -8,11 +8,20 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Numeric, Text, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlmodel import Field
 
-from app.core.models import TableBase, check_in, short_text_check
-from app.modules.ledger.constants import NOTE_MAX
+from app.core.models import AppendOnlyBase, TableBase, check_in, short_text_check
+from app.modules.ledger.constants import ITEM_NAME_MAX, NOTE_MAX
 
 
 class FundKind(StrEnum):
@@ -217,3 +226,24 @@ class Entry(TableBase, table=True):
     )
     reject_reason: RejectReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     reject_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+
+
+class EntryItem(AppendOnlyBase, table=True):
+    """One priced item of groceries (B38); the entry's amount is their sum.
+
+    Never changed: while its entry waits, an edit replaces them (group 9).
+    """
+
+    __table_args__ = (
+        CheckConstraint("price > 0", name="price"),
+        CheckConstraint("position >= 0", name="position"),
+        short_text_check("name", max_length=ITEM_NAME_MAX),
+        # Also reads an entry's items, in order.
+        UniqueConstraint("entry_id", "position"),
+    )
+
+    entry_id: uuid.UUID = Field(foreign_key="entry.id")
+    # The order the items were typed in.
+    position: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
+    name: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    price: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
