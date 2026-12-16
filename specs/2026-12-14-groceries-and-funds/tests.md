@@ -400,3 +400,29 @@ Tests that change: T2.4 (`a confirmed save reads the month again and marks the m
 - [ ] T37.6 web unit — a confirmed save dated in another month leaves the month on screen and makes that month read again when next opened _(not selected: `showSaved` is the code a waiting save already uses, pinned by "a waiting save dated in another month …")_
 - [ ] T37.7 integration — `POST /entries/groceries` and `/confirm` answer `month_total` _(not selected: the backend acceptance test calls both endpoints and checks it)_
 - [ ] T37.8 — 422, 403 and 404 _(not selected: no new endpoint or input; the existing tests of both endpoints stand)_
+
+## Group 8 — Items with prices
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_groceries_saved_as_priced_items_count_their_sum`
+Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groceries as three priced items
+
+Tests that change: none. `GroceryIn.amount` and `items` become optional (sent together, or `lines` instead), so the bodies existing tests send stay valid; `EntryOut` gains `lines`, a new field.
+
+### B38 — Groceries as 1–50 priced items; the amount is their sum
+
+- [x] T38.1 unit — `test_groceries_as_priced_items_are_saved_with_their_sum` (Maruf: Rice ৳300, Oil ৳180.50, Chicken ৳420: amount and pocket part ৳900.50, the items in that order, no note)
+- [x] T38.2 unit — `test_a_split_of_priced_items_uses_their_sum` (Maruf holds ৳500 of the grocery fund; items of ৳900, grocery fund + his pocket: shared ৳500, pocket ৳400)
+- [x] T38.3 unit — `test_priced_items_sent_again_answer_the_saved_entry_unless_they_differ` (parametrised: the same items → the saved entry, saved once; other items of the same total → 409)
+- [x] T38.4 unit — `test_a_months_and_the_waiting_entries_carry_their_items` (parametrised: `month_entries`, `waiting_for`)
+- [x] T38.5 unit (test_models) — `test_an_item_has_a_name_a_price_above_0_and_its_own_place` (the CHECKs and UNIQUE; parametrised: price 0, a blank name, two items in one place)
+- [x] T38.6 integration — `POST /entries/groceries` answers 422 for both forms, neither, no items, an item without a price, a price of 0, a blank name, 51 items (parametrised)
+- [ ] T38.7 integration — another home's entry or 403 _(not selected: no new lookup or role; the existing tests of the endpoint stand)_
+
+### B39 — The form's running sum; rows and Needs you name the items
+
+- [x] T39.1 web unit — `linesSum` adds the prices to the paisa: none → "0.00", "300" + "180.50" + "420" → "900.50", a blank or unreadable price adds nothing (loop over cases)
+- [x] T39.2 web unit — `itemsText` is the note, or the items' names joined ("Rice, Oil, Chicken"); Needs you's `waitingText` uses it (loop over cases)
+- [x] T39.3 web integration — + Add item adds a Name and a Price; while lines exist Items is hidden and Amount is read-only, showing their running sum; × removes a line, and removing the last brings Amount and Items back
+- [x] T39.4 web integration — saving with lines sends `lines` (name and price, in order) and no `amount` or `items`
+- [x] T39.5 web integration — an Expenses row with items reads "Rice, Oil, Chicken"
+- [ ] T39.6 web integration — the API's 422 for an item shows by the form _(not selected: the form's existing refusal test covers every 422 the same way)_
