@@ -260,4 +260,47 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       ],
     );
   });
+
+  test("Home's in and out names a spend's priced items", async function (assert) {
+    // GIVEN Shusil holds the grocery fund; Hijam spent ৳900.50 of it on
+    //       Rice, Oil and Chicken
+    // WHEN  Shusil sees Home
+    // THEN  the in and out's row reads "Rice, Oil, Chicken"
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: SHUSIL.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        spent: [
+          entry({
+            id: 'hijams',
+            occurred_on: '2026-12-10',
+            member: HIJAM,
+            amount: '900.50',
+            pocket_part: '0.00',
+            shared_part: '900.50',
+            shared_from: 'held',
+            fund: 'grocery',
+            note: null,
+            lines: [
+              { name: 'Rice', price: '300.00' },
+              { name: 'Oil', price: '180.50' },
+              { name: 'Chicken', price: '420.00' },
+            ],
+            status: 'confirmed',
+          }),
+        ],
+        spent_total: '900.50',
+      }),
+      homeFund(),
+    ];
+
+    await render(<template><FundInOut /></template>);
+
+    assert
+      .dom('[data-test-in-out] tbody tr')
+      .includesText('Rice, Oil, Chicken');
+  });
 });

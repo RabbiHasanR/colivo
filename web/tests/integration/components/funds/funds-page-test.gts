@@ -367,4 +367,45 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     await click(`[data-test-shopper="${MARUF.id}"] [data-test-hand-back]`);
     assert.dom('[data-test-hand-back-dialog]').exists();
   });
+
+  test('a spend of priced items names them', async function (assert) {
+    // GIVEN Hijam spent ৳900.50 of the grocery fund on Rice, Oil and Chicken
+    // WHEN  the Grocery fund tab shows December
+    // THEN  the spend's row reads "Rice, Oil, Chicken"
+    worker.use(
+      ...fundsApi([
+        groceryFund({
+          holders: [holder(owner, '0.00', 'owner')],
+          spent: [
+            entry({
+              id: 'hijams',
+              occurred_on: '2026-12-10',
+              member: HIJAM,
+              amount: '900.50',
+              pocket_part: '0.00',
+              shared_part: '900.50',
+              shared_from: 'held',
+              fund: 'grocery',
+              note: null,
+              lines: [
+                { name: 'Rice', price: '300.00' },
+                { name: 'Oil', price: '180.50' },
+                { name: 'Chicken', price: '420.00' },
+              ],
+              status: 'confirmed',
+            }),
+          ],
+          spent_total: '900.50',
+        }),
+        homeFund(),
+      ]),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list('2026-12-01'), '2026-12-01');
+
+    await render(<template><FundsPage /></template>);
+
+    assert.dom('[data-test-spent="hijams"]').includesText('Rice, Oil, Chicken');
+  });
 });

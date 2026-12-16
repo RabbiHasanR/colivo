@@ -8,6 +8,7 @@ import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
+import { itemsText } from '../../utils/entries';
 import {
   fundOf,
   givenText,
@@ -254,7 +255,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                           {{dayMonth entry.occurred_on}}
                         </th>
                         <td class="{{CELL}} whitespace-normal">
-                          {{entry.note}}
+                          {{itemsText entry}}
                           {{#if (isWaiting entry)}}
                             <Tag @tone="amber" data-test-waiting>Waiting</Tag>
                           {{/if}}

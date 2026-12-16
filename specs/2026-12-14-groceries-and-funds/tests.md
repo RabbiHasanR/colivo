@@ -426,3 +426,4 @@ Tests that change: none. `GroceryIn.amount` and `items` become optional (sent to
 - [x] T39.4 web integration — `saving with items sends them in order, and no amount or items text` ✅: saving with lines sends `lines` (name and price, in order) and no `amount` or `items`
 - [x] T39.5 web integration — `a row with priced items names them` ✅: an Expenses row with items reads "Rice, Oil, Chicken"
 - [ ] T39.6 web integration — the API's 422 for an item shows by the form _(not selected: the form's existing refusal test covers every 422 the same way)_
+- [x] T39.7 web integration — `a spend of priced items names them` (Funds page) and `Home's in and out names a spend's priced items` ✅ _(added after group 8, 16 Dec 2026: both still showed the note, empty for priced items)_

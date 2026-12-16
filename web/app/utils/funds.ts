@@ -1,4 +1,5 @@
 import { dayMonth } from './dates';
+import { itemsText } from './entries';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 
@@ -110,6 +111,7 @@ interface Moved {
   amount: string;
   shared_part: string;
   note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
 }
 
 /** A row of a fund's in and out on Home. */
@@ -136,7 +138,7 @@ export function inAndOut(fund: {
   const row = (entry: Moved, isIn: boolean): InOutRow => ({
     id: entry.id,
     occurred_on: entry.occurred_on,
-    what: isIn ? 'Money put in' : (entry.note ?? ''),
+    what: isIn ? 'Money put in' : itemsText(entry),
     who: firstName(entry.member.name),
     amount: isIn ? takaIn(entry.amount) : takaOut(entry.shared_part),
     isIn,
