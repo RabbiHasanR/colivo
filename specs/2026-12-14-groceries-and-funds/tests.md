@@ -427,3 +427,60 @@ Tests that change: none. `GroceryIn.amount` and `items` become optional (sent to
 - [x] T39.5 web integration — `a row with priced items names them` ✅: an Expenses row with items reads "Rice, Oil, Chicken"
 - [ ] T39.6 web integration — the API's 422 for an item shows by the form _(not selected: the form's existing refusal test covers every 422 the same way)_
 - [x] T39.7 web integration — `a spend of priced items names them` (Funds page) and `Home's in and out names a spend's priced items` ✅ _(added after group 8, 16 Dec 2026: both still showed the note, empty for priced items)_
+
+## Group 9 — The entry page, editing and deleting
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both`
+Web acceptance: `web/tests/acceptance/entry-test.ts` › a member opens their waiting entry, edits it and deletes it
+
+Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open opens the entry page, and the receipt opens from there. The MSW `entry()` fixture gains `delete_reason`, `delete_note`, `can_edit`, `can_delete`, `history` and `spendable`. `GroceryIn` is split into `GroceryFields` plus `id` and `member_id`, so the bodies existing tests send stay valid. `test_every_check_matches_its_enum` picks up `DeleteReason` and `EntryStatus.DELETED` with no edit. Agreed at the group 9 sketch (16 Dec 2026): the design's own header, an Open receipt box, an optional reason on an edit, a shorter side note, `history` on single-entry answers, `spendable` and `month_total` on the answers that need them.
+
+### B40 — Anyone in the home opens an entry: its facts, status and history
+
+- [x] T40.1 unit — `test_an_entry_is_read_with_its_items_status_and_history` (Maruf's priced items, rejected by Hijam with "Amount doesn't match" and a note: lines in order, the reject reason and note; history latest first: Rejected by Hijam with reason and note, then Created by Maruf)
+- [x] T40.2 unit — `test_decisions_answer_the_entry_with_its_history` (parametrised: confirm, reject, withdraw; each answer's history starts with that decision; a month's list answers `history` null)
+- [x] T40.3 integration — `GET /api/v1/entries/{id}` answers any member of the home the entry with `history`; `can_edit` and `can_delete` are false for a member looking at another's entry
+- [x] T40.4 web integration — the entry page shows "Grocery entry · October", the items as its title, the amount, "12 Oct 2026 · bought by Maruf · paid from their pocket", the priced items each with its price (or the description), Open receipt, and the status with its reason and note
+- [x] T40.5 web integration — History lists When, Who, Change and Reason: Created; Edited "Amount ৳1,420 → ৳1,240" with "typo"; Rejected "Amount doesn't match" with its note
+- [x] T40.6 web unit — `historyText` writes each change: amount, date, items, priced items ("Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200"), "Receipt replaced", Paid from ("My pocket → Grocery fund + pocket"), the shared part (loop over cases)
+- [x] T40.7 web integration — the page shows Edit when `can_edit`, Delete when `can_delete`, Confirm and Reject when `can_confirm`, Withdraw when `can_withdraw`, and none otherwise (loop over cases)
+- [x] T40.8 web unit — opening an entry always reads it from the API; confirming, rejecting or withdrawing it on the page shows the answer, history included, with no second read
+- [x] T40.9 web integration — an Expenses row's Open goes to the entry page (replaces T7.9); Needs you's entry rows have Details ›
+- [x] T40.10 web acceptance — an entry that answers 404 lands on Expenses
+- [ ] T40.11 unit — a deleted entry is still read with its history _(not selected: the backend acceptance test reads it after the delete)_
+
+### B41 — The sender, the owner or a manager edits waiting groceries
+
+- [x] T41.1 unit — `test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new` (Maruf's ৳450 "Rice, oil" becomes priced items Rice ৳300 and Oil ৳200, same receipt, reason "typo": still waiting, amount ৳500, items replaced, no note; one `change_log` update holding the old and new amount, items and lines, with the reason)
+- [x] T41.2 unit — `test_the_owner_or_a_manager_edits_a_members_waiting_groceries` (parametrised: owner, manager; still waiting, the buyer unchanged)
+- [x] T41.3 unit — `test_an_edit_checks_the_cap_without_counting_the_entry_itself` (Shusil holds ৳500, with ৳450 of fund groceries waiting: edited to ৳500 from the fund it saves; ৳501 is 400 "Can't save: not enough money." and nothing changes)
+- [x] T41.4 unit — `test_spendable_is_what_the_buyer_can_spend_not_counting_this_entry` (the same entry: `spendable.grocery_fund` ৳500; null when the viewer can't edit)
+- [x] T41.5 unit — `test_an_edit_that_changes_nothing_records_no_history` (a retried PUT)
+- [x] T41.6 unit — `test_an_edit_refuses_a_bad_date_or_receipt` (400; parametrised: after today, before the first month, a receipt already on another entry)
+- [x] T41.7 unit — `test_a_member_editing_anothers_entry_is_refused` (403)
+- [x] T41.8 unit — `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` (409; parametrised: confirmed, rejected, withdrawn, money put in)
+- [x] T41.9 integration — `PUT /api/v1/entries/{id}` answers 200 still waiting, with `history` and `spendable`; both an amount and items answers 422
+- [x] T41.10 web integration — Edit opens the form filled from the entry (date, amount and items or the priced items, Paid from, the shared part) with no Bought by, an optional "Why", and "Save changes"; it sends a PUT with no `id` or `member_id`
+- [x] T41.11 web integration — editing fund groceries offers Paid from from `spendable` ("Grocery fund (৳500)")
+- [x] T41.12 web integration — the edit form shows the API's refusal (400, 403, 409, 422) and stays open (loop over cases)
+- [x] T41.13 web unit — an edit puts the entry back in the month on screen at its place, or, moved to another month, takes it out and that month is read again when next opened; the page shows the answer; no second read
+- [x] T41.14 web unit — `paidFromValue` turns an entry into the form's Paid from (pocket, grocery_fund, grocery_fund+pocket, given, home_fund+pocket; loop over cases)
+
+### B42 — Groceries are deleted with a reason; they leave every total
+
+- [x] T42.1 unit — `test_the_sender_deletes_their_waiting_groceries_with_a_reason` (deleted, "entered_twice" and a note, `decided_by` and `decided_at`; a `change_log` delete row with the old status, the reason and the note)
+- [x] T42.2 unit — `test_the_owner_or_a_manager_deletes_groceries_whatever_their_status` (parametrised: waiting, confirmed, rejected, withdrawn; a confirmed entry's confirmer stays in its history)
+- [x] T42.3 unit — `test_a_deleted_entry_leaves_the_months_list_and_total` (৳500 confirmed then deleted: not in `month_entries`; the month's confirmed groceries ৳0; the answer's `month_total` ৳0)
+- [x] T42.4 unit — `test_deleted_fund_groceries_give_the_cash_back` (pins it; parametrised: held cash, money given)
+- [x] T42.5 unit — `test_a_member_deleting_anothers_or_a_decided_entry_is_refused` (403; parametrised: another's waiting entry, their own confirmed or rejected one)
+- [x] T42.6 unit — `test_a_deleted_entry_is_never_decided_edited_or_deleted_again` (409; parametrised: confirm, reject, withdraw, edit, delete; and deleting money put in is 409)
+- [x] T42.7 unit (test_models) — `test_a_delete_reason_goes_with_the_deleted_status_only` (the CHECKs; parametrised: deleted with no reason, a reason on a waiting entry, a 201-character note)
+- [x] T42.8 integration — `POST /api/v1/entries/{id}/delete` answers 200 deleted with `month_total` and `history`; no reason, or a 201-character note, answers 422
+- [x] T42.9 web integration — the delete dialog offers Entered twice, Wrong amount, Wrong date and Other, a note, and "It leaves every total. Its history keeps it."; Delete sends the reason and note; Cancel sends nothing; the API's refusal (403, 404, 409) shows and the dialog stays open (loop over cases)
+- [x] T42.10 web unit — a delete takes the entry out of the month on screen and out of Needs you, sets the total from the answer, marks Meals stale, and shows the deleted entry on the page; no second read
+- [x] T42.11 web integration — a deleted entry's status reads "Deleted · Entered twice" with its note
+- [ ] T42.12 integration — 403 through the router _(not selected: the service raises it, T42.5; the router adds nothing)_
+
+### B35 — group 9: another home's entries (404)
+
+- [x] T35.3 integration — reading, editing or deleting another home's entry, or an unknown id, answers 404 and changes nothing (parametrised)
