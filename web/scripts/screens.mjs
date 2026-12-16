@@ -313,6 +313,7 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     member: { id: who[0], name: who[1] },
     holder: null,
     note: items,
+    lines: [],
     receipt_id: `rc-${id}`,
     status,
     created_by: who[1],
@@ -449,6 +450,40 @@ const GROCERIES = [
   grocery('e6', '2026-12-05', 'Chicken, spices', MARUF, '980.00', 'confirmed'),
 ];
 
+/** Rabbi's own waiting groceries on their page, edited once (group 9). */
+const ENTRY_PAGE = grocery(
+  'e1',
+  '2026-12-12',
+  'Rice, oil, chicken',
+  RABBI,
+  '1240.00',
+  'waiting',
+  {
+    can_withdraw: true,
+    can_edit: true,
+    can_delete: true,
+    history: [
+      {
+        at: '2026-12-12T15:02:00Z',
+        by: 'Rabbi Hasan',
+        action: 'edited',
+        changes: [{ field: 'amount', old: '1420.00', new: '1240.00' }],
+        reason: null,
+        note: 'typo',
+      },
+      {
+        at: '2026-12-12T14:40:00Z',
+        by: 'Rabbi Hasan',
+        action: 'created',
+        changes: [],
+        reason: null,
+        note: null,
+      },
+    ],
+    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+  },
+);
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -458,6 +493,7 @@ const API = {
     total: '3580.00',
   },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
+  'entries/e1': ENTRY_PAGE,
   // Phase 4, groups 3 and 4: Maruf keeps the grocery fund, running low;
   // nobody keeps the home fund, which holds nothing yet.
   funds: [
@@ -1355,6 +1391,49 @@ const PAGES = [
             Number(API.meals.billable_meals)
           ).toFixed(2),
         })),
+      },
+    },
+  },
+  // Phase 4, group 9: an entry's page (WebEntryHistory.html), with its
+  // Edit form and Delete dialog.
+  { name: 'entry', path: '/expenses/entries/e1', loggedIn: true },
+  {
+    name: 'entry-edit',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'entry-delete',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    click: '[data-test-delete-entry]',
+  },
+  {
+    name: 'entry-deleted',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        status: 'deleted',
+        delete_reason: 'entered_twice',
+        delete_note: 'Same as the 11 Dec one.',
+        can_withdraw: false,
+        can_edit: false,
+        can_delete: false,
+        spendable: null,
+        history: [
+          {
+            at: '2026-12-12T16:10:00Z',
+            by: 'Rabbi Hasan',
+            action: 'deleted',
+            changes: [],
+            reason: 'entered_twice',
+            note: 'Same as the 11 Dec one.',
+          },
+          ...ENTRY_PAGE.history,
+        ],
       },
     },
   },

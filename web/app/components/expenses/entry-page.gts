@@ -20,14 +20,16 @@ import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import ScrollBox from '../ui/scroll-box';
 import FormDialog from '../ui/form-dialog';
 import AddGroceries from './add-groceries';
 import DeleteDialog from './delete-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
 
-const HEAD = 'px-3.5 py-2.5 text-left text-xs font-medium text-muted';
-const CELL = 'px-3.5 py-2 text-left align-top';
+const HEAD =
+  'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
+const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
 
 type HistoryRow = NonNullable<Entry['history']>[number];
 
@@ -90,104 +92,122 @@ export default class EntryPage extends Component {
 
   <template>
     {{#if this.entry}}
-      <div class="flex flex-col gap-4" data-test-entry-page>
+      <div class="flex flex-col gap-5" data-test-entry-page>
         <div class="flex flex-col gap-1">
           <p class="text-[13px] text-muted" data-test-entry-eyebrow>
             {{this.eyebrow}}
           </p>
-          <h1 class="text-3xl font-semibold" data-test-entry-title>
+          <h1
+            class="min-w-0 text-3xl font-semibold break-words"
+            data-test-entry-title
+          >
             {{itemsText this.entry}}
           </h1>
         </div>
-        <Card class="flex flex-col gap-3 p-5" aria-label="Entry">
-          <h2 class="font-sans text-base font-semibold">Entry</h2>
-          <div class="flex flex-wrap gap-4">
-            {{#if this.entry.receipt_id}}
-              <div
-                class="flex h-[220px] flex-[1_1_220px] items-center justify-center rounded-xl bg-tag-rent"
-              >
-                <Button
-                  @variant="outline"
-                  data-test-open-receipt
-                  {{on "click" (fn this.openReceipt this.entry.receipt_id)}}
-                >Open receipt</Button>
-              </div>
-            {{/if}}
-            <div class="flex min-w-0 flex-[1_1_260px] flex-col gap-2">
-              <p
-                class="font-display text-[28px] font-semibold"
-                data-test-entry-amount
-              >{{formatTaka this.entry.amount}}</p>
-              <p class="text-sm text-ink-soft" data-test-entry-facts>
-                {{this.facts}}
-              </p>
-              {{#if this.entry.lines.length}}
-                <ul class="flex flex-col text-sm tabular-nums">
-                  {{#each this.entry.lines as |line|}}
-                    <li
-                      class="flex justify-between gap-3 border-t border-divider py-1.5"
-                      data-test-entry-line
-                    >
-                      <span>{{line.name}}</span>
-                      <span>{{formatTaka line.price}}</span>
-                    </li>
-                  {{/each}}
-                </ul>
-              {{/if}}
-              <EntryStatus @entry={{this.entry}} />
-              <div class="flex flex-wrap items-center gap-2 pt-1">
-                {{#if this.entry.can_edit}}
-                  <Button
-                    @variant="outline"
-                    data-test-edit-entry
-                    {{on "click" (fn this.edit true)}}
-                  >Edit</Button>
-                {{/if}}
-                {{#if this.entry.can_delete}}
-                  <Button
-                    @variant="danger-outline"
-                    data-test-delete-entry
-                    {{on "click" (fn this.delete true)}}
-                  >Delete</Button>
-                {{/if}}
-                <EntryActions @entry={{this.entry}} />
-              </div>
-            </div>
-          </div>
-        </Card>
-        <Card
-          class="flex min-w-0 flex-col overflow-hidden"
-          aria-label="History"
-        >
-          <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">
-            History
-          </h2>
-          <table class="w-full border-collapse text-sm" data-test-history>
-            <thead>
-              <tr>
-                <th scope="col" class={{HEAD}}>When</th>
-                <th scope="col" class={{HEAD}}>Who</th>
-                <th scope="col" class={{HEAD}}>Change</th>
-                <th scope="col" class={{HEAD}}>Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each this.entry.history as |row|}}
-                <tr class="border-t border-divider" data-test-history-row>
-                  <th
-                    scope="row"
-                    class="{{CELL}} font-normal whitespace-nowrap"
+        <div class="flex flex-wrap items-start gap-4">
+          <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
+            <Card class="flex min-w-0 flex-col" aria-label="Entry">
+              <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">
+                Entry
+              </h2>
+              <div class="flex flex-wrap gap-4 px-4 pt-1 pb-4">
+                {{#if this.entry.receipt_id}}
+                  <div
+                    class="flex h-[220px] flex-[1_1_220px] items-center justify-center rounded-xl bg-tag-rent"
                   >
-                    {{when row}}
-                  </th>
-                  <td class={{CELL}}>{{firstName row.by}}</td>
-                  <td class={{CELL}}>{{this.change row}}</td>
-                  <td class="{{CELL}} text-ink-soft">{{historyReason row}}</td>
-                </tr>
-              {{/each}}
-            </tbody>
-          </table>
-        </Card>
+                    <Button
+                      @variant="outline"
+                      data-test-open-receipt
+                      {{on "click" (fn this.openReceipt this.entry.receipt_id)}}
+                    >Open receipt</Button>
+                  </div>
+                {{/if}}
+                <div class="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
+                  <p
+                    class="font-display text-[28px] font-semibold"
+                    data-test-entry-amount
+                  >{{formatTaka this.entry.amount}}</p>
+                  <p class="text-sm/normal text-ink-soft" data-test-entry-facts>
+                    {{this.facts}}
+                  </p>
+                  {{#if this.entry.lines.length}}
+                    <ul class="flex flex-col text-sm tabular-nums">
+                      {{#each this.entry.lines as |line|}}
+                        <li
+                          class="flex justify-between gap-3 border-t border-divider py-1.5"
+                          data-test-entry-line
+                        >
+                          <span>{{line.name}}</span>
+                          <span>{{formatTaka line.price}}</span>
+                        </li>
+                      {{/each}}
+                    </ul>
+                  {{/if}}
+                  <EntryStatus @entry={{this.entry}} />
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    {{#if this.entry.can_edit}}
+                      <Button
+                        @variant="secondary"
+                        data-test-edit-entry
+                        {{on "click" (fn this.edit true)}}
+                      >Edit</Button>
+                    {{/if}}
+                    {{#if this.entry.can_delete}}
+                      <Button
+                        @variant="secondary"
+                        data-test-delete-entry
+                        {{on "click" (fn this.delete true)}}
+                      >Delete</Button>
+                    {{/if}}
+                    <EntryActions @entry={{this.entry}} />
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <Card
+              class="flex min-w-0 flex-col overflow-hidden"
+              aria-label="History"
+            >
+              <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">
+                History
+              </h2>
+              <ScrollBox>
+                <table
+                  class="w-full border-collapse text-sm tabular-nums"
+                  data-test-history
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col" class={{HEAD}}>When</th>
+                      <th scope="col" class={{HEAD}}>Who</th>
+                      <th scope="col" class={{HEAD}}>Change</th>
+                      <th scope="col" class={{HEAD}}>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {{#each this.entry.history as |row|}}
+                      <tr class="border-t border-divider" data-test-history-row>
+                        <th scope="row" class="{{CELL}} font-medium">
+                          {{when row}}
+                        </th>
+                        <td class={{CELL}}>{{firstName row.by}}</td>
+                        <td class={{CELL}}>{{this.change row}}</td>
+                        <td class="{{CELL}} text-ink-soft">{{historyReason
+                            row
+                          }}</td>
+                      </tr>
+                    {{/each}}
+                  </tbody>
+                </table>
+              </ScrollBox>
+            </Card>
+          </div>
+          <p
+            class="flex-[1_1_300px] rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
+            data-test-entry-note
+          >Only a waiting entry can be edited. Deleting asks for a reason.
+            Nothing is really erased; it stays in the history.</p>
+        </div>
       </div>
       {{#if this.editing}}
         <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>

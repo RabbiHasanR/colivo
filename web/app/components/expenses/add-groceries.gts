@@ -115,7 +115,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       this.items = itemsText(entry);
     }
     this.receipt = entry.receipt_id
-      ? { id: entry.receipt_id, name: 'Receipt' }
+      ? { id: entry.receipt_id, name: 'Current receipt' }
       : null;
   }
 
