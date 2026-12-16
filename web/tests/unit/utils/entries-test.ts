@@ -7,6 +7,7 @@ import {
   itemsText,
   linesSum,
   paidFromText,
+  paidFromValue,
   waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
@@ -15,6 +16,7 @@ import {
   ME_ID,
   entry,
   historyRow,
+  type Entry,
   type History,
 } from 'colivo-web/tests/helpers/entries';
 
@@ -337,4 +339,42 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(historyReason(row), reason);
     });
   }
+
+  test("an entry's Paid from, as the edit form starts it", function (assert) {
+    // GIVEN ৳450 of groceries paid from each place
+    // WHEN  the edit form reads where they were paid from
+    // THEN  it is the form's Paid from value for that place
+    const cases: Array<{ fields: Partial<Entry>; value: string }> = [
+      { fields: {}, value: 'pocket' },
+      {
+        fields: { pocket_part: '0.00', shared_part: '450.00', fund: 'grocery' },
+        value: 'grocery_fund',
+      },
+      {
+        fields: {
+          pocket_part: '150.00',
+          shared_part: '300.00',
+          fund: 'grocery',
+        },
+        value: 'grocery_fund+pocket',
+      },
+      {
+        fields: {
+          pocket_part: '0.00',
+          shared_part: '450.00',
+          shared_from: 'given',
+          fund: 'grocery',
+        },
+        value: 'given',
+      },
+      {
+        fields: { pocket_part: '50.00', shared_part: '400.00', fund: 'home' },
+        value: 'home_fund+pocket',
+      },
+    ];
+
+    for (const { fields, value } of cases) {
+      assert.strictEqual(paidFromValue(entry(fields)), value, value);
+    }
+  });
 });

@@ -1,29 +1,31 @@
 import Component from '@glimmer/component';
+import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { GroceryFields } from '../../services/entries';
+import type { Entry, GroceryFields } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
+  itemsText,
   linesSum,
   paidFromOptions,
+  paidFromValue,
   twoPlacesHint,
   type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
-import { formatTaka } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
-import Card from '../ui/card';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
@@ -58,20 +60,24 @@ interface AddGroceriesSignature {
     shoppers?: Array<{ id: string; can_spend: string }>;
     /** The current time; tests fix it. */
     now?: Date;
+    /** Waiting groceries to edit, instead of new ones (B41). */
+    entry?: Entry;
+    /** Called once the groceries are saved. */
+    onSaved?: () => void;
   };
 }
 
-/**
- * Add groceries (colivo-design/web/WebExpenses.html): bought from the
- * buyer's own pocket, with a receipt (B1). Each new entry gets its own id,
- * kept until it is saved.
- */
 /** One priced item as typed (B38). */
 interface Line {
   name: string;
   price: string;
 }
 
+/**
+ * The Add groceries form (colivo-design/web/WebExpenses.html): bought from
+ * the buyer's own pocket, with a receipt (B1). Each new entry gets its own
+ * id, kept until it is saved. Its caller puts it on a card or in a popup.
+ */
 export default class AddGroceries extends Component<AddGroceriesSignature> {
   @service declare entries: EntriesService;
   @service declare session: SessionService;
@@ -87,8 +93,31 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked lines: Line[] = [];
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
+  /** Why an edit was made, for its history row (B41). */
+  @tracked reason = '';
 
   readonly receiptLabel = RECEIPT_LABEL;
+
+  /** An edit starts from the entry as it is (B41). */
+  constructor(owner: Owner, args: AddGroceriesSignature['Args']) {
+    super(owner, args);
+    const { entry } = args;
+    if (!entry) return;
+    this.typedDate = entry.occurred_on;
+    this.typedPaidFrom = paidFromValue(entry);
+    this.sharedPart = this.withPocket ? amountToType(entry.shared_part) : '';
+    this.lines = entry.lines.map(({ name, price }) => ({
+      name,
+      price: amountToType(price),
+    }));
+    if (!this.hasLines) {
+      this.amount = amountToType(entry.amount);
+      this.items = itemsText(entry);
+    }
+    this.receipt = entry.receipt_id
+      ? { id: entry.receipt_id, name: 'Receipt' }
+      : null;
+  }
 
   get date(): string {
     return (
@@ -100,13 +129,13 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** The owner and managers record groceries for anyone (B2). */
+  /** The owner and managers record groceries for anyone (B2); an edit keeps its buyer (B41). */
   get choosesBuyer(): boolean {
-    return this.session.isOwnerOrManager;
+    return this.session.isOwnerOrManager && !this.args.entry;
   }
 
   get boughtBy(): string {
-    return this.typedBuyer ?? this.myId;
+    return this.typedBuyer ?? this.args.entry?.member.id ?? this.myId;
   }
 
   /** Bought by: me first, then the others A to Z. */
@@ -126,6 +155,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
    * (B33).
    */
   get spendable(): Spendable {
+    // An edit's answer says what its buyer can spend, its own part included.
+    const own = this.args.entry?.spendable;
+    if (own) return own;
     const spends = (people?: Array<{ id: string; can_spend: string }>) =>
       people?.find((each) => each.id === this.boughtBy)?.can_spend;
     return {
@@ -200,6 +232,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.sharedPart = value;
   }
 
+  @action setReason(value: string): void {
+    this.reason = value;
+  }
+
   @action setItems(value: string): void {
     this.items = value;
   }
@@ -252,22 +288,33 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       ? null
       : checksRefusal({ receipt_id: [NO_RECEIPT] });
     if (!this.receipt) return;
+    const fields = {
+      occurred_on: this.date,
+      ...(this.hasLines
+        ? { lines: this.lines }
+        : { amount: this.amount, items: this.items }),
+      receipt_id: this.receipt.id,
+      paid_from: this.source,
+      with_pocket: this.withPocket,
+      // Left empty, the API takes all the buyer holds, up to the amount.
+      ...(this.withPocket && this.sharedPart
+        ? { shared_part: this.sharedPart }
+        : {}),
+    };
+    const { entry } = this.args;
     try {
-      await this.entries.saveGroceries({
-        id: this.id,
-        ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
-        occurred_on: this.date,
-        ...(this.hasLines
-          ? { lines: this.lines }
-          : { amount: this.amount, items: this.items }),
-        receipt_id: this.receipt.id,
-        paid_from: this.source,
-        with_pocket: this.withPocket,
-        // Left empty, the API takes all the buyer holds, up to the amount.
-        ...(this.withPocket && this.sharedPart
-          ? { shared_part: this.sharedPart }
-          : {}),
-      });
+      if (entry) {
+        await this.entries.edit(entry.id, {
+          ...fields,
+          reason: this.reason || null,
+        });
+      } else {
+        await this.entries.saveGroceries({
+          id: this.id,
+          ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
+          ...fields,
+        });
+      }
     } catch (error) {
       // Not saved: the same id goes with the next try, so a save whose
       // answer was lost is saved once (B9).
@@ -276,6 +323,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       return;
     }
     this.startAfresh();
+    this.args.onSaved?.();
   }
 
   /** Saved: the next groceries are a new entry, with an id of their own. */
@@ -289,158 +337,172 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   }
 
   <template>
-    <Card class="flex min-w-0 flex-col" aria-label="Add groceries">
-      <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">Add
-        groceries</h2>
-      <form
-        class="flex flex-col gap-3 px-4 pt-1 pb-4"
-        data-test-add-groceries
-        {{on "submit" this.submit}}
+    <form
+      class="flex flex-col gap-3"
+      data-test-add-groceries
+      {{on "submit" this.submit}}
+    >
+      <Field
+        @label="Date"
+        @errors={{get this.fieldErrors "occurred_on"}}
+        data-test-field="occurred_on"
+        as |id|
       >
+        <DateInput
+          id={{id}}
+          @value={{this.date}}
+          @onInput={{this.setDate}}
+          data-test-groceries-date
+        />
+      </Field>
+      <Field
+        @label="Amount (৳)"
+        @errors={{get this.fieldErrors "amount"}}
+        data-test-field="amount"
+        as |id|
+      >
+        <TextInput
+          id={{id}}
+          inputmode="decimal"
+          class="read-only:bg-page read-only:text-ink-soft"
+          readonly={{this.hasLines}}
+          @value={{this.amountShown}}
+          @onInput={{this.setAmount}}
+          data-test-groceries-amount
+        />
+      </Field>
+      {{#unless this.hasLines}}
         <Field
-          @label="Date"
-          @errors={{get this.fieldErrors "occurred_on"}}
-          data-test-field="occurred_on"
+          @label="Items"
+          @errors={{get this.fieldErrors "items"}}
+          data-test-field="items"
           as |id|
         >
-          <DateInput
+          <TextInput
             id={{id}}
-            @value={{this.date}}
-            @onInput={{this.setDate}}
-            data-test-groceries-date
+            placeholder="e.g. rice, oil, eggs"
+            @value={{this.items}}
+            @onInput={{this.setItems}}
+            data-test-groceries-items
           />
         </Field>
+      {{/unless}}
+      {{#each this.lines as |line index|}}
+        <div class="flex items-center gap-2" data-test-line={{index}}>
+          <div class="min-w-0 flex-1">
+            <TextInput
+              aria-label="Item"
+              placeholder="Item"
+              @value={{line.name}}
+              @onInput={{fn this.setLineName index}}
+              data-test-line-name
+            />
+          </div>
+          <div class="w-28 shrink-0">
+            <TextInput
+              inputmode="decimal"
+              aria-label="Price (৳)"
+              placeholder="Price"
+              @value={{line.price}}
+              @onInput={{fn this.setLinePrice index}}
+              data-test-line-price
+            />
+          </div>
+          <button
+            type="button"
+            class="px-2 text-lg text-muted hover:text-ink"
+            aria-label="Remove item"
+            {{on "click" (fn this.removeLine index)}}
+            data-test-remove-line
+          >×</button>
+        </div>
+      {{/each}}
+      <Button
+        @variant="link"
+        class="self-start"
+        {{on "click" this.addLine}}
+        data-test-add-line
+      >+ Add item</Button>
+      {{#if this.choosesBuyer}}
         <Field
-          @label="Amount (৳)"
-          @errors={{get this.fieldErrors "amount"}}
-          data-test-field="amount"
+          @label="Bought by"
+          @errors={{get this.fieldErrors "member_id"}}
+          data-test-field="member_id"
+          as |id|
+        >
+          <Select
+            id={{id}}
+            @options={{this.buyers}}
+            @value={{this.boughtBy}}
+            @onChange={{this.setBuyer}}
+            data-test-groceries-bought-by
+          />
+        </Field>
+      {{/if}}
+      <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
+        <Select
+          id={{id}}
+          @options={{this.paidFrom}}
+          @value={{this.paidFromValue}}
+          @onChange={{this.setPaidFrom}}
+          data-test-groceries-paid-from
+        />
+      </Field>
+      {{#if this.withPocket}}
+        <Field
+          @label={{this.sharedPartLabel}}
+          @errors={{get this.fieldErrors "shared_part"}}
+          data-test-field="shared_part"
           as |id|
         >
           <TextInput
             id={{id}}
             inputmode="decimal"
-            class="read-only:bg-page read-only:text-ink-soft"
-            readonly={{this.hasLines}}
-            @value={{this.amountShown}}
-            @onInput={{this.setAmount}}
-            data-test-groceries-amount
+            placeholder={{this.upTo}}
+            @value={{this.sharedPart}}
+            @onInput={{this.setSharedPart}}
+            data-test-groceries-shared-part
           />
         </Field>
-        {{#unless this.hasLines}}
-          <Field
-            @label="Items"
-            @errors={{get this.fieldErrors "items"}}
-            data-test-field="items"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              placeholder="e.g. rice, oil, eggs"
-              @value={{this.items}}
-              @onInput={{this.setItems}}
-              data-test-groceries-items
-            />
-          </Field>
-        {{/unless}}
-        {{#each this.lines as |line index|}}
-          <div class="flex items-center gap-2" data-test-line={{index}}>
-            <div class="min-w-0 flex-1">
-              <TextInput
-                aria-label="Item"
-                placeholder="Item"
-                @value={{line.name}}
-                @onInput={{fn this.setLineName index}}
-                data-test-line-name
-              />
-            </div>
-            <div class="w-28 shrink-0">
-              <TextInput
-                inputmode="decimal"
-                aria-label="Price (৳)"
-                placeholder="Price"
-                @value={{line.price}}
-                @onInput={{fn this.setLinePrice index}}
-                data-test-line-price
-              />
-            </div>
-            <button
-              type="button"
-              class="px-2 text-lg text-muted hover:text-ink"
-              aria-label="Remove item"
-              {{on "click" (fn this.removeLine index)}}
-              data-test-remove-line
-            >×</button>
-          </div>
-        {{/each}}
-        <Button
-          @variant="link"
-          class="self-start"
-          {{on "click" this.addLine}}
-          data-test-add-line
-        >+ Add item</Button>
-        {{#if this.choosesBuyer}}
-          <Field
-            @label="Bought by"
-            @errors={{get this.fieldErrors "member_id"}}
-            data-test-field="member_id"
-            as |id|
-          >
-            <Select
-              id={{id}}
-              @options={{this.buyers}}
-              @value={{this.boughtBy}}
-              @onChange={{this.setBuyer}}
-              data-test-groceries-bought-by
-            />
-          </Field>
-        {{/if}}
-        <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
-          <Select
+      {{/if}}
+      <FilePicker
+        @purpose="receipt"
+        @look="required"
+        @label={{if this.receipt this.receipt.name this.receiptLabel}}
+        @onUploaded={{this.uploaded}}
+        data-test-receipt
+      />
+      {{#if this.receiptError}}
+        <FormError data-test-receipt-error>{{this.receiptError}}</FormError>
+      {{/if}}
+      {{#if this.refusal.message}}
+        <FormError
+          data-test-groceries-error
+        >{{this.refusal.message}}</FormError>
+      {{/if}}
+      {{#if @entry}}
+        <Field
+          @label="Why (optional)"
+          @errors={{get this.fieldErrors "reason"}}
+          data-test-field="reason"
+          as |id|
+        >
+          <TextInput
             id={{id}}
-            @options={{this.paidFrom}}
-            @value={{this.paidFromValue}}
-            @onChange={{this.setPaidFrom}}
-            data-test-groceries-paid-from
+            placeholder="e.g. typo"
+            @value={{this.reason}}
+            @onInput={{this.setReason}}
+            data-test-groceries-reason
           />
         </Field>
-        {{#if this.withPocket}}
-          <Field
-            @label={{this.sharedPartLabel}}
-            @errors={{get this.fieldErrors "shared_part"}}
-            data-test-field="shared_part"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              placeholder={{this.upTo}}
-              @value={{this.sharedPart}}
-              @onInput={{this.setSharedPart}}
-              data-test-groceries-shared-part
-            />
-          </Field>
-        {{/if}}
-        <FilePicker
-          @purpose="receipt"
-          @look="required"
-          @label={{if this.receipt this.receipt.name this.receiptLabel}}
-          @onUploaded={{this.uploaded}}
-          data-test-receipt
-        />
-        {{#if this.receiptError}}
-          <FormError data-test-receipt-error>{{this.receiptError}}</FormError>
-        {{/if}}
-        {{#if this.refusal.message}}
-          <FormError
-            data-test-groceries-error
-          >{{this.refusal.message}}</FormError>
-        {{/if}}
+        <Button type="submit" data-test-save-groceries>Save changes</Button>
+      {{else}}
         <Button type="submit" data-test-save-groceries>Save groceries</Button>
         <p
           class="text-xs text-muted"
           data-test-groceries-who-confirms
         >{{this.whoConfirms}}</p>
-      </form>
-    </Card>
+      {{/if}}
+    </form>
   </template>
 }

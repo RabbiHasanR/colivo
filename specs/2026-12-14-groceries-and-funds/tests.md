@@ -460,11 +460,11 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 - [x] T41.7 unit — `test_a_member_editing_anothers_entry_is_refused` (403) ✅
 - [x] T41.8 unit — `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` (409; parametrised: confirmed, rejected, withdrawn, money put in) ✅
 - [x] T41.9 integration — `PUT /api/v1/entries/{id}` answers 200 still waiting, with `history` and `spendable`; an amount with items and priced items too answers 422 ✅
-- [x] T41.10 web integration — Edit opens the form filled from the entry (date, amount and items or the priced items, Paid from, the shared part) with no Bought by, an optional "Why", and "Save changes"; it sends a PUT with no `id` or `member_id`
-- [x] T41.11 web integration — editing fund groceries offers Paid from from `spendable` ("Grocery fund (৳500)")
-- [x] T41.12 web integration — the edit form shows the API's refusal (400, 403, 409, 422) and stays open (loop over cases)
-- [x] T41.13 web unit — an edit puts the entry back in the month on screen at its place, or, moved to another month, takes it out and that month is read again when next opened; the page shows the answer; no second read
-- [x] T41.14 web unit — `paidFromValue` turns an entry into the form's Paid from (pocket, grocery_fund, grocery_fund+pocket, given, home_fund+pocket; loop over cases)
+- [x] T41.10 web integration — Edit opens the form filled from the entry (date, amount and items or the priced items, Paid from, the shared part) with no Bought by, an optional "Why", and "Save changes"; it sends a PUT with no `id` or `member_id` ✅
+- [x] T41.11 web integration — editing fund groceries offers Paid from from `spendable` ("Grocery fund (৳500)") ✅
+- [x] T41.12 web integration — the edit form shows the API's refusal (400, 403, 409, 422) and stays open (loop over cases) ✅
+- [x] T41.13 web unit — an edit puts the entry back in the month on screen at its place, or, moved to another month, takes it out and that month is read again when next opened; the page shows the answer; no second read ✅
+- [x] T41.14 web unit — `paidFromValue` turns an entry into the form's Paid from (pocket, grocery_fund, grocery_fund+pocket, given, home_fund+pocket; loop over cases) ✅
 
 ### B42 — Groceries are deleted with a reason; they leave every total
 

@@ -177,6 +177,21 @@ export type GroceryEditFields = Schemas['GroceryEditIn'];
 export type DeleteFields = Schemas['DeleteIn'];
 export type History = Schemas['HistoryOut'];
 
+/** Maruf's ৳450 of 12 Dec as the edit form sends them, with any change. */
+export function groceryEdit(
+  fields: Partial<GroceryEditFields> = {},
+): GroceryEditFields {
+  return {
+    occurred_on: '2026-12-12',
+    amount: '450',
+    items: 'Potatoes, onions, eggs',
+    receipt_id: RECEIPT_ID,
+    paid_from: 'pocket',
+    with_pocket: false,
+    ...fields,
+  };
+}
+
 /** A history row: Maruf created it on 12 Dec at 8:40 pm, with any change. */
 export function historyRow(fields: Partial<History> = {}): History {
   return {

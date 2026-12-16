@@ -1,11 +1,14 @@
 import { module, test } from 'qunit';
-import { click, findAll, render } from '@ember/test-helpers';
+import { click, fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
+  ME_ID,
   RECEIPT_ID,
+  type GroceryEditFields,
+  editEntryApi,
   entry,
   historyRow,
 } from 'colivo-web/tests/helpers/entries';
@@ -167,5 +170,60 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         JSON.stringify(may),
       );
     }
+  });
+
+  test('Edit opens the form filled from the entry and sends the changes with why', async function (assert) {
+    // GIVEN my ৳450 of 12 Dec wait: ৳300 from the grocery fund and ৳150
+    //       from my pocket, "Potatoes, onions, eggs", with a receipt
+    // WHEN  I press Edit, write "typo" as why and press Save changes
+    // THEN  the form shows the date, amount, items, Paid from and the
+    //       fund's part, has no Bought by and says nothing of who
+    //       confirms; it sends them with "typo" and no id or member; the
+    //       popup closes on the answer
+    const sent: GroceryEditFields[] = [];
+    const mine = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      pocket_part: '150.00',
+      shared_part: '300.00',
+      shared_from: 'held',
+      fund: 'grocery',
+      can_edit: true,
+      history: [],
+      spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(editEntryApi({ ...mine, amount: '450.00' }, sent));
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = mine;
+    await render(<template><EntryPage /></template>);
+
+    await click('[data-test-edit-entry]');
+    assert.dom('[data-test-groceries-date]').hasValue('2026-12-12');
+    assert.dom('[data-test-groceries-amount]').hasValue('450');
+    assert
+      .dom('[data-test-groceries-items]')
+      .hasValue('Potatoes, onions, eggs');
+    assert
+      .dom('[data-test-groceries-paid-from]')
+      .hasValue('grocery_fund+pocket');
+    assert.dom('[data-test-groceries-shared-part]').hasValue('300');
+    assert.dom('[data-test-groceries-bought-by]').doesNotExist();
+    assert.dom('[data-test-groceries-who-confirms]').doesNotExist();
+    assert.dom('[data-test-save-groceries]').hasText('Save changes');
+    await fillIn('[data-test-groceries-reason]', 'typo');
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(sent, [
+      {
+        occurred_on: '2026-12-12',
+        amount: '450',
+        items: 'Potatoes, onions, eggs',
+        receipt_id: RECEIPT_ID,
+        paid_from: 'grocery_fund',
+        with_pocket: true,
+        shared_part: '300',
+        reason: 'typo',
+      },
+    ]);
+    assert.dom('[data-test-add-groceries]').doesNotExist();
   });
 });

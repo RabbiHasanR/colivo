@@ -10,12 +10,14 @@ import {
   HIJAM,
   RECEIPT_ID,
   decideEntryApi,
+  editEntryApi,
   type Entry,
   entriesApi,
   entriesMonth,
   entry,
   entryApi,
   groceries,
+  groceryEdit,
   historyRow,
   saveFundInApi,
   saveGroceriesApi,
@@ -444,5 +446,122 @@ module('Unit | Service | entries', function (hooks) {
       entries.opened?.history?.map((row) => row.action),
       ['confirmed', 'created'],
     );
+  });
+
+  test('an edit puts the entry in its new place in the month on screen and on its page, with no second read', async function (assert) {
+    // GIVEN December lists Maruf's ৳450 of 12 Dec, then Hijam's of 10 Dec;
+    //       Maruf's is open
+    // WHEN  he makes it ৳400 bought on 9 Dec, and December is shown again
+    // THEN  only the edit is sent; December lists Hijam's first, then his
+    //       at ৳400; the page shows ৳400
+    const log = requestLog();
+    const edited = entry({
+      occurred_on: '2026-12-09',
+      amount: '400.00',
+      pocket_part: '400.00',
+    });
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [entry(), hijams], total: '620.00' })),
+      entryApi(entry({ can_edit: true })),
+      editEntryApi(edited),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    await entries.open(ENTRY_ID);
+    log.clear();
+
+    await entries.edit(
+      ENTRY_ID,
+      groceryEdit({ occurred_on: '2026-12-09', amount: '400' }),
+    );
+    await entries.readMonth();
+
+    assert.deepEqual(await log.sent(), [`PUT entries/${ENTRY_ID}`]);
+    assert.deepEqual(
+      entries.month?.entries.map(({ id, amount }) => [id, amount]),
+      [
+        [HIJAMS_ID, '620.00'],
+        [ENTRY_ID, '400.00'],
+      ],
+    );
+    assert.strictEqual(entries.opened?.amount, '400.00');
+  });
+
+  test('an edit moved to another month leaves the month on screen, and that month is read again when next opened', async function (assert) {
+    // GIVEN November (none) was read, then December lists Maruf's ৳450 of
+    //       12 Dec and Hijam's
+    // WHEN  Maruf dates his 20 Nov, and November is opened again
+    // THEN  December lists only Hijam's at once; opening November reads
+    //       it again
+    const log = requestLog();
+    const moved = entry({ occurred_on: '2026-11-20' });
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month');
+        const data =
+          month === '2026-11-01'
+            ? entriesMonth({ month: '2026-11-01' })
+            : entriesMonth({ entries: [entry(), hijams], total: '620.00' });
+        return HttpResponse.json({ success: true, message: 'Entries', data });
+      }),
+      editEntryApi(moved),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth('2026-11-01');
+    await entries.readMonth();
+    log.clear();
+
+    await entries.edit(ENTRY_ID, groceryEdit({ occurred_on: '2026-11-20' }));
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [HIJAMS_ID],
+    );
+    await entries.readMonth('2026-11-01');
+
+    assert.deepEqual(await log.sent(), [
+      `PUT entries/${ENTRY_ID}`,
+      'GET entries?month=2026-11-01',
+    ]);
+  });
+
+  test('an edit reads the funds again when next shown only if the groceries were or are paid from a fund', async function (assert) {
+    // GIVEN the funds were read for a page now closed; Maruf's groceries
+    //       are open
+    // WHEN  he edits them from the fund to his pocket, from his pocket to
+    //       the fund, or within his pocket; then the funds are shown again
+    // THEN  only the edit is sent; the funds are read again in the first
+    //       two cases only
+    const fund: Partial<Entry> = {
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    };
+    const cases = [
+      { what: 'fund to pocket', before: entry(fund), after: entry(), reads: 1 },
+      { what: 'pocket to fund', before: entry(), after: entry(fund), reads: 1 },
+      { what: 'pocket to pocket', before: entry(), after: entry(), reads: 0 },
+    ];
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+
+    for (const { what, before, after, reads } of cases) {
+      const log = requestLog();
+      worker.use(log.handler, ...fundsApi(), editEntryApi(after));
+      await funds.list();
+      entries.opened = before;
+      log.clear();
+
+      await entries.edit(ENTRY_ID, groceryEdit());
+      await funds.list();
+
+      assert.deepEqual(
+        await log.sent(),
+        [`PUT entries/${ENTRY_ID}`, ...Array<string>(reads).fill('GET funds')],
+        what,
+      );
+    }
   });
 });

@@ -218,6 +218,13 @@ export function paidFromText(entry: Row, myId: string): string {
   return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
 }
 
+/** An entry's Paid from as the form's value: "grocery_fund+pocket" (B41). */
+export function paidFromValue(entry: Row): string {
+  const source = sourceOf(entry);
+  if (source === 'pocket') return source;
+  return Number(entry.pocket_part) > 0 ? `${source}+pocket` : source;
+}
+
 /** A price as typed: taka, with up to two decimals. */
 const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
 

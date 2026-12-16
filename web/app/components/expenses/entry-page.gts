@@ -1,4 +1,5 @@
 import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
@@ -19,6 +20,8 @@ import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import FormDialog from '../ui/form-dialog';
+import AddGroceries from './add-groceries';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
 
@@ -39,6 +42,9 @@ export default class EntryPage extends Component {
   @service declare entries: EntriesService;
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
+
+  /** The edit form is open (B41). */
+  @tracked editing = false;
 
   get entry(): Entry | null {
     return this.entries.opened;
@@ -65,6 +71,10 @@ export default class EntryPage extends Component {
   /** A history row's Change cell; "My pocket" when I bought them. */
   change = (row: HistoryRow): string =>
     historyText(row, this.entry?.member.id === this.myId);
+
+  @action edit(open: boolean): void {
+    this.editing = open;
+  }
 
   /** Open the receipt in a new tab, as a row does (B7). */
   @action async openReceipt(id: string): Promise<void> {
@@ -120,7 +130,11 @@ export default class EntryPage extends Component {
               <EntryStatus @entry={{this.entry}} />
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 {{#if this.entry.can_edit}}
-                  <Button @variant="outline" data-test-edit-entry>Edit</Button>
+                  <Button
+                    @variant="outline"
+                    data-test-edit-entry
+                    {{on "click" (fn this.edit true)}}
+                  >Edit</Button>
                 {{/if}}
                 {{#if this.entry.can_delete}}
                   <Button
@@ -167,6 +181,11 @@ export default class EntryPage extends Component {
           </table>
         </Card>
       </div>
+      {{#if this.editing}}
+        <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>
+          <AddGroceries @entry={{this.entry}} @onSaved={{fn this.edit false}} />
+        </FormDialog>
+      {{/if}}
     {{/if}}
   </template>
 }

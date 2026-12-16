@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   confirmEntry,
+  editEntry,
   getEntries,
   getEntry,
   getWaitingEntries,
@@ -15,6 +16,7 @@ import {
   type Entry,
   type FundInFields,
   type GiveFields,
+  type GroceryEditFields,
   type GroceryFields,
   type HandoverFields,
   type RejectFields,
@@ -31,6 +33,7 @@ export type {
   Entry,
   FundInFields,
   GiveFields,
+  GroceryEditFields,
   GroceryFields,
   HandoverFields,
   RejectFields,
@@ -129,6 +132,17 @@ export default class EntriesService extends Service {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
   }
 
+  /** An entry leaves the month on screen, here and in the cache. */
+  private leaveMonth(id: string): void {
+    const { month } = this;
+    if (!month?.entries.some((each) => each.id === id)) return;
+    this.store.removeFromList(getEntries(this.asked), 'entry', id);
+    this.month = {
+      ...month,
+      entries: month.entries.filter((each) => each.id !== id),
+    };
+  }
+
   /** A decided entry no longer waits for me. */
   private leaveWaiting(id: string): void {
     this.store.removeFromList(getWaitingEntries(), 'entry', id);
@@ -145,6 +159,26 @@ export default class EntriesService extends Service {
     this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
+  }
+
+  /**
+   * Edit waiting groceries (B41): they still wait, so no total changes.
+   * The entry moves to its new place in the month on screen (or out of
+   * it), and its page shows the answer, with no read. Fund cash it spent
+   * before or now is read again.
+   */
+  async edit(id: string, fields: GroceryEditFields): Promise<Entry> {
+    const before = this.opened?.id === id ? this.opened : null;
+    const { content } = await this.store.request<Doc<Entry>>(
+      editEntry(id, fields),
+    );
+    const edited = content.data;
+    this.showOpened(edited);
+    this.leaveMonth(id);
+    this.showSaved(edited);
+    if (before?.fund) await this.funds.changed();
+    else await this.fundsChanged(edited);
+    return edited;
   }
 
   /**

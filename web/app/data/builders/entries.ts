@@ -8,6 +8,8 @@ export type Entry = Schemas['EntryOut'];
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
+/** Waiting groceries edited, as the form sends them (B41). */
+export type GroceryEditFields = Schemas['GroceryEditIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
 export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
@@ -82,4 +84,9 @@ export function rejectEntry(id: string, fields: RejectFields) {
 /** Withdraw my own waiting entry (B4): it counts nowhere. */
 export function withdrawEntry(id: string) {
   return saveRequest('POST', `entries/${id}/withdraw`, undefined, ENTRY);
+}
+
+/** Edit waiting groceries (B41): the answer updates the cached entry. */
+export function editEntry(id: string, fields: GroceryEditFields) {
+  return saveRequest('PUT', `entries/${id}`, fields, ENTRY);
 }

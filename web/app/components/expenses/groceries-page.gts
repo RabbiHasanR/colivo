@@ -240,12 +240,18 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
         </Card>
       </div>
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <AddGroceries
-          @members={{@members}}
-          @holders={{this.holders}}
-          @homeHolders={{this.homeHolders}}
-          @shoppers={{this.shoppers}}
-        />
+        <Card class="flex min-w-0 flex-col" aria-label="Add groceries">
+          <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">Add
+            groceries</h2>
+          <div class="px-4 pt-1 pb-4">
+            <AddGroceries
+              @members={{@members}}
+              @holders={{this.holders}}
+              @homeHolders={{this.homeHolders}}
+              @shoppers={{this.shoppers}}
+            />
+          </div>
+        </Card>
       </div>
     </div>
   </template>

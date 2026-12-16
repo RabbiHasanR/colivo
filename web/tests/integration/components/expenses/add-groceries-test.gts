@@ -1,10 +1,16 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
-import { me } from 'colivo-web/tests/helpers/accounts';
+import { loggedInAs, me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
@@ -591,5 +597,99 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       paid_from: 'pocket',
       with_pocket: false,
     });
+  });
+
+  test('editing fund groceries offers Paid from from what the answer says the buyer can spend', async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait, all from the grocery fund; the
+    //       API says he can spend ৳500 of it, these ৳450 included
+    // WHEN  he edits them
+    // THEN  Paid from offers "Grocery fund (৳500)" and starts on it
+    this.owner.lookup('service:session').me = me('member');
+    const fundGroceries = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+      spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
+    });
+
+    await render(
+      <template><AddGroceries @entry={{fundGroceries}} /></template>,
+    );
+
+    assert.deepEqual(
+      findAll('[data-test-groceries-paid-from] option').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['My pocket', 'Grocery fund (৳500)', 'Grocery fund + my pocket'],
+    );
+    assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
+  });
+
+  const editRefusals = [
+    // [status, the API's message or error, where it shows, its words]
+    [
+      400,
+      "Groceries can't be dated after today.",
+      '[data-test-groceries-error]',
+      "Groceries can't be dated after today.",
+    ],
+    [
+      403,
+      'Only its sender, the owner or a manager edits an entry.',
+      '[data-test-groceries-error]',
+      'Only its sender, the owner or a manager edits an entry.',
+    ],
+    [
+      409,
+      'Only a waiting entry can be changed.',
+      '[data-test-groceries-error]',
+      'Only a waiting entry can be changed.',
+    ],
+    [
+      422,
+      'body.reason: String should have at most 200 characters',
+      '[data-test-field="reason"] [data-test-field-error]',
+      'String should have at most 200 characters',
+    ],
+  ] as const;
+  test("an edit shows the API's refusal and stays open", async function (assert) {
+    // GIVEN Maruf's waiting groceries, and an API that refuses the edit
+    //       (400, 403, 409 or 422)
+    // WHEN  he presses Save changes
+    // THEN  the form shows the API's words where they belong and is not
+    //       closed
+    this.owner.lookup('service:session').me = me('member');
+    const waiting = entry({ can_edit: true });
+    let closed = 0;
+    const close = () => closed++;
+
+    for (const [status, error, where, words] of editRefusals) {
+      worker.use(
+        // A 403 reads who I am again: my role may have changed.
+        loggedInAs('member'),
+        http.put('*/api/v1/entries/:id', () =>
+          HttpResponse.json(
+            {
+              success: false,
+              message: status === 422 ? 'Invalid input' : error,
+              errors: [error],
+            },
+            { status },
+          ),
+        ),
+      );
+      await render(
+        <template>
+          <AddGroceries @entry={{waiting}} @onSaved={{close}} />
+        </template>,
+      );
+
+      await click('[data-test-save-groceries]');
+
+      assert.dom(where).hasText(words, `${status}`);
+    }
+    assert.strictEqual(closed, 0);
   });
 });
