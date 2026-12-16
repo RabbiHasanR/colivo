@@ -87,10 +87,6 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
     assert (grid["groceries"], grid["cost_total"]) == ("300.50", "300.50")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: saving and confirming groceries answer the month's new total",
-)
 def test_saving_confirmed_groceries_answers_the_months_new_total(
     client: TestClient,
     redis_client: Redis,

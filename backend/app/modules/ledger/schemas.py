@@ -195,6 +195,9 @@ class EntryOut(BaseModel):
     # What the one asking may do with it.
     can_confirm: bool
     can_withdraw: bool
+    # Groceries' month's confirmed total after this save or confirm (B37), so
+    # the page needs no second read; none in every other answer.
+    month_total: Decimal | None = None
 
 
 class EntriesOut(BaseModel):

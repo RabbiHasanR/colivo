@@ -113,6 +113,46 @@ def test_the_owners_and_a_managers_groceries_are_saved_confirmed(
     assert (entry.decided_by, entry.decided_at) == (None, None)
 
 
+@pytest.mark.parametrize(
+    ("recorder_name", "again", "month_total"),
+    [
+        ("rabbi", False, Decimal("800.00")),
+        ("maruf", False, Decimal("300.00")),
+        ("rabbi", True, Decimal("800.00")),
+    ],
+    ids=["confirmed", "waiting", "sent again"],
+)
+def test_saving_groceries_answers_their_months_confirmed_total(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    recorder_name: str,
+    again: bool,
+    month_total: Decimal,
+) -> None:
+    """
+    GIVEN ৳300 of groceries already confirmed in November
+    WHEN  Rabbi (owner) saves ৳500 more, confirmed; or Maruf saves ৳500,
+          waiting; or Rabbi's save is sent a second time
+    THEN  the answer carries November's confirmed groceries after it:
+          ৳800, ৳300 and ৳800
+    """
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal("300.00")),
+        clock(),
+    )
+    recorder: Membership = getattr(flat, recorder_name)
+    data = groceries(a_receipt(session, recorder), amount=Decimal("500.00"))
+    if again:
+        service.record_groceries(session, recorder, data, clock())
+
+    entry, _ = service.record_groceries(session, recorder, data, clock())
+
+    assert entry.month_total == month_total
+
+
 def test_groceries_for_a_member_who_left_are_refused(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
@@ -167,6 +207,41 @@ def test_confirming_a_waiting_entry_makes_it_count(
     assert service.confirmed_groceries(
         session, flat.home_id, date(2026, 11, 1)
     ) == Decimal("450.00")
+
+
+def test_confirming_groceries_answers_the_new_total_of_their_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; ৳300 of groceries bought on
+          31 Oct and ৳1,000 bought on 1 Nov are confirmed; Maruf's ৳450
+          bought on 31 Oct waits
+    WHEN  Rabbi (owner) confirms Maruf's today, 21 Nov
+    THEN  the answer carries October's confirmed groceries, ৳750, not
+          November's
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(date(2026, 10, 31), 300), (date(2026, 11, 1), 1000)]:
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi), occurred_on=day, amount=Decimal(amount)
+            ),
+            clock(),
+        )
+    marufs, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), occurred_on=date(2026, 10, 31)),
+        clock(),
+    )
+
+    confirmed = service.confirm_entry(session, flat.rabbi, marufs.id, clock())
+
+    assert confirmed.month_total == Decimal("750.00")
 
 
 def test_rejecting_keeps_the_reason_and_the_note(

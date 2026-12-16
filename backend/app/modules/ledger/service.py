@@ -483,7 +483,9 @@ def record_groceries(
             receipt_id=data.receipt_id,
         ):
             raise HTTPException(409, ID_USED)
-        return entry_out(session, saved, recorder), False
+        return with_month_total(
+            session, recorder.home_id, entry_out(session, saved, recorder)
+        ), False
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -521,7 +523,9 @@ def record_groceries(
     )
     session.add(entry)
     session.commit()
-    return entry_out(session, entry, recorder), True
+    return with_month_total(
+        session, recorder.home_id, entry_out(session, entry, recorder)
+    ), True
 
 
 def shared_part(cash: Decimal, data: GroceryIn) -> Decimal:
@@ -1066,7 +1070,7 @@ def confirm_entry(
         now: The current time.
 
     Returns:
-        The confirmed entry.
+        The confirmed entry; groceries with their month's new total (B37).
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for anyone but its
@@ -1074,7 +1078,25 @@ def confirm_entry(
     """
     entry = get_entry(session, decider.home_id, entry_id)
     check_confirmer(session, entry, decider)
-    return decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+    confirmed = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+    if entry.kind != EntryKind.GROCERY:
+        return confirmed
+    return with_month_total(session, decider.home_id, confirmed)
+
+
+def with_month_total(session: Session, home_id: uuid.UUID, entry: EntryOut) -> EntryOut:
+    """Groceries with their month's confirmed total, as it is now (B37).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        entry: Groceries just saved or confirmed.
+
+    Returns:
+        The same entry, with ``month_total``.
+    """
+    total = confirmed_groceries(session, home_id, month_start(entry.occurred_on))
+    return entry.model_copy(update={"month_total": total})
 
 
 def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
