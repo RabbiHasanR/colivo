@@ -282,11 +282,6 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     ] == [("Maruf", "500.00", "420.00", "0.00")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: cash is handed between holders and funds, and a holder "
-    "is removed only once they hold nothing (B30-B33)",
-)
 def test_cash_is_handed_over_and_a_holder_is_removed_only_after(
     client: TestClient,
     session: Session,
