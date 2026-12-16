@@ -179,6 +179,102 @@ def test_groceries_saved_as_priced_items_count_their_sum(
     assert entry["month_total"] == "900.50"
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: an entry is edited, then deleted; its page keeps both",
+)
+def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf recorded ৳450 of groceries today (21 Nov), "Rice, oil",
+          still waiting
+    WHEN  he edits them into two items, Rice ৳300 and Oil ৳200, because of
+          a "typo", then deletes them as entered twice
+    THEN  November's entries no longer list them, and reading the entry
+          answers it deleted, ৳500 with its two items, its history latest
+          first: Deleted, Edited (amount ৳450 → ৳500, the items written
+          out → priced) and Created, all by Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    receipt_id = upload(client, "receipt")
+    entry_id = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "450.00",
+            "items": "Rice, oil",
+            "receipt_id": receipt_id,
+            "paid_from": "pocket",
+        },
+    ).json()["data"]["id"]
+
+    edited = client.put(
+        f"/api/v1/entries/{entry_id}",
+        json={
+            "occurred_on": TODAY.isoformat(),
+            "lines": [
+                {"name": "Rice", "price": "300"},
+                {"name": "Oil", "price": "200"},
+            ],
+            "receipt_id": receipt_id,
+            "paid_from": "pocket",
+            "reason": "typo",
+        },
+    )
+    deleted = client.post(
+        f"/api/v1/entries/{entry_id}/delete",
+        json={"reason": "entered_twice"},
+    )
+    november = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+    read = client.get(f"/api/v1/entries/{entry_id}")
+
+    assert edited.status_code == 200, edited.text
+    assert deleted.status_code == 200, deleted.text
+    assert november.json()["data"]["entries"] == []
+    entry = read.json()["data"]
+    assert (entry["status"], entry["amount"], entry["delete_reason"]) == (
+        "deleted",
+        "500.00",
+        "entered_twice",
+    )
+    assert entry["lines"] == [
+        {"name": "Rice", "price": "300.00"},
+        {"name": "Oil", "price": "200.00"},
+    ]
+    history = [
+        (row["by"], row["action"], row["changes"], row["reason"], row["note"])
+        for row in entry["history"]
+    ]
+    assert history == [
+        ("Maruf", "deleted", [], "entered_twice", None),
+        (
+            "Maruf",
+            "edited",
+            [
+                {"field": "amount", "old": "450.00", "new": "500.00"},
+                {"field": "items", "old": "Rice, oil", "new": None},
+                {
+                    "field": "lines",
+                    "old": [],
+                    "new": [
+                        {"name": "Rice", "price": "300.00"},
+                        {"name": "Oil", "price": "200.00"},
+                    ],
+                },
+            ],
+            None,
+            "typo",
+        ),
+        ("Maruf", "created", [], None, None),
+    ]
+
+
 def test_the_owner_chooses_the_grocery_fund_keepers(
     client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
 ) -> None:
