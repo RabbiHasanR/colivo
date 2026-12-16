@@ -1499,9 +1499,11 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
             }
         )
     old = change.old_values or {}
+    # In the form's order: JSONB doesn't keep the order the keys were saved in.
     changes = [
-        {"field": field, "old": old.get(field), "new": value}
-        for field, value in new.items()
+        {"field": field, "old": old.get(field), "new": new[field]}
+        for field in EntryField
+        if field in new
     ]
     return HistoryOut.model_validate(
         row

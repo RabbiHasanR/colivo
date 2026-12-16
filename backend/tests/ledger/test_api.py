@@ -179,15 +179,12 @@ def test_groceries_saved_as_priced_items_count_their_sum(
     assert entry["month_total"] == "900.50"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: an entry is edited, then deleted; its page keeps both",
-)
 def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
     client: TestClient,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
+    funds: Funds,
     clean_storage: str,
 ) -> None:
     """
