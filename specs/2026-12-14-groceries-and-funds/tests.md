@@ -483,4 +483,4 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 
 ### B35 — group 9: another home's entries (404)
 
-- [x] T35.3 integration — reading, editing or deleting another home's entry, or an unknown id, answers 404 and changes nothing (parametrised)
+- [x] T35.3 integration — reading, editing or deleting another home's entry, or an unknown id, answers 404 and changes nothing (parametrised) ✅

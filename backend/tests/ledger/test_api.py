@@ -1241,6 +1241,46 @@ def test_another_homes_entry_answers_404_and_is_never_listed(
     assert client.get("/api/v1/entries/waiting").json()["data"] == []
 
 
+@pytest.mark.parametrize("whose", ["another home's", "nobody's"])
+@pytest.mark.parametrize("action", ["read", "edit", "delete"])
+def test_reading_editing_or_deleting_another_homes_entry_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    whose: str,
+    action: str,
+) -> None:
+    """
+    GIVEN Karim, in "Old Fort", sent groceries, waiting
+    WHEN  Rabbi (owner of "Our Flat") reads, edits or deletes them, or an
+          entry id that doesn't exist
+    THEN  it answers 404 "Entry not found.", and Karim's still wait, ৳450
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    entry_id = karims.id if whose == "another home's" else uuid.uuid7()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    path = f"/api/v1/entries/{entry_id}"
+    edit = {key: value for key, value in body.items() if key != "id"}
+
+    response = {
+        "read": lambda: client.get(path),
+        "edit": lambda: client.put(path, json=edit | {"amount": "1.00"}),
+        "delete": lambda: client.post(f"{path}/delete", json={"reason": "other"}),
+    }[action]()
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Entry not found.",
+    )
+    saved = session.get_one(Entry, karims.id)
+    assert (saved.status, saved.amount) == ("waiting", Decimal("450.00"))
+
+
 def test_another_homes_member_as_bought_by_answers_404(
     client: TestClient,
     session: Session,
