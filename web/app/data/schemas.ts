@@ -47,6 +47,8 @@ export const schemas = [
     id_document_type: true,
     photo_url: true,
     away_until: true,
+    // The money they still hold of the funds (Phase 4, group 6).
+    still_holds: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['StayOut']>('stay', { starts_on: true, ends_on: true }),
@@ -171,7 +173,7 @@ export const schemas = [
     cost_total: true,
   }),
   // Money recorded in the home (Phase 4): groceries in group 2, money put in
-  // and spending from a fund in group 4.
+  // and spending from a fund in group 4, gives and handovers in groups 5–6.
   resource<Schemas['EntryOut']>('entry', {
     kind: true,
     occurred_on: true,
@@ -180,6 +182,8 @@ export const schemas = [
     shared_part: true,
     shared_from: true,
     fund: true,
+    // A handover's other fund (group 6).
+    to_fund: true,
     member: true,
     holder: true,
     note: true,

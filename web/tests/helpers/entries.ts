@@ -37,6 +37,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     shared_part: '0.00',
     shared_from: null,
     fund: null,
+    to_fund: null,
     member: MARUF,
     holder: null,
     note: 'Potatoes, onions, eggs',

@@ -56,13 +56,24 @@ export const keeper = ({ id, name }: Member) => ({ id, name });
 
 export type Holder = Fund['holders'][number];
 
-/** Someone holding `cash` of a fund, as a keeper unless `role` says. */
+/**
+ * Someone holding `cash` of a fund, as a keeper unless `role` says, with
+ * none of it locked in a handover (group 6).
+ */
 export function holder(
   { id, name }: { id: string; name: string },
   cash = '0.00',
   role: Holder['role'] = 'keeper',
 ): Holder {
-  return { id, name, role, cash };
+  return {
+    id,
+    name,
+    role,
+    cash,
+    locked: '0.00',
+    can_spend: cash,
+    handing_to: [],
+  };
 }
 
 /**

@@ -5572,7 +5572,7 @@
           "Ledger"
         ],
         "summary": "Record Handover",
-        "description": "Hand money given back to a holder: 201, or 200 for a retry (B28).",
+        "description": "Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).\n\nOnly the owner or a manager moves cash between the funds (B31).",
         "operationId": "record_handover_api_v1_entries_handover_post",
         "parameters": [
           {
@@ -7607,6 +7607,16 @@
               }
             ]
           },
+          "to_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "member": {
             "$ref": "#/components/schemas/MemberRef"
           },
@@ -7713,6 +7723,7 @@
           "shared_part",
           "shared_from",
           "fund",
+          "to_fund",
           "member",
           "holder",
           "note",
@@ -8221,10 +8232,11 @@
       "HandoverFrom": {
         "type": "string",
         "enum": [
+          "held",
           "given"
         ],
         "title": "HandoverFrom",
-        "description": "Which cash of the sender is handed over. Group 6 adds the cash held."
+        "description": "Which cash of the sender is handed over."
       },
       "HandoverIn": {
         "properties": {
@@ -8237,6 +8249,18 @@
             "type": "string",
             "format": "uuid",
             "title": "Fund Id"
+          },
+          "to_fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Fund Id"
           },
           "holder_id": {
             "type": "string",
@@ -8262,6 +8286,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
           }
         },
         "type": "object",
@@ -8310,6 +8346,21 @@
           "cash": {
             "type": "string",
             "title": "Cash"
+          },
+          "locked": {
+            "type": "string",
+            "title": "Locked"
+          },
+          "can_spend": {
+            "type": "string",
+            "title": "Can Spend"
+          },
+          "handing_to": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "Handing To"
           }
         },
         "type": "object",
@@ -8317,10 +8368,13 @@
           "id",
           "name",
           "role",
-          "cash"
+          "cash",
+          "locked",
+          "can_spend",
+          "handing_to"
         ],
         "title": "HolderOut",
-        "description": "Someone who holds a fund's cash, and how much they hold now (B23)."
+        "description": "Someone who holds a fund's cash, and how much they hold now (B23, B30)."
       },
       "HolderRole": {
         "type": "string",
@@ -10169,6 +10223,10 @@
               }
             ],
             "title": "Away Until"
+          },
+          "still_holds": {
+            "type": "string",
+            "title": "Still Holds"
           }
         },
         "type": "object",
@@ -10187,7 +10245,8 @@
           "contact_editable",
           "id_document_type",
           "photo_url",
-          "away_until"
+          "away_until",
+          "still_holds"
         ],
         "title": "MemberOut",
         "description": "A member of the home, for the owner and managers' members list."
@@ -10488,7 +10547,8 @@
         "enum": [
           "pocket",
           "grocery_fund",
-          "given"
+          "given",
+          "home_fund"
         ],
         "title": "PaidFrom",
         "description": "Where groceries were paid from."

@@ -25,6 +25,7 @@ export function member(fields: Partial<Member> = {}): Member {
     id_document_type: null,
     photo_url: null,
     away_until: null,
+    still_holds: '0.00',
     ...fields,
   };
 }

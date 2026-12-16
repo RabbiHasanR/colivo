@@ -1617,7 +1617,9 @@ export interface paths {
         put?: never;
         /**
          * Record Handover
-         * @description Hand money given back to a holder: 201, or 200 for a retry (B28).
+         * @description Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).
+         *
+         *     Only the owner or a manager moves cash between the funds (B31).
          */
         post: operations["record_handover_api_v1_entries_handover_post"];
         delete?: never;
@@ -2416,6 +2418,7 @@ export interface components {
             shared_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
             fund: components["schemas"]["FundKind"] | null;
+            to_fund: components["schemas"]["FundKind"] | null;
             member: components["schemas"]["MemberRef"];
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
@@ -2675,10 +2678,10 @@ export interface components {
         };
         /**
          * HandoverFrom
-         * @description Which cash of the sender is handed over. Group 6 adds the cash held.
+         * @description Which cash of the sender is handed over.
          * @enum {string}
          */
-        HandoverFrom: "given";
+        HandoverFrom: "held" | "given";
         /**
          * HandoverIn
          * @description Cash handed to a holder of the fund, who confirms it (FR-105).
@@ -2694,6 +2697,8 @@ export interface components {
              * Format: uuid
              */
             fund_id: string;
+            /** To Fund Id */
+            to_fund_id?: string | null;
             /**
              * Holder Id
              * Format: uuid
@@ -2707,6 +2712,8 @@ export interface components {
             occurred_on: string;
             /** Amount */
             amount: number | string;
+            /** Receipt Id */
+            receipt_id?: string | null;
         };
         /**
          * HealthOut
@@ -2718,7 +2725,7 @@ export interface components {
         };
         /**
          * HolderOut
-         * @description Someone who holds a fund's cash, and how much they hold now (B23).
+         * @description Someone who holds a fund's cash, and how much they hold now (B23, B30).
          */
         HolderOut: {
             /**
@@ -2731,6 +2738,12 @@ export interface components {
             role: components["schemas"]["HolderRole"];
             /** Cash */
             cash: string;
+            /** Locked */
+            locked: string;
+            /** Can Spend */
+            can_spend: string;
+            /** Handing To */
+            handing_to: components["schemas"]["MemberRef"][];
         };
         /**
          * HolderRole
@@ -3471,6 +3484,8 @@ export interface components {
             photo_url: string | null;
             /** Away Until */
             away_until: string | null;
+            /** Still Holds */
+            still_holds: string;
         };
         /**
          * MemberPublicOut
@@ -3589,7 +3604,7 @@ export interface components {
          * @description Where groceries were paid from.
          * @enum {string}
          */
-        PaidFrom: "pocket" | "grocery_fund" | "given";
+        PaidFrom: "pocket" | "grocery_fund" | "given" | "home_fund";
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
