@@ -96,61 +96,58 @@ module('Acceptance | groceries', function (hooks) {
     assert.dom('[data-test-empty-state="inbox"]').exists();
   });
 
-  test.todo(
-    'acceptance: the owner saves groceries and the total changes with no second read',
-    async function (assert) {
-      // GIVEN the owner is logged in; December has ৳300 of groceries confirmed
-      // WHEN  on Expenses the owner adds ৳500 of "Fish, eggs" bought on 12 Dec,
-      //       with a receipt photo, and saves; the API answers it confirmed,
-      //       with December's confirmed groceries now ৳800
-      // THEN  the only request the save sends is its POST, with no read of the
-      //       month again; the new row reads Confirmed and the total ৳800
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...membersApi(),
-        ...uploadsApi(),
-        entriesApi(
-          entriesMonth({
-            entries: [
-              entry({
-                id: '01a1fd00-0000-7000-8000-0000000e0300',
-                amount: '300.00',
-                pocket_part: '300.00',
-                status: 'confirmed',
-              }),
-            ],
-            total: '300.00',
-          }),
-        ),
-        saveGroceriesApi((fields) =>
-          entry({
-            id: fields.id,
-            amount: '500.00',
-            pocket_part: '500.00',
-            note: 'Fish, eggs',
-            receipt_id: fields.receipt_id,
-            status: 'confirmed',
-            created_by: 'Rabbi Hasan',
-            month_total: '800.00',
-          }),
-        ),
-      );
-      await visit('/expenses');
-      await fillIn('[data-test-groceries-date]', '2026-12-12');
-      await fillIn('[data-test-groceries-amount]', '500');
-      await fillIn('[data-test-groceries-items]', 'Fish, eggs');
-      await triggerEvent('[data-test-receipt] input', 'change', {
-        files: [pngFile('receipt.png')],
-      });
+  test('acceptance: the owner saves groceries and the total changes with no second read', async function (assert) {
+    // GIVEN the owner is logged in; December has ৳300 of groceries confirmed
+    // WHEN  on Expenses the owner adds ৳500 of "Fish, eggs" bought on 12 Dec,
+    //       with a receipt photo, and saves; the API answers it confirmed,
+    //       with December's confirmed groceries now ৳800
+    // THEN  the only request the save sends is its POST, with no read of the
+    //       month again; the new row reads Confirmed and the total ৳800
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...membersApi(),
+      ...uploadsApi(),
+      entriesApi(
+        entriesMonth({
+          entries: [
+            entry({
+              id: '01a1fd00-0000-7000-8000-0000000e0300',
+              amount: '300.00',
+              pocket_part: '300.00',
+              status: 'confirmed',
+            }),
+          ],
+          total: '300.00',
+        }),
+      ),
+      saveGroceriesApi((fields) =>
+        entry({
+          id: fields.id,
+          amount: '500.00',
+          pocket_part: '500.00',
+          note: 'Fish, eggs',
+          receipt_id: fields.receipt_id,
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+          month_total: '800.00',
+        }),
+      ),
+    );
+    await visit('/expenses');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await fillIn('[data-test-groceries-amount]', '500');
+    await fillIn('[data-test-groceries-items]', 'Fish, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
 
-      log.clear();
-      await click('[data-test-save-groceries]');
+    log.clear();
+    await click('[data-test-save-groceries]');
 
-      assert.deepEqual(await log.sent(), ['POST entries/groceries']);
-      assert.dom('[data-test-entry-status]').exists({ count: 2 });
-      assert.dom('[data-test-entries-total]').includesText('৳800');
-    },
-  );
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    assert.dom('[data-test-entry-status]').exists({ count: 2 });
+    assert.dom('[data-test-entries-total]').includesText('৳800');
+  });
 });

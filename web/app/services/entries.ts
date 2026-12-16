@@ -71,12 +71,23 @@ export default class EntriesService extends Service {
     this.waiting = this.store.plainList<Entry>('entry', content.data);
   }
 
-  /** Confirm a waiting entry (B3): it counts from now. */
+  /**
+   * Confirm a waiting entry (B3): it counts from now, and the month on
+   * screen takes the answer's total (B37).
+   */
   async confirm(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
+    const confirmed = content.data;
     this.leaveWaiting(id);
-    await this.fundsChanged(content.data);
-    await this.totalsChanged();
+    await this.fundsChanged(confirmed);
+    this.totalsChanged();
+    const { month } = this;
+    if (
+      confirmed.month_total &&
+      month?.month === monthOf(confirmed.occurred_on)
+    ) {
+      this.month = { ...month, total: confirmed.month_total };
+    }
   }
 
   /**
@@ -113,8 +124,8 @@ export default class EntriesService extends Service {
     );
     const saved = content.data;
     await this.fundsChanged(saved);
-    if (saved.status === 'waiting') this.showWaiting(saved);
-    else await this.totalsChanged();
+    this.showSaved(saved);
+    if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
   }
 
@@ -162,20 +173,20 @@ export default class EntriesService extends Service {
 
   /**
    * A confirmed entry changes its month's total and cost per meal (B2, B5):
-   * the month on screen is read again, the others and Meals when next shown.
+   * the months read and Meals are read again when next shown (B37).
    */
-  private async totalsChanged(): Promise<void> {
+  private totalsChanged(): void {
     this.store.markStale('entry');
     this.store.markStale('meal-month');
-    if (this.month) await this.readMonth(this.asked);
   }
 
   /**
-   * A waiting entry counts nowhere yet, so the month on screen only lists
-   * it: in its place, here and in the cache, with no read (B1). Dated in
-   * another month, the cached months are read again when next opened.
+   * Saved groceries go in the month on screen in their place, here and in
+   * the cache, with no read (B1, B37); a confirmed one brings the month's
+   * new total. Dated in another month, the cached months are read again
+   * when next opened.
    */
-  private showWaiting(entry: Entry): void {
+  private showSaved(entry: Entry): void {
     const { month } = this;
     if (!month || month.month !== monthOf(entry.occurred_on)) {
       this.store.markStale('entry');
@@ -186,6 +197,7 @@ export default class EntriesService extends Service {
     this.month = {
       ...month,
       entries: month.entries.toSpliced(index, 0, entry),
+      total: entry.month_total ?? month.total,
     };
   }
 }

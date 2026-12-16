@@ -10,7 +10,6 @@ import {
   HIJAM,
   RECEIPT_ID,
   decideEntryApi,
-  type EntriesMonth,
   type Entry,
   entriesApi,
   entriesMonth,
@@ -123,32 +122,25 @@ module('Unit | Service | entries', function (hooks) {
     );
   });
 
-  test('a confirmed save reads the month again and marks the meal month stale', async function (assert) {
+  test("a confirmed save shows the entry and the answer's total with no second read", async function (assert) {
     // GIVEN December's groceries (Hijam's ৳620) and Meals were read
-    // WHEN  the owner saves ৳450 of groceries, saved confirmed, and Meals is
-    //       shown again
-    // THEN  the save, one read of the month (its total is now ৳1,070) and
-    //       one read of Meals are sent
+    // WHEN  the owner saves ৳450 of groceries, saved confirmed, the answer
+    //       carrying December's new total ৳1,070
+    // THEN  only the save is sent: the month lists the entry first, with
+    //       the answer's total; Meals and the month are read again only
+    //       when next shown
     const log = requestLog();
-    let december: EntriesMonth = entriesMonth({
-      entries: [hijams],
-      total: '620.00',
-    });
     worker.use(
       log.handler,
-      http.get('*/api/v1/entries', () =>
-        HttpResponse.json({
-          success: true,
-          message: 'Entries',
-          data: december,
+      entriesApi(entriesMonth({ entries: [hijams], total: '620.00' })),
+      mealMonthApi(mealMonth()),
+      saveGroceriesApi(() =>
+        entry({
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+          month_total: '1070.00',
         }),
       ),
-      mealMonthApi(mealMonth()),
-      saveGroceriesApi(() => {
-        const saved = entry({ status: 'confirmed', created_by: 'Rabbi Hasan' });
-        december = { ...december, entries: [saved, hijams], total: '1070.00' };
-        return saved;
-      }),
     );
     const entries = entriesService(this.owner);
     const meals = this.owner.lookup('service:meals');
@@ -157,13 +149,52 @@ module('Unit | Service | entries', function (hooks) {
     log.clear();
 
     await entries.saveGroceries(groceries());
-    await meals.readMonth();
 
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID, HIJAMS_ID],
+    );
+    assert.strictEqual(entries.month?.total, '1070.00');
+    await meals.readMonth();
+    await entries.readMonth();
     assert.deepEqual(await log.sent(), [
       'POST entries/groceries',
-      'GET entries',
       'GET meals',
+      'GET entries',
     ]);
+  });
+
+  test('confirming an entry of the month on screen sets its total from the answer, with no second read', async function (assert) {
+    // GIVEN December's groceries were read: Hijam's ৳620, confirmed, and
+    //       Maruf's ৳450, waiting
+    // WHEN  the owner confirms Maruf's, the answer carrying December's new
+    //       total ৳1,070
+    // THEN  only the confirm is sent, and the month's total is ৳1,070
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(
+        entriesMonth({
+          entries: [entry({ can_confirm: true }), hijams],
+          total: '620.00',
+        }),
+      ),
+      decideEntryApi(
+        entry({
+          status: 'confirmed',
+          decided_by: 'Rabbi Hasan',
+          month_total: '1070.00',
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.confirm(ENTRY_ID);
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.strictEqual(entries.month?.total, '1070.00');
   });
 

@@ -377,7 +377,8 @@ Every endpoint names its home in `X-Colivo-Home`. `EntryOut` is `id`,
 (kind), `to_fund`, `member` and `holder` (id and name), `note`,
 `receipt_id`, `status`, `created_by` and `decided_by` (names),
 `decided_at`, `reject_reason`, `reject_note`, and `can_confirm`,
-`can_withdraw` for the viewer. Groups 8–9 add `lines` (`name`, `price`),
+`can_withdraw` for the viewer. Group 7 adds `month_total` (groceries' month's
+confirmed total, only in a groceries save's or confirm's answer). Groups 8–9 add `lines` (`name`, `price`),
 `delete_reason`, `delete_note`, `can_edit` and `can_delete`. `GET /entries`
 leaves deleted entries out.
 

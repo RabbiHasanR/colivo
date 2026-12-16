@@ -395,8 +395,8 @@ Tests that change: T2.4 (`a confirmed save reads the month again and marks the m
 - [x] T37.1 unit — `test_saving_groceries_answers_their_months_confirmed_total` ✅ (parametrised: ৳300 already confirmed in November; the owner saves ৳500, confirmed → ৳800; Maruf saves ৳500, waiting → ৳300; the owner's save sent again → ৳800)
 - [x] T37.2 unit — `test_confirming_groceries_answers_the_new_total_of_their_month` ✅ (৳300 confirmed on 31 Oct and ৳1,000 on 1 Nov; Maruf's ৳450 dated 31 Oct, confirmed on 21 Nov → ৳750, October's, not November's)
 - [ ] T37.3 unit — confirming money put in answers no `month_total` _(not selected: nothing reads it on other kinds; the field's default is none)_
-- [x] T37.4 web unit — a confirmed save puts the entry in the month on screen in its place and sets the total from the answer's `month_total`, with no `GET /entries`; the meal month and the entry reads are marked stale (replaces T2.4)
-- [x] T37.5 web unit — confirming an entry of the month on screen sets its total from the answer, with no `GET /entries`
+- [x] T37.4 web unit — `a confirmed save shows the entry and the answer's total with no second read` ✅ (the month lists it first with the answer's `month_total`; Meals and the month are read again only when next shown; replaces T2.4)
+- [x] T37.5 web unit — `confirming an entry of the month on screen sets its total from the answer, with no second read` ✅
 - [ ] T37.6 web unit — a confirmed save dated in another month leaves the month on screen and makes that month read again when next opened _(not selected: `showSaved` is the code a waiting save already uses, pinned by "a waiting save dated in another month …")_
 - [ ] T37.7 integration — `POST /entries/groceries` and `/confirm` answer `month_total` _(not selected: the backend acceptance test calls both endpoints and checks it)_
 - [ ] T37.8 — 422, 403 and 404 _(not selected: no new endpoint or input; the existing tests of both endpoints stand)_
