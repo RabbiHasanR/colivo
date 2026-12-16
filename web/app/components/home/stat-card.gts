@@ -24,8 +24,9 @@ const StatCard: TOC<StatCardSignature> = <template>
       class="font-display text-2xl font-semibold tabular-nums
         {{if @empty 'text-faint'}}
         {{if @low 'text-tag-grocery-fund-ink'}}"
+      data-test-stat-value
     >{{@value}}</span>
-    <span class="text-xs text-muted">{{@note}}</span>
+    <span class="text-xs text-muted" data-test-stat-note>{{@note}}</span>
   </Card>
 </template>;
 

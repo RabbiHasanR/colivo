@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { viewUrl } from './files';
-import { mealDefaults, onlyRabbiToday } from './meals';
+import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -102,11 +102,12 @@ export function loggedInAs(
  * since Phase 3, today's meals with only Rabbi living there, no open
  * change or away requests (Meals, owner and managers) and no default meals
  * (My profile, Home rules); since Phase 4, no entries waiting (Home, owner
- * and managers) and no funds (Expenses). One handler, so every test that
- * starts with it keeps working.
+ * and managers), no funds (Home, Expenses) and the month's meals with no
+ * groceries (Home's stat cards). One handler, so every test that starts
+ * with it keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|funds)$/,
+  /\/api\/v1\/(home\/setup|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|funds)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/entries/waiting')) {
@@ -124,6 +125,13 @@ export const newHomeSetup = http.get(
         success: true,
         message: 'Meal defaults',
         data: mealDefaults(),
+      });
+    }
+    if (path.endsWith('/meals')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Meals',
+        data: mealMonth(),
       });
     }
     if (path.endsWith('/meals/today')) {

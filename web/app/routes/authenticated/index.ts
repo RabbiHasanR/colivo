@@ -22,7 +22,10 @@ export interface HomeModel {
   runsHome: boolean;
   /** The month the home is in: `November 2026`. */
   month: string;
-  /** The funds, for a member's "you hold" card (B24): none for the staff. */
+  /**
+   * The funds, for the home fund stat card (B36) and a member's "you hold"
+   * cards (B24, B34).
+   */
   funds?: Fund[] | null;
   /** The home's current members, for a holder's Who gave it (B17). */
   members?: Array<{ id: string; name: string }>;
@@ -45,13 +48,15 @@ export default class AuthenticatedIndexRoute extends Route {
       runsHome && !me.home.setup_done
         ? await this.currentHome.loadSetup()
         : null;
-    // Home shows `meals.today`, which saves keep up to date; for the owner
-    // and managers the open change and away requests and the entries
-    // waiting for them as Needs you (B89, B16, B3); for a member, the funds,
-    // to show what they hold (B24).
-    const funds = runsHome ? null : this.funds.list();
+    // Home shows `meals.today`, which saves keep up to date, the month's
+    // cost per meal and groceries, and the funds (B36); for the owner and
+    // managers the open change and away requests and the entries waiting
+    // for them as Needs you (B89, B16, B3); for a member, what they hold of
+    // the funds (B24).
+    const funds = this.funds.list();
     await Promise.all([
       this.meals.readToday(),
+      this.meals.readMonth(),
       funds,
       ...(runsHome
         ? [
@@ -64,11 +69,14 @@ export default class AuthenticatedIndexRoute extends Route {
     const read = await funds;
     // A member holding the grocery fund confirms money put in for them
     // (B18), and says who gave money they got (B17); a holder of either
-    // fund confirms cash handed to them (B34).
-    const holds = Boolean(
-      heldBy(fundOf(read, 'grocery'), me.membership.id) ??
-      heldBy(fundOf(read, 'home'), me.membership.id),
-    );
+    // fund confirms cash handed to them (B34). The staff read what waits
+    // for them above.
+    const holds =
+      !runsHome &&
+      Boolean(
+        heldBy(fundOf(read, 'grocery'), me.membership.id) ??
+        heldBy(fundOf(read, 'home'), me.membership.id),
+      );
     const [, members] = holds
       ? await Promise.all([this.entries.readWaiting(), this.members.current()])
       : [null, []];

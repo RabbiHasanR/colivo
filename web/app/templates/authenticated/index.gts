@@ -6,9 +6,9 @@ import HomeFundCard from '../../components/funds/home-fund-card';
 import MoneyGivenCard from '../../components/funds/money-given-card';
 import YouHoldCard from '../../components/funds/you-hold-card';
 import EmptyState from '../../components/home/empty-state';
+import HomeStats from '../../components/home/home-stats';
 import NeedsYou from '../../components/home/needs-you';
 import SetupChecklist from '../../components/home/setup-checklist';
-import StatCard from '../../components/home/stat-card';
 import Welcome from '../../components/home/welcome';
 import MyMealsToday from '../../components/meals/my-meals-today';
 import TodaysMeals from '../../components/meals/todays-meals';
@@ -58,38 +58,18 @@ export default class HomeTemplate extends Component<{
 
   <template>
     <Welcome @me={{@model.me}} @month={{@model.month}} />
-    <YouHoldCard @members={{@model.members}} />
-    <HomeFundCard />
-    <div class="flex flex-wrap gap-3">
-      <StatCard
-        @label="Home fund"
-        @value="৳0"
-        @note="No payments yet"
-        @empty={{true}}
-      />
-      <StatCard
-        @label="Cost per meal"
-        @value="—"
-        @note="Shows after the first groceries"
-        @empty={{true}}
-      />
-      <StatCard
-        @label="Groceries"
-        @value="৳0"
-        @note={{@model.month}}
-        @empty={{true}}
-      />
-      <StatCard
-        @label="Bills to pay"
-        @value="৳0"
-        @note="Add bills in settings"
-        @empty={{true}}
-      />
-    </div>
+    {{! The owner's and managers' Home designs have no fund cards. }}
+    {{#unless @model.runsHome}}
+      <YouHoldCard @members={{@model.members}} />
+      <HomeFundCard />
+    {{/unless}}
+    <HomeStats @month={{@model.month}} />
     <div class="flex flex-wrap items-start gap-4">
       {{#if this.hasMain}}
         <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
-          <FundInOut />
+          {{#unless @model.runsHome}}
+            <FundInOut />
+          {{/unless}}
           <MyMealsToday />
           {{#if this.sharedToday}}
             <TodaysMeals
@@ -103,7 +83,9 @@ export default class HomeTemplate extends Component<{
         </div>
       {{/if}}
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-        <MoneyGivenCard />
+        {{#unless @model.runsHome}}
+          <MoneyGivenCard />
+        {{/unless}}
         {{#unless this.sharedToday}}
           <EmptyState
             @title="Today's meals"

@@ -401,6 +401,7 @@ module('Acceptance | away days', function (hooks) {
       'GET me',
       'GET funds',
       'GET meals/today',
+      'GET meals',
     ]);
   });
 });

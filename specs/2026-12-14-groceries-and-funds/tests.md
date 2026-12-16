@@ -307,7 +307,7 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper hands cash to 
 
 New behaviour: B36 (Home's stat cards show the home fund, the cost per meal and the month's groceries), added to `validation.md` with this section (sketch choice 8, agreed 16 Dec 2026).
 
-Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`; Phase 1c's `test_members_list_says_whose_log_in_can_be_changed`, which pins the staff list's fields, gains `still_holds`. T27.7's pinned Source filter list gains Home fund (B33).
+Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`; Phase 1c's `test_members_list_says_whose_log_in_can_be_changed`, which pins the staff list's fields, gains `still_holds`. T27.7's pinned Source filter list gains Home fund (B33). For B36 Home reads the funds and the month's meals for every role: `newHomeSetup` answers `GET /meals`; the away-days acceptance's pinned Home reads, the WarpDrive cache test's read list, and first log-in's and settings nav's default handlers gain them.
 
 ### B30 — A holder hands cash to another holder of the same fund; locked until confirmed
 
@@ -378,6 +378,6 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B36 — Home's stat cards: home fund, cost per meal, groceries
 
-- [x] T36.1 web integration — Home shows the home fund's total ("Home fund ৳300"), the cost per meal ("৳97.48 · 107 meals") and the month's groceries ("৳10,430"), as the API answers them
-- [x] T36.2 web integration — with no groceries yet, the cost per meal keeps "—" and "Shows after the first groceries"
+- [x] T36.1 web integration — Home shows the home fund's total ("Home fund ৳300"), the cost per meal ("৳97.48 · 107 meals") and the month's groceries ("৳10,430"), as the API answers them ✅
+- [x] T36.2 web integration — with no groceries yet, the cost per meal keeps "—" and "Shows after the first groceries" ✅
 - [ ] T36.3 unit — the figures themselves _(not selected: `GET /funds` and `GET /meals` already test them, B5 and B23)_
