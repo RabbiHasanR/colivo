@@ -282,6 +282,113 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     ] == [("Maruf", "500.00", "420.00", "0.00")]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: cash is handed between holders and funds, and a holder "
+    "is removed only once they hold nothing (B30-B33)",
+)
+def test_cash_is_handed_over_and_a_holder_is_removed_only_after(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund and holds ৳2,000 of it
+    WHEN  the owner tries to take Shusil's keeping away; Shusil hands the
+          ৳2,000 to the owner, who confirms it, moves ৳300 of it to the home
+          fund for himself, spends ৳200 of that on groceries, and then takes
+          Shusil's keeping away again
+    THEN  the first try is refused with what Shusil still holds; the second
+          works; the grocery fund holds ৳1,700 and the home fund ৳100, all
+          with the owner
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    receipt = a_file(session, shusil, purpose=AttachmentPurpose.RECEIPT)
+    ledger.record_fund_in(
+        session,
+        shusil,
+        FundInIn(
+            id=uuid.uuid7(),
+            fund_id=funds.grocery.id,
+            occurred_on=TODAY,
+            amount=Decimal(2000),
+            receipt_id=receipt.id,
+        ),
+        clock(),
+    )
+    keepers = f"/api/v1/funds/{funds.grocery.id}/keepers"
+
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    refused = client.put(keepers, json={"membership_ids": []})
+    log_in_member(client, redis_client, clock, shusil)
+    handed = client.post(
+        "/api/v1/entries/handover",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(flat.rabbi.id),
+            "from": "held",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "2000.00",
+        },
+    )
+    assert handed.status_code == 201, handed.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = client.post(f"/api/v1/entries/{handed.json()['data']['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    moved = client.post(
+        "/api/v1/entries/handover",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "to_fund_id": str(funds.home.id),
+            "holder_id": str(flat.rabbi.id),
+            "from": "held",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "300.00",
+        },
+    )
+    assert moved.status_code == 201, moved.text
+    spent = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "200.00",
+            "items": "Oil, salt",
+            "receipt_id": str(
+                a_file(session, flat.rabbi, purpose=AttachmentPurpose.RECEIPT).id
+            ),
+            "paid_from": "home_fund",
+        },
+    )
+    assert spent.status_code == 201, spent.text
+    removed = client.put(keepers, json={"membership_ids": []})
+
+    assert (refused.status_code, refused.json()["message"]) == (
+        400,
+        "Shusil still holds ৳2,000. They hand it over first.",
+    )
+    assert removed.status_code == 200, removed.text
+    grocery, home = client.get("/api/v1/funds").json()["data"]
+    assert (grocery["total"], home["total"]) == ("1700.00", "100.00")
+    assert [(each["name"], each["cash"]) for each in home["holders"]] == [
+        ("Hijam Shusil", "0.00"),
+        ("Rabbi Hasan", "100.00"),
+    ]
+
+
 def groceries_body(
     buyer: Membership, session: Session, **changes: Any
 ) -> dict[str, Any]:
