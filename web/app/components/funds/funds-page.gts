@@ -120,7 +120,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
       {{#if this.handsOver}}
         <LinkTo
           @route="authenticated.expenses.handover"
-          class={{buttonClasses "secondary"}}
+          class={{buttonClasses "outline"}}
           data-test-hand-over-cash
         >Hand over cash</LinkTo>
       {{/if}}

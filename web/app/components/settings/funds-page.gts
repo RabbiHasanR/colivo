@@ -17,7 +17,7 @@ import FormError from '../ui/form-error';
 const CHIP =
   'inline-flex min-h-touch items-center rounded-full px-3.5 text-[13px] ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 ' +
-  'focus-visible:outline-primary';
+  'focus-visible:outline-primary disabled:cursor-not-allowed';
 const ON = `${CHIP} border-[1.5px] border-primary bg-primary-tint font-semibold text-primary`;
 const OFF = `${CHIP} border border-field bg-surface font-medium text-ink hover:bg-page`;
 

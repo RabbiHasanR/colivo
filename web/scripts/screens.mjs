@@ -70,6 +70,8 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     contact_editable: status === 'active',
     id_document_type: null,
     photo_url: null,
+    // Group 6: the money they still hold of the funds.
+    still_holds: '0.00',
     ...changes,
   };
 }
@@ -347,9 +349,21 @@ function moneyIn(id, on, who, holder, amount, status, changes = {}) {
   };
 }
 
-/** Someone holding `cash` of a fund (group 4). */
-function holder([id, name], role, cash) {
-  return { id, name, role, cash };
+/**
+ * Someone holding `cash` of a fund (group 4), none of it locked in a
+ * handover (group 6) unless `changes` say.
+ */
+function holder([id, name], role, cash, changes = {}) {
+  return {
+    id,
+    name,
+    role,
+    cash,
+    locked: '0.00',
+    can_spend: cash,
+    handing_to: [],
+    ...changes,
+  };
 }
 
 /** A fund (group 4) as the API sends it, empty unless `changes` say. */
@@ -1161,6 +1175,49 @@ const SHOPPER_FUNDS = [
   API.funds[1],
 ];
 
+/**
+ * Group 6, as Maruf, who keeps both funds, sees it (WebHandover.html,
+ * WebKeeperHome.html): he holds ৳140 of the grocery fund and ৳1,000 of the
+ * home fund; Rabbi holds ৳3,120 of the home fund.
+ */
+const HANDOVER_FUNDS = [
+  {
+    ...API.funds[0],
+    running_low: false,
+  },
+  fund('f2', 'home', {
+    keepers: [{ id: 'm3', name: 'Maruf' }],
+    total: '4120.00',
+    holders: [
+      holder(HIJAM, 'manager', '0.00'),
+      holder(MARUF, 'keeper', '1000.00'),
+      holder(RABBI, 'owner', '3120.00'),
+    ],
+  }),
+];
+
+/** The same, with Maruf's ৳1,000 handing to Rabbi, waiting (B30, B34). */
+const HANDING_FUNDS = [
+  HANDOVER_FUNDS[0],
+  {
+    ...HANDOVER_FUNDS[1],
+    holders: [
+      holder(HIJAM, 'manager', '0.00'),
+      holder(MARUF, 'keeper', '1000.00', {
+        locked: '1000.00',
+        can_spend: '0.00',
+        handing_to: [{ id: 'm1', name: 'Rabbi Hasan' }],
+      }),
+      holder(RABBI, 'owner', '3120.00'),
+    ],
+  },
+];
+
+/** Maruf, as the owner reads him, still holding ৳1,140 (B32). */
+const MARUF_HOLDS = API.members.map((each) =>
+  each.id === 'm3' ? { ...each, still_holds: '1140.00' } : each,
+);
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -1238,6 +1295,47 @@ const PAGES = [
     height: 1000,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
     select: ['[data-test-groceries-paid-from]', 'given+pocket'],
+  },
+  // Phase 4, group 6: Hand over cash, for a keeper and for the owner
+  // moving cash between the funds; Home's home fund card and stat cards; a
+  // handover on the Grocery fund tab; and removing someone who still holds.
+  {
+    ...asMember('handover', '/expenses/handover?fund=home'),
+    api: { ...MEMBER, funds: HANDOVER_FUNDS },
+    click: '[data-test-handover-to="m1"]',
+    fill: ['[data-test-handover-amount]', '1000'],
+  },
+  {
+    name: 'handover-move',
+    path: '/expenses/handover',
+    loggedIn: true,
+    api: { funds: HANDOVER_FUNDS },
+    click: '[data-test-handover-where="other"]',
+  },
+  {
+    ...asMember('home-handing', '/'),
+    height: 1300,
+    api: { ...MEMBER, funds: HANDING_FUNDS },
+  },
+  {
+    name: 'expenses-funds-handing',
+    path: '/expenses/funds',
+    loggedIn: true,
+    height: 1400,
+    api: { funds: HANDING_FUNDS },
+  },
+  {
+    name: 'member-deactivate-holds',
+    path: '/members/m3',
+    loggedIn: true,
+    api: { members: MARUF_HOLDS },
+    click: '[data-test-deactivate="Maruf"]',
+  },
+  {
+    name: 'funds-holds',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: { funds: HANDOVER_FUNDS, members: MARUF_HOLDS },
   },
   {
     name: 'meals-cost',

@@ -67,8 +67,9 @@ module('Integration | Component | funds/handover-page', function (hooks) {
     // WHEN  Hand over cash opens on the home fund, and they choose Rabbi,
     //       ৳1,000 and a photo, and sends it
     // THEN  Which fund lists Home fund and Grocery fund, the home fund
-    //       chosen; Give it to lists Rabbi only; it reads "You hold ৳1,000
-    //       of this fund" and "Send to Rabbi to confirm"; one handover is
+    //       chosen; Give it to lists Rabbi only; it reads "Shusil · fund
+    //       keeper of both funds", "You hold ৳1,000 of this fund" and "Send
+    //       to Rabbi to confirm"; one handover is
     //       sent: the home fund, Rabbi, the cash held, today, ৳1,000 and
     //       the photo
     const sent: HandoverFields[] = [];
@@ -84,6 +85,9 @@ module('Integration | Component | funds/handover-page', function (hooks) {
       <template><HandoverPage @fund="home" @now={{now}} /></template>,
     );
 
+    assert
+      .dom('[data-test-handover-who]')
+      .hasText('Shusil · fund keeper of both funds');
     assert.deepEqual(texts('[data-test-handover-fund]'), [
       'Home fund',
       'Grocery fund',
@@ -241,6 +245,7 @@ module('Integration | Component | funds/handover-page', function (hooks) {
       <template><HandoverPage @fund="grocery" @now={{now}} /></template>,
     );
 
+    assert.dom('[data-test-handover-who]').hasText('Rabbi Hasan · owner');
     assert.deepEqual(texts('[data-test-handover-where]'), [
       'Same fund',
       'To the home fund',

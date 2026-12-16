@@ -20,17 +20,30 @@ import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
 import Card from '../ui/card';
-import { choiceClasses } from '../ui/choice-classes';
-import Field from '../ui/field';
 import FormError from '../ui/form-error';
-import Stack from '../ui/stack';
-import TextInput from '../ui/text-input';
+import PageHeader from '../ui/page-header';
 
 /** Which fund's words, in the design's order: the home fund first. */
 const FUNDS = [
   { kind: 'home', label: 'Home fund' },
   { kind: 'grocery', label: 'Grocery fund' },
 ];
+
+/**
+ * A choice tile of colivo-design/web/WebHandover.html: white with a border,
+ * the chosen one teal. Put on a `<label>` around a visually hidden radio.
+ */
+function tileClasses(selected: boolean): string {
+  const base =
+    'flex min-h-[46px] cursor-pointer items-center rounded-field px-3 text-sm ' +
+    'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 ' +
+    'has-focus-visible:outline-primary';
+  return selected
+    ? `${base} border-[1.5px] border-primary bg-primary-tint font-semibold text-primary`
+    : `${base} border border-field bg-surface font-medium text-ink hover:bg-page`;
+}
+
+const LEGEND = 'pb-2 text-xs text-muted';
 
 const PHOTO_LABEL = '+ Photo or screenshot of the handover (optional)';
 
@@ -71,6 +84,21 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
+  }
+
+  /**
+   * Under the title: who I am to the funds, "Maruf · fund keeper of both
+   * funds", or "Rabbi Hasan · owner".
+   */
+  get whoText(): string {
+    const { name = '', role = '' } = this.session.me?.membership ?? {};
+    if (this.session.isOwnerOrManager) return `${name} · ${role}`;
+    const held = this.fundChoices;
+    const which =
+      held.length > 1
+        ? 'both funds'
+        : `the ${fundWords(held[0]?.kind ?? null)}`;
+    return `${name} · fund keeper of ${which}`;
   }
 
   /** Which fund: the funds I hold, home fund first. */
@@ -188,8 +216,8 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
     this.holderId = id;
   }
 
-  @action setAmount(value: string): void {
-    this.amount = value;
+  @action typeAmount(event: Event): void {
+    this.amount = (event.target as HTMLInputElement).value;
   }
 
   @action step(by: 1 | -1): void {
@@ -232,15 +260,28 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
   }
 
   <template>
-    <Card class="flex max-w-2xl min-w-0 flex-col p-4" aria-label="Handover">
-      <form {{on "submit" this.submit}}>
-        <Stack>
-          <fieldset class="flex min-w-0 flex-col gap-1.5">
-            <legend class="pb-1.5 text-xs text-muted">Which fund</legend>
-            <div class="flex flex-wrap gap-2">
+    <div class="flex flex-col gap-1">
+      <PageHeader
+        @title="Hand over cash"
+        @back="Funds"
+        @route="authenticated.expenses.funds"
+      />
+      <p class="text-[13px] text-muted" data-test-handover-who>
+        {{this.whoText}}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-start gap-4 tabular-nums">
+      <Card
+        class="flex min-w-0 flex-[999_1_560px] flex-col p-3.5"
+        aria-label="Handover"
+      >
+        <form class="flex flex-col gap-3.5" {{on "submit" this.submit}}>
+          <fieldset class="min-w-0">
+            <legend class={{LEGEND}}>Which fund</legend>
+            <div class="grid grid-cols-2 gap-1.5">
               {{#each this.fundChoices as |choice|}}
                 <label
-                  class={{choiceClasses (eq choice.fund.id this.fund.id)}}
+                  class={{tileClasses (eq choice.fund.id this.fund.id)}}
                   data-test-handover-fund={{choice.kind}}
                 >
                   <input
@@ -257,11 +298,11 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
             </div>
           </fieldset>
           {{#if this.movesTo}}
-            <fieldset class="flex min-w-0 flex-col gap-1.5">
-              <legend class="pb-1.5 text-xs text-muted">Where it goes</legend>
-              <div class="flex flex-wrap gap-2">
+            <fieldset class="min-w-0">
+              <legend class={{LEGEND}}>Where it goes</legend>
+              <div class="grid grid-cols-2 gap-1.5">
                 <label
-                  class={{choiceClasses this.staying}}
+                  class={{tileClasses this.staying}}
                   data-test-handover-where="same"
                 >
                   <input
@@ -274,7 +315,7 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
                   Same fund
                 </label>
                 <label
-                  class={{choiceClasses this.moving}}
+                  class={{tileClasses this.moving}}
                   data-test-handover-where="other"
                 >
                   <input
@@ -289,15 +330,12 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
               </div>
             </fieldset>
           {{/if}}
-          <fieldset
-            class="flex min-w-0 flex-col gap-1.5"
-            data-test-field="holder_id"
-          >
-            <legend class="pb-1.5 text-xs text-muted">Give it to</legend>
-            <div class="flex flex-wrap gap-2">
+          <fieldset class="min-w-0" data-test-field="holder_id">
+            <legend class={{LEGEND}}>Give it to</legend>
+            <div class="flex flex-col gap-1.5">
               {{#each this.people as |person|}}
                 <label
-                  class={{choiceClasses (eq person.id this.holderId)}}
+                  class={{tileClasses (eq person.id this.holderId)}}
                   data-test-handover-to={{person.id}}
                 >
                   <input
@@ -313,52 +351,65 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
               {{/each}}
             </div>
             {{#each (get this.fieldErrors "holder_id") as |error|}}
-              <FormError>{{error}}</FormError>
+              <FormError class="pt-1.5">{{error}}</FormError>
             {{/each}}
           </fieldset>
-          <Field
-            @label="Amount (৳)"
-            @errors={{get this.fieldErrors "amount"}}
-            data-test-field="amount"
-            as |id|
-          >
-            <span class="text-xs text-muted" data-test-handover-held>
-              {{this.heldText}}
-            </span>
-            <div class="flex items-center gap-2">
-              <Button
-                @variant="secondary"
-                aria-label="Less by ৳50"
-                data-test-handover-less
-                {{on "click" (fn this.step -1)}}
-              >−</Button>
-              <TextInput
-                id={{id}}
-                inputmode="decimal"
-                @value={{this.amount}}
-                @onInput={{this.setAmount}}
-                data-test-handover-amount
-              />
-              <Button
-                @variant="secondary"
-                aria-label="More by ৳50"
-                data-test-handover-more
-                {{on "click" (fn this.step 1)}}
-              >+</Button>
+          <div data-test-field="amount">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-col gap-0.5">
+                <label
+                  for="handover-amount"
+                  class="text-[13px] font-semibold"
+                >Amount</label>
+                <span class="text-xs text-muted" data-test-handover-held>
+                  {{this.heldText}}
+                </span>
+              </div>
+              <div class="flex items-center rounded-field bg-page">
+                <button
+                  type="button"
+                  class="size-11 cursor-pointer text-xl text-ink"
+                  aria-label="Less by ৳50"
+                  data-test-handover-less
+                  {{on "click" (fn this.step -1)}}
+                >−</button>
+                <span
+                  class="flex min-w-[70px] items-center justify-center text-[17px] font-semibold"
+                >৳<input
+                    id="handover-amount"
+                    class="field-sizing-content min-w-[3ch] bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-primary"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="0"
+                    value={{this.amount}}
+                    data-test-handover-amount
+                    {{on "input" this.typeAmount}}
+                  /></span>
+                <button
+                  type="button"
+                  class="size-11 cursor-pointer text-xl text-primary"
+                  aria-label="More by ৳50"
+                  data-test-handover-more
+                  {{on "click" (fn this.step 1)}}
+                >+</button>
+              </div>
             </div>
-          </Field>
+            {{#each (get this.fieldErrors "amount") as |error|}}
+              <FormError class="pt-1.5">{{error}}</FormError>
+            {{/each}}
+          </div>
+          {{#if this.hint}}
+            <p
+              class="rounded-field bg-owes-tint px-3 py-2.5 text-[13px] leading-snug text-owes-ink"
+              data-test-handover-hint
+            >{{this.hint}}</p>
+          {{/if}}
           <FilePicker
             @purpose="receipt"
             @label={{if this.photo this.photo.name this.photoLabel}}
             @onUploaded={{this.uploaded}}
             data-test-handover-photo
           />
-          {{#if this.hint}}
-            <p
-              class="rounded-field bg-tag-rent px-3.5 py-3 text-sm text-tag-rent-ink"
-              data-test-handover-hint
-            >{{this.hint}}</p>
-          {{/if}}
           {{#if this.refusal.message}}
             <FormError
               data-test-handover-error
@@ -369,8 +420,15 @@ export default class HandoverPage extends Component<HandoverPageSignature> {
             disabled={{this.tooMuch}}
             data-test-save-handover
           >{{this.saveLabel}}</Button>
-        </Stack>
-      </form>
-    </Card>
+        </form>
+      </Card>
+      <aside
+        class="flex-[1_1_300px] rounded-[14px] border border-dashed border-check bg-surface px-3.5 py-3 text-xs leading-normal text-muted"
+      >The fund's total doesn't change, only who holds it. Until the receiver
+        confirms, the amount stays with you and you can't spend it. If they
+        answer "Not received", it is released back to you. Moving cash between
+        the grocery fund and the home fund can only be started by the owner or a
+        manager.</aside>
+    </div>
   </template>
 }
