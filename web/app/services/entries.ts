@@ -44,7 +44,11 @@ export default class EntriesService extends Service {
   /** The month on Expenses: its entries, latest first, and its total (B6). */
   @tracked month: EntriesMonth | null = null;
 
-  /** The entries waiting for me to confirm, oldest first: Needs you (B3). */
+  /**
+   * The entries waiting for me to confirm, oldest first: Needs you (B3).
+   * Plain copies of the cached records, so emptying the cache (choosing a
+   * home) never takes them off Home.
+   */
   @tracked waiting: Entry[] = [];
 
   /** The month asked for when `month` was read: none for this month. */
@@ -64,7 +68,7 @@ export default class EntriesService extends Service {
   async readWaiting(): Promise<void> {
     const { content } =
       await this.store.request<Doc<Entry[]>>(getWaitingEntries());
-    this.waiting = [...content.data];
+    this.waiting = this.store.plainList<Entry>('entry', content.data);
   }
 
   /** Confirm a waiting entry (B3): it counts from now. */

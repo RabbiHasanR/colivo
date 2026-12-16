@@ -73,12 +73,14 @@ export default class MembersService extends Service {
   /**
    * The current members, to choose from: the owner and managers read
    * everyone and keep the active; a member reads the directory, which
-   * lists only current members (B80).
+   * lists only current members (B80). Plain copies, so emptying the cache
+   * (choosing a home) never takes them off Home.
    */
   async current(): Promise<Array<{ id: string; name: string }>> {
-    if (!this.session.isOwnerOrManager) return this.directory();
-    const members = await this.list();
-    return members.filter((member) => member.status === 'active');
+    const members = this.session.isOwnerOrManager
+      ? (await this.list()).filter((member) => member.status === 'active')
+      : await this.directory();
+    return members.map(({ id, name }) => ({ id, name }));
   }
 
   /** The current members, as another member sees them (B80). */

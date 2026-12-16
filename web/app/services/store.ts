@@ -208,6 +208,14 @@ export default class Store extends BaseStore {
     return { id, ...resource?.attributes } as T;
   }
 
+  /**
+   * Cached records as plain data: a page keeps these when emptying the
+   * cache (choosing a home) must not take them off it.
+   */
+  plainList<T>(type: string, records: ReadonlyArray<{ id: string }>): T[] {
+    return records.map(({ id }) => this.plain<T>(type, id));
+  }
+
   /** One cached read is read again when next shown, if it was read (B62). */
   markRequestStale(read: CachedRead): void {
     const key = this.cacheKeyManager.peekRequestKey(read);

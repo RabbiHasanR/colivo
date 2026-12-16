@@ -292,11 +292,15 @@ export default class MealsService extends Service {
 
   /**
    * Open change requests on Meals: everyone's for the owner and managers
-   * (B41), a member's own (B86).
+   * (B41), a member's own (B86). Plain copies, as with `today`: Home's
+   * Needs you shows them too.
    */
   @tracked requests: ChangeRequest[] = [];
 
-  /** Members' away requests, for the owner and managers (B16). */
+  /**
+   * Members' away requests, for the owner and managers (B16). Plain copies,
+   * as with `requests`.
+   */
   @tracked awayRequests: AwayDay[] = [];
 
   /** Read today's meals (from the cache while fresh) for Home to show. */
@@ -385,7 +389,7 @@ export default class MealsService extends Service {
   async readAwayRequests(): Promise<void> {
     const { content } =
       await this.store.request<Doc<AwayDay[]>>(getAwayRequests());
-    this.awayRequests = content.data;
+    this.awayRequests = this.store.plainList<AwayDay>('away-day', content.data);
   }
 
   /**
@@ -520,7 +524,10 @@ export default class MealsService extends Service {
   async readRequests(): Promise<void> {
     const { content } =
       await this.store.request<Doc<ChangeRequest[]>>(getChangeRequests());
-    this.requests = content.data;
+    this.requests = this.store.plainList<ChangeRequest>(
+      'meal-change-request',
+      content.data,
+    );
   }
 
   /**

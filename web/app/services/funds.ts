@@ -12,8 +12,9 @@ export default class FundsService extends Service {
   @service declare store: Store;
 
   /**
-   * The funds on screen: Expenses' tabs (B23) and a member's Home (B24);
-   * none once they close.
+   * The funds on screen: Expenses' tabs (B23) and Home (B24, B36); none
+   * once they close. Plain copies of the cached records, so emptying the
+   * cache (choosing a home) never takes them off Home.
    */
   @tracked shown: Fund[] | null = null;
 
@@ -31,7 +32,7 @@ export default class FundsService extends Service {
    * route calls it from `setupController`, after the page it leaves closed.
    */
   show(funds: Fund[], month?: string): void {
-    this.shown = funds;
+    this.shown = this.store.plainList<Fund>('fund', funds);
     this.month = month;
   }
 
@@ -41,7 +42,7 @@ export default class FundsService extends Service {
    */
   async changed(): Promise<void> {
     this.store.markStale('fund');
-    if (this.shown) this.shown = await this.list(this.month);
+    if (this.shown) this.show(await this.list(this.month), this.month);
   }
 
   /** Make these members a fund's keepers (B13): the owner only. */
