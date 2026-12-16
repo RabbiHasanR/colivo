@@ -1341,6 +1341,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "id_document_type",
         "photo_url",
         "away_until",
+        "still_holds",
     }
 
 

@@ -1971,3 +1971,114 @@ def test_a_handover_naming_another_homes_fund_or_holder_answers_404(
     assert (response.status_code, response.json()["message"]) == (404, message)
     assert "Karim" not in response.text
     assert session.exec(select(Entry).where(Entry.kind == "handover")).all() == []
+
+
+def test_taking_the_manager_role_from_someone_who_still_holds_answers_400(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳2,000 of the grocery fund
+    WHEN  Rabbi (owner) makes him a member; then Hijam hands it all to Rabbi,
+          who confirms it, and Rabbi makes him a member again
+    THEN  the first answers 400 "Hijam Shusil still holds ৳2,000. They hand
+          it over first." and he stays a manager; the second answers 200
+    """
+    ledger.record_fund_in(
+        session,
+        flat.hijam,
+        FundInIn(**fund_in_body(flat.hijam, session, funds, flat.hijam)),
+        clock(),
+    )
+    role = f"/api/v1/members/{flat.hijam.id}/role"
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    refused = client.put(role, json={"role": "member"})
+
+    assert (refused.status_code, refused.json()["message"]) == (
+        400,
+        "Hijam Shusil still holds ৳2,000. They hand it over first.",
+    )
+    assert session.get_one(Membership, flat.hijam.id).role == "manager"
+    log_in_member(client, redis_client, clock, flat.hijam)
+    handed = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(funds.grocery, flat.rabbi, amount="2000.00"),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(f"/api/v1/entries/{handed.json()['data']['id']}/confirm")
+    assert client.put(role, json={"role": "member"}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("a keeper's cash", "Maruf still holds ৳2,000. They hand it over first."),
+        (
+            "a shopper's money given",
+            "Shusil still holds ৳500. They hand it over first.",
+        ),
+    ],
+    ids=["a keeper's cash", "a shopper's money given"],
+)
+def test_deactivating_someone_who_still_holds_answers_400(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it; or he gave
+          Shusil ৳500 for groceries
+    WHEN  Hijam (manager) deactivates Maruf, or Shusil, from today
+    THEN  it answers 400 with how much they hold and to hand it over first;
+          they stay active
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if case == "a shopper's money given":
+        ledger.record_give(
+            session, flat.maruf, GiveIn(**give_body(funds, shusil)), clock()
+        )
+    member = flat.maruf if case == "a keeper's cash" else shusil
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        f"/api/v1/members/{member.id}/deactivate", json={"on": TODAY.isoformat()}
+    )
+
+    assert (response.status_code, response.json()["message"]) == (400, message)
+    assert session.get_one(Membership, member.id).status == "active"
+
+
+def test_members_answer_what_each_still_holds(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  Hijam (manager) sends GET /api/v1/members
+    THEN  Maruf still holds ৳2,000; Rabbi and Hijam ৳0
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.get("/api/v1/members")
+
+    assert {each["name"]: each["still_holds"] for each in response.json()["data"]} == {
+        "Rabbi Hasan": "0.00",
+        "Hijam Shusil": "0.00",
+        "Maruf": "2000.00",
+    }

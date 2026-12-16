@@ -50,6 +50,7 @@ from app.modules.ledger.constants import (
     OWN_ENTRY,
     RECEIPT_USED,
     SEND_MORE_THAN_HELD,
+    STILL_HOLDS,
 )
 from app.modules.ledger.models import (
     Entry,
@@ -394,20 +395,22 @@ def set_keepers(
             FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
         )
     ).all()
-    for link in current:
-        if link.membership_id not in chosen:
-            link.ended_on = today
-            session.add(link)
-            history.record_change(
-                session,
-                home_id=link.home_id,
-                changed_by=owner.id,
-                entity=ChangeEntity.FUND_KEEPER,
-                entity_id=link.id,
-                action=ChangeAction.UPDATE,
-                old_values={"ended_on": None},
-                new_values={"ended_on": today.isoformat()},
-            )
+    ending = [link for link in current if link.membership_id not in chosen]
+    for link in ending:
+        check_holds_nothing(session, session.get_one(Membership, link.membership_id))
+    for link in ending:
+        link.ended_on = today
+        session.add(link)
+        history.record_change(
+            session,
+            home_id=link.home_id,
+            changed_by=owner.id,
+            entity=ChangeEntity.FUND_KEEPER,
+            entity_id=link.id,
+            action=ChangeAction.UPDATE,
+            old_values={"ended_on": None},
+            new_values={"ended_on": today.isoformat()},
+        )
     kept = {link.membership_id for link in current}
     for membership_id in chosen:
         if membership_id not in kept:
@@ -895,6 +898,67 @@ def handing_back(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> 
         )
     ).one()
     return waiting or Decimal("0.00")
+
+
+def still_holds(session: Session, member: Membership) -> Decimal:
+    """The money a member still has of the home's funds (B32).
+
+    The cash they hold of any fund (locked in a handover too), the money
+    given them for groceries still left (a hand-back too), and money put in
+    or handed over waiting for them to confirm. Until it is ৳0 they can't be
+    removed as a holder or deactivated (FR-104).
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        The money, 0 with none.
+    """
+    total = Decimal("0.00")
+    for fund in session.exec(select(Fund).where(Fund.home_id == member.home_id)):
+        total += holder_out(session, fund.id, member).cash
+        total += given_cash(session, fund.id, member.id)
+        total += handing_back(session, fund.id, member.id)
+    waiting = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.home_id == member.home_id,
+            col(Entry.kind).in_(HOLDER_CONFIRMS),
+            Entry.holder_id == member.id,
+            Entry.status == EntryStatus.WAITING,
+        )
+    ).one()
+    return total + (waiting or Decimal("0.00"))
+
+
+def check_holds_nothing(session: Session, member: Membership) -> None:
+    """Refuse to remove a holder who still has money of the funds (B32, FR-104).
+
+    Args:
+        session: The database session.
+        member: The holder being removed: as a keeper, a manager, or a member.
+
+    Raises:
+        HTTPException: 400 with how much they still hold.
+    """
+    held = still_holds(session, member)
+    if held:
+        raise HTTPException(
+            400, STILL_HOLDS.format(name=member.name, amount=taka_text(held))
+        )
+
+
+def taka_text(amount: Decimal) -> str:
+    """Money in a sentence: "1,000", or "1,000.50" with paisa.
+
+    Args:
+        amount: An amount in ৳.
+
+    Returns:
+        The amount with thousands separated, and paisa only when there are any.
+    """
+    text = f"{amount:,.2f}"
+    return text.removesuffix(".00")
 
 
 def same_entry(saved: Entry, **sent: object) -> bool:

@@ -547,7 +547,8 @@ def member_out(
 
     Returns:
         Their name, phone and email, role, status, join date, whether
-        ``viewer`` may change their log-in, and the last day they are away.
+        ``viewer`` may change their log-in, the last day they are away, and
+        the money they still hold.
     """
     person = session.get_one(Person, membership.person_id)
     document = current_id_document(session, membership)
@@ -567,6 +568,7 @@ def member_out(
         id_document_type=document.doc_type if document else None,
         photo_url=files_service.file_url(membership.home_id, membership.photo_id),
         away_until=away_until(session, membership, now),
+        still_holds=ledger_service.still_holds(session, membership),
     )
 
 
@@ -903,11 +905,15 @@ def change_role(
 
     Raises:
         HTTPException: 404 for another home's member; 400 for the owner,
-            whose role never changes.
+            whose role never changes, and for taking the Manager role from
+            someone who still holds money of the funds (Phase 4, B32).
     """
     member = get_member(session, owner.home_id, member_id)
     if member.role == Role.OWNER:
         raise HTTPException(400, OWNER_ROLE_FIXED)
+    if member.role == Role.MANAGER and data.role != Role.MANAGER:
+        # A manager holds both funds; a member doesn't.
+        ledger_service.check_holds_nothing(session, member)
     if member.role != data.role:
         record_member_change(
             session,
@@ -949,7 +955,8 @@ def deactivate(
     Raises:
         HTTPException: 404 for another home's member; 400 for the owner;
             403 for a manager deactivating a manager; 409 when already
-            inactive; 400 for a date after today or before their stay began.
+            inactive; 400 for a date after today or before their stay began,
+            or while they still hold money of the funds (Phase 4, B32).
     """
     member = get_member(session, editor.home_id, member_id, lock=True)
     if member.role == Role.OWNER:
@@ -959,6 +966,7 @@ def deactivate(
         raise HTTPException(403, MANAGER_FOR_OWNER)
     if member.status == MembershipStatus.INACTIVE:
         raise HTTPException(409, ALREADY_INACTIVE)
+    ledger_service.check_holds_nothing(session, member)
     if data.on > homes_service.home_today(session, member.home_id, now):
         raise HTTPException(400, DEACTIVATE_LATER)
     stay = open_stay(session, member)

@@ -307,7 +307,7 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a keeper hands cash to 
 
 New behaviour: B36 (Home's stat cards show the home fund, the cost per meal and the month's groceries), added to `validation.md` with this section (sketch choice 8, agreed 16 Dec 2026).
 
-Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`.
+Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover, and spending reads the new `can_spend`; T19.x/T21.x Paid from labels, T25.8's "Grocery fund cash you hold", T27.6 and the MSW `holder()` fixture move to `can_spend` and gain `locked`, `can_spend` and `handing_to`. The MSW member fixtures gain `still_holds`. T28.15 and T18.x press **Not received** instead of Reject on a handover; money put in keeps Reject (sketch choice 5). Home's stat-card tests change for B36. Approved at Gate 2, 16 Dec 2026. While building: T28.8 loses its `from: held` case (it waited for group 6, as its docstring said), and T26.6 gains a handover case, renamed `test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap`; Phase 1c's `test_members_list_says_whose_log_in_can_be_changed`, which pins the staff list's fields, gains `still_holds`.
 
 ### B30 — A holder hands cash to another holder of the same fund; locked until confirmed
 
@@ -342,11 +342,11 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B32 — Removing a holder is refused while they still hold money
 
-- [x] T32.1 unit — `test_still_holds_counts_cash_given_money_and_money_waiting_for_them` (parametrised: held cash, cash locked in a handover, money given left, a hand-back waiting, money put in waiting for them, a handover waiting for them; ৳0 once all are settled)
-- [x] T32.2 unit — `test_ending_a_keeper_who_still_holds_is_refused` (400 "Hijam Shusil still holds ৳140. They hand it over first."; the link stays open; after the handover is confirmed, ending works)
-- [x] T32.3 integration — `PUT /members/{id}/role` to member answers 400 with the message while the manager still holds money; 200 after
-- [x] T32.4 integration — `POST /members/{id}/deactivate` answers 400 with the message while the member still holds money (parametrised: a keeper's cash, a shopper's money given); nothing changes
-- [x] T32.5 integration — `GET /members` answers `still_holds` for each member
+- [x] T32.1 unit — `test_still_holds_counts_cash_given_money_and_money_waiting_for_them` ✅ (parametrised: held cash, cash locked in a handover, money given left, a hand-back waiting, money put in waiting for them, a handover waiting for them; ৳0 once all are settled)
+- [x] T32.2 unit — `test_ending_a_keeper_who_still_holds_is_refused` ✅ (400 "Shusil still holds ৳1,000.50. They hand it over first.", paisa shown only when there are any; the link stays open; after the handover is confirmed, ending works)
+- [x] T32.3 integration — `PUT /members/{id}/role` to member answers 400 with the message while the manager still holds money; 200 after (in `tests/ledger/test_api.py`, beside the `funds` fixture) ✅
+- [x] T32.4 integration — `POST /members/{id}/deactivate` answers 400 with the message while the member still holds money (parametrised: a keeper's cash, a shopper's money given); nothing changes (in `tests/ledger/test_api.py`) ✅
+- [x] T32.5 integration — `GET /members` answers `still_holds` for each member ✅
 - [x] T32.6 web integration — the deactivate dialog for a member who still holds shows "Maruf still holds ৳500." and "They hand it over first; you can deactivate them once it is confirmed.", and the button reads "Deactivate after the handover" (disabled); with ৳0 it is as before
 - [x] T32.7 web integration — Remove manager shows the API's refusal next to the button
 - [x] T32.8 web integration — a keeper chip reads "✓ Hijam Shusil · holds ৳140" and can't be pressed while they still hold; with ৳0 it can be

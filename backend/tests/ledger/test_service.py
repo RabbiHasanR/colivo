@@ -2678,3 +2678,97 @@ def test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused(
     assert (refused.value.status_code, refused.value.detail) == (400, message)
     handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
     assert handed.all() == []
+
+
+@pytest.mark.parametrize(
+    ("case", "who", "holds"),
+    [
+        ("held cash", "shusil", 1000),
+        ("cash locked in a handover", "shusil", 1000),
+        ("money given left", "maruf", 500),
+        ("a hand-back waiting", "maruf", 500),
+        ("money put in waiting for them", "shusil", 3000),
+        ("a handover waiting for them", "hijam", 1000),
+        ("all settled", "shusil", 0),
+    ],
+    ids=[
+        "held cash",
+        "cash locked in a handover",
+        "money given left",
+        "a hand-back waiting",
+        "money put in waiting for them",
+        "a handover waiting for them",
+        "all settled",
+    ],
+)
+def test_still_holds_counts_cash_given_money_and_money_waiting_for_them(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    who: str,
+    holds: int,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it, and then:
+          nothing more; she hands it to Rabbi, waiting; she gives Maruf ৳500;
+          she gives Maruf ৳500 and he hands it back, waiting; Maruf puts
+          ৳2,000 in to her, waiting; she hands it to Hijam, waiting; or she
+          hands it to Rabbi, who confirms it
+    WHEN  what Shusil, Maruf or Hijam still holds is read
+    THEN  it is the cash they hold, locked or not, the money given them, and
+          the money waiting for them to confirm; ৳0 once all is settled
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    to_rabbi = handover(funds.grocery.id, flat.rabbi)
+    if case in ("cash locked in a handover", "all settled"):
+        service.record_handover(session, shusil, to_rabbi, clock())
+    if case == "all settled":
+        service.confirm_entry(session, flat.rabbi, to_rabbi.id, clock())
+    if case in ("money given left", "a hand-back waiting"):
+        service.record_give(session, shusil, give(funds, flat.maruf), clock())
+    if case == "a hand-back waiting":
+        back = hand_back(funds, shusil, amount=Decimal(500))
+        service.record_handover(session, flat.maruf, back, clock())
+    if case == "money put in waiting for them":
+        put_in = money_in(a_receipt(session, flat.maruf), funds, shusil)
+        service.record_fund_in(session, flat.maruf, put_in, clock())
+    if case == "a handover waiting for them":
+        to_hijam = handover(funds.grocery.id, flat.hijam)
+        service.record_handover(session, shusil, to_hijam, clock())
+    member = {"shusil": shusil, "maruf": flat.maruf, "hijam": flat.hijam}[who]
+
+    assert service.still_holds(session, member) == holds
+
+
+def test_ending_a_keeper_who_still_holds_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000.50 of it
+    WHEN  the owner takes her keeping away; then she hands it all to Rabbi,
+          who confirms it, and the owner takes it away again
+    THEN  the first is refused with 400 "Shusil still holds ৳1,000.50. They
+          hand it over first." and her link stays open; the second ends it
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000.50", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil still holds ৳1,000.50. They hand it over first.",
+    )
+    link = session.exec(select(FundKeeper).where(FundKeeper.membership_id == shusil.id))
+    assert link.one().ended_on is None
+    all_of_it = handover(funds.grocery.id, flat.rabbi, amount=Decimal("1000.50"))
+    service.record_handover(session, shusil, all_of_it, clock())
+    service.confirm_entry(session, flat.rabbi, all_of_it.id, clock())
+    fund = service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(), clock()
+    )
+    assert fund.keepers == []
