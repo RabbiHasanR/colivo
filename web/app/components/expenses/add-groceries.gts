@@ -1,7 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { get } from '@ember/helper';
+import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
@@ -9,6 +9,7 @@ import type { GroceryFields } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
+  linesSum,
   paidFromOptions,
   twoPlacesHint,
   type Spendable,
@@ -65,6 +66,12 @@ interface AddGroceriesSignature {
  * buyer's own pocket, with a receipt (B1). Each new entry gets its own id,
  * kept until it is saved.
  */
+/** One priced item as typed (B38). */
+interface Line {
+  name: string;
+  price: string;
+}
+
 export default class AddGroceries extends Component<AddGroceriesSignature> {
   @service declare entries: EntriesService;
   @service declare session: SessionService;
@@ -76,6 +83,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked amount = '';
   @tracked sharedPart = '';
   @tracked items = '';
+  /** Priced items instead of the amount and items written out (B38). */
+  @tracked lines: Line[] = [];
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
 
@@ -195,6 +204,33 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.items = value;
   }
 
+  get hasLines(): boolean {
+    return this.lines.length > 0;
+  }
+
+  /** The amount typed, or the running sum of the items' prices (B39). */
+  get amountShown(): string {
+    return this.hasLines
+      ? linesSum(this.lines.map((line) => line.price))
+      : this.amount;
+  }
+
+  @action addLine(): void {
+    this.lines = [...this.lines, { name: '', price: '' }];
+  }
+
+  @action removeLine(index: number): void {
+    this.lines = this.lines.toSpliced(index, 1);
+  }
+
+  @action setLineName(index: number, name: string): void {
+    this.lines = this.lines.with(index, { ...this.lines[index]!, name });
+  }
+
+  @action setLinePrice(index: number, price: string): void {
+    this.lines = this.lines.with(index, { ...this.lines[index]!, price });
+  }
+
   @action uploaded(file: UploadedFile): void {
     this.receipt = file;
   }
@@ -221,8 +257,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         id: this.id,
         ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
         occurred_on: this.date,
-        amount: this.amount,
-        items: this.items,
+        ...(this.hasLines
+          ? { lines: this.lines }
+          : { amount: this.amount, items: this.items }),
         receipt_id: this.receipt.id,
         paid_from: this.source,
         with_pocket: this.withPocket,
@@ -247,6 +284,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.amount = '';
     this.sharedPart = '';
     this.items = '';
+    this.lines = [];
     this.receipt = null;
   }
 
@@ -281,25 +319,62 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           <TextInput
             id={{id}}
             inputmode="decimal"
-            @value={{this.amount}}
+            readonly={{this.hasLines}}
+            @value={{this.amountShown}}
             @onInput={{this.setAmount}}
             data-test-groceries-amount
           />
         </Field>
-        <Field
-          @label="Items"
-          @errors={{get this.fieldErrors "items"}}
-          data-test-field="items"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            placeholder="e.g. rice, oil, eggs"
-            @value={{this.items}}
-            @onInput={{this.setItems}}
-            data-test-groceries-items
-          />
-        </Field>
+        {{#unless this.hasLines}}
+          <Field
+            @label="Items"
+            @errors={{get this.fieldErrors "items"}}
+            data-test-field="items"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. rice, oil, eggs"
+              @value={{this.items}}
+              @onInput={{this.setItems}}
+              data-test-groceries-items
+            />
+          </Field>
+        {{/unless}}
+        {{#each this.lines as |line index|}}
+          <div class="flex items-center gap-2" data-test-line={{index}}>
+            <TextInput
+              class="min-w-0 flex-1"
+              aria-label="Item"
+              placeholder="Item"
+              @value={{line.name}}
+              @onInput={{fn this.setLineName index}}
+              data-test-line-name
+            />
+            <TextInput
+              class="w-28"
+              inputmode="decimal"
+              aria-label="Price (৳)"
+              placeholder="৳"
+              @value={{line.price}}
+              @onInput={{fn this.setLinePrice index}}
+              data-test-line-price
+            />
+            <button
+              type="button"
+              class="px-2 text-lg text-muted hover:text-ink"
+              aria-label="Remove item"
+              {{on "click" (fn this.removeLine index)}}
+              data-test-remove-line
+            >×</button>
+          </div>
+        {{/each}}
+        <Button
+          @variant="link"
+          class="self-start"
+          {{on "click" this.addLine}}
+          data-test-add-line
+        >+ Add item</Button>
         {{#if this.choosesBuyer}}
           <Field
             @label="Bought by"

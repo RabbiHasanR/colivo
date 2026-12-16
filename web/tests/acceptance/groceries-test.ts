@@ -151,74 +151,71 @@ module('Acceptance | groceries', function (hooks) {
     assert.dom('[data-test-entries-total]').includesText('৳800');
   });
 
-  test.todo(
-    'acceptance: a member adds groceries as three priced items',
-    async function (assert) {
-      // GIVEN Maruf (a member) is logged in; nothing is recorded in December
-      // WHEN  on Expenses he adds three items, Rice ৳300, Oil ৳180.50 and
-      //       Chicken ৳420, with a receipt photo, and saves
-      // THEN  the Amount shows their running sum ৳900.50 before saving; the
-      //       save sends the three items and no amount or items text; his
-      //       row reads "Rice, Oil, Chicken"
-      const sent: GroceryFields[] = [];
-      const lines = [
-        { name: 'Rice', price: '300.00' },
-        { name: 'Oil', price: '180.50' },
-        { name: 'Chicken', price: '420.00' },
-      ];
-      worker.use(
-        loggedInAs('member'),
-        ...uploadsApi(),
-        entriesApi(),
-        saveGroceriesApi(
-          (fields) =>
-            entry({
-              id: fields.id,
-              amount: '900.50',
-              pocket_part: '900.50',
-              note: null,
-              lines,
-              receipt_id: fields.receipt_id,
-              can_withdraw: true,
-            }),
-          sent,
-        ),
+  test('acceptance: a member adds groceries as three priced items', async function (assert) {
+    // GIVEN Maruf (a member) is logged in; nothing is recorded in December
+    // WHEN  on Expenses he adds three items, Rice ৳300, Oil ৳180.50 and
+    //       Chicken ৳420, with a receipt photo, and saves
+    // THEN  the Amount shows their running sum ৳900.50 before saving; the
+    //       save sends the three items and no amount or items text; his
+    //       row reads "Rice, Oil, Chicken"
+    const sent: GroceryFields[] = [];
+    const lines = [
+      { name: 'Rice', price: '300.00' },
+      { name: 'Oil', price: '180.50' },
+      { name: 'Chicken', price: '420.00' },
+    ];
+    worker.use(
+      loggedInAs('member'),
+      ...uploadsApi(),
+      entriesApi(),
+      saveGroceriesApi(
+        (fields) =>
+          entry({
+            id: fields.id,
+            amount: '900.50',
+            pocket_part: '900.50',
+            note: null,
+            lines,
+            receipt_id: fields.receipt_id,
+            can_withdraw: true,
+          }),
+        sent,
+      ),
+    );
+    await visit('/expenses');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    for (const [index, line] of [
+      ['Rice', '300'],
+      ['Oil', '180.50'],
+      ['Chicken', '420'],
+    ].entries()) {
+      await click('[data-test-add-line]');
+      await fillIn(
+        `[data-test-line="${index}"] [data-test-line-name]`,
+        line[0]!,
       );
-      await visit('/expenses');
-      await fillIn('[data-test-groceries-date]', '2026-12-12');
-      for (const [index, line] of [
-        ['Rice', '300'],
-        ['Oil', '180.50'],
-        ['Chicken', '420'],
-      ].entries()) {
-        await click('[data-test-add-line]');
-        await fillIn(
-          `[data-test-line="${index}"] [data-test-line-name]`,
-          line[0]!,
-        );
-        await fillIn(
-          `[data-test-line="${index}"] [data-test-line-price]`,
-          line[1]!,
-        );
-      }
-      assert.dom('[data-test-groceries-amount]').hasValue('900.50');
-      await triggerEvent('[data-test-receipt] input', 'change', {
-        files: [pngFile('receipt.png')],
-      });
+      await fillIn(
+        `[data-test-line="${index}"] [data-test-line-price]`,
+        line[1]!,
+      );
+    }
+    assert.dom('[data-test-groceries-amount]').hasValue('900.50');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
 
-      await click('[data-test-save-groceries]');
+    await click('[data-test-save-groceries]');
 
-      const saved = sent[0]!;
-      assert.deepEqual(saved.lines, [
-        { name: 'Rice', price: '300' },
-        { name: 'Oil', price: '180.50' },
-        { name: 'Chicken', price: '420' },
-      ]);
-      assert.strictEqual(saved.amount, undefined);
-      assert.strictEqual(saved.items, undefined);
-      assert
-        .dom(`[data-test-entry="${saved.id}"]`)
-        .includesText('Rice, Oil, Chicken');
-    },
-  );
+    const saved = sent[0]!;
+    assert.deepEqual(saved.lines, [
+      { name: 'Rice', price: '300' },
+      { name: 'Oil', price: '180.50' },
+      { name: 'Chicken', price: '420' },
+    ]);
+    assert.strictEqual(saved.amount, undefined);
+    assert.strictEqual(saved.items, undefined);
+    assert
+      .dom(`[data-test-entry="${saved.id}"]`)
+      .includesText('Rice, Oil, Chicken');
+  });
 });

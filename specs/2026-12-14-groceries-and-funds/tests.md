@@ -420,9 +420,9 @@ Tests that change: none. `GroceryIn.amount` and `items` become optional (sent to
 
 ### B39 — The form's running sum; rows and Needs you name the items
 
-- [x] T39.1 web unit — `linesSum` adds the prices to the paisa: none → "0.00", "300" + "180.50" + "420" → "900.50", a blank or unreadable price adds nothing (loop over cases)
-- [x] T39.2 web unit — `itemsText` is the note, or the items' names joined ("Rice, Oil, Chicken"); Needs you's `waitingText` uses it (loop over cases)
-- [x] T39.3 web integration — + Add item adds a Name and a Price; while lines exist Items is hidden and Amount is read-only, showing their running sum; × removes a line, and removing the last brings Amount and Items back
-- [x] T39.4 web integration — saving with lines sends `lines` (name and price, in order) and no `amount` or `items`
-- [x] T39.5 web integration — an Expenses row with items reads "Rice, Oil, Chicken"
+- [x] T39.1 web unit — `linesSum adds the prices to the paisa` ✅: none → "0.00", "300" + "180.50" + "420" → "900.50", a blank or unreadable price adds nothing (loop over cases)
+- [x] T39.2 web unit — `itemsText names an entry's items` and `Needs you's words name priced items` ✅: the note, or the items' names joined ("Rice, Oil, Chicken"); Needs you's `waitingText` uses it (loop over cases)
+- [x] T39.3 web integration — `+ Add item turns the amount into the running sum of the items` ✅: + Add item adds a Name and a Price; while lines exist Items is hidden and Amount is read-only, showing their running sum; × removes a line, and removing the last brings Amount and Items back
+- [x] T39.4 web integration — `saving with items sends them in order, and no amount or items text` ✅: saving with lines sends `lines` (name and price, in order) and no `amount` or `items`
+- [x] T39.5 web integration — `a row with priced items names them` ✅: an Expenses row with items reads "Rice, Oil, Chicken"
 - [ ] T39.6 web integration — the API's 422 for an item shows by the form _(not selected: the form's existing refusal test covers every 422 the same way)_

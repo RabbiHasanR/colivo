@@ -12,6 +12,7 @@ import type UploadsService from '../../services/uploads';
 import { dayMonth } from '../../utils/dates';
 import {
   filterEntries,
+  itemsText,
   paidFromText,
   SOURCE_FILTERS,
   type EntryFilters,
@@ -198,7 +199,9 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     data-test-entry={{entry.id}}
                   >
                     <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
-                    <td class="{{CELL}} whitespace-normal">{{entry.note}}</td>
+                    <td class="{{CELL}} whitespace-normal">{{itemsText
+                        entry
+                      }}</td>
                     <td class={{CELL}}>{{firstName entry.member.name}}</td>
                     <td class={{CELL}}>{{this.paidFrom entry}}</td>
                     <td class="{{CELL}} text-right">{{formatTaka

@@ -2,6 +2,8 @@ import { module, test } from 'qunit';
 import {
   SOURCE_FILTERS,
   filterEntries,
+  itemsText,
+  linesSum,
   paidFromText,
   waitingText,
   type EntryFilters,
@@ -180,4 +182,45 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(waitingText(handover), words);
     });
   }
+
+  const sums: Array<[string, string[], string]> = [
+    ['no items', [], '0.00'],
+    ['three items', ['300', '180.50', '420'], '900.50'],
+    ['paisa that floats get wrong', ['0.10', '0.20'], '0.30'],
+    ['a blank or unreadable price', ['300', '', 'abc', '20.5'], '320.50'],
+  ];
+  for (const [what, prices, sum] of sums) {
+    test(`linesSum adds the prices to the paisa: ${what}`, function (assert) {
+      // GIVEN the prices typed so far  WHEN they are summed  THEN the sum
+      assert.strictEqual(linesSum(prices), sum);
+    });
+  }
+
+  const lines = [
+    { name: 'Rice', price: '300.00' },
+    { name: 'Oil', price: '180.50' },
+    { name: 'Chicken', price: '420.00' },
+  ];
+  const named: Array<[string, Parameters<typeof itemsText>[0], string]> = [
+    ['items written out', entry(), 'Potatoes, onions, eggs'],
+    ['priced items', entry({ note: null, lines }), 'Rice, Oil, Chicken'],
+  ];
+  for (const [what, each, words] of named) {
+    test(`itemsText names an entry's items: ${what}`, function (assert) {
+      // GIVEN an entry  WHEN its items are named  THEN the words
+      assert.strictEqual(itemsText(each), words);
+    });
+  }
+
+  test("Needs you's words name priced items", function (assert) {
+    // GIVEN Maruf's ৳900.50 of groceries as three priced items
+    // WHEN  Needs you words them
+    // THEN  it reads "Maruf · ৳900.50 · Rice, Oil, Chicken"
+    const priced = entry({ amount: '900.50', note: null, lines });
+
+    assert.strictEqual(
+      waitingText(priced),
+      'Maruf · ৳900.50 · Rice, Oil, Chicken',
+    );
+  });
 });

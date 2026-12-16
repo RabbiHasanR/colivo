@@ -521,4 +521,75 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       .dom('[data-test-groceries-error]')
       .hasText('That entry was already saved with other details.');
   });
+
+  test('+ Add item turns the amount into the running sum of the items', async function (assert) {
+    // GIVEN Maruf (a member) opens Add groceries
+    // WHEN  he adds two items, Rice ৳300 and Oil ৳180.50, then removes Oil,
+    //       then removes Rice
+    // THEN  with items, Items is hidden and Amount is read-only with their
+    //       sum (৳480.50, then ৳300); with none left, Amount and Items are
+    //       as before
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+
+    await click('[data-test-add-line]');
+    await fillIn('[data-test-line="0"] [data-test-line-name]', 'Rice');
+    await fillIn('[data-test-line="0"] [data-test-line-price]', '300');
+    await click('[data-test-add-line]');
+    await fillIn('[data-test-line="1"] [data-test-line-name]', 'Oil');
+    await fillIn('[data-test-line="1"] [data-test-line-price]', '180.50');
+
+    assert.dom('[data-test-groceries-items]').doesNotExist();
+    assert
+      .dom('[data-test-groceries-amount]')
+      .hasValue('480.50')
+      .hasAttribute('readonly');
+    await click('[data-test-line="1"] [data-test-remove-line]');
+    assert.dom('[data-test-groceries-amount]').hasValue('300.00');
+    await click('[data-test-line="0"] [data-test-remove-line]');
+    assert.dom('[data-test-line]').doesNotExist();
+    assert.dom('[data-test-groceries-items]').exists();
+    assert
+      .dom('[data-test-groceries-amount]')
+      .hasValue('')
+      .doesNotHaveAttribute('readonly');
+  });
+
+  test('saving with items sends them in order, and no amount or items text', async function (assert) {
+    // GIVEN Maruf (a member) adds Rice ৳300 and Oil ৳180.50 with a receipt
+    // WHEN  he presses Save groceries
+    // THEN  the save sends both items in order, with no amount or items
+    const sent: GroceryFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await click('[data-test-add-line]');
+    await fillIn('[data-test-line="0"] [data-test-line-name]', 'Rice');
+    await fillIn('[data-test-line="0"] [data-test-line-price]', '300');
+    await click('[data-test-add-line]');
+    await fillIn('[data-test-line="1"] [data-test-line-name]', 'Oil');
+    await fillIn('[data-test-line="1"] [data-test-line-price]', '180.50');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-save-groceries]');
+
+    const { id, ...fields } = sent[0]!;
+    assert.true(UUID.test(id), `${id} is a UUIDv7`);
+    assert.deepEqual(fields, {
+      occurred_on: '2026-12-12',
+      lines: [
+        { name: 'Rice', price: '300' },
+        { name: 'Oil', price: '180.50' },
+      ],
+      receipt_id: RECEIPT_ID,
+      paid_from: 'pocket',
+      with_pocket: false,
+    });
+  });
 });

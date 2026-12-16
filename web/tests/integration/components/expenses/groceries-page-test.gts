@@ -163,4 +163,30 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
 
     assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
   });
+
+  test('a row with priced items names them', async function (assert) {
+    // GIVEN December lists Maruf's groceries as Rice, Oil and Chicken
+    // WHEN  Expenses shows the month
+    // THEN  his row's items read "Rice, Oil, Chicken"
+    const lines = [
+      { name: 'Rice', price: '300.00' },
+      { name: 'Oil', price: '180.50' },
+      { name: 'Chicken', price: '420.00' },
+    ];
+    worker.use(
+      entriesApi(
+        entriesMonth({
+          entries: [entry({ amount: '900.50', note: null, lines })],
+        }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><GroceriesPage /></template>);
+
+    assert
+      .dom(`[data-test-entry="${ENTRY_ID}"]`)
+      .includesText('Rice, Oil, Chicken');
+  });
 });

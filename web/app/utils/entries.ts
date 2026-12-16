@@ -91,6 +91,7 @@ export function waitingText(entry: {
   member: { name: string };
   amount: string;
   note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
   shared_from: string | null;
   fund: string | null;
   to_fund: string | null;
@@ -109,7 +110,7 @@ export function waitingText(entry: {
   if (entry.kind === 'handover') {
     return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
   }
-  return [name, amount, entry.note].filter(Boolean).join(' · ');
+  return [name, amount, itemsText(entry)].filter(Boolean).join(' · ');
 }
 
 /** The reasons to reject an entry, in the design's order (FR-91). */
@@ -214,4 +215,32 @@ export function paidFromText(entry: Row, myId: string): string {
   if (source === 'pocket') return pocketText(entry.member.id === myId);
   const words = SOURCE_WORDS[source] ?? source;
   return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
+}
+
+/** A price as typed: taka, with up to two decimals. */
+const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
+
+/**
+ * The running sum of the prices typed so far, for the form only (B39):
+ * the API works out the saved amount. Added in whole paisa, never floats;
+ * a blank or unreadable price adds nothing.
+ */
+export function linesSum(prices: readonly string[]): string {
+  let paisa = 0;
+  for (const price of prices) {
+    const match = PRICE.exec(price.trim());
+    if (match) {
+      paisa += Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+    }
+  }
+  const taka = Math.floor(paisa / 100);
+  return `${taka}.${String(paisa % 100).padStart(2, '0')}`;
+}
+
+/** An entry's items: written out, or its priced items' names (B39). */
+export function itemsText(entry: {
+  note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
+}): string {
+  return entry.note ?? entry.lines.map((line) => line.name).join(', ');
 }
