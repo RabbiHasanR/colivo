@@ -2082,3 +2082,50 @@ def test_members_answer_what_each_still_holds(
         "Hijam Shusil": "0.00",
         "Maruf": "2000.00",
     }
+
+
+def test_groceries_from_the_home_fund_answer_201_from_the_home_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) moved ৳300 of the grocery fund into the home fund,
+          to himself
+    WHEN  he sends POST /api/v1/entries/groceries for ৳200 paid from the
+          home fund
+    THEN  it answers 201 with the groceries confirmed, all of it from the
+          home fund's cash he holds
+    """
+    ledger.record_fund_in(
+        session,
+        flat.rabbi,
+        FundInIn(**fund_in_body(flat.rabbi, session, funds, flat.rabbi)),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(
+            funds.grocery, flat.rabbi, to_fund_id=str(funds.home.id), amount="300.00"
+        ),
+    )
+
+    response = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(
+            flat.rabbi, session, amount="200.00", paid_from="home_fund"
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["fund"], entry["shared_from"]) == (
+        "confirmed",
+        "home",
+        "held",
+    )
+    assert entry["shared_part"] == "200.00"

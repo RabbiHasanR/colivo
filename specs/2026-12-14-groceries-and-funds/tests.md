@@ -354,11 +354,11 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 
 ### B33 — A holder spends from the home fund cash they hold
 
-- [x] T33.1 unit — `test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash` (Rabbi holds ৳300 of the home fund, spends ৳200: `shared_from` held, the home fund, saved confirmed; he can spend ৳100; his grocery fund cash doesn't change)
-- [x] T33.2 unit — `test_home_fund_and_pocket_use_all_the_home_fund_cash_first` (৳300 held, ৳500 total: shared ৳300, pocket ৳200)
-- [x] T33.3 unit — `test_spending_more_home_fund_cash_than_you_hold_is_refused` (400 "Can't save: not enough money."; parametrised: alone above it, a member who holds none)
-- [x] T33.4 unit — `test_home_fund_groceries_count_toward_the_cost_per_meal` (confirmed: in the month's `confirmed_groceries`)
-- [x] T33.5 integration — `POST /entries/groceries` with `paid_from: home_fund` answers 201 with `fund` home
+- [x] T33.1 unit — `test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash` ✅ (Rabbi holds ৳300 of the home fund, spends ৳200: `shared_from` held, the home fund, saved confirmed; he can spend ৳100; his grocery fund cash doesn't change)
+- [x] T33.2 unit — `test_home_fund_and_pocket_use_all_the_home_fund_cash_first` ✅ (৳300 held, ৳500 total: shared ৳300, pocket ৳200)
+- [x] T33.3 unit — `test_spending_more_home_fund_cash_than_you_hold_is_refused` ✅ (400 "Can't save: not enough money."; parametrised: alone above it, a member who holds none)
+- [x] T33.4 unit — `test_home_fund_groceries_count_toward_the_cost_per_meal` ✅ (confirmed: in the month's `confirmed_groceries`)
+- [x] T33.5 integration — `POST /entries/groceries` with `paid_from: home_fund` answers 201 with `fund` home ✅
 - [x] T33.6 web integration — Paid from offers "Home fund (৳300)" and "Home fund + my pocket" to a buyer who can spend home fund cash, none to one who can't; it sends `paid_from: home_fund`
 - [x] T33.7 web unit — Paid from reads "Home fund" or "Home fund + pocket", and the source filter has Home fund (loop over cases)
 

@@ -321,18 +321,19 @@ def with_shoppers(
     return rows
 
 
-def grocery_fund(session: Session, home_id: uuid.UUID) -> Fund:
-    """The home's grocery fund.
+def fund_by_kind(session: Session, home_id: uuid.UUID, kind: FundKind) -> Fund:
+    """The home's grocery fund or home fund.
 
     Args:
         session: The database session.
         home_id: The home.
+        kind: Which fund.
 
     Returns:
         The fund.
     """
     return session.exec(
-        select(Fund).where(Fund.home_id == home_id, Fund.kind == FundKind.GROCERY)
+        select(Fund).where(Fund.home_id == home_id, Fund.kind == kind)
     ).one()
 
 
@@ -492,11 +493,14 @@ def record_groceries(
     staff = recorder.role in STAFF
     shared, fund_id, source = Decimal(0), None, None
     if data.paid_from != PaidFrom.POCKET:
-        fund_id = grocery_fund(session, recorder.home_id).id
+        kind = (
+            FundKind.HOME if data.paid_from == PaidFrom.HOME_FUND else FundKind.GROCERY
+        )
+        fund_id = fund_by_kind(session, recorder.home_id, kind).id
         source, cash = (
-            (SharedFrom.HELD, held_cash(session, fund_id, buyer.id))
-            if data.paid_from == PaidFrom.GROCERY_FUND
-            else (SharedFrom.GIVEN, given_cash(session, fund_id, buyer.id))
+            (SharedFrom.GIVEN, given_cash(session, fund_id, buyer.id))
+            if data.paid_from == PaidFrom.GIVEN
+            else (SharedFrom.HELD, held_cash(session, fund_id, buyer.id))
         )
         shared = shared_part(cash, data)
     entry = Entry(

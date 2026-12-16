@@ -1288,7 +1288,7 @@ def test_two_spends_at_once_cannot_both_pass_the_cap(engine: Engine) -> None:
         owner = new_member(setup, home.id, "Owner", "+8801500000004", Role.OWNER)
         service.add_starting_funds(setup, home)
         setup.flush()
-        fund = service.grocery_fund(setup, home.id)
+        fund = service.fund_by_kind(setup, home.id, FundKind.GROCERY)
         service.record_fund_in(
             setup,
             owner,
@@ -1719,7 +1719,7 @@ def test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap(
         babu = new_member(setup, home.id, "Babu", "+8801500000006")
         service.add_starting_funds(setup, home)
         setup.flush()
-        fund = service.grocery_fund(setup, home.id)
+        fund = service.fund_by_kind(setup, home.id, FundKind.GROCERY)
         service.record_fund_in(
             setup,
             owner,
@@ -2772,3 +2772,143 @@ def test_ending_a_keeper_who_still_holds_is_refused(
         session, flat.rabbi, funds.grocery.id, keepers(), clock()
     )
     assert fund.keepers == []
+
+
+def rabbi_holds_300_of_the_home_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Rabbi (owner) put ৳2,000 in the grocery fund and moved ৳300 of it into
+    the home fund, to himself."""
+    holding(session, funds, flat.rabbi, "2000", clock)
+    service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(300)
+        ),
+        clock(),
+    )
+
+
+def test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund and ৳1,700 of the
+          grocery fund
+    WHEN  he records ৳200 of groceries paid from the home fund
+    THEN  they are saved confirmed, all of it the home fund's share; he can
+          spend ৳100 of the home fund, and his grocery fund cash is unchanged
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(200),
+            paid_from=PaidFrom.HOME_FUND,
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.shared_from, entry.fund, entry.pocket_part) == (
+        EntryStatus.CONFIRMED,
+        SharedFrom.HELD,
+        FundKind.HOME,
+        0,
+    )
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 100
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 1700
+
+
+def test_home_fund_and_pocket_use_all_the_home_fund_cash_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund
+    WHEN  he records ৳500 of groceries paid from the home fund + his pocket,
+          not saying how much from the fund
+    THEN  the home fund pays ৳300 and his pocket ৳200, in one entry
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(500),
+            paid_from=PaidFrom.HOME_FUND,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert (entry.shared_part, entry.pocket_part, entry.fund) == (
+        300,
+        200,
+        FundKind.HOME,
+    )
+
+
+@pytest.mark.parametrize("buyer_name", ["rabbi", "maruf"])
+def test_spending_more_home_fund_cash_than_you_hold_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    buyer_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund; Maruf (a member) none
+    WHEN  either records ৳400 of groceries paid from the home fund alone
+    THEN  it is refused with 400 "Can't save: not enough money.", and no
+          groceries are saved
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+    buyer = getattr(flat, buyer_name)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            buyer,
+            groceries(
+                a_receipt(session, buyer),
+                amount=Decimal(400),
+                paid_from=PaidFrom.HOME_FUND,
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    bought = session.exec(select(Entry).where(Entry.kind == EntryKind.GROCERY))
+    assert bought.all() == []
+
+
+def test_home_fund_groceries_count_toward_the_cost_per_meal(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund
+    WHEN  he records ৳200 of groceries paid from it (saved confirmed)
+    THEN  November's confirmed groceries are ৳200
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(200),
+            paid_from=PaidFrom.HOME_FUND,
+        ),
+        clock(),
+    )
+
+    assert service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1)) == 200

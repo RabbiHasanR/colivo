@@ -35,6 +35,8 @@ class PaidFrom(StrEnum):
     GROCERY_FUND = "grocery_fund"
     # Money a holder gave the buyer for groceries (FR-69).
     GIVEN = "given"
+    # The home fund cash the buyer holds (BR-23).
+    HOME_FUND = "home_fund"
 
 
 class GroceryIn(BaseModel):
