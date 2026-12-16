@@ -11,6 +11,7 @@ import {
   SHUSIL,
   fundsApi,
   groceryFund,
+  holder,
   homeFund,
   keeper,
 } from 'colivo-web/tests/helpers/funds';
@@ -58,6 +59,38 @@ module('Integration | Component | settings/funds-page', function (hooks) {
     assert
       .dom(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`)
       .hasAria('pressed', 'true');
+  });
+
+  test("a keeper's chip says what they hold of the fund, and can't be pressed while they hold any", async function (assert) {
+    // GIVEN Shusil keeps the grocery fund and still holds ৳140 of it; Maruf
+    //       keeps the home fund and holds nothing
+    // WHEN  the owner opens the page
+    // THEN  Shusil's chip reads "✓ Shusil · holds ৳140" and can't be
+    //       pressed; Maruf's can
+    const funds = [
+      groceryFund({
+        keepers: [keeper(SHUSIL)],
+        holders: [holder(SHUSIL, '140.00')],
+      }),
+      homeFund({ keepers: [keeper(MARUF)], holders: [holder(MARUF)] }),
+    ];
+    const members = PEOPLE.map((each) =>
+      each.id === SHUSIL.id ? { ...each, still_holds: '140.00' } : each,
+    );
+
+    await render(
+      <template>
+        <FundsPage @funds={{funds}} @members={{members}} @canChange={{true}} />
+      </template>,
+    );
+
+    assert.deepEqual(chipsOf('grocery'), ['+ Maruf', '✓ Shusil · holds ৳140']);
+    assert
+      .dom(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`)
+      .isDisabled();
+    assert
+      .dom(`[data-test-fund="home"] [data-test-keeper="${MARUF.id}"]`)
+      .isNotDisabled();
   });
 
   test('Save sends only the funds whose keepers changed, and nothing when none did', async function (assert) {

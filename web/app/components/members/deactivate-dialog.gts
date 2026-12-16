@@ -6,6 +6,8 @@ import { service } from '@ember/service';
 import type MembersService from '../../services/members';
 import type { Member } from '../../services/members';
 import { todayIn } from '../../utils/dates';
+import { isNone } from '../../utils/funds';
+import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
@@ -13,6 +15,7 @@ import DateInput from '../ui/date-input';
 import Dialog from '../ui/dialog';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import Notice from '../ui/notice';
 import Stack from '../ui/stack';
 
 interface DeactivateDialogSignature {
@@ -27,7 +30,7 @@ interface DeactivateDialogSignature {
 
 /**
  * Deactivate a member from a date (FR-92): they can't log in after it, and
- * can be reactivated at any time.
+ * can be reactivated at any time; not while they still hold money (B32).
  */
 export default class DeactivateDialog extends Component<DeactivateDialogSignature> {
   @service declare members: MembersService;
@@ -39,6 +42,13 @@ export default class DeactivateDialog extends Component<DeactivateDialogSignatur
     return (
       this.typedOn ?? todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE)
     );
+  }
+
+  /** "Maruf still holds ৳500.", while they hold any fund money (B32). */
+  get holdsText(): string | undefined {
+    const { name, still_holds } = this.args.member;
+    if (isNone(still_holds)) return undefined;
+    return `${name} still holds ${formatTaka(still_holds)}.`;
   }
 
   @action setOn(value: string): void {
@@ -78,6 +88,13 @@ export default class DeactivateDialog extends Component<DeactivateDialogSignatur
               data-test-deactivate-on
             />
           </Field>
+          {{#if this.holdsText}}
+            <Notice @tone="warning" data-test-deactivate-holds>
+              <strong>{{this.holdsText}}</strong>
+              They hand it over first; you can deactivate them once it is
+              confirmed.
+            </Notice>
+          {{/if}}
           {{#if this.refusal.message}}
             <FormError>{{this.refusal.message}}</FormError>
           {{/if}}
@@ -89,8 +106,13 @@ export default class DeactivateDialog extends Component<DeactivateDialogSignatur
             >Cancel</Button>
             <Button
               type="submit"
+              disabled={{if this.holdsText true}}
               data-test-deactivate-confirm
-            >Deactivate</Button>
+            >{{if
+                this.holdsText
+                "Deactivate after the handover"
+                "Deactivate"
+              }}</Button>
           </div>
         </Stack>
       </form>

@@ -7,7 +7,8 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type { Member } from '../../services/members';
-import { keeperChoices, sameIds } from '../../utils/funds';
+import { heldBy, isNone, keeperChoices, sameIds } from '../../utils/funds';
+import { formatTaka } from '../../utils/money';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -33,6 +34,8 @@ interface Chip {
   id: string;
   text: string;
   pressed: boolean;
+  /** They still hold money of a fund, so they stay (B32). */
+  locked: boolean;
   classes: string;
 }
 
@@ -70,10 +73,14 @@ export default class FundsPage extends Component<FundsPageSignature> {
         : fund.keepers;
       const chips = people.map(({ id, name }) => {
         const pressed = chosen.includes(id);
+        const cash = heldBy(fund, id)?.cash ?? '0';
+        const holds = isNone(cash) ? '' : ` · holds ${formatTaka(cash)}`;
+        const member = this.args.members.find((each) => each.id === id);
         return {
           id,
-          text: `${pressed ? '✓' : '+'} ${name}`,
+          text: `${pressed ? '✓' : '+'} ${name}${holds}`,
           pressed,
+          locked: !isNone(member?.still_holds ?? '0'),
           classes: pressed ? ON : OFF,
         };
       });
@@ -129,6 +136,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                   type="button"
                   class={{chip.classes}}
                   aria-pressed={{if chip.pressed "true" "false"}}
+                  disabled={{chip.locked}}
                   data-test-keeper={{chip.id}}
                   {{on "click" (fn this.toggle section.fund.id chip.id)}}
                 >{{chip.text}}</button>

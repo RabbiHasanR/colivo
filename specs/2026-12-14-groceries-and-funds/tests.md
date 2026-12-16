@@ -347,9 +347,9 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T32.3 integration — `PUT /members/{id}/role` to member answers 400 with the message while the manager still holds money; 200 after (in `tests/ledger/test_api.py`, beside the `funds` fixture) ✅
 - [x] T32.4 integration — `POST /members/{id}/deactivate` answers 400 with the message while the member still holds money (parametrised: a keeper's cash, a shopper's money given); nothing changes (in `tests/ledger/test_api.py`) ✅
 - [x] T32.5 integration — `GET /members` answers `still_holds` for each member ✅
-- [x] T32.6 web integration — the deactivate dialog for a member who still holds shows "Maruf still holds ৳500." and "They hand it over first; you can deactivate them once it is confirmed.", and the button reads "Deactivate after the handover" (disabled); with ৳0 it is as before
-- [x] T32.7 web integration — Remove manager shows the API's refusal next to the button
-- [x] T32.8 web integration — a keeper chip reads "✓ Hijam Shusil · holds ৳140" and can't be pressed while they still hold; with ৳0 it can be
+- [x] T32.6 web integration — the deactivate dialog for a member who still holds shows "Maruf still holds ৳500." and "They hand it over first; you can deactivate them once it is confirmed.", and the button reads "Deactivate after the handover" (disabled); with ৳0 it is as before ✅
+- [x] T32.7 web integration — Remove manager shows the API's refusal next to the button ✅
+- [x] T32.8 web integration — a keeper chip reads "✓ Hijam Shusil · holds ৳140" and can't be pressed while they still hold; with ৳0 it can be ✅
 - [ ] T32.9 web integration — Settings → Funds shows the API's refusal on Save _(not selected: the B15 refusal test covers the same 400 path)_
 
 ### B33 — A holder spends from the home fund cash they hold

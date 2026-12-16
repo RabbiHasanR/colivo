@@ -55,4 +55,47 @@ module('Integration | Component | members/deactivate-dialog', function (hooks) {
     assert.deepEqual(sent, [[maruf.id, { on: '2026-11-21' }]]);
     assert.deepEqual(events, ['done inactive', 'cancelled']);
   });
+
+  const holdings = [
+    // [what Maruf still holds, the notice, the button, whether it is off]
+    [
+      '500.00',
+      'Maruf still holds ৳500. They hand it over first; you can deactivate them once it is confirmed.',
+      'Deactivate after the handover',
+      true,
+    ],
+    ['0.00', null, 'Deactivate', false],
+  ] as const;
+  for (const [holds, notice, button, off] of holdings) {
+    test(`a member who still holds money is deactivated only after the handover (holds ${holds})`, async function (assert) {
+      // GIVEN Maruf still holds ৳${holds} of the funds
+      // WHEN  the owner opens their deactivate dialog
+      // THEN  ${notice ? 'it says so, and the button can\'t be pressed' : 'it is as before'}
+      const maruf = member({ still_holds: holds });
+      const nothing = () => {};
+
+      await render(
+        <template>
+          <DeactivateDialog
+            @member={{maruf}}
+            @now={{NOW}}
+            @onDone={{nothing}}
+            @onCancel={{nothing}}
+          />
+        </template>,
+      );
+
+      if (notice) {
+        assert.dom('[data-test-deactivate-holds]').hasText(notice);
+      } else {
+        assert.dom('[data-test-deactivate-holds]').doesNotExist();
+      }
+      assert.dom('[data-test-deactivate-confirm]').hasText(button);
+      if (off) {
+        assert.dom('[data-test-deactivate-confirm]').isDisabled();
+      } else {
+        assert.dom('[data-test-deactivate-confirm]').isNotDisabled();
+      }
+    });
+  }
 });
