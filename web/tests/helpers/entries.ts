@@ -41,6 +41,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     member: MARUF,
     holder: null,
     note: 'Potatoes, onions, eggs',
+    lines: [],
     receipt_id: RECEIPT_ID,
     status: 'waiting',
     created_by: 'Maruf',

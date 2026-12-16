@@ -7641,6 +7641,14 @@
             ],
             "title": "Note"
           },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
+          },
           "receipt_id": {
             "anyOf": [
               {
@@ -8176,15 +8184,41 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Amount"
           },
           "items": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Items"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
           },
           "receipt_id": {
             "type": "string",
@@ -8219,8 +8253,6 @@
         "required": [
           "id",
           "occurred_on",
-          "amount",
-          "items",
           "receipt_id",
           "paid_from"
         ],
@@ -9026,6 +9058,54 @@
         ],
         "title": "LandlordIn",
         "description": "The home's landlord, edited on Home & landlord (owner only)."
+      },
+      "LineIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "price"
+        ],
+        "title": "LineIn",
+        "description": "One grocery item and its price (B38)."
+      },
+      "LineOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "price"
+        ],
+        "title": "LineOut",
+        "description": "One grocery item and its price, as saved (B38)."
       },
       "LinkOut": {
         "properties": {

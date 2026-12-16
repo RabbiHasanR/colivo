@@ -187,6 +187,8 @@ export const schemas = [
     member: true,
     holder: true,
     note: true,
+    // Or its priced items, in order (group 8).
+    lines: true,
     receipt_id: true,
     status: true,
     created_by: true,

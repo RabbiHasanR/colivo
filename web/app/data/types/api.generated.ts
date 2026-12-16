@@ -2423,6 +2423,11 @@ export interface components {
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
             note: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["LineOut"][];
             /** Receipt Id */
             receipt_id: string | null;
             status: components["schemas"]["EntryStatus"];
@@ -2656,9 +2661,11 @@ export interface components {
              */
             occurred_on: string;
             /** Amount */
-            amount: number | string;
+            amount?: number | string | null;
             /** Items */
-            items: string;
+            items?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -2993,6 +3000,26 @@ export interface components {
              * @default []
              */
             methods: components["schemas"]["ContactMethodIn"][];
+        };
+        /**
+         * LineIn
+         * @description One grocery item and its price (B38).
+         */
+        LineIn: {
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | string;
+        };
+        /**
+         * LineOut
+         * @description One grocery item and its price, as saved (B38).
+         */
+        LineOut: {
+            /** Name */
+            name: string;
+            /** Price */
+            price: string;
         };
         /**
          * LinkOut
