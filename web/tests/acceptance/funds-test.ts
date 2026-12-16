@@ -348,6 +348,130 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-you-hold]').includesText('৳1,580');
   });
 
+  test.todo(
+    'acceptance: a keeper hands cash to the owner, who confirms, then removes the keeper',
+    async function (assert) {
+      // GIVEN Shusil keeps the grocery fund and holds ৳1,000; she is logged in
+      // WHEN  on Expenses → Grocery fund she presses Hand over cash and sends
+      //       ৳1,000 to Rabbi; she logs out, the owner logs in and confirms it
+      //       from Needs you; on Settings → Funds he takes Shusil's keeping
+      //       away and saves
+      // THEN  the handover sent names the grocery fund, Rabbi, the cash held
+      //       and ৳1,000; Needs you lists "Shusil hands over ৳1,000 of the
+      //       grocery fund"; the keepers saved for the grocery fund are none
+      const handed: HandoverFields[] = [];
+      const kept: Record<string, string[]> = {};
+      let shusilHolds = holder(SHUSIL, '1000.00');
+      let rabbiHolds = holder(owner, '0.00', 'owner');
+      const fundsNow = () => [
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [rabbiHolds, shusilHolds],
+        }),
+        homeFund(),
+      ];
+      const logOut = http.post('*/api/v1/auth/log-out', () => {
+        worker.use(notLoggedIn);
+        return HttpResponse.json({ success: true, message: 'Logged out' });
+      });
+      worker.use(
+        loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
+        entriesApi(),
+        publicMembersApi(PEOPLE),
+        http.get('*/api/v1/funds', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Funds',
+            data: fundsNow(),
+          }),
+        ),
+        ...fundsApi(undefined, kept),
+        saveHandoverApi((fields) => {
+          shusilHolds = {
+            ...shusilHolds,
+            locked: '1000.00',
+            can_spend: '0.00',
+            handing_to: [keeper(owner)],
+          };
+          return entry({
+            id: fields.id,
+            kind: 'handover',
+            amount: '1000.00',
+            pocket_part: '0.00',
+            shared_part: '1000.00',
+            shared_from: 'held',
+            fund: 'grocery',
+            member: keeper(SHUSIL),
+            holder: keeper(owner),
+            note: null,
+            receipt_id: null,
+            can_withdraw: true,
+          });
+        }, handed),
+        logOut,
+      );
+      await visit('/expenses/funds');
+      await click('[data-test-hand-over-cash]');
+      await click(`[data-test-handover-to="${owner.id}"]`);
+      await fillIn('[data-test-handover-amount]', '1000');
+      await click('[data-test-save-handover]');
+
+      assert.deepEqual(
+        handed.map(({ fund_id, to_fund_id, holder_id, from, amount }) => [
+          fund_id,
+          to_fund_id,
+          holder_id,
+          from,
+          amount,
+        ]),
+        [[GROCERY_FUND_ID, undefined, owner.id, 'held', '1000']],
+      );
+
+      const waiting = entry({
+        id: handed[0]!.id,
+        kind: 'handover',
+        amount: '1000.00',
+        pocket_part: '0.00',
+        shared_part: '1000.00',
+        shared_from: 'held',
+        fund: 'grocery',
+        member: keeper(SHUSIL),
+        holder: keeper(owner),
+        note: null,
+        receipt_id: null,
+        can_confirm: true,
+      });
+      worker.use(
+        ...membersApi(PEOPLE),
+        waitingEntriesApi([waiting]),
+        http.post('*/api/v1/entries/:id/confirm', () => {
+          shusilHolds = holder(SHUSIL, '0.00');
+          rabbiHolds = holder(owner, '1000.00', 'owner');
+          return HttpResponse.json({
+            success: true,
+            message: 'Entry confirmed',
+            data: { ...waiting, status: 'confirmed', can_confirm: false },
+          });
+        }),
+      );
+      await click('[data-test-log-out]');
+      worker.use(loggedInAs('owner'));
+      await visit('/');
+      assert
+        .dom(`[data-test-waiting-entry="${waiting.id}"]`)
+        .includesText('Shusil hands over ৳1,000 of the grocery fund');
+
+      await click(`[data-test-confirm-entry="${waiting.id}"]`);
+      await visit('/settings/funds');
+      await click(
+        `[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`,
+      );
+      await click('[data-test-save-keepers]');
+
+      assert.deepEqual(kept, { [GROCERY_FUND_ID]: [] });
+    },
+  );
+
   test('a member who holds no fund opening Give money lands on the Grocery fund tab', async function (assert) {
     // GIVEN Shusil keeps the grocery fund; Maruf, a member, keeps none
     // WHEN  Maruf opens /expenses/give
