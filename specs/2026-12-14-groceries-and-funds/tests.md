@@ -17,7 +17,7 @@ Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groce
 - [x] T2.1 unit — `test_the_owners_and_a_managers_groceries_are_saved_confirmed` ✅ (parametrised: owner, manager; for themselves, for Maruf)
 - [x] T2.2 unit — `test_groceries_for_a_member_who_left_are_refused` ✅ (400)
 - [x] T2.3 web integration — the owner's form shows Bought by (current members, "me" first) and "As the owner your entry is saved right away." (a manager: "As a manager …") ✅
-- [x] T2.4 web unit — a confirmed save reads the month again (its total changed) and marks the meal month stale ✅
+- [x] T2.4 web unit — a confirmed save reads the month again (its total changed) and marks the meal month stale ✅ _(rewritten as T37.4 in group 7: no second read)_
 
 ### B3 — Confirm, or reject with a reason; nobody confirms their own
 
@@ -382,3 +382,21 @@ Tests that change: `HolderOut.cash` now counts cash locked in a waiting handover
 - [x] T36.1 web integration — Home shows the home fund's total ("Home fund ৳300"), the cost per meal ("৳97.48 · 107 meals") and the month's groceries ("৳10,430"), as the API answers them ✅
 - [x] T36.2 web integration — with no groceries yet, the cost per meal keeps "—" and "Shows after the first groceries" ✅
 - [ ] T36.3 unit — the figures themselves _(not selected: `GET /funds` and `GET /meals` already test them, B5 and B23)_
+
+## Group 7 — No second read after saving
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_saving_confirmed_groceries_answers_the_months_new_total`
+Web acceptance: `web/tests/acceptance/groceries-test.ts` › the owner saves groceries and the total changes with no second read
+
+Tests that change: T2.4 (`a confirmed save reads the month again and marks the meal month stale`, `web/tests/unit/services/entries-test.ts`) is rewritten as T37.4: a confirmed save no longer reads the month (approved at the group 7 sketch, 16 Dec 2026). The answer gains `month_total`, a new field, so no other test changes.
+
+### B37 — Saving and confirming groceries answer the month's new total; no second read
+
+- [x] T37.1 unit — `test_saving_groceries_answers_their_months_confirmed_total` (parametrised: ৳300 already confirmed in October; the owner saves ৳500, confirmed → ৳800; Maruf saves ৳450, waiting → ৳300; the same id sent again answers the same total)
+- [x] T37.2 unit — `test_confirming_groceries_answers_the_new_total_of_their_month` (৳300 confirmed in October; Maruf's ৳450 dated 31 Oct, confirmed on 2 Nov → ৳750, October's, not November's)
+- [ ] T37.3 unit — confirming money put in answers no `month_total` _(not selected: nothing reads it on other kinds; the field's default is none)_
+- [x] T37.4 web unit — a confirmed save puts the entry in the month on screen in its place and sets the total from the answer's `month_total`, with no `GET /entries`; the meal month and the entry reads are marked stale (replaces T2.4)
+- [x] T37.5 web unit — confirming an entry of the month on screen sets its total from the answer, with no `GET /entries`
+- [ ] T37.6 web unit — a confirmed save dated in another month leaves the month on screen and makes that month read again when next opened _(not selected: `showSaved` is the code a waiting save already uses, pinned by "a waiting save dated in another month …")_
+- [ ] T37.7 integration — `POST /entries/groceries` and `/confirm` answer `month_total` _(not selected: the backend acceptance test calls both endpoints and checks it)_
+- [ ] T37.8 — 422, 403 and 404 _(not selected: no new endpoint or input; the existing tests of both endpoints stand)_

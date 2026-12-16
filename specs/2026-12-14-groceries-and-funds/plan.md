@@ -317,7 +317,8 @@ and Phase 4 is merged only after them.
 - `ledger/service.py`: the month's confirmed grocery total for an entry's
   date (the one `GET /entries` already uses).
 - `ledger/router.py`: `POST /entries/groceries` and
-  `POST /entries/{entry_id}/confirm` answer `meta.total`.
+  `POST /entries/{entry_id}/confirm` answer `month_total`
+  (a new `EntryOut` field, filled in the service; the router is unchanged).
 - Tests in `backend/tests/ledger/test_api.py`.
 
 ### Contract
