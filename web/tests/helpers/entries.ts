@@ -172,3 +172,44 @@ export function saveHandoverApi(
     return answer(saved(fields), 201);
   });
 }
+
+export type GroceryEditFields = Schemas['GroceryEditIn'];
+export type DeleteFields = Schemas['DeleteIn'];
+export type History = Schemas['HistoryOut'];
+
+/** A history row: Maruf created it on 12 Dec at 8:40 pm, with any change. */
+export function historyRow(fields: Partial<History> = {}): History {
+  return {
+    at: '2026-12-12T14:40:00Z',
+    by: 'Maruf',
+    action: 'created',
+    changes: [],
+    reason: null,
+    note: null,
+    ...fields,
+  };
+}
+
+/** `GET /entries/:id` of `read`'s id only (not `/entries/waiting`). */
+export function entryApi(read: Entry) {
+  return http.get(`*/api/v1/entries/${read.id}`, () => answer(read));
+}
+
+/** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */
+export function editEntryApi(edited: Entry, sent: GroceryEditFields[] = []) {
+  return http.put('*/api/v1/entries/:id', async ({ request }) => {
+    sent.push((await request.json()) as GroceryEditFields);
+    return answer(edited);
+  });
+}
+
+/**
+ * `POST /entries/:id/delete` answering `deleted`; each body sent goes into
+ * `sent`.
+ */
+export function deleteEntryApi(deleted: Entry, sent: DeleteFields[] = []) {
+  return http.post('*/api/v1/entries/:id/delete', async ({ request }) => {
+    sent.push((await request.json()) as DeleteFields);
+    return answer(deleted);
+  });
+}

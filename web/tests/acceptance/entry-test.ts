@@ -1,0 +1,113 @@
+import { module, test } from 'qunit';
+import { click, fillIn, visit } from '@ember/test-helpers';
+import { setupApplicationTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import {
+  type DeleteFields,
+  type GroceryEditFields,
+  deleteEntryApi,
+  editEntryApi,
+  entriesApi,
+  entriesMonth,
+  entry,
+  entryApi,
+  historyRow,
+} from 'colivo-web/tests/helpers/entries';
+
+module('Acceptance | entry page', function (hooks) {
+  setupApplicationTest(hooks);
+  setupMsw(hooks, newHomeSetup);
+
+  test.todo(
+    'acceptance: a member opens their waiting entry, edits it and deletes it',
+    async function (assert) {
+      // GIVEN Maruf (a member) is logged in; his ৳450 of groceries on 12 Dec
+      //       wait, listed on Expenses
+      // WHEN  he opens the row, presses Edit, makes the amount ৳400 "Why:
+      //       typo" and saves; then presses Delete, chooses Entered twice and
+      //       deletes
+      // THEN  the edit sends the amount and the reason; the page shows ৳400
+      //       and the history "Amount ৳450 → ৳400" with "typo"; the delete
+      //       sends Entered twice; the page reads "Deleted · Entered twice";
+      //       back on Expenses the row is gone
+      const waiting = entry({
+        can_withdraw: true,
+        can_edit: true,
+        can_delete: true,
+      });
+      const created = historyRow();
+      const editedRow = historyRow({
+        action: 'edited',
+        changes: [{ field: 'amount', old: '450.00', new: '400.00' }],
+        note: 'typo',
+      });
+      const spendable = {
+        grocery_fund: '0.00',
+        given: '0.00',
+        home_fund: '0.00',
+      };
+      const edited = entry({
+        ...waiting,
+        amount: '400.00',
+        pocket_part: '400.00',
+        history: [editedRow, created],
+        spendable,
+      });
+      const edits: GroceryEditFields[] = [];
+      const deletes: DeleteFields[] = [];
+      worker.use(
+        loggedInAs('member'),
+        entriesApi(entriesMonth({ entries: [waiting] })),
+        entryApi({ ...waiting, history: [created], spendable }),
+        editEntryApi(edited, edits),
+        deleteEntryApi(
+          entry({
+            ...edited,
+            status: 'deleted',
+            delete_reason: 'entered_twice',
+            decided_by: 'Maruf',
+            can_withdraw: false,
+            can_edit: false,
+            can_delete: false,
+            spendable: null,
+            history: [
+              historyRow({ action: 'deleted', reason: 'entered_twice' }),
+              editedRow,
+              created,
+            ],
+          }),
+          deletes,
+        ),
+      );
+
+      await visit('/expenses');
+      await click(`[data-test-open-entry="${waiting.id}"]`);
+      await click('[data-test-edit-entry]');
+      await fillIn('[data-test-groceries-amount]', '400');
+      await fillIn('[data-test-groceries-reason]', 'typo');
+      await click('[data-test-save-groceries]');
+
+      assert.deepEqual(
+        edits.map(({ amount, reason }) => ({ amount, reason })),
+        [{ amount: '400', reason: 'typo' }],
+      );
+      assert.dom('[data-test-entry-amount]').hasText('৳400');
+      assert
+        .dom('[data-test-history-row]')
+        .includesText('Amount ৳450 → ৳400')
+        .includesText('typo');
+
+      await click('[data-test-delete-entry]');
+      await click('[data-test-delete-reason="entered_twice"]');
+      await click('[data-test-delete-send]');
+
+      assert.deepEqual(deletes, [{ reason: 'entered_twice', note: null }]);
+      assert
+        .dom('[data-test-entry-page] [data-test-entry-status]')
+        .hasText('Deleted · Entered twice');
+      await visit('/expenses');
+      assert.dom(`[data-test-entry="${waiting.id}"]`).doesNotExist();
+    },
+  );
+});
