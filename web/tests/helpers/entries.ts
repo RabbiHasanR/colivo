@@ -97,6 +97,11 @@ export function waitingEntriesApi(entries: Entry[] = []) {
   return http.get('*/api/v1/entries/waiting', () => answer(entries));
 }
 
+/** `GET /entries/updates` answering `entries` (B44). */
+export function entryUpdatesApi(entries: Entry[] = []) {
+  return http.get('*/api/v1/entries/updates', () => answer(entries));
+}
+
 /**
  * `POST /entries/groceries` answering 201 with `saved(fields)`; each body
  * sent goes into `sent`.

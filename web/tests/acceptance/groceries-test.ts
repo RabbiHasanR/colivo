@@ -17,6 +17,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  entryUpdatesApi,
   saveGroceriesApi,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -218,4 +219,72 @@ module('Acceptance | groceries', function (hooks) {
       .dom(`[data-test-entry="${saved.id}"]`)
       .includesText('Rice, Oil, Chicken');
   });
+
+  test.todo(
+    'acceptance: a member adds groceries from Home and later sees them rejected on Home',
+    async function (assert) {
+      // GIVEN Maruf (a member) is logged in, on Home
+      // WHEN  he presses Quick actions → Add groceries, adds ৳450 of
+      //       "Potatoes, onions, eggs" with a receipt and saves; later Hijam
+      //       rejects them as "Receipt not clear" and Maruf comes back to Home
+      // THEN  saving sends the groceries and closes the dialog, with no second
+      //       read of the month's meals (they wait, so no figure changes);
+      //       back on Home, Your entries reads "Hijam rejected your groceries
+      //       ৳450 · Receipt not clear" with the note, and Details › opens it
+      const log = requestLog();
+      const sent: GroceryFields[] = [];
+      worker.use(
+        log.handler,
+        loggedInAs('member'),
+        ...uploadsApi(),
+        entriesApi(),
+        saveGroceriesApi(
+          (fields) => entry({ id: fields.id, receipt_id: fields.receipt_id }),
+          sent,
+        ),
+      );
+      await visit('/');
+      log.clear();
+
+      await click('[data-test-quick-add-groceries]');
+      await fillIn('[data-test-groceries-date]', '2026-12-12');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      const saved = sent[0]!;
+      assert.dom('[data-test-add-groceries-dialog]').doesNotExist();
+      const reads = await log.sent();
+      assert.true(reads.includes('POST entries/groceries'));
+      assert.false(reads.includes('GET meals'), 'no second read of the meals');
+
+      worker.use(
+        entryUpdatesApi([
+          entry({
+            id: saved.id,
+            status: 'rejected',
+            decided_by: 'Hijam Shusil',
+            reject_reason: 'receipt_unclear',
+            reject_note: 'The total is cut off',
+          }),
+        ]),
+      );
+      await visit('/expenses');
+      await visit('/');
+
+      const row = `[data-test-entry-update="${saved.id}"]`;
+      assert
+        .dom(row)
+        .includesText('Hijam rejected your groceries ৳450 · Receipt not clear');
+      assert
+        .dom(`${row} [data-test-entry-update-note]`)
+        .hasText('The total is cut off');
+      assert
+        .dom(`${row} [data-test-update-details]`)
+        .hasAttribute('href', `/expenses/entries/${saved.id}`);
+    },
+  );
 });
