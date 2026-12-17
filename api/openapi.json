@@ -5683,6 +5683,62 @@
         }
       }
     },
+    "/api/v1/entries/updates": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Entry Updates",
+        "description": "My entries someone else rejected or deleted in 30 days: Your entries (B44).",
+        "operationId": "entry_updates_api_v1_entries_updates_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntryOut"
+                  },
+                  "title": "Response Entry Updates Api V1 Entries Updates Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_EntryOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries": {
       "get": {
         "tags": [
