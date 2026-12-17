@@ -490,14 +490,14 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 Backend acceptance: `backend/tests/ledger/test_api.py::test_my_rejected_and_deleted_entries_are_my_updates`
 Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groceries from Home and later sees them rejected on Home
 
-Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GET /entries/updates` with `[]`, as Home now reads it for every role. Expenses' "who chooses Bought by" moves to `utils/funds.ts` (`choosesBuyer`) as a refactor; its tests stay as they are. Agreed at the group 10 sketch (17 Dec 2026): "my entries" are the ones I sent; the 30 days count back from now; Details › on grocery rows only; the members are read when the dialog opens; the right column is Needs you → Your entries → Quick actions.
+Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GET /entries/updates` with `[]`, as Home now reads it for every role. Agreed at the group 10 sketch (17 Dec 2026): "my entries" are the ones I sent; the 30 days count back from now; Details › on grocery rows only; the members are read when the dialog opens (corrected while building, 17 Dec 2026: only for the owner and managers, as only they get Bought by in the form; Expenses reads them for a grocery fund holder's Who gave it, a different rule, so nothing is shared); the right column is Needs you → Your entries → Quick actions.
 
 ### B43 — Home's Quick actions → Add groceries opens the form in a dialog
 
-- [x] T43.1 web integration — Quick actions shows **Add groceries**; it opens the Add groceries dialog; the owner, a manager or a grocery fund holder gets Bought by from the members read on opening, a member none (loop over cases)
-- [x] T43.2 web integration — saving sends the POST and closes the dialog; a refusal (400) shows in it and it stays open
-- [x] T43.3 web unit — `choosesBuyer`: the owner, a manager and a grocery fund holder yes; a member and a home-fund-only holder no (loop over cases)
-- [x] T43.4 web acceptance — the owner adds confirmed groceries from Home: the Groceries and Cost per meal stat cards show the month as `GET /meals` answers it again (read once)
+- [x] T43.1 web integration — Quick actions shows **Add groceries**; it opens the Add groceries dialog; the owner or a manager gets Bought by from the members read on opening; a member, a grocery fund holder too, gets none and nothing is read (loop over cases) ✅
+- [x] T43.2 web integration — saving sends the POST and closes the dialog; a refusal (400) shows in it and it stays open ✅
+- [ ] T43.3 web unit — `choosesBuyer` _(dropped while building: Bought by is the form's own rule, owner and managers only, so there is no shared rule to extract; T43.1 covers who gets it)_
+- [x] T43.4 web acceptance — the owner adds confirmed groceries from Home: the Groceries and Cost per meal stat cards show the month as `GET /meals` answers it again (read once) ✅
 - [ ] T43.5 web unit — saving from Home reads the meals month again only when stale _(not selected: T43.4 and the web acceptance test count the `/meals` reads)_
 
 ### B44 — Your entries: my entries someone else rejected or deleted in 30 days

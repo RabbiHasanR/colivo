@@ -10,7 +10,8 @@ import {
   notLoggedIn,
 } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
-import { membersApi } from 'colivo-web/tests/helpers/members';
+import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
+import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import {
   type GroceryFields,
   decideEntryApi,
@@ -218,6 +219,62 @@ module('Acceptance | groceries', function (hooks) {
     assert
       .dom(`[data-test-entry="${saved.id}"]`)
       .includesText('Rice, Oil, Chicken');
+  });
+
+  test('the owner adds groceries from Home and its stat cards show the month read again', async function (assert) {
+    // GIVEN the owner is on Home; no groceries are confirmed this month
+    // WHEN  she adds ৳450 of groceries from Quick actions → Add groceries
+    //       (saved confirmed)
+    // THEN  the month's meals are read again once, and the Groceries and
+    //       Cost per meal cards show them: ৳450 and ৳45
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(),
+      ...membersApi([owner, member()]),
+      saveGroceriesApi((fields) =>
+        entry({
+          id: fields.id,
+          status: 'confirmed',
+          decided_by: 'Rabbi Hasan',
+          month_total: '450.00',
+        }),
+      ),
+    );
+    await visit('/');
+    assert
+      .dom('[data-test-stat="groceries"] [data-test-stat-value]')
+      .hasText('৳0');
+
+    worker.use(
+      log.handler,
+      mealMonthApi(
+        mealMonth({
+          groceries: '450.00',
+          cost_per_meal: '45.00',
+          billable_meals: '10',
+        }),
+      ),
+    );
+    log.clear();
+    await click('[data-test-quick-add-groceries]');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    const reads = (await log.sent()).filter((each) => each === 'GET meals');
+    assert.deepEqual(reads, ['GET meals'], 'the meals are read again once');
+    assert
+      .dom('[data-test-stat="groceries"] [data-test-stat-value]')
+      .hasText('৳450');
+    assert
+      .dom('[data-test-stat="cost-per-meal"] [data-test-stat-value]')
+      .hasText('৳45');
   });
 
   test.todo(
