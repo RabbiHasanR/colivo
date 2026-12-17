@@ -494,6 +494,8 @@ const API = {
   },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
+  // Group 10: none of my entries rejected or deleted, unless a page says.
+  'entries/updates': [],
   // Phase 4, groups 3 and 4: Maruf keeps the grocery fund, running low;
   // nobody keeps the home fund, which holds nothing yet.
   funds: [
@@ -1435,6 +1437,41 @@ const PAGES = [
           ...ENTRY_PAGE.history,
         ],
       },
+    },
+  },
+  // Phase 4, group 10: Home's Quick actions → Add groceries, and a
+  // member's Your entries.
+  {
+    name: 'home-quick-add',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-quick-add-groceries]',
+  },
+  {
+    name: 'member-home-updates',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'entries/updates': [
+        grocery(
+          'e2',
+          '2026-12-12',
+          'Potatoes, onions, eggs',
+          MARUF,
+          '450.00',
+          'rejected',
+          {
+            decided_by: 'Hijam Shusil',
+            reject_reason: 'receipt_unclear',
+            reject_note: 'The total is cut off in the photo.',
+          },
+        ),
+        grocery('e6', '2026-12-10', 'Fish', MARUF, '620.00', 'deleted', {
+          delete_reason: 'entered_twice',
+          delete_note: null,
+        }),
+      ],
     },
   },
   { name: 'log-in', path: '/log-in', loggedIn: false },

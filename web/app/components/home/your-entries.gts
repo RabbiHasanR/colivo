@@ -35,10 +35,10 @@ export default class YourEntries extends Component {
         <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Your entries</h2>
         {{#each this.entries.updates as |entry|}}
           <div
-            class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"
+            class="flex items-center justify-between gap-3 border-t border-divider px-4 py-2.5"
             data-test-entry-update={{entry.id}}
           >
-            <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="text-sm">{{updateText entry}}</span>
               {{#let (noteOf entry) as |note|}}
                 {{#if note}}
@@ -53,7 +53,7 @@ export default class YourEntries extends Component {
               <LinkTo
                 @route="authenticated.expenses.entry"
                 @model={{entry.id}}
-                class={{DETAILS}}
+                class="{{DETAILS}} shrink-0"
                 data-test-update-details
               >Details ›</LinkTo>
             {{/if}}
