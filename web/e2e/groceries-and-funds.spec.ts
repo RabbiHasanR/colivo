@@ -46,7 +46,7 @@ async function confirmOnHome(page: Page, words: string) {
   await expect(row).toHaveCount(0);
 }
 
-test('money goes into the grocery fund, out to a shopper and back, and a keeper is removed once they hold nothing', async ({
+test('money goes into the grocery fund, out to a shopper and back, a keeper is removed once they hold nothing, and groceries are edited, rejected and deleted', async ({
   browser,
 }) => {
   // GIVEN Rabbi signs up and creates "Funds Flat", with Shusil and Maruf
@@ -56,10 +56,14 @@ test('money goes into the grocery fund, out to a shopper and back, and a keeper 
   //       ৳420 of groceries from it and hands ৳80 back, which Shusil
   //       confirms; Rabbi confirms Maruf's groceries and today's lunch;
   //       Shusil hands the ৳1,580 left to Rabbi, who confirms, then takes
-  //       Shusil's keeping away
+  //       Shusil's keeping away; Maruf adds priced items from Home's Quick
+  //       actions and edits one on its page; Rabbi rejects it; Rabbi
+  //       deletes the confirmed ৳420
   // THEN  Meals' cost per meal goes from "—" to ৳140 (৳420 over the three
   //       lunches); Shusil's chip can't be pressed while the handover
-  //       waits, and the keeping is taken away once it is confirmed
+  //       waits, and the keeping is taken away once it is confirmed; the
+  //       edit's history shows the old and new items; Maruf's Home tells
+  //       him of the rejection; the cost per meal is "—" again
   test.setTimeout(180_000);
   const shusilPhone = randomPhone('0161');
   const marufPhone = randomPhone('0181');
@@ -173,4 +177,72 @@ test('money goes into the grocery fund, out to a shopper and back, and a keeper 
   await rabbi.locator('[data-test-save-keepers]').click();
   await removed;
   await expect(shusilsChip).toHaveText('+ Shusil');
+
+  // Maruf adds Rice ৳300 and Oil ৳180 from Home's Quick actions.
+  await maruf.goto('/');
+  await maruf.locator('[data-test-quick-add-groceries]').click();
+  const dialog = maruf.locator('[data-test-add-groceries-dialog]');
+  const items = [
+    ['Rice', '300'],
+    ['Oil', '180'],
+  ] as const;
+  for (const [index, [name, price]] of items.entries()) {
+    await dialog.locator('[data-test-add-line]').click();
+    const line = dialog.locator(`[data-test-line="${index}"]`);
+    await line.locator('[data-test-line-name]').fill(name);
+    await line.locator('[data-test-line-price]').fill(price);
+  }
+  await dialog.locator('[data-test-receipt] input').setInputFiles(receipt);
+  await expect(dialog.locator('[data-test-receipt]')).toContainText(
+    'receipt.png',
+  );
+  const added = answered(maruf, 'POST', 'entries/groceries');
+  await dialog.locator('[data-test-save-groceries]').click();
+  await added;
+  await expect(dialog).toHaveCount(0);
+
+  // He opens it from Expenses and edits Oil to ৳200: its history shows it.
+  await maruf.goto('/expenses');
+  await maruf
+    .locator('[data-test-entry]', { hasText: 'Rice, Oil' })
+    .locator('[data-test-open-entry]')
+    .click();
+  await maruf.locator('[data-test-edit-entry]').click();
+  await maruf
+    .locator('[data-test-line="1"] [data-test-line-price]')
+    .fill('200');
+  const edited = answered(maruf, 'PUT', 'entries/');
+  await maruf.locator('[data-test-save-groceries]').click();
+  await edited;
+  await expect(maruf.locator('[data-test-history-row]').first()).toContainText(
+    'Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200',
+  );
+
+  // Rabbi rejects it on Home; Maruf's Home tells him.
+  await rabbi.goto('/');
+  await rabbi
+    .locator('[data-test-waiting-entry]', { hasText: 'Rice, Oil' })
+    .locator('[data-test-reject-entry]')
+    .click();
+  await rabbi.locator('[data-test-reject-reason="receipt_unclear"]').click();
+  const rejected = answered(rabbi, 'POST', 'entries/');
+  await rabbi.locator('[data-test-reject-send]').click();
+  await rejected;
+  await maruf.goto('/');
+  await expect(maruf.locator('[data-test-your-entries]')).toContainText(
+    'Rabbi rejected your groceries ৳500 · Receipt not clear',
+  );
+
+  // Rabbi deletes the confirmed ৳420: the cost per meal is "—" again.
+  await rabbi.goto('/expenses');
+  await rabbi
+    .locator('[data-test-entry]', { hasText: 'Rice, dal' })
+    .locator('[data-test-open-entry]')
+    .click();
+  await rabbi.locator('[data-test-delete-entry]').click();
+  const deleted = answered(rabbi, 'POST', 'entries/');
+  await rabbi.locator('[data-test-delete-send]').click();
+  await deleted;
+  await rabbi.goto('/meals');
+  await expect(rabbi.locator('[data-test-cost-per-meal]')).toHaveText('—');
 });
