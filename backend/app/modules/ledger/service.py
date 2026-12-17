@@ -6,7 +6,7 @@ specs/data-model.md → Money storage and → Groceries and funds.
 
 import uuid
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -32,6 +32,7 @@ from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
     ENTRY_NOT_FOUND,
+    ENTRY_UPDATES_DAYS,
     FUND_NOT_FOUND,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
@@ -1728,6 +1729,36 @@ def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
         for entry in waiting
         if is_confirmer(entry, viewer)
     ]
+
+
+def entry_updates(
+    session: Session, viewer: Membership, now: datetime
+) -> list[EntryOut]:
+    """My entries someone else rejected or deleted, latest first (B44).
+
+    Home's Your entries lists them until the Inbox (Phase 8).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking: the entries they sent.
+        now: The current time.
+
+    Returns:
+        Their entries rejected or deleted in the last ``ENTRY_UPDATES_DAYS``,
+        the latest decision first.
+    """
+    decided = session.exec(
+        select(Entry)
+        .where(
+            Entry.home_id == viewer.home_id,
+            Entry.created_by == viewer.id,
+            col(Entry.status).in_([EntryStatus.REJECTED, EntryStatus.DELETED]),
+            Entry.decided_by != viewer.id,
+            col(Entry.decided_at) >= now - timedelta(days=ENTRY_UPDATES_DAYS),
+        )
+        .order_by(col(Entry.decided_at).desc(), col(Entry.id))
+    )
+    return [entry_out(session, entry, viewer) for entry in decided]
 
 
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:

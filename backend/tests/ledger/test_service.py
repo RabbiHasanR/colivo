@@ -1,5 +1,6 @@
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -3807,3 +3808,134 @@ def test_a_deleted_entry_is_never_decided_edited_or_deleted_again(
         act()
 
     assert (refused.value.status_code, refused.value.detail) == (409, message)
+
+
+def test_my_entries_someone_else_rejected_or_deleted_are_my_updates_latest_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's three groceries wait today (21 Nov)
+    WHEN  Hijam rejects the first as "Receipt not clear" with a note, two
+          days later Rabbi deletes the second as entered twice, and the
+          third still waits
+    THEN  Maruf's updates are the second (deleted by Rabbi), then the first
+          (rejected by Hijam, with the note)
+    """
+    first, second, _ = (maruf_waiting(session, flat, clock) for _ in range(3))
+    service.reject_entry(
+        session,
+        flat.hijam,
+        first,
+        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR, note="The total is cut off"),
+        clock(),
+    )
+    clock.advance(timedelta(days=2))
+    service.delete_entry(
+        session,
+        flat.rabbi,
+        second,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+        clock(),
+    )
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [
+        (
+            each.id,
+            each.status,
+            each.decided_by,
+            each.reject_reason or each.delete_reason,
+            each.reject_note,
+        )
+        for each in updates
+    ] == [
+        (second, EntryStatus.DELETED, "Rabbi Hasan", DeleteReason.ENTERED_TWICE, None),
+        (
+            first,
+            EntryStatus.REJECTED,
+            "Hijam Shusil",
+            RejectReason.RECEIPT_UNCLEAR,
+            "The total is cut off",
+        ),
+    ]
+
+
+def deleted_by_me(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Maruf deletes his own waiting groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    service.delete_entry(session, flat.maruf, entry_id, reason, clock())
+
+
+def anothers_rejected(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Hijam rejects Shusil's groceries."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801612345678")
+    entry, _ = service.record_groceries(
+        session, shusil, groceries(a_receipt(session, shusil)), clock()
+    )
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.hijam, entry.id, reason, clock())
+
+
+def withdrawn(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Maruf withdraws his waiting groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+
+def confirmed(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Hijam confirms Maruf's groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    service.confirm_entry(session, flat.hijam, entry_id, clock())
+
+
+@pytest.mark.parametrize(
+    "decide", [deleted_by_me, anothers_rejected, withdrawn, confirmed]
+)
+def test_updates_leave_out_my_own_decisions_and_others_entries(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decide: Callable[[Session, Flat, MovableClock], None],
+) -> None:
+    """
+    GIVEN an entry Maruf deleted himself, Shusil's entry Hijam rejected, or
+          Maruf's entry withdrawn or confirmed
+    WHEN  Maruf's updates are read
+    THEN  there are none
+    """
+    decide(session, flat, clock)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+@pytest.mark.parametrize(
+    ("age", "listed"),
+    [(timedelta(days=30), True), (timedelta(days=30, minutes=1), False)],
+    ids=["30 days", "30 days and a minute"],
+)
+def test_updates_go_back_30_days(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    age: timedelta,
+    listed: bool,
+) -> None:
+    """
+    GIVEN Hijam rejected Maruf's groceries
+    WHEN  Maruf's updates are read 30 days later, or 30 days and a minute
+    THEN  they list it at 30 days, and not after
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.hijam, entry_id, reason, clock())
+    clock.advance(age)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [each.id for each in updates] == ([entry_id] if listed else [])

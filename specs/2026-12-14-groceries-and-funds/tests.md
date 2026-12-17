@@ -502,9 +502,9 @@ Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GE
 
 ### B44 — Your entries: my entries someone else rejected or deleted in 30 days
 
-- [x] T44.1 unit — `test_my_entries_someone_else_rejected_or_deleted_are_my_updates_latest_first` (Maruf's three entries: rejected by Hijam on 18 Nov, deleted by Rabbi on 20 Nov, one still waiting: the deleted one, then the rejected one, each with `decided_by`, reason and note)
-- [x] T44.2 unit — `test_updates_leave_out_my_own_decisions_and_others_entries` (parametrised: my own waiting entry I deleted; Shusil's entry Hijam rejected; my withdrawn entry; my confirmed entry)
-- [x] T44.3 unit — `test_updates_go_back_30_days` (parametrised: rejected 30 days ago is listed; 30 days and 1 minute ago is not)
+- [x] T44.1 unit — `test_my_entries_someone_else_rejected_or_deleted_are_my_updates_latest_first` (Maruf's three entries: rejected by Hijam on 21 Nov, deleted by Rabbi two days later, one still waiting: the deleted one, then the rejected one, each with `decided_by`, reason and note) ✅
+- [x] T44.2 unit — `test_updates_leave_out_my_own_decisions_and_others_entries` (parametrised: my own waiting entry I deleted; Shusil's entry Hijam rejected; my withdrawn entry; my confirmed entry) ✅
+- [x] T44.3 unit — `test_updates_go_back_30_days` (parametrised: rejected 30 days ago is listed; 30 days and 1 minute ago is not) ✅
 - [ ] T44.4 integration — `GET /api/v1/entries/updates` answers 200 `list[EntryOut]` _(not selected: the backend acceptance test calls it through the router as a member, including the path's order before `/entries/{entry_id}`; it takes no input, so no 422)_
 - [x] T44.5 web integration — Your entries lists "Rabbi rejected your groceries ৳450 · Amount doesn't match" with its note, and "Rabbi deleted your groceries ৳450 · Entered twice"; grocery rows have **Details ›** to `/expenses/entries/:id`, a money-put-in row none; no card when there are none
 - [x] T44.6 web unit — `updateText` writes each kind: groceries, money put in, a handover, a hand-back; rejected or deleted (loop over cases)
@@ -512,4 +512,4 @@ Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GE
 
 ### B35 — group 10: another home (404 scoping)
 
-- [x] T35.4 integration — my entries in another home are never among this home's updates (Rabbi's rejected entry in his second home; `GET /entries/updates` with this home's `X-Colivo-Home` leaves it out)
+- [x] T35.4 integration — my entries in another home are never among this home's updates (Rabbi's groceries rejected by Karim in Old Fort, his second home: `GET /entries/updates` with Our Flat's `X-Colivo-Home` leaves them out, with Old Fort's lists them) ✅

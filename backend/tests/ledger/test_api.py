@@ -8,12 +8,19 @@ from fastapi.testclient import TestClient
 from redis import Redis
 from sqlmodel import Session, select
 
-from app.modules.accounts.models import Membership
+from app.modules.accounts.constants import HOME_HEADER
+from app.modules.accounts.models import Membership, MembershipPeriod, Role
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
-from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind
-from app.modules.ledger.schemas import FundInIn, GiveIn, GroceryIn, HandoverIn
+from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectReason
+from app.modules.ledger.schemas import (
+    FundInIn,
+    GiveIn,
+    GroceryIn,
+    HandoverIn,
+    RejectIn,
+)
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
@@ -2633,10 +2640,6 @@ def test_funds_answer_each_holders_cash_locked_and_handing_to(
     assert (holders["Rabbi Hasan"]["cash"], grocery["total"]) == ("0.00", "2000.00")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: my entries someone else rejected or deleted (B44)",
-)
 def test_my_rejected_and_deleted_entries_are_my_updates(
     client: TestClient,
     redis_client: Redis,
@@ -2699,3 +2702,45 @@ def test_my_rejected_and_deleted_entries_are_my_updates(
             "The total is cut off",
         ),
     ]
+
+
+def test_my_entries_in_another_home_are_never_this_homes_updates(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi also lives in "Old Fort", where Karim (a manager) rejected
+          his groceries
+    WHEN  Rabbi reads his updates in "Our Flat", then in "Old Fort"
+    THEN  Our Flat's are empty; Old Fort's list the rejected groceries
+    """
+    karim = member_of_old_fort(session)
+    karim.role = Role.MANAGER
+    rabbi = Membership(
+        home_id=karim.home_id, person_id=flat.rabbi.person_id, name="Rabbi Hasan"
+    )
+    session.add(rabbi)
+    session.flush()
+    session.add(
+        MembershipPeriod(home_id=karim.home_id, membership_id=rabbi.id, starts_on=TODAY)
+    )
+    entry, _ = ledger.record_groceries(
+        session, rabbi, GroceryIn(**groceries_body(rabbi, session)), clock()
+    )
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    ledger.reject_entry(session, karim, entry.id, reason, clock())
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    in_our_flat = client.get(
+        "/api/v1/entries/updates", headers={HOME_HEADER: str(flat.home_id)}
+    )
+    in_old_fort = client.get(
+        "/api/v1/entries/updates", headers={HOME_HEADER: str(karim.home_id)}
+    )
+
+    assert in_our_flat.status_code == 200, in_our_flat.text
+    assert in_our_flat.json()["data"] == []
+    assert [row["id"] for row in in_old_fort.json()["data"]] == [str(entry.id)]

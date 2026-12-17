@@ -124,6 +124,15 @@ def waiting_for(membership: CurrentMemberDep, session: SessionDep) -> list[Entry
     return service.waiting_for(session, membership)
 
 
+# Before /entries/{entry_id}, which would read "updates" as an id.
+@router.get("/entries/updates")
+def entry_updates(
+    membership: CurrentMemberDep, session: SessionDep, clock: ClockDep
+) -> list[EntryOut]:
+    """My entries someone else rejected or deleted in 30 days: Your entries (B44)."""
+    return service.entry_updates(session, membership, clock())
+
+
 @router.get("/entries")
 def month_entries(
     membership: CurrentMemberDep,
