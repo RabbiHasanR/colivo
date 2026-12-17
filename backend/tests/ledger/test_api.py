@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -2630,3 +2631,71 @@ def test_funds_answer_each_holders_cash_locked_and_handing_to(
         "handing_to": [{"id": str(flat.rabbi.id), "name": "Rabbi Hasan"}],
     }
     assert (holders["Rabbi Hasan"]["cash"], grocery["total"]) == ("0.00", "2000.00")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: my entries someone else rejected or deleted (B44)",
+)
+def test_my_rejected_and_deleted_entries_are_my_updates(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Maruf recorded two groceries today (21 Nov): ৳450 and ৳300
+    WHEN  Hijam rejects the ৳450 as "Receipt not clear" with a note, and the
+          next day Rabbi deletes the ৳300 as a wrong amount
+    THEN  Maruf's updates are the ৳300 deleted by Rabbi, then the ৳450
+          rejected by Hijam, with their reasons and the note
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = [
+        client.post(
+            "/api/v1/entries/groceries",
+            json={
+                "id": str(uuid.uuid7()),
+                "occurred_on": TODAY.isoformat(),
+                "amount": amount,
+                "items": "Rice",
+                "receipt_id": upload(client, "receipt"),
+                "paid_from": "pocket",
+            },
+        ).json()["data"]["id"]
+        for amount in ("450.00", "300.00")
+    ]
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        f"/api/v1/entries/{sent[0]}/reject",
+        json={"reason": "receipt_unclear", "note": "The total is cut off"},
+    )
+    clock.advance(timedelta(days=1))
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    client.post(f"/api/v1/entries/{sent[1]}/delete", json={"reason": "wrong_amount"})
+
+    log_in_member(client, redis_client, clock, flat.maruf)
+    response = client.get("/api/v1/entries/updates")
+
+    assert response.status_code == 200, response.text
+    updates = [
+        (
+            row["id"],
+            row["status"],
+            row["decided_by"],
+            row["reject_reason"] or row["delete_reason"],
+            row["reject_note"] or row["delete_note"],
+        )
+        for row in response.json()["data"]
+    ]
+    assert updates == [
+        (sent[1], "deleted", "Rabbi Hasan", "wrong_amount", None),
+        (
+            sent[0],
+            "rejected",
+            "Hijam Shusil",
+            "receipt_unclear",
+            "The total is cut off",
+        ),
+    ]
