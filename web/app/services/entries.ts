@@ -6,6 +6,7 @@ import {
   editEntry,
   getEntries,
   getEntry,
+  getEntryUpdates,
   getWaitingEntries,
   rejectEntry,
   saveFundIn,
@@ -58,6 +59,12 @@ export default class EntriesService extends Service {
    */
   @tracked waiting: Entry[] = [];
 
+  /**
+   * My entries someone else rejected or deleted, latest first: Home's Your
+   * entries (B44). Plain copies, like `waiting`.
+   */
+  @tracked updates: Entry[] = [];
+
   /** The entry on its page, with its history (B40); a plain copy. */
   @tracked opened: Entry | null = null;
 
@@ -85,6 +92,13 @@ export default class EntriesService extends Service {
     const { content } =
       await this.store.request<Doc<Entry[]>>(getWaitingEntries());
     this.waiting = this.store.plainList<Entry>('entry', content.data);
+  }
+
+  /** Read my updates (always from the API) for Home's Your entries (B44). */
+  async readUpdates(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<Entry[]>>(getEntryUpdates());
+    this.updates = this.store.plainList<Entry>('entry', content.data);
   }
 
   /**

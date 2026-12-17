@@ -490,7 +490,7 @@ Tests that change: T7.9 (a row's Open opens its receipt) becomes T40.9: Open ope
 Backend acceptance: `backend/tests/ledger/test_api.py::test_my_rejected_and_deleted_entries_are_my_updates`
 Web acceptance: `web/tests/acceptance/groceries-test.ts` › a member adds groceries from Home and later sees them rejected on Home
 
-Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GET /entries/updates` with `[]`, as Home now reads it for every role. Agreed at the group 10 sketch (17 Dec 2026): "my entries" are the ones I sent; the 30 days count back from now; Details › on grocery rows only; the members are read when the dialog opens (corrected while building, 17 Dec 2026: only for the owner and managers, as only they get Bought by in the form; Expenses reads them for a grocery fund holder's Who gave it, a different rule, so nothing is shared); the right column is Needs you → Your entries → Quick actions.
+Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GET /entries/updates` with `[]`, as Home now reads it for every role. For the same reason (found while building): `first-log-in-test.ts` and `settings-nav-test.ts`, which set up Home without `newHomeSetup`, gain `entryUpdatesApi()`; the Home request lists in `away-days-test.ts` and `cache-test.ts` gain `entries/updates` (read fresh on every Home visit, like `entries/waiting`). Agreed at the group 10 sketch (17 Dec 2026): "my entries" are the ones I sent; the 30 days count back from now; Details › on grocery rows only; the members are read when the dialog opens (corrected while building, 17 Dec 2026: only for the owner and managers, as only they get Bought by in the form; Expenses reads them for a grocery fund holder's Who gave it, a different rule, so nothing is shared); the right column is Needs you → Your entries → Quick actions.
 
 ### B43 — Home's Quick actions → Add groceries opens the form in a dialog
 
@@ -506,9 +506,9 @@ Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GE
 - [x] T44.2 unit — `test_updates_leave_out_my_own_decisions_and_others_entries` (parametrised: my own waiting entry I deleted; Shusil's entry Hijam rejected; my withdrawn entry; my confirmed entry) ✅
 - [x] T44.3 unit — `test_updates_go_back_30_days` (parametrised: rejected 30 days ago is listed; 30 days and 1 minute ago is not) ✅
 - [ ] T44.4 integration — `GET /api/v1/entries/updates` answers 200 `list[EntryOut]` _(not selected: the backend acceptance test calls it through the router as a member, including the path's order before `/entries/{entry_id}`; it takes no input, so no 422)_
-- [x] T44.5 web integration — Your entries lists "Rabbi rejected your groceries ৳450 · Amount doesn't match" with its note, and "Rabbi deleted your groceries ৳450 · Entered twice"; grocery rows have **Details ›** to `/expenses/entries/:id`, a money-put-in row none; no card when there are none
-- [x] T44.6 web unit — `updateText` writes each kind: groceries, money put in, a handover, a hand-back; rejected or deleted (loop over cases)
-- [x] T44.7 web unit — `readUpdates` always reads from the API: a second call reads again
+- [x] T44.5 web integration — Your entries lists "Rabbi rejected your groceries ৳450 · Amount doesn't match" with its note, and "Rabbi deleted your groceries ৳450 · Entered twice"; grocery rows have **Details ›** to `/expenses/entries/:id`, a money-put-in row none; no card when there are none ✅
+- [x] T44.6 web unit — `updateText` writes each kind: groceries, money put in, a handover, a hand-back; rejected or deleted (loop over cases) ✅
+- [x] T44.7 web unit — `readUpdates` always reads from the API: a second call reads again ✅
 
 ### B35 — group 10: another home (404 scoping)
 

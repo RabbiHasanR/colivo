@@ -23,6 +23,7 @@ import {
   publicHomeApi,
   rahima,
 } from 'colivo-web/tests/helpers/contacts';
+import { entryUpdatesApi } from 'colivo-web/tests/helpers/entries';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
 import { publicMembersApi } from 'colivo-web/tests/helpers/members';
 import {
@@ -45,7 +46,8 @@ const PAGES = [
 module('Acceptance | settings nav', function (hooks) {
   setupApplicationTest(hooks);
   // Home reads today's meals, and Home rules the meal sessions (Phase 3);
-  // Home, the funds and the month's meals for its stat cards (Phase 4).
+  // Home, the funds and the month's meals for its stat cards, and my
+  // rejected or deleted entries (Phase 4).
   setupMsw(
     hooks,
     todaysMealsApi(),
@@ -53,6 +55,7 @@ module('Acceptance | settings nav', function (hooks) {
     ...mealDefaultsApi(),
     ...fundsApi([]),
     mealMonthApi(mealMonth()),
+    entryUpdatesApi(),
   );
 
   test('acceptance: member opens every Home settings page from the sidebar, read-only', async function (assert) {

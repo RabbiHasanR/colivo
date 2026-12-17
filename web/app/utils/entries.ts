@@ -1,6 +1,7 @@
 import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
+import { firstName } from './names';
 
 /** An entry as these helpers need it. */
 interface Dated {
@@ -153,16 +154,24 @@ const STATUS_WORDS: Record<string, string> = {
  * An entry's status as its row and page say it: "Rejected · Amount doesn't
  * match" (B3), "Deleted · Entered twice" (B42).
  */
-export function statusText(entry: {
+export function statusText(entry: Decided): string {
+  const reason = reasonLabel(entry);
+  const words = STATUS_WORDS[entry.status] ?? entry.status;
+  return reason ? `${words} · ${reason}` : words;
+}
+
+/** An entry with its decision, as status and update lines need it. */
+interface Decided {
   status: string;
   reject_reason: string | null;
   delete_reason?: string | null;
-}): string {
+}
+
+/** Why an entry was rejected or deleted, as the dialogs word it, or none. */
+function reasonLabel(entry: Decided): string | undefined {
   const reasons = [...REJECT_REASONS, ...DELETE_REASONS];
   const chosen = entry.reject_reason ?? entry.delete_reason;
-  const reason = reasons.find((each) => each.value === chosen);
-  const words = STATUS_WORDS[entry.status] ?? entry.status;
-  return reason ? `${words} · ${reason.label}` : words;
+  return reasons.find((each) => each.value === chosen)?.label;
 }
 
 /** An entry as the filters and Paid from read it. */
@@ -370,4 +379,33 @@ export function historyReason(row: HistoryRow): string {
   const label = reasons.find((each) => each.value === reason)?.label;
   const note = row.note ? `"${row.note}"` : undefined;
   return [label, note].filter(Boolean).join(' · ');
+}
+
+/**
+ * My entry someone else rejected or deleted, as Home's Your entries says it
+ * (B44): "Hijam rejected your groceries ৳450 · Receipt not clear".
+ */
+export function updateText(
+  entry: Decided & {
+    kind: string;
+    amount: string;
+    shared_from: string | null;
+    decided_by: string | null;
+  },
+): string {
+  const verb = entry.status === 'deleted' ? 'deleted' : 'rejected';
+  const what = `your ${updateWords(entry)} ${formatTaka(entry.amount)}`;
+  const who = firstName(entry.decided_by ?? '');
+  return [`${who} ${verb} ${what}`, reasonLabel(entry)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** An entry's kind in Your entries: groceries, money put in, a handover. */
+function updateWords(entry: { kind: string; shared_from: string | null }) {
+  if (entry.kind === 'fund_in') return 'money put in';
+  if (entry.kind === 'handover' && entry.shared_from === 'given') {
+    return 'hand-back';
+  }
+  return entry.kind === 'handover' ? 'handover' : 'groceries';
 }

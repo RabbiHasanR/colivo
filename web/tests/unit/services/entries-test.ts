@@ -17,6 +17,7 @@ import {
   entriesMonth,
   entry,
   entryApi,
+  entryUpdatesApi,
   groceries,
   groceryEdit,
   historyRow,
@@ -656,6 +657,29 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(
       entries.opened?.history?.map(({ action }) => action),
       ['deleted', 'created'],
+    );
+  });
+
+  test('my updates are always read from the API', async function (assert) {
+    // GIVEN Hijam rejected my groceries, and Home read my updates
+    // WHEN  Home opens again
+    // THEN  they are read again, from the API: anyone may decide on my
+    //       entries at any time
+    const log = requestLog();
+    const rejected = entry({ status: 'rejected', decided_by: 'Hijam Shusil' });
+    worker.use(log.handler, entryUpdatesApi([rejected]));
+    const entries = entriesService(this.owner);
+
+    await entries.readUpdates();
+    await entries.readUpdates();
+
+    assert.deepEqual(await log.sent(), [
+      'GET entries/updates',
+      'GET entries/updates',
+    ]);
+    assert.deepEqual(
+      entries.updates.map((each) => each.id),
+      [ENTRY_ID],
     );
   });
 });

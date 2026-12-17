@@ -65,6 +65,15 @@ export function getWaitingEntries() {
 }
 
 /**
+ * My entries someone else rejected or deleted, for Home's Your entries
+ * (B44). Always read from the API, as anyone may decide on them at any time.
+ */
+export function getEntryUpdates() {
+  const read = readRequest('entries/updates', ENTRY);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
+/**
  * One entry with its history, for its page (B40). Always read from the
  * API, as anyone may decide on it at any time.
  */

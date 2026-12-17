@@ -49,7 +49,8 @@ export default class AuthenticatedIndexRoute extends Route {
         ? await this.currentHome.loadSetup()
         : null;
     // Home shows `meals.today`, which saves keep up to date, the month's
-    // cost per meal and groceries, and the funds (B36); for the owner and
+    // cost per meal and groceries, the funds (B36) and my entries someone
+    // else rejected or deleted as Your entries (B44); for the owner and
     // managers the open change and away requests and the entries waiting
     // for them as Needs you (B89, B16, B3); for a member, what they hold of
     // the funds (B24).
@@ -57,6 +58,7 @@ export default class AuthenticatedIndexRoute extends Route {
     await Promise.all([
       this.meals.readToday(),
       this.meals.readMonth(),
+      this.entries.readUpdates(),
       funds,
       ...(runsHome
         ? [

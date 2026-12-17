@@ -10,12 +10,19 @@ import {
 } from 'colivo-web/tests/helpers/meals';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
 import { loggedInAs, meBody } from 'colivo-web/tests/helpers/accounts';
+import { entryUpdatesApi } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | first log-in', function (hooks) {
   setupApplicationTest(hooks);
   // Home reads today's meals (Phase 3), the funds and the month's meals for
-  // its stat cards (Phase 4).
-  setupMsw(hooks, todaysMealsApi(), ...fundsApi([]), mealMonthApi(mealMonth()));
+  // its stat cards, and my rejected or deleted entries (Phase 4).
+  setupMsw(
+    hooks,
+    todaysMealsApi(),
+    ...fundsApi([]),
+    mealMonthApi(mealMonth()),
+    entryUpdatesApi(),
+  );
 
   test('a member checks their details once, then goes straight home', async function (assert) {
     // GIVEN Maruf was added to "Our Flat" and hasn't checked his details

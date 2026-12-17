@@ -9,6 +9,7 @@ import EmptyState from '../../components/home/empty-state';
 import HomeStats from '../../components/home/home-stats';
 import NeedsYou from '../../components/home/needs-you';
 import QuickActions from '../../components/home/quick-actions';
+import YourEntries from '../../components/home/your-entries';
 import SetupChecklist from '../../components/home/setup-checklist';
 import Welcome from '../../components/home/welcome';
 import MyMealsToday from '../../components/meals/my-meals-today';
@@ -113,6 +114,7 @@ export default class HomeTemplate extends Component<{
             data-test-empty-state="inbox"
           />
         {{/if}}
+        <YourEntries />
         <QuickActions />
       </div>
     </div>

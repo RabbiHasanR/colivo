@@ -8,6 +8,7 @@ import {
   linesSum,
   paidFromText,
   paidFromValue,
+  updateText,
   waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
@@ -375,6 +376,67 @@ module('Unit | Utils | entries', function () {
 
     for (const { fields, value } of cases) {
       assert.strictEqual(paidFromValue(entry(fields)), value, value);
+    }
+  });
+
+  test('updateText says who rejected or deleted my entry, what it was and why', function (assert) {
+    // GIVEN my groceries, money put in, a handover and a hand-back, rejected
+    //       or deleted by someone else
+    // WHEN  Home's Your entries writes them
+    // THEN  each names who decided, what it was with its amount, and the
+    //       reason
+    const rejected = (fields: Partial<Entry>) =>
+      entry({
+        status: 'rejected',
+        decided_by: 'Hijam Shusil',
+        reject_reason: 'receipt_unclear',
+        ...fields,
+      });
+    const cases = [
+      {
+        entry: rejected({}),
+        text: 'Hijam rejected your groceries ৳450 · Receipt not clear',
+      },
+      {
+        entry: entry({
+          status: 'deleted',
+          decided_by: 'Rabbi Hasan',
+          delete_reason: 'entered_twice',
+        }),
+        text: 'Rabbi deleted your groceries ৳450 · Entered twice',
+      },
+      {
+        entry: rejected({
+          kind: 'fund_in',
+          amount: '1000.00',
+          fund: 'grocery',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your money put in ৳1,000 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'handover',
+          amount: '500.00',
+          fund: 'home',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your handover ৳500 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'handover',
+          amount: '80.00',
+          fund: 'grocery',
+          shared_from: 'given',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your hand-back ৳80 · Money not received',
+      },
+    ];
+
+    for (const { entry: each, text } of cases) {
+      assert.strictEqual(updateText(each), text, text);
     }
   });
 });
