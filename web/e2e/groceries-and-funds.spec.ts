@@ -243,6 +243,11 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   const deleted = answered(rabbi, 'POST', 'entries/');
   await rabbi.locator('[data-test-delete-send]').click();
   await deleted;
+  // He lands back on Expenses at the entry's month, without the row.
+  await expect(rabbi).toHaveURL(/\/expenses\?month=\d{4}-\d{2}-01$/);
+  await expect(
+    rabbi.locator('[data-test-entry]', { hasText: 'Rice, dal' }),
+  ).toHaveCount(0);
   await rabbi.goto('/meals');
   await expect(rabbi.locator('[data-test-cost-per-meal]')).toHaveText('—');
 });
