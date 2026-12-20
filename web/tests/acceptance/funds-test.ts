@@ -38,6 +38,7 @@ import {
 import {
   GROCERY_FUND_ID,
   HIJAM,
+  type KeepersFields,
   MARUF,
   PEOPLE,
   SHUSIL,
@@ -670,76 +671,77 @@ module('Acceptance | funds', function (hooks) {
     );
   });
 
-  test.todo(
-    "acceptance: a manager makes Maruf a keeper, then puts Shusil's money in to him",
-    async function (assert) {
-      // GIVEN Hijam (a manager) is logged in; nobody keeps the grocery fund
-      // WHEN  on Home settings → Funds he makes Maruf the grocery fund's
-      //       keeper and saves; then on Expenses → Funds he puts in ৳500 of
-      //       Shusil's money, which Maruf got, with a receipt
-      // THEN  the keepers sent are Maruf; the money put in is sent as
-      //       Shusil's, received by Maruf
-      const keepers: Record<string, string[]> = {};
-      const putIn: FundInFields[] = [];
-      const fundsNow = () => [
-        groceryFund({
-          keepers: (keepers[GROCERY_FUND_ID] ?? []).length
-            ? [keeper(MARUF)]
-            : [],
-          holders: [
-            ...((keepers[GROCERY_FUND_ID] ?? []).length
-              ? [holder(MARUF, '0.00')]
-              : []),
-            holder(HIJAM, '0.00', 'manager'),
-            holder(owner, '0.00', 'owner'),
-          ],
+  test("acceptance: a manager makes Maruf a keeper, then puts Shusil's money in to him", async function (assert) {
+    // GIVEN Hijam (a manager) is logged in; nobody keeps the grocery fund
+    // WHEN  on Home settings → Funds he makes Maruf the grocery fund's
+    //       keeper and saves; then on Expenses → Funds he puts in ৳500 of
+    //       Shusil's money, which Maruf got, with a receipt
+    // THEN  the keepers sent are Maruf; the money put in is sent as
+    //       Shusil's, received by Maruf
+    const keepers: Record<string, string[]> = {};
+    const putIn: FundInFields[] = [];
+    const fundsNow = () => [
+      groceryFund({
+        keepers: (keepers[GROCERY_FUND_ID] ?? []).length ? [keeper(MARUF)] : [],
+        holders: [
+          ...((keepers[GROCERY_FUND_ID] ?? []).length
+            ? [holder(MARUF, '0.00')]
+            : []),
+          holder(HIJAM, '0.00', 'manager'),
+          holder(owner, '0.00', 'owner'),
+        ],
+      }),
+      homeFund(),
+    ];
+    worker.use(
+      loggedInAs('manager', { id: HIJAM.id, name: HIJAM.name }),
+      ...uploadsApi(),
+      entriesApi(),
+      ...membersApi(PEOPLE),
+      http.get('*/api/v1/funds', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Funds',
+          data: fundsNow(),
         }),
-        homeFund(),
-      ];
-      worker.use(
-        loggedInAs('manager', { id: HIJAM.id, name: HIJAM.name }),
-        ...uploadsApi(),
-        entriesApi(),
-        ...membersApi(PEOPLE),
-        http.get('*/api/v1/funds', () =>
-          HttpResponse.json({
-            success: true,
-            message: 'Funds',
-            data: fundsNow(),
-          }),
-        ),
-        ...fundsApi(undefined, keepers),
-        saveFundInApi(
-          (fields) =>
-            entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
-          putIn,
-        ),
-      );
+      ),
+      // As the real API, the answer is the fund with its new holders.
+      http.put('*/api/v1/funds/:id/keepers', async ({ params, request }) => {
+        const { membership_ids } = (await request.json()) as KeepersFields;
+        keepers[String(params['id'])] = membership_ids;
+        return HttpResponse.json({
+          success: true,
+          message: 'Fund keepers saved',
+          data: fundsNow()[0],
+        });
+      }),
+      saveFundInApi(
+        (fields) => entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        putIn,
+      ),
+    );
 
-      await visit('/settings/funds');
-      await click(
-        `[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`,
-      );
-      await click('[data-test-save-keepers]');
-      await visit('/expenses/funds');
-      await click('[data-test-put-money-in]');
-      await fillIn('[data-test-whose-money]', SHUSIL.id);
-      await click(`[data-test-who-got-it="${MARUF.id}"]`);
-      await fillIn('[data-test-fund-in-amount]', '500');
-      await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
-        files: [pngFile('receipt.png')],
-      });
-      await click('[data-test-save-fund-in]');
+    await visit('/settings/funds');
+    await click(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`);
+    await click('[data-test-save-keepers]');
+    await visit('/expenses/funds');
+    await click('[data-test-put-money-in]');
+    await fillIn('[data-test-whose-money]', SHUSIL.id);
+    await click(`[data-test-who-got-it="${MARUF.id}"]`);
+    await fillIn('[data-test-fund-in-amount]', '500');
+    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-fund-in]');
 
-      assert.deepEqual(keepers, { [GROCERY_FUND_ID]: [MARUF.id] });
-      assert.deepEqual(
-        putIn.map(({ member_id, holder_id, amount }) => [
-          member_id,
-          holder_id,
-          amount,
-        ]),
-        [[SHUSIL.id, MARUF.id, '500']],
-      );
-    },
-  );
+    assert.deepEqual(keepers, { [GROCERY_FUND_ID]: [MARUF.id] });
+    assert.deepEqual(
+      putIn.map(({ member_id, holder_id, amount }) => [
+        member_id,
+        holder_id,
+        amount,
+      ]),
+      [[SHUSIL.id, MARUF.id, '500']],
+    );
+  });
 });
