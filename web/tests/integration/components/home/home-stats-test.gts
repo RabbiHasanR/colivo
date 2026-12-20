@@ -8,6 +8,8 @@ import {
   homeFund,
   keeper,
 } from 'colivo-web/tests/helpers/funds';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import { ME_ID } from 'colivo-web/tests/helpers/entries';
 import { mealMonth } from 'colivo-web/tests/helpers/meals';
 import { owner } from 'colivo-web/tests/helpers/members';
 import HomeStats from 'colivo-web/components/home/home-stats';
@@ -27,6 +29,55 @@ const card = (name: string) => {
 
 module('Integration | Component | home/home-stats', function (hooks) {
   setupRenderingTest(hooks);
+
+  const marufs = {
+    member: { id: MARUF.id, name: 'Maruf' },
+    confirmed: '3000.00',
+    waiting: '0.00',
+  };
+  const mine = (confirmed: string, waiting: string) => ({
+    member: { id: ME_ID, name: 'Me' },
+    confirmed,
+    waiting,
+  });
+  for (const { role, putInBy, reads } of [
+    {
+      role: 'member',
+      putInBy: [mine('1000.00', '200.00'), marufs],
+      reads: ['৳1,000', 'Grocery fund · December · ৳200 waiting'],
+    },
+    {
+      role: 'member',
+      putInBy: [mine('1000.00', '0.00'), marufs],
+      reads: ['৳1,000', 'Grocery fund · December'],
+    },
+    {
+      role: 'member',
+      putInBy: [marufs],
+      reads: ['৳0', 'Grocery fund · December'],
+    },
+    {
+      role: 'owner',
+      putInBy: [mine('500.00', '0.00')],
+      reads: ['৳500', 'Grocery fund · December'],
+    },
+  ] as const) {
+    test(`I put in shows what I put in the grocery fund this month (${role}: ${reads.join(', ')})`, async function (assert) {
+      // GIVEN the grocery fund's money put in this month, per member
+      // WHEN  Home shows for me
+      // THEN  I put in reads my confirmed amount, and what waits if any
+      this.owner.lookup('service:session').me = me(role);
+      this.owner.lookup('service:funds').shown = [
+        groceryFund({ put_in_by: [...putInBy] }),
+        homeFund(),
+      ];
+      this.owner.lookup('service:meals').month = mealMonth();
+
+      await render(<template><HomeStats @month="December 2026" /></template>);
+
+      assert.deepEqual(card('put-in'), [...reads]);
+    });
+  }
 
   test("Home shows the home fund, the cost per meal and the month's groceries", async function (assert) {
     // GIVEN the home fund holds ৳300 (Rabbi ৳200, Maruf ৳100); December

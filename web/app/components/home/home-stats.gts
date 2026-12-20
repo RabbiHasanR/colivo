@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type MealsService from '../../services/meals';
+import type SessionService from '../../services/session';
 import { fundOf, isNone } from '../../utils/funds';
 import { mealCount } from '../../utils/meals';
 import { formatTaka } from '../../utils/money';
@@ -18,11 +19,12 @@ interface HomeStatsSignature {
 /**
  * Home's stat cards (colivo-design/web/WebHomeEmpty.html): the home fund,
  * the cost per meal and the month's groceries, as the API answers them
- * (B36); bills wait for Phase 5.
+ * (B36), and what I put in the grocery fund (B51); bills wait for Phase 5.
  */
 export default class HomeStats extends Component<HomeStatsSignature> {
   @service declare funds: FundsService;
   @service declare meals: MealsService;
+  @service declare session: SessionService;
 
   get homeFund(): string {
     return fundOf(this.funds.shown, 'home')?.total ?? '0';
@@ -49,6 +51,32 @@ export default class HomeStats extends Component<HomeStatsSignature> {
 
   get groceries(): string {
     return this.meals.month?.groceries ?? '0';
+  }
+
+  /** My row of the grocery fund's money put in this month, if any (B51). */
+  get myPutIn() {
+    const myId = this.session.me?.membership.id;
+    return fundOf(this.funds.shown, 'grocery')?.put_in_by.find(
+      (row) => row.member.id === myId,
+    );
+  }
+
+  /** What I put in that counts: confirmed. */
+  get putIn(): string {
+    return this.myPutIn?.confirmed ?? '0';
+  }
+
+  /** "Grocery fund · December", and " · ৳200 waiting" while some waits. */
+  get putInNote(): string {
+    // The month's name alone, from "December 2026".
+    const month = this.args.month.split(' ')[0] ?? '';
+    const waiting = this.myPutIn?.waiting ?? '0';
+    return [
+      `Grocery fund · ${month}`,
+      isNone(waiting) ? null : `${formatTaka(waiting)} waiting`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   <template>
@@ -82,6 +110,13 @@ export default class HomeStats extends Component<HomeStatsSignature> {
         @note={{@month}}
         @empty={{isNone this.groceries}}
         data-test-stat="groceries"
+      />
+      <StatCard
+        @label="I put in"
+        @value={{formatTaka this.putIn}}
+        @note={{this.putInNote}}
+        @empty={{isNone this.putIn}}
+        data-test-stat="put-in"
       />
       <StatCard
         @label="Bills to pay"

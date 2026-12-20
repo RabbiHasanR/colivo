@@ -567,7 +567,7 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 - [x] T51.2 unit — `test_put_in_by_leaves_out_rejected_withdrawn_and_other_months` (parametrised) ✅
 - [ ] T51.3 unit — the home fund's `put_in_by` _(not selected: nothing is put in the home fund in Phase 4)_
 - [ ] T51.4 integration — `GET /api/v1/funds` answers `put_in_by` _(not selected: the acceptance test reads it through the router)_
-- [x] T51.5 web integration — I put in shows my row's confirmed amount ("৳1,000") with "Grocery fund · November · ৳200 waiting"; with nothing waiting "Grocery fund · November"; with no row ৳0; the owner sees it too (loop over cases)
+- [x] T51.5 web integration — I put in shows my row's confirmed amount ("৳1,000") with "Grocery fund · December · ৳200 waiting"; with nothing waiting "Grocery fund · December"; with no row ৳0; the owner sees it too (loop over cases) ✅
 
 ### B35 — group 11: another home (404 scoping)
 
