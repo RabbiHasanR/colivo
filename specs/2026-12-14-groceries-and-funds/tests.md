@@ -576,7 +576,7 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 ## Group 12 — Keepers, whose money and the Funds name
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`
-Web acceptance: `web/tests/acceptance/funds-test.ts` › Hijam (a manager) makes Maruf a grocery fund keeper on Settings → Funds; Salma puts Nurul's money in to Maruf
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a manager makes Maruf a keeper, then puts Shusil's money in to him (Hijam does both steps: the web test people are Rabbi, Hijam, Maruf and Shusil)
 
 The backend acceptance test: GIVEN Hijam (manager), Maruf and Babu (members) and Shusil; WHEN Hijam sets Shusil as the grocery fund's keeper, Maruf records ৳500 of Babu's money that Shusil got, and Shusil confirms it; THEN the grocery fund's holders start with Shusil, Shusil holds ৳500, and `put_in_by` has Babu with ৳500 confirmed. The web acceptance test doesn't check the holders' order: in MSW it is the mock's; T53.1 proves it.
 

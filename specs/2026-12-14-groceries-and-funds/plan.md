@@ -515,9 +515,8 @@ is called Funds and shows the home fund. Handovers stay between holders
 - **Behaviours:** B52–B56.
 - **Acceptance:** backend
   `backend/tests/ledger/test_api.py::test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`;
-  web `web/tests/acceptance/funds-test.ts` › Hijam (a manager) makes Maruf
-  a grocery fund keeper on Settings → Funds; Salma puts Nurul's money in
-  to Maruf.
+  web `web/tests/acceptance/funds-test.ts` › a manager makes Maruf a
+  keeper, then puts Shusil's money in to him.
 - **Tables:** none.
 
 ### Backend
