@@ -2704,10 +2704,6 @@ def test_my_rejected_and_deleted_entries_are_my_updates(
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: Your entries and I put in show what others recorded for me",
-)
 def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
     client: TestClient,
     session: Session,
