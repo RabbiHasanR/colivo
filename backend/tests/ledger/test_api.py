@@ -1387,22 +1387,45 @@ def test_setting_keepers_answers_the_fund_with_its_keepers_a_to_z(
     }
 
 
-@pytest.mark.parametrize("who", ["hijam", "maruf"])
-def test_only_the_owner_sets_keepers(
+def test_a_manager_sets_keepers(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) is logged in
+    WHEN  he makes Maruf a keeper of the grocery fund
+    THEN  the answer is the grocery fund with Maruf keeping it
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(flat.maruf.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert keepers_of(response.json()["data"])["keepers"] == [
+        {"id": str(flat.maruf.id), "name": "Maruf"}
+    ]
+
+
+def test_a_member_setting_keepers_answers_403(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
     funds: Funds,
-    who: str,
 ) -> None:
     """
-    GIVEN Hijam (manager) or Maruf (member) is logged in
-    WHEN  they make Maruf a keeper of the grocery fund
+    GIVEN Maruf (member) is logged in
+    WHEN  he makes himself a keeper of the grocery fund
     THEN  it answers 403, and nobody keeps it
     """
-    log_in_member(client, redis_client, clock, getattr(flat, who))
+    log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.put(
         f"/api/v1/funds/{funds.grocery.id}/keepers",

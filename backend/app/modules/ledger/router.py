@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import Request, Response
 from starlette.exceptions import HTTPException
 
-from app.api.deps import CurrentMemberDep, OwnerDep
+from app.api.deps import CurrentMemberDep, OwnerOrManagerDep
 from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
@@ -262,11 +262,11 @@ def set_keepers(
     request: Request,
     fund_id: uuid.UUID,
     data: KeepersIn,
-    owner: OwnerDep,
+    membership: OwnerOrManagerDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> FundOut:
-    """Choose a fund's keepers: the whole list; the owner only (B13, B15)."""
-    fund = service.set_keepers(session, owner, fund_id, data, clock())
+    """Choose a fund's keepers: the whole list; the owner or a manager (B52)."""
+    fund = service.set_keepers(session, membership, fund_id, data, clock())
     set_response_message(request, "Fund keepers saved")
     return fund

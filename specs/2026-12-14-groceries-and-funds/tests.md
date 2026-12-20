@@ -594,8 +594,8 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 
 ### B52 — The owner and every manager choose fund keepers
 
-- [x] T52.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager answers 200 with the fund and its keepers
-- [x] T52.2 integration — the same by a member answers 403 (T15.1 changed)
+- [x] T52.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager answers 200 with the fund and its keepers ✅
+- [x] T52.2 integration — the same by a member answers 403 (T15.1 changed) ✅
 - [ ] T52.3 unit — a manager removing a keeper who still holds is refused _(not selected: B32's test covers the rule; who removes doesn't change it)_
 - [ ] T52.4 web integration — chips and Save by role _(not selected: the component takes `@canChange`; T13.4 and T13.6 cover both states)_
 - [x] T52.5 web acceptance — a manager opening Settings → Funds sees the "+ name" chips and Save

@@ -427,7 +427,7 @@ def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
 
 def set_keepers(
     session: Session,
-    owner: Membership,
+    chooser: Membership,
     fund_id: uuid.UUID,
     data: KeepersIn,
     now: datetime,
@@ -440,7 +440,7 @@ def set_keepers(
 
     Args:
         session: The database session.
-        owner: The owner choosing.
+        chooser: The owner or a manager choosing (B52).
         fund_id: The fund.
         data: Who keeps it from now on.
         now: The current time.
@@ -452,13 +452,13 @@ def set_keepers(
         HTTPException: 400 for a member who isn't current; 404 for another
             home's fund or member.
     """
-    fund = get_fund(session, owner.home_id, fund_id)
+    fund = get_fund(session, chooser.home_id, fund_id)
     chosen = list(dict.fromkeys(data.membership_ids))
     for membership_id in chosen:
-        keeper = get_member(session, owner.home_id, membership_id)
+        keeper = get_member(session, chooser.home_id, membership_id)
         if keeper.status != MembershipStatus.ACTIVE:
             raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=keeper.name))
-    today = home_today(session, owner.home_id, now)
+    today = home_today(session, chooser.home_id, now)
     current = session.exec(
         select(FundKeeper).where(
             FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
@@ -473,7 +473,7 @@ def set_keepers(
         history.record_change(
             session,
             home_id=link.home_id,
-            changed_by=owner.id,
+            changed_by=chooser.id,
             entity=ChangeEntity.FUND_KEEPER,
             entity_id=link.id,
             action=ChangeAction.UPDATE,
@@ -493,7 +493,7 @@ def set_keepers(
             history.record_change(
                 session,
                 home_id=link.home_id,
-                changed_by=owner.id,
+                changed_by=chooser.id,
                 entity=ChangeEntity.FUND_KEEPER,
                 entity_id=link.id,
                 action=ChangeAction.CREATE,
@@ -504,7 +504,7 @@ def set_keepers(
                 },
             )
     session.commit()
-    return fund_out(session, fund, owner, month_start(today))
+    return fund_out(session, fund, chooser, month_start(today))
 
 
 def record_groceries(
