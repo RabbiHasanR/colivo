@@ -2905,3 +2905,65 @@ def test_what_is_recorded_for_me_in_another_home_is_never_this_homes(
             "waiting": "0.00",
         }
     ]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: managers choose keepers; anyone records any member's money",
+)
+def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Hijam (manager), Maruf and Babu (members) and Shusil live in Our
+          Flat; nobody keeps the grocery fund
+    WHEN  Hijam makes Shusil the grocery fund's keeper; Maruf records ৳500
+          of Babu's money that Shusil got; Shusil confirms it
+    THEN  the grocery fund's holders start with Shusil, who holds ৳500, and
+          its put in by member has Babu with ৳500 confirmed
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    kept = client.put(
+        f"/api/v1/funds/{funds.grocery.id}/keepers",
+        json={"membership_ids": [str(shusil.id)]},
+    )
+    assert kept.status_code == 200, kept.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    put_in = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(babu.id),
+            "holder_id": str(shusil.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "500.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert put_in.status_code == 201, put_in.text
+    log_in_member(client, redis_client, clock, shusil)
+    confirmed = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert (grocery["holders"][0]["name"], grocery["holders"][0]["cash"]) == (
+        "Shusil",
+        "500.00",
+    )
+    assert grocery["put_in_by"] == [
+        {
+            "member": {"id": str(babu.id), "name": "Babu"},
+            "confirmed": "500.00",
+            "waiting": "0.00",
+        }
+    ]
