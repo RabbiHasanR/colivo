@@ -525,7 +525,7 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B45 — Item lines keep the cursor while typing
 
-- [x] T45.1 web integration — typing "Rice" and "300" into an item line character by character (`typeIn`) keeps the same name and price fields focused, with the full text (a regression test: it fails after the first character today)
+- [x] T45.1 web integration — typing "Rice" and "300" into an item line character by character (`typeIn`) keeps the same name and price fields focused, with the full text (a regression test: it failed after the first character) ✅
 
 ### B46 — A click on an Expenses row opens its entry; no Open column
 

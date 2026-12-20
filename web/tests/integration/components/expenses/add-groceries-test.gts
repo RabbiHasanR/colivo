@@ -3,9 +3,11 @@ import { http, HttpResponse } from 'msw';
 import {
   click,
   fillIn,
+  find,
   findAll,
   render,
   triggerEvent,
+  typeIn,
 } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -559,6 +561,28 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       .dom('[data-test-groceries-amount]')
       .hasValue('')
       .doesNotHaveAttribute('readonly');
+  });
+
+  test('typing in an item line keeps the cursor in that field', async function (assert) {
+    // GIVEN Maruf (a member) opens Add groceries and adds an item line
+    // WHEN  he types "Rice" in its name and "300" in its price, one
+    //       character at a time
+    // THEN  each is still the same field, focused, with the whole text
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries /></template>);
+    await click('[data-test-add-line]');
+
+    for (const [field, text] of [
+      ['[data-test-line="0"] [data-test-line-name]', 'Rice'],
+      ['[data-test-line="0"] [data-test-line-price]', '300'],
+    ] as const) {
+      const typedIn = find(field) as HTMLInputElement;
+      await typeIn(typedIn, text);
+
+      assert.strictEqual(find(field), typedIn, `${field} is the same field`);
+      assert.strictEqual(document.activeElement, typedIn, `${field} has focus`);
+      assert.dom(field).hasValue(text);
+    }
   });
 
   test('saving with items sends them in order, and no amount or items text', async function (assert) {

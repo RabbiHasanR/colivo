@@ -387,7 +387,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           />
         </Field>
       {{/unless}}
-      {{#each this.lines as |line index|}}
+      {{! By position: each keystroke makes a new line object, and by identity
+        its row would be built again, losing the cursor (B45). }}
+      {{#each this.lines key="@index" as |line index|}}
         <div class="flex items-center gap-2" data-test-line={{index}}>
           <div class="min-w-0 flex-1">
             <TextInput
