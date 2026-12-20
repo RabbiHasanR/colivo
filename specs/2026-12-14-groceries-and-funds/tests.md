@@ -572,3 +572,60 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 ### B35 — group 11: another home (404 scoping)
 
 - [x] T35.5 integration — groceries Karim records for Rabbi in Old Fort never show in Our Flat's updates or `put_in_by`; with Old Fort's `X-Colivo-Home` they do ✅
+
+## Group 12 — Keepers, whose money and the Funds name
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › Hijam (a manager) makes Maruf a grocery fund keeper on Settings → Funds; Salma puts Nurul's money in to Maruf
+
+The backend acceptance test: GIVEN Hijam (manager), Maruf and Babu (members) and Shusil; WHEN Hijam sets Shusil as the grocery fund's keeper, Maruf records ৳500 of Babu's money that Shusil got, and Shusil confirms it; THEN the grocery fund's holders start with Shusil, Shusil holds ৳500, and `put_in_by` has Babu with ৳500 confirmed. The web acceptance test doesn't check the holders' order: in MSW it is the mock's; T53.1 proves it.
+
+Tests that change (approved at Gate 2, 20 Dec 2026):
+
+1. `test_api.py` T15.1: the manager case goes; a member only (403). It is T52.2.
+2. `test_api.py:1640` T17.3 (`…someone_else_gave_another_answers_403`): replaced by T54.2.
+3. `test_service.py:1594` (`test_funds_show_each_holders_cash_and_the_total`): the holders are Shusil (keeper), then Hijam and Rabbi, not A to Z.
+4. `put-money-in-test.gts:44` (T16.9): "there is no Who gave it" goes; Whose money is T54.4.
+5. `put-money-in-test.gts:99` (T17.4): rewritten as T54.4; Whose money is for everyone.
+6. `funds-page-test.gts` T23.5 and T29.4: the first card reads Grocery fund.
+7. `app-shell-test.gts:121`: the settings nav reads Funds (T55.2).
+8. Acceptance and cache tests where a plain member opens Expenses answer `GET members` (MSW fails a request with no handler).
+9. Wording only: T13.6's name "a manager or member sees…" reads "someone who can't change keepers…" (the component takes `@canChange`); "Grocery fund tab" in test names and comments reads "Funds tab".
+
+### B52 — The owner and every manager choose fund keepers
+
+- [x] T52.1 integration — `PUT /api/v1/funds/{fund_id}/keepers` by a manager answers 200 with the fund and its keepers
+- [x] T52.2 integration — the same by a member answers 403 (T15.1 changed)
+- [ ] T52.3 unit — a manager removing a keeper who still holds is refused _(not selected: B32's test covers the rule; who removes doesn't change it)_
+- [ ] T52.4 web integration — chips and Save by role _(not selected: the component takes `@canChange`; T13.4 and T13.6 cover both states)_
+- [x] T52.5 web acceptance — a manager opening Settings → Funds sees the "+ name" chips and Save
+
+### B53 — A fund's holders are listed keepers first
+
+- [x] T53.1 unit — `test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z` (keepers Shusil and Babu, manager Hijam, owner Rabbi: Babu, Shusil, Hijam, Rabbi)
+- [ ] T53.2 web integration — Who got it in the API's order _(not selected: the web doesn't sort; T16.9 shows the chips in the order given, none chosen)_
+
+### B54 — Anyone records any current member's money put in
+
+- [ ] T54.1 unit — money put in for another member is credited to them and waits for the holder _(not selected: the service already does it, covered by T16.1 and T17.1; only the router's 403 changes, which T54.2 tests)_
+- [x] T54.2 integration — `POST /api/v1/entries/fund-in` by Maruf naming Babu as the giver and Shusil as the holder answers 201 waiting, `member` Babu, `can_withdraw` true (replaces T17.3)
+- [x] T54.3 unit — `test_money_put_in_for_a_member_who_left_is_refused` (400 "… is no longer a member of this home.", nothing saved)
+- [x] T54.4 web integration — Put money in shows Whose money to a member: me first and chosen, then the others A to Z; choosing Nurul sends `member_id`; leaving me sends none (replaces T17.4)
+- [x] T54.5 web acceptance — a plain member opening Expenses → Funds gets the home's members under Whose money
+
+### B55 — The tab and the settings page are called Funds
+
+- [x] T55.1 web integration — Expenses' tabs read Groceries and Funds (new `expenses-tabs-test.gts`)
+- [x] T55.2 web integration — the settings nav lists Funds at `/settings/funds` (`app-shell-test.gts:121` changed)
+- [x] T55.3 web integration — Settings → Funds' title reads Funds
+
+### B56 — The Funds tab shows the home fund
+
+- [ ] T56.1 web unit — `homeFundNote` _(not selected: moving it to `utils/funds.ts` is a refactor; `home-stats-test.gts` covers its wording and keeps passing)_
+- [x] T56.2 web integration — the Funds tab's Home fund card shows the total and "Rabbi ৳200 · Maruf ৳100"; with nobody holding any, ৳0 and "No payments yet" (loop over cases)
+
+### B35 — group 12: another home (404 scoping)
+
+- [ ] T35.6 integration — another home's fund or member _(not selected: T15.3 and T16.8 answer 404 for another home's fund, keeper and giver; the role change doesn't touch scoping)_
+
+422: neither request shape changes; T15.4 (keepers) and T16.6 (money put in) cover it.
