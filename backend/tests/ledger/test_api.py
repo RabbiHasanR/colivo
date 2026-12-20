@@ -2936,10 +2936,6 @@ def test_what_is_recorded_for_me_in_another_home_is_never_this_homes(
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: managers choose keepers; anyone records any member's money",
-)
 def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member(
     client: TestClient,
     session: Session,
