@@ -205,7 +205,7 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await maruf.goto('/expenses');
   await maruf
     .locator('[data-test-entry]', { hasText: 'Rice, Oil' })
-    .locator('[data-test-open-entry]')
+    .locator('[data-test-entry-link]')
     .click();
   await maruf.locator('[data-test-edit-entry]').click();
   await maruf
@@ -237,7 +237,7 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await rabbi.goto('/expenses');
   await rabbi
     .locator('[data-test-entry]', { hasText: 'Rice, dal' })
-    .locator('[data-test-open-entry]')
+    .locator('[data-test-entry-link]')
     .click();
   await rabbi.locator('[data-test-delete-entry]').click();
   const deleted = answered(rabbi, 'POST', 'entries/');

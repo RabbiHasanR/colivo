@@ -1,7 +1,10 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
+import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
@@ -19,7 +22,7 @@ import { formatTaka } from '../../utils/money';
 import { fundOf } from '../../utils/funds';
 import { monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
-import { buttonClasses } from '../ui/button';
+import { onOwnControl } from '../../utils/rows';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -33,8 +36,6 @@ const HEAD =
 const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 /** The toolbar's drop-downs: 40px, as the design's filters. */
 const FILTER = 'h-10! w-auto! text-sm!';
-/** A row's Open: a link to its page, looking like the design's link button. */
-const OPEN = buttonClasses('link');
 
 const STATUSES: SelectOption[] = [
   { value: '', label: 'Any status' },
@@ -59,6 +60,7 @@ interface GroceriesPageSignature {
 export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
+  @service declare router: RouterService;
   @service declare session: SessionService;
 
   readonly sources = SOURCE_FILTERS;
@@ -114,6 +116,12 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
   }
 
   paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
+
+  /** A click on a row opens its entry, unless on its own buttons (B46). */
+  @action openEntry(entry: Entry, event: Event): void {
+    if (onOwnControl(event)) return;
+    this.router.transitionTo('authenticated.expenses.entry', entry.id);
+  }
 
   @action filterBy(field: keyof EntryFilters, value: string): void {
     this.filters = { ...this.filters, [field]: value };
@@ -181,21 +189,24 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                   <th scope="col" class={{HEAD}}>Paid from</th>
                   <th scope="col" class="{{HEAD}} text-right">Amount</th>
                   <th scope="col" class={{HEAD}}>Status</th>
-                  <th scope="col" class={{HEAD}}><span
-                      class="sr-only"
-                    >Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {{#each this.rows as |entry|}}
+                  {{! The items are the link, for keyboards and screen readers. }}
+                  {{! template-lint-disable no-invalid-interactive }}
                   <tr
-                    class="border-t border-divider"
+                    class="cursor-pointer border-t border-divider hover:bg-page"
                     data-test-entry={{entry.id}}
+                    {{on "click" (fn this.openEntry entry)}}
                   >
                     <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
-                    <td class="{{CELL}} whitespace-normal">{{itemsText
-                        entry
-                      }}</td>
+                    <td class="{{CELL}} whitespace-normal"><LinkTo
+                        @route="authenticated.expenses.entry"
+                        @model={{entry.id}}
+                        class="hover:underline"
+                        data-test-entry-link
+                      >{{itemsText entry}}</LinkTo></td>
                     <td class={{CELL}}>{{firstName entry.member.name}}</td>
                     <td class={{CELL}}>{{this.paidFrom entry}}</td>
                     <td class="{{CELL}} text-right">{{formatTaka
@@ -205,16 +216,6 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                       <span class="flex flex-col items-start gap-1.5">
                         <EntryStatus @entry={{entry}} />
                         <EntryActions @entry={{entry}} />
-                      </span>
-                    </td>
-                    <td class="{{CELL}} text-right">
-                      <span class="flex items-center justify-end">
-                        <LinkTo
-                          @route="authenticated.expenses.entry"
-                          @model={{entry.id}}
-                          class={{OPEN}}
-                          data-test-open-entry={{entry.id}}
-                        >Open</LinkTo>
                       </span>
                     </td>
                   </tr>
@@ -231,7 +232,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     <td class="{{CELL}} text-right">{{formatTaka
                         this.entries.month.total
                       }}</td>
-                    <td colspan="2"></td>
+                    <td></td>
                   </tr>
                 </tfoot>
               {{/if}}

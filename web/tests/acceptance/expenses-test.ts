@@ -5,7 +5,16 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { HIJAM, entriesMonth, entry } from 'colivo-web/tests/helpers/entries';
+import {
+  ENTRY_ID,
+  HIJAM,
+  decideEntryApi,
+  entriesApi,
+  entriesMonth,
+  entry,
+  entryApi,
+  historyRow,
+} from 'colivo-web/tests/helpers/entries';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
 
 const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
@@ -13,6 +22,40 @@ const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
 module('Acceptance | expenses', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
+
+  test("a click on a row opens its entry's page", async function (assert) {
+    // GIVEN Maruf (a member) is logged in; December lists his ৳450 of
+    //       groceries
+    // WHEN  he clicks the row, away from its buttons
+    // THEN  the entry's page opens
+    worker.use(
+      loggedInAs('member'),
+      entriesApi(entriesMonth({ entries: [entry()] })),
+      entryApi(entry({ history: [historyRow()] })),
+    );
+    await visit('/expenses');
+
+    await click(`[data-test-entry="${ENTRY_ID}"]`);
+
+    assert.strictEqual(currentURL(), `/expenses/entries/${ENTRY_ID}`);
+  });
+
+  test("a row's own Withdraw withdraws it and stays on Expenses", async function (assert) {
+    // GIVEN Maruf (a member) is logged in; his ৳450 of groceries wait
+    // WHEN  he presses the row's Withdraw
+    // THEN  it is withdrawn and Expenses stays open
+    worker.use(
+      loggedInAs('member'),
+      entriesApi(entriesMonth({ entries: [entry({ can_withdraw: true })] })),
+      decideEntryApi(entry({ status: 'withdrawn' })),
+    );
+    await visit('/expenses');
+
+    await click(`[data-test-withdraw-entry="${ENTRY_ID}"]`);
+
+    assert.strictEqual(currentURL(), '/expenses');
+    assert.dom(`[data-test-entry="${ENTRY_ID}"]`).includesText('Withdrawn');
+  });
 
   test("the month picker shows another month's groceries", async function (assert) {
     // GIVEN Maruf (a member) is logged in; December has no groceries yet,

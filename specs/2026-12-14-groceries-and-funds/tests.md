@@ -529,9 +529,9 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B46 — A click on an Expenses row opens its entry; no Open column
 
-- [x] T46.1 web acceptance — on Expenses, a click on a row's Amount cell opens `/expenses/entries/:id`
-- [x] T46.2 web acceptance — a click on the row's own Withdraw withdraws it and stays on Expenses (the `onOwnControl` guard)
-- [x] T46.3 web integration — the row's items are a link to `/expenses/entries/:id`, and the row has no Open link (replaces the assertion at `groceries-page-test.gts:153`)
+- [x] T46.1 web acceptance — on Expenses, a click on a row (away from its buttons) opens `/expenses/entries/:id` ✅
+- [x] T46.2 web acceptance — a click on the row's own Withdraw withdraws it and stays on Expenses (the `onOwnControl` guard) ✅
+- [x] T46.3 web integration — the row's items are a link to `/expenses/entries/:id`, and the row has no Open link (replaces the assertion at `groceries-page-test.gts:153`) ✅
 
 ### B47 — The entry page shows the receipt as a picture
 

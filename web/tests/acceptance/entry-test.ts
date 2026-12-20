@@ -83,7 +83,7 @@ module('Acceptance | entry page', function (hooks) {
     );
 
     await visit('/expenses');
-    await click(`[data-test-open-entry="${waiting.id}"]`);
+    await click(`[data-test-entry="${waiting.id}"] [data-test-entry-link]`);
     await click('[data-test-edit-entry]');
     await fillIn('[data-test-groceries-amount]', '400');
     await fillIn('[data-test-groceries-reason]', 'typo');

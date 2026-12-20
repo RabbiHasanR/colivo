@@ -138,10 +138,10 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
     ]);
   });
 
-  test("a row's Open opens the entry's page", async function (assert) {
+  test("a row's items are the link to its page; there is no Open", async function (assert) {
     // GIVEN December lists Maruf's ৳450 of groceries
     // WHEN  Expenses shows the month
-    // THEN  the row's Open goes to the entry's page
+    // THEN  the row's items link to the entry's page, and it has no Open
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     worker.use(entriesApi(entriesMonth({ entries: [entry()] })));
     this.owner.lookup('service:session').me = me('member');
@@ -150,8 +150,10 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
     await render(<template><GroceriesPage /></template>);
 
     assert
-      .dom(`[data-test-open-entry="${ENTRY_ID}"]`)
+      .dom(`[data-test-entry="${ENTRY_ID}"] [data-test-entry-link]`)
+      .hasText('Potatoes, onions, eggs')
       .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
+    assert.dom('[data-test-open-entry]').doesNotExist();
   });
 
   test('a row with priced items names them', async function (assert) {
