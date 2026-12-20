@@ -615,9 +615,9 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 
 ### B55 — The tab and the settings page are called Funds
 
-- [x] T55.1 web integration — Expenses' tabs read Groceries and Funds (new `expenses-tabs-test.gts`)
-- [x] T55.2 web integration — the settings nav lists Funds at `/settings/funds` (`app-shell-test.gts:121` changed)
-- [x] T55.3 web integration — Settings → Funds' title reads Funds
+- [x] T55.1 web integration — Expenses' tabs read Groceries and Funds (new `expenses-tabs-test.gts`) ✅
+- [x] T55.2 web integration — the settings nav lists Funds at `/settings/funds` (`app-shell-test.gts:121` changed) ✅
+- [x] T55.3 web integration — Settings → Funds' title reads Funds ✅
 
 ### B56 — The Funds tab shows the home fund
 

@@ -7,7 +7,7 @@ import type { ExpensesModel } from '../expenses';
 
 /**
  * Hand over cash (B30), with Expenses' funds: only a holder of either fund
- * hands cash over, so anyone else lands on the Grocery fund tab.
+ * hands cash over, so anyone else lands on the Funds tab.
  */
 export default class AuthenticatedExpensesHandoverRoute extends Route {
   @service declare router: RouterService;

@@ -15,7 +15,7 @@ Router.map(function () {
     // The meal grid (Phase 3), a month at a time: `?month=2026-11-01`.
     this.route('meals');
     // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its tabs
-    // are Groceries (the index) and the Grocery fund (group 4); Give money
+    // are Groceries (the index) and Funds (group 4); Give money
     // for groceries (group 5) reads the same funds and members.
     this.route('expenses', function () {
       this.route('funds');

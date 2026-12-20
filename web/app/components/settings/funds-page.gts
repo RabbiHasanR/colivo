@@ -51,7 +51,7 @@ interface FundsPageSignature {
 }
 
 /**
- * Home settings → Grocery fund (colivo-design/web/WebSetGroceryFund.html):
+ * Home settings → Funds (colivo-design/web/WebSetGroceryFund.html):
  * the owner and managers choose each fund's keepers (B52); members read them.
  */
 export default class FundsPage extends Component<FundsPageSignature> {
@@ -120,7 +120,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
     <header class="flex flex-col gap-1">
       <p class="text-[13px] text-muted">Home settings · shared cash kept aside
         for shopping</p>
-      <h1 class="text-3xl font-semibold">Grocery fund</h1>
+      <h1 class="text-3xl font-semibold">Funds</h1>
     </header>
     <Card class="flex min-w-0 flex-col gap-3 p-4" aria-labelledby="funds-title">
       <h2 id="funds-title" class="font-sans text-base font-semibold">Grocery

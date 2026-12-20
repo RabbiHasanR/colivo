@@ -52,7 +52,7 @@ interface FundsPageSignature {
 }
 
 /**
- * Expenses · Grocery fund (colivo-design/web/WebGroceryFund.html): the cash
+ * Expenses · Funds (colivo-design/web/WebGroceryFund.html): the cash
  * in the fund, who holds it, and the month's money put in and spent (B23).
  */
 export default class FundsPage extends Component<FundsPageSignature> {

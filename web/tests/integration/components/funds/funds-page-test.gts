@@ -22,12 +22,12 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("the Grocery fund tab shows the cash, who holds it and the month's money in and out", async function (assert) {
+  test("the Funds tab shows the cash, who holds it and the month's money in and out", async function (assert) {
     // GIVEN December: the grocery fund holds ৳140 and is running low (Shusil,
     //       a keeper, holds ৳140; Rabbi, the owner, ৳0); Maruf put ৳2,000
     //       in; Hijam spent ৳620 from it (confirmed) and Rabbi ৳740
     //       (waiting); the home fund is Rabbi's ৳3,120
-    // WHEN  the Grocery fund tab shows December
+    // WHEN  the Funds tab shows December
     // THEN  the cards read In the fund ৳140 Running low, Put in this month
     //       ৳2,000 and Spent this month ৳1,360; Who holds the funds lists
     //       each fund's holders, roles and cash with its total; the money
@@ -140,12 +140,12 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     ]);
   });
 
-  test('the Grocery fund tab shows the grocery money with shoppers', async function (assert) {
+  test('the Funds tab shows the grocery money with shoppers', async function (assert) {
     // GIVEN Shusil (a keeper) holds ৳140, running low; given for groceries:
     //       Hijam ৳500 on 10 Dec, ৳420 spent (waiting) and handing the ৳80
     //       left back; Maruf ৳500 on 11 Dec, not spent; Rabbi ৳1,450 on
     //       2 Dec, all spent
-    // WHEN  the Grocery fund tab shows December
+    // WHEN  the Funds tab shows December
     // THEN  In the fund reads ৳140 and With shoppers "৳580 Hijam and
     //       Maruf"; Who holds the funds adds Hijam's ৳80 and Maruf's ৳500,
     //       "not spent", for a total of ৳720; With shoppers lists each
@@ -234,7 +234,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   for (const [who, person, role, links] of viewers) {
     test(`Give for groceries shows for a grocery fund holder only (${who})`, async function (assert) {
       // GIVEN Rabbi (owner) and Shusil (keeper) hold the grocery fund
-      // WHEN  ${who} sees the Grocery fund tab and the "you hold" card
+      // WHEN  ${who} sees the Funds tab and the "you hold" card
       // THEN  ${links ? 'both have Give for groceries, opening Give money' : 'neither has Give for groceries'}
       worker.use(
         ...fundsApi([
@@ -291,7 +291,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   for (const [who, person, shown, sees] of handers) {
     test(`Hand over cash shows for a holder of either fund only (${who})`, async function (assert) {
       // GIVEN ${who}
-      // WHEN  they see the Grocery fund tab
+      // WHEN  they see the Funds tab
       // THEN  ${sees ? 'Hand over cash opens Hand over cash' : 'there is no Hand over cash'}
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       this.owner.lookup('service:session').me = me('member', {
@@ -314,7 +314,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
   test("a holder's row says who their waiting handover goes to", async function (assert) {
     // GIVEN Hijam Shusil holds ৳1,000, all of it handing to Rabbi, waiting
-    // WHEN  I see the Grocery fund tab
+    // WHEN  I see the Funds tab
     // THEN  Hijam's row reads "Fund keeper · handing ৳1,000 to Rabbi, waiting"
     this.owner.lookup('service:session').me = me('owner');
     this.owner.lookup('service:funds').shown = [
@@ -341,7 +341,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
   test('my own With shoppers row has Hand back; the others do not', async function (assert) {
     // GIVEN Shusil gave me (Maruf) ৳500 and Hijam ৳300 for groceries
-    // WHEN  I see the Grocery fund tab, and press Hand back on my row
+    // WHEN  I see the Funds tab, and press Hand back on my row
     // THEN  only my row has Hand back, and it opens the hand-back dialog
     this.owner.lookup('service:session').me = me('member', {
       id: MARUF.id,
@@ -370,7 +370,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
   test('a spend of priced items names them', async function (assert) {
     // GIVEN Hijam spent ৳900.50 of the grocery fund on Rice, Oil and Chicken
-    // WHEN  the Grocery fund tab shows December
+    // WHEN  the Funds tab shows December
     // THEN  the spend's row reads "Rice, Oil, Chicken"
     worker.use(
       ...fundsApi([

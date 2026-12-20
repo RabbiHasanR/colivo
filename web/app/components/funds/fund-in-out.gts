@@ -15,7 +15,7 @@ const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 /**
  * Home's "Grocery fund in and out" (colivo-design/web/WebKeeperHome.html),
  * for a holder only (B24): the month's spends and money put in, latest
- * first, with Details › to the Grocery fund tab.
+ * first, with Details › to the Funds tab.
  */
 export default class FundInOut extends Component {
   @service declare funds: FundsService;

@@ -118,7 +118,7 @@ module('Integration | Component | layout/app-shell', function (hooks) {
         ['Members', '/members'],
         ['Home rules', '/settings/rules'],
         ['Bills', '/settings/bills'],
-        ['Grocery fund', '/settings/funds'],
+        ['Funds', '/settings/funds'],
         ['Contacts', '/contacts'],
       ]);
     });

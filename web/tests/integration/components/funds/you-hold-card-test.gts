@@ -29,7 +29,7 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
     // THEN  the card reads "Grocery fund · you hold ৳140" and that it runs
     //       low; I spent from the fund opens Expenses; the in and out lists
     //       the spends and the money put in, latest first; Details › opens
-    //       the Grocery fund tab; + Money put in opens its form
+    //       the Funds tab; + Money put in opens its form
     const putIn = entry({
       id: 'put-in',
       kind: 'fund_in',

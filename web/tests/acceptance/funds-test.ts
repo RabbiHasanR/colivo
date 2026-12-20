@@ -55,7 +55,7 @@ module('Acceptance | funds', function (hooks) {
 
   test('acceptance: the owner adds a fund keeper on Settings → Funds', async function (assert) {
     // GIVEN the owner is logged in; nobody keeps either fund
-    // WHEN  on Home settings → Grocery fund he presses "+ Maruf" under the
+    // WHEN  on Home settings → Funds he presses "+ Maruf" under the
     //       grocery fund's keepers and saves
     // THEN  one save is sent, for the grocery fund, with Maruf; his chip
     //       reads "✓ Maruf"; the funds are not read again
@@ -133,7 +133,7 @@ module('Acceptance | funds', function (hooks) {
   test('acceptance: a member puts money in, the keeper confirms it and spends from the fund', async function (assert) {
     // GIVEN Shusil keeps the grocery fund and holds nothing; Maruf (a
     //       member) is logged in
-    // WHEN  on Expenses → Grocery fund Maruf puts in ৳2,000, naming Shusil
+    // WHEN  on Expenses → Funds Maruf puts in ৳2,000, naming Shusil
     //       as the one who got it, with a receipt; he logs out, Shusil logs
     //       in, confirms it from Home's Needs you, and from "I spent from the
     //       fund" adds ৳450 of groceries paid from the grocery fund
@@ -399,7 +399,7 @@ module('Acceptance | funds', function (hooks) {
 
   test('acceptance: a keeper hands cash to the owner, who confirms, then removes the keeper', async function (assert) {
     // GIVEN Shusil keeps the grocery fund, holds ৳1,000 and is logged in
-    // WHEN  on Expenses → Grocery fund Shusil presses Hand over cash and
+    // WHEN  on Expenses → Funds Shusil presses Hand over cash and
     //       sends ৳1,000 to Rabbi, then logs out; the owner logs in,
     //       confirms it from Needs you, and on Settings → Funds takes
     //       Shusil's keeping away and saves
@@ -516,10 +516,10 @@ module('Acceptance | funds', function (hooks) {
     assert.deepEqual(kept, { [GROCERY_FUND_ID]: [] });
   });
 
-  test('a member who holds no fund opening Give money lands on the Grocery fund tab', async function (assert) {
+  test('a member who holds no fund opening Give money lands on the Funds tab', async function (assert) {
     // GIVEN Shusil keeps the grocery fund; Maruf, a member, keeps none
     // WHEN  Maruf opens /expenses/give
-    // THEN  he is on Expenses → Grocery fund, with no Give for groceries
+    // THEN  he is on Expenses → Funds, with no Give for groceries
     worker.use(
       loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
       entriesApi(),
@@ -538,10 +538,10 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-give-for-groceries]').doesNotExist();
   });
 
-  test('a member who holds no fund opening Hand over cash lands on the Grocery fund tab', async function (assert) {
+  test('a member who holds no fund opening Hand over cash lands on the Funds tab', async function (assert) {
     // GIVEN Shusil keeps the grocery fund; Maruf, a member, holds no fund
     // WHEN  Maruf opens /expenses/handover
-    // THEN  they are on Expenses → Grocery fund, with no Hand over cash
+    // THEN  they are on Expenses → Funds, with no Hand over cash
     worker.use(
       loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
       entriesApi(),

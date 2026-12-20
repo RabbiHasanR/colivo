@@ -99,11 +99,11 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-entries-total]').hasText('November total ৳620');
   });
 
-  test('the Groceries and Grocery fund tabs keep the chosen month', async function (assert) {
+  test('the Groceries and Funds tabs keep the chosen month', async function (assert) {
     // GIVEN Maruf (a member) is logged in
-    // WHEN  on Expenses he picks November 2026, opens the Grocery fund tab,
+    // WHEN  on Expenses he picks November 2026, opens the Funds tab,
     //       then Groceries again
-    // THEN  the Grocery fund tab shows November and read November's funds;
+    // THEN  the Funds tab shows November and read November's funds;
     //       Groceries still shows November
     const log = requestLog();
     worker.use(

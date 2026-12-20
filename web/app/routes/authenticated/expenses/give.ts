@@ -7,7 +7,7 @@ import type { ExpensesModel } from '../expenses';
 
 /**
  * Give money for groceries (B25), with Expenses' funds and members: only a
- * grocery fund holder gives, so anyone else lands on the Grocery fund tab.
+ * grocery fund holder gives, so anyone else lands on the Funds tab.
  */
 export default class AuthenticatedExpensesGiveRoute extends Route {
   @service declare router: RouterService;

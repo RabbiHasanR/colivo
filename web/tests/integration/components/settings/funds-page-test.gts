@@ -27,6 +27,21 @@ module('Integration | Component | settings/funds-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
+  test('the page is called Funds', async function (assert) {
+    // GIVEN both funds
+    // WHEN  Settings → Funds is shown
+    // THEN  its title reads Funds (B55)
+    const funds = [groceryFund(), homeFund()];
+
+    await render(
+      <template>
+        <FundsPage @funds={{funds}} @members={{PEOPLE}} @canChange={{false}} />
+      </template>,
+    );
+
+    assert.dom('h1').hasText('Funds');
+  });
+
   test("the owner sees each fund's keepers and the members to add, and toggles them", async function (assert) {
     // GIVEN Maruf keeps the grocery fund; Shusil and Maruf are members,
     //       Hijam a manager

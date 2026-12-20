@@ -77,7 +77,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
     return month ? monthName(month) : '';
   }
 
-  /** The month's groceries: money put in shows on the Grocery fund tab. */
+  /** The month's groceries: money put in shows on the Funds tab. */
   get groceries(): Entry[] {
     return (this.entries.month?.entries ?? []).filter(
       (entry) => entry.kind === 'grocery',
