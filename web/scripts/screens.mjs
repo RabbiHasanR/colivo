@@ -520,9 +520,11 @@ const API = {
       keepers: [{ id: 'm3', name: 'Maruf' }],
       total: '140.00',
       running_low: true,
+      // Keepers first, then the owner and managers, as the API lists them
+      // (group 12).
       holders: [
-        holder(HIJAM, 'manager', '0.00'),
         holder(MARUF, 'keeper', '140.00'),
+        holder(HIJAM, 'manager', '0.00'),
         holder(RABBI, 'owner', '0.00'),
       ],
       put_in: [
@@ -1251,8 +1253,8 @@ const HANDOVER_FUNDS = [
     keepers: [{ id: 'm3', name: 'Maruf' }],
     total: '4120.00',
     holders: [
-      holder(HIJAM, 'manager', '0.00'),
       holder(MARUF, 'keeper', '1000.00'),
+      holder(HIJAM, 'manager', '0.00'),
       holder(RABBI, 'owner', '3120.00'),
     ],
   }),
@@ -1264,12 +1266,12 @@ const HANDING_FUNDS = [
   {
     ...HANDOVER_FUNDS[1],
     holders: [
-      holder(HIJAM, 'manager', '0.00'),
       holder(MARUF, 'keeper', '1000.00', {
         locked: '1000.00',
         can_spend: '0.00',
         handing_to: [{ id: 'm1', name: 'Rabbi Hasan' }],
       }),
+      holder(HIJAM, 'manager', '0.00'),
       holder(RABBI, 'owner', '3120.00'),
     ],
   },
@@ -1314,6 +1316,11 @@ const PAGES = [
     height: 1300,
   },
   { ...asMember('expenses-funds', '/expenses/funds'), height: 1300 },
+  // Group 12: Put money in asks whose money it is, me first.
+  {
+    ...asMember('expenses-put-money-in', '/expenses/funds'),
+    click: '[data-test-put-money-in]',
+  },
   {
     ...asMember('expenses-fund-pocket', '/expenses'),
     height: 1000,
