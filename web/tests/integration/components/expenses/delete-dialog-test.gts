@@ -16,13 +16,14 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('Delete sends the chosen reason and note, and closes', async function (assert) {
+  test('Delete sends the chosen reason and note, then says it is deleted', async function (assert) {
     // GIVEN Maruf's ৳450 of groceries wait
     // WHEN  I open Delete, choose Wrong amount, write "Was ৳405" and press
     //       Delete
     // THEN  the dialog offers Entered twice, Wrong amount, Wrong date and
     //       Other, and says "It leaves every total. Its history keeps
-    //       it."; it sends Wrong amount with the note, then closes
+    //       it."; it sends Wrong amount with the note, then says the
+    //       entry is deleted (the page goes on), not just closed
     const sent: DeleteFields[] = [];
     worker.use(
       deleteEntryApi(
@@ -33,9 +34,15 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
     const waiting = entry({ can_delete: true });
     let closed = 0;
     const close = () => closed++;
+    let deleted = 0;
+    const onDeleted = () => deleted++;
     await render(
       <template>
-        <DeleteDialog @entry={{waiting}} @onClose={{close}} />
+        <DeleteDialog
+          @entry={{waiting}}
+          @onClose={{close}}
+          @onDeleted={{onDeleted}}
+        />
       </template>,
     );
 
@@ -53,7 +60,8 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
     await click('[data-test-delete-send]');
 
     assert.deepEqual(sent, [{ reason: 'wrong_amount', note: 'Was ৳405' }]);
-    assert.strictEqual(closed, 1);
+    assert.strictEqual(deleted, 1);
+    assert.strictEqual(closed, 0);
   });
 
   test('Cancel sends nothing', async function (assert) {
@@ -65,9 +73,14 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
     const waiting = entry({ can_delete: true });
     let closed = 0;
     const close = () => closed++;
+    const deleted = () => assert.ok(false, 'nothing is deleted');
     await render(
       <template>
-        <DeleteDialog @entry={{waiting}} @onClose={{close}} />
+        <DeleteDialog
+          @entry={{waiting}}
+          @onClose={{close}}
+          @onDeleted={{deleted}}
+        />
       </template>,
     );
 
@@ -93,6 +106,7 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
     const waiting = entry({ can_delete: true });
     let closed = 0;
     const close = () => closed++;
+    const deleted = () => assert.ok(false, 'nothing is deleted');
 
     for (const [status, words] of refusals) {
       worker.use(
@@ -107,7 +121,11 @@ module('Integration | Component | expenses/delete-dialog', function (hooks) {
       );
       await render(
         <template>
-          <DeleteDialog @entry={{waiting}} @onClose={{close}} />
+          <DeleteDialog
+            @entry={{waiting}}
+            @onClose={{close}}
+            @onDeleted={{deleted}}
+          />
         </template>,
       );
 

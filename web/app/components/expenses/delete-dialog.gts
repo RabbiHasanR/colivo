@@ -30,7 +30,10 @@ const reasonClasses = (chosen: boolean): string =>
 interface DeleteDialogSignature {
   Args: {
     entry: Entry;
+    /** Cancel: nothing was deleted. */
     onClose: () => void;
+    /** The entry is deleted (B49). */
+    onDeleted: () => void;
   };
 }
 
@@ -69,7 +72,7 @@ export default class DeleteDialog extends Component<DeleteDialogSignature> {
       if (!this.refusal) throw error;
       return;
     }
-    this.args.onClose();
+    this.args.onDeleted();
   }
 
   <template>

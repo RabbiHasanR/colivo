@@ -547,8 +547,8 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B49 — A delete goes to Expenses
 
-- [x] T49.1 web integration — the delete dialog calls `@onDeleted` after a successful delete, not `@onClose` (the changed test)
-- [x] T49.2 web acceptance — after Delete on the entry page, the URL is `/expenses?month=2026-11-01` and the row is gone (the changed `entry-test.ts` steps)
+- [x] T49.1 web integration — the delete dialog calls `@onDeleted` after a successful delete, not `@onClose` (the changed test) ✅
+- [x] T49.2 web acceptance — after Delete on the entry page, the URL is `/expenses?month=2026-11-01` and the row is gone (the changed `entry-test.ts` steps) ✅
 - [ ] T49.3 web integration — a refused delete stays in the dialog _(not selected: `delete-dialog-test.gts`'s refusal case already covers it)_
 
 ### B50 — Your entries: what someone else recorded for me

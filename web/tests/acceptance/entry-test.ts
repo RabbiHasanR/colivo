@@ -30,8 +30,8 @@ module('Acceptance | entry page', function (hooks) {
     //       deletes
     // THEN  the edit sends the amount and the reason; the page shows ৳400
     //       and the history "Amount ৳450 → ৳400" with "typo"; the delete
-    //       sends Entered twice; the page reads "Deleted · Entered twice";
-    //       back on Expenses the row is gone
+    //       sends Entered twice and lands on December's Expenses, where
+    //       the row is gone
     const waiting = entry({
       can_withdraw: true,
       can_edit: true,
@@ -59,7 +59,14 @@ module('Acceptance | entry page', function (hooks) {
     const deletes: DeleteFields[] = [];
     worker.use(
       loggedInAs('member'),
-      entriesApi(entriesMonth({ entries: [waiting] })),
+      // As the API: a deleted entry is no longer listed (B42).
+      http.get('*/api/v1/entries', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: entriesMonth({ entries: deletes.length ? [] : [waiting] }),
+        }),
+      ),
       entryApi({ ...waiting, history: [created], spendable }),
       editEntryApi(edited, edits),
       deleteEntryApi(
@@ -104,10 +111,7 @@ module('Acceptance | entry page', function (hooks) {
     await click('[data-test-delete-send]');
 
     assert.deepEqual(deletes, [{ reason: 'entered_twice', note: null }]);
-    assert
-      .dom('[data-test-entry-page] [data-test-entry-status]')
-      .hasText('Deleted · Entered twice');
-    await visit('/expenses');
+    assert.strictEqual(currentURL(), '/expenses?month=2026-12-01');
     assert.dom(`[data-test-entry="${waiting.id}"]`).doesNotExist();
   });
 

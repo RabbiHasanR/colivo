@@ -4,6 +4,7 @@ import { action } from '@ember/object';
 import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
+import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
@@ -44,6 +45,7 @@ const when = (row: HistoryRow): string => dayTime(row.at, DEFAULT_TIME_ZONE);
  */
 export default class EntryPage extends Component {
   @service declare entries: EntriesService;
+  @service declare router: RouterService;
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
 
@@ -89,6 +91,14 @@ export default class EntryPage extends Component {
 
   @action delete(open: boolean): void {
     this.deleting = open;
+  }
+
+  /** Deleted: back to Expenses at its month, where it is gone (B49). */
+  @action deleted(): void {
+    this.deleting = false;
+    this.router.transitionTo('authenticated.expenses.index', {
+      queryParams: { month: this.month },
+    });
   }
 
   /** A photo shows as itself; a PDF, the other kind, as a tile (B47). */
@@ -252,7 +262,11 @@ export default class EntryPage extends Component {
         </FormDialog>
       {{/if}}
       {{#if this.deleting}}
-        <DeleteDialog @entry={{this.entry}} @onClose={{fn this.delete false}} />
+        <DeleteDialog
+          @entry={{this.entry}}
+          @onClose={{fn this.delete false}}
+          @onDeleted={{this.deleted}}
+        />
       {{/if}}
     {{/if}}
   </template>
