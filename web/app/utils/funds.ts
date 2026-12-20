@@ -230,3 +230,18 @@ export function leftText(shopper: Given): string {
 export function handingBackText(amount: string): string {
   return `${formatTaka(amount)} handing back · waiting`;
 }
+
+/**
+ * Who holds the home fund, for its stat card on Home and the Funds tab
+ * (B36, B56): "Rabbi ৳200 · Maruf ৳100", or "No payments yet" while nobody
+ * holds any.
+ */
+export function homeFundNote(
+  fund: { holders: Array<{ name: string; cash: string }> } | undefined,
+): string {
+  const holders = (fund?.holders ?? []).filter((each) => !isNone(each.cash));
+  if (!holders.length) return 'No payments yet';
+  return holders
+    .map((each) => `${firstName(each.name)} ${formatTaka(each.cash)}`)
+    .join(' · ');
+}

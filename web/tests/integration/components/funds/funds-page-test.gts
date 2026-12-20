@@ -28,7 +28,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     //       in; Hijam spent ৳620 from it (confirmed) and Rabbi ৳740
     //       (waiting); the home fund is Rabbi's ৳3,120
     // WHEN  the Funds tab shows December
-    // THEN  the cards read In the fund ৳140 Running low, Put in this month
+    // THEN  the cards read Grocery fund ৳140 Running low, Put in this month
     //       ৳2,000 and Spent this month ৳1,360; Who holds the funds lists
     //       each fund's holders, roles and cash with its total; the money
     //       put in is "credited to Maruf"; Rabbi's spend is Waiting
@@ -99,7 +99,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       );
     assert
       .dom('[data-test-fund-card="in"]')
-      .hasText('In the fund ৳140 Running low');
+      .hasText('Grocery fund ৳140 Running low');
     assert
       .dom('[data-test-fund-card="put-in"]')
       .hasText('Put in this month ৳2,000');
@@ -140,13 +140,53 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     ]);
   });
 
+  for (const { name, holders, total, value, note } of [
+    {
+      name: 'who holds it',
+      holders: [
+        holder(owner, '200.00', 'owner'),
+        holder(MARUF, '100.00'),
+        holder(SHUSIL, '0.00'),
+      ],
+      total: '300.00',
+      value: '৳300',
+      note: 'Rabbi ৳200 · Maruf ৳100',
+    },
+    {
+      name: 'no payments yet',
+      holders: [holder(owner, '0.00', 'owner')],
+      total: '0.00',
+      value: '৳0',
+      note: 'No payments yet',
+    },
+  ]) {
+    test(`the Funds tab's Home fund card shows its total and ${name}`, async function (assert) {
+      // GIVEN the home fund holds ${value}: ${note}
+      // WHEN  the Funds tab is shown
+      // THEN  its Home fund card reads ${value} with "${note}" (B56)
+      worker.use(...fundsApi([groceryFund(), homeFund({ total, holders })]));
+      this.owner.lookup('service:session').me = me('owner');
+      const funds = this.owner.lookup('service:funds');
+      funds.show(await funds.list('2026-12-01'), '2026-12-01');
+
+      await render(<template><FundsPage /></template>);
+
+      assert
+        .dom('[data-test-fund-card="home"] [data-test-stat-value]')
+        .hasText(value);
+      assert
+        .dom('[data-test-fund-card="home"] [data-test-stat-note]')
+        .hasText(note);
+    });
+  }
+
   test('the Funds tab shows the grocery money with shoppers', async function (assert) {
     // GIVEN Shusil (a keeper) holds ৳140, running low; given for groceries:
     //       Hijam ৳500 on 10 Dec, ৳420 spent (waiting) and handing the ৳80
     //       left back; Maruf ৳500 on 11 Dec, not spent; Rabbi ৳1,450 on
     //       2 Dec, all spent
     // WHEN  the Funds tab shows December
-    // THEN  In the fund reads ৳140 and With shoppers "৳580 Hijam and
+    // THEN  Grocery fund reads ৳140 and With shoppers "৳580 Hijam and
     //       Maruf"; Who holds the funds adds Hijam's ৳80 and Maruf's ৳500,
     //       "not spent", for a total of ৳720; With shoppers lists each
     //       shopper's given, spent and left, or Settled
@@ -190,7 +230,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       ].map((cell) => findAll(cell)[0]?.textContent?.trim());
     assert
       .dom('[data-test-fund-card="in"]')
-      .hasText('In the fund ৳140 Running low');
+      .hasText('Grocery fund ৳140 Running low');
     assert
       .dom('[data-test-fund-card="with-shoppers"]')
       .hasText('With shoppers ৳580 Hijam and Maruf');

@@ -622,7 +622,7 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 ### B56 — The Funds tab shows the home fund
 
 - [ ] T56.1 web unit — `homeFundNote` _(not selected: moving it to `utils/funds.ts` is a refactor; `home-stats-test.gts` covers its wording and keeps passing)_
-- [x] T56.2 web integration — the Funds tab's Home fund card shows the total and "Rabbi ৳200 · Maruf ৳100"; with nobody holding any, ৳0 and "No payments yet" (loop over cases)
+- [x] T56.2 web integration — the Funds tab's Home fund card shows the total and "Rabbi ৳200 · Maruf ৳100"; with nobody holding any, ৳0 and "No payments yet" (loop over cases) ✅
 
 ### B35 — group 12: another home (404 scoping)
 

@@ -15,6 +15,7 @@ import {
   handingBackText,
   heldBy,
   holderText,
+  homeFundNote,
   isNone,
   leftText,
   shopperRoleText,
@@ -77,6 +78,10 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   get home(): Fund | undefined {
     return fundOf(this.funds.shown, 'home');
+  }
+
+  get homeTotal(): string {
+    return this.home?.total ?? '0';
   }
 
   /** A holder of either fund hands their cash over (B30). */
@@ -144,7 +149,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
       {{#if grocery}}
         <div class="flex flex-wrap gap-3">
           <StatCard
-            @label="In the fund"
+            @label="Grocery fund"
             @value={{formatTaka grocery.held}}
             @note={{if grocery.running_low "Running low" ""}}
             @low={{grocery.running_low}}
@@ -171,6 +176,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
             @value={{formatTaka grocery.spent_total}}
             @note=""
             data-test-fund-card="spent"
+          />
+          <StatCard
+            @label="Home fund"
+            @value={{formatTaka this.homeTotal}}
+            @note={{homeFundNote this.home}}
+            @empty={{isNone this.homeTotal}}
+            data-test-fund-card="home"
           />
         </div>
         <div class="flex flex-wrap items-start gap-4">

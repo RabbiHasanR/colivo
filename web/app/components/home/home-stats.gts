@@ -3,10 +3,9 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
-import { fundOf, isNone } from '../../utils/funds';
+import { fundOf, homeFundNote, isNone } from '../../utils/funds';
 import { mealCount } from '../../utils/meals';
 import { formatTaka } from '../../utils/money';
-import { firstName } from '../../utils/names';
 import StatCard from './stat-card';
 
 interface HomeStatsSignature {
@@ -30,15 +29,8 @@ export default class HomeStats extends Component<HomeStatsSignature> {
     return fundOf(this.funds.shown, 'home')?.total ?? '0';
   }
 
-  /** Who holds the home fund: "Rabbi ৳200 · Maruf ৳100", or none yet. */
   get homeFundNote(): string {
-    const holders = (fundOf(this.funds.shown, 'home')?.holders ?? []).filter(
-      (each) => !isNone(each.cash),
-    );
-    if (!holders.length) return 'No payments yet';
-    return holders
-      .map((each) => `${firstName(each.name)} ${formatTaka(each.cash)}`)
-      .join(' · ');
+    return homeFundNote(fundOf(this.funds.shown, 'home'));
   }
 
   get costPerMeal(): string | null {
