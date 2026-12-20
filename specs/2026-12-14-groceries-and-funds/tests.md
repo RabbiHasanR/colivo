@@ -584,7 +584,7 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 
 1. `test_api.py` T15.1: the manager case goes; a member only (403). It is T52.2.
 2. `test_api.py:1640` T17.3 (`…someone_else_gave_another_answers_403`): replaced by T54.2.
-3. `test_service.py:1594` (`test_funds_show_each_holders_cash_and_the_total`): the holders are Shusil (keeper), then Hijam and Rabbi, not A to Z.
+3. `test_service.py:1594` (`test_funds_show_each_holders_cash_and_the_total`): the holders are Shusil (keeper), then Hijam and Rabbi, not A to Z. Found while building (20 Dec 2026), the same change, reported to the user: groups 4 and 5's acceptance tests (`test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`, `test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`) list the keeper first.
 4. `put-money-in-test.gts:44` (T16.9): "there is no Who gave it" goes; Whose money is T54.4.
 5. `put-money-in-test.gts:99` (T17.4): rewritten as T54.4; Whose money is for everyone.
 6. `funds-page-test.gts` T23.5 and T29.4: the first card reads Grocery fund.
@@ -602,7 +602,7 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 
 ### B53 — A fund's holders are listed keepers first
 
-- [x] T53.1 unit — `test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z` (keepers Shusil and Babu, manager Hijam, owner Rabbi: Babu, Shusil, Hijam, Rabbi)
+- [x] T53.1 unit — `test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z` (keepers Shusil and Babu, manager Hijam, owner Rabbi: Babu, Shusil, Hijam, Rabbi) ✅
 - [ ] T53.2 web integration — Who got it in the API's order _(not selected: the web doesn't sort; T16.9 shows the chips in the order given, none chosen)_
 
 ### B54 — Anyone records any current member's money put in

@@ -176,11 +176,13 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
             Membership.status == MembershipStatus.ACTIVE,
         )
     ).all()
+    # The fund's keepers first, then the owner and managers, each A to Z (B53).
+    keeper_ids = {each.id for each in keepers}
     holders = [
         holder_out(session, fund.id, holder)
         for holder in sorted(
             {each.id: each for each in [*staff, *keepers]}.values(),
-            key=lambda each: each.name,
+            key=lambda each: (each.id not in keeper_ids, each.name),
         )
     ]
     # The month's money in and out, waiting too; a rejected or withdrawn one

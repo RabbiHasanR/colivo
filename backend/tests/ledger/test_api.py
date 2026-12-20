@@ -563,8 +563,8 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
 
     assert grocery["total"] == "1550.00"
     assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
-        ("Hijam Shusil", "0.00"),
         ("Maruf", "1550.00"),
+        ("Hijam Shusil", "0.00"),
         ("Rabbi Hasan", "0.00"),
     ]
     assert [entry["member"]["name"] for entry in grocery["put_in"]] == ["Shusil"]
@@ -657,9 +657,9 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
 
     assert grocery["total"] == "1580.00"
     assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
+        ("Shusil", "1580.00"),
         ("Hijam Shusil", "0.00"),
         ("Rabbi Hasan", "0.00"),
-        ("Shusil", "1580.00"),
     ]
     assert [
         (each["name"], each["given"], each["spent"], each["left"])

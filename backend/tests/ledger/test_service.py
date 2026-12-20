@@ -1598,8 +1598,8 @@ def test_funds_show_each_holders_cash_and_the_total(
     GIVEN Shusil keeps the grocery fund and holds ৳1,550 of it; Hijam
           (manager) holds ৳500; Rabbi (owner) holds none; Maruf keeps none
     WHEN  the funds are read for November
-    THEN  the grocery fund holds ৳2,050, its holders A to Z with their role
-          and cash, Rabbi's ৳0 too, and Maruf not among them
+    THEN  the grocery fund holds ৳2,050, its holders (keeper first) with
+          their role and cash, Rabbi's ৳0 too, and Maruf not among them
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     keeps(session, funds.grocery.id, shusil)
@@ -1610,9 +1610,33 @@ def test_funds_show_each_holders_cash_and_the_total(
 
     assert grocery.total == Decimal("2050.00")
     assert [(each.name, each.role, each.cash) for each in grocery.holders] == [
+        ("Shusil", HolderRole.KEEPER, Decimal("1550.00")),
         ("Hijam Shusil", HolderRole.MANAGER, Decimal("500.00")),
         ("Rabbi Hasan", HolderRole.OWNER, Decimal(0)),
-        ("Shusil", HolderRole.KEEPER, Decimal("1550.00")),
+    ]
+
+
+def test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil and Babu keep the grocery fund; Hijam is a manager and
+          Rabbi the owner
+    WHEN  the funds are read
+    THEN  the grocery fund's holders are Babu, Shusil, Hijam, Rabbi
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    keeps(session, funds.grocery.id, shusil)
+    keeps(session, funds.grocery.id, babu)
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [each.name for each in grocery.holders] == [
+        "Babu",
+        "Shusil",
+        "Hijam Shusil",
+        "Rabbi Hasan",
     ]
 
 
