@@ -14,6 +14,7 @@ import {
   ENTRY_ID,
   entry,
   entryApi,
+  entryUpdatesApi,
   historyRow,
 } from 'colivo-web/tests/helpers/entries';
 
@@ -109,6 +110,47 @@ module('Acceptance | entry page', function (hooks) {
     await visit('/expenses');
     assert.dom(`[data-test-entry="${waiting.id}"]`).doesNotExist();
   });
+
+  test.todo(
+    'acceptance: the owner adds groceries for Maruf; Maruf sees them on Your entries, opens them, sees the receipt and goes back to Expenses',
+    async function (assert) {
+      // GIVEN Maruf (a member) is logged in; Rabbi recorded ৳450 of
+      //       groceries Maruf bought on 12 Dec, saved confirmed, with a photo
+      //       of the receipt
+      // WHEN  Maruf opens Home, presses Details › on Your entries' row, then
+      //       ‹ Expenses
+      // THEN  Home says "Rabbi added groceries for you ৳450"; the entry page
+      //       shows the receipt photo; ‹ Expenses lands on December's
+      //       Expenses
+      const added = entry({
+        status: 'confirmed',
+        created_by: 'Rabbi Hasan',
+        decided_by: 'Rabbi Hasan',
+      });
+      const photo = 'data:image/jpeg;base64,';
+      worker.use(
+        loggedInAs('member'),
+        entryUpdatesApi([added]),
+        entryApi({
+          ...added,
+          history: [historyRow({ by: 'Rabbi Hasan' })],
+          receipt_url: photo,
+          receipt_type: 'image/jpeg',
+        }),
+        entriesApi(entriesMonth({ entries: [added] })),
+      );
+
+      await visit('/');
+
+      assert
+        .dom(`[data-test-entry-update="${added.id}"]`)
+        .includesText('Rabbi added groceries for you ৳450');
+      await click('[data-test-update-details]');
+      assert.dom('[data-test-receipt-picture]').hasAttribute('src', photo);
+      await click('[data-test-back-to-expenses]');
+      assert.strictEqual(currentURL(), '/expenses?month=2026-12-01');
+    },
+  );
 
   test('an entry the API does not find lands on Expenses', async function (assert) {
     // GIVEN an entry that isn't there (deleted from the database, or
