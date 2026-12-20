@@ -78,6 +78,65 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
   });
 
+  for (const { type, picture, pdf } of [
+    { type: 'image/jpeg', picture: true, pdf: false },
+    { type: 'application/pdf', picture: false, pdf: true },
+  ]) {
+    test(`the receipt box shows the receipt itself (${type})`, async function (assert) {
+      // GIVEN Maruf's groceries with a receipt of this type
+      // WHEN  I open them
+      // THEN  a photo shows as a picture from the API's link; a PDF as a
+      //       "PDF" tile; Open receipt is there either way
+      this.owner.lookup('service:session').me = me('member');
+      this.owner.lookup('service:entries').opened = entry({
+        history: [],
+        receipt_url: 'data:image/jpeg;base64,',
+        receipt_type: type,
+      });
+
+      await render(<template><EntryPage /></template>);
+
+      if (picture) {
+        assert
+          .dom('[data-test-receipt-picture]')
+          .hasAttribute('src', 'data:image/jpeg;base64,');
+      } else {
+        assert.dom('[data-test-receipt-picture]').doesNotExist();
+      }
+      if (pdf) {
+        assert.dom('[data-test-receipt-pdf]').hasText('PDF');
+      } else {
+        assert.dom('[data-test-receipt-pdf]').doesNotExist();
+      }
+      assert.dom('[data-test-open-receipt]').exists();
+    });
+  }
+
+  test('a click on the receipt picture opens it in a new tab', async function (assert) {
+    // GIVEN Maruf's groceries with a photo of the receipt
+    // WHEN  I click the picture
+    // THEN  the receipt opens in a new tab from a fresh link
+    worker.use(...uploadsApi());
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      history: [],
+      receipt_url: 'data:image/jpeg;base64,',
+      receipt_type: 'image/jpeg',
+    });
+    const tab = { location: { href: '' } };
+    const realOpen = window.open.bind(window);
+    window.open = (() => tab) as unknown as typeof window.open;
+
+    await render(<template><EntryPage /></template>);
+    try {
+      await click('[data-test-receipt-picture]');
+    } finally {
+      window.open = realOpen;
+    }
+
+    assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
+  });
+
   test('History lists when, who, what changed and why, latest first', async function (assert) {
     // GIVEN Maruf created his groceries at 8:40 pm on 12 Oct, edited the
     //       amount from ৳1,420 to ৳1,240 at 9:02 pm ("typo"), and Hijam

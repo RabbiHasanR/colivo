@@ -85,6 +85,11 @@ export default class EntryPage extends Component {
     this.deleting = open;
   }
 
+  /** A photo shows as itself; a PDF, the other kind, as a tile (B47). */
+  get receiptIsPhoto(): boolean {
+    return this.entry?.receipt_type?.startsWith('image/') ?? false;
+  }
+
   /** Open the receipt in a new tab, as a row does (B7). */
   @action async openReceipt(id: string): Promise<void> {
     await this.uploads.open(id);
@@ -112,9 +117,27 @@ export default class EntryPage extends Component {
               </h2>
               <div class="flex flex-wrap gap-4 px-4 pt-1 pb-4">
                 {{#if this.entry.receipt_id}}
-                  <div
-                    class="flex h-[220px] flex-[1_1_220px] items-center justify-center rounded-xl bg-tag-rent"
-                  >
+                  <div class="flex min-w-0 flex-[1_1_220px] flex-col gap-2">
+                    <button
+                      type="button"
+                      class="flex h-[220px] items-center justify-center overflow-hidden rounded-xl bg-tag-rent"
+                      aria-label="Open receipt in a new tab"
+                      {{on "click" (fn this.openReceipt this.entry.receipt_id)}}
+                    >
+                      {{#if this.receiptIsPhoto}}
+                        <img
+                          src={{this.entry.receipt_url}}
+                          alt=""
+                          class="size-full object-contain"
+                          data-test-receipt-picture
+                        />
+                      {{else}}
+                        <span
+                          class="text-lg font-semibold text-muted"
+                          data-test-receipt-pdf
+                        >PDF</span>
+                      {{/if}}
+                    </button>
                     <Button
                       @variant="outline"
                       data-test-open-receipt
