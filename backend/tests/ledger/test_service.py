@@ -3200,6 +3200,57 @@ def test_an_entry_is_read_with_its_items_status_and_history(
     ]
 
 
+def test_an_entrys_own_answer_carries_its_receipts_link_and_type(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries with a JPEG receipt
+    WHEN  Rabbi (owner) opens the entry
+    THEN  it carries a link to the receipt and its type, image/jpeg
+    """
+    receipt = a_file(
+        session,
+        flat.maruf,
+        purpose=AttachmentPurpose.RECEIPT,
+        content_type="image/jpeg",
+        filename="receipt.jpg",
+    )
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+
+    entry = service.read_entry(session, flat.rabbi, saved.id)
+
+    assert entry.receipt_url is not None
+    assert str(receipt.id) in entry.receipt_url
+    assert entry.receipt_type == "image/jpeg"
+
+
+def test_entry_lists_carry_no_receipt_link(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries with a receipt; they wait for Rabbi
+    WHEN  Rabbi reads the month's entries and the entries waiting for him
+    THEN  neither list carries a receipt link or type (the page reads them)
+    """
+    service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+
+    listed = [
+        *service.month_entries(
+            session, flat.rabbi, TODAY.replace(day=1), clock()
+        ).entries,
+        *service.waiting_for(session, flat.rabbi),
+    ]
+
+    assert [(entry.receipt_url, entry.receipt_type) for entry in listed] == [
+        (None, None),
+        (None, None),
+    ]
+
+
 @pytest.mark.parametrize(
     ("decision", "action"),
     [

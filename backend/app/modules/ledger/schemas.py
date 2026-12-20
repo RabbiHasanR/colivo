@@ -327,6 +327,10 @@ class EntryOut(BaseModel):
     history: list[HistoryOut] | None = None
     # What the buyer can spend on it, for the one who may edit it (B41).
     spendable: SpendableOut | None = None
+    # A 5-minute link to its receipt and the file's type, in an answer about
+    # this one entry (B47); none in lists.
+    receipt_url: str | None = None
+    receipt_type: str | None = None
 
 
 class EntriesOut(BaseModel):

@@ -16,8 +16,8 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
-from app.modules.files.models import AttachmentPurpose
-from app.modules.files.service import is_receipt, ready_attachment
+from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.service import file_url, is_receipt, ready_attachment
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.dates import (
@@ -1435,8 +1435,8 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
 
     Returns:
         The entry, with its history latest first: its decisions and edits
-        from the change log, then its creation; and, for one who may edit
-        it, what its buyer can spend on it.
+        from the change log, then its creation; its receipt's link and type
+        (B47); and, for one who may edit it, what its buyer can spend on it.
     """
     created = HistoryOut.model_validate(
         {
@@ -1449,7 +1449,15 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     rows = [created, *(history_row(session, change) for change in changes)]
     out = entry_out(session, entry, viewer)
     spendable = spendable_on(session, entry) if out.can_edit else None
-    return out.model_copy(update={"history": rows[::-1], "spendable": spendable})
+    receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
+    return out.model_copy(
+        update={
+            "history": rows[::-1],
+            "spendable": spendable,
+            "receipt_url": file_url(entry.home_id, entry.receipt_id),
+            "receipt_type": receipt and receipt.content_type,
+        }
+    )
 
 
 def spendable_on(session: Session, entry: Entry) -> SpendableOut:

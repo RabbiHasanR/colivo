@@ -535,8 +535,8 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B47 — The entry page shows the receipt as a picture
 
-- [x] T47.1 unit — `test_an_entrys_own_answer_carries_its_receipts_link_and_type` (a JPEG receipt: `receipt_url` set, `receipt_type` `image/jpeg`)
-- [x] T47.2 unit — `test_entry_lists_carry_no_receipt_link` (the month's entries and the waiting list: `receipt_url` and `receipt_type` null)
+- [x] T47.1 unit — `test_an_entrys_own_answer_carries_its_receipts_link_and_type` (a JPEG receipt: `receipt_url` set, `receipt_type` `image/jpeg`) ✅
+- [x] T47.2 unit — `test_entry_lists_carry_no_receipt_link` (the month's entries and the waiting list: `receipt_url` and `receipt_type` null) ✅
 - [ ] T47.3 integration — `GET /api/v1/entries/{id}` answers `receipt_url` _(not selected: no router change; T47.1 covers it and B40's tests call the endpoint)_
 - [x] T47.4 web integration — the receipt box shows an `image/*` receipt as an `<img>` with the API's URL, and a PDF as a "PDF" tile (loop over cases)
 - [x] T47.5 web integration — a click on the picture opens the receipt in a new tab from a fresh link, as T7's Open receipt test does
