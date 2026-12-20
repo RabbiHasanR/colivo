@@ -553,10 +553,10 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B50 — Your entries: what someone else recorded for me
 
-- [x] T50.1 unit — `test_groceries_and_money_put_in_someone_else_recorded_for_me_are_my_updates` (Rabbi's groceries for Maruf on 21 Nov, Shusil's record of Maruf's ৳1,000 on 22 Nov, and Hijam's rejection of Maruf's own entry on 21 Nov at noon: latest first, by `created_at` for the recorded and `decided_at` for the rejected)
-- [x] T50.2 unit — `test_my_updates_leave_out_what_was_not_recorded_for_me` (parametrised: groceries I recorded myself; Rabbi's groceries for Shusil; money given to me; a handover to me)
-- [x] T50.3 unit — `test_recorded_for_me_goes_back_30_days` (parametrised: created 30 days ago is listed; 30 days and 1 minute ago is not)
-- [x] T50.4 unit — `test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted` (Rabbi records Maruf's groceries, Hijam deletes them: one row, deleted, decided by Hijam)
+- [x] T50.1 unit — `test_groceries_and_money_put_in_someone_else_recorded_for_me_are_my_updates` (Rabbi's groceries for Maruf on 21 Nov, Shusil's record of Maruf's ৳1,000 on 22 Nov, and Hijam's rejection of Maruf's own entry on 21 Nov at noon: latest first, by `created_at` for the recorded and `decided_at` for the rejected) ✅
+- [x] T50.2 unit — `test_my_updates_leave_out_what_was_not_recorded_for_me` (parametrised: groceries I recorded myself; Rabbi's groceries for Shusil; money given to me; a handover to me) ✅
+- [x] T50.3 unit — `test_recorded_for_me_goes_back_30_days` (parametrised: created 30 days ago is listed; 30 days and 1 minute ago is not) ✅
+- [x] T50.4 unit — `test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted` (Rabbi records Maruf's groceries, Hijam deletes them: one row, deleted, decided by Hijam) ✅
 - [ ] T50.5 integration — `GET /api/v1/entries/updates` _(not selected: the endpoint is unchanged; the acceptance test calls it, and T44.4's reason stands)_
 - [x] T50.6 web unit — `updateText` writes "Rabbi added groceries for you ৳450" and "Shusil recorded ৳1,000 you put in the grocery fund", waiting or confirmed (loop over cases)
 - [ ] T50.7 web integration — Your entries rows _(not selected: `your-entries.gts` doesn't change; T44.5 covers rows and Details ›, and the web acceptance test shows an added row)_

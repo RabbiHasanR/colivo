@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func
-from sqlmodel import Session, col, select
+from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
@@ -95,6 +95,11 @@ from app.modules.ledger.schemas import (
 # Money put in and a handover are confirmed by the holder who gets it (FR-75,
 # FR-105).
 HOLDER_CONFIRMS = (EntryKind.FUND_IN, EntryKind.HANDOVER)
+
+# Entries someone else may record in my name, which my updates tell me of
+# (B50); and the decisions that take an entry away, which they show (B44).
+RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
+GONE = (EntryStatus.REJECTED, EntryStatus.DELETED)
 
 # A fund in a sentence.
 FUND_WORDS = {
@@ -1742,31 +1747,68 @@ def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
 def entry_updates(
     session: Session, viewer: Membership, now: datetime
 ) -> list[EntryOut]:
-    """My entries someone else rejected or deleted, latest first (B44).
+    """What someone else did with my entries, latest first (B44, B50).
 
     Home's Your entries lists them until the Inbox (Phase 8).
 
     Args:
         session: The database session.
-        viewer: Who is asking: the entries they sent.
+        viewer: Who is asking.
         now: The current time.
 
     Returns:
-        Their entries rejected or deleted in the last ``ENTRY_UPDATES_DAYS``,
-        the latest decision first.
+        In the last ``ENTRY_UPDATES_DAYS``: the groceries and money put in
+        someone else recorded for them, and those and the entries they sent
+        that someone else rejected or deleted since; the latest first.
     """
+    since = now - timedelta(days=ENTRY_UPDATES_DAYS)
     decided = session.exec(
         select(Entry)
         .where(
             Entry.home_id == viewer.home_id,
-            Entry.created_by == viewer.id,
-            col(Entry.status).in_([EntryStatus.REJECTED, EntryStatus.DELETED]),
+            or_(
+                Entry.created_by == viewer.id,
+                and_(
+                    Entry.member_id == viewer.id,
+                    col(Entry.kind).in_(RECORDED_FOR_YOU),
+                ),
+            ),
+            col(Entry.status).in_(GONE),
             Entry.decided_by != viewer.id,
-            col(Entry.decided_at) >= now - timedelta(days=ENTRY_UPDATES_DAYS),
+            col(Entry.decided_at) >= since,
         )
-        .order_by(col(Entry.decided_at).desc(), col(Entry.id))
-    )
-    return [entry_out(session, entry, viewer) for entry in decided]
+        .order_by(col(Entry.id))
+    ).all()
+    recorded = session.exec(
+        select(Entry)
+        .where(
+            Entry.home_id == viewer.home_id,
+            Entry.member_id == viewer.id,
+            Entry.created_by != viewer.id,
+            col(Entry.kind).in_(RECORDED_FOR_YOU),
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            col(Entry.created_at) >= since,
+        )
+        .order_by(col(Entry.id))
+    ).all()
+    latest_first = sorted([*decided, *recorded], key=updated_at, reverse=True)
+    return [entry_out(session, entry, viewer) for entry in latest_first]
+
+
+def updated_at(entry: Entry) -> datetime:
+    """When an update happened: its rejection or delete, else its recording.
+
+    Args:
+        entry: An entry on someone's updates.
+
+    Returns:
+        The time to sort it by.
+    """
+    when = entry.decided_at if entry.status in GONE else entry.created_at
+    # A saved entry has its recording time, and a rejected or deleted one
+    # its decision's.
+    assert when is not None
+    return when
 
 
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:

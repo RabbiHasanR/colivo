@@ -3912,6 +3912,168 @@ def test_my_entries_someone_else_rejected_or_deleted_are_my_updates_latest_first
     ]
 
 
+def recorded_at(session: Session, entry_id: uuid.UUID, when: datetime) -> None:
+    """Pin when an entry was recorded: the database sets it, not the clock."""
+    entry = session.get_one(Entry, entry_id)
+    entry.created_at = when
+    session.flush()
+
+
+def test_groceries_and_money_put_in_someone_else_recorded_for_me_are_my_updates(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own groceries wait this morning, and Rabbi records
+          groceries Maruf bought
+    WHEN  three hours later Hijam rejects Maruf's own groceries, and the
+          next day Shusil (keeping the grocery fund) records ৳1,000 Maruf
+          gave her
+    THEN  Maruf's updates are, latest first: Shusil's money put in, the
+          rejection, then Rabbi's groceries
+    """
+    own = maruf_waiting(session, flat, clock)
+    bought, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id),
+        clock(),
+    )
+    recorded_at(session, bought.id, clock())
+    clock.advance(timedelta(hours=3))
+    reason = RejectIn(reason=RejectReason.RECEIPT_UNCLEAR)
+    service.reject_entry(session, flat.hijam, own, reason, clock())
+    clock.advance(timedelta(days=1))
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    got, _ = service.record_fund_in(
+        session,
+        shusil,
+        money_in(
+            a_receipt(session, shusil),
+            funds,
+            shusil,
+            member_id=flat.maruf.id,
+            amount=Decimal("1000.00"),
+        ),
+        clock(),
+    )
+    recorded_at(session, got.id, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [(each.id, each.status, each.created_by) for each in updates] == [
+        (got.id, EntryStatus.CONFIRMED, "Shusil"),
+        (own, EntryStatus.REJECTED, "Maruf"),
+        (bought.id, EntryStatus.CONFIRMED, "Rabbi Hasan"),
+    ]
+
+
+def recorded_myself(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Maruf records his own groceries."""
+    maruf_waiting(session, flat, clock)
+
+
+def recorded_for_shusil(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Rabbi records groceries Shusil bought."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    data = groceries(a_receipt(session, flat.rabbi), member_id=shusil.id)
+    service.record_groceries(session, flat.rabbi, data, clock())
+
+
+def given_to_me(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Shusil gives Maruf ৳500 of the grocery fund."""
+    shusil_gave_maruf_500(session, flat, funds, clock)
+
+
+def handed_to_me(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Maruf keeps the grocery fund; Shusil hands him ৳1,000 of it."""
+    keeps(session, funds.grocery.id, flat.maruf)
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    data = handover(funds.grocery.id, flat.maruf)
+    service.record_handover(session, shusil, data, clock())
+
+
+@pytest.mark.parametrize(
+    "record", [recorded_myself, recorded_for_shusil, given_to_me, handed_to_me]
+)
+def test_my_updates_leave_out_what_was_not_recorded_for_me(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    record: Callable[[Session, Flat, Funds, MovableClock], None],
+) -> None:
+    """
+    GIVEN groceries Maruf recorded himself, groceries Rabbi recorded for
+          Shusil, money given to Maruf, or cash handed to Maruf
+    WHEN  Maruf's updates are read
+    THEN  there are none (only groceries and money put in recorded for him)
+    """
+    record(session, flat, funds, clock)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+@pytest.mark.parametrize(
+    ("age", "listed"),
+    [(timedelta(days=30), True), (timedelta(days=30, minutes=1), False)],
+    ids=["30 days", "30 days and a minute"],
+)
+def test_recorded_for_me_goes_back_30_days(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    age: timedelta,
+    listed: bool,
+) -> None:
+    """
+    GIVEN Rabbi recorded groceries Maruf bought
+    WHEN  Maruf's updates are read 30 days later, or 30 days and a minute
+    THEN  they list them at 30 days, and not after
+    """
+    data = groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id)
+    bought, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    recorded_at(session, bought.id, clock())
+    clock.advance(age)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [each.id for each in updates] == ([bought.id] if listed else [])
+
+
+def test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi recorded groceries Maruf bought
+    WHEN  an hour later Hijam (manager) deletes them as entered twice
+    THEN  Maruf's updates have them once: deleted by Hijam, entered twice
+    """
+    data = groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id)
+    bought, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    recorded_at(session, bought.id, clock())
+    clock.advance(timedelta(hours=1))
+    reason = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    service.delete_entry(session, flat.hijam, bought.id, reason, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [
+        (each.id, each.status, each.decided_by, each.delete_reason) for each in updates
+    ] == [(bought.id, EntryStatus.DELETED, "Hijam Shusil", DeleteReason.ENTERED_TWICE)]
+
+
 def deleted_by_me(session: Session, flat: Flat, clock: MovableClock) -> None:
     """Maruf deletes his own waiting groceries."""
     entry_id = maruf_waiting(session, flat, clock)
