@@ -52,7 +52,7 @@ interface FundsPageSignature {
 
 /**
  * Home settings → Grocery fund (colivo-design/web/WebSetGroceryFund.html):
- * the owner chooses each fund's keepers (B13); everyone else reads them.
+ * the owner and managers choose each fund's keepers (B52); members read them.
  */
 export default class FundsPage extends Component<FundsPageSignature> {
   @service declare funds: FundsService;

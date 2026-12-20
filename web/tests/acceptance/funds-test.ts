@@ -82,6 +82,28 @@ module('Acceptance | funds', function (hooks) {
     ]);
   });
 
+  test('a manager opening Settings → Funds can choose keepers', async function (assert) {
+    // GIVEN Hijam (a manager) is logged in; nobody keeps either fund
+    // WHEN  he opens Home settings → Funds
+    // THEN  the grocery fund offers "+ Maruf" and "+ Shusil", and there is
+    //       a Save
+    worker.use(
+      loggedInAs('manager', { id: HIJAM.id, name: HIJAM.name }),
+      ...membersApi(PEOPLE),
+      ...fundsApi(),
+    );
+
+    await visit('/settings/funds');
+
+    assert.deepEqual(
+      findAll('[data-test-fund="grocery"] [data-test-keeper]').map((chip) =>
+        chip.textContent?.trim(),
+      ),
+      ['+ Maruf', '+ Shusil'],
+    );
+    assert.dom('[data-test-save-keepers]').exists();
+  });
+
   test('acceptance: a member puts money in, the keeper confirms it and spends from the fund', async function (assert) {
     // GIVEN Shusil keeps the grocery fund and holds nothing; Maruf (a
     //       member) is logged in

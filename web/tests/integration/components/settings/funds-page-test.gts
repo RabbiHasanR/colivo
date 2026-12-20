@@ -118,9 +118,9 @@ module('Integration | Component | settings/funds-page', function (hooks) {
     assert.deepEqual(await log.sent(), [`PUT funds/${HOME_FUND_ID}/keepers`]);
   });
 
-  test("a manager or member sees each fund's keepers, with nothing to press", async function (assert) {
+  test("someone who can't change keepers sees each fund's keepers, with nothing to press", async function (assert) {
     // GIVEN Maruf keeps the grocery fund; nobody keeps the home fund
-    // WHEN  someone who isn't the owner opens the page
+    // WHEN  someone who can't change keepers (a member) opens the page
     // THEN  the grocery fund reads "✓ Maruf" and the home fund "No fund
     //       keepers yet.", with no button and no Save
     const funds = [groceryFund({ keepers: [keeper(MARUF)] }), homeFund()];
