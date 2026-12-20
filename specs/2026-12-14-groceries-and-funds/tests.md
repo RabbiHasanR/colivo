@@ -589,7 +589,7 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 5. `put-money-in-test.gts:99` (T17.4): rewritten as T54.4; Whose money is for everyone.
 6. `funds-page-test.gts` T23.5 and T29.4: the first card reads Grocery fund.
 7. `app-shell-test.gts:121`: the settings nav reads Funds (T55.2).
-8. Acceptance and cache tests where a plain member opens Expenses answer `GET members` (MSW fails a request with no handler).
+8. Acceptance and cache tests where a plain member opens Expenses answer `GET members` (MSW fails a request with no handler). Done in one place while building (20 Dec 2026): `newHomeSetup` answers `GET members` with only Rabbi, as it answers `funds` since group 4, so the 11 tests that open Expenses keep working unchanged. Found while building, the same change as 5, reported to the user: `choose-home-test.ts` › … lists that home's members in Who gave it, and `funds-test.ts` › … chooses who gave money put in from Home's card, read Whose money, me first.
 9. Wording only: T13.6's name "a manager or member sees…" reads "someone who can't change keepers…" (the component takes `@canChange`); "Grocery fund tab" in test names and comments reads "Funds tab".
 
 ### B52 — The owner and every manager choose fund keepers
@@ -610,8 +610,8 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 - [ ] T54.1 unit — money put in for another member is credited to them and waits for the holder _(not selected: the service already does it, covered by T16.1 and T17.1; only the router's 403 changes, which T54.2 tests)_
 - [x] T54.2 integration — `POST /api/v1/entries/fund-in` by Maruf naming Babu as the giver and Shusil as the holder answers 201 waiting, `member` Babu, `can_withdraw` true (replaces T17.3) ✅
 - [x] T54.3 unit — `test_money_put_in_for_a_member_who_left_is_refused` (400 "Maruf isn't a current member.", as groceries' Bought by; nothing saved) ✅
-- [x] T54.4 web integration — Put money in shows Whose money to a member: me first and chosen, then the others A to Z; choosing Nurul sends `member_id`; leaving me sends none (replaces T17.4)
-- [x] T54.5 web acceptance — a plain member opening Expenses → Funds gets the home's members under Whose money
+- [x] T54.4 web integration — Put money in shows Whose money to a member: me first and chosen, then the others A to Z; choosing Nurul sends `member_id`; leaving me sends none (replaces T17.4) ✅
+- [x] T54.5 web acceptance — a plain member opening Expenses → Funds gets the home's members under Whose money ✅
 
 ### B55 — The tab and the settings page are called Funds
 

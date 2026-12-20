@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { viewUrl } from './files';
 import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
+import { owner } from './members';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -104,11 +105,12 @@ export function loggedInAs(
  * (My profile, Home rules); since Phase 4, no entries waiting (Home, owner
  * and managers), no funds (Home, Expenses), the month's meals with no
  * groceries (Home's stat cards) and none of my entries rejected or deleted
- * (Home's Your entries). One handler, so every test that starts
+ * (Home's Your entries); since group 12, the members, only Rabbi
+ * (Expenses' Whose money). One handler, so every test that starts
  * with it keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|entries\/updates|funds)$/,
+  /\/api\/v1\/(home\/setup|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|entries\/updates|funds|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/entries/updates')) {
@@ -127,6 +129,13 @@ export const newHomeSetup = http.get(
     }
     if (path.endsWith('/funds')) {
       return HttpResponse.json({ success: true, message: 'Funds', data: [] });
+    }
+    if (path.endsWith('/members')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Members',
+        data: [owner],
+      });
     }
     if (path.endsWith('/meal-defaults')) {
       return HttpResponse.json({

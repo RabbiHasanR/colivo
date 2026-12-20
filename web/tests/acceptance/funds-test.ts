@@ -104,6 +104,32 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-save-keepers]').exists();
   });
 
+  test("a member who holds no fund chooses whose money from the home's members", async function (assert) {
+    // GIVEN Maruf (a member, holding no fund) is logged in; Rabbi, Maruf and
+    //       Shusil live in the home
+    // WHEN  he opens Put money in on Expenses → Funds
+    // THEN  Whose money lists Maruf first, then Rabbi Hasan and Shusil
+    worker.use(
+      loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
+      entriesApi(),
+      publicMembersApi([owner, MARUF, SHUSIL]),
+      ...fundsApi([
+        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
+        homeFund(),
+      ]),
+    );
+
+    await visit('/expenses/funds');
+    await click('[data-test-put-money-in]');
+
+    assert.deepEqual(
+      findAll('[data-test-whose-money] option').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['Maruf', 'Rabbi Hasan', 'Shusil'],
+    );
+  });
+
   test('acceptance: a member puts money in, the keeper confirms it and spends from the fund', async function (assert) {
     // GIVEN Shusil keeps the grocery fund and holds nothing; Maruf (a
     //       member) is logged in
@@ -615,11 +641,11 @@ module('Acceptance | funds', function (hooks) {
       .includesText('Rabbi Hasan hands over ৳1,000 of the home fund');
   });
 
-  test("a member holding the grocery fund chooses who gave money put in from Home's card", async function (assert) {
+  test("a member holding the grocery fund chooses whose money is put in from Home's card", async function (assert) {
     // GIVEN Shusil, a member, holds the grocery fund; Rabbi, Maruf and
     //       Shusil are the current members; she is logged in
     // WHEN  on Home she presses + Money put in and says she got it
-    // THEN  Who gave it lists the current members, A to Z
+    // THEN  Whose money lists her first, then the others A to Z
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: SHUSIL.name }),
       waitingEntriesApi([]),
@@ -637,10 +663,10 @@ module('Acceptance | funds', function (hooks) {
     await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
 
     assert.deepEqual(
-      findAll('[data-test-who-gave-it] option').map((each) =>
+      findAll('[data-test-whose-money] option').map((each) =>
         each.textContent?.trim(),
       ),
-      ['Maruf', 'Rabbi Hasan', 'Shusil'],
+      ['Shusil', 'Maruf', 'Rabbi Hasan'],
     );
   });
 

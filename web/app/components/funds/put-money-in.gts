@@ -34,7 +34,7 @@ interface PutMoneyInSignature {
   Args: {
     /** The grocery fund: who holds it, to choose who got the money. */
     fund: Fund;
-    /** The home's current members, for a holder's Who gave it (B17). */
+    /** The home's current members, for Whose money (B54). */
     members?: Array<{ id: string; name: string }>;
     onClose: () => void;
     /** The current time; tests fix it. */
@@ -43,8 +43,9 @@ interface PutMoneyInSignature {
 }
 
 /**
- * Put money in the grocery fund: the day, the amount, the holder who got
- * it and a receipt (B16). It waits for that holder. Each new entry gets its
+ * Put money in the grocery fund: the day, the amount, whose money it is
+ * (B54), the holder who got it and a receipt (B16). It waits for that
+ * holder, or is saved right away when that is me. Each new entry gets its
  * own id, kept until it is saved.
  */
 export default class PutMoneyIn extends Component<PutMoneyInSignature> {
@@ -75,18 +76,17 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** A holder who got the money themselves says who gave it (B17). */
-  get choosesGiver(): boolean {
-    return this.holderId === this.myId;
-  }
-
-  /** Who gave it: me unless chosen. */
+  /** Whose money: me unless chosen (B54). */
   get giver(): string {
     return this.typedGiver ?? this.myId;
   }
 
+  /** Whose money: me first, then the others A to Z. */
   get givers(): SelectOption[] {
-    return byName(this.args.members ?? []).map((each) => ({
+    const members = this.args.members ?? [];
+    const me = members.filter((each) => each.id === this.myId);
+    const others = members.filter((each) => each.id !== this.myId);
+    return [...me, ...byName(others)].map((each) => ({
       value: each.id,
       label: each.name,
     }));
@@ -138,9 +138,7 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
       await this.entries.putMoneyIn({
         id: this.id,
         fund_id: this.args.fund.id,
-        ...(this.choosesGiver && this.giver !== this.myId
-          ? { member_id: this.giver }
-          : {}),
+        ...(this.giver !== this.myId ? { member_id: this.giver } : {}),
         holder_id: holderId,
         occurred_on: this.date,
         amount: this.amount,
@@ -190,6 +188,20 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
               data-test-fund-in-amount
             />
           </Field>
+          <Field
+            @label="Whose money"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.givers}}
+              @value={{this.giver}}
+              @onChange={{this.setGiver}}
+              data-test-whose-money
+            />
+          </Field>
           <fieldset
             class="flex min-w-0 flex-col gap-1.5"
             data-test-field="holder_id"
@@ -220,22 +232,6 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
               >{{error}}</p>
             {{/each}}
           </fieldset>
-          {{#if this.choosesGiver}}
-            <Field
-              @label="Who gave it"
-              @errors={{get this.fieldErrors "member_id"}}
-              data-test-field="member_id"
-              as |id|
-            >
-              <Select
-                id={{id}}
-                @options={{this.givers}}
-                @value={{this.giver}}
-                @onChange={{this.setGiver}}
-                data-test-who-gave-it
-              />
-            </Field>
-          {{/if}}
           <FilePicker
             @purpose="receipt"
             @look="required"

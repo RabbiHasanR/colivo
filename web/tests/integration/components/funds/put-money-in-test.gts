@@ -45,7 +45,7 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
     // GIVEN Maruf (a member) is logged in; Rabbi and Shusil hold the fund
     // WHEN  he saves before choosing who got it, then chooses Shusil and
     //       saves ৳2,000 put in on 12 Dec, with a receipt
-    // THEN  Who got it lists the holders and there is no Who gave it; the
+    // THEN  Who got it lists the holders; the
     //       first save asks who got it and sends nothing; the form says
     //       Shusil confirms it; one save is sent with the fund, Shusil, the
     //       date, the amount and the receipt
@@ -66,7 +66,6 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
       'Rabbi Hasan',
       'Shusil',
     ]);
-    assert.dom('[data-test-who-gave-it]').doesNotExist();
     await fillIn('[data-test-fund-in-date]', '2026-12-12');
     await fillIn('[data-test-fund-in-amount]', '2000');
     await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
@@ -96,13 +95,13 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
     });
   });
 
-  test('a holder who got the money names who gave it; it is saved right away', async function (assert) {
-    // GIVEN Shusil (a keeper) is logged in; Hijam, Maruf and Shusil are the
+  test('a member names whose money it is: me first and chosen, then the others A to Z', async function (assert) {
+    // GIVEN Maruf (a member) is logged in; Shusil, Maruf and Hijam are the
     //       home's current members
-    // WHEN  he chooses himself under Who got it, and Maruf under Who gave it,
-    //       and saves ৳2,000 with a receipt
-    // THEN  Who gave it lists the members A to Z; the form says it is saved
-    //       right away; the save names Maruf as the giver
+    // WHEN  the form opens, he chooses Shusil under Whose money and Rabbi
+    //       under Who got it, and saves ৳2,000 with a receipt
+    // THEN  Whose money lists Maruf first and chosen, then Hijam Shusil and
+    //       Shusil; the save names Shusil as the giver and Rabbi as the holder
     const sent: FundInFields[] = [];
     worker.use(
       ...uploadsApi(),
@@ -112,8 +111,8 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
       ),
     );
     this.owner.lookup('service:session').me = me('member', {
-      id: SHUSIL.id,
-      name: 'Shusil',
+      id: MARUF.id,
+      name: MARUF.name,
     });
     const members = [SHUSIL, MARUF, HIJAM];
     await render(
@@ -122,16 +121,14 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
       </template>,
     );
 
-    await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
-    assert.deepEqual(texts('[data-test-who-gave-it] option'), [
-      'Hijam Shusil',
+    assert.deepEqual(texts('[data-test-whose-money] option'), [
       'Maruf',
+      'Hijam Shusil',
       'Shusil',
     ]);
-    assert
-      .dom('[data-test-fund-in-who-confirms]')
-      .includesText('Saved right away');
-    await fillIn('[data-test-who-gave-it]', MARUF.id);
+    assert.dom('[data-test-whose-money]').hasValue(MARUF.id);
+    await fillIn('[data-test-whose-money]', SHUSIL.id);
+    await click(`[data-test-who-got-it="${owner.id}"]`);
     await fillIn('[data-test-fund-in-amount]', '2000');
     await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
@@ -140,7 +137,7 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
 
     assert.deepEqual(
       sent.map(({ member_id, holder_id }) => [member_id, holder_id]),
-      [[MARUF.id, SHUSIL.id]],
+      [[SHUSIL.id, owner.id]],
     );
   });
 });

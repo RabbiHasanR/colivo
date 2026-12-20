@@ -27,7 +27,7 @@ export interface HomeModel {
    * cards (B24, B34).
    */
   funds?: Fund[] | null;
-  /** The home's current members, for a holder's Who gave it (B17). */
+  /** The home's current members, for a holder's Whose money (B54). */
   members?: Array<{ id: string; name: string }>;
 }
 
