@@ -2556,6 +2556,10 @@ export interface components {
             /** History */
             history?: components["schemas"]["HistoryOut"][] | null;
             spendable?: components["schemas"]["SpendableOut"] | null;
+            /** Receipt Url */
+            receipt_url?: string | null;
+            /** Receipt Type */
+            receipt_type?: string | null;
         };
         /**
          * EntryStatus
@@ -2626,6 +2630,8 @@ export interface components {
             put_in: components["schemas"]["EntryOut"][];
             /** Put In Total */
             put_in_total: string;
+            /** Put In By */
+            put_in_by: components["schemas"]["PutInByOut"][];
             /** Spent */
             spent: components["schemas"]["EntryOut"][];
             /** Spent Total */
@@ -3878,6 +3884,17 @@ export interface components {
             meal_session_id: string;
             /** Own */
             own: string;
+        };
+        /**
+         * PutInByOut
+         * @description One member's money put in a fund this month (B51).
+         */
+        PutInByOut: {
+            member: components["schemas"]["MemberRef"];
+            /** Confirmed */
+            confirmed: string;
+            /** Waiting */
+            waiting: string;
         };
         /**
          * ReactivateIn

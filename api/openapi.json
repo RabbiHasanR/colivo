@@ -8140,6 +8140,28 @@
                 "type": "null"
               }
             ]
+          },
+          "receipt_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Url"
+          },
+          "receipt_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Type"
           }
         },
         "type": "object",
@@ -8312,6 +8334,13 @@
             "type": "string",
             "title": "Put In Total"
           },
+          "put_in_by": {
+            "items": {
+              "$ref": "#/components/schemas/PutInByOut"
+            },
+            "type": "array",
+            "title": "Put In By"
+          },
           "spent": {
             "items": {
               "$ref": "#/components/schemas/EntryOut"
@@ -8346,6 +8375,7 @@
           "holders",
           "put_in",
           "put_in_total",
+          "put_in_by",
           "spent",
           "spent_total",
           "running_low",
@@ -11369,6 +11399,29 @@
         ],
         "title": "PlannedSessionOut",
         "description": "A session of a planned run, and my own meals in it (B65)."
+      },
+      "PutInByOut": {
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "confirmed": {
+            "type": "string",
+            "title": "Confirmed"
+          },
+          "waiting": {
+            "type": "string",
+            "title": "Waiting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "member",
+          "confirmed",
+          "waiting"
+        ],
+        "title": "PutInByOut",
+        "description": "One member's money put in a fund this month (B51)."
       },
       "ReactivateIn": {
         "properties": {

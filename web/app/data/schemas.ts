@@ -208,9 +208,13 @@ export const schemas = [
     can_delete: true,
     history: true,
     spendable: true,
+    // Its receipt's link and type, on its page (group 11).
+    receipt_url: true,
+    receipt_type: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
-  // and out (group 4), and the money with shoppers (group 5).
+  // and out (group 4), and the money with shoppers (group 5); each member's
+  // money put in, for Home's I put in (group 11).
   resource<Schemas['FundOut']>('fund', {
     kind: true,
     keepers: true,
@@ -220,6 +224,7 @@ export const schemas = [
     holders: true,
     put_in: true,
     put_in_total: true,
+    put_in_by: true,
     spent: true,
     spent_total: true,
     running_low: true,
