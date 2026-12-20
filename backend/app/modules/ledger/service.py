@@ -877,6 +877,8 @@ def record_fund_in(
     giver = get_member(
         session, recorder.home_id, data.member_id or recorder.id, lock=True
     )
+    if giver.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=giver.name))
     holder = get_member(session, recorder.home_id, data.holder_id or recorder.id)
     saved = session.get(Entry, data.id)
     if saved is not None:

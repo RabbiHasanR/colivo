@@ -1099,6 +1099,39 @@ def test_money_a_holder_got_is_saved_confirmed_in_their_cash(
     assert service.held_cash(session, funds.grocery.id, holder.id) == Decimal("2000.00")
 
 
+def test_money_put_in_for_a_member_who_left_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has left the home (deactivated)
+    WHEN  Hijam (manager) records Maruf's money put in, which he got
+    THEN  it is refused with 400 "Maruf isn't a current member.", and nothing
+          is saved
+    """
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(
+            session,
+            flat.hijam,
+            money_in(
+                a_receipt(session, flat.hijam),
+                funds,
+                flat.hijam,
+                member_id=flat.maruf.id,
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf isn't a current member.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
 @pytest.mark.parametrize(
     "who",
     ["a member", "a home fund keeper", "a removed keeper", "a manager who left"],

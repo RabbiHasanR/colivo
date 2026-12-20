@@ -608,8 +608,8 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 ### B54 — Anyone records any current member's money put in
 
 - [ ] T54.1 unit — money put in for another member is credited to them and waits for the holder _(not selected: the service already does it, covered by T16.1 and T17.1; only the router's 403 changes, which T54.2 tests)_
-- [x] T54.2 integration — `POST /api/v1/entries/fund-in` by Maruf naming Babu as the giver and Shusil as the holder answers 201 waiting, `member` Babu, `can_withdraw` true (replaces T17.3)
-- [x] T54.3 unit — `test_money_put_in_for_a_member_who_left_is_refused` (400 "… is no longer a member of this home.", nothing saved)
+- [x] T54.2 integration — `POST /api/v1/entries/fund-in` by Maruf naming Babu as the giver and Shusil as the holder answers 201 waiting, `member` Babu, `can_withdraw` true (replaces T17.3) ✅
+- [x] T54.3 unit — `test_money_put_in_for_a_member_who_left_is_refused` (400 "Maruf isn't a current member.", as groceries' Bought by; nothing saved) ✅
 - [x] T54.4 web integration — Put money in shows Whose money to a member: me first and chosen, then the others A to Z; choosing Nurul sends `member_id`; leaving me sends none (replaces T17.4)
 - [x] T54.5 web acceptance — a plain member opening Expenses → Funds gets the home's members under Whose money
 

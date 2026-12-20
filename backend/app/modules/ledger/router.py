@@ -17,7 +17,6 @@ from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
     NOT_YOUR_GROCERIES,
-    NOT_YOUR_MONEY_IN,
 )
 from app.modules.ledger.schemas import (
     DeleteIn,
@@ -64,10 +63,7 @@ def record_fund_in(
     session: SessionDep,
     clock: ClockDep,
 ) -> EntryOut:
-    """Record money put in a fund: 201, or 200 for a retry (B16, B17)."""
-    me = (None, membership.id)
-    if data.member_id not in me and data.holder_id not in me:
-        raise HTTPException(403, NOT_YOUR_MONEY_IN)
+    """Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54)."""
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
     response.status_code = 201 if saved_now else 200
