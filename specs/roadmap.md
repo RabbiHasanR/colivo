@@ -291,6 +291,15 @@ After this phase, groceries are recorded with who paid and from where.
 - Home: quick **Add groceries**, and **Your entries** showing a member
   their rejected or deleted entries until the Inbox.
 
+### Feedback fixes (added 20 Dec 2026, from the groups 7–10 check)
+
+- Item lines keep the cursor; a whole Expenses row opens its entry; the
+  entry page shows the receipt as a picture and has "‹ Expenses"; a delete
+  goes back to Expenses.
+- **Your entries** also tells a member what someone else recorded for
+  them (groceries, money put in).
+- Home's **I put in**: my money put in the grocery fund this month.
+
 ## Phase 5 — Bills, payments and confirmation ⏳ Not started
 
 `[backend] [web]`
@@ -321,7 +330,12 @@ After this phase, every money movement is reported with proof and confirmed.
   that comes back is money with the payer until handed back.
 - A member sends a **correction** of their own confirmed entry for
   confirmation; the owner or a manager corrects any entry directly and the
-  member is told.
+  member is told. On the web this is the entry page's **Edit** on a
+  confirmed entry (asked for at Phase 4's 20 Dec 2026 check).
+- A member records **groceries another member bought** (paid from the
+  buyer's pocket); the owner or a manager confirms; the buyer is told when
+  it is added, and both members when it is confirmed or rejected (asked for
+  at Phase 4's 20 Dec 2026 check; changes FR-75's "groceries they bought").
 - A **refund** to a member counts only after the member confirms receipt;
   "Not received" sends it back.
 

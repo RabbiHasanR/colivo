@@ -302,8 +302,8 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
 
 ## 7. No second read after saving (added 16 Dec 2026)
 
-From the manual check of group 2: groups 7–10 are built before group 11,
-and Phase 4 is merged only after them.
+From the manual check of group 2: groups 7–10 are built before Verify
+(now group 12), and Phase 4 is merged only after them.
 
 - **Behaviours:** B37.
 - **Acceptance:** backend
@@ -378,7 +378,7 @@ and Phase 4 is merged only after them.
   entry, edits it and deletes it.
 - **Tables:** `entry.status` gains `deleted`; `entry` gains `delete_reason`
   and `delete_note` with CHECK `(status = 'deleted') = (delete_reason IS NOT
-  NULL)`; the confirmed and waiting indexes are unchanged (a deleted entry
+NULL)`; the confirmed and waiting indexes are unchanged (a deleted entry
   is neither), in `backend/alembic/versions/<rev>_entry_delete.py`.
 
 ### Backend
@@ -452,7 +452,58 @@ and Phase 4 is merged only after them.
   Your entries; the owner deletes a confirmed entry and the cost per meal
   drops.
 
-## 11. Verify and document
+## 11. Fixes, the entry page and I put in (added 20 Dec 2026)
+
+From the manual check of groups 7–10 (20 Dec 2026). Editing confirmed
+entries and a member recording groceries for another member moved to
+Phase 5 (requirements.md → Out of scope).
+
+- **Behaviours:** B45–B51.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in`;
+  web `web/tests/acceptance/groceries-test.ts` › the owner adds groceries
+  for Maruf; Maruf sees them on Your entries, opens them, sees the receipt
+  and goes back to Expenses.
+- **Tables:** none.
+
+### Backend
+
+- `files/schemas.py`, `files/service.py`: `LinkOut.content_type`, from the
+  attachment row (B47).
+- `ledger/service.py`: the updates also list groceries and money put in
+  someone else recorded for me in `ENTRY_UPDATES_DAYS` (B50); each fund's
+  `put_in_by`, the month's confirmed and waiting money put in per member
+  (B51).
+- `ledger/schemas.py`: `PutInByOut` (`member`, `confirmed`, `waiting`);
+  `FundOut.put_in_by`.
+- Tests in `backend/tests/files/…` and
+  `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `components/expenses/add-groceries.gts`: the item rows keyed by
+  position, so typing keeps the field (B45).
+- `components/expenses/groceries-page.gts`: the row opens the entry, its
+  own buttons excepted; the items as the link; no Open column (B46).
+- `components/expenses/entry-page.gts`: the receipt as a picture or a PDF
+  tile from a fresh link, opening in a new tab (B47); "‹ Expenses" to the
+  entry's month (B48).
+- `components/expenses/delete-dialog.gts` (or the entry page): to Expenses
+  at the entry's month after a delete (B49).
+- `utils/entries.ts` (`updateText`) and `components/home/your-entries.gts`:
+  the "added for you" and "recorded … you put in" rows (B50).
+- `components/home/home-stats.gts`: **I put in** from my `put_in_by` row
+  of the grocery fund (B51).
+- Tests in `web/tests/integration/components/{expenses,home}/…`,
+  `web/tests/unit/utils/entries-test.ts` and the acceptance test.
+- **End-to-end:** `web/e2e/groceries-and-funds.spec.ts`: the delete step
+  checks it lands on Expenses.
+
+## 12. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks
@@ -463,9 +514,10 @@ and Phase 4 is merged only after them.
   replacing the planned `groceries` and `payments`; entries with
   client-made ids; the cap under the spender's row lock; cash per holder
   summed from entries); **Known limitations** (only a waiting entry is edited
-  and only groceries are deleted until Phase 5's corrections; no payment method on money put in; the
+  and only groceries are deleted until Phase 5's corrections; a member
+  records only groceries they bought until Phase 5; no payment method on money put in; the
   home fund gets cash only from the grocery fund until Phase 5; nobody is
-  told until the Inbox, Phase 8); remove "Cost per meal shows '—'".
+  told until the Inbox, Phase 8, besides Home's Your entries); remove "Cost per meal shows '—'".
 - `colivo-design/requirements.md`: change lines where the build differs
   (FR-75: put money in from Funds until I paid; the Use a grocery fund
   switch left out).

@@ -209,6 +209,30 @@ adds a refusal to changing a role and deactivating.
   note, each opening its entry page; no card when there are none. [backend]
   [web]
 
+### Fixes, the entry page and I put in (group 11, added 20 Dec 2026)
+
+- B45 — Typing in an item line's name or price keeps the cursor in that
+  field, character after character. [web]
+- B46 — A click anywhere on an Expenses row opens its entry page, except on
+  its Confirm, Reject or Withdraw, which do only their own action; the
+  items are a link to the page; there is no Open column. [web]
+- B47 — The entry page shows the receipt: a photo as a picture, a PDF as a
+  "PDF" tile; clicking it or Open receipt opens it in a new tab. The file
+  link answers its `content_type`. [backend] [web]
+- B48 — The entry page's "‹ Expenses" goes to Expenses at the entry's
+  month. [web]
+- B49 — A successful delete goes to Expenses at the entry's month, where
+  the entry is no longer listed; a refused delete stays in the dialog.
+  [web]
+- B50 — Your entries also lists, for 30 days, groceries someone else
+  recorded as bought by me and money put in someone else recorded as mine,
+  with who; one rejected or deleted since by someone else reads as in B44.
+  What I record myself is never listed. [backend] [web]
+- B51 — Home's **I put in** shows my confirmed money put in the grocery
+  fund this month and, while some waits, how much is waiting; ৳0 when
+  none; for every role. Rejected and withdrawn money put in counts
+  nowhere. [backend] [web]
+
 ### Across the phase
 
 - B35 — Every endpoint answers another home's entries, funds and members
@@ -217,21 +241,21 @@ adds a refusal to changing a role and deactivating.
 
 ## Automated checks
 
-| Check                     | Command                                                                                           | Pass criteria                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fast tests                | `make test-fast`                                                                                  | All pass; backend under 60 s, web under 90 s                                                                                                                        |
-| All tests with end-to-end | `docker compose up -d && make test`                                                               | All pass, every earlier journey and `web/e2e/groceries-and-funds.spec.ts`; none skipped                                                                             |
-| Lint                      | `make lint`                                                                                       | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                                                                                                  |
-| Format                    | `make format-check`                                                                               | Ruff format and Prettier report no changes                                                                                                                          |
-| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                                                                                                                |
-| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                                                                                                        |
-| Phase 3c data migrates    | `alembic downgrade d302aecf25f0` (Phase 3c's head), seed the homes above, `alembic upgrade head`  | Succeeds; every home has one grocery fund and one home fund; meals, away days and files unchanged                                                                   |
+| Check                     | Command                                                                                           | Pass criteria                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast tests                | `make test-fast`                                                                                  | All pass; backend under 60 s, web under 90 s                                                                                                                                                               |
+| All tests with end-to-end | `docker compose up -d && make test`                                                               | All pass, every earlier journey and `web/e2e/groceries-and-funds.spec.ts`; none skipped                                                                                                                    |
+| Lint                      | `make lint`                                                                                       | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                                                                                                                                         |
+| Format                    | `make format-check`                                                                               | Ruff format and Prettier report no changes                                                                                                                                                                 |
+| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                  | "No new upgrade operations detected"                                                                                                                                                                       |
+| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database | Both succeed                                                                                                                                                                                               |
+| Phase 3c data migrates    | `alembic downgrade d302aecf25f0` (Phase 3c's head), seed the homes above, `alembic upgrade head`  | Succeeds; every home has one grocery fund and one home fund; meals, away days and files unchanged                                                                                                          |
 | Value sets match enums    | `test_every_check_matches_its_enum`                                                               | Passes, with `EntryKind`, `EntryStatus`, `SharedFrom`, `RejectReason`, `FundKind`, `AttachmentPurpose.RECEIPT`, `ChangeEntity.ENTRY`, `ChangeEntity.FUND_KEEPER`, `EntryStatus.DELETED` and `DeleteReason` |
-| October 2026 replay       | `backend/tests/meals/test_service.py` (B5)                                                        | The cost per meal and each member's meal cost match the spreadsheet to the paisa                                                                                    |
-| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                                                                                                             |
-| Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                                                                                                            |
-| Security review           | `/security-review` on the branch                                                                  | No open high or medium finding; each fixed or explained in the pull request                                                                                         |
-| CI                        | `CI OK` on the pull request                                                                       | Green                                                                                                                                                               |
+| October 2026 replay       | `backend/tests/meals/test_service.py` (B5)                                                        | The cost per meal and each member's meal cost match the spreadsheet to the paisa                                                                                                                           |
+| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                      | No diff                                                                                                                                                                                                    |
+| Web build                 | `cd web && pnpm build`                                                                            | Succeeds                                                                                                                                                                                                   |
+| Security review           | `/security-review` on the branch                                                                  | No open high or medium finding; each fixed or explained in the pull request                                                                                                                                |
+| CI                        | `CI OK` on the pull request                                                                       | Green                                                                                                                                                                                                      |
 
 ## TDD record
 
@@ -280,6 +304,14 @@ groundwork and has no tests.
      As Rabbi, save groceries confirmed and watch the network: one POST,
      no `GET /entries`; delete a confirmed one: the total and the cost per
      meal drop.
+   - Group 11: as Maruf, add groceries with three item lines, typing each
+     name and price without clicking back into the field. Click a row (not
+     its buttons) on Expenses: the entry opens with the receipt photo;
+     click it: a new tab; "‹ Expenses" goes back to that month. Delete
+     one: back on Expenses, it is gone. As Rabbi, add groceries bought by
+     Maruf; as Maruf, Your entries says "Rabbi added groceries for you".
+     As Maruf, put ৳1,000 in to Shusil: **I put in** says ৳0 and "৳1,000
+     waiting"; once Shusil confirms, ৳1,000.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,
