@@ -468,8 +468,10 @@ Phase 5 (requirements.md → Out of scope).
 
 ### Backend
 
-- `files/schemas.py`, `files/service.py`: `LinkOut.content_type`, from the
-  attachment row (B47).
+- `ledger/schemas.py`, `ledger/service.py`: `EntryOut.receipt_url` and
+  `receipt_type` in an entry's own answers, null in lists, from
+  `files_service.file_url` and the attachment row (B47; agreed at the
+  group 11 sketch instead of `LinkOut.content_type`).
 - `ledger/service.py`: the updates also list groceries and money put in
   someone else recorded for me in `ENTRY_UPDATES_DAYS` (B50); each fund's
   `put_in_by`, the month's confirmed and waiting money put in per member

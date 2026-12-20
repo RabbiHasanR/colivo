@@ -217,8 +217,9 @@ adds a refusal to changing a role and deactivating.
   its Confirm, Reject or Withdraw, which do only their own action; the
   items are a link to the page; there is no Open column. [web]
 - B47 — The entry page shows the receipt: a photo as a picture, a PDF as a
-  "PDF" tile; clicking it or Open receipt opens it in a new tab. The file
-  link answers its `content_type`. [backend] [web]
+  "PDF" tile; clicking it or Open receipt opens it in a new tab. An entry's
+  own answer carries its receipt's link and type (`receipt_url`,
+  `receipt_type`); lists carry none. [backend] [web]
 - B48 — The entry page's "‹ Expenses" goes to Expenses at the entry's
   month. [web]
 - B49 — A successful delete goes to Expenses at the entry's month, where

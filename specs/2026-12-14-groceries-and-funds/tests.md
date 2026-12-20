@@ -513,3 +513,62 @@ Tests that change: `newHomeSetup` (`tests/helpers/accounts.ts`) also answers `GE
 ### B35 — group 10: another home (404 scoping)
 
 - [x] T35.4 integration — my entries in another home are never among this home's updates (Rabbi's groceries rejected by Karim in Old Fort, his second home: `GET /entries/updates` with Our Flat's `X-Colivo-Home` leaves them out, with Old Fort's lists them) ✅
+
+## Group 11 — Fixes, the entry page and I put in
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in`
+Web acceptance: `web/tests/acceptance/entry-test.ts` › the owner adds groceries for Maruf; Maruf sees them on Your entries, opens them, sees the receipt and goes back to Expenses
+
+The backend acceptance test: GIVEN Rabbi records ৳450 of groceries bought by Maruf, Shusil (a grocery fund keeper) records ৳1,000 Maruf gave her, and Maruf puts ৳200 in to Rabbi (waiting); WHEN Maruf reads `GET /entries/updates` and `GET /funds`; THEN his updates are Shusil's money put in, then Rabbi's groceries, without his own ৳200, and the grocery fund's `put_in_by` has Maruf with ৳1,000 confirmed and ৳200 waiting.
+
+Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-page-test.gts:153` and `e2e/groceries-and-funds.spec.ts:208,240` select the row's items link instead of `[data-test-open-entry]` (B46); `entry-test.ts:85` opens the entry the same way, and its delete steps (lines 103–111) land on Expenses at the entry's month with the row gone (B49); `delete-dialog-test.gts:69`'s `closed === 1` becomes `deleted === 1` (B49). The MSW fund builders gain `put_in_by: []` and the entry builders `receipt_url: null, receipt_type: null`, as the regenerated types require. Agreed at the sketch: B47's link and type come in the entry's own answer (`EntryOut.receipt_url`, `receipt_type`), not from the file link endpoint; the picture is `object-contain`; the delete dialog gains `@onDeleted`.
+
+### B45 — Item lines keep the cursor while typing
+
+- [x] T45.1 web integration — typing "Rice" and "300" into an item line character by character (`typeIn`) keeps the same name and price fields focused, with the full text (a regression test: it fails after the first character today)
+
+### B46 — A click on an Expenses row opens its entry; no Open column
+
+- [x] T46.1 web acceptance — on Expenses, a click on a row's Amount cell opens `/expenses/entries/:id`
+- [x] T46.2 web acceptance — a click on the row's own Withdraw withdraws it and stays on Expenses (the `onOwnControl` guard)
+- [x] T46.3 web integration — the row's items are a link to `/expenses/entries/:id`, and the row has no Open link (replaces the assertion at `groceries-page-test.gts:153`)
+
+### B47 — The entry page shows the receipt as a picture
+
+- [x] T47.1 unit — `test_an_entrys_own_answer_carries_its_receipts_link_and_type` (a JPEG receipt: `receipt_url` set, `receipt_type` `image/jpeg`)
+- [x] T47.2 unit — `test_entry_lists_carry_no_receipt_link` (the month's entries and the waiting list: `receipt_url` and `receipt_type` null)
+- [ ] T47.3 integration — `GET /api/v1/entries/{id}` answers `receipt_url` _(not selected: no router change; T47.1 covers it and B40's tests call the endpoint)_
+- [x] T47.4 web integration — the receipt box shows an `image/*` receipt as an `<img>` with the API's URL, and a PDF as a "PDF" tile (loop over cases)
+- [x] T47.5 web integration — a click on the picture opens the receipt in a new tab from a fresh link, as T7's Open receipt test does
+
+### B48 — "‹ Expenses" goes back to the entry's month
+
+- [x] T48.1 web integration — for an entry dated 12 Oct, "‹ Expenses" links to `/expenses?month=2026-10-01`
+
+### B49 — A delete goes to Expenses
+
+- [x] T49.1 web integration — the delete dialog calls `@onDeleted` after a successful delete, not `@onClose` (the changed test)
+- [x] T49.2 web acceptance — after Delete on the entry page, the URL is `/expenses?month=2026-11-01` and the row is gone (the changed `entry-test.ts` steps)
+- [ ] T49.3 web integration — a refused delete stays in the dialog _(not selected: `delete-dialog-test.gts`'s refusal case already covers it)_
+
+### B50 — Your entries: what someone else recorded for me
+
+- [x] T50.1 unit — `test_groceries_and_money_put_in_someone_else_recorded_for_me_are_my_updates` (Rabbi's groceries for Maruf on 21 Nov, Shusil's record of Maruf's ৳1,000 on 22 Nov, and Hijam's rejection of Maruf's own entry on 21 Nov at noon: latest first, by `created_at` for the recorded and `decided_at` for the rejected)
+- [x] T50.2 unit — `test_my_updates_leave_out_what_was_not_recorded_for_me` (parametrised: groceries I recorded myself; Rabbi's groceries for Shusil; money given to me; a handover to me)
+- [x] T50.3 unit — `test_recorded_for_me_goes_back_30_days` (parametrised: created 30 days ago is listed; 30 days and 1 minute ago is not)
+- [x] T50.4 unit — `test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted` (Rabbi records Maruf's groceries, Hijam deletes them: one row, deleted, decided by Hijam)
+- [ ] T50.5 integration — `GET /api/v1/entries/updates` _(not selected: the endpoint is unchanged; the acceptance test calls it, and T44.4's reason stands)_
+- [x] T50.6 web unit — `updateText` writes "Rabbi added groceries for you ৳450" and "Shusil recorded ৳1,000 you put in the grocery fund", waiting or confirmed (loop over cases)
+- [ ] T50.7 web integration — Your entries rows _(not selected: `your-entries.gts` doesn't change; T44.5 covers rows and Details ›, and the web acceptance test shows an added row)_
+
+### B51 — Home's I put in
+
+- [x] T51.1 unit — `test_put_in_by_is_each_members_confirmed_and_waiting_money_put_in_this_month` (Maruf ৳1,000 confirmed and ৳200 waiting, Shusil ৳500 confirmed; A to Z)
+- [x] T51.2 unit — `test_put_in_by_leaves_out_rejected_withdrawn_and_other_months` (parametrised)
+- [ ] T51.3 unit — the home fund's `put_in_by` _(not selected: nothing is put in the home fund in Phase 4)_
+- [ ] T51.4 integration — `GET /api/v1/funds` answers `put_in_by` _(not selected: the acceptance test reads it through the router)_
+- [x] T51.5 web integration — I put in shows my row's confirmed amount ("৳1,000") with "Grocery fund · November · ৳200 waiting"; with nothing waiting "Grocery fund · November"; with no row ৳0; the owner sees it too (loop over cases)
+
+### B35 — group 11: another home (404 scoping)
+
+- [x] T35.5 integration — groceries Karim records for Rabbi in Old Fort never show in Our Flat's updates or `put_in_by`; with Old Fort's `X-Colivo-Home` they do
