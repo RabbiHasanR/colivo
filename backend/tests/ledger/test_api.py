@@ -2704,6 +2704,101 @@ def test_my_rejected_and_deleted_entries_are_my_updates(
     ]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: Your entries and I put in show what others recorded for me",
+)
+def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund
+    WHEN  Rabbi records ৳450 of groceries Maruf bought; the next day Shusil
+          records ৳1,000 Maruf gave her; Maruf puts ৳200 in to Rabbi, still
+          waiting; then Maruf reads his updates and the funds
+    THEN  his updates are Shusil's money put in, then Rabbi's groceries,
+          without his own ৳200; the grocery fund's put in by member has
+          Maruf with ৳1,000 confirmed and ৳200 waiting
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    groceries = client.post(
+        "/api/v1/entries/groceries",
+        json={
+            "id": str(uuid.uuid7()),
+            "member_id": str(flat.maruf.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "450.00",
+            "items": "Rice",
+            "receipt_id": upload(client, "receipt"),
+            "paid_from": "pocket",
+        },
+    )
+    assert groceries.status_code == 201, groceries.text
+    clock.advance(timedelta(days=1))
+    log_in_member(client, redis_client, clock, shusil)
+    got = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(flat.maruf.id),
+            "holder_id": str(shusil.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "1000.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert got.status_code == 201, got.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    mine = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "holder_id": str(flat.rabbi.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "200.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert mine.status_code == 201, mine.text
+
+    updates = client.get("/api/v1/entries/updates")
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert updates.status_code == 200, updates.text
+    assert [
+        (row["id"], row["kind"], row["status"], row["created_by"])
+        for row in updates.json()["data"]
+    ] == [
+        (got.json()["data"]["id"], "fund_in", "confirmed", "Shusil"),
+        (groceries.json()["data"]["id"], "grocery", "confirmed", "Rabbi Hasan"),
+    ]
+    assert grocery["put_in_by"] == [
+        {
+            "member": {"id": str(flat.maruf.id), "name": "Maruf"},
+            "confirmed": "1000.00",
+            "waiting": "200.00",
+        }
+    ]
+
+
 def test_my_entries_in_another_home_are_never_this_homes_updates(
     client: TestClient,
     session: Session,
