@@ -377,6 +377,8 @@ function fund(id, kind, changes = {}) {
     holders: [],
     put_in: [],
     put_in_total: '0.00',
+    // Group 11: each member's money put in this month.
+    put_in_by: [],
     spent: [],
     spent_total: '0.00',
     running_low: false,
@@ -451,6 +453,19 @@ const GROCERIES = [
 ];
 
 /** Rabbi's own waiting groceries on their page, edited once (group 9). */
+/** A photo of a receipt (group 11), drawn so the page has one to show. */
+const RECEIPT_PHOTO = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420">' +
+    '<rect width="300" height="420" fill="#fffdf6"/>' +
+    '<text x="150" y="46" font-family="monospace" font-size="20" text-anchor="middle">KARWAN BAZAR</text>' +
+    '<text x="24" y="110" font-family="monospace" font-size="16">Rice 5kg      420</text>' +
+    '<text x="24" y="140" font-family="monospace" font-size="16">Oil 2L        360</text>' +
+    '<text x="24" y="170" font-family="monospace" font-size="16">Chicken 1.5kg 460</text>' +
+    '<line x1="24" y1="196" x2="276" y2="196" stroke="#000" stroke-dasharray="4"/>' +
+    '<text x="24" y="226" font-family="monospace" font-size="18" font-weight="bold">TOTAL        1240</text>' +
+    '</svg>',
+)}`;
+
 const ENTRY_PAGE = grocery(
   'e1',
   '2026-12-12',
@@ -481,6 +496,8 @@ const ENTRY_PAGE = grocery(
       },
     ],
     spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    receipt_url: RECEIPT_PHOTO,
+    receipt_type: 'image/svg+xml',
   },
 );
 
@@ -512,6 +529,13 @@ const API = {
         moneyIn('e7', '2026-12-09', RABBI, MARUF, '2000.00', 'confirmed'),
       ],
       put_in_total: '2000.00',
+      put_in_by: [
+        {
+          member: { id: 'm1', name: 'Rabbi Hasan' },
+          confirmed: '2000.00',
+          waiting: '0.00',
+        },
+      ],
       spent: GROCERIES.filter((each) => each.fund),
       spent_total: '1360.00',
     }),
@@ -1411,6 +1435,19 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-delete-entry]',
   },
+  // Group 11: a PDF receipt shows as a tile.
+  {
+    name: 'entry-pdf',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        receipt_url: null,
+        receipt_type: 'application/pdf',
+      },
+    },
+  },
   {
     name: 'entry-deleted',
     path: '/expenses/entries/e1',
@@ -1471,6 +1508,25 @@ const PAGES = [
           delete_reason: 'entered_twice',
           delete_note: null,
         }),
+        // Group 11: groceries Rabbi recorded as bought by Maruf.
+        grocery('e9', '2026-12-13', 'Eggs, dal', MARUF, '380.00', 'confirmed', {
+          created_by: 'Rabbi Hasan',
+          decided_by: 'Rabbi Hasan',
+        }),
+      ],
+      // Group 11: Maruf put ৳1,000 in, and ৳200 more waits.
+      funds: [
+        {
+          ...API.funds[0],
+          put_in_by: [
+            {
+              member: { id: 'm3', name: 'Maruf' },
+              confirmed: '1000.00',
+              waiting: '200.00',
+            },
+          ],
+        },
+        API.funds[1],
       ],
     },
   },
