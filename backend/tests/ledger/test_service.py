@@ -1659,6 +1659,73 @@ def test_the_months_money_put_in_and_spends_are_listed_with_totals(
     assert grocery.spent_total == Decimal("300.00")
 
 
+def test_put_in_by_is_each_members_confirmed_and_waiting_money_put_in_this_month(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and put ৳500 of her own in; Maruf
+          put ৳1,000 in for her, which she confirmed, and ৳200 more, which
+          waits
+    WHEN  November's funds are read
+    THEN  the grocery fund's put in by member is Maruf with ৳1,000
+          confirmed and ৳200 waiting, then Shusil with ৳500 and none
+          waiting
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "500", clock)
+    for amount in ("1000", "200"):
+        service.record_fund_in(
+            session,
+            flat.maruf,
+            money_in(
+                a_receipt(session, flat.maruf), funds, shusil, amount=Decimal(amount)
+            ),
+            clock(),
+        )
+    [first, _] = service.waiting_for(session, shusil)
+    service.confirm_entry(session, shusil, first.id, clock())
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (each.member.name, each.confirmed, each.waiting) for each in grocery.put_in_by
+    ] == [
+        ("Maruf", Decimal("1000.00"), Decimal("200.00")),
+        ("Shusil", Decimal("500.00"), Decimal("0.00")),
+    ]
+
+
+@pytest.mark.parametrize("outcome", ["rejected", "withdrawn", "in December"])
+def test_put_in_by_leaves_out_rejected_withdrawn_and_other_months(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    outcome: str,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in for Rabbi: Rabbi rejected it, or Maruf
+          withdrew it, or it is dated 1 Dec
+    WHEN  November's funds are read
+    THEN  the grocery fund's put in by member is empty
+    """
+    if outcome == "in December":
+        clock.now = clock.now.replace(month=12, day=1)
+    day = clock().date()
+    data = money_in(a_receipt(session, flat.maruf), funds, flat.rabbi, occurred_on=day)
+    entry, _ = service.record_fund_in(session, flat.maruf, data, clock())
+    if outcome == "rejected":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    if outcome == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert grocery.put_in_by == []
+
+
 @pytest.mark.parametrize(
     ("held", "low"), [("499.99", True), ("500", False)], ids=["৳499.99", "৳500"]
 )

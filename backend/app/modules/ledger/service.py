@@ -87,6 +87,7 @@ from app.modules.ledger.schemas import (
     LineOut,
     MemberRef,
     PaidFrom,
+    PutInByOut,
     RejectIn,
     ShopperOut,
     SpendableOut,
@@ -223,6 +224,7 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
             (entry.amount for entry in put_in if entry.status == EntryStatus.CONFIRMED),
             Decimal("0.00"),
         ),
+        put_in_by=put_in_by(session, put_in),
         spent=[entry_out(session, entry, viewer) for entry in spent],
         # A waiting spend's cash has already left its holder.
         spent_total=sum(
@@ -230,6 +232,53 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         ),
         running_low=fund.kind == FundKind.GROCERY and held < GROCERY_FUND_LOW,
         with_shoppers=shoppers,
+    )
+
+
+def put_in_by(session: Session, put_in: list[Entry]) -> list[PutInByOut]:
+    """Each member's money put in, confirmed and waiting, A to Z (B51).
+
+    Args:
+        session: The database session.
+        put_in: A fund's money put in this month, waiting or confirmed.
+
+    Returns:
+        One row per member who put some in.
+    """
+    members = [
+        session.get_one(Membership, member_id)
+        for member_id in {entry.member_id for entry in put_in}
+    ]
+    return [
+        PutInByOut(
+            member=MemberRef(id=member.id, name=member.name),
+            confirmed=amount_put_in(put_in, member.id, EntryStatus.CONFIRMED),
+            waiting=amount_put_in(put_in, member.id, EntryStatus.WAITING),
+        )
+        for member in sorted(members, key=lambda each: each.name)
+    ]
+
+
+def amount_put_in(
+    put_in: list[Entry], member_id: uuid.UUID, status: EntryStatus
+) -> Decimal:
+    """What one member put in, among ``put_in``, that has ``status``.
+
+    Args:
+        put_in: A fund's money put in.
+        member_id: Who put it in.
+        status: Confirmed or waiting.
+
+    Returns:
+        The sum.
+    """
+    return sum(
+        (
+            entry.amount
+            for entry in put_in
+            if entry.member_id == member_id and entry.status == status
+        ),
+        Decimal("0.00"),
     )
 
 
@@ -1763,8 +1812,7 @@ def entry_updates(
     """
     since = now - timedelta(days=ENTRY_UPDATES_DAYS)
     decided = session.exec(
-        select(Entry)
-        .where(
+        select(Entry).where(
             Entry.home_id == viewer.home_id,
             or_(
                 Entry.created_by == viewer.id,
@@ -1777,11 +1825,9 @@ def entry_updates(
             Entry.decided_by != viewer.id,
             col(Entry.decided_at) >= since,
         )
-        .order_by(col(Entry.id))
     ).all()
     recorded = session.exec(
-        select(Entry)
-        .where(
+        select(Entry).where(
             Entry.home_id == viewer.home_id,
             Entry.member_id == viewer.id,
             Entry.created_by != viewer.id,
@@ -1789,9 +1835,13 @@ def entry_updates(
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
             col(Entry.created_at) >= since,
         )
-        .order_by(col(Entry.id))
     ).all()
-    latest_first = sorted([*decided, *recorded], key=updated_at, reverse=True)
+    # Ids are made in time order: the later of two at the same time first.
+    latest_first = sorted(
+        [*decided, *recorded],
+        key=lambda entry: (updated_at(entry), entry.id),
+        reverse=True,
+    )
     return [entry_out(session, entry, viewer) for entry in latest_first]
 
 

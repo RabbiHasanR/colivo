@@ -2839,3 +2839,73 @@ def test_my_entries_in_another_home_are_never_this_homes_updates(
     assert in_our_flat.status_code == 200, in_our_flat.text
     assert in_our_flat.json()["data"] == []
     assert [row["id"] for row in in_old_fort.json()["data"]] == [str(entry.id)]
+
+
+def test_what_is_recorded_for_me_in_another_home_is_never_this_homes(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi also lives in "Old Fort", where Karim (a manager) recorded
+          groceries Rabbi bought, and ৳1,000 Rabbi gave him for the grocery
+          fund
+    WHEN  Rabbi reads his updates and the funds in "Our Flat", then in
+          "Old Fort"
+    THEN  Our Flat's updates and put in by member are empty; Old Fort's
+          have both entries and Rabbi's ৳1,000
+    """
+    karim = member_of_old_fort(session)
+    karim.role = Role.MANAGER
+    rabbi = Membership(
+        home_id=karim.home_id, person_id=flat.rabbi.person_id, name="Rabbi Hasan"
+    )
+    session.add(rabbi)
+    session.flush()
+    session.add(
+        MembershipPeriod(home_id=karim.home_id, membership_id=rabbi.id, starts_on=TODAY)
+    )
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    grocery_fund = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    body = groceries_body(karim, session, member_id=str(rabbi.id))
+    bought, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    receipt = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+    got, _ = ledger.record_fund_in(
+        session,
+        karim,
+        FundInIn(
+            id=uuid.uuid7(),
+            fund_id=grocery_fund.id,
+            member_id=rabbi.id,
+            holder_id=karim.id,
+            occurred_on=TODAY,
+            amount=Decimal("1000.00"),
+            receipt_id=receipt.id,
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    def read(path: str, home_id: uuid.UUID) -> list[dict[str, Any]]:
+        response = client.get(path, headers={HOME_HEADER: str(home_id)})
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    our_updates = read("/api/v1/entries/updates", flat.home_id)
+    [our_grocery, _] = read("/api/v1/funds", flat.home_id)
+    old_fort_updates = read("/api/v1/entries/updates", karim.home_id)
+    [old_fort_grocery, _] = read("/api/v1/funds", karim.home_id)
+
+    assert (our_updates, our_grocery["put_in_by"]) == ([], [])
+    assert {row["id"] for row in old_fort_updates} == {str(bought.id), str(got.id)}
+    assert old_fort_grocery["put_in_by"] == [
+        {
+            "member": {"id": str(rabbi.id), "name": "Rabbi Hasan"},
+            "confirmed": "1000.00",
+            "waiting": "0.00",
+        }
+    ]
