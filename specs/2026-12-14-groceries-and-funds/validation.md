@@ -73,7 +73,8 @@ adds a refusal to changing a role and deactivating.
 - B14 — A removed keeper's link is ended, not deleted, and kept in history
   with who and when; a member is a keeper of a fund only once at a time.
   [backend]
-- B15 — Only the owner chooses keepers (403); a keeper who is not a current
+- B15 — Only the owner chooses keepers (403; managers too since B52); a
+  keeper who is not a current
   member of the home is refused (400); another home's fund or member
   answers 404. [backend] [web]
 
@@ -234,6 +235,23 @@ adds a refusal to changing a role and deactivating.
   none; for every role. Rejected and withdrawn money put in counts
   nowhere. [backend] [web]
 
+### Keepers, whose money and the Funds name (group 12, added 20 Dec 2026)
+
+- B52 — The owner and every manager add and remove each fund's keepers on
+  Settings → Funds; a member gets 403 and reads plain chips; removing a
+  keeper who still holds stays refused. [backend] [web]
+- B53 — A fund's holders are listed keepers first, then the owner and
+  managers, each A to Z: Who got it, Give it to and Who holds the funds;
+  nothing is chosen for you. [backend]
+- B54 — Put money in asks Whose money of everyone (me chosen at the
+  start); any member records any current member's money, credited to that
+  member and waiting for the holder who got it, or saved confirmed when I
+  am that holder; a member who left is refused (400). [backend] [web]
+- B55 — Expenses' second tab and Settings → Funds read **Funds**. [web]
+- B56 — The Funds tab has a **Home fund** stat card: the total and who
+  holds it, worded as Home's; the grocery fund's card reads **Grocery
+  fund**. [web]
+
 ### Across the phase
 
 - B35 — Every endpoint answers another home's entries, funds and members
@@ -313,6 +331,12 @@ groundwork and has no tests.
      Maruf; as Maruf, Your entries says "Rabbi added groceries for you".
      As Maruf, put ৳1,000 in to Shusil: **I put in** says ৳0 and "৳1,000
      waiting"; once Shusil confirms, ৳1,000.
+   - Group 12: as a manager, open Settings → **Funds** and make Maruf a
+     grocery fund keeper. As Salma, open Expenses → **Funds**: a **Home
+     fund** card shows its total; Put money in lists Maruf first under Who
+     got it; choose Whose money: Nurul, ৳500. As Maruf, confirm it on Home;
+     as Nurul, Your entries says "Salma recorded ৳500 you put in the
+     grocery fund". As a member, Settings → Funds has no Save.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,

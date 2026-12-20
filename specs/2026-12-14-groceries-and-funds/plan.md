@@ -303,7 +303,7 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
 ## 7. No second read after saving (added 16 Dec 2026)
 
 From the manual check of group 2: groups 7–10 are built before Verify
-(now group 12), and Phase 4 is merged only after them.
+(now group 13), and Phase 4 is merged only after them.
 
 - **Behaviours:** B37.
 - **Acceptance:** backend
@@ -505,7 +505,56 @@ Phase 5 (requirements.md → Out of scope).
 - **End-to-end:** `web/e2e/groceries-and-funds.spec.ts`: the delete step
   checks it lands on Expenses.
 
-## 12. Verify and document
+## 12. Keepers, whose money and the Funds name (added 20 Dec 2026)
+
+From the user's questions on funds (20 Dec 2026): managers choose keepers,
+keepers come first, anyone names whose money is put in, and the Funds tab
+is called Funds and shows the home fund. Handovers stay between holders
+(requirements.md → group 12).
+
+- **Behaviours:** B52–B56.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`;
+  web `web/tests/acceptance/funds-test.ts` › Hijam (a manager) makes Maruf
+  a grocery fund keeper on Settings → Funds; Salma puts Nurul's money in
+  to Maruf.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/router.py`: `PUT /funds/{fund_id}/keepers` takes
+  `OwnerOrManagerDep` (B52); `POST /entries/fund-in` drops the
+  `NOT_YOUR_MONEY_IN` 403 (B54); `ledger/constants.py` loses it.
+- `ledger/service.py`: `set_keepers` for the owner or a manager (B52); a
+  fund's holders sorted keepers first, then the owner and managers, each
+  A to Z (B53; the web lists them in the API's order, so no web change); money put in refuses a member named who has left, with the
+  same check as groceries' Bought by (B54).
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types` (no shape change expected).
+
+### Web
+
+- `components/settings/funds-page.gts` and its route: managers get the
+  chips and Save (B52); the title reads **Funds** (B55).
+- `components/layout/app-shell.gts`: the settings nav reads **Funds**;
+  `components/expenses/expenses-tabs.gts`: the tab reads **Funds** (B55).
+- `routes/authenticated/expenses.ts`: reads the current members for
+  everyone (`choosesMembers` goes), for Whose money (B54).
+- `components/funds/put-money-in.gts`: **Whose money** for everyone, me
+  first and chosen at the start, sent as `member_id` when it is not me;
+  the confirm text follows the holder as before (B54).
+- `utils/funds.ts`: `homeFundNote(fund)`, moved from `home-stats.gts`, so
+  Home and the Funds tab word it once (B56).
+- `components/funds/funds-page.gts`: the **Home fund** stat card (B56).
+- Tests in `web/tests/integration/components/{settings,funds,expenses,layout,home}/…`,
+  `web/tests/unit/utils/funds-test.ts` and the acceptance test.
+- **End-to-end:** `web/e2e/groceries-and-funds.spec.ts` follows the new
+  names (Funds tab).
+
+## 13. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks
@@ -522,7 +571,9 @@ Phase 5 (requirements.md → Out of scope).
   told until the Inbox, Phase 8, besides Home's Your entries); remove "Cost per meal shows '—'".
 - `colivo-design/requirements.md`: change lines where the build differs
   (FR-75: put money in from Funds until I paid; the Use a grocery fund
-  switch left out).
+  switch left out; FR-62 and FR-63: the owner **or a manager** chooses fund
+  keepers, as FR-64 and the role table say; FR-75: money put in names whose
+  money it is).
 - `README.md` if setup changed; `specs/roadmap.md`: Phase 4 `✅ Complete`
   with an "as built" note.
 - Tell the user to run `/changelog` before merging.
