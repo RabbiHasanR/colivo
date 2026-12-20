@@ -1574,7 +1574,7 @@ export interface paths {
         put?: never;
         /**
          * Record Fund In
-         * @description Record money put in a fund: 201, or 200 for a retry (B16, B17).
+         * @description Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).
          */
         post: operations["record_fund_in_api_v1_entries_fund_in_post"];
         delete?: never;
@@ -1828,7 +1828,7 @@ export interface paths {
         get?: never;
         /**
          * Set Keepers
-         * @description Choose a fund's keepers: the whole list; the owner only (B13, B15).
+         * @description Choose a fund's keepers: the whole list; the owner or a manager (B52).
          */
         put: operations["set_keepers_api_v1_funds__fund_id__keepers_put"];
         post?: never;
