@@ -543,7 +543,7 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 
 ### B48 — "‹ Expenses" goes back to the entry's month
 
-- [x] T48.1 web integration — for an entry dated 12 Oct, "‹ Expenses" links to `/expenses?month=2026-10-01`
+- [x] T48.1 web integration — for an entry dated 12 Oct, "‹ Expenses" links to `/expenses?month=2026-10-01` ✅
 
 ### B49 — A delete goes to Expenses
 

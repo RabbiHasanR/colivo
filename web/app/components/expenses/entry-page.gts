@@ -1,8 +1,9 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
@@ -55,6 +56,11 @@ export default class EntryPage extends Component {
     return this.entries.opened;
   }
 
+  /** The entry's month, where "‹ Expenses" goes back to (B48). */
+  get month(): string {
+    return monthOf(this.entry?.occurred_on ?? '');
+  }
+
   /** "Grocery entry · October". */
   get eyebrow(): string {
     const date = this.entry?.occurred_on ?? '';
@@ -99,6 +105,14 @@ export default class EntryPage extends Component {
     {{#if this.entry}}
       <div class="flex flex-col gap-5" data-test-entry-page>
         <div class="flex flex-col gap-1">
+          <p class="text-[13px] text-muted">
+            <LinkTo
+              @route="authenticated.expenses.index"
+              @query={{hash month=this.month}}
+              class="-my-3 inline-flex min-h-touch items-center text-primary hover:text-primary-hover"
+              data-test-back-to-expenses
+            >‹ Expenses</LinkTo>
+          </p>
           <p class="text-[13px] text-muted" data-test-entry-eyebrow>
             {{this.eyebrow}}
           </p>

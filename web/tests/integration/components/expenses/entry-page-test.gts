@@ -137,6 +137,25 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
   });
 
+  test('‹ Expenses goes back to the month of the entry', async function (assert) {
+    // GIVEN Maruf's groceries of 12 Oct
+    // WHEN  I open them
+    // THEN  ‹ Expenses links to October's Expenses
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      occurred_on: '2026-10-12',
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert
+      .dom('[data-test-back-to-expenses]')
+      .hasText('‹ Expenses')
+      .hasAttribute('href', '/expenses?month=2026-10-01');
+  });
+
   test('History lists when, who, what changed and why, latest first', async function (assert) {
     // GIVEN Maruf created his groceries at 8:40 pm on 12 Oct, edited the
     //       amount from ৳1,420 to ৳1,240 at 9:02 pm ("typo"), and Hijam
