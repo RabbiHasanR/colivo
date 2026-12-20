@@ -382,23 +382,47 @@ export function historyReason(row: HistoryRow): string {
 }
 
 /**
- * My entry someone else rejected or deleted, as Home's Your entries says it
- * (B44): "Hijam rejected your groceries ৳450 · Receipt not clear".
+ * What someone else did with my entry, as Home's Your entries says it: "Hijam
+ * rejected your groceries ৳450 · Receipt not clear" (B44), or, while it
+ * waits or counts, who recorded it for me (B50).
  */
 export function updateText(
   entry: Decided & {
     kind: string;
     amount: string;
     shared_from: string | null;
+    fund: string | null;
+    created_by: string;
     decided_by: string | null;
   },
 ): string {
+  if (entry.status === 'waiting' || entry.status === 'confirmed') {
+    return recordedText(entry);
+  }
   const verb = entry.status === 'deleted' ? 'deleted' : 'rejected';
   const what = `your ${updateWords(entry)} ${formatTaka(entry.amount)}`;
   const who = firstName(entry.decided_by ?? '');
   return [`${who} ${verb} ${what}`, reasonLabel(entry)]
     .filter(Boolean)
     .join(' · ');
+}
+
+/**
+ * Groceries or money put in someone else recorded for me (B50): "Rabbi added
+ * groceries for you ৳450", "Shusil recorded ৳1,000 you put in the grocery
+ * fund".
+ */
+function recordedText(entry: {
+  kind: string;
+  amount: string;
+  fund: string | null;
+  created_by: string;
+}): string {
+  const who = firstName(entry.created_by);
+  const amount = formatTaka(entry.amount);
+  return entry.kind === 'fund_in'
+    ? `${who} recorded ${amount} you put in the ${fundWords(entry.fund)}`
+    : `${who} added groceries for you ${amount}`;
 }
 
 /** An entry's kind in Your entries: groceries, money put in, a handover. */

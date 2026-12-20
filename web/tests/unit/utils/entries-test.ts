@@ -439,4 +439,31 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(updateText(each), text, text);
     }
   });
+
+  test('updateText says who recorded groceries or money put in for me', function (assert) {
+    // GIVEN groceries Rabbi recorded as bought by me, and money put in
+    //       Shusil recorded as mine, waiting or confirmed
+    // WHEN  Home's Your entries writes them
+    // THEN  each names who recorded it, what it was and its amount
+    const cases = (['waiting', 'confirmed'] as const).flatMap((status) => [
+      {
+        entry: entry({ status, created_by: 'Rabbi Hasan' }),
+        text: 'Rabbi added groceries for you ৳450',
+      },
+      {
+        entry: entry({
+          status,
+          kind: 'fund_in',
+          amount: '1000.00',
+          fund: 'grocery',
+          created_by: 'Shusil',
+        }),
+        text: 'Shusil recorded ৳1,000 you put in the grocery fund',
+      },
+    ]);
+
+    for (const { entry: each, text } of cases) {
+      assert.strictEqual(updateText(each), text, `${each.status}: ${text}`);
+    }
+  });
 });

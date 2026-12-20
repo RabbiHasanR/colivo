@@ -558,7 +558,7 @@ Tests that change (approved at the group 11 sketch, 20 Dec 2026): `groceries-pag
 - [x] T50.3 unit — `test_recorded_for_me_goes_back_30_days` (parametrised: created 30 days ago is listed; 30 days and 1 minute ago is not) ✅
 - [x] T50.4 unit — `test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted` (Rabbi records Maruf's groceries, Hijam deletes them: one row, deleted, decided by Hijam) ✅
 - [ ] T50.5 integration — `GET /api/v1/entries/updates` _(not selected: the endpoint is unchanged; the acceptance test calls it, and T44.4's reason stands)_
-- [x] T50.6 web unit — `updateText` writes "Rabbi added groceries for you ৳450" and "Shusil recorded ৳1,000 you put in the grocery fund", waiting or confirmed (loop over cases)
+- [x] T50.6 web unit — `updateText` writes "Rabbi added groceries for you ৳450" and "Shusil recorded ৳1,000 you put in the grocery fund", waiting or confirmed (loop over cases) ✅
 - [ ] T50.7 web integration — Your entries rows _(not selected: `your-entries.gts` doesn't change; T44.5 covers rows and Details ›, and the web acceptance test shows an added row)_
 
 ### B51 — Home's I put in
