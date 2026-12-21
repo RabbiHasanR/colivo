@@ -723,8 +723,8 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 
 ### B62 — A fixed number of queries
 
-- [x] T62.1 unit — `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` (1 entry and 1 holder; 20 entries, 5 holders and shoppers)
-- [x] T62.2 unit — `test_reading_a_months_entries_takes_the_same_queries_however_many` (1 and 20, some with priced items)
+- [x] T62.1 unit — `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` ✅ (1 entry and 1 holder; 20 entries, 5 holders and shoppers)
+- [x] T62.2 unit — `test_reading_a_months_entries_takes_the_same_queries_however_many` ✅ (1 and 20, some with priced items)
 
 ### B63 — Home opens at once
 

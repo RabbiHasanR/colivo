@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
@@ -4305,3 +4305,82 @@ def test_paid_by_leaves_out_what_did_not_count(
     paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
 
     assert (paid.total, paid.waiting) == (Decimal("0.00"), Decimal("0.00"))
+
+
+def queries_of(session: Session, read: Callable[[], object]) -> int:
+    """How many queries ``read`` sends, with nothing kept from before it."""
+    session.expire_all()
+    sent: list[str] = []
+
+    def note(_c: object, _cur: object, statement: str, *_: object) -> None:
+        if statement.startswith("SELECT"):
+            sent.append(statement)
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        read()
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    return len(sent)
+
+
+def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the grocery fund with 1 entry, held by Rabbi and Hijam
+    WHEN  3 members keep it too, 18 more entries are put in, two of its
+          holders give money to a shopper and hand cash over, and the funds
+          are read again
+    THEN  reading them takes as many queries as before
+    """
+    month = date(2026, 11, 1)
+
+    def read() -> object:
+        return service.home_funds(session, flat.maruf, month, clock())
+
+    holding(session, funds, flat.rabbi, "2000", clock)
+    before = queries_of(session, read)
+    keepers = [
+        new_member(session, flat.home_id, name, f"+880171100011{number}")
+        for number, name in enumerate(["Shusil", "Babu", "Nurul"])
+    ]
+    for keeper in keepers:
+        keeps(session, funds.grocery.id, keeper)
+        for _ in range(6):
+            holding(session, funds, keeper, "200", clock)
+    for giver, shopper in ((keepers[0], flat.maruf), (keepers[1], keepers[2])):
+        service.record_give(session, giver, give(funds, shopper), clock())
+        sent = handover(funds.grocery.id, flat.rabbi, amount=Decimal(100))
+        service.record_handover(session, giver, sent, clock())
+
+    assert queries_of(session, read) == before
+
+
+def test_reading_a_months_entries_takes_the_same_queries_however_many(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November with Maruf's groceries, 1 entry
+    WHEN  19 more are recorded, by Rabbi, Hijam and Maruf in turn, every
+          other one with priced items, and November is read again
+    THEN  reading it takes as many queries as before
+    """
+    month = date(2026, 11, 1)
+
+    def read() -> object:
+        return service.month_entries(session, flat.maruf, month, clock())
+
+    def buy(buyer: Membership, **changes: Any) -> None:
+        data = groceries(a_receipt(session, buyer), **changes)
+        service.record_groceries(session, buyer, data, clock())
+
+    buy(flat.maruf)
+    before = queries_of(session, read)
+    buyers = (flat.rabbi, flat.hijam, flat.maruf)
+    for number in range(19):
+        priced = {"amount": None, "items": None, "lines": three_items()}
+        buy(buyers[number % 3], **(priced if number % 2 else {}))
+
+    assert queries_of(session, read) == before
