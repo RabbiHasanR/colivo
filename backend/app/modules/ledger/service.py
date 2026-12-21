@@ -87,6 +87,7 @@ from app.modules.ledger.schemas import (
     LineOut,
     MemberRef,
     PaidFrom,
+    PaidOut,
     PutInByOut,
     RejectIn,
     ShopperOut,
@@ -163,28 +164,8 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
         The fund; its total is what its holders hold and the money with
         shoppers.
     """
-    keepers = session.exec(
-        select(Membership)
-        .join(FundKeeper, col(FundKeeper.membership_id) == Membership.id)
-        .where(FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None))
-        .order_by(Membership.name)
-    ).all()
-    staff = session.exec(
-        select(Membership).where(
-            Membership.home_id == fund.home_id,
-            col(Membership.role).in_(STAFF),
-            Membership.status == MembershipStatus.ACTIVE,
-        )
-    ).all()
-    # The fund's keepers first, then the owner and managers, each A to Z (B53).
-    keeper_ids = {each.id for each in keepers}
-    holders = [
-        holder_out(session, fund.id, holder)
-        for holder in sorted(
-            {each.id: each for each in [*staff, *keepers]}.values(),
-            key=lambda each: (each.id not in keeper_ids, each.name),
-        )
-    ]
+    keepers = keepers_of(session, fund)
+    holders = holders_of(session, fund)
     # The month's money in and out, waiting too; a rejected or withdrawn one
     # moved nothing.
     moved = session.exec(
@@ -237,6 +218,53 @@ def fund_out(session: Session, fund: Fund, viewer: Membership, month: date) -> F
     )
 
 
+def keepers_of(session: Session, fund: Fund) -> Sequence[Membership]:
+    """The members keeping a fund now, A to Z.
+
+    Args:
+        session: The database session.
+        fund: The fund.
+
+    Returns:
+        Its keepers.
+    """
+    return session.exec(
+        select(Membership)
+        .join(FundKeeper, col(FundKeeper.membership_id) == Membership.id)
+        .where(FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None))
+        .order_by(Membership.name)
+    ).all()
+
+
+def holders_of(session: Session, fund: Fund) -> list[HolderOut]:
+    """Who holds a fund, and the cash each holds now (B23).
+
+    Args:
+        session: The database session.
+        fund: The fund.
+
+    Returns:
+        The fund's keepers first, then the owner and managers, each A to Z
+        (B53).
+    """
+    keepers = keepers_of(session, fund)
+    staff = session.exec(
+        select(Membership).where(
+            Membership.home_id == fund.home_id,
+            col(Membership.role).in_(STAFF),
+            Membership.status == MembershipStatus.ACTIVE,
+        )
+    ).all()
+    keeper_ids = {each.id for each in keepers}
+    return [
+        holder_out(session, fund.id, holder)
+        for holder in sorted(
+            {each.id: each for each in [*staff, *keepers]}.values(),
+            key=lambda each: (each.id not in keeper_ids, each.name),
+        )
+    ]
+
+
 def put_in_by(session: Session, put_in: list[Entry]) -> list[PutInByOut]:
     """Each member's money put in, confirmed and waiting, A to Z (B51).
 
@@ -282,6 +310,43 @@ def amount_put_in(
         ),
         Decimal("0.00"),
     )
+
+
+def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
+    """What a member paid for the home in a month, for Home's I paid (B58).
+
+    Their own money (BR-6): what they put in a fund, and the pocket part of
+    the groceries they bought. Groceries paid with a fund's cash aren't in
+    it: that money was counted when it was put in.
+
+    Args:
+        session: The database session.
+        member: Who paid.
+        month: The 1st of the month.
+
+    Returns:
+        What they paid.
+    """
+    entries = session.exec(
+        select(Entry).where(
+            Entry.member_id == member.id,
+            col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.GROCERY]),
+            # A rejected, withdrawn or deleted one paid nothing.
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+    ).all()
+    # Money put in is all the member's own: its pocket part is its amount.
+    paid = {EntryKind.FUND_IN: Decimal("0.00"), EntryKind.GROCERY: Decimal("0.00")}
+    waiting = Decimal("0.00")
+    for entry in entries:
+        if entry.status == EntryStatus.WAITING:
+            waiting += entry.pocket_part
+        else:
+            paid[entry.kind] += entry.pocket_part
+    fund, pocket = paid[EntryKind.FUND_IN], paid[EntryKind.GROCERY]
+    return PaidOut(total=fund + pocket, fund=fund, pocket=pocket, waiting=waiting)
 
 
 def holder_out(session: Session, fund_id: uuid.UUID, holder: Membership) -> HolderOut:

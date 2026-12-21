@@ -22,6 +22,7 @@ from app.modules.meals.schemas import (
     ConfirmedOut,
     ConfirmIn,
     HomeGuestsIn,
+    HomeSummaryOut,
     MealDayKeyIn,
     MealDayOut,
     MealDefaultsIn,
@@ -56,6 +57,20 @@ def todays_meals(
     set_response_message(request, "Today's meals")
     response.status_code = 200
     return service.todays_meals(session, membership, clock())
+
+
+@router.get("/home/summary")
+def home_summary(
+    request: Request,
+    response: Response,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> HomeSummaryOut:
+    """The numbers on Home's cards: the home fund and this month's (B58)."""
+    set_response_message(request, "Home summary")
+    response.status_code = 200
+    return service.home_summary(session, membership, clock())
 
 
 @router.get("/meals")

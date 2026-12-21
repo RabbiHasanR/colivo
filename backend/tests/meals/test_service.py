@@ -12,6 +12,7 @@ from app.modules.accounts.models import Membership, MembershipPeriod
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.dates import months_offered
 from app.modules.ledger import service as ledger
+from app.modules.ledger.schemas import HandoverIn
 from app.modules.meals import defaults, requests, service
 from app.modules.meals.models import (
     AbsenceStatus,
@@ -35,8 +36,8 @@ from app.modules.meals.schemas import (
 )
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
-from tests.ledger.test_service import a_receipt, groceries
-from tests.meals.conftest import TODAY, Flat
+from tests.ledger.test_service import a_receipt, groceries, holding
+from tests.meals.conftest import TODAY, Flat, Funds
 from tests.meals.test_api import away_row, old_fort_request
 
 DHAKA = ZoneInfo("Asia/Dhaka")
@@ -3266,4 +3267,73 @@ def test_todays_meals_never_carry_a_note(
     assert "Visiting family" not in today.model_dump_json()
     assert {each.name: each.away_until for each in today.members}["Maruf"] == date(
         2026, 11, 22
+    )
+
+
+def test_home_summary_shows_the_home_fund_the_cost_per_meal_and_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳200 of the home fund and Hijam ৳100; Maruf ate lunch
+          and dinner today and Hijam lunch, confirmed: 3 billable meals;
+          Rabbi bought ৳500 of groceries
+    WHEN  Maruf reads the home's summary
+    THEN  the home fund is ৳300, held by Hijam ৳100 and Rabbi ৳200;
+          groceries are ৳500 over 3 meals, ৳500 ÷ 3 = ৳166.67 a meal
+    """
+    for holder, amount in ((flat.rabbi, "200"), (flat.hijam, "100")):
+        holding(session, funds, holder, amount, clock)
+        moved = HandoverIn.model_validate(
+            {
+                "id": uuid.uuid7(),
+                "fund_id": funds.grocery.id,
+                "to_fund_id": funds.home.id,
+                "holder_id": holder.id,
+                "from": "held",
+                "occurred_on": TODAY,
+                "amount": amount,
+            }
+        )
+        ledger.record_handover(session, holder, moved, clock())
+    for member, kind in [
+        (flat.maruf, "Lunch"),
+        (flat.maruf, "Dinner"),
+        (flat.hijam, "Lunch"),
+    ]:
+        service.save_meal_entry(session, flat.rabbi, meals(flat, member, kind), clock())
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch", "Dinner"), clock())
+    bought = groceries(a_receipt(session, flat.rabbi), amount=Decimal(500))
+    ledger.record_groceries(session, flat.rabbi, bought, clock())
+
+    summary = service.home_summary(session, flat.maruf, clock())
+
+    assert summary.home_fund.total == Decimal("300.00")
+    assert [(each.name, each.cash) for each in summary.home_fund.holders] == [
+        ("Hijam Shusil", Decimal("100.00")),
+        ("Rabbi Hasan", Decimal("200.00")),
+    ]
+    assert (summary.groceries, summary.billable_meals, summary.cost_per_meal) == (
+        Decimal("500.00"),
+        3,
+        Decimal("166.67"),
+    )
+
+
+def test_home_summary_has_no_cost_per_meal_until_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has 1 lunch today, confirmed; no groceries are recorded
+    WHEN  he reads the home's summary
+    THEN  it has no cost per meal, 1 billable meal and ৳0 of groceries
+    """
+    service.save_meal_entry(session, flat.maruf, meals(flat, flat.maruf), clock())
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch"), clock())
+
+    summary = service.home_summary(session, flat.maruf, clock())
+
+    assert (summary.cost_per_meal, summary.billable_meals, summary.groceries) == (
+        None,
+        1,
+        0,
     )

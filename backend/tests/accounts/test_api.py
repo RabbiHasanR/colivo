@@ -188,6 +188,7 @@ def test_codes_answer_422_for_something_that_is_not_a_phone_or_email(
         pytest.param("GET", "/api/v1/me", id="me"),
         pytest.param("POST", "/api/v1/auth/log-out", id="log-out"),
         pytest.param("GET", "/api/v1/home/setup", id="setup"),
+        pytest.param("GET", "/api/v1/home/summary", id="home summary"),
     ],
 )
 @pytest.mark.parametrize(

@@ -4276,3 +4276,99 @@ def test_updates_go_back_30_days(
     updates = service.entry_updates(session, flat.maruf, clock())
 
     assert [each.id for each in updates] == ([entry_id] if listed else [])
+
+
+def test_paid_by_adds_my_confirmed_money_put_in_and_my_pocket_parts(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳1,000 in the grocery fund, which he holds; he
+          bought groceries of ৳500, ৳300 from that fund and ৳200 from his
+          pocket, and more of ৳150 all from his pocket; Hijam (manager) put
+          ৳700 in and bought ৳90 from his pocket; all of it is confirmed
+    WHEN  what Rabbi paid in November is added up
+    THEN  it is ৳1,350: ৳1,000 to the fund and ৳350 from his pocket, with
+          nothing waiting
+    """
+    holding(session, funds, flat.rabbi, "1000", clock)
+    holding(session, funds, flat.hijam, "700", clock)
+    for buyer, amount, fields in [
+        (
+            flat.rabbi,
+            "500",
+            {
+                "paid_from": PaidFrom.GROCERY_FUND,
+                "with_pocket": True,
+                "shared_part": Decimal(300),
+            },
+        ),
+        (flat.rabbi, "150", {}),
+        (flat.hijam, "90", {}),
+    ]:
+        bought = groceries(a_receipt(session, buyer), amount=Decimal(amount), **fields)
+        service.record_groceries(session, buyer, bought, clock())
+
+    paid = service.paid_by(session, flat.rabbi, date(2026, 11, 1))
+
+    assert (paid.total, paid.fund, paid.pocket, paid.waiting) == (
+        Decimal("1350.00"),
+        Decimal("1000.00"),
+        Decimal("350.00"),
+        Decimal("0.00"),
+    )
+
+
+def test_paid_by_counts_waiting_money_apart(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) put ৳200 in the grocery fund for Rabbi and bought
+          ৳450 of groceries from his pocket; both wait
+    WHEN  what he paid in November is added up
+    THEN  he paid ৳0, with ৳650 waiting
+    """
+    put_in = money_in(
+        a_receipt(session, flat.maruf), funds, flat.rabbi, amount=Decimal(200)
+    )
+    service.record_fund_in(session, flat.maruf, put_in, clock())
+    bought = groceries(a_receipt(session, flat.maruf))
+    service.record_groceries(session, flat.maruf, bought, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.total, paid.fund, paid.pocket, paid.waiting) == (
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("650.00"),
+    )
+
+
+@pytest.mark.parametrize(
+    "outcome", ["rejected", "withdrawn", "deleted", "bought in December"]
+)
+def test_paid_by_leaves_out_what_did_not_count(
+    session: Session, flat: Flat, clock: MovableClock, outcome: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries from his pocket: Rabbi rejected or
+          deleted them, or Maruf withdrew them, or he bought them on 1 Dec
+    WHEN  what he paid in November is added up
+    THEN  it is ৳0, with nothing waiting
+    """
+    if outcome == "bought in December":
+        clock.now = clock.now.replace(month=12, day=1)
+    bought = groceries(a_receipt(session, flat.maruf), occurred_on=clock().date())
+    entry, _ = service.record_groceries(session, flat.maruf, bought, clock())
+    if outcome == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    if outcome == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+    if outcome == "deleted":
+        why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+        service.delete_entry(session, flat.rabbi, entry.id, why, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.total, paid.waiting) == (Decimal("0.00"), Decimal("0.00"))

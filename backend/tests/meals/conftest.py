@@ -7,6 +7,8 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.models import Membership, Role
 from app.modules.homes.models import Home
+from app.modules.ledger import service as ledger
+from app.modules.ledger.models import Fund, FundKind
 from app.modules.meals import service
 from app.modules.meals.models import MealSession
 from tests.conftest import MovableClock, new_member
@@ -46,3 +48,21 @@ def flat(session: Session, owner: Membership) -> Flat:
     session.flush()
     rows = session.exec(select(MealSession).where(MealSession.home_id == home_id))
     return Flat(home_id, owner, hijam, maruf, {row.name: row for row in rows})
+
+
+@dataclass
+class Funds:
+    """Our Flat's two funds."""
+
+    grocery: Fund
+    home: Fund
+
+
+@pytest.fixture
+def funds(session: Session, flat: Flat) -> Funds:
+    """Our Flat's grocery fund and home fund, as sign-up makes them."""
+    ledger.add_starting_funds(session, session.get_one(Home, flat.home_id))
+    session.flush()
+    rows = session.exec(select(Fund).where(Fund.home_id == flat.home_id))
+    by_kind = {fund.kind: fund for fund in rows}
+    return Funds(by_kind[FundKind.GROCERY], by_kind[FundKind.HOME])

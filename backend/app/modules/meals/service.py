@@ -25,6 +25,7 @@ from app.modules.homes.dates import (
 from app.modules.homes.models import Home
 from app.modules.homes.service import PAISA
 from app.modules.ledger import service as ledger
+from app.modules.ledger.models import FundKind
 from app.modules.meals.constants import (
     AWAY_ON_DAY,
     BEFORE_FIRST_MONTH,
@@ -61,12 +62,15 @@ from app.modules.meals.schemas import (
     ConfirmedOut,
     ConfirmIn,
     DayTotalOut,
+    FundHolderOut,
     GridAwayOut,
     GridEntryOut,
     GridMemberOut,
     GridSessionOut,
+    HomeFundOut,
     HomeGuestsIn,
     HomeGuestsSessionIn,
+    HomeSummaryOut,
     MealCountOut,
     MealDayKeyIn,
     MealDayOut,
@@ -1536,6 +1540,60 @@ def billable_meals(
     return billable
 
 
+def home_summary(session: Session, viewer: Membership, now: datetime) -> HomeSummaryOut:
+    """The numbers on Home's cards, in one small answer (B58).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        now: The current time.
+
+    Returns:
+        The home fund's cash now; this month's groceries, billable meals and
+        cost per meal; and what ``viewer`` paid this month.
+    """
+    month = month_start(home_today(session, viewer.home_id, now))
+    home_fund = ledger.fund_by_kind(session, viewer.home_id, FundKind.HOME)
+    holders = ledger.holders_of(session, home_fund)
+    billable, groceries, cost = month_cost(session, viewer.home_id, month)
+    return HomeSummaryOut(
+        home_fund=HomeFundOut(
+            # The home fund's money is never with a shopper (group 5).
+            total=sum((each.cash for each in holders), Decimal("0.00")),
+            holders=[FundHolderOut(name=each.name, cash=each.cash) for each in holders],
+        ),
+        cost_per_meal=None
+        if cost is None
+        else cost.quantize(PAISA, rounding=ROUND_HALF_UP),
+        billable_meals=sum(billable.values(), Decimal(0)),
+        groceries=groceries,
+        i_paid=ledger.paid_by(session, viewer, month),
+    )
+
+
+def month_cost(
+    session: Session, home_id: uuid.UUID, month: date
+) -> tuple[dict[uuid.UUID, Decimal], Decimal, Decimal | None]:
+    """What a month's meals cost, for the grid (B5) and Home's cards (B58).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The month's 1st.
+
+    Returns:
+        Each member's billable meals, the confirmed groceries, and the cost
+        per meal in full precision; none while there are no groceries, so
+        Phase 3's "—" stays.
+    """
+    billable = billable_meals(session, home_id, month)
+    groceries = ledger.confirmed_groceries(session, home_id, month)
+    if not groceries:
+        return billable, groceries, None
+    cost = cost_per_meal(groceries, sum(billable.values(), Decimal(0)))
+    return billable, groceries, cost
+
+
 def cost_per_meal(groceries: Decimal, meals: Decimal) -> Decimal:
     """The cost of one billable meal (BR-2), in full precision (BR-10).
 
@@ -2191,11 +2249,7 @@ def meal_month(
             col(MembershipPeriod.membership_id).in_([m.id for m in members])
         )
     ).all()
-    billable = billable_meals(session, home.id, month)
-    billable_total = sum(billable.values(), Decimal(0))
-    groceries = ledger.confirmed_groceries(session, home.id, month)
-    # Phase 3's "—" stays for a month with no confirmed groceries.
-    cost = cost_per_meal(groceries, billable_total) if groceries else None
+    billable, groceries, cost = month_cost(session, home.id, month)
     away = sorted(away_between(session, home.id, month, end), key=lambda a: a.first_day)
     grid_members = [
         grid_member(
@@ -2255,7 +2309,7 @@ def meal_month(
             for day in month_days
         ],
         home_guests_total=sum(day.home_guests for day in month_days),
-        billable_meals=billable_total,
+        billable_meals=sum(billable.values(), Decimal(0)),
         groceries=groceries,
         cost_per_meal=None
         if cost is None

@@ -376,6 +376,19 @@ class PutInByOut(BaseModel):
     waiting: Decimal
 
 
+class PaidOut(BaseModel):
+    """What a member paid for the home in a month: their own money (B58)."""
+
+    # Both parts below, confirmed.
+    total: Decimal
+    # Put in a fund.
+    fund: Decimal
+    # Groceries' pocket parts.
+    pocket: Decimal
+    # Of either, still waiting to be confirmed; not in the total.
+    waiting: Decimal
+
+
 class ShopperOut(BaseModel):
     """Grocery money given to a shopper: the month's and what is left now (B29)."""
 

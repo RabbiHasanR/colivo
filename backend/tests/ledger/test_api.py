@@ -2733,7 +2733,7 @@ def test_my_rejected_and_deleted_entries_are_my_updates(
     ]
 
 
-def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
+def test_what_others_recorded_for_me_is_on_my_updates_and_in_what_i_paid(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -2746,10 +2746,10 @@ def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
     GIVEN Shusil keeps Our Flat's grocery fund
     WHEN  Rabbi records ৳450 of groceries Maruf bought; the next day Shusil
           records ৳1,000 Maruf gave her; Maruf puts ৳200 in to Rabbi, still
-          waiting; then Maruf reads his updates and the funds
+          waiting; then Maruf reads his updates and his home's summary
     THEN  his updates are Shusil's money put in, then Rabbi's groceries,
-          without his own ৳200; the grocery fund's put in by member has
-          Maruf with ৳1,000 confirmed and ৳200 waiting
+          without his own ৳200; he paid ৳1,450: ৳1,000 to the fund and ৳450
+          from his pocket, with ৳200 waiting
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     session.add(
@@ -2805,7 +2805,7 @@ def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
     assert mine.status_code == 201, mine.text
 
     updates = client.get("/api/v1/entries/updates")
-    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+    summary = client.get("/api/v1/home/summary")
 
     assert updates.status_code == 200, updates.text
     assert [
@@ -2815,13 +2815,12 @@ def test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in(
         (got.json()["data"]["id"], "fund_in", "confirmed", "Shusil"),
         (groceries.json()["data"]["id"], "grocery", "confirmed", "Rabbi Hasan"),
     ]
-    assert grocery["put_in_by"] == [
-        {
-            "member": {"id": str(flat.maruf.id), "name": "Maruf"},
-            "confirmed": "1000.00",
-            "waiting": "200.00",
-        }
-    ]
+    assert summary.json()["data"]["i_paid"] == {
+        "total": "1450.00",
+        "fund": "1000.00",
+        "pocket": "450.00",
+        "waiting": "200.00",
+    }
 
 
 def test_my_entries_in_another_home_are_never_this_homes_updates(
@@ -2878,10 +2877,10 @@ def test_what_is_recorded_for_me_in_another_home_is_never_this_homes(
     GIVEN Rabbi also lives in "Old Fort", where Karim (a manager) recorded
           groceries Rabbi bought, and ৳1,000 Rabbi gave him for the grocery
           fund
-    WHEN  Rabbi reads his updates and the funds in "Our Flat", then in
+    WHEN  Rabbi reads his updates and the summary in "Our Flat", then in
           "Old Fort"
-    THEN  Our Flat's updates and put in by member are empty; Old Fort's
-          have both entries and Rabbi's ৳1,000
+    THEN  Our Flat has no updates and he paid ৳0 there; Old Fort's updates
+          have both entries, and he paid ৳1,450 there
     """
     karim = member_of_old_fort(session)
     karim.role = Role.MANAGER
@@ -2915,25 +2914,19 @@ def test_what_is_recorded_for_me_in_another_home_is_never_this_homes(
     )
     log_in_member(client, redis_client, clock, flat.rabbi)
 
-    def read(path: str, home_id: uuid.UUID) -> list[dict[str, Any]]:
+    def read(path: str, home_id: uuid.UUID) -> dict[str, Any]:
         response = client.get(path, headers={HOME_HEADER: str(home_id)})
         assert response.status_code == 200, response.text
-        return response.json()["data"]
+        return response.json()
 
-    our_updates = read("/api/v1/entries/updates", flat.home_id)
-    [our_grocery, _] = read("/api/v1/funds", flat.home_id)
-    old_fort_updates = read("/api/v1/entries/updates", karim.home_id)
-    [old_fort_grocery, _] = read("/api/v1/funds", karim.home_id)
+    our_updates = read("/api/v1/entries/updates", flat.home_id)["data"]
+    our_summary = read("/api/v1/home/summary", flat.home_id)["data"]
+    old_fort_updates = read("/api/v1/entries/updates", karim.home_id)["data"]
+    old_fort_summary = read("/api/v1/home/summary", karim.home_id)["data"]
 
-    assert (our_updates, our_grocery["put_in_by"]) == ([], [])
+    assert (our_updates, our_summary["i_paid"]["total"]) == ([], "0.00")
     assert {row["id"] for row in old_fort_updates} == {str(bought.id), str(got.id)}
-    assert old_fort_grocery["put_in_by"] == [
-        {
-            "member": {"id": str(rabbi.id), "name": "Rabbi Hasan"},
-            "confirmed": "1000.00",
-            "waiting": "0.00",
-        }
-    ]
+    assert old_fort_summary["i_paid"]["total"] == "1450.00"
 
 
 def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member(
@@ -2951,7 +2944,7 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
     WHEN  Hijam makes Shusil the grocery fund's keeper; Maruf records ৳500
           of Babu's money that Shusil got; Shusil confirms it
     THEN  the grocery fund's holders start with Shusil, who holds ৳500, and
-          its put in by member has Babu with ৳500 confirmed
+          its money put in is Babu's ৳500, confirmed
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
@@ -2985,16 +2978,12 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
         "Shusil",
         "500.00",
     )
-    assert grocery["put_in_by"] == [
-        {
-            "member": {"id": str(babu.id), "name": "Babu"},
-            "confirmed": "500.00",
-            "waiting": "0.00",
-        }
-    ]
+    assert [
+        (row["member"]["name"], row["amount"], row["status"])
+        for row in grocery["put_in"]
+    ] == [("Babu", "500.00", "confirmed")]
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: Home's summary says what I paid")
 def test_home_summary_adds_my_money_put_in_and_my_pocket(
     client: TestClient,
     session: Session,

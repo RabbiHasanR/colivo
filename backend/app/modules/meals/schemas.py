@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.ledger.schemas import PaidOut
 from app.modules.meals.models import (
     AWAY_NOTE_MAX,
     SESSION_NAME_MAX,
@@ -245,6 +246,32 @@ class MealMonthOut(BaseModel):
     cost_per_meal: Decimal | None
     # The members' meal costs added up; none before groceries.
     cost_total: Decimal | None
+
+
+class FundHolderOut(BaseModel):
+    """Someone who holds the home fund, for its card on Home (B58)."""
+
+    name: str
+    cash: Decimal
+
+
+class HomeFundOut(BaseModel):
+    """The home fund's cash now, and who holds it (B58)."""
+
+    total: Decimal
+    holders: list[FundHolderOut]
+
+
+class HomeSummaryOut(BaseModel):
+    """The numbers on Home's cards: this month's, and the home fund's now (B58)."""
+
+    home_fund: HomeFundOut
+    # As the month's grid has them (B5); no cost before confirmed groceries.
+    cost_per_meal: Decimal | None
+    billable_meals: Decimal
+    groceries: Decimal
+    # What the one asking paid.
+    i_paid: PaidOut
 
 
 class HomeGuestsSessionIn(BaseModel):

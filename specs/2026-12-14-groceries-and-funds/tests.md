@@ -643,7 +643,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 
 1. `test_service.py` T51.1 (`test_put_in_by_is_each_members_confirmed_and_waiting_money_put_in_this_month`): replaced by T58.1 and T58.2.
 2. `test_service.py` T51.2 (`test_put_in_by_leaves_out_rejected_withdrawn_and_other_months`): replaced by T58.3.
-3. `test_api.py` › `test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in`: reads `i_paid` from the summary.
+3. `test_api.py` › `test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in`: reads `i_paid` from the summary; renamed `…_is_on_my_updates_and_in_what_i_paid`.
 4. `test_api.py` › `test_what_is_recorded_for_me_in_another_home_is_never_this_homes`: the same; it is T35.7.
 5. `test_api.py` › `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`: Babu's ৳500 is checked in the fund's `put_in`.
 6. `home-stats-test.gts`: T51.5 becomes T58.9; T36.1 and T36.2 keep what they check, with data from the summary.
@@ -660,12 +660,12 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 
 ### B58 — Home's I paid card
 
-- [x] T58.1 unit — `test_paid_by_adds_my_confirmed_money_put_in_and_my_pocket_parts` (another member's money is not in it)
-- [x] T58.2 unit — `test_paid_by_counts_waiting_money_apart` (waiting money put in and the pocket part of waiting groceries)
-- [x] T58.3 unit — `test_paid_by_leaves_out_what_did_not_count` (parametrised: rejected, withdrawn, deleted, another month)
-- [x] T58.4 unit — `test_home_summary_shows_the_home_fund_the_cost_per_meal_and_groceries` (৳300 held by two; the cost to the paisa)
-- [x] T58.5 unit — `test_home_summary_has_no_cost_per_meal_until_groceries`
-- [x] T58.6 integration — `GET /api/v1/home/summary` answers 401 when nobody is logged in (a case of `test_endpoints_need_a_log_in`)
+- [x] T58.1 unit — `test_paid_by_adds_my_confirmed_money_put_in_and_my_pocket_parts` (another member's money is not in it) ✅
+- [x] T58.2 unit — `test_paid_by_counts_waiting_money_apart` (waiting money put in and the pocket part of waiting groceries) ✅
+- [x] T58.3 unit — `test_paid_by_leaves_out_what_did_not_count` (parametrised: rejected, withdrawn, deleted, another month) ✅
+- [x] T58.4 unit — `test_home_summary_shows_the_home_fund_the_cost_per_meal_and_groceries` (৳300 held by two; the cost to the paisa) ✅
+- [x] T58.5 unit — `test_home_summary_has_no_cost_per_meal_until_groceries` ✅
+- [x] T58.6 integration — `GET /api/v1/home/summary` answers 401 when nobody is logged in (a case of `test_endpoints_need_a_log_in`) ✅
 - [ ] T58.7 integration — 403 by role _(not selected: every role may read it)_
 - [ ] T58.8 integration — 422 _(not selected: it takes no input)_
 - [x] T58.9 web integration — I paid shows the total and "Fund ৳2,000 · Pocket ৳1,000", with " · ৳200 waiting" only while some waits; ৳0 is grey (loop over cases, owner and member)
@@ -677,4 +677,4 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 
 ### B35 — group 13: another home (404 scoping)
 
-- [x] T35.7 integration — what I paid in another home is never in this home's summary (`test_what_is_recorded_for_me_in_another_home_is_never_this_homes`, changed)
+- [x] T35.7 integration — what I paid in another home is never in this home's summary (`test_what_is_recorded_for_me_in_another_home_is_never_this_homes`, changed) ✅
