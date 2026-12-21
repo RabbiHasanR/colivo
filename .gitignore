@@ -32,3 +32,6 @@ playwright/.cache/
 *.sqlite3
 *.dump
 *.sql.gz
+
+
+feedback.txt
