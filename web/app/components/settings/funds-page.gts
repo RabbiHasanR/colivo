@@ -123,8 +123,11 @@ export default class FundsPage extends Component<FundsPageSignature> {
       <h1 class="text-3xl font-semibold">Funds</h1>
     </header>
     <Card class="flex min-w-0 flex-col gap-3 p-4" aria-labelledby="funds-title">
-      <h2 id="funds-title" class="font-sans text-base font-semibold">Grocery
-        fund</h2>
+      <h2
+        id="funds-title"
+        class="font-sans text-base font-semibold"
+        data-test-funds-card-title
+      >Fund keepers</h2>
       {{#each this.sections as |section|}}
         <div class="flex flex-col gap-2" data-test-fund={{section.fund.kind}}>
           <span class="text-xs text-muted">{{section.label}}{{#if @canChange}}

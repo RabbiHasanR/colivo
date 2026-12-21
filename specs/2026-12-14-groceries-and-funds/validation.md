@@ -247,7 +247,8 @@ adds a refusal to changing a role and deactivating.
   start); any member records any current member's money, credited to that
   member and waiting for the holder who got it, or saved confirmed when I
   am that holder; a member who left is refused (400). [backend] [web]
-- B55 — Expenses' second tab and Settings → Funds read **Funds**. [web]
+- B55 — Expenses' second tab and Settings → Funds read **Funds**; the
+  settings card reads **Fund keepers**. [web]
 - B56 — The Funds tab has a **Home fund** stat card: the total and who
   holds it, worded as Home's; the grocery fund's card reads **Grocery
   fund**. [web]

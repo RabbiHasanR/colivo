@@ -27,10 +27,10 @@ module('Integration | Component | settings/funds-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('the page is called Funds', async function (assert) {
+  test('the page is called Funds, and its card Fund keepers', async function (assert) {
     // GIVEN both funds
     // WHEN  Settings → Funds is shown
-    // THEN  its title reads Funds (B55)
+    // THEN  its title reads Funds and its card Fund keepers (B55)
     const funds = [groceryFund(), homeFund()];
 
     await render(
@@ -40,6 +40,7 @@ module('Integration | Component | settings/funds-page', function (hooks) {
     );
 
     assert.dom('h1').hasText('Funds');
+    assert.dom('[data-test-funds-card-title]').hasText('Fund keepers');
   });
 
   test("the owner sees each fund's keepers and the members to add, and toggles them", async function (assert) {
