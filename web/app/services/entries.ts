@@ -26,6 +26,7 @@ import {
   type SavedEntry,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
+import { ApiError } from '../utils/api-error';
 import { placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
 import type FundsService from './funds';
@@ -125,15 +126,26 @@ export default class EntriesService extends Service {
   /**
    * Confirm a waiting entry (B3): it counts from now, and the month on
    * screen takes the answer's total (B37). Home's summary, if shown, is
-   * read again (B58).
+   * read again (B58). One edited or decided since it was shown is refused
+   * (409) and shown as it is now (B77).
+   *
+   * @param seen The entry as it is on screen.
    */
-  async confirm(id: string): Promise<void> {
-    const { content } = await this.store.request<Doc<SavedEntry>>(
-      confirmEntry(id),
-    );
-    const confirmed = content.data;
+  async confirm(seen: Entry): Promise<void> {
+    let confirmed: SavedEntry;
+    try {
+      const { content } = await this.store.request<Doc<SavedEntry>>(
+        confirmEntry(seen),
+      );
+      confirmed = content.data;
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'conflict') {
+        await this.showAsItIsNow(seen.id);
+      }
+      throw error;
+    }
     this.showOpened(confirmed);
-    this.leaveWaiting(id);
+    this.leaveWaiting(seen.id);
     await Promise.all([
       this.fundsChanged(confirmed),
       this.homeSummary.changed(),
@@ -165,6 +177,14 @@ export default class EntriesService extends Service {
     );
     this.showOpened(content.data);
     await this.fundsChanged(content.data);
+  }
+
+  /** Read an entry again where it is shown: its page, Needs you, its month. */
+  private async showAsItIsNow(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
+    const now = { ...content.data };
+    this.showOpened(now);
+    this.waiting = this.waiting.map((each) => (each.id === id ? now : each));
   }
 
   /** The entry on its page takes an answer about it, history included (B40). */

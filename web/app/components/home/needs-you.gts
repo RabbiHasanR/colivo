@@ -49,7 +49,7 @@ export default class NeedsYou extends Component<{
       {{#if @runsHome}}
         <RequestRows />
       {{/if}}
-      {{#each this.entries.waiting as |entry|}}
+      {{#each this.entries.waiting key="id" as |entry|}}
         <div
           class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"
           data-test-waiting-entry={{entry.id}}

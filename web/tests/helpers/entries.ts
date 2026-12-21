@@ -51,6 +51,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     created_by: 'Maruf',
     created_by_role: 'member',
     created_at: '2026-12-12T15:02:00Z',
+    updated_at: '2026-12-12T15:02:00Z',
     decided_by: null,
     decided_at: null,
     reject_reason: null,
@@ -243,6 +244,39 @@ export function historyRow(fields: Partial<History> = {}): History {
 /** `GET /entries/:id` of `read`'s id only (not `/entries/waiting`). */
 export function entryApi(read: Entry) {
   return http.get(`*/api/v1/entries/${read.id}`, () => answer(read));
+}
+
+export type ConfirmFields = Schemas['ConfirmEntryIn'];
+/** The API's words for groceries edited since they were seen (B77). */
+export const EDITED_SINCE =
+  'This entry was edited after you opened it. Check it, then confirm.';
+
+/**
+ * Maruf's ৳450, edited to ৳5,000 since: `GET /entries/:id` answers them as
+ * they are now, and `POST /entries/:id/confirm` confirms only that version
+ * (B77); each version sent goes into `sent`.
+ */
+export function editedSinceApi(sent: ConfirmFields[] = []) {
+  const now = entry({
+    amount: '5000.00',
+    pocket_part: '5000.00',
+    updated_at: '2026-12-12T16:30:00Z',
+    can_confirm: true,
+  });
+  return [
+    entryApi(now),
+    http.post('*/api/v1/entries/:id/confirm', async ({ request }) => {
+      const seen = (await request.json()) as ConfirmFields;
+      sent.push(seen);
+      if (seen.updated_at !== now.updated_at) {
+        return HttpResponse.json(
+          { success: false, message: EDITED_SINCE, errors: [EDITED_SINCE] },
+          { status: 409 },
+        );
+      }
+      return savedAnswer({ ...now, status: 'confirmed', can_confirm: false });
+    }),
+  ];
 }
 
 /** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */

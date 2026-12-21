@@ -194,6 +194,7 @@ export const schemas = [
     created_by: true,
     created_by_role: true,
     created_at: true,
+    updated_at: true,
     decided_by: true,
     decided_at: true,
     reject_reason: true,

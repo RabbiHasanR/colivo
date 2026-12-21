@@ -32,10 +32,10 @@ export default class EntryActions extends Component<{
   }
 
   /** Send an action; a refusal (403, 404, 409) shows on the row. */
-  private async send(action: (id: string) => Promise<void>): Promise<void> {
+  private async send(action: () => Promise<void>): Promise<void> {
     this.refused = null;
     try {
-      await action(this.args.entry.id);
+      await action();
     } catch (error) {
       const refusal = refusalFrom(error);
       if (!refusal) throw error;
@@ -44,11 +44,11 @@ export default class EntryActions extends Component<{
   }
 
   @action async confirm(): Promise<void> {
-    await this.send((id) => this.entries.confirm(id));
+    await this.send(() => this.entries.confirm(this.args.entry));
   }
 
   @action async withdraw(): Promise<void> {
-    await this.send((id) => this.entries.withdraw(id));
+    await this.send(() => this.entries.withdraw(this.args.entry.id));
   }
 
   @action reject(open: boolean): void {

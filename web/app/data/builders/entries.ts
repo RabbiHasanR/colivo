@@ -88,9 +88,12 @@ export function getEntry(id: string) {
   return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
 }
 
-/** Confirm a waiting entry (B3): the answer updates the cached entry. */
-export function confirmEntry(id: string) {
-  return saveRequest('POST', `entries/${id}/confirm`, undefined, ENTRY);
+/**
+ * Confirm a waiting entry (B3) as it was seen (B77): the answer updates the
+ * cached entry.
+ */
+export function confirmEntry({ id, updated_at }: Entry) {
+  return saveRequest('POST', `entries/${id}/confirm`, { updated_at }, ENTRY);
 }
 
 /** Reject a waiting entry with a reason (B3): it counts nowhere. */

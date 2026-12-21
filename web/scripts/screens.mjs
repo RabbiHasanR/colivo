@@ -322,6 +322,7 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     created_by: who[1],
     created_by_role: ROLES[who[1]] ?? 'member',
     created_at: `${on}T15:02:00Z`,
+    updated_at: `${on}T15:02:00Z`,
     decided_by: status === 'waiting' ? null : 'Rabbi Hasan',
     decided_at: status === 'waiting' ? null : `${on}T18:00:00+06:00`,
     reject_reason: null,

@@ -5,15 +5,18 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
 import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
+import { ApiError } from 'colivo-web/utils/api-error';
 import { todayIn } from 'colivo-web/utils/dates';
 import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
 import {
   ENTRY_ID,
   HIJAM,
   RECEIPT_ID,
+  type ConfirmFields,
   decideEntryApi,
   deleteEntryApi,
   editEntryApi,
+  editedSinceApi,
   type Entry,
   entriesApi,
   entriesMonth,
@@ -208,10 +211,34 @@ module('Unit | Service | entries', function (hooks) {
     await entries.readMonth();
     log.clear();
 
-    await entries.confirm(ENTRY_ID);
+    await entries.confirm(entry());
 
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.strictEqual(entries.month?.total, '1070.00');
+  });
+
+  test('confirming groceries edited since shows them as they are now on their page', async function (assert) {
+    // GIVEN the owner has the page of Maruf's ৳450 of groceries open, and he
+    //       has since edited them to ৳5,000
+    // WHEN  the owner confirms what the page shows
+    // THEN  the version on the page is sent and refused, the entry is read
+    //       again, and the page shows ৳5,000, still waiting
+    const sent: ConfirmFields[] = [];
+    const log = requestLog();
+    worker.use(log.handler, ...editedSinceApi(sent));
+    const entries = entriesService(this.owner);
+    const opened = entry({ can_confirm: true });
+    entries.opened = opened;
+
+    await assert.rejects(entries.confirm(opened), ApiError);
+
+    assert.deepEqual(sent, [{ updated_at: opened.updated_at }]);
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${ENTRY_ID}/confirm`,
+      `GET entries/${ENTRY_ID}`,
+    ]);
+    assert.strictEqual(entries.opened?.amount, '5000.00');
+    assert.strictEqual(entries.opened?.status, 'waiting');
   });
 
   test('a waiting money put in sends only its save; the funds are read again when next shown', async function (assert) {
@@ -270,7 +297,7 @@ module('Unit | Service | entries', function (hooks) {
     [
       'confirming fund groceries',
       { ...fromTheFund, status: 'confirmed' },
-      (service: EntriesService) => service.confirm(ENTRY_ID),
+      (service: EntriesService) => service.confirm(entry()),
       `POST entries/${ENTRY_ID}/confirm`,
       ['GET funds'],
     ],
@@ -354,7 +381,7 @@ module('Unit | Service | entries', function (hooks) {
     funds.show(await funds.list());
     log.clear();
 
-    await entriesService(this.owner).confirm(ENTRY_ID);
+    await entriesService(this.owner).confirm(entry());
 
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.strictEqual(funds.shown?.[0]?.holders[0]?.cash, '2140.00');
@@ -506,7 +533,7 @@ module('Unit | Service | entries', function (hooks) {
     [
       'confirming a hand-back',
       { ...handBack, status: 'confirmed' },
-      (service: EntriesService) => service.confirm(ENTRY_ID),
+      (service: EntriesService) => service.confirm(entry()),
       `POST entries/${ENTRY_ID}/confirm`,
     ],
     [
@@ -569,7 +596,7 @@ module('Unit | Service | entries', function (hooks) {
 
     await entries.open(ENTRY_ID);
     await entries.open(ENTRY_ID);
-    await entries.confirm(ENTRY_ID);
+    await entries.confirm(entry());
 
     assert.deepEqual(await log.sent(), [
       `GET entries/${ENTRY_ID}`,

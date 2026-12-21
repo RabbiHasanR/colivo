@@ -5,9 +5,12 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { awayDay, changeRequest } from 'colivo-web/tests/helpers/meals';
 import {
+  EDITED_SINCE,
   ENTRY_ID,
   HIJAM,
+  type ConfirmFields,
   decideEntryApi,
+  editedSinceApi,
   entry,
 } from 'colivo-web/tests/helpers/entries';
 import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
@@ -47,6 +50,33 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.dom(`[data-test-waiting-entry="${ENTRY_ID}"]`).doesNotExist();
     assert.dom('[data-test-waiting]').hasText('2');
+  });
+
+  test('acceptance: groceries edited since are not confirmed, and the row shows them as they are now', async function (assert) {
+    // GIVEN Needs you shows Maruf's ৳450 of groceries, which he has since
+    //       edited to ৳5,000
+    // WHEN  the owner presses Confirm, then checks the row and presses it
+    //       again
+    // THEN  first the row says why, now with ৳5,000; then the version with
+    //       ৳5,000 is confirmed and the row leaves
+    const sent: ConfirmFields[] = [];
+    worker.use(...editedSinceApi(sent));
+    this.owner.lookup('service:entries').waiting = [
+      entry({ can_confirm: true }),
+    ];
+    await render(<template><NeedsYou @runsHome={{true}} /></template>);
+    const row = `[data-test-waiting-entry="${ENTRY_ID}"]`;
+
+    await click(`[data-test-confirm-entry="${ENTRY_ID}"]`);
+
+    assert.dom(`${row} [data-test-entry-error]`).hasText(EDITED_SINCE);
+    assert.dom(row).includesText('Maruf · ৳5,000 · Potatoes, onions, eggs');
+    await click(`[data-test-confirm-entry="${ENTRY_ID}"]`);
+    assert.dom(row).doesNotExist();
+    assert.deepEqual(
+      sent.map((seen) => seen.updated_at),
+      ['2026-12-12T15:02:00Z', '2026-12-12T16:30:00Z'],
+    );
   });
 
   test('lists money put in waiting for its holder; Reject starts at "Money not received"', async function (assert) {
