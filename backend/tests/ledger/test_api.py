@@ -3123,3 +3123,74 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
         (each["member_id"], each["grocery_fund"])
         for each in response.json()["data"]["spendable_by"]
     ] == [(str(flat.maruf.id), "2000.00")]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: others' money is confirmed by its member first"
+)
+def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund
+    WHEN  Hijam (manager) records ৳1,000 of Maruf's money that Shusil got;
+          Shusil tries to confirm it; Maruf confirms it, then Shusil does
+    THEN  her first try is refused; after Maruf it waits for her, still in
+          nobody's cash; then she holds the ৳1,000, credited to Maruf
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+    put_in = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(flat.maruf.id),
+            "holder_id": str(shusil.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "1000.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert put_in.status_code == 201, put_in.text
+    confirm = f"/api/v1/entries/{put_in.json()['data']['id']}/confirm"
+
+    log_in_member(client, redis_client, clock, shusil)
+    too_early = client.post(confirm)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    marufs = client.post(confirm)
+    log_in_member(client, redis_client, clock, shusil)
+    [before, _] = client.get("/api/v1/funds").json()["data"]
+    shusils = client.post(confirm)
+    [after, _] = client.get("/api/v1/funds").json()["data"]
+
+    assert too_early.status_code == 403, too_early.text
+    assert marufs.status_code == 200, marufs.text
+    assert marufs.json()["data"]["status"] == "waiting"
+    assert marufs.json()["data"]["waiting_for"] == {
+        "id": str(shusil.id),
+        "name": "Shusil",
+    }
+    assert (before["total"], shusils.status_code) == ("0.00", 200)
+    assert (after["holders"][0]["name"], after["holders"][0]["cash"]) == (
+        "Shusil",
+        "1000.00",
+    )
+    assert [(row["member"]["name"], row["status"]) for row in after["put_in"]] == [
+        ("Maruf", "confirmed")
+    ]
