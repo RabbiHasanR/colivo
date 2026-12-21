@@ -3224,9 +3224,6 @@ def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
     ]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: money put in says who added it, their role and when"
-)
 def test_money_put_in_says_who_added_it_their_role_and_when(
     client: TestClient,
     session: Session,
@@ -3272,5 +3269,8 @@ def test_money_put_in_says_who_added_it_their_role_and_when(
 
     [put_in] = grocery["put_in"]
     added_at = session.get_one(Entry, uuid.UUID(put_in["id"])).created_at
-    assert (put_in["created_by"], put_in["created_by_role"]) == ("Hijam", "manager")
+    assert (put_in["created_by"], put_in["created_by_role"]) == (
+        "Hijam Shusil",
+        "manager",
+    )
     assert datetime.fromisoformat(put_in["created_at"]) == added_at

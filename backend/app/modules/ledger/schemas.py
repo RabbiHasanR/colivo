@@ -8,6 +8,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.modules.accounts.models import Role
 from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
 from app.modules.ledger.models import (
     DeleteReason,
@@ -316,8 +317,11 @@ class EntryOut(BaseModel):
     lines: list[LineOut] = []
     receipt_id: uuid.UUID | None
     status: EntryStatus
-    # Who entered it, and who confirmed, rejected or withdrew it.
+    # Who entered it, the role they have now, and when.
     created_by: str
+    created_by_role: Role
+    created_at: datetime
+    # Who confirmed, rejected or withdrew it, and when.
     decided_by: str | None
     decided_at: datetime | None
     reject_reason: RejectReason | None

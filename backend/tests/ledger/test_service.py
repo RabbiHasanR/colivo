@@ -5036,3 +5036,20 @@ def test_still_holds_counts_money_waiting_for_the_member_to_confirm(
     member = {"maruf": flat.maruf, "shusil": shusil}[who]
 
     assert service.still_holds(session, member) == holds
+
+
+def test_an_entry_says_the_role_its_recorder_has_now(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries as a member, then became a manager
+    WHEN  the entry is read
+    THEN  it says a manager added it
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    flat.maruf.role = Role.MANAGER
+    session.flush()
+
+    entry = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert (entry.created_by, entry.created_by_role) == ("Maruf", Role.MANAGER)

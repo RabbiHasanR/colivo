@@ -1620,6 +1620,8 @@ def entries_out(
             receipt_id=entry.receipt_id,
             status=entry.status,
             created_by=members[entry.created_by].name,
+            created_by_role=members[entry.created_by].role,
+            created_at=entry.created_at,  # pyright: ignore[reportArgumentType]
             decided_by=entry.decided_by and members[entry.decided_by].name,
             decided_at=entry.decided_at,
             reject_reason=entry.reject_reason,

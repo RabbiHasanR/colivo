@@ -865,7 +865,7 @@ Setup only: shared web helpers gain `created_by_role` and `created_at`.
 
 ### B74 — Who added money put in
 
-- [x] T74.1 unit — `test_an_entry_says_the_role_its_recorder_has_now`
+- [x] T74.1 unit — `test_an_entry_says_the_role_its_recorder_has_now` ✅
 - [ ] T74.2 web integration — the row's Added by _(not selected: changed test 2 covers it)_
 - [ ] T74.3 unit — the same number of queries _(not selected: the B62 tests cover it)_
 
