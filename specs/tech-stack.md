@@ -447,6 +447,48 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   tint** ("· until 9 Dec"), not `aria-pressed`: they open a dialog, they
   don't toggle.
 
+## Decided in Phase 4
+
+- **One `ledger` module** holds every money entry (groceries, money put in,
+  money given, handovers), the funds and their keepers. It replaces the
+  planned `groceries` and `payments` modules; Phases 5 to 8 read and add to
+  the same entries. The cost per meal stays in `meals`, which reads the
+  month's groceries from `ledger`.
+- **The client makes an entry's id** (UUIDv7): a save sent twice is saved
+  once and answered with the saved entry; the same id with other values is
+  refused (409). The form keeps its id until the save succeeds.
+- **Cash is never stored.** Each holder's and shopper's cash is summed from
+  entries. Waiting money is locked with whoever sent it and is nobody
+  else's until confirmed.
+- **Nobody spends more than they hold:** every spend, give and handover sums
+  the spender's cash under a lock on their `membership` row, so two saves at
+  once can't both pass.
+- **Whose turn it is** comes from one function, `waits_for`: the shopper for
+  money given; for money put in that someone else recorded, the member, then
+  the holder; the receiver for a handover. The owner or a manager confirms
+  groceries.
+- **Entries are edited only while they wait.** An edit updates the row and
+  replaces its priced items, with the old values in `change_log`. A
+  confirmed entry's values never change; groceries can be deleted with a
+  reason, which marks the row `deleted` and keeps it.
+- **Confirming names the version seen:** Confirm sends the entry's
+  `updated_at`; one edited since is refused (409) and shown again, so nobody
+  confirms an amount they didn't see (security review, 22 Dec 2026). An
+  edit always sets `updated_at`, as items aren't on the entry's row.
+- **Money is worked out in the backend only:** `Decimal`, `numeric(12,2)`,
+  sent as text. The web formats it. The one agreed exception is the running
+  sum shown while typing priced items; the backend's sum is the one saved.
+- **A save answers with what it changed** (`SavedEntryOut`: the entry, the
+  changed funds, what each member can spend, the month's total), so the page
+  doesn't read them again.
+- **Each page asks only for what it shows:** Expenses' pages each read their
+  own data, a form's lists are read when it opens, and Home's cards load by
+  themselves, with a placeholder and **Try again**.
+- **After a log-out or an ended session** the log-in page that opens doesn't
+  ask `/me`: it could only answer 401.
+- **Backend tests run on 4 workers** (`pytest-xdist`), each with its own
+  test database.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -456,7 +498,7 @@ Every phase follows this layout. Update this section when a convention changes.
 | `backend/app/main.py`                       | FastAPI app, middleware, exception handlers; `api_router` mounted at `/api/v1`                                                                                                             |
 | `backend/app/api/api_v1.py`                 | Registers every module router; `deps.py` holds the log-in and role dependencies (`current_person`, `current_membership`, `require_role`, `OwnerDep`, `OwnerOrManagerDep`)                  |
 | `backend/app/core/`                         | `config.py` (settings from env vars), `database.py` (engine, `get_session`), `router.py` (`CoreRouter`), `schemas.py` (`StandardResponse`), `exceptions.py` (error handlers), `utils.py`   |
-| `backend/app/modules/<module>/`             | `models.py`, `schemas.py`, `service.py`, `router.py` per module: `accounts`, `homes`, `history`, `contacts`, `files`, `meals`, `groceries`, `payments`, `bills`, `statements`, `deposits`, `inbox`, `messaging` |
+| `backend/app/modules/<module>/`             | `models.py`, `schemas.py`, `service.py`, `router.py` per module: `accounts`, `homes`, `history`, `contacts`, `files`, `meals`, `ledger`, `bills`, `statements`, `deposits`, `inbox`, `messaging` |
 | `backend/app/utils/`                        | Shared helpers used by several modules                                                                                                                                                     |
 | `backend/alembic/`, `backend/alembic.ini`   | Alembic migrations (`alembic/versions/`) and config                                                                                                                                        |
 | `backend/tests/<module>/`                   | That module's tests                                                                                                                                                                        |
@@ -467,7 +509,7 @@ Every phase follows this layout. Update this section when a convention changes.
 | `web/app/routes/`, `web/app/templates/`     | Thin: load data, guard access, compose components; everything behind login under `authenticated/`                                                                                          |
 | `web/app/components/ui/`                    | Domain-free design system (button, field, card, modal); the only place with Tailwind class lists                                                                                           |
 | `web/app/components/layout/`                | Page shell, sidebar, navbar                                                                                                                                                                |
-| `web/app/components/<feature>/`             | One folder per feature (`meals`, `groceries`, `payments`, …)                                                                                                                               |
+| `web/app/components/<feature>/`             | One folder per feature (`meals`, `expenses`, `funds`, …)                                                                                                                               |
 | `web/app/utils/`                            | Pure functions, no Ember imports (money formatting, dates)                                                                                                                                 |
 | `web/app/styles/app.css`                    | Tailwind import and `@theme` tokens from `colivo-design/README.md`                                                                                                                         |
 | `web/tests/`                                | `unit/`, `integration/components/`, `acceptance/` (MSW), `helpers/` (`msw.ts`, `login.ts`, factories)                                                                                      |
@@ -659,7 +701,6 @@ Add each one as it's discovered: **<Area>:** <limitation>.
 - **Past days are confirmed per session on the web;** a range only through
   the API.
 - **No defaults by day of the week.**
-- **Cost per meal shows "—"** until groceries are recorded (Phase 4).
 - **No month close yet:** the owner and managers can change any month
   offered until Phase 6.
 - **A member asks about an earlier day from the grid, not from Home.**
@@ -676,6 +717,21 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   asks for no meals: days it adds are 0.
 - **The Deactivate dialog doesn't say** that meals from a past day are
   removed.
+- **Entries (Phase 4):** only a waiting entry is edited, and only groceries
+  are deleted, until Phase 5's corrections. A member records only groceries
+  they bought, until Phase 5.
+- **Paying from a fund (Phase 4):** an entry has one shared source plus the
+  pocket, and only cash the buyer holds. Money put in has no payment method
+  (cash, bKash). The home fund gets cash only from the grocery fund until
+  Phase 5's payments.
+- **Nobody is notified of money entries** until the Inbox (Phase 8); Home's
+  Needs you and Your entries show them when Home is opened.
+- **Who added an entry shows their role now,** not the role they had when
+  they added it.
+- **An uploaded file can be replaced for 10 minutes:** its upload form
+  works until it expires, even after the file is checked, so a sender could
+  swap a receipt just confirmed for another of the same type, no bigger. It
+  has been so for every upload since Phase 2 (security review, 22 Dec 2026).
 - **Away days (Phase 3c):** none without a last day (a member away for
   good is deactivated); no guest meals on a request; nobody is told of
   away days or a request's answer until the Inbox (Phase 8); away days

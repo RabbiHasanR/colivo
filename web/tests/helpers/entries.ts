@@ -1,0 +1,299 @@
+import { http, HttpResponse } from 'msw';
+import type { components } from 'colivo-web/data/types/api.generated';
+
+/** Typed API bodies for groceries (Phase 4, group 2), shared by web tests. */
+type Schemas = components['schemas'];
+export type Entry = Schemas['EntryOut'];
+/** A save's answer: the entry, the funds it changed and what each can spend. */
+export type SavedEntry = Schemas['SavedEntryOut'];
+/** The entry as a test gives it: the changed funds only when it says so. */
+type Saved = Entry & Partial<SavedEntry>;
+export type EntriesMonth = Schemas['EntriesOut'];
+export type GroceryFields = Schemas['GroceryIn'];
+export type FundInFields = Schemas['FundInIn'];
+export type RejectFields = Schemas['RejectIn'];
+export type GiveFields = Schemas['GiveIn'];
+export type HandoverFields = Schemas['HandoverIn'];
+
+/** Maruf's membership, as the owner sees him on an entry. */
+export const MARUF = {
+  id: '01a1fd00-0000-7000-8000-0000000003b1',
+  name: 'Maruf',
+};
+export const HIJAM = {
+  id: '01a1fd00-0000-7000-8000-0000000003b2',
+  name: 'Hijam Shusil',
+};
+/** The logged-in person's membership (`me()` in accounts.ts). */
+export const ME_ID = '01a1fd00-0000-7000-8000-000000000002';
+export const ENTRY_ID = '01a1fd00-0000-7000-8000-0000000e0001';
+/** The first file `uploadsApi` uploads. */
+export const RECEIPT_ID = '01a1fd00-0000-7000-8000-0000000f0000';
+
+/** Maruf's ৳450 of groceries on 12 Dec, waiting, with any field changed. */
+export function entry(fields: Partial<Entry> = {}): Entry {
+  return {
+    id: ENTRY_ID,
+    kind: 'grocery',
+    occurred_on: '2026-12-12',
+    amount: '450.00',
+    pocket_part: '450.00',
+    shared_part: '0.00',
+    shared_from: null,
+    fund: null,
+    to_fund: null,
+    member: MARUF,
+    holder: null,
+    note: 'Potatoes, onions, eggs',
+    lines: [],
+    receipt_id: RECEIPT_ID,
+    status: 'waiting',
+    created_by: 'Maruf',
+    created_by_role: 'member',
+    created_at: '2026-12-12T15:02:00Z',
+    updated_at: '2026-12-12T15:02:00Z',
+    decided_by: null,
+    decided_at: null,
+    reject_reason: null,
+    reject_note: null,
+    delete_reason: null,
+    delete_note: null,
+    waiting_for: null,
+    can_confirm: false,
+    can_withdraw: false,
+    can_edit: false,
+    can_delete: false,
+    ...fields,
+  };
+}
+
+/** Maruf's ৳450 of groceries on 12 Dec as the form sends them. */
+export function groceries(fields: Partial<GroceryFields> = {}): GroceryFields {
+  return {
+    id: ENTRY_ID,
+    occurred_on: '2026-12-12',
+    amount: '450',
+    items: 'Potatoes, onions, eggs',
+    receipt_id: RECEIPT_ID,
+    paid_from: 'pocket',
+    with_pocket: false,
+    ...fields,
+  };
+}
+
+/** December 2026's groceries: none, unless `fields` gives some. */
+export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
+  return {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01'],
+    entries: [],
+    total: '0.00',
+    spendable_by: [],
+    ...fields,
+  };
+}
+
+export type MemberSpendable = Schemas['MemberSpendableOut'];
+
+/** What someone can spend now (B60): nothing, unless `fields` has some. */
+export function spends(
+  { id }: { id: string },
+  fields: Partial<MemberSpendable> = {},
+): MemberSpendable {
+  return {
+    member_id: id,
+    grocery_fund: '0.00',
+    given: '0.00',
+    home_fund: '0.00',
+    ...fields,
+  };
+}
+
+const answer = (data: unknown, status = 200) =>
+  HttpResponse.json({ success: true, message: 'Entries', data }, { status });
+
+/** A save's answer: no fund changed, unless `saved` has some. */
+const savedAnswer = (saved: Saved, status = 200) => {
+  const data: SavedEntry = { funds: null, spendable_by: null, ...saved };
+  return answer(data, status);
+};
+
+/** `GET /entries` answering `month`, whichever month is asked for. */
+export function entriesApi(month: EntriesMonth = entriesMonth()) {
+  return http.get('*/api/v1/entries', () => answer(month));
+}
+
+/** `GET /entries/waiting` answering `entries`. */
+export function waitingEntriesApi(entries: Entry[] = []) {
+  return http.get('*/api/v1/entries/waiting', () => answer(entries));
+}
+
+/** `GET /entries/updates` answering `entries` (B44). */
+export function entryUpdatesApi(entries: Entry[] = []) {
+  return http.get('*/api/v1/entries/updates', () => answer(entries));
+}
+
+/**
+ * `POST /entries/groceries` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveGroceriesApi(
+  saved: (fields: GroceryFields) => Saved,
+  sent: GroceryFields[] = [],
+) {
+  return http.post('*/api/v1/entries/groceries', async ({ request }) => {
+    const fields = (await request.json()) as GroceryFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/:id/confirm`, `/reject` and `/withdraw` answering `decided`;
+ * each reject's body goes into `rejected`.
+ */
+export function decideEntryApi(decided: Saved, rejected: RejectFields[] = []) {
+  return http.post(
+    '*/api/v1/entries/:id/:decision',
+    async ({ params, request }) => {
+      if (params['decision'] === 'reject') {
+        rejected.push((await request.json()) as RejectFields);
+      }
+      return savedAnswer(decided);
+    },
+  );
+}
+
+/**
+ * `POST /entries/fund-in` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveFundInApi(
+  saved: (fields: FundInFields) => Saved,
+  sent: FundInFields[] = [],
+) {
+  return http.post('*/api/v1/entries/fund-in', async ({ request }) => {
+    const fields = (await request.json()) as FundInFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/give` answering 201 with `saved(fields)`; each body sent
+ * goes into `sent`.
+ */
+export function saveGiveApi(
+  saved: (fields: GiveFields) => Saved,
+  sent: GiveFields[] = [],
+) {
+  return http.post('*/api/v1/entries/give', async ({ request }) => {
+    const fields = (await request.json()) as GiveFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+/**
+ * `POST /entries/handover` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveHandoverApi(
+  saved: (fields: HandoverFields) => Saved,
+  sent: HandoverFields[] = [],
+) {
+  return http.post('*/api/v1/entries/handover', async ({ request }) => {
+    const fields = (await request.json()) as HandoverFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+export type GroceryEditFields = Schemas['GroceryEditIn'];
+export type DeleteFields = Schemas['DeleteIn'];
+export type History = Schemas['HistoryOut'];
+
+/** Maruf's ৳450 of 12 Dec as the edit form sends them, with any change. */
+export function groceryEdit(
+  fields: Partial<GroceryEditFields> = {},
+): GroceryEditFields {
+  return {
+    occurred_on: '2026-12-12',
+    amount: '450',
+    items: 'Potatoes, onions, eggs',
+    receipt_id: RECEIPT_ID,
+    paid_from: 'pocket',
+    with_pocket: false,
+    ...fields,
+  };
+}
+
+/** A history row: Maruf created it on 12 Dec at 8:40 pm, with any change. */
+export function historyRow(fields: Partial<History> = {}): History {
+  return {
+    at: '2026-12-12T14:40:00Z',
+    by: 'Maruf',
+    action: 'created',
+    changes: [],
+    reason: null,
+    note: null,
+    ...fields,
+  };
+}
+
+/** `GET /entries/:id` of `read`'s id only (not `/entries/waiting`). */
+export function entryApi(read: Entry) {
+  return http.get(`*/api/v1/entries/${read.id}`, () => answer(read));
+}
+
+export type ConfirmFields = Schemas['ConfirmEntryIn'];
+/** The API's words for groceries edited since they were seen (B77). */
+export const EDITED_SINCE =
+  'This entry was edited after you opened it. Check it, then confirm.';
+
+/**
+ * Maruf's ৳450, edited to ৳5,000 since: `GET /entries/:id` answers them as
+ * they are now, and `POST /entries/:id/confirm` confirms only that version
+ * (B77); each version sent goes into `sent`.
+ */
+export function editedSinceApi(sent: ConfirmFields[] = []) {
+  const now = entry({
+    amount: '5000.00',
+    pocket_part: '5000.00',
+    updated_at: '2026-12-12T16:30:00Z',
+    can_confirm: true,
+  });
+  return [
+    entryApi(now),
+    http.post('*/api/v1/entries/:id/confirm', async ({ request }) => {
+      const seen = (await request.json()) as ConfirmFields;
+      sent.push(seen);
+      if (seen.updated_at !== now.updated_at) {
+        return HttpResponse.json(
+          { success: false, message: EDITED_SINCE, errors: [EDITED_SINCE] },
+          { status: 409 },
+        );
+      }
+      return savedAnswer({ ...now, status: 'confirmed', can_confirm: false });
+    }),
+  ];
+}
+
+/** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */
+export function editEntryApi(edited: Saved, sent: GroceryEditFields[] = []) {
+  return http.put('*/api/v1/entries/:id', async ({ request }) => {
+    sent.push((await request.json()) as GroceryEditFields);
+    return savedAnswer(edited);
+  });
+}
+
+/**
+ * `POST /entries/:id/delete` answering `deleted`; each body sent goes into
+ * `sent`.
+ */
+export function deleteEntryApi(deleted: Saved, sent: DeleteFields[] = []) {
+  return http.post('*/api/v1/entries/:id/delete', async ({ request }) => {
+    sent.push((await request.json()) as DeleteFields);
+    return savedAnswer(deleted);
+  });
+}

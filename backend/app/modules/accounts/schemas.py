@@ -192,6 +192,9 @@ class MemberOut(BaseModel):
     photo_url: str | None
     # Their last away day when away today (Phase 3c, B19); None: not away.
     away_until: date | None
+    # The money they still have of the funds (Phase 4, B32): until it is ৳0
+    # they can't be deactivated or lose the Manager role.
+    still_holds: Decimal
 
 
 class MemberPublicOut(BaseModel):

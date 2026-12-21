@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.ledger.schemas import PaidOut
 from app.modules.meals.models import (
     AWAY_NOTE_MAX,
     SESSION_NAME_MAX,
@@ -171,6 +172,8 @@ class GridMemberOut(BaseModel):
     open_days: list[date]
     # Their billable meals that month: confirmed sessions only (BR-2).
     billable: Decimal
+    # What those meals cost, to the paisa (BR-10); none before groceries.
+    cost: Decimal | None
     # Their approved away days touching the month (Phase 3c, B20).
     away: list[GridAwayOut]
 
@@ -236,9 +239,39 @@ class MealMonthOut(BaseModel):
     home_guests_total: int
     # The home's billable meals that month (BR-2).
     billable_meals: Decimal
-    # Groceries ÷ billable meals, in full precision (BR-10); none until
-    # groceries are recorded (Phase 4, B25).
+    # The month's confirmed groceries, every source (Phase 4, B5).
+    groceries: Decimal
+    # Groceries ÷ billable meals, shown to the paisa (BR-10); none until the
+    # month has confirmed groceries (B25). Costs use it in full precision.
     cost_per_meal: Decimal | None
+    # The members' meal costs added up; none before groceries.
+    cost_total: Decimal | None
+
+
+class FundHolderOut(BaseModel):
+    """Someone who holds the home fund, for its card on Home (B58)."""
+
+    name: str
+    cash: Decimal
+
+
+class HomeFundOut(BaseModel):
+    """The home fund's cash now, and who holds it (B58)."""
+
+    total: Decimal
+    holders: list[FundHolderOut]
+
+
+class HomeSummaryOut(BaseModel):
+    """The numbers on Home's cards: this month's, and the home fund's now (B58)."""
+
+    home_fund: HomeFundOut
+    # As the month's grid has them (B5); no cost before confirmed groceries.
+    cost_per_meal: Decimal | None
+    billable_meals: Decimal
+    groceries: Decimal
+    # What the one asking paid.
+    i_paid: PaidOut
 
 
 class HomeGuestsSessionIn(BaseModel):

@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { click, currentURL, fillIn, visit } from '@ember/test-helpers';
+import { click, currentURL, fillIn, findAll, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { http } from 'msw';
@@ -13,8 +13,33 @@ import {
   twoHomes,
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { roomsApi } from 'colivo-web/tests/helpers/rooms';
+import {
+  ENTRY_ID,
+  entry,
+  waitingEntriesApi,
+} from 'colivo-web/tests/helpers/entries';
+import {
+  REQUEST_ID,
+  awayDay,
+  awayRequestsApi,
+  changeRequest,
+  changeRequestsApi,
+} from 'colivo-web/tests/helpers/meals';
+import {
+  MARUF,
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+  keeper,
+} from 'colivo-web/tests/helpers/funds';
+import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | choose a home', function (hooks) {
   setupApplicationTest(hooks);
@@ -139,5 +164,120 @@ module('Acceptance | choose a home', function (hooks) {
     await click('[data-test-home-choice="Green House"]');
 
     assert.strictEqual(currentURL(), '/welcome');
+  });
+
+  test('choosing a home shows the entries waiting there in Needs you', async function (assert) {
+    // GIVEN Rabbi owns Our Flat, where Maruf's ৳450 of groceries waits for
+    //       him, and is a member of Green House
+    // WHEN  he chooses Our Flat
+    // THEN  Home's Needs you shows Maruf's groceries
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      waitingEntriesApi([entry()]),
+    );
+    await visit('/choose-home');
+
+    await click('[data-test-home-choice="Our Flat"]');
+
+    assert.strictEqual(currentURL(), '/');
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf · ৳450 · Potatoes, onions, eggs');
+  });
+
+  test('choosing a home shows the meal change requests there in Needs you', async function (assert) {
+    // GIVEN Rabbi owns Our Flat, where Maruf asks for lunch 1 → 2 on 21
+    //       Nov, and is a member of Green House
+    // WHEN  he chooses Our Flat
+    // THEN  Home's Needs you shows Maruf's request
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      changeRequestsApi([changeRequest()]),
+    );
+    await visit('/choose-home');
+
+    await click('[data-test-home-choice="Our Flat"]');
+
+    assert.strictEqual(currentURL(), '/');
+    assert
+      .dom(`[data-test-change-request="${REQUEST_ID}"]`)
+      .includesText('Maruf · Lunch, 21 Nov · 1 → 2');
+  });
+
+  test('choosing a home shows the away requests there in Needs you', async function (assert) {
+    // GIVEN Rabbi owns Our Flat, where Maruf asks to be away 18–19 Nov, and
+    //       is a member of Green House
+    // WHEN  he chooses Our Flat
+    // THEN  Home's Needs you shows Maruf's away request
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      awayRequestsApi([
+        awayDay('away-1', '2026-11-18', '2026-11-19', { status: 'pending' }),
+      ]),
+    );
+    await visit('/choose-home');
+
+    await click('[data-test-home-choice="Our Flat"]');
+
+    assert.strictEqual(currentURL(), '/');
+    assert
+      .dom('[data-test-away-request="away-1"]')
+      .includesText('Maruf · Away 18–19 Nov');
+  });
+
+  test('choosing a home shows its home fund on Home', async function (assert) {
+    // GIVEN Rabbi owns Our Flat, where he holds ৳300 of the home fund, and
+    //       is a member of Green House
+    // WHEN  he chooses Our Flat
+    // THEN  Home's Home fund card reads ৳300, held by him
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      homeSummaryApi(
+        homeSummary({
+          home_fund: {
+            total: '300.00',
+            holders: [{ name: 'Rabbi Hasan', cash: '300.00' }],
+          },
+        }),
+      ),
+    );
+    await visit('/choose-home');
+
+    await click('[data-test-home-choice="Our Flat"]');
+
+    assert.strictEqual(currentURL(), '/');
+    assert
+      .dom('[data-test-stat="home-fund"] [data-test-stat-value]')
+      .hasText('৳300');
+  });
+
+  test("choosing a home where he holds the grocery fund lists that home's members in Whose money", async function (assert) {
+    // GIVEN Rabbi is a member of Green House, where he holds ৳140 of the
+    //       grocery fund and Maruf lives too, and owns Our Flat
+    // WHEN  he chooses Green House, presses + Money put in and says he got it
+    // THEN  Whose money lists him first, then Maruf
+    worker.use(
+      ...homesApi(undefined, { loggedIn: true }),
+      publicMembersApi([owner, MARUF]),
+      ...fundsApi([
+        groceryFund({
+          keepers: [keeper(owner)],
+          holders: [holder(owner, '140.00')],
+        }),
+        homeFund(),
+      ]),
+    );
+    await visit('/choose-home');
+    await click('[data-test-home-choice="Green House"]');
+
+    await click('[data-test-money-put-in]');
+    await click(`[data-test-who-got-it="${owner.id}"]`);
+
+    assert.deepEqual(
+      findAll('[data-test-whose-money] option').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['Rabbi Hasan', 'Maruf'],
+    );
   });
 });

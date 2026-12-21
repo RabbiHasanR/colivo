@@ -23,6 +23,7 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.files.rules import PURPOSE_RULES
 from app.modules.files.schemas import LinkOut, UploadIn, UploadOut
 from app.modules.homes.models import HomePhoto, RoomPhoto
+from app.modules.ledger.models import Entry
 
 
 def check_file(uploader: Membership, data: UploadIn) -> None:
@@ -178,6 +179,12 @@ def is_contact_document(session: Session, attachment_id: uuid.UUID) -> bool:
     return found is not None
 
 
+def is_receipt(session: Session, attachment_id: uuid.UUID) -> bool:
+    """Whether a file is an entry's receipt (Phase 4, B7)."""
+    query = select(Entry.id).where(Entry.receipt_id == attachment_id)
+    return session.exec(query).first() is not None
+
+
 def is_shared_photo(session: Session, attachment: Attachment) -> bool:
     """Whether a file is a photo every member sees.
 
@@ -201,7 +208,7 @@ def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bo
     Who uploaded it may. Once a record uses it: an ID document's images the
     owner, managers and its member; a contact's documents the owner and
     managers; a contact's photo any member, the landlord's only staff; the
-    home's, a room's and profile photos any member.
+    home's, a room's and profile photos, and an entry's receipt, any member.
 
     Args:
         session: The database session.
@@ -225,6 +232,8 @@ def may_view(session: Session, viewer: Membership, attachment: Attachment) -> bo
             if contact is None:
                 return False
             return staff or contact.kind != HomeContactKind.LANDLORD
+        case AttachmentPurpose.RECEIPT:
+            return is_receipt(session, attachment.id)
         case _:
             return is_shared_photo(session, attachment)
 

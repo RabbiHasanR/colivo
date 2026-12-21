@@ -3,8 +3,13 @@
 The test database is rebuilt once per run with ``alembic upgrade head``, so
 every run also checks the migrations. Each test then runs in a transaction
 that is rolled back, so tests never see each other's data.
+
+``make backend-test-fast`` runs the tests in parallel (pytest-xdist): each
+worker has its own database and Redis database, and the tests that use the
+shared file bucket all run on one worker.
 """
 
+import os
 import re
 import uuid
 from collections.abc import Iterator
@@ -42,14 +47,41 @@ TEST_NOW = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 CODE_PATTERN = re.compile(r"\b(\d{6})\b")
 
 
+def worker_number() -> int | None:
+    """This pytest-xdist worker's number (``gw3`` is 3), or None when run alone."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    return int(worker.removeprefix("gw")) if worker else None
+
+
 def resolve_test_database_url() -> str:
-    """Return TEST_DATABASE_URL, refusing to run against the app's own database."""
+    """Return TEST_DATABASE_URL, refusing to run against the app's own database.
+
+    A parallel run's worker 3 uses ``<test database>_gw3`` instead, made on
+    first use, so workers never share a database.
+    """
     url = settings.test_database_url
     if not url:
         pytest.exit("TEST_DATABASE_URL is not set (see .env.example).", returncode=2)
     if make_url(url).database == make_url(settings.database_url).database:
         pytest.exit("TEST_DATABASE_URL must not be the app's database.", returncode=2)
-    return url
+    worker = worker_number()
+    if worker is None:
+        return url
+    worker_url = make_url(url).set(database=f"{make_url(url).database}_gw{worker}")
+    create_database(url, f"{worker_url.database}")
+    return worker_url.render_as_string(hide_password=False)
+
+
+def create_database(url: str, name: str) -> None:
+    """Create database ``name`` on ``url``'s server unless it exists."""
+    server = create_engine(url, isolation_level="AUTOCOMMIT")
+    with server.connect() as connection:
+        found = connection.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": name}
+        ).first()
+        if not found:
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+    server.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -82,6 +114,7 @@ def session(engine: Engine) -> Iterator[Session]:
 def resolve_test_redis_url() -> str:
     """Return TEST_REDIS_URL, or database 15 of REDIS_URL's server.
 
+    A parallel run's worker 3 uses the database 3 below it (12 for 15).
     Refuses to run against the app's own Redis database, whose sessions and
     codes the tests would otherwise wipe.
     """
@@ -89,6 +122,9 @@ def resolve_test_redis_url() -> str:
     if not url:
         base = settings.redis_url.rsplit("/", 1)[0]
         url = f"{base}/{DEFAULT_TEST_REDIS_DB}"
+    if worker := worker_number():
+        base, database = url.rstrip("/").rsplit("/", 1)
+        url = f"{base}/{int(database) - worker}"
     if url.rstrip("/") == settings.redis_url.rstrip("/"):
         pytest.exit("TEST_REDIS_URL must not be the app's Redis.", returncode=2)
     return url
@@ -262,6 +298,17 @@ def clean_storage(storage_bucket: str) -> Iterator[str]:
             client.delete_object(Bucket=storage_bucket, Key=key)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Group the tests that use the shared file bucket on one xdist worker.
+
+    ``clean_storage`` empties the whole bucket, so two workers using it at
+    once would delete each other's files (``--dist loadgroup``).
+    """
+    for item in items:
+        if "clean_storage" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.xdist_group("storage"))
+
+
 def stored_keys(bucket: str) -> list[str]:
     """The keys in the test bucket, A to Z."""
     listed = storage_client().list_objects_v2(Bucket=bucket)
@@ -311,7 +358,7 @@ def upload(
     Returns:
         The attachment's id.
     """
-    started = client.post(
+    response = client.post(
         "/api/v1/attachments",
         json={
             "purpose": purpose,
@@ -319,7 +366,9 @@ def upload(
             "size_bytes": len(content),
             "filename": filename,
         },
-    ).json()["data"]
+    )
+    assert response.status_code == 201, response.text
+    started = response.json()["data"]
     posted = httpx2.post(
         started["url"],
         data=started["fields"],

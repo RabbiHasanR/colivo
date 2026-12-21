@@ -1,0 +1,510 @@
+import { dayMonth } from './dates';
+import { fundWords } from './funds';
+import { formatTaka } from './money';
+import { firstName } from './names';
+
+/** An entry as these helpers need it. */
+interface Dated {
+  occurred_on: string;
+}
+
+/**
+ * Where a newly saved entry goes in a month's list, latest first as the API
+ * lists them: before the first entry dated on or before it, since it was
+ * made last.
+ */
+export function placeOf(entry: Dated, entries: readonly Dated[]): number {
+  const index = entries.findIndex(
+    (each) => each.occurred_on <= entry.occurred_on,
+  );
+  return index === -1 ? entries.length : index;
+}
+
+/**
+ * Paid from, for the buyer's own pocket: "My pocket" when the buyer is the
+ * person looking, else "Their pocket" (B1, B6).
+ */
+export function pocketText(mine: boolean): string {
+  return mine ? 'My pocket' : 'Their pocket';
+}
+
+/**
+ * What a buyer can spend of each shared source, by its value:
+ * grocery_fund, given, home_fund.
+ */
+export type Spendable = Record<string, string | undefined>;
+
+/**
+ * Add groceries' Paid from for a buyer: their pocket; the grocery fund
+ * cash they hold (B19), the grocery money given to them (B27) and the home
+ * fund cash they hold (B33); then each they can spend some of with their
+ * pocket ("+ pocket"). Both funds are always listed (B59): one with nothing
+ * to spend can't be chosen. Money given is listed while some is left.
+ */
+export function paidFromOptions(
+  mine: boolean,
+  spendable: Spendable,
+): Array<{ value: string; label: string; disabled?: boolean }> {
+  const canSpend = (value: string) => Number(spendable[value] ?? 0) > 0;
+  const sources = [
+    { value: 'grocery_fund', name: 'Grocery fund' },
+    { value: 'given', name: 'Grocery money given' },
+    { value: 'home_fund', name: 'Home fund' },
+  ].filter(({ value }) => value !== 'given' || canSpend(value));
+  const pocket = mine ? 'my' : 'their';
+  return [
+    { value: 'pocket', label: pocketText(mine) },
+    ...sources.map(({ value, name }) =>
+      canSpend(value)
+        ? { value, label: `${name} (${formatTaka(spendable[value] ?? '0')})` }
+        : { value, label: `${name} (৳0 to spend)`, disabled: true },
+    ),
+    ...sources
+      .filter(({ value }) => canSpend(value))
+      .map(({ value, name }) => ({
+        value: `${value}+pocket`,
+        label: `${name} + ${pocket} pocket`,
+      })),
+  ];
+}
+
+/**
+ * Under Paid from, while a "+ pocket" option is offered
+ * (colivo-design/web/WebExpenses.html, B21).
+ */
+export function twoPlacesHint(mine: boolean): string {
+  const pocket = mine ? 'my' : 'their';
+  return `Paid from two places? Pick a "+ ${pocket} pocket" option: one entry, one receipt. The shared money is used first (never more than is there) and only the pocket part is credited.`;
+}
+
+/** Under Save groceries: who confirms the entry, by the saver's role (FR-75). */
+export function whoConfirmsText(role: string | undefined): string {
+  if (role === 'owner') return 'As the owner your entry is saved right away.';
+  if (role === 'manager') {
+    return 'As a manager your entry is saved right away.';
+  }
+  return 'The owner or a manager confirms it before it counts.';
+}
+
+/**
+ * Whose turn it is to confirm money put in, given or handed over (B67):
+ * "Waiting for Maruf", or "Waiting for you" when it is mine.
+ */
+export function waitingForText(entry: {
+  waiting_for: { name: string } | null;
+  can_confirm: boolean;
+}): string {
+  if (entry.can_confirm) return 'Waiting for you';
+  return `Waiting for ${firstName(entry.waiting_for?.name ?? '')}`;
+}
+
+/** Whether money put in waits for the member whose money it is (B68). */
+function waitsForItsMember(entry: {
+  kind: string;
+  member: { id: string };
+  waiting_for: { id: string } | null;
+}): boolean {
+  return entry.kind === 'fund_in' && entry.waiting_for?.id === entry.member.id;
+}
+
+/**
+ * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or
+ * "Hijam Shusil recorded ৳1,000 you put in the grocery fund" while it asks
+ * me about my own (B68); money given, "Hijam Shusil gave you ৳500 for
+ * groceries", or who got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
+ * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
+ * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
+ */
+export function waitingText(entry: {
+  kind: string;
+  member: { id: string; name: string };
+  holder: { name: string } | null;
+  created_by: string;
+  waiting_for: { id: string } | null;
+  can_confirm: boolean;
+  amount: string;
+  note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
+  shared_from: string | null;
+  fund: string | null;
+  to_fund: string | null;
+}): string {
+  const { name } = entry.member;
+  const amount = formatTaka(entry.amount);
+  if (waitsForItsMember(entry)) {
+    return `${entry.created_by} recorded ${amount} you put in the grocery fund`;
+  }
+  if (entry.kind === 'give') {
+    const shopper = entry.can_confirm ? 'you' : name;
+    return `${entry.holder?.name} gave ${shopper} ${amount} for groceries`;
+  }
+  if (entry.kind === 'fund_in') {
+    return `${name} put ${amount} in the grocery fund`;
+  }
+  if (entry.kind === 'handover' && entry.shared_from === 'given') {
+    return `${name} hands back ${amount} of grocery money`;
+  }
+  if (entry.kind === 'handover' && entry.to_fund) {
+    return `${name} moves ${amount} from the ${fundWords(entry.fund)} to the ${fundWords(entry.to_fund)}`;
+  }
+  if (entry.kind === 'handover') {
+    return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
+  }
+  return [name, amount, itemsText(entry)].filter(Boolean).join(' · ');
+}
+
+/** The reasons to reject an entry, in the design's order (FR-91). */
+export const REJECT_REASONS = [
+  { value: 'amount_mismatch', label: "Amount doesn't match" },
+  { value: 'receipt_unclear', label: 'Receipt not clear' },
+  { value: 'not_received', label: 'Money not received' },
+  { value: 'wrong_purpose', label: 'Wrong purpose' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+/**
+ * The reason a rejection starts at: money that never arrived, or groceries
+ * and my own money put in whose amount doesn't match (B3, B18, B28, B68).
+ */
+export function firstRejectReason(entry: {
+  kind: string;
+  member: { id: string };
+  waiting_for: { id: string } | null;
+}): (typeof REJECT_REASONS)[number]['value'] {
+  return entry.kind === 'grocery' || waitsForItsMember(entry)
+    ? 'amount_mismatch'
+    : 'not_received';
+}
+
+/** The reasons to delete groceries, in the dialog's order (FR-96). */
+export const DELETE_REASONS = [
+  { value: 'entered_twice', label: 'Entered twice' },
+  { value: 'wrong_amount', label: 'Wrong amount' },
+  { value: 'wrong_date', label: 'Wrong date' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+const STATUS_WORDS: Record<string, string> = {
+  waiting: 'Waiting',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  deleted: 'Deleted',
+};
+
+/**
+ * An entry's status as its row and page say it: "Rejected · Amount doesn't
+ * match" (B3), "Deleted · Entered twice" (B42).
+ */
+export function statusText(entry: Decided): string {
+  const reason = reasonLabel(entry);
+  const words = STATUS_WORDS[entry.status] ?? entry.status;
+  return reason ? `${words} · ${reason}` : words;
+}
+
+/** An entry with its decision, as status and update lines need it. */
+interface Decided {
+  status: string;
+  reject_reason: string | null;
+  delete_reason?: string | null;
+}
+
+/** Why an entry was rejected or deleted, as the dialogs word it, or none. */
+function reasonLabel(entry: Decided): string | undefined {
+  const reasons = [...REJECT_REASONS, ...DELETE_REASONS];
+  const chosen = entry.reject_reason ?? entry.delete_reason;
+  return reasons.find((each) => each.value === chosen)?.label;
+}
+
+/** An entry as the filters and Paid from read it. */
+interface Row {
+  member: { id: string };
+  amount: string;
+  pocket_part: string;
+  shared_from: string | null;
+  fund: string | null;
+  status: string;
+}
+
+/**
+ * Where an entry's money came from, for the Source filter: the buyer's
+ * pocket when all of it did (B1), else the grocery money given to them
+ * (B27), or the cash they hold of the home fund (B33) or the grocery fund
+ * (B19).
+ */
+function sourceOf(entry: Row): string {
+  if (entry.pocket_part === entry.amount) return 'pocket';
+  if (entry.shared_from === 'given') return 'given';
+  return entry.fund === 'home' ? 'home_fund' : 'grocery_fund';
+}
+
+/** Paid from, by an entry's shared source. */
+const SOURCE_WORDS: Record<string, string> = {
+  grocery_fund: 'Grocery fund',
+  given: 'Grocery money given',
+  home_fund: 'Home fund',
+};
+
+/** The Source filter's choices (B6). */
+export const SOURCE_FILTERS = [
+  { value: '', label: 'Any source' },
+  { value: 'pocket', label: 'Own pocket' },
+  { value: 'grocery_fund', label: 'Grocery fund' },
+  { value: 'given', label: 'Grocery money given' },
+  { value: 'home_fund', label: 'Home fund' },
+];
+
+/** The Expenses filters (B6); '' is any. */
+export interface EntryFilters {
+  member: string;
+  source: string;
+  status: string;
+}
+
+/** The rows the filters keep, in their order (B6). */
+export function filterEntries<T extends Row>(
+  entries: readonly T[],
+  filters: EntryFilters,
+): T[] {
+  return entries.filter(
+    (entry) =>
+      (!filters.member || entry.member.id === filters.member) &&
+      (!filters.source || sourceOf(entry) === filters.source) &&
+      (!filters.status || entry.status === filters.status),
+  );
+}
+
+/** A row's Paid from, for the person looking (B6, B19). */
+export function paidFromText(entry: Row, myId: string): string {
+  const source = sourceOf(entry);
+  if (source === 'pocket') return pocketText(entry.member.id === myId);
+  const words = SOURCE_WORDS[source] ?? source;
+  return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
+}
+
+/** What one source paid of an entry (B57). */
+export interface PaidPart {
+  source: string;
+  amount: string;
+}
+
+/**
+ * What each source paid of groceries, for the entry page (B57): the shared
+ * money first, then the buyer's pocket, "My pocket" when that is the person
+ * looking.
+ */
+export function paidParts(
+  entry: Row & { member: { name: string }; shared_part: string },
+  myId: string,
+): PaidPart[] {
+  const source = sourceOf(entry);
+  const pocket = {
+    source:
+      entry.member.id === myId
+        ? pocketText(true)
+        : `${firstName(entry.member.name)}'s pocket`,
+    amount: entry.pocket_part,
+  };
+  if (source === 'pocket') return [pocket];
+  const shared = {
+    source: SOURCE_WORDS[source] ?? source,
+    amount: entry.shared_part,
+  };
+  return Number(entry.pocket_part) > 0 ? [shared, pocket] : [shared];
+}
+
+/** An entry's Paid from as the form's value: "grocery_fund+pocket" (B41). */
+export function paidFromValue(entry: Row): string {
+  const source = sourceOf(entry);
+  if (source === 'pocket') return source;
+  return Number(entry.pocket_part) > 0 ? `${source}+pocket` : source;
+}
+
+/** A price as typed: taka, with up to two decimals. */
+const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
+
+/**
+ * The running sum of the prices typed so far, for the form only (B39):
+ * the API works out the saved amount. Added in whole paisa, never floats;
+ * a blank or unreadable price adds nothing.
+ */
+export function linesSum(prices: readonly string[]): string {
+  let paisa = 0;
+  for (const price of prices) {
+    const match = PRICE.exec(price.trim());
+    if (match) {
+      paisa += Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+    }
+  }
+  const taka = Math.floor(paisa / 100);
+  return `${taka}.${String(paisa % 100).padStart(2, '0')}`;
+}
+
+/** An entry's items: written out, or its priced items' names (B39). */
+export function itemsText(entry: {
+  note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
+}): string {
+  return entry.note ?? entry.lines.map((line) => line.name).join(', ');
+}
+
+/** A history row as these helpers read it (`HistoryOut`). */
+interface HistoryRow {
+  action: string;
+  changes: ReadonlyArray<{
+    field: string;
+    old: string | ReadonlyArray<{ name: string; price: string }> | null;
+    new: string | ReadonlyArray<{ name: string; price: string }> | null;
+  }>;
+  reason?: string | null;
+  note?: string | null;
+}
+
+type ChangeValue = HistoryRow['changes'][number]['old'];
+
+/** What happened, for every row but an edit. */
+const ACTION_WORDS: Record<string, string> = {
+  created: 'Created',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  deleted: 'Deleted',
+};
+
+/** An edited field's name, as the form calls it. */
+const FIELD_WORDS: Record<string, string> = {
+  occurred_on: 'Date',
+  amount: 'Amount',
+  paid_from: 'Paid from',
+  shared_part: 'Shared part',
+};
+
+/** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
+function paidFromWords(value: string, mine: boolean): string {
+  const [source = '', pocket] = value.split('+');
+  if (source === 'pocket') return pocketText(mine);
+  const words = SOURCE_WORDS[source] ?? source;
+  return pocket ? `${words} + pocket` : words;
+}
+
+/** One side of an edited field, or "—" for none. */
+function valueText(field: string, value: ChangeValue, mine: boolean): string {
+  if (value === null || value.length === 0) return '—';
+  if (typeof value !== 'string') {
+    return value
+      .map((line) => `${line.name} ${formatTaka(line.price)}`)
+      .join(', ');
+  }
+  if (field === 'occurred_on') return dayMonth(value);
+  if (field === 'amount' || field === 'shared_part') return formatTaka(value);
+  if (field === 'paid_from') return paidFromWords(value, mine);
+  return value;
+}
+
+/** The items before or after an edit: written out, or priced. */
+function itemsSide(
+  changes: HistoryRow['changes'],
+  side: 'old' | 'new',
+  mine: boolean,
+): string {
+  const values = changes
+    .map((change) => valueText(change.field, change[side], mine))
+    .filter((text) => text !== '—');
+  return values.join(', ') || '—';
+}
+
+/**
+ * A history row's Change cell (B40): what happened, or for an edit each
+ * field "old → new" in the form's order, "Amount ৳1,420 → ৳1,240"; items
+ * written out and priced items read as one "Items" change. `mine`: the
+ * entry's buyer is the person looking (Paid from's "My pocket").
+ */
+export function historyText(row: HistoryRow, mine: boolean): string {
+  if (row.action !== 'edited') return ACTION_WORDS[row.action] ?? row.action;
+  const isItems = (field: string) => field === 'items' || field === 'lines';
+  const items = row.changes.filter((change) => isItems(change.field));
+  const pieces: string[] = [];
+  for (const change of row.changes) {
+    if (isItems(change.field)) {
+      if (change !== items[0]) continue;
+      const before = itemsSide(items, 'old', mine);
+      pieces.push(`Items ${before} → ${itemsSide(items, 'new', mine)}`);
+    } else if (change.field === 'receipt') {
+      pieces.push('Receipt replaced');
+    } else {
+      const words = FIELD_WORDS[change.field] ?? change.field;
+      const before = valueText(change.field, change.old, mine);
+      pieces.push(
+        `${words} ${before} → ${valueText(change.field, change.new, mine)}`,
+      );
+    }
+  }
+  return pieces.join(' · ');
+}
+
+/**
+ * A history row's Reason cell (B40): a rejection's or a delete's reason
+ * and its note, or why an edit was made, the notes in quotes.
+ */
+export function historyReason(row: HistoryRow): string {
+  const reasons = [...REJECT_REASONS, ...DELETE_REASONS];
+  const reason = row.action === 'edited' ? undefined : row.reason;
+  const label = reasons.find((each) => each.value === reason)?.label;
+  const note = row.note ? `"${row.note}"` : undefined;
+  return [label, note].filter(Boolean).join(' · ');
+}
+
+/**
+ * What someone else did with my entry, as Home's Your entries says it: "Hijam
+ * rejected your groceries ৳450 · Receipt not clear" (B44), or, while it
+ * waits or counts, who recorded it for me (B50).
+ */
+export function updateText(
+  entry: Decided & {
+    kind: string;
+    amount: string;
+    shared_from: string | null;
+    fund: string | null;
+    created_by: string;
+    decided_by: string | null;
+  },
+): string {
+  if (entry.status === 'waiting' || entry.status === 'confirmed') {
+    return recordedText(entry);
+  }
+  const verb = entry.status === 'deleted' ? 'deleted' : 'rejected';
+  const what = `your ${updateWords(entry)} ${formatTaka(entry.amount)}`;
+  const who = firstName(entry.decided_by ?? '');
+  return [`${who} ${verb} ${what}`, reasonLabel(entry)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Groceries or money put in someone else recorded for me (B50): "Rabbi added
+ * groceries for you ৳450", "Shusil recorded ৳1,000 you put in the grocery
+ * fund".
+ */
+function recordedText(entry: {
+  kind: string;
+  amount: string;
+  fund: string | null;
+  created_by: string;
+}): string {
+  const who = firstName(entry.created_by);
+  const amount = formatTaka(entry.amount);
+  return entry.kind === 'fund_in'
+    ? `${who} recorded ${amount} you put in the ${fundWords(entry.fund)}`
+    : `${who} added groceries for you ${amount}`;
+}
+
+/** An entry's kind in Your entries: groceries, money put in, money given. */
+function updateWords(entry: { kind: string; shared_from: string | null }) {
+  if (entry.kind === 'fund_in') return 'money put in';
+  if (entry.kind === 'give') return 'money given';
+  if (entry.kind === 'handover' && entry.shared_from === 'given') {
+    return 'hand-back';
+  }
+  return entry.kind === 'handover' ? 'handover' : 'groceries';
+}

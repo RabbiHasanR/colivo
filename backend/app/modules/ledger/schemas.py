@@ -1,0 +1,474 @@
+"""What the ledger's endpoints take and answer (Phase 4)."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Self
+
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+
+from app.modules.accounts.models import Role
+from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
+from app.modules.ledger.models import (
+    DeleteReason,
+    EntryKind,
+    EntryStatus,
+    FundKind,
+    RejectReason,
+    SharedFrom,
+)
+
+# An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
+Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+# A part of an amount: ৳0 or more, to the paisa.
+Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+# Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
+]
+# A grocery item's name: 1 to 100 characters, trimmed.
+ItemName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ITEM_NAME_MAX),
+]
+
+
+class LineIn(BaseModel):
+    """One grocery item and its price (B38)."""
+
+    name: ItemName
+    price: Amount
+
+
+class PaidFrom(StrEnum):
+    """Where groceries were paid from."""
+
+    POCKET = "pocket"
+    # The grocery fund cash the buyer holds (BR-23).
+    GROCERY_FUND = "grocery_fund"
+    # Money a holder gave the buyer for groceries (FR-69).
+    GIVEN = "given"
+    # The home fund cash the buyer holds (BR-23).
+    HOME_FUND = "home_fund"
+
+
+class GroceryFields(BaseModel):
+    """What groceries are: saved new, or edited while they wait (B1, B41)."""
+
+    occurred_on: date
+    # The amount and the items written out, or priced items instead (B38).
+    amount: Amount | None = None
+    items: Note | None = None
+    lines: Annotated[list[LineIn], Field(min_length=1, max_length=ITEMS_MAX)] | None = (
+        None
+    )
+    receipt_id: uuid.UUID
+    paid_from: PaidFrom
+    # A shared source and the buyer's pocket together, in one entry (FR-69).
+    with_pocket: bool = False
+    # How much of it the shared source pays; none means all the buyer holds.
+    shared_part: Part | None = None
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount: the one typed, or the sum of the items' prices (B38)."""
+        if self.lines is None:
+            return self.amount or Decimal(0)
+        return sum((line.price for line in self.lines), Decimal(0))
+
+    @model_validator(mode="after")
+    def split_with_the_pocket(self) -> Self:
+        """Check the groceries' form, and that a split stays within the total.
+
+        Returns:
+            The same groceries.
+
+        Raises:
+            ValueError: For both an amount and items, or neither (B38); for
+                the pocket with itself, a shared part without the pocket, or
+                a shared part above the total (B21).
+        """
+        written_out = self.amount is not None and self.items is not None
+        if written_out == (self.lines is not None) or (
+            self.lines is not None and (self.amount, self.items) != (None, None)
+        ):
+            raise ValueError("Send the amount and items, or priced items.")
+        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
+            raise ValueError("The pocket is split with a shared source.")
+        if self.shared_part is not None:
+            if not self.with_pocket:
+                raise ValueError("A shared part is sent with the pocket.")
+            if self.shared_part > self.total:
+                raise ValueError("The shared part can't be more than the total.")
+        return self
+
+
+class GroceryIn(GroceryFields):
+    """Groceries someone bought (FR-74, FR-75)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who bought them; none means me. Only the owner and managers name another.
+    member_id: uuid.UUID | None = None
+
+
+class GroceryEditIn(GroceryFields):
+    """Waiting groceries as edited: the buyer never changes (B41, FR-103)."""
+
+    # Why they were edited, for the history.
+    reason: Note | None = None
+
+
+class FundInIn(BaseModel):
+    """Money a member put into a fund, received by a holder (FR-68)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gave it, credited with it; none means me.
+    member_id: uuid.UUID | None = None
+    # Who got it and holds it from now on; none means me.
+    holder_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    receipt_id: uuid.UUID
+
+
+class GiveIn(BaseModel):
+    """Grocery money a holder gives a shopper, from the cash they hold (FR-69)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # The shopper.
+    member_id: uuid.UUID
+    occurred_on: date
+    amount: Amount
+
+
+class HandoverFrom(StrEnum):
+    """Which cash of the sender is handed over."""
+
+    # The fund cash they hold, handed to another holder (FR-105).
+    HELD = "held"
+    # Money given for groceries, handed back (FR-69).
+    GIVEN = "given"
+
+
+class HandoverIn(BaseModel):
+    """Cash handed to a holder of the fund, who confirms it (FR-105)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # The other fund, when the owner or a manager moves cash into it.
+    to_fund_id: uuid.UUID | None = None
+    # Who gets it.
+    holder_id: uuid.UUID
+    # `from` is a Python keyword.
+    source: HandoverFrom = Field(alias="from")
+    occurred_on: date
+    amount: Amount
+    # An optional photo or screenshot of the handover.
+    receipt_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def move_held_cash_to_the_other_fund(self) -> Self:
+        """Check a move between funds is cash held, into the other fund (B31).
+
+        Returns:
+            The same handover.
+
+        Raises:
+            ValueError: For money given moved, or a move into the same fund.
+        """
+        if self.to_fund_id is None:
+            return self
+        if self.source != HandoverFrom.HELD:
+            raise ValueError("Only cash held moves between the funds.")
+        if self.to_fund_id == self.fund_id:
+            raise ValueError("Cash moves into the other fund.")
+        return self
+
+
+class ConfirmEntryIn(BaseModel):
+    """Which version of the entry its confirmer saw (B77)."""
+
+    updated_at: AwareDatetime
+
+
+class RejectIn(BaseModel):
+    """Why an entry is rejected, and an optional note for the sender (FR-91)."""
+
+    reason: RejectReason
+    note: Note | None = None
+
+
+class DeleteIn(BaseModel):
+    """Why groceries are deleted, and an optional note (B42, FR-96)."""
+
+    reason: DeleteReason
+    note: Note | None = None
+
+
+class MemberRef(BaseModel):
+    """A member an entry names."""
+
+    id: uuid.UUID
+    name: str
+
+
+class LineOut(BaseModel):
+    """One grocery item and its price, as saved (B38)."""
+
+    name: str
+    price: Decimal
+
+
+class HistoryAction(StrEnum):
+    """What happened to an entry, in its history (B40)."""
+
+    CREATED = "created"
+    EDITED = "edited"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
+    DELETED = "deleted"
+
+
+class EntryField(StrEnum):
+    """A field of groceries an edit can change (B41)."""
+
+    OCCURRED_ON = "occurred_on"
+    AMOUNT = "amount"
+    # The items written out.
+    ITEMS = "items"
+    # The priced items.
+    LINES = "lines"
+    RECEIPT = "receipt"
+    # The form's Paid from: "pocket", "grocery_fund+pocket" and so on.
+    PAID_FROM = "paid_from"
+    SHARED_PART = "shared_part"
+
+
+class ChangeOut(BaseModel):
+    """One field an edit changed: its old and new value (B41)."""
+
+    field: EntryField
+    old: str | list[LineOut] | None
+    new: str | list[LineOut] | None
+
+
+class HistoryOut(BaseModel):
+    """One row of an entry's history, latest first (B40, FR-27)."""
+
+    at: datetime
+    # Who did it.
+    by: str
+    action: HistoryAction
+    # What an edit changed; none for the others.
+    changes: list[ChangeOut] = []
+    # Why it was rejected or deleted.
+    reason: RejectReason | DeleteReason | None = None
+    # The note of a rejection or a delete, or why an edit was made.
+    note: str | None = None
+
+
+class SpendableOut(BaseModel):
+    """What a buyer can spend of each shared source on groceries they edit (B41).
+
+    The groceries' own shared part counts as not spent.
+    """
+
+    grocery_fund: Decimal
+    given: Decimal
+    home_fund: Decimal
+
+
+class MemberSpendableOut(BaseModel):
+    """What a member can spend now of each shared source (B60).
+
+    Cash locked in a handover isn't counted.
+    """
+
+    member_id: uuid.UUID
+    grocery_fund: Decimal
+    given: Decimal
+    home_fund: Decimal
+
+
+class EntryOut(BaseModel):
+    """One entry, as everyone in the home sees it."""
+
+    id: uuid.UUID
+    kind: EntryKind
+    occurred_on: date
+    amount: Decimal
+    # The buyer's own money, credited to them (BR-6).
+    pocket_part: Decimal
+    # The rest of the amount, and which cash paid it; 0 and none when all pocket.
+    shared_part: Decimal
+    shared_from: SharedFrom | None
+    # Which fund's cash moved; none for groceries all from the pocket.
+    fund: FundKind | None
+    # A handover's other fund, which the cash moves into.
+    to_fund: FundKind | None
+    member: MemberRef
+    # Who received money put in.
+    holder: MemberRef | None
+    # Groceries' items written out.
+    note: str | None
+    # Or their priced items, in order (B38).
+    lines: list[LineOut] = []
+    receipt_id: uuid.UUID | None
+    status: EntryStatus
+    # Who entered it, the role they have now, and when.
+    created_by: str
+    created_by_role: Role
+    created_at: datetime
+    # The version on screen, which confirming names (B77).
+    updated_at: datetime
+    # Who confirmed, rejected or withdrew it, and when.
+    decided_by: str | None
+    decided_at: datetime | None
+    reject_reason: RejectReason | None
+    reject_note: str | None
+    # Why it was deleted, and a note (B42).
+    delete_reason: DeleteReason | None
+    delete_note: str | None
+    # Whose turn it is to confirm money given, put in or handed over (B67);
+    # none for groceries and once decided.
+    waiting_for: MemberRef | None
+    # What the one asking may do with it.
+    can_confirm: bool
+    can_withdraw: bool
+    # Edit it while it waits, delete it (B41, B42).
+    can_edit: bool
+    can_delete: bool
+    # Groceries' month's confirmed total after this save or confirm (B37), so
+    # the page needs no second read; none in every other answer.
+    month_total: Decimal | None = None
+    # Its history, latest first, in an answer about this one entry (B40);
+    # none in lists.
+    history: list[HistoryOut] | None = None
+    # What the buyer can spend on it, for the one who may edit it (B41).
+    spendable: SpendableOut | None = None
+    # A 5-minute link to its receipt and the file's type, in an answer about
+    # this one entry (B47); none in lists.
+    receipt_url: str | None = None
+    receipt_type: str | None = None
+
+
+class EntriesOut(BaseModel):
+    """A month's entries, latest first, and its confirmed groceries (B6)."""
+
+    month: date
+    # The months the page offers: the home's first month to this month.
+    months: list[date]
+    entries: list[EntryOut]
+    # The month's confirmed groceries, whatever the page filters.
+    total: Decimal
+    # What each member can spend now, for Add groceries; those with some (B60).
+    spendable_by: list[MemberSpendableOut]
+
+
+class HolderRole(StrEnum):
+    """Why someone holds a fund's cash (FR-65)."""
+
+    OWNER = "owner"
+    MANAGER = "manager"
+    KEEPER = "keeper"
+
+
+class HolderOut(BaseModel):
+    """Someone who holds a fund's cash, and how much they hold now (B23, B30)."""
+
+    id: uuid.UUID
+    name: str
+    role: HolderRole
+    # All they hold now, a give or handover still waiting included.
+    cash: Decimal
+    # Given or handed over, waiting for its receiver to confirm it: locked.
+    locked: Decimal
+    # What they can still spend, give or hand over: the cash, less what is locked.
+    can_spend: Decimal
+    # Who their waiting gives and handovers go to, A to Z.
+    handing_to: list[MemberRef]
+
+
+class PaidOut(BaseModel):
+    """What a member paid for the home in a month: their own money (B58)."""
+
+    # Both parts below, confirmed.
+    total: Decimal
+    # Put in a fund.
+    fund: Decimal
+    # Groceries' pocket parts.
+    pocket: Decimal
+    # Of either, still waiting to be confirmed; not in the total.
+    waiting: Decimal
+
+
+class ShopperOut(BaseModel):
+    """Grocery money given to a shopper: the month's and what is left now (B29)."""
+
+    id: uuid.UUID
+    name: str
+    # Given in the month, and the day of the month's latest give.
+    given: Decimal
+    given_on: date | None
+    # Spent from it in the month, and whether some of that still waits.
+    spent: Decimal
+    spent_waiting: bool
+    # With them now, a hand-back still waiting included.
+    left: Decimal
+    # Handed back, waiting for the holder to confirm it: locked.
+    handing_back: Decimal
+    # What they can still spend: what is left, less what they hand back.
+    can_spend: Decimal
+
+
+class FundOut(BaseModel):
+    """A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."""
+
+    id: uuid.UUID
+    kind: FundKind
+    keepers: list[MemberRef]
+    # All of it now: what its holders hold, and the money with shoppers.
+    total: Decimal
+    held: Decimal
+    with_shoppers_total: Decimal
+    holders: list[HolderOut]
+    # The month's money put in, latest first; the total counts confirmed ones.
+    put_in: list[EntryOut]
+    put_in_total: Decimal
+    # The month's groceries paid from it, latest first, and its share of them.
+    spent: list[EntryOut]
+    spent_total: Decimal
+    # The grocery fund's holders hold under ৳500 (FR-70).
+    running_low: bool
+    # Money given to shoppers, A to Z: those with some this month or left now.
+    with_shoppers: list[ShopperOut]
+    # Its cash given or handed over and not confirmed yet, whatever its month,
+    # oldest first (B65).
+    waiting: list[EntryOut]
+
+
+class SavedEntryOut(EntryOut):
+    """An entry just saved or decided, and what it changed (B61).
+
+    So the page shows the new cash without reading the funds again.
+    """
+
+    # The funds it changed, as they are now, with the entry's month's money;
+    # none when it is all from the pocket.
+    funds: list[FundOut] | None
+    # What each member can spend now, those with some; none when `funds` is.
+    spendable_by: list[MemberSpendableOut] | None
+
+
+class KeepersIn(BaseModel):
+    """A fund's keepers from now on: the whole list (B13)."""
+
+    membership_ids: list[uuid.UUID]

@@ -5,6 +5,7 @@ type Variant =
   | 'secondary'
   | 'outline'
   | 'dashed'
+  | 'danger'
   | 'danger-outline'
   | 'link'
   | 'danger-link';
@@ -21,22 +22,28 @@ const BASE =
   'inline-flex items-center justify-center gap-2 font-semibold ' +
   'whitespace-nowrap transition-colors focus-visible:outline-2 ' +
   'focus-visible:outline-offset-2 focus-visible:outline-primary ' +
-  'disabled:cursor-not-allowed disabled:opacity-50';
+  'disabled:cursor-not-allowed';
+
+// Faded while it can't be pressed.
+const FADED = 'disabled:opacity-50';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-primary px-[18px] text-white hover:bg-primary-hover',
-  secondary: 'border border-field bg-surface px-[18px] text-ink hover:bg-page',
-  outline:
-    'border border-primary bg-surface px-[18px] text-primary hover:bg-primary-tint',
+  // Grey while it can't be pressed: "Deactivate after the handover",
+  // "Can't send: more than you hold" (WebConfirm.html, WebHandover.html).
+  primary:
+    'bg-primary px-[18px] text-white hover:bg-primary-hover ' +
+    'disabled:bg-field disabled:text-ink-soft',
+  secondary: `border border-field bg-surface px-[18px] text-ink hover:bg-page ${FADED}`,
+  outline: `border border-primary bg-surface px-[18px] text-primary hover:bg-primary-tint ${FADED}`,
   // "+ Add phone", "+ Add email": something optional to add (colivo-design).
-  dashed:
-    'border border-dashed border-primary bg-surface px-3.5 text-primary hover:bg-primary-tint',
+  dashed: `border border-dashed border-primary bg-surface px-3.5 text-primary hover:bg-primary-tint ${FADED}`,
+  // "Reject and tell Maruf": the main action of a refusal.
+  danger: `bg-owes px-[18px] text-white hover:bg-owes-ink ${FADED}`,
   // "Mark as left": a change that can't be undone here.
-  'danger-outline':
-    'border border-owes bg-surface px-3.5 text-owes hover:bg-owes-tint',
+  'danger-outline': `border border-owes bg-surface px-3.5 text-owes hover:bg-owes-tint ${FADED}`,
   // Text actions in a row ("Roles · Deactivate"); still 44px tall to tap.
-  link: 'min-h-touch px-1 text-[13px] text-primary hover:text-primary-hover',
-  'danger-link': 'min-h-touch px-1 text-[13px] text-owes hover:text-owes-ink',
+  link: `min-h-touch px-1 text-[13px] text-primary hover:text-primary-hover ${FADED}`,
+  'danger-link': `min-h-touch px-1 text-[13px] text-owes hover:text-owes-ink ${FADED}`,
 };
 
 // md: most buttons. lg: a form's main action (48px, 12px corners).

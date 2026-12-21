@@ -70,6 +70,8 @@ function member(id, name, role, status, joinedOn, changes = {}) {
     contact_editable: status === 'active',
     id_document_type: null,
     photo_url: null,
+    // Group 6: the money they still hold of the funds.
+    still_holds: '0.00',
     ...changes,
   };
 }
@@ -287,11 +289,278 @@ function mealMonth(openFrom, locked = false) {
     days,
     home_guests_total: 1,
     billable_meals: sum(confirmed).toFixed(1),
+    // Phase 4: no groceries confirmed in this sample month.
+    groceries: '0.00',
     cost_per_meal: null,
+    cost_total: null,
   };
 }
 
+/** Who isn't a plain member, for who added an entry (group 16). */
+const ROLES = { 'Rabbi Hasan': 'owner', 'Hijam Shusil': 'manager' };
+
+/**
+ * A grocery entry (Phase 4) as the API sends it: `who` is [membership id,
+ * name], `may` what the person looking may do.
+ */
+function grocery(id, on, items, who, amount, status, changes = {}) {
+  return {
+    id,
+    kind: 'grocery',
+    occurred_on: on,
+    amount,
+    pocket_part: amount,
+    shared_part: '0.00',
+    shared_from: null,
+    fund: null,
+    member: { id: who[0], name: who[1] },
+    holder: null,
+    note: items,
+    lines: [],
+    receipt_id: `rc-${id}`,
+    status,
+    created_by: who[1],
+    created_by_role: ROLES[who[1]] ?? 'member',
+    created_at: `${on}T15:02:00Z`,
+    updated_at: `${on}T15:02:00Z`,
+    decided_by: status === 'waiting' ? null : 'Rabbi Hasan',
+    decided_at: status === 'waiting' ? null : `${on}T18:00:00+06:00`,
+    reject_reason: null,
+    reject_note: null,
+    waiting_for: null,
+    can_confirm: false,
+    can_withdraw: false,
+    ...changes,
+  };
+}
+
+const RABBI = ['m1', 'Rabbi Hasan'];
+const HIJAM = ['m2', 'Hijam Shusil'];
+const MARUF = ['m3', 'Maruf'];
+
+/** Groceries all paid from the grocery fund cash the buyer holds (group 4). */
+const FROM_THE_FUND = (amount) => ({
+  pocket_part: '0.00',
+  shared_part: amount,
+  shared_from: 'held',
+  fund: 'grocery',
+});
+
+/** Money put in the grocery fund (group 4): `who` gave it to `holder`. */
+function moneyIn(id, on, who, holder, amount, status, changes = {}) {
+  return {
+    ...grocery(id, on, null, who, amount, status),
+    kind: 'fund_in',
+    fund: 'grocery',
+    holder: { id: holder[0], name: holder[1] },
+    waiting_for:
+      status === 'waiting' ? { id: holder[0], name: holder[1] } : null,
+    ...changes,
+  };
+}
+
+/** Cash given or handed over (groups 5 and 6), waiting (group 15). */
+function moving(id, kind, who, holder, amount, changes = {}) {
+  return {
+    ...grocery(id, '2026-12-12', null, who, amount, 'waiting'),
+    kind,
+    shared_from: 'held',
+    fund: 'grocery',
+    holder: { id: holder[0], name: holder[1] },
+    ...changes,
+  };
+}
+
+/**
+ * Someone holding `cash` of a fund (group 4), none of it locked in a
+ * handover (group 6) unless `changes` say.
+ */
+function holder([id, name], role, cash, changes = {}) {
+  return {
+    id,
+    name,
+    role,
+    cash,
+    locked: '0.00',
+    can_spend: cash,
+    handing_to: [],
+    ...changes,
+  };
+}
+
+/** A fund (group 4) as the API sends it, empty unless `changes` say. */
+function fund(id, kind, changes = {}) {
+  return {
+    id,
+    kind,
+    keepers: [],
+    total: '0.00',
+    holders: [],
+    put_in: [],
+    put_in_total: '0.00',
+    spent: [],
+    spent_total: '0.00',
+    running_low: false,
+    // Group 5: the cash its holders hold, and the money with shoppers.
+    held: changes.total ?? '0.00',
+    with_shoppers: [],
+    waiting: [],
+    with_shoppers_total: '0.00',
+    ...changes,
+  };
+}
+
+/** Grocery money given to `who` (group 5), none of it spent yet. */
+function shopper([id, name], given, changes = {}) {
+  return {
+    id,
+    name,
+    given,
+    given_on: '2026-12-11',
+    spent: '0.00',
+    spent_waiting: false,
+    left: given,
+    handing_back: '0.00',
+    can_spend: given,
+    ...changes,
+  };
+}
+
+/** December's groceries as the owner sees them (WebExpenses.html). */
+const GROCERIES = [
+  grocery(
+    'e1',
+    '2026-12-12',
+    'Rice, oil, chicken',
+    RABBI,
+    '1240.00',
+    'confirmed',
+  ),
+  grocery(
+    'e2',
+    '2026-12-12',
+    'Potatoes, onions, eggs',
+    MARUF,
+    '450.00',
+    'waiting',
+    {
+      can_confirm: true,
+    },
+  ),
+  grocery(
+    'e3',
+    '2026-12-10',
+    'Vegetables, eggs',
+    HIJAM,
+    '620.00',
+    'confirmed',
+    FROM_THE_FUND('620.00'),
+  ),
+  grocery('e4', '2026-12-09', 'Eggs, bread', MARUF, '340.00', 'rejected', {
+    reject_reason: 'amount_mismatch',
+    reject_note: 'The receipt shows ৳300.',
+  }),
+  grocery(
+    'e5',
+    '2026-12-09',
+    'Fish, dal',
+    RABBI,
+    '740.00',
+    'waiting',
+    FROM_THE_FUND('740.00'),
+  ),
+  grocery('e6', '2026-12-05', 'Chicken, spices', MARUF, '980.00', 'confirmed'),
+];
+
+/** Rabbi's own waiting groceries on their page, edited once (group 9). */
+/** A photo of a receipt (group 11), drawn so the page has one to show. */
+const RECEIPT_PHOTO = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420">' +
+    '<rect width="300" height="420" fill="#fffdf6"/>' +
+    '<text x="150" y="46" font-family="monospace" font-size="20" text-anchor="middle">KARWAN BAZAR</text>' +
+    '<text x="24" y="110" font-family="monospace" font-size="16">Rice 5kg      420</text>' +
+    '<text x="24" y="140" font-family="monospace" font-size="16">Oil 2L        360</text>' +
+    '<text x="24" y="170" font-family="monospace" font-size="16">Chicken 1.5kg 460</text>' +
+    '<line x1="24" y1="196" x2="276" y2="196" stroke="#000" stroke-dasharray="4"/>' +
+    '<text x="24" y="226" font-family="monospace" font-size="18" font-weight="bold">TOTAL        1240</text>' +
+    '</svg>',
+)}`;
+
+const ENTRY_PAGE = grocery(
+  'e1',
+  '2026-12-12',
+  'Rice, oil, chicken',
+  RABBI,
+  '1240.00',
+  'waiting',
+  {
+    can_withdraw: true,
+    can_edit: true,
+    can_delete: true,
+    history: [
+      {
+        at: '2026-12-12T15:02:00Z',
+        by: 'Rabbi Hasan',
+        action: 'edited',
+        changes: [{ field: 'amount', old: '1420.00', new: '1240.00' }],
+        reason: null,
+        note: 'typo',
+      },
+      {
+        at: '2026-12-12T14:40:00Z',
+        by: 'Rabbi Hasan',
+        action: 'created',
+        changes: [],
+        reason: null,
+        note: null,
+      },
+    ],
+    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    receipt_url: RECEIPT_PHOTO,
+    receipt_type: 'image/svg+xml',
+  },
+);
+
 const API = {
+  // Phase 4: December's groceries, and Maruf's waiting for the owner.
+  entries: {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01'],
+    entries: GROCERIES,
+    total: '3580.00',
+  },
+  'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
+  'entries/e1': ENTRY_PAGE,
+  // Group 10: none of my entries rejected or deleted, unless a page says.
+  'entries/updates': [],
+  // Phase 4, groups 3 and 4: Maruf keeps the grocery fund, running low;
+  // nobody keeps the home fund, which holds nothing yet.
+  funds: [
+    fund('f1', 'grocery', {
+      keepers: [{ id: 'm3', name: 'Maruf' }],
+      total: '140.00',
+      running_low: true,
+      // Keepers first, then the owner and managers, as the API lists them
+      // (group 12).
+      holders: [
+        holder(MARUF, 'keeper', '140.00'),
+        holder(HIJAM, 'manager', '0.00'),
+        holder(RABBI, 'owner', '0.00'),
+      ],
+      put_in: [
+        moneyIn('e7', '2026-12-09', RABBI, MARUF, '2000.00', 'confirmed'),
+      ],
+      put_in_total: '2000.00',
+      spent: GROCERIES.filter((each) => each.fund),
+      spent_total: '1360.00',
+    }),
+    fund('f2', 'home', {
+      holders: [
+        holder(HIJAM, 'manager', '0.00'),
+        holder(RABBI, 'owner', '0.00'),
+      ],
+    }),
+  ],
   // A member's page reads their away days (Phase 3c, B11): none.
   'away-days': [],
   // Maruf asked to be away on days already past (Phase 3c, B15, B16).
@@ -400,6 +669,25 @@ const API = {
   ],
   me: owner,
   'me/homes': homes,
+  // Home's stat cards (Phase 4, group 13): what Rabbi paid.
+  'home/summary': {
+    home_fund: {
+      total: '300.00',
+      holders: [
+        { name: 'Rabbi Hasan', cash: '200.00' },
+        { name: 'Maruf', cash: '100.00' },
+      ],
+    },
+    cost_per_meal: '97.48',
+    billable_meals: '107',
+    groceries: '10430.00',
+    i_paid: {
+      total: '2440.00',
+      fund: '2000.00',
+      pocket: '440.00',
+      waiting: '0.00',
+    },
+  },
   'home/setup': {
     steps: [
       { key: 'home_created', done: true },
@@ -785,6 +1073,31 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  // Maruf paid ৳3,000, and ৳200 more waits (group 13).
+  'home/summary': {
+    ...API['home/summary'],
+    i_paid: {
+      total: '3000.00',
+      fund: '2000.00',
+      pocket: '1000.00',
+      waiting: '200.00',
+    },
+  },
+  // Hijam's ৳1,000 put in waits for Maruf, who got it (group 4).
+  'entries/waiting': [
+    moneyIn('e8', '2026-12-11', HIJAM, MARUF, '1000.00', 'waiting', {
+      can_confirm: true,
+    }),
+  ],
+  // Maruf sees everyone's groceries; he may withdraw his waiting one.
+  entries: {
+    ...API.entries,
+    entries: GROCERIES.map((each) => ({
+      ...each,
+      can_confirm: false,
+      can_withdraw: each.id === 'e2',
+    })),
+  },
   // Maruf: his own days, from today.
   meals: mealMonth({ m3: '2026-12-06' }, true),
   'meals/today': {
@@ -916,6 +1229,193 @@ const STAFF_AWAY = [
   AWAY['away-days'][1],
 ];
 
+/**
+ * Group 5, as the keeper Maruf sees it (WebGroceryFund.html,
+ * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500; Rabbi spent all
+ * ৳1,450 he was given.
+ */
+const GIVEN_FUNDS = [
+  {
+    ...API.funds[0],
+    total: '640.00',
+    held: '140.00',
+    with_shoppers: [
+      shopper(HIJAM, '500.00'),
+      shopper(RABBI, '1450.00', {
+        given_on: '2026-12-02',
+        spent: '1450.00',
+        left: '0.00',
+        can_spend: '0.00',
+      }),
+    ],
+    with_shoppers_total: '500.00',
+  },
+  API.funds[1],
+];
+
+/**
+ * Group 5, as the shopper Maruf sees it (WebMemberHome.html): Hijam and
+ * Rabbi hold the grocery fund; Maruf was given ৳500 and spent ৳420.
+ */
+const SHOPPER_FUNDS = [
+  {
+    ...API.funds[0],
+    keepers: [],
+    total: '640.00',
+    held: '560.00',
+    running_low: false,
+    holders: [
+      holder(HIJAM, 'manager', '560.00'),
+      holder(RABBI, 'owner', '0.00'),
+    ],
+    with_shoppers: [
+      shopper(MARUF, '500.00', {
+        spent: '420.00',
+        spent_waiting: true,
+        left: '80.00',
+        can_spend: '80.00',
+      }),
+    ],
+    with_shoppers_total: '80.00',
+  },
+  API.funds[1],
+];
+
+/**
+ * Group 6, as Maruf, who keeps both funds, sees it (WebHandover.html,
+ * WebKeeperHome.html): he holds ৳140 of the grocery fund and ৳1,000 of the
+ * home fund; Rabbi holds ৳3,120 of the home fund.
+ */
+const HANDOVER_FUNDS = [
+  {
+    ...API.funds[0],
+    running_low: false,
+  },
+  fund('f2', 'home', {
+    keepers: [{ id: 'm3', name: 'Maruf' }],
+    total: '4120.00',
+    holders: [
+      holder(MARUF, 'keeper', '1000.00'),
+      holder(HIJAM, 'manager', '0.00'),
+      holder(RABBI, 'owner', '3120.00'),
+    ],
+  }),
+];
+
+/** The same, with Maruf's ৳1,000 handing to Rabbi, waiting (B30, B34). */
+const HANDING_FUNDS = [
+  HANDOVER_FUNDS[0],
+  {
+    ...HANDOVER_FUNDS[1],
+    holders: [
+      holder(MARUF, 'keeper', '1000.00', {
+        locked: '1000.00',
+        can_spend: '0.00',
+        handing_to: [{ id: 'm1', name: 'Rabbi Hasan' }],
+      }),
+      holder(HIJAM, 'manager', '0.00'),
+      holder(RABBI, 'owner', '3120.00'),
+    ],
+  },
+];
+
+/**
+ * Group 15, as the keeper Maruf sees it: he gave Hijam ৳100, Rabbi hands him
+ * ৳3,120 of the home fund and put ৳1,000 in, and Maruf recorded ৳500 of
+ * Hijam's that Rabbi got; all wait.
+ */
+const WAITING_FUNDS = [
+  {
+    ...API.funds[0],
+    holders: [
+      holder(HIJAM, 'manager', '0.00'),
+      holder(MARUF, 'keeper', '140.00', {
+        locked: '100.00',
+        can_spend: '40.00',
+        handing_to: [{ id: 'm2', name: 'Hijam Shusil' }],
+      }),
+      holder(RABBI, 'owner', '0.00'),
+    ],
+    put_in: [
+      moneyIn('w1', '2026-12-12', HIJAM, RABBI, '500.00', 'waiting', {
+        created_by: 'Maruf',
+        created_by_role: 'member',
+        waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+        can_withdraw: true,
+      }),
+      moneyIn('w2', '2026-12-11', RABBI, MARUF, '1000.00', 'waiting', {
+        can_confirm: true,
+      }),
+      ...API.funds[0].put_in,
+    ],
+    waiting: [
+      moving('w3', 'give', HIJAM, MARUF, '100.00', {
+        waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+        can_withdraw: true,
+      }),
+    ],
+  },
+  {
+    ...API.funds[1],
+    waiting: [
+      moving('w4', 'handover', RABBI, MARUF, '3120.00', {
+        fund: 'home',
+        waiting_for: { id: 'm3', name: 'Maruf' },
+        can_confirm: true,
+      }),
+    ],
+  },
+];
+
+/** Money given to Maruf, and his own that Hijam recorded (group 15). */
+const ASKS_MARUF = [
+  moving('w5', 'give', MARUF, HIJAM, '500.00', {
+    created_by: 'Hijam Shusil',
+    waiting_for: { id: 'm3', name: 'Maruf' },
+    can_confirm: true,
+  }),
+  moneyIn('w6', '2026-12-12', MARUF, RABBI, '1000.00', 'waiting', {
+    created_by: 'Hijam Shusil',
+    created_by_role: 'manager',
+    waiting_for: { id: 'm3', name: 'Maruf' },
+    can_confirm: true,
+  }),
+];
+
+/** Maruf, as the owner reads him, still holding ৳1,140 (B32). */
+const MARUF_HOLDS = API.members.map((each) =>
+  each.id === 'm3' ? { ...each, still_holds: '1140.00' } : each,
+);
+
+/** Answers a page can give a path: none yet, or a failure (group 14). */
+const HELD = Symbol('held');
+const FAILS = Symbol('fails');
+
+/** Every answer Home's cards wait for, as `answer`. */
+const homeCards = (answer) =>
+  Object.fromEntries(
+    [
+      'home/summary',
+      'home/setup',
+      'meals/today',
+      'entries/waiting',
+      'entries/updates',
+      'funds',
+    ].map((path) => [path, answer]),
+  );
+
+/** What each member can spend, from the sample funds (group 14). */
+function spendableBy([grocery, home]) {
+  const of = (people, id) =>
+    people.find((each) => each.id === id)?.can_spend ?? '0.00';
+  return [RABBI, HIJAM, MARUF].map(([id]) => ({
+    member_id: id,
+    grocery_fund: of(grocery.holders, id),
+    given: of(grocery.with_shoppers, id),
+    home_fund: of(home.holders, id),
+  }));
+}
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -923,10 +1423,257 @@ function asMember(name, path) {
 
 /**
  * Each page: its name, its URL, whether someone is logged in, and what to
- * click (a tab) or fill (a field, as [selector, text]) first, if anything;
+ * click (a tab), fill (a field, as [selector, text]) or select (a choice,
+ * as [selector, value]) first, if anything;
  * `widths` and `height` when not the usual ones.
  */
 const PAGES = [
+  // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
+  // cost per meal once groceries are confirmed.
+  { name: 'expenses', path: '/expenses', loggedIn: true, height: 1000 },
+  {
+    name: 'expenses-reject',
+    path: '/expenses',
+    loggedIn: true,
+    click: '[data-test-reject-entry="e2"]',
+  },
+  { ...asMember('expenses', '/expenses'), height: 1000 },
+  // Phase 4, group 3: who keeps each fund.
+  { name: 'funds', path: '/settings/funds', loggedIn: true },
+  asMember('funds', '/settings/funds'),
+  // Phase 4, group 4: the Grocery fund tab, and Add groceries paid from the
+  // fund and the pocket (a member's Home shows the "you hold" card).
+  {
+    name: 'expenses-funds',
+    path: '/expenses/funds',
+    loggedIn: true,
+    height: 1300,
+  },
+  { ...asMember('expenses-funds', '/expenses/funds'), height: 1300 },
+  // Group 12: Put money in asks whose money it is, me first.
+  {
+    ...asMember('expenses-put-money-in', '/expenses/funds'),
+    click: '[data-test-put-money-in]',
+  },
+  {
+    ...asMember('expenses-fund-pocket', '/expenses'),
+    height: 1000,
+    select: ['[data-test-groceries-paid-from]', 'grocery_fund+pocket'],
+  },
+  // Phase 4, group 5: money given for groceries, on the Grocery fund tab,
+  // Give money and Home, for the keeper who gave it and the shopper.
+  {
+    name: 'expenses-funds-given',
+    path: '/expenses/funds',
+    loggedIn: true,
+    height: 1400,
+    api: { funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('give', '/expenses/give'),
+    api: { ...MEMBER, funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('home-keeper-given', '/'),
+    height: 1200,
+    api: { ...MEMBER, funds: GIVEN_FUNDS },
+  },
+  {
+    ...asMember('home-given', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+  },
+  {
+    ...asMember('hand-back', '/'),
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+    click: '[data-test-hand-back]',
+  },
+  {
+    ...asMember('expenses-funds-shopper', '/expenses/funds'),
+    height: 1300,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+  },
+  {
+    ...asMember('expenses-given-pocket', '/expenses'),
+    height: 1000,
+    api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
+    select: ['[data-test-groceries-paid-from]', 'given+pocket'],
+  },
+  // Phase 4, group 6: Hand over cash, for a keeper and for the owner
+  // moving cash between the funds; Home's home fund card and stat cards; a
+  // handover on the Grocery fund tab; and removing someone who still holds.
+  {
+    ...asMember('handover', '/expenses/handover?fund=home'),
+    api: { ...MEMBER, funds: HANDOVER_FUNDS },
+    click: '[data-test-handover-to="m1"]',
+    fill: ['[data-test-handover-amount]', '1000'],
+  },
+  {
+    name: 'handover-move',
+    path: '/expenses/handover',
+    loggedIn: true,
+    api: { funds: HANDOVER_FUNDS },
+    click: '[data-test-handover-where="other"]',
+  },
+  {
+    ...asMember('home-handing', '/'),
+    height: 1300,
+    api: { ...MEMBER, funds: HANDING_FUNDS },
+  },
+  {
+    name: 'expenses-funds-handing',
+    path: '/expenses/funds',
+    loggedIn: true,
+    height: 1400,
+    api: { funds: HANDING_FUNDS },
+  },
+  // Phase 4, group 15: whose turn it is on the Funds tab, and what a member
+  // is asked to confirm on Home.
+  {
+    ...asMember('expenses-funds-waiting', '/expenses/funds'),
+    height: 1400,
+    api: { ...MEMBER, funds: WAITING_FUNDS },
+  },
+  {
+    ...asMember('home-asked-to-confirm', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': ASKS_MARUF },
+  },
+  {
+    ...asMember('reject-my-money', '/'),
+    api: { ...MEMBER, 'entries/waiting': ASKS_MARUF },
+    click: '[data-test-reject-entry="w6"]',
+  },
+  {
+    name: 'member-deactivate-holds',
+    path: '/members/m3',
+    loggedIn: true,
+    api: { members: MARUF_HOLDS },
+    click: '[data-test-deactivate="Maruf"]',
+  },
+  {
+    name: 'funds-holds',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: { funds: HANDOVER_FUNDS, members: MARUF_HOLDS },
+  },
+  {
+    name: 'meals-cost',
+    path: '/meals',
+    loggedIn: true,
+    height: 1400,
+    api: {
+      meals: {
+        ...API.meals,
+        groceries: '3580.00',
+        cost_per_meal: (3580 / Number(API.meals.billable_meals)).toFixed(2),
+        cost_total: '3580.00',
+        members: API.meals.members.map((each) => ({
+          ...each,
+          cost: (
+            (Number(each.billable) * 3580) /
+            Number(API.meals.billable_meals)
+          ).toFixed(2),
+        })),
+      },
+    },
+  },
+  // Phase 4, group 9: an entry's page (WebEntryHistory.html), with its
+  // Edit form and Delete dialog.
+  { name: 'entry', path: '/expenses/entries/e1', loggedIn: true },
+  {
+    name: 'entry-edit',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'entry-delete',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    click: '[data-test-delete-entry]',
+  },
+  // Group 11: a PDF receipt shows as a tile.
+  {
+    name: 'entry-pdf',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        receipt_url: null,
+        receipt_type: 'application/pdf',
+      },
+    },
+  },
+  {
+    name: 'entry-deleted',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        status: 'deleted',
+        delete_reason: 'entered_twice',
+        delete_note: 'Same as the 11 Dec one.',
+        can_withdraw: false,
+        can_edit: false,
+        can_delete: false,
+        spendable: null,
+        history: [
+          {
+            at: '2026-12-12T16:10:00Z',
+            by: 'Rabbi Hasan',
+            action: 'deleted',
+            changes: [],
+            reason: 'entered_twice',
+            note: 'Same as the 11 Dec one.',
+          },
+          ...ENTRY_PAGE.history,
+        ],
+      },
+    },
+  },
+  // Phase 4, group 10: Home's Quick actions → Add groceries, and a
+  // member's Your entries.
+  {
+    name: 'home-quick-add',
+    path: '/',
+    loggedIn: true,
+    click: '[data-test-quick-add-groceries]',
+  },
+  {
+    name: 'member-home-updates',
+    path: '/',
+    loggedIn: true,
+    api: {
+      ...MEMBER,
+      'entries/updates': [
+        grocery(
+          'e2',
+          '2026-12-12',
+          'Potatoes, onions, eggs',
+          MARUF,
+          '450.00',
+          'rejected',
+          {
+            decided_by: 'Hijam Shusil',
+            reject_reason: 'receipt_unclear',
+            reject_note: 'The total is cut off in the photo.',
+          },
+        ),
+        grocery('e6', '2026-12-10', 'Fish', MARUF, '620.00', 'deleted', {
+          delete_reason: 'entered_twice',
+          delete_note: null,
+        }),
+        // Group 11: groceries Rabbi recorded as bought by Maruf.
+        grocery('e9', '2026-12-13', 'Eggs, dal', MARUF, '380.00', 'confirmed', {
+          created_by: 'Rabbi Hasan',
+          decided_by: 'Rabbi Hasan',
+        }),
+      ],
+    },
+  },
   { name: 'log-in', path: '/log-in', loggedIn: false },
   {
     name: 'create-home',
@@ -1439,6 +2186,14 @@ const PAGES = [
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
   asMember('home', '/'),
+  // Phase 4, group 14: Home before its cards are answered, and when they
+  // can't load.
+  { name: 'home-loading', path: '/', loggedIn: true, api: homeCards(HELD) },
+  { name: 'home-failing', path: '/', loggedIn: true, api: homeCards(FAILS) },
+  {
+    ...asMember('home-failing', '/'),
+    api: { ...MEMBER, ...homeCards(FAILS) },
+  },
   asMember('home-landlord', '/settings/home'),
   asMember('rooms', '/settings/rooms'),
   asMember('room-page', '/settings/rooms/r2'),
@@ -1481,6 +2236,10 @@ function json(status, body) {
  */
 async function answerApi(page, loggedIn, overrides = {}) {
   const answers = { ...API, ...overrides };
+  if (Array.isArray(answers.funds)) {
+    const spendable_by = spendableBy(answers.funds);
+    answers.entries = { ...answers.entries, spendable_by };
+  }
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());
     const past = url.searchParams.get('status') === 'past' ? '?past' : '';
@@ -1493,6 +2252,12 @@ async function answerApi(page, loggedIn, overrides = {}) {
     if (!(path in answers)) {
       return route.fulfill(
         json(404, { success: false, message: `No sample for ${path}` }),
+      );
+    }
+    if (answers[path] === HELD) return undefined;
+    if (answers[path] === FAILS) {
+      return route.fulfill(
+        json(500, { success: false, message: 'Something went wrong.' }),
       );
     }
     return route.fulfill(
@@ -1534,19 +2299,24 @@ async function main() {
     await waitForServer();
     for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
       const { name, path, loggedIn, click, fill, then, api } = one;
-      const { pass, upload } = one;
+      const { pass, upload, select } = one;
       const { widths = WIDTHS, height = 900, fullPage = true } = one;
       for (const width of widths) {
         const page = await browser.newPage({ viewport: { width, height } });
         await answerApi(page, loggedIn, api);
         // A clock that can jump, e.g. to when a code has expired.
         if (pass) await page.clock.install();
-        await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+        const held = Object.values(api ?? {}).includes(HELD);
+        await page.goto(`${BASE}${path}`, {
+          waitUntil: held ? 'load' : 'networkidle',
+        });
+        if (held) await page.waitForSelector('[data-test-loading]');
         if (click) {
           await page.click(click);
           await page.waitForLoadState('networkidle');
         }
         if (fill) await page.fill(...fill);
+        if (select) await page.selectOption(...select);
         // A click after the fill, e.g. Send code once the phone is typed.
         if (then) {
           await page.click(then);

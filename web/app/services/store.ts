@@ -167,12 +167,15 @@ export default class Store extends BaseStore {
     if (key && policy.isHardExpired(key, this)) await this.request(list);
   }
 
-  /** Put a saved record into a cached list, if that list was read (B72). */
-  addToList(list: CachedRead, type: string, id: string): void {
+  /**
+   * Put a saved record into a cached list, if that list was read (B72): at
+   * `index`, or last.
+   */
+  addToList(list: CachedRead, type: string, id: string, index?: number): void {
     const key = this.cacheKeyManager.peekRequestKey(list);
     if (!key) return;
     const value = this.recordKey(type, id);
-    this.cache.patch({ op: 'add', record: key, field: 'data', value });
+    this.cache.patch({ op: 'add', record: key, field: 'data', value, index });
   }
 
   /** Take a record out of a cached list, if that list was read (B72). */
@@ -203,6 +206,14 @@ export default class Store extends BaseStore {
       attributes?: object;
     } | null;
     return { id, ...resource?.attributes } as T;
+  }
+
+  /**
+   * Cached records as plain data: a page keeps these when emptying the
+   * cache (choosing a home) must not take them off it.
+   */
+  plainList<T>(type: string, records: ReadonlyArray<{ id: string }>): T[] {
+    return records.map(({ id }) => this.plain<T>(type, id));
   }
 
   /** One cached read is read again when next shown, if it was read (B62). */

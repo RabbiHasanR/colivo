@@ -65,6 +65,7 @@ import { monthEnd } from '../utils/months';
 type MonthChange = NonNullable<MealPlan['month']>;
 /** One cell of the grid. */
 type Cell = MealMonth['entries'][number];
+import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -279,6 +280,7 @@ function gridConfirmed(grid: MealMonth, confirmed: Confirmed) {
 
 /** Meals (Phase 3): today's meals on Home, and the meal grid. */
 export default class MealsService extends Service {
+  @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
   /**
@@ -292,11 +294,15 @@ export default class MealsService extends Service {
 
   /**
    * Open change requests on Meals: everyone's for the owner and managers
-   * (B41), a member's own (B86).
+   * (B41), a member's own (B86). Plain copies, as with `today`: Home's
+   * Needs you shows them too.
    */
   @tracked requests: ChangeRequest[] = [];
 
-  /** Members' away requests, for the owner and managers (B16). */
+  /**
+   * Members' away requests, for the owner and managers (B16). Plain copies,
+   * as with `requests`.
+   */
   @tracked awayRequests: AwayDay[] = [];
 
   /** Read today's meals (from the cache while fresh) for Home to show. */
@@ -385,7 +391,7 @@ export default class MealsService extends Service {
   async readAwayRequests(): Promise<void> {
     const { content } =
       await this.store.request<Doc<AwayDay[]>>(getAwayRequests());
-    this.awayRequests = content.data;
+    this.awayRequests = this.store.plainList<AwayDay>('away-day', content.data);
   }
 
   /**
@@ -475,24 +481,27 @@ export default class MealsService extends Service {
   /**
    * Confirm sessions of a date or a range (B19, B37). The grid shows the
    * answer's days and billable meals at once, and Home its sessions of
-   * today, with nothing read again.
+   * today; only Home's summary, if shown, is read again (B58).
    */
   async confirmMeals(fields: ConfirmFields): Promise<void> {
     const { content } = await this.store.request<Confirmed>(
       confirmMeals(fields),
     );
     this.showConfirmed(fields.served_on, content);
+    await this.homeSummary.changed();
   }
 
   /**
    * Undo a session's confirmation on a date (B38). The grid and Home show
-   * it waiting at once, and the billable meals without it.
+   * it waiting at once, and the billable meals without it; Home's summary,
+   * if shown, is read again (B58).
    */
   async undoConfirm(fields: UndoFields): Promise<void> {
     const { content } = await this.store.request<Confirmed>(
       undoConfirm(fields),
     );
     this.showConfirmed(fields.served_on, content);
+    await this.homeSummary.changed();
   }
 
   /**
@@ -520,7 +529,10 @@ export default class MealsService extends Service {
   async readRequests(): Promise<void> {
     const { content } =
       await this.store.request<Doc<ChangeRequest[]>>(getChangeRequests());
-    this.requests = content.data;
+    this.requests = this.store.plainList<ChangeRequest>(
+      'meal-change-request',
+      content.data,
+    );
   }
 
   /**

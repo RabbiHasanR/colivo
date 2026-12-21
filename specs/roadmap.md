@@ -245,9 +245,20 @@ nothing about where they are.
   note, status, who added it), overlap with stays and with other away
   days, and how a request for past days is answered.
 
-## Phase 4 — Groceries and the grocery fund ⏳ Not started
+## Phase 4 — Groceries and the grocery fund ✅ Complete
 
 `[backend] [web]`
+
+_As built (14–22 Dec 2026, `specs/2026-12-14-groceries-and-funds/`, groups
+1–17; groups 7–16 came from the manual checks): Expenses lists the month's
+groceries and its Funds tab shows each fund's cash, who holds it and what
+waits. Groceries are one amount or priced items, with a receipt, from the
+buyer's pocket, a fund they hold or money given, or one of these plus the
+pocket; the owner or a manager confirms a member's. Money goes in, out to a
+shopper, back and between holders, each step confirmed by whoever received
+it; the owner or a manager chooses fund keepers. Waiting groceries are
+edited, and groceries deleted, with a history. Meals shows the cost per meal,
+matching October 2026 to the paisa._
 
 After this phase, groceries are recorded with who paid and from where.
 
@@ -280,6 +291,42 @@ After this phase, groceries are recorded with who paid and from where.
   (FR-104, decided 22 Nov 2026 for the Manager role). Phase 5 adds payments
   waiting for them to the same check.
 
+### Fixing entries (added 16 Dec 2026, from the group 2 manual check)
+
+- Groceries as **priced items**; the amount is their sum.
+- The **entry page** with its history; a **waiting** entry is edited by its
+  sender, the owner or a manager (moved here from Phase 5).
+- **Deleting groceries** (soft, with a reason, FR-96): the sender while it
+  waits, the owner or a manager any (moved here from Phase 8; other kinds
+  later).
+- Home: quick **Add groceries**, and **Your entries** showing a member
+  their rejected or deleted entries until the Inbox.
+
+### Feedback fixes (added 20 Dec 2026, from the groups 7–10 check)
+
+- Item lines keep the cursor; a whole Expenses row opens its entry; the
+  entry page shows the receipt as a picture and has "‹ Expenses"; a delete
+  goes back to Expenses.
+- **Your entries** also tells a member what someone else recorded for
+  them (groceries, money put in).
+- Home's **I put in**: my money put in the grocery fund this month.
+
+### Funds check (added 21 Dec 2026, from the user's check of the funds)
+
+- The entry page shows what each source paid; Home's **I paid** adds my
+  money put in and my pocket; Paid from always names both funds.
+- Fewer, faster requests: Expenses reads the funds only where they show, a
+  save's answer brings the changed funds, and Home opens at once with cards
+  that load by themselves.
+- The **shopper confirms** money given; money someone else recorded as a
+  member's is confirmed by **that member, then the holder**.
+
+### Manual check of group 15 (added 21 Dec 2026)
+
+- Money put in and groceries say **who added them**.
+- Each page of Expenses asks only for what it shows; Give money has a
+  "‹ Funds" link; logging out asks nothing more.
+
 ## Phase 5 — Bills, payments and confirmation ⏳ Not started
 
 `[backend] [web]`
@@ -310,7 +357,12 @@ After this phase, every money movement is reported with proof and confirmed.
   that comes back is money with the payer until handed back.
 - A member sends a **correction** of their own confirmed entry for
   confirmation; the owner or a manager corrects any entry directly and the
-  member is told.
+  member is told. On the web this is the entry page's **Edit** on a
+  confirmed entry (asked for at Phase 4's 20 Dec 2026 check).
+- A member records **groceries another member bought** (paid from the
+  buyer's pocket); the owner or a manager confirms; the buyer is told when
+  it is added, and both members when it is confirmed or rejected (asked for
+  at Phase 4's 20 Dec 2026 check; changes FR-75's "groceries they bought").
 - A **refund** to a member counts only after the member confirms receipt;
   "Not received" sends it back.
 
@@ -395,7 +447,8 @@ After this phase, everyone sees what needs them and nothing is lost.
 - **Inbox** per role: things to confirm and updates.
 - **Messages**: home group chat and one-to-one.
 - **History** on every entry; soft delete with a reason, per the deletion
-  rules.
+  rules (groceries' delete and entry page came in Phase 4). Home's **Your
+  entries** card (Phase 4) folds into the Inbox.
 - **Meal change requests notify** (asked for on 10 Dec 2026): when a
   member asks, the owner and managers get a notification; when one of
   them approves or declines, the member gets one with the answer. Then

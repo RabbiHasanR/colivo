@@ -1,7 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { entriesMonth } from './entries';
 import { viewUrl } from './files';
-import { mealDefaults, onlyRabbiToday } from './meals';
+import { homeSummary } from './home-summary';
+import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
+import { owner } from './members';
 
 /**
  * Typed API bodies for accounts and the new home, shared by web tests.
@@ -101,18 +104,69 @@ export function loggedInAs(
  * What a new home's pages read: the checklist (owner and managers) and,
  * since Phase 3, today's meals with only Rabbi living there, no open
  * change or away requests (Meals, owner and managers) and no default meals
- * (My profile, Home rules). One handler, so every test that starts with it
+ * (My profile, Home rules); since Phase 4, no entries waiting (Home, owner
+ * and managers), no funds (Home, Expenses), the month's meals with no
+ * groceries (Home's stat cards) and none of my entries rejected or deleted
+ * (Home's Your entries); since group 12, the members, only Rabbi
+ * (Expenses' Whose money); since group 13, the summary with everything at
+ * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries).
+ * One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|meals\/today|meal-change-requests|meal-defaults|away-days\/requests)$/,
+  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/waiting|entries\/updates|funds|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
+    if (path.endsWith('/home/summary')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Home summary',
+        data: homeSummary(),
+      });
+    }
+    if (path.endsWith('/entries')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: entriesMonth(),
+      });
+    }
+    if (path.endsWith('/entries/updates')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entry updates',
+        data: [],
+      });
+    }
+    if (path.endsWith('/entries/waiting')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries waiting',
+        data: [],
+      });
+    }
+    if (path.endsWith('/funds')) {
+      return HttpResponse.json({ success: true, message: 'Funds', data: [] });
+    }
+    if (path.endsWith('/members')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Members',
+        data: [owner],
+      });
+    }
     if (path.endsWith('/meal-defaults')) {
       return HttpResponse.json({
         success: true,
         message: 'Meal defaults',
         data: mealDefaults(),
+      });
+    }
+    if (path.endsWith('/meals')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Meals',
+        data: mealMonth(),
       });
     }
     if (path.endsWith('/meals/today')) {

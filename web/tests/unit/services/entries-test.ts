@@ -1,0 +1,856 @@
+import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
+import { setupTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
+import type EntriesService from 'colivo-web/services/entries';
+import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
+import { ApiError } from 'colivo-web/utils/api-error';
+import { todayIn } from 'colivo-web/utils/dates';
+import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
+import {
+  ENTRY_ID,
+  HIJAM,
+  RECEIPT_ID,
+  type ConfirmFields,
+  decideEntryApi,
+  deleteEntryApi,
+  editEntryApi,
+  editedSinceApi,
+  type Entry,
+  entriesApi,
+  entriesMonth,
+  entry,
+  entryApi,
+  entryUpdatesApi,
+  groceries,
+  groceryEdit,
+  historyRow,
+  saveFundInApi,
+  saveGiveApi,
+  saveGroceriesApi,
+  saveHandoverApi,
+  spends,
+} from 'colivo-web/tests/helpers/entries';
+import {
+  GROCERY_FUND_ID,
+  MARUF,
+  SHUSIL,
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+  keeper,
+} from 'colivo-web/tests/helpers/funds';
+
+interface Owner {
+  lookup(name: string): unknown;
+}
+
+function entriesService(owner: Owner): EntriesService {
+  return owner.lookup('service:entries') as EntriesService;
+}
+
+const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
+/** Hijam's ৳620 of 10 Dec, confirmed. */
+const hijams = entry({
+  id: HIJAMS_ID,
+  occurred_on: '2026-12-10',
+  amount: '620.00',
+  pocket_part: '620.00',
+  member: HIJAM,
+  status: 'confirmed',
+});
+
+/** The answer's part about the funds: the grocery fund, changed. */
+const changedFunds = (fields: Parameters<typeof groceryFund>[0] = {}) => ({
+  funds: [groceryFund(fields)],
+  spendable_by: [],
+});
+
+module('Unit | Service | entries', function (hooks) {
+  setupTest(hooks);
+  setupMsw(hooks);
+
+  test("a member's waiting save is added to the month read, with no second read", async function (assert) {
+    // GIVEN December's groceries, Hijam's ৳620 of 10 Dec, were read
+    // WHEN  Maruf saves ৳450 bought on 12 Dec, which waits, and the month
+    //       is shown again
+    // THEN  only the save is sent, and the month lists his entry first
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [hijams], total: '620.00' })),
+      saveGroceriesApi(() => entry()),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.saveGroceries(groceries());
+    await entries.readMonth();
+
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID, HIJAMS_ID],
+    );
+  });
+
+  test('a waiting save dated in another month makes that month read again when next opened', async function (assert) {
+    // GIVEN November's groceries (none) were read, then December's are shown
+    // WHEN  Maruf saves ৳450 bought on 20 Nov, which waits, and November is
+    //       opened again
+    // THEN  nothing is read at the save; opening November reads it again,
+    //       and it lists his entry
+    const log = requestLog();
+    const november = entriesMonth({ month: '2026-11-01' });
+    const saved = entry({ occurred_on: '2026-11-20' });
+    let novemberEntries: Entry[] = [];
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month');
+        const data =
+          month === '2026-11-01'
+            ? { ...november, entries: novemberEntries }
+            : entriesMonth({ entries: [hijams], total: '620.00' });
+        return HttpResponse.json({ success: true, message: 'Entries', data });
+      }),
+      saveGroceriesApi(() => {
+        novemberEntries = [saved];
+        return saved;
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth('2026-11-01');
+    await entries.readMonth();
+    log.clear();
+
+    await entries.saveGroceries(groceries({ occurred_on: '2026-11-20' }));
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    await entries.readMonth('2026-11-01');
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/groceries',
+      'GET entries?month=2026-11-01',
+    ]);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID],
+    );
+  });
+
+  test("a confirmed save shows the entry and the answer's total with no second read", async function (assert) {
+    // GIVEN December's groceries (Hijam's ৳620) and Meals were read
+    // WHEN  the owner saves ৳450 of groceries, saved confirmed, the answer
+    //       carrying December's new total ৳1,070
+    // THEN  only the save is sent: the month lists the entry first, with
+    //       the answer's total; Meals and the month are read again only
+    //       when next shown
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [hijams], total: '620.00' })),
+      mealMonthApi(mealMonth()),
+      saveGroceriesApi(() =>
+        entry({
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+          month_total: '1070.00',
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    const meals = this.owner.lookup('service:meals');
+    await entries.readMonth();
+    await meals.readMonth();
+    log.clear();
+
+    await entries.saveGroceries(groceries());
+
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID, HIJAMS_ID],
+    );
+    assert.strictEqual(entries.month?.total, '1070.00');
+    await meals.readMonth();
+    await entries.readMonth();
+    assert.deepEqual(await log.sent(), [
+      'POST entries/groceries',
+      'GET meals',
+      'GET entries',
+    ]);
+  });
+
+  test('confirming an entry of the month on screen sets its total from the answer, with no second read', async function (assert) {
+    // GIVEN December's groceries were read: Hijam's ৳620, confirmed, and
+    //       Maruf's ৳450, waiting
+    // WHEN  the owner confirms Maruf's, the answer carrying December's new
+    //       total ৳1,070
+    // THEN  only the confirm is sent, and the month's total is ৳1,070
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(
+        entriesMonth({
+          entries: [entry({ can_confirm: true }), hijams],
+          total: '620.00',
+        }),
+      ),
+      decideEntryApi(
+        entry({
+          status: 'confirmed',
+          decided_by: 'Rabbi Hasan',
+          month_total: '1070.00',
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.confirm(entry());
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
+    assert.strictEqual(entries.month?.total, '1070.00');
+  });
+
+  test('confirming groceries edited since shows them as they are now on their page', async function (assert) {
+    // GIVEN the owner has the page of Maruf's ৳450 of groceries open, and he
+    //       has since edited them to ৳5,000
+    // WHEN  the owner confirms what the page shows
+    // THEN  the version on the page is sent and refused, the entry is read
+    //       again, and the page shows ৳5,000, still waiting
+    const sent: ConfirmFields[] = [];
+    const log = requestLog();
+    worker.use(log.handler, ...editedSinceApi(sent));
+    const entries = entriesService(this.owner);
+    const opened = entry({ can_confirm: true });
+    entries.opened = opened;
+
+    await assert.rejects(entries.confirm(opened), ApiError);
+
+    assert.deepEqual(sent, [{ updated_at: opened.updated_at }]);
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${ENTRY_ID}/confirm`,
+      `GET entries/${ENTRY_ID}`,
+    ]);
+    assert.strictEqual(entries.opened?.amount, '5000.00');
+    assert.strictEqual(entries.opened?.status, 'waiting');
+  });
+
+  test('a waiting money put in sends only its save; the funds are read again when next shown', async function (assert) {
+    // GIVEN the funds were read for a page now closed
+    // WHEN  Maruf puts ৳2,000 in for Shusil, then the funds are shown again
+    // THEN  putting it in sends only the save; showing them reads them again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      saveFundInApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        ...changedFunds(),
+      })),
+    );
+    const funds = this.owner.lookup('service:funds');
+    await funds.list();
+    log.clear();
+
+    await entriesService(this.owner).putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: '2026-12-12',
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+    const sent = await log.sent();
+    log.clear();
+    await funds.list();
+
+    assert.deepEqual(sent, ['POST entries/fund-in']);
+    assert.deepEqual(await log.sent(), ['GET funds']);
+  });
+
+  /** Maruf's ৳450 of groceries, all from the grocery fund. */
+  const fromTheFund = {
+    ...entry({
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    }),
+    ...changedFunds(),
+  };
+  const moves = [
+    // [what is done, the entry answered, its request, the funds read again]
+    [
+      'saving fund groceries',
+      fromTheFund,
+      (service: EntriesService) =>
+        service.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+      'POST entries/groceries',
+      ['GET funds'],
+    ],
+    [
+      'confirming fund groceries',
+      { ...fromTheFund, status: 'confirmed' },
+      (service: EntriesService) => service.confirm(entry()),
+      `POST entries/${ENTRY_ID}/confirm`,
+      ['GET funds'],
+    ],
+    [
+      'rejecting fund groceries',
+      { ...fromTheFund, status: 'rejected' },
+      (service: EntriesService) =>
+        service.reject(ENTRY_ID, { reason: 'amount_mismatch', note: null }),
+      `POST entries/${ENTRY_ID}/reject`,
+      ['GET funds'],
+    ],
+    [
+      'withdrawing fund groceries',
+      { ...fromTheFund, status: 'withdrawn' },
+      (service: EntriesService) => service.withdraw(ENTRY_ID),
+      `POST entries/${ENTRY_ID}/withdraw`,
+      ['GET funds'],
+    ],
+    [
+      'saving pocket groceries',
+      entry(),
+      (service: EntriesService) => service.saveGroceries(groceries()),
+      'POST entries/groceries',
+      [],
+    ],
+  ] as const;
+  for (const [what, answered, act, request, reads] of moves) {
+    test(`${what} sends only its request; the funds are read again only if it moved their money`, async function (assert) {
+      // GIVEN the funds were read for a page now closed
+      // WHEN  ${what}, then the funds are shown again
+      // THEN  only its request is sent; the funds are read again only
+      //       when the entry is paid from a fund
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        ...fundsApi(),
+        saveGroceriesApi(() => answered),
+        decideEntryApi(answered),
+      );
+      const funds = this.owner.lookup('service:funds');
+      await funds.list();
+      log.clear();
+
+      await act(entriesService(this.owner));
+      const sent = await log.sent();
+      log.clear();
+      await funds.list();
+
+      assert.deepEqual(sent, [request]);
+      assert.deepEqual(await log.sent(), [...reads]);
+    });
+  }
+
+  test('confirming money put in while the funds show puts the answer on screen, with no read', async function (assert) {
+    // GIVEN Shusil's Home shows the grocery fund, where he holds ৳140, and
+    //       the home fund; Maruf's ৳2,000 put in today waits for him
+    // WHEN  he confirms it
+    // THEN  only the confirm is sent; the grocery fund shows that he holds
+    //       ৳2,140, and the home fund is still there
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi([
+        groceryFund({ holders: [holder(SHUSIL, '140.00')] }),
+        homeFund(),
+      ]),
+      decideEntryApi({
+        ...entry({
+          kind: 'fund_in',
+          occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+          amount: '2000.00',
+          pocket_part: '2000.00',
+          fund: 'grocery',
+          holder: keeper(SHUSIL),
+          status: 'confirmed',
+        }),
+        ...changedFunds({ holders: [holder(SHUSIL, '2140.00')] }),
+      }),
+    );
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list());
+    log.clear();
+
+    await entriesService(this.owner).confirm(entry());
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
+    assert.strictEqual(funds.shown?.[0]?.holders[0]?.cash, '2140.00');
+    assert.strictEqual(funds.shown?.[1]?.kind, 'home');
+  });
+
+  test('with another month on screen, a save has its funds read again once', async function (assert) {
+    // GIVEN Expenses shows November, its entries and funds
+    // WHEN  Maruf puts ৳2,000 in, dated 12 December, whose answer has
+    //       December's money in and out
+    // THEN  the save is sent, then November's funds are read once
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      entriesApi(entriesMonth({ month: '2026-11-01' })),
+      saveFundInApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        ...changedFunds(),
+      })),
+    );
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+    await entries.readMonth('2026-11-01');
+    funds.show(await funds.list('2026-11-01'), '2026-11-01');
+    log.clear();
+
+    await entries.putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: '2026-12-12',
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/fund-in',
+      'GET funds?month=2026-11-01',
+    ]);
+  });
+
+  test('a save dated in another month than the funds on screen has them read again, with no entries read', async function (assert) {
+    // GIVEN Funds shows November, opened directly: no entries were read
+    // WHEN  Maruf puts ৳2,000 in, dated today, whose answer has this
+    //       month's money in and out
+    // THEN  the save is sent, then November's funds are read
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      saveFundInApi((fields) => ({
+        ...entry({
+          id: fields.id,
+          kind: 'fund_in',
+          fund: 'grocery',
+          occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+        }),
+        ...changedFunds(),
+      })),
+    );
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list('2026-11-01'), '2026-11-01');
+    log.clear();
+
+    await entriesService(this.owner).putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/fund-in',
+      'GET funds?month=2026-11-01',
+    ]);
+  });
+
+  test('after a give, the month on screen says what each member can spend now, with no read', async function (assert) {
+    // GIVEN Expenses shows December, where only Shusil can spend: ৳2,000 of
+    //       the grocery fund
+    // WHEN  he gives Maruf ৳500 of it
+    // THEN  only the give is sent; the month says Shusil can spend ৳1,500 of
+    //       the fund, and Maruf nothing until he confirms it
+    const log = requestLog();
+    const now = [spends(SHUSIL, { grocery_fund: '1500.00' })];
+    worker.use(
+      log.handler,
+      entriesApi(
+        entriesMonth({
+          spendable_by: [spends(SHUSIL, { grocery_fund: '2000.00' })],
+        }),
+      ),
+      saveGiveApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
+        funds: [groceryFund()],
+        spendable_by: now,
+      })),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.give({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      member_id: MARUF.id,
+      occurred_on: '2026-12-12',
+      amount: '500',
+    });
+
+    assert.deepEqual(await log.sent(), ['POST entries/give']);
+    assert.deepEqual(entries.month?.spendable_by, now);
+  });
+
+  /** Maruf's ৳80 of grocery money handed back to Shusil. */
+  const handBack = {
+    ...entry({
+      kind: 'handover',
+      member: MARUF,
+      occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+      amount: '80.00',
+      pocket_part: '0.00',
+      shared_from: 'given',
+      fund: 'grocery',
+      holder: keeper(SHUSIL),
+      note: null,
+    }),
+    ...changedFunds({ held: '80.00' }),
+  };
+  const handBacks = [
+    // [what is done, the entry answered, its request]
+    [
+      'sending a hand-back',
+      handBack,
+      (service: EntriesService) =>
+        service.handOver({
+          id: ENTRY_ID,
+          fund_id: GROCERY_FUND_ID,
+          holder_id: SHUSIL.id,
+          from: 'given',
+          occurred_on: '2026-12-12',
+          amount: '80',
+        }),
+      'POST entries/handover',
+    ],
+    [
+      'confirming a hand-back',
+      { ...handBack, status: 'confirmed' },
+      (service: EntriesService) => service.confirm(entry()),
+      `POST entries/${ENTRY_ID}/confirm`,
+    ],
+    [
+      'rejecting a hand-back',
+      { ...handBack, status: 'rejected' },
+      (service: EntriesService) =>
+        service.reject(ENTRY_ID, { reason: 'not_received', note: null }),
+      `POST entries/${ENTRY_ID}/reject`,
+    ],
+  ] as const;
+  for (const [what, answered, act, request] of handBacks) {
+    for (const shown of [true, false]) {
+      test(`${what} sends only its request; the funds that show take its answer (${shown ? 'shown' : 'closed'})`, async function (assert) {
+        // GIVEN the funds were read for a page that ${shown ? 'shows' : 'is now closed'}
+        // WHEN  ${what}, then the funds are shown again
+        // THEN  only its request is sent${shown ? ' and the funds on screen are the answer' : ''}; showing them again reads them
+        const log = requestLog();
+        worker.use(
+          log.handler,
+          ...fundsApi(),
+          saveHandoverApi(() => answered),
+          decideEntryApi(answered),
+        );
+        const funds = this.owner.lookup('service:funds');
+        const read = await funds.list();
+        if (shown) funds.show(read);
+        log.clear();
+
+        await act(entriesService(this.owner));
+        const sent = await log.sent();
+        const held = funds.shown?.[0]?.held;
+        log.clear();
+        await funds.list();
+
+        assert.deepEqual(sent, [request]);
+        assert.strictEqual(held, shown ? '80.00' : undefined);
+        assert.deepEqual(await log.sent(), ['GET funds']);
+      });
+    }
+  }
+
+  test('an entry is always read from the API, and a decision on it shows the answer with no second read', async function (assert) {
+    // GIVEN Maruf's ৳450 of groceries wait
+    // WHEN  the owner opens them twice, then confirms them
+    // THEN  two reads and the confirm are sent; the opened entry is
+    //       confirmed, its history starting with Confirmed
+    const log = requestLog();
+    const waiting = entry({ can_confirm: true, history: [historyRow()] });
+    worker.use(
+      log.handler,
+      entryApi(waiting),
+      decideEntryApi(
+        entry({
+          status: 'confirmed',
+          history: [historyRow({ action: 'confirmed' }), historyRow()],
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+
+    await entries.open(ENTRY_ID);
+    await entries.open(ENTRY_ID);
+    await entries.confirm(entry());
+
+    assert.deepEqual(await log.sent(), [
+      `GET entries/${ENTRY_ID}`,
+      `GET entries/${ENTRY_ID}`,
+      `POST entries/${ENTRY_ID}/confirm`,
+    ]);
+    assert.strictEqual(entries.opened?.status, 'confirmed');
+    assert.deepEqual(
+      entries.opened?.history?.map((row) => row.action),
+      ['confirmed', 'created'],
+    );
+  });
+
+  test('an edit puts the entry in its new place in the month on screen and on its page, with no second read', async function (assert) {
+    // GIVEN December lists Maruf's ৳450 of 12 Dec, then Hijam's of 10 Dec;
+    //       Maruf's is open
+    // WHEN  he makes it ৳400 bought on 9 Dec, and December is shown again
+    // THEN  only the edit is sent; December lists Hijam's first, then his
+    //       at ৳400; the page shows ৳400
+    const log = requestLog();
+    const edited = entry({
+      occurred_on: '2026-12-09',
+      amount: '400.00',
+      pocket_part: '400.00',
+    });
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [entry(), hijams], total: '620.00' })),
+      entryApi(entry({ can_edit: true })),
+      editEntryApi(edited),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    await entries.open(ENTRY_ID);
+    log.clear();
+
+    await entries.edit(
+      ENTRY_ID,
+      groceryEdit({ occurred_on: '2026-12-09', amount: '400' }),
+    );
+    await entries.readMonth();
+
+    assert.deepEqual(await log.sent(), [`PUT entries/${ENTRY_ID}`]);
+    assert.deepEqual(
+      entries.month?.entries.map(({ id, amount }) => [id, amount]),
+      [
+        [HIJAMS_ID, '620.00'],
+        [ENTRY_ID, '400.00'],
+      ],
+    );
+    assert.strictEqual(entries.opened?.amount, '400.00');
+  });
+
+  test('an edit moved to another month leaves the month on screen, and that month is read again when next opened', async function (assert) {
+    // GIVEN November (none) was read, then December lists Maruf's ৳450 of
+    //       12 Dec and Hijam's
+    // WHEN  Maruf dates his 20 Nov, and November is opened again
+    // THEN  December lists only Hijam's at once; opening November reads
+    //       it again
+    const log = requestLog();
+    const moved = entry({ occurred_on: '2026-11-20' });
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month');
+        const data =
+          month === '2026-11-01'
+            ? entriesMonth({ month: '2026-11-01' })
+            : entriesMonth({ entries: [entry(), hijams], total: '620.00' });
+        return HttpResponse.json({ success: true, message: 'Entries', data });
+      }),
+      editEntryApi(moved),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth('2026-11-01');
+    await entries.readMonth();
+    log.clear();
+
+    await entries.edit(ENTRY_ID, groceryEdit({ occurred_on: '2026-11-20' }));
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [HIJAMS_ID],
+    );
+    await entries.readMonth('2026-11-01');
+
+    assert.deepEqual(await log.sent(), [
+      `PUT entries/${ENTRY_ID}`,
+      'GET entries?month=2026-11-01',
+    ]);
+  });
+
+  test('an edit reads the funds again when next shown only if the groceries were or are paid from a fund', async function (assert) {
+    // GIVEN the funds were read for a page now closed; Maruf's groceries
+    //       are open
+    // WHEN  he edits them from the fund to his pocket, from his pocket to
+    //       the fund, or within his pocket; then the funds are shown again
+    // THEN  only the edit is sent; the funds are read again in the first
+    //       two cases only
+    const fund: Partial<Entry> = {
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    };
+    const cases = [
+      {
+        what: 'fund to pocket',
+        before: entry(fund),
+        after: { ...entry(), ...changedFunds() },
+        reads: 1,
+      },
+      {
+        what: 'pocket to fund',
+        before: entry(),
+        after: { ...entry(fund), ...changedFunds() },
+        reads: 1,
+      },
+      { what: 'pocket to pocket', before: entry(), after: entry(), reads: 0 },
+    ];
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+
+    for (const { what, before, after, reads } of cases) {
+      const log = requestLog();
+      worker.use(log.handler, ...fundsApi(), editEntryApi(after));
+      await funds.list();
+      entries.opened = before;
+      log.clear();
+
+      await entries.edit(ENTRY_ID, groceryEdit());
+      await funds.list();
+
+      assert.deepEqual(
+        await log.sent(),
+        [`PUT entries/${ENTRY_ID}`, ...Array<string>(reads).fill('GET funds')],
+        what,
+      );
+    }
+  });
+
+  test('deleting a confirmed entry takes it out of the month on screen with the total the answer gives; Meals, the months and the funds are read again when next shown', async function (assert) {
+    // GIVEN December lists Maruf's ৳450 from the grocery fund, confirmed,
+    //       and Hijam's ৳620: ৳1,070 in all; Meals and the funds were read
+    // WHEN  the owner deletes Maruf's, the answer carrying ৳620 as the new
+    //       total; then Meals, December and the funds are shown again
+    // THEN  only the delete is sent; December lists Hijam's alone at ৳620;
+    //       showing Meals, December and the funds reads each again
+    const log = requestLog();
+    const fromTheFund: Partial<Entry> = {
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+      status: 'confirmed',
+    };
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      mealMonthApi(mealMonth()),
+      entriesApi(
+        entriesMonth({
+          entries: [entry(fromTheFund), hijams],
+          total: '1070.00',
+        }),
+      ),
+      deleteEntryApi({
+        ...entry({
+          ...fromTheFund,
+          status: 'deleted',
+          delete_reason: 'entered_twice',
+          month_total: '620.00',
+        }),
+        ...changedFunds(),
+      }),
+    );
+    const entries = entriesService(this.owner);
+    const meals = this.owner.lookup('service:meals');
+    const funds = this.owner.lookup('service:funds');
+    await entries.readMonth();
+    await meals.readMonth();
+    await funds.list();
+    log.clear();
+
+    await entries.delete(ENTRY_ID, { reason: 'entered_twice', note: null });
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/delete`]);
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [HIJAMS_ID],
+    );
+    assert.strictEqual(entries.month?.total, '620.00');
+    log.clear();
+    await meals.readMonth();
+    await entries.readMonth();
+    await funds.list();
+    assert.deepEqual(await log.sent(), [
+      'GET meals',
+      'GET entries',
+      'GET funds',
+    ]);
+  });
+
+  test('deleting a waiting entry takes it off Needs you and shows it deleted on its page', async function (assert) {
+    // GIVEN Maruf's ৳450 wait for the owner, on Needs you and on its page
+    // WHEN  the owner deletes them as entered twice
+    // THEN  Needs you is empty, and the page shows them deleted with the
+    //       answer's history
+    worker.use(
+      deleteEntryApi(
+        entry({
+          status: 'deleted',
+          delete_reason: 'entered_twice',
+          history: [
+            historyRow({ action: 'deleted', reason: 'entered_twice' }),
+            historyRow(),
+          ],
+        }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    const waiting = entry({ can_confirm: true, can_delete: true });
+    entries.waiting = [waiting];
+    entries.opened = waiting;
+
+    await entries.delete(ENTRY_ID, { reason: 'entered_twice', note: null });
+
+    assert.deepEqual(entries.waiting, []);
+    assert.strictEqual(entries.opened?.status, 'deleted');
+    assert.deepEqual(
+      entries.opened?.history?.map(({ action }) => action),
+      ['deleted', 'created'],
+    );
+  });
+
+  test('my updates are always read from the API', async function (assert) {
+    // GIVEN Hijam rejected my groceries, and Home read my updates
+    // WHEN  Home opens again
+    // THEN  they are read again, from the API: anyone may decide on my
+    //       entries at any time
+    const log = requestLog();
+    const rejected = entry({ status: 'rejected', decided_by: 'Hijam Shusil' });
+    worker.use(log.handler, entryUpdatesApi([rejected]));
+    const entries = entriesService(this.owner);
+
+    await entries.readUpdates();
+    await entries.readUpdates();
+
+    assert.deepEqual(await log.sent(), [
+      'GET entries/updates',
+      'GET entries/updates',
+    ]);
+    assert.deepEqual(
+      entries.updates.map((each) => each.id),
+      [ENTRY_ID],
+    );
+  });
+});

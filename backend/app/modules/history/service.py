@@ -1,7 +1,8 @@
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 
@@ -46,3 +47,28 @@ def record_change(
             reason=reason,
         )
     )
+
+
+def changes_of(
+    session: Session, home_id: uuid.UUID, entity: ChangeEntity, entity_id: uuid.UUID
+) -> Sequence[ChangeLog]:
+    """A record's history (FR-27), oldest first.
+
+    Args:
+        session: The database session.
+        home_id: The home it belongs to.
+        entity: What kind of record it is.
+        entity_id: Which record.
+
+    Returns:
+        Its changes, oldest first.
+    """
+    return session.exec(
+        select(ChangeLog)
+        .where(
+            ChangeLog.home_id == home_id,
+            ChangeLog.entity == entity,
+            ChangeLog.entity_id == entity_id,
+        )
+        .order_by(col(ChangeLog.created_at), col(ChangeLog.id))
+    ).all()

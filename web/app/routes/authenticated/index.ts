@@ -1,7 +1,9 @@
+import type Controller from '@ember/controller';
 import Route from '@ember/routing/route';
+import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
-import type CurrentHomeService from '../../services/current-home';
-import type { Setup } from '../../services/current-home';
+import type FundsService from '../../services/funds';
+import type HomeSummaryService from '../../services/home-summary';
 import type MealsService from '../../services/meals';
 import type SessionService from '../../services/session';
 import type { Me } from '../../services/session';
@@ -9,41 +11,45 @@ import { DEFAULT_TIME_ZONE, thisMonthLabel } from '../../utils/months';
 
 export interface HomeModel {
   me: Me;
-  /** The setup checklist: for the owner and managers, until it is done. */
-  setup: Setup | null;
   /** Whether they are the owner or a manager. */
   runsHome: boolean;
   /** The month the home is in: `November 2026`. */
   month: string;
 }
 
-/** The home page. */
+/**
+ * The home page. It opens at once: each card reads its own data and shows
+ * a placeholder meanwhile (B63).
+ */
 export default class AuthenticatedIndexRoute extends Route {
   @service declare session: SessionService;
-  @service declare currentHome: CurrentHomeService;
+  @service declare funds: FundsService;
+  @service declare homeSummary: HomeSummaryService;
   @service declare meals: MealsService;
 
-  async model(): Promise<HomeModel> {
-    const me = this.session.me as Me;
-    // The checklist is for the owner and managers, until setup is done (B65).
-    const setup =
-      this.session.isOwnerOrManager && !me.home.setup_done
-        ? await this.currentHome.loadSetup()
-        : null;
-    // Home shows `meals.today`, which saves keep up to date, and for the
-    // owner and managers the open change and away requests as Needs you
-    // (B89, B16).
-    await Promise.all([
-      this.meals.readToday(),
-      ...(this.session.isOwnerOrManager
-        ? [this.meals.readRequests(), this.meals.readAwayRequests()]
-        : []),
-    ]);
+  model(): HomeModel {
     return {
-      me,
-      setup,
+      me: this.session.me as Me,
       runsHome: this.session.isOwnerOrManager,
       month: thisMonthLabel(new Date(), DEFAULT_TIME_ZONE),
     };
+  }
+
+  /** Home starts empty: nothing of another page or home shows meanwhile. */
+  override setupController(
+    controller: Controller,
+    model: HomeModel,
+    transition: Transition,
+  ): void {
+    super.setupController(controller, model, transition);
+    this.funds.shown = null;
+    this.homeSummary.shown = null;
+    this.meals.today = null;
+  }
+
+  /** The funds and the summary on screen: none once Home closes. */
+  override deactivate(): void {
+    this.funds.shown = null;
+    this.homeSummary.shown = null;
   }
 }

@@ -2,6 +2,7 @@ import { module, test } from 'qunit';
 import {
   firstMonthChoices,
   formatMonth,
+  monthsFrom,
   thisMonthLabel,
 } from 'colivo-web/utils/months';
 
@@ -49,5 +50,26 @@ module('Unit | Utils | months', function () {
     // WHEN  it is shown as "member since …"
     // THEN  it reads "November 2026"
     assert.strictEqual(formatMonth('2026-11-21'), 'November 2026');
+  });
+
+  test("a page offers the home's first month to this month, in the home time zone", function (assert) {
+    // GIVEN a home in Asia/Dhaka; its first month is this month, or last
+    //       November with January now, or it is 30 Nov 19:00 UTC (already
+    //       1 Dec in Dhaka)
+    // WHEN  the months to choose from are made
+    // THEN  they run from the first month to this month as Dhaka sees it
+    const cases: Array<[string, string, string[]]> = [
+      ['2026-12-01', '2026-12-21T10:00:00Z', ['2026-12-01']],
+      [
+        '2026-11-01',
+        '2027-01-05T10:00:00Z',
+        ['2026-11-01', '2026-12-01', '2027-01-01'],
+      ],
+      ['2026-11-01', '2026-11-30T19:00:00Z', ['2026-11-01', '2026-12-01']],
+    ];
+
+    for (const [first, now, months] of cases) {
+      assert.deepEqual(monthsFrom(first, new Date(now), 'Asia/Dhaka'), months);
+    }
   });
 });

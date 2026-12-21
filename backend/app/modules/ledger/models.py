@@ -1,0 +1,281 @@
+"""The ledger's tables (Phase 4): `fund`, `fund_keeper` and `entry`.
+
+See specs/data-model.md → Groceries and funds.
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlmodel import Field
+
+from app.core.models import AppendOnlyBase, TableBase, check_in, short_text_check
+from app.modules.ledger.constants import ITEM_NAME_MAX, NOTE_MAX
+
+
+class FundKind(StrEnum):
+    """Which pot of shared cash: every home has one grocery and one home fund."""
+
+    GROCERY = "grocery"
+    HOME = "home"
+    # Reserved for later phases; never made.
+    CUSTOM = "custom"
+
+
+class Fund(TableBase, table=True):
+    """A pot of shared cash (FR-65). Its cash is summed from entries, never stored."""
+
+    __table_args__ = (
+        check_in("kind", FundKind),
+        # One grocery fund and one home fund per home.
+        Index(
+            "uq_fund_home_id_kind",
+            "home_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("kind <> 'custom'"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    kind: FundKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+
+
+class FundKeeper(TableBase, table=True):
+    """A member chosen to keep a fund (FR-65); ended when removed, never deleted."""
+
+    __table_args__ = (
+        CheckConstraint("ended_on >= started_on", name="ended_on"),
+        # One current link per fund and member; who holds this fund.
+        Index(
+            "uq_fund_keeper_current",
+            "fund_id",
+            "membership_id",
+            unique=True,
+            postgresql_where=text("ended_on IS NULL"),
+        ),
+        # Which funds a member keeps.
+        Index("ix_fund_keeper_home_id_membership_id", "home_id", "membership_id"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    fund_id: uuid.UUID = Field(foreign_key="fund.id")
+    membership_id: uuid.UUID = Field(foreign_key="membership.id")
+    started_on: date
+    ended_on: date | None = None
+
+
+class EntryKind(StrEnum):
+    """What an entry records."""
+
+    GROCERY = "grocery"
+    # Money a member put into a fund, received by a holder (FR-68).
+    FUND_IN = "fund_in"
+    # Grocery money a holder gives a shopper (FR-69).
+    GIVE = "give"
+    # Cash handed to a holder: a shopper's leftover (FR-105).
+    HANDOVER = "handover"
+
+
+class SharedFrom(StrEnum):
+    """Which cash of the spender pays an entry's shared part."""
+
+    # The fund cash the spender holds (BR-23).
+    HELD = "held"
+    # Money a holder gave them for groceries (FR-69).
+    GIVEN = "given"
+
+
+class EntryStatus(StrEnum):
+    """Where an entry is: only `confirmed` counts (FR-75)."""
+
+    WAITING = "waiting"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
+    # Taken out of every total and list, kept with its history (FR-96).
+    DELETED = "deleted"
+
+
+class RejectReason(StrEnum):
+    """Why an entry was rejected (FR-91)."""
+
+    AMOUNT_MISMATCH = "amount_mismatch"
+    RECEIPT_UNCLEAR = "receipt_unclear"
+    NOT_RECEIVED = "not_received"
+    WRONG_PURPOSE = "wrong_purpose"
+    OTHER = "other"
+
+
+class DeleteReason(StrEnum):
+    """Why groceries were deleted (FR-96)."""
+
+    ENTERED_TWICE = "entered_twice"
+    WRONG_AMOUNT = "wrong_amount"
+    WRONG_DATE = "wrong_date"
+    OTHER = "other"
+
+
+class Entry(TableBase, table=True):
+    """One movement of money: the ledger's header row.
+
+    Never changed except its decision (status, who decided, when, why), or
+    while it waits an edit (B41); each is in ``change_log``. Its ``id``
+    comes from the client, so a retried save is answered with the saved
+    entry (NFR-08).
+    """
+
+    __table_args__ = (
+        check_in("kind", EntryKind),
+        check_in("status", EntryStatus),
+        check_in("reject_reason", RejectReason),
+        check_in("shared_from", SharedFrom),
+        check_in("delete_reason", DeleteReason),
+        CheckConstraint("amount > 0", name="amount"),
+        CheckConstraint(
+            "pocket_part >= 0 AND pocket_part <= amount", name="pocket_part"
+        ),
+        short_text_check("note", optional=True, max_length=NOTE_MAX),
+        short_text_check("reject_note", optional=True, max_length=NOTE_MAX),
+        short_text_check("delete_note", optional=True, max_length=NOTE_MAX),
+        # A shared part says whose cash paid it; none means all pocket.
+        CheckConstraint(
+            "(shared_from IS NULL) = (pocket_part = amount)", name="shared"
+        ),
+        # Groceries name a fund when its cash paid a part; money put in always.
+        CheckConstraint(
+            "(kind = 'grocery' AND (fund_id IS NULL) = (shared_from IS NULL))"
+            " OR (kind <> 'grocery' AND fund_id IS NOT NULL)",
+            name="fund",
+        ),
+        # The other side: who received money put in; groceries have none.
+        CheckConstraint("(kind = 'grocery') = (holder_id IS NULL)", name="holder"),
+        # Money given or handed over goes from one person to another; only a
+        # move between the funds may go to yourself.
+        CheckConstraint(
+            "kind NOT IN ('give', 'handover') OR holder_id <> member_id"
+            " OR to_fund_id IS NOT NULL",
+            name="two_people",
+        ),
+        # A handover may move cash into the other fund.
+        CheckConstraint(
+            "to_fund_id IS NULL OR (kind = 'handover' AND to_fund_id <> fund_id)",
+            name="to_fund",
+        ),
+        CheckConstraint(
+            "kind NOT IN ('grocery', 'fund_in') OR receipt_id IS NOT NULL",
+            name="receipt",
+        ),
+        CheckConstraint("(decided_by IS NULL) = (decided_at IS NULL)", name="decided"),
+        CheckConstraint(
+            "(status = 'rejected') = (reject_reason IS NOT NULL)", name="rejected"
+        ),
+        # A delete needs a reason (FR-96).
+        CheckConstraint(
+            "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
+        ),
+        # Only money put in is confirmed by its member first (B68).
+        CheckConstraint(
+            "member_confirmed_at IS NULL OR kind = 'fund_in'", name="member_confirmed"
+        ),
+        # The cost per meal and the Expenses total: a month's confirmed groceries.
+        Index(
+            "ix_entry_confirmed",
+            "home_id",
+            "kind",
+            "occurred_on",
+            postgresql_where=text("status = 'confirmed'"),
+        ),
+        # Needs you and the Waiting rows.
+        Index(
+            "ix_entry_waiting", "home_id", postgresql_where=text("status = 'waiting'")
+        ),
+        # A member's own entries.
+        Index(
+            "ix_entry_home_id_member_id_occurred_on",
+            "home_id",
+            "member_id",
+            "occurred_on",
+        ),
+        # Cash per holder, the fund page and the spending cap (B19 to B23).
+        Index("ix_entry_home_id_fund_id", "home_id", "fund_id"),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    kind: EntryKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # The day bought; its month is the month it counts in.
+    occurred_on: date
+    # The whole amount: the cost per meal uses all of it (FR-98).
+    amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
+    # The member's own money, credited to them (BR-6); the rest is shared.
+    pocket_part: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
+    # Which cash paid the shared part (amount - pocket_part); none when all pocket.
+    shared_from: SharedFrom | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Which fund's cash moved.
+    fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
+    # A handover's other fund: the cash moves into it (FR-105).
+    to_fund_id: uuid.UUID | None = Field(default=None, foreign_key="fund.id")
+    # Whose entry: the buyer of groceries, the member who put money in, the
+    # shopper given money, the shopper handing it back.
+    member_id: uuid.UUID = Field(foreign_key="membership.id")
+    # The other side: the holder who received money put in, who gave grocery
+    # money, who receives a handover.
+    holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    # Groceries' items.
+    note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    receipt_id: uuid.UUID | None = Field(
+        default=None, foreign_key="attachment.id", unique=True
+    )
+    status: EntryStatus = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Who entered it decides who confirms it (FR-75).
+    created_by: uuid.UUID = Field(foreign_key="membership.id")
+    # When the member confirmed money put in that someone else recorded for
+    # them, before its holder does (B68).
+    member_confirmed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
+    # Who confirmed, rejected or withdrew it, and when; none when saved confirmed.
+    decided_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
+    decided_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
+    reject_reason: RejectReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    reject_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Why it was deleted, and a note (FR-96); who and when are decided_by
+    # and decided_at.
+    delete_reason: DeleteReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    delete_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+
+
+class EntryItem(AppendOnlyBase, table=True):
+    """One priced item of groceries (B38); the entry's amount is their sum.
+
+    Never changed: while its entry waits, an edit replaces them (group 9).
+    """
+
+    __table_args__ = (
+        CheckConstraint("price > 0", name="price"),
+        CheckConstraint("position >= 0", name="position"),
+        short_text_check("name", max_length=ITEM_NAME_MAX),
+        # Also reads an entry's items, in order.
+        UniqueConstraint("entry_id", "position"),
+    )
+
+    entry_id: uuid.UUID = Field(foreign_key="entry.id")
+    # The order the items were typed in.
+    position: int = Field(sa_type=SmallInteger)  # pyright: ignore[reportArgumentType]
+    name: str = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    price: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]

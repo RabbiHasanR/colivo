@@ -19,6 +19,7 @@ export type { Me, Role } from '../data/builders/me';
 import type RouterService from '@ember/routing/router-service';
 import type Store from './store';
 import type CurrentHomeService from './current-home';
+import type EntriesService from './entries';
 import type { Member } from './members';
 
 /**
@@ -29,10 +30,13 @@ export default class SessionService extends Service {
   @service declare store: Store;
   @service declare router: RouterService;
   @service declare currentHome: CurrentHomeService;
+  @service declare entries: EntriesService;
 
   @tracked me: Me | null = null;
   /** When the API last answered `me`, in milliseconds. */
   private answeredAt = 0;
+  /** The session just ended: the log-in page it opens has nobody to ask for. */
+  private ended = false;
 
   /** Whether the logged-in person is the home's owner. */
   get isOwner(): boolean {
@@ -50,10 +54,16 @@ export default class SessionService extends Service {
    * remembers. When there is nobody to show, says where to go instead:
    * `log-in` when nobody is logged in (401); `choose-home` when the tab
    * names no home of theirs and they have several (409 choose_home), or
-   * names one they're no longer in (403 not_in_home), Phase 1b.
+   * names one they're no longer in (403 not_in_home), Phase 1b. The
+   * log-in page opened by a log-out or an ended session doesn't ask (B76).
    */
   async landing(): Promise<Me | 'log-in' | 'choose-home'> {
     if (this.me) return this.me;
+    if (this.ended) {
+      // Only that once: later someone may have logged in from another tab.
+      this.ended = false;
+      return 'log-in';
+    }
     try {
       const { content } = await this.store.request<Me>(getMe());
       return this.show(content);
@@ -224,6 +234,7 @@ export default class SessionService extends Service {
   expire(): void {
     if (!this.me) return;
     this.me = null;
+    this.ended = true;
     void this.leaveTo('log-in');
   }
 
@@ -260,7 +271,9 @@ export default class SessionService extends Service {
     const { content } = await this.store.request<Me>(getMe());
     this.show(content);
     if (content.membership.role !== before) {
-      // What they may see changed: nothing read before stays (B74).
+      // What they may see changed: nothing read before stays (B74), and
+      // Groceries' rows go before the records they show do.
+      this.entries.month = null;
       this.store.clearCache();
       this.router.refresh();
     }
@@ -274,6 +287,7 @@ export default class SessionService extends Service {
   async logOut(): Promise<void> {
     await this.store.request(logOut());
     this.me = null;
+    this.ended = true;
     this.currentHome.forget();
     await this.leaveTo('log-in');
   }

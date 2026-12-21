@@ -47,6 +47,8 @@ export const schemas = [
     id_document_type: true,
     photo_url: true,
     away_until: true,
+    // The money they still hold of the funds (Phase 4, group 6).
+    still_holds: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['StayOut']>('stay', { starts_on: true, ends_on: true }),
@@ -166,6 +168,74 @@ export const schemas = [
     days: true,
     home_guests_total: true,
     billable_meals: true,
+    groceries: true,
     cost_per_meal: true,
+    cost_total: true,
+  }),
+  // Money recorded in the home (Phase 4): groceries in group 2, money put in
+  // and spending from a fund in group 4, gives and handovers in groups 5–6.
+  resource<Schemas['SavedEntryOut']>('entry', {
+    kind: true,
+    occurred_on: true,
+    amount: true,
+    pocket_part: true,
+    shared_part: true,
+    shared_from: true,
+    fund: true,
+    // A handover's other fund (group 6).
+    to_fund: true,
+    member: true,
+    holder: true,
+    note: true,
+    // Or its priced items, in order (group 8).
+    lines: true,
+    receipt_id: true,
+    status: true,
+    created_by: true,
+    created_by_role: true,
+    created_at: true,
+    updated_at: true,
+    decided_by: true,
+    decided_at: true,
+    reject_reason: true,
+    reject_note: true,
+    waiting_for: true,
+    can_confirm: true,
+    can_withdraw: true,
+    // Groceries' month's confirmed total after a save or confirm (group 7).
+    month_total: true,
+    // Why it was deleted, what the viewer may do, its history and what its
+    // buyer can spend on it, on its page (group 9).
+    delete_reason: true,
+    delete_note: true,
+    can_edit: true,
+    can_delete: true,
+    history: true,
+    spendable: true,
+    // Its receipt's link and type, on its page (group 11).
+    receipt_url: true,
+    receipt_type: true,
+    // The funds a save changed and what each member can spend after it, in
+    // its answer only (group 14).
+    funds: true,
+    spendable_by: true,
+  }),
+  // A fund, its keepers (group 3), its holders' cash and a month's money in
+  // and out (group 4), and the money with shoppers (group 5); each member's
+  // money put in, for Home's I put in (group 11).
+  resource<Schemas['FundOut']>('fund', {
+    kind: true,
+    keepers: true,
+    total: true,
+    held: true,
+    with_shoppers_total: true,
+    holders: true,
+    put_in: true,
+    put_in_total: true,
+    spent: true,
+    spent_total: true,
+    running_low: true,
+    with_shoppers: true,
+    waiting: true,
   }),
 ];

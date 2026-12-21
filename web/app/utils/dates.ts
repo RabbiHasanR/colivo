@@ -120,3 +120,24 @@ export function addDays(isoDate: string, days: number): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/**
+ * A moment from the API (`2026-10-12T15:02:00Z`) as History writes it, in
+ * the home's time zone: `12 Oct, 9:02 pm`. Read through `Intl`, since the
+ * API may send it in UTC.
+ */
+export function dayTime(isoMoment: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).formatToParts(new Date(isoMoment));
+  const part = (type: string) =>
+    parts.find((each) => each.type === type)?.value ?? '';
+  const day = `${part('year')}-${part('month')}-${part('day')}`;
+  return `${dayMonth(day)}, ${timeOfDay(`${part('hour')}:${part('minute')}`)}`;
+}

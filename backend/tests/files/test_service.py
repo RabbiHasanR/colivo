@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -13,6 +14,8 @@ from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentSt
 from app.modules.files.schemas import UploadIn
 from app.modules.files.storage import storage_client
 from app.modules.homes.models import Home
+from app.modules.ledger import service as ledger
+from app.modules.ledger.schemas import GroceryIn, PaidFrom
 from tests.conftest import PNG, TEST_NOW, a_file, new_member, stored_keys
 
 MB = 1024 * 1024
@@ -223,3 +226,37 @@ def test_clean_up_removes_unfinished_uploads_older_than_a_day(
         ready.id,
     }
     assert stored_keys(clean_storage) == sorted([keys[young.id], keys[ready.id]])
+
+
+def test_every_member_may_view_a_receipt_once_an_entry_uses_it(
+    session: Session, owner: Membership
+) -> None:
+    """
+    GIVEN Maruf and Karim, members of "Our Flat"; Maruf uploaded a receipt
+    WHEN  Karim may see it before Maruf records groceries with it, and after
+    THEN  before, only Maruf may; after, Karim may too
+    """
+    maruf = new_member(session, owner.home_id, "Maruf", "+8801812345678")
+    karim = new_member(session, owner.home_id, "Karim", "+8801612345678")
+    receipt = a_file(session, maruf, purpose=AttachmentPurpose.RECEIPT)
+    before = (
+        service.may_view(session, maruf, receipt),
+        service.may_view(session, karim, receipt),
+    )
+
+    ledger.record_groceries(
+        session,
+        maruf,
+        GroceryIn(
+            id=uuid.uuid7(),
+            occurred_on=date(2026, 11, 21),
+            amount=Decimal(450),
+            items="Potatoes, onions, eggs",
+            receipt_id=receipt.id,
+            paid_from=PaidFrom.POCKET,
+        ),
+        TEST_NOW,
+    )
+
+    assert before == (True, False)
+    assert service.may_view(session, karim, receipt) is True

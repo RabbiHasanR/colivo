@@ -1,0 +1,539 @@
+import { module, test } from 'qunit';
+import {
+  SOURCE_FILTERS,
+  filterEntries,
+  historyReason,
+  historyText,
+  itemsText,
+  linesSum,
+  paidFromText,
+  paidFromValue,
+  paidParts,
+  updateText,
+  waitingText,
+  type EntryFilters,
+} from 'colivo-web/utils/entries';
+import {
+  HIJAM,
+  ME_ID,
+  entry,
+  historyRow,
+  type Entry,
+  type History,
+} from 'colivo-web/tests/helpers/entries';
+
+const MARUF_ID = '01a1fd00-0000-7000-8000-0000000003b1';
+
+module('Unit | Utils | entries', function () {
+  // Rabbi's (mine) confirmed, Maruf's waiting, and Hijam's paid from
+  // somewhere other than his pocket (later groups' grocery fund).
+  const mine = entry({
+    id: 'mine',
+    member: { id: ME_ID, name: 'Rabbi Hasan' },
+    status: 'confirmed',
+  });
+  const marufs = entry({ id: 'marufs' });
+  const hijams = entry({
+    id: 'hijams',
+    member: HIJAM,
+    pocket_part: '0.00',
+    status: 'confirmed',
+  });
+  const any: EntryFilters = { member: '', source: '', status: '' };
+
+  const cases: Array<[string, Partial<EntryFilters>, string[]]> = [
+    ['no filter', {}, ['mine', 'marufs', 'hijams']],
+    ['Maruf', { member: MARUF_ID }, ['marufs']],
+    ['own pocket', { source: 'pocket' }, ['mine', 'marufs']],
+    ['waiting', { status: 'waiting' }, ['marufs']],
+    [
+      'all three',
+      { member: ME_ID, source: 'pocket', status: 'confirmed' },
+      ['mine'],
+    ],
+  ];
+  for (const [name, chosen, kept] of cases) {
+    test(`the filters keep the rows chosen (${name})`, function (assert) {
+      // GIVEN my confirmed entry, Maruf's waiting one, and Hijam's not from
+      //       his pocket
+      // WHEN  the rows are filtered by ${JSON.stringify(chosen)}
+      // THEN  they are ${kept.join(', ')}
+      const rows = filterEntries([mine, marufs, hijams], { ...any, ...chosen });
+
+      assert.deepEqual(
+        rows.map((each) => each.id),
+        kept,
+      );
+    });
+  }
+
+  const paid: Array<[string, Partial<Entry>, string[]]> = [
+    [
+      'the grocery fund and my pocket',
+      {
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'held',
+        fund: 'grocery',
+      },
+      ['Grocery fund 800.00', 'My pocket 440.00'],
+    ],
+    [
+      "money given and another buyer's pocket",
+      {
+        member: HIJAM,
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'given',
+        fund: 'grocery',
+      },
+      ['Grocery money given 800.00', "Hijam's pocket 440.00"],
+    ],
+    [
+      'the home fund alone',
+      {
+        pocket_part: '0.00',
+        shared_part: '1240.00',
+        shared_from: 'held',
+        fund: 'home',
+      },
+      ['Home fund 1240.00'],
+    ],
+    [
+      'my pocket alone',
+      {
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        pocket_part: '1240.00',
+        shared_part: '0.00',
+      },
+      ['My pocket 1240.00'],
+    ],
+  ];
+  for (const [name, fields, parts] of paid) {
+    test(`an entry's parts say what each source paid (${name})`, function (assert) {
+      // GIVEN ৳1,240 of groceries paid from ${name}
+      // WHEN  what each source paid is listed
+      // THEN  it is ${parts.join(', ')}; a source that paid nothing isn't
+      const bought = entry({ amount: '1240.00', ...fields });
+
+      assert.deepEqual(
+        paidParts(bought, ME_ID).map(
+          ({ source, amount }) => `${source} ${amount}`,
+        ),
+        parts,
+      );
+    });
+  }
+
+  test('Paid from says "My pocket" for my entries and "Their pocket" for others\'', function (assert) {
+    // GIVEN my groceries and Maruf's, both from the buyer's pocket
+    // WHEN  their Paid from is shown to me
+    // THEN  mine reads "My pocket", Maruf's "Their pocket"
+    assert.strictEqual(paidFromText(mine, ME_ID), 'My pocket');
+    assert.strictEqual(paidFromText(marufs, ME_ID), 'Their pocket');
+  });
+  const given = [
+    // [the case, the entry's pocket part of ৳450, its Paid from]
+    ['all from the money given', '0.00', 'Grocery money given'],
+    ['with the pocket', '50.00', 'Grocery money given + pocket'],
+  ] as const;
+  for (const [name, pocketPart, words] of given) {
+    test(`Paid from and the source filter read grocery money given (${name})`, function (assert) {
+      // GIVEN Maruf's ৳450 of groceries paid from money given to him, with
+      //       ৳${pocketPart} from his pocket; and my own from my pocket
+      // WHEN  Paid from is shown, and the rows are filtered by given money
+      // THEN  it reads "${words}"; the filter offers Grocery money given
+      //       and keeps only Maruf's
+      const marufsGiven = entry({
+        id: 'marufs-given',
+        pocket_part: pocketPart,
+        shared_from: 'given',
+      });
+
+      assert.strictEqual(paidFromText(marufsGiven, ME_ID), words);
+      assert.deepEqual(
+        SOURCE_FILTERS.map((each) => each.label),
+        [
+          'Any source',
+          'Own pocket',
+          'Grocery fund',
+          'Grocery money given',
+          'Home fund',
+        ],
+      );
+      assert.deepEqual(
+        filterEntries([mine, marufsGiven, hijams], {
+          ...any,
+          source: 'given',
+        }).map((each) => each.id),
+        ['marufs-given'],
+      );
+    });
+  }
+
+  const homeFund = [
+    // [the case, the entry's pocket part of ৳450, its Paid from]
+    ['all from the home fund', '0.00', 'Home fund'],
+    ['with the pocket', '50.00', 'Home fund + pocket'],
+  ] as const;
+  for (const [name, pocketPart, words] of homeFund) {
+    test(`Paid from and the source filter read the home fund (${name})`, function (assert) {
+      // GIVEN Hijam's ৳450 of groceries paid from the home fund cash they
+      //       hold, with ৳${pocketPart} from their pocket; my own from my
+      //       pocket; and Maruf's from the grocery fund
+      // WHEN  Paid from is shown, and the rows are filtered by the home fund
+      // THEN  it reads "${words}", and the filter keeps only Hijam's
+      const hijamsHome = entry({
+        id: 'hijams-home',
+        member: HIJAM,
+        pocket_part: pocketPart,
+        shared_from: 'held',
+        fund: 'home',
+      });
+      const marufsFund = entry({
+        id: 'marufs-fund',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'grocery',
+      });
+
+      assert.strictEqual(paidFromText(hijamsHome, ME_ID), words);
+      assert.deepEqual(
+        filterEntries([mine, hijamsHome, marufsFund], {
+          ...any,
+          source: 'home_fund',
+        }).map((each) => each.id),
+        ['hijams-home'],
+      );
+    });
+  }
+
+  const handovers = [
+    // [what is handed, the entry, Needs you's words]
+    [
+      'cash of a fund',
+      entry({
+        kind: 'handover',
+        member: HIJAM,
+        amount: '1000.00',
+        shared_from: 'held',
+        fund: 'home',
+      }),
+      'Hijam Shusil hands over ৳1,000 of the home fund',
+    ],
+    [
+      'cash to the other fund',
+      entry({
+        kind: 'handover',
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        amount: '300.00',
+        shared_from: 'held',
+        fund: 'grocery',
+        to_fund: 'home',
+      }),
+      'Rabbi Hasan moves ৳300 from the grocery fund to the home fund',
+    ],
+    [
+      "a shopper's leftover",
+      entry({
+        kind: 'handover',
+        amount: '80.00',
+        shared_from: 'given',
+        fund: 'grocery',
+      }),
+      'Maruf hands back ৳80 of grocery money',
+    ],
+  ] as const;
+  for (const [what, handover, words] of handovers) {
+    test(`Needs you says what a handover hands (${what})`, function (assert) {
+      // GIVEN a handover of ${what}, waiting
+      // WHEN  Needs you lists it
+      // THEN  it reads "${words}"
+      assert.strictEqual(waitingText(handover), words);
+    });
+  }
+
+  const sums: Array<[string, string[], string]> = [
+    ['no items', [], '0.00'],
+    ['three items', ['300', '180.50', '420'], '900.50'],
+    ['paisa that floats get wrong', ['0.10', '0.20'], '0.30'],
+    ['a blank or unreadable price', ['300', '', 'abc', '20.5'], '320.50'],
+  ];
+  for (const [what, prices, sum] of sums) {
+    test(`linesSum adds the prices to the paisa: ${what}`, function (assert) {
+      // GIVEN the prices typed so far  WHEN they are summed  THEN the sum
+      assert.strictEqual(linesSum(prices), sum);
+    });
+  }
+
+  const lines = [
+    { name: 'Rice', price: '300.00' },
+    { name: 'Oil', price: '180.50' },
+    { name: 'Chicken', price: '420.00' },
+  ];
+  const named: Array<[string, Parameters<typeof itemsText>[0], string]> = [
+    ['items written out', entry(), 'Potatoes, onions, eggs'],
+    ['priced items', entry({ note: null, lines }), 'Rice, Oil, Chicken'],
+  ];
+  for (const [what, each, words] of named) {
+    test(`itemsText names an entry's items: ${what}`, function (assert) {
+      // GIVEN an entry  WHEN its items are named  THEN the words
+      assert.strictEqual(itemsText(each), words);
+    });
+  }
+
+  test("Needs you's words name priced items", function (assert) {
+    // GIVEN Maruf's ৳900.50 of groceries as three priced items
+    // WHEN  Needs you words them
+    // THEN  it reads "Maruf · ৳900.50 · Rice, Oil, Chicken"
+    const priced = entry({ amount: '900.50', note: null, lines });
+
+    assert.strictEqual(
+      waitingText(priced),
+      'Maruf · ৳900.50 · Rice, Oil, Chicken',
+    );
+  });
+
+  const rice = { name: 'Rice', price: '300.00' };
+  const histories: Array<[string, Partial<History>, string, string]> = [
+    // [the case, the history row, its Change, its Reason]
+    ['created', {}, 'Created', ''],
+    [
+      'the amount',
+      {
+        action: 'edited',
+        changes: [{ field: 'amount', old: '1420.00', new: '1240.00' }],
+        note: 'typo',
+      },
+      'Amount ৳1,420 → ৳1,240',
+      '"typo"',
+    ],
+    [
+      'the date',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'occurred_on', old: '2026-12-12', new: '2026-12-11' },
+        ],
+      },
+      'Date 12 Dec → 11 Dec',
+      '',
+    ],
+    [
+      'items written out become priced',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'items', old: 'Rice, oil', new: null },
+          {
+            field: 'lines',
+            old: [],
+            new: [rice, { name: 'Oil', price: '200.00' }],
+          },
+        ],
+      },
+      'Items Rice, oil → Rice ৳300, Oil ৳200',
+      '',
+    ],
+    [
+      'a price',
+      {
+        action: 'edited',
+        changes: [
+          {
+            field: 'lines',
+            old: [rice, { name: 'Oil', price: '180.00' }],
+            new: [rice, { name: 'Oil', price: '200.00' }],
+          },
+        ],
+      },
+      'Items Rice ৳300, Oil ৳180 → Rice ৳300, Oil ৳200',
+      '',
+    ],
+    [
+      'the receipt and Paid from',
+      {
+        action: 'edited',
+        changes: [
+          { field: 'receipt', old: 'one', new: 'two' },
+          { field: 'paid_from', old: 'pocket', new: 'grocery_fund+pocket' },
+        ],
+      },
+      'Receipt replaced · Paid from My pocket → Grocery fund + pocket',
+      '',
+    ],
+    [
+      'the shared part',
+      {
+        action: 'edited',
+        changes: [{ field: 'shared_part', old: '450.00', new: '500.00' }],
+      },
+      'Shared part ৳450 → ৳500',
+      '',
+    ],
+    [
+      'rejected',
+      {
+        action: 'rejected',
+        reason: 'amount_mismatch',
+        note: 'Receipt shows ৳850',
+      },
+      'Rejected',
+      'Amount doesn\'t match · "Receipt shows ৳850"',
+    ],
+    [
+      'deleted',
+      { action: 'deleted', reason: 'entered_twice' },
+      'Deleted',
+      'Entered twice',
+    ],
+  ];
+  for (const [name, fields, change, reason] of histories) {
+    test(`a history row says what changed and why (${name})`, function (assert) {
+      // GIVEN a history row of my entry: ${name}
+      // WHEN  its Change and Reason are written
+      // THEN  they read "${change}" and "${reason}"
+      const row = historyRow(fields);
+
+      assert.strictEqual(historyText(row, true), change);
+      assert.strictEqual(historyReason(row), reason);
+    });
+  }
+
+  test("an entry's Paid from, as the edit form starts it", function (assert) {
+    // GIVEN ৳450 of groceries paid from each place
+    // WHEN  the edit form reads where they were paid from
+    // THEN  it is the form's Paid from value for that place
+    const cases: Array<{ fields: Partial<Entry>; value: string }> = [
+      { fields: {}, value: 'pocket' },
+      {
+        fields: { pocket_part: '0.00', shared_part: '450.00', fund: 'grocery' },
+        value: 'grocery_fund',
+      },
+      {
+        fields: {
+          pocket_part: '150.00',
+          shared_part: '300.00',
+          fund: 'grocery',
+        },
+        value: 'grocery_fund+pocket',
+      },
+      {
+        fields: {
+          pocket_part: '0.00',
+          shared_part: '450.00',
+          shared_from: 'given',
+          fund: 'grocery',
+        },
+        value: 'given',
+      },
+      {
+        fields: { pocket_part: '50.00', shared_part: '400.00', fund: 'home' },
+        value: 'home_fund+pocket',
+      },
+    ];
+
+    for (const { fields, value } of cases) {
+      assert.strictEqual(paidFromValue(entry(fields)), value, value);
+    }
+  });
+
+  test('updateText says who rejected or deleted my entry, what it was and why', function (assert) {
+    // GIVEN my groceries, money put in, money given, a handover and a
+    //       hand-back, rejected or deleted by someone else
+    // WHEN  Home's Your entries writes them
+    // THEN  each names who decided, what it was with its amount, and the
+    //       reason
+    const rejected = (fields: Partial<Entry>) =>
+      entry({
+        status: 'rejected',
+        decided_by: 'Hijam Shusil',
+        reject_reason: 'receipt_unclear',
+        ...fields,
+      });
+    const cases = [
+      {
+        entry: rejected({}),
+        text: 'Hijam rejected your groceries ৳450 · Receipt not clear',
+      },
+      {
+        entry: entry({
+          status: 'deleted',
+          decided_by: 'Rabbi Hasan',
+          delete_reason: 'entered_twice',
+        }),
+        text: 'Rabbi deleted your groceries ৳450 · Entered twice',
+      },
+      {
+        entry: rejected({
+          kind: 'fund_in',
+          amount: '1000.00',
+          fund: 'grocery',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your money put in ৳1,000 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'give',
+          amount: '500.00',
+          fund: 'grocery',
+          shared_from: 'held',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your money given ৳500 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'handover',
+          amount: '500.00',
+          fund: 'home',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your handover ৳500 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'handover',
+          amount: '80.00',
+          fund: 'grocery',
+          shared_from: 'given',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your hand-back ৳80 · Money not received',
+      },
+    ];
+
+    for (const { entry: each, text } of cases) {
+      assert.strictEqual(updateText(each), text, text);
+    }
+  });
+
+  test('updateText says who recorded groceries or money put in for me', function (assert) {
+    // GIVEN groceries Rabbi recorded as bought by me, and money put in
+    //       Shusil recorded as mine, waiting or confirmed
+    // WHEN  Home's Your entries writes them
+    // THEN  each names who recorded it, what it was and its amount
+    const cases = (['waiting', 'confirmed'] as const).flatMap((status) => [
+      {
+        entry: entry({ status, created_by: 'Rabbi Hasan' }),
+        text: 'Rabbi added groceries for you ৳450',
+      },
+      {
+        entry: entry({
+          status,
+          kind: 'fund_in',
+          amount: '1000.00',
+          fund: 'grocery',
+          created_by: 'Shusil',
+        }),
+        text: 'Shusil recorded ৳1,000 you put in the grocery fund',
+      },
+    ]);
+
+    for (const { entry: each, text } of cases) {
+      assert.strictEqual(updateText(each), text, `${each.status}: ${text}`);
+    }
+  });
+});

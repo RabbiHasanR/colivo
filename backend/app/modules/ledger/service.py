@@ -1,0 +1,2408 @@
+"""Money entries, funds and cash per holder (Phase 4).
+
+Every balance is summed from entries, never stored. See
+specs/data-model.md → Money storage and → Groceries and funds.
+"""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func
+from sqlmodel import Session, and_, col, or_, select
+from starlette.exceptions import HTTPException
+
+from app.modules.accounts.members import get_member
+from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
+from app.modules.files.models import Attachment, AttachmentPurpose
+from app.modules.files.service import file_url, is_receipt, ready_attachment
+from app.modules.history import service as history
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes.dates import (
+    check_month,
+    home_today,
+    month_start,
+    month_text,
+    next_month_start,
+)
+from app.modules.homes.models import Home
+from app.modules.ledger.constants import (
+    AFTER_TODAY,
+    BEFORE_FIRST_MONTH,
+    ENTRY_EDITED,
+    ENTRY_NOT_FOUND,
+    ENTRY_UPDATES_DAYS,
+    FUND_NOT_FOUND,
+    GIVE_MORE_THAN_HELD,
+    GIVE_TO_YOURSELF,
+    GIVEN_FROM_GROCERY_FUND,
+    GROCERIES_ONLY,
+    GROCERY_FUND_LOW,
+    GROCERY_FUND_ONLY,
+    HAND_TO_YOURSELF,
+    ID_USED,
+    NOT_A_GIVER,
+    NOT_A_HOLDER,
+    NOT_CONFIRMER,
+    NOT_CURRENT_MEMBER,
+    NOT_ENOUGH_MONEY,
+    NOT_RECEIVER,
+    NOT_SENDER,
+    NOT_THEIRS,
+    NOT_WAITING,
+    NOT_YOUR_DELETE,
+    NOT_YOUR_EDIT,
+    OWN_ENTRY,
+    RECEIPT_USED,
+    SEND_MORE_THAN_HELD,
+    STILL_HOLDS,
+)
+from app.modules.ledger.models import (
+    Entry,
+    EntryItem,
+    EntryKind,
+    EntryStatus,
+    Fund,
+    FundKeeper,
+    FundKind,
+    SharedFrom,
+)
+from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
+    DeleteIn,
+    EntriesOut,
+    EntryField,
+    EntryOut,
+    FundInIn,
+    FundOut,
+    GiveIn,
+    GroceryEditIn,
+    GroceryFields,
+    GroceryIn,
+    HandoverIn,
+    HistoryAction,
+    HistoryOut,
+    HolderOut,
+    HolderRole,
+    KeepersIn,
+    LineOut,
+    MemberRef,
+    MemberSpendableOut,
+    PaidFrom,
+    PaidOut,
+    RejectIn,
+    SavedEntryOut,
+    ShopperOut,
+    SpendableOut,
+)
+
+# Entries someone else may record in my name, which my updates tell me of
+# (B50); and the decisions that take an entry away, which they show (B44).
+RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
+GONE = (EntryStatus.REJECTED, EntryStatus.DELETED)
+
+# Cash by (fund, member); an entry's fund and holder may be none.
+type Cash = dict[tuple[uuid.UUID | None, uuid.UUID | None], Decimal]
+
+# A fund in a sentence.
+FUND_WORDS = {
+    FundKind.GROCERY: "grocery fund",
+    FundKind.HOME: "home fund",
+    FundKind.CUSTOM: "fund",
+}
+
+# A holder's role word on the funds page; anyone else holds as a keeper.
+HOLDER_ROLES = {Role.OWNER: HolderRole.OWNER, Role.MANAGER: HolderRole.MANAGER}
+
+
+def add_starting_funds(session: Session, home: Home) -> None:
+    """Give a new home its grocery fund and home fund (not committed, B12).
+
+    Args:
+        session: The database session.
+        home: The new home.
+    """
+    for kind in (FundKind.GROCERY, FundKind.HOME):
+        session.add(Fund(home_id=home.id, kind=kind))
+
+
+def home_funds(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> list[FundOut]:
+    """A home's funds, the grocery fund first, for the funds page (B12, B23).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month whose money put in and spends are listed.
+        now: The current time.
+
+    Returns:
+        The grocery fund, then the home fund.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    check_month(home.first_month, home_today(session, home.id, now), month)
+    # "grocery" sorts before "home"; no home has a custom fund yet.
+    funds = session.exec(
+        select(Fund).where(Fund.home_id == viewer.home_id).order_by(Fund.kind)
+    ).all()
+    return funds_out(session, funds, viewer, month)
+
+
+def funds_out(
+    session: Session, funds: Sequence[Fund], viewer: Membership, month: date
+) -> list[FundOut]:
+    """Funds with their keepers, the cash held now, and a month's money.
+
+    Everything is read for all of them together, so the number of queries
+    doesn't grow with holders, shoppers or entries (B62).
+
+    Args:
+        session: The database session.
+        funds: The funds, all of the viewer's home.
+        viewer: Who is asking.
+        month: The 1st of the month whose money put in and spends are listed.
+
+    Returns:
+        The funds in the same order; a fund's total is what its holders hold
+        and the money with shoppers.
+    """
+    fund_ids = [fund.id for fund in funds]
+    members = members_of(session, viewer.home_id)
+    keepers = keepers_of(session, fund_ids)
+    held = held_by_member(session, fund_ids)
+    given = given_by_member(session, fund_ids)
+    moves = waiting_moves(session, fund_ids)
+    # The months' money in and out, waiting too; a rejected or withdrawn one
+    # moved nothing.
+    entries = session.exec(
+        select(Entry)
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+        .order_by(
+            col(Entry.occurred_on).desc(),
+            col(Entry.created_at).desc(),
+            col(Entry.id).desc(),
+        )
+    ).all()
+    listed = [*entries, *moves]
+    rows = {row.id: row for row in entries_out(session, listed, viewer)}
+    answer = []
+    for fund in funds:
+        moved = [entry for entry in entries if entry.fund_id == fund.id]
+        put_in = [entry for entry in moved if entry.kind == EntryKind.FUND_IN]
+        # Spends of money given show under With shoppers instead.
+        spent = [
+            entry
+            for entry in moved
+            if entry.kind == EntryKind.GROCERY and entry.shared_from == SharedFrom.HELD
+        ]
+        holders = [
+            holder_out(fund.id, holder, held, moves, members)
+            for holder in holders_among(members, keepers[fund.id])
+        ]
+        shoppers = with_shoppers(fund.id, members, moved, given, moves)
+        cash = sum((holder.cash for holder in holders), Decimal("0.00"))
+        # The money given out not yet spent, a hand-back waiting included.
+        out = sum((shopper.left for shopper in shoppers), Decimal("0.00"))
+        answer.append(
+            FundOut(
+                id=fund.id,
+                kind=fund.kind,
+                keepers=[
+                    MemberRef(id=keeper.id, name=keeper.name)
+                    for keeper in keepers[fund.id]
+                ],
+                total=cash + out,
+                held=cash,
+                with_shoppers_total=out,
+                holders=holders,
+                put_in=[rows[entry.id] for entry in put_in],
+                # Money put in counts once its holder confirms it.
+                put_in_total=sum(
+                    (
+                        entry.amount
+                        for entry in put_in
+                        if entry.status == EntryStatus.CONFIRMED
+                    ),
+                    Decimal("0.00"),
+                ),
+                spent=[rows[entry.id] for entry in spent],
+                # A waiting spend's cash has already left its holder.
+                spent_total=sum(
+                    (entry.amount - entry.pocket_part for entry in spent),
+                    Decimal("0.00"),
+                ),
+                running_low=fund.kind == FundKind.GROCERY and cash < GROCERY_FUND_LOW,
+                with_shoppers=shoppers,
+                waiting=[rows[entry.id] for entry in moves if entry.fund_id == fund.id],
+            )
+        )
+    return answer
+
+
+def members_of(session: Session, home_id: uuid.UUID) -> dict[uuid.UUID, Membership]:
+    """Everyone who lives or lived in a home, A to Z.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        Each member by id.
+    """
+    members = session.exec(
+        select(Membership)
+        .where(Membership.home_id == home_id)
+        .order_by(Membership.name)
+    )
+    return {member.id: member for member in members}
+
+
+def keepers_of(
+    session: Session, fund_ids: Sequence[uuid.UUID]
+) -> Mapping[uuid.UUID, list[Membership]]:
+    """The members keeping each fund now, A to Z.
+
+    Args:
+        session: The database session.
+        fund_ids: The funds.
+
+    Returns:
+        Each fund's keepers, none for a fund nobody keeps.
+    """
+    keepers: dict[uuid.UUID, list[Membership]] = defaultdict(list)
+    rows = session.exec(
+        select(FundKeeper.fund_id, Membership)
+        .join(Membership, col(FundKeeper.membership_id) == Membership.id)
+        .where(
+            col(FundKeeper.fund_id).in_(fund_ids), col(FundKeeper.ended_on).is_(None)
+        )
+        .order_by(Membership.name)
+    )
+    for fund_id, keeper in rows:
+        keepers[fund_id].append(keeper)
+    return keepers
+
+
+def holders_among(
+    members: Mapping[uuid.UUID, Membership], keepers: Sequence[Membership]
+) -> list[Membership]:
+    """Who holds a fund (FR-65).
+
+    Args:
+        members: The home's members.
+        keepers: The fund's keepers.
+
+    Returns:
+        The fund's keepers first, then the owner and managers, each A to Z
+        (B53).
+    """
+    keeper_ids = {each.id for each in keepers}
+    staff = [
+        each
+        for each in members.values()
+        if each.role in STAFF and each.status == MembershipStatus.ACTIVE
+    ]
+    return sorted(
+        {each.id: each for each in [*staff, *keepers]}.values(),
+        key=lambda each: (each.id not in keeper_ids, each.name),
+    )
+
+
+def holders_of(session: Session, fund: Fund) -> list[HolderOut]:
+    """Who holds a fund, and the cash each holds now (B23).
+
+    Args:
+        session: The database session.
+        fund: The fund.
+
+    Returns:
+        The fund's keepers first, then the owner and managers.
+    """
+    members = members_of(session, fund.home_id)
+    held = held_by_member(session, [fund.id])
+    moves = waiting_moves(session, [fund.id])
+    return [
+        holder_out(fund.id, holder, held, moves, members)
+        for holder in holders_among(members, keepers_of(session, [fund.id])[fund.id])
+    ]
+
+
+def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
+    """What a member paid for the home in a month, for Home's I paid (B58).
+
+    Their own money (BR-6): what they put in a fund, and the pocket part of
+    the groceries they bought. Groceries paid with a fund's cash aren't in
+    it: that money was counted when it was put in.
+
+    Args:
+        session: The database session.
+        member: Who paid.
+        month: The 1st of the month.
+
+    Returns:
+        What they paid.
+    """
+    entries = session.exec(
+        select(Entry).where(
+            Entry.member_id == member.id,
+            col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.GROCERY]),
+            # A rejected, withdrawn or deleted one paid nothing.
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+    ).all()
+    # Money put in is all the member's own: its pocket part is its amount.
+    paid = {EntryKind.FUND_IN: Decimal("0.00"), EntryKind.GROCERY: Decimal("0.00")}
+    waiting = Decimal("0.00")
+    for entry in entries:
+        if entry.status == EntryStatus.WAITING:
+            waiting += entry.pocket_part
+        else:
+            paid[entry.kind] += entry.pocket_part
+    fund, pocket = paid[EntryKind.FUND_IN], paid[EntryKind.GROCERY]
+    return PaidOut(total=fund + pocket, fund=fund, pocket=pocket, waiting=waiting)
+
+
+def holder_out(
+    fund_id: uuid.UUID,
+    holder: Membership,
+    held: Cash,
+    moves: Sequence[Entry],
+    members: Mapping[uuid.UUID, Membership],
+) -> HolderOut:
+    """A holder of a fund: what they hold, and what of it is locked (B23, B30).
+
+    Args:
+        fund_id: The fund.
+        holder: The holder.
+        held: The cash each member can spend.
+        moves: The gives and handovers waiting to be confirmed.
+        members: The home's members, by id.
+
+    Returns:
+        The holder with their cash; what waits stays in it, locked.
+    """
+    can_spend = held[fund_id, holder.id]
+    waiting = sent_from(moves, fund_id, holder.id, SharedFrom.HELD)
+    locked = sum((entry.amount for entry in waiting), Decimal("0.00"))
+    receivers = {waits_for(entry) for entry in waiting}
+    return HolderOut(
+        id=holder.id,
+        name=holder.name,
+        role=HOLDER_ROLES.get(holder.role, HolderRole.KEEPER),
+        cash=can_spend + locked,
+        locked=locked,
+        can_spend=can_spend,
+        handing_to=[
+            MemberRef(id=each.id, name=each.name)
+            for each in members.values()
+            if each.id in receivers
+        ],
+    )
+
+
+def with_shoppers(
+    fund_id: uuid.UUID,
+    members: Mapping[uuid.UUID, Membership],
+    moved: Sequence[Entry],
+    given: Cash,
+    moves: Sequence[Entry],
+) -> list[ShopperOut]:
+    """Money given to shoppers from a fund, A to Z (B29).
+
+    A shopper is listed while they have some left, or when they were given
+    or spent some in the month.
+
+    Args:
+        fund_id: The fund.
+        members: The home's members, A to Z.
+        moved: The fund's entries of the month, waiting or confirmed.
+        given: The money given each member can spend.
+        moves: The gives and handovers waiting to be confirmed.
+
+    Returns:
+        Each shopper's month: given and spent; and what they have now.
+    """
+    rows = []
+    for shopper in members.values():
+        gives = [
+            entry
+            for entry in moved
+            if entry.kind == EntryKind.GIVE
+            and entry.member_id == shopper.id
+            # Until the shopper confirms it, it is still with its giver (B65).
+            and entry.status == EntryStatus.CONFIRMED
+        ]
+        spends = [
+            entry
+            for entry in moved
+            if entry.kind == EntryKind.GROCERY
+            and entry.shared_from == SharedFrom.GIVEN
+            and entry.member_id == shopper.id
+        ]
+        can_spend = given[fund_id, shopper.id]
+        handing_back = sent_from(moves, fund_id, shopper.id, SharedFrom.GIVEN)
+        locked = sum((entry.amount for entry in handing_back), Decimal("0.00"))
+        if not (gives or spends or can_spend or locked):
+            continue
+        rows.append(
+            ShopperOut(
+                id=shopper.id,
+                name=shopper.name,
+                given=sum((entry.amount for entry in gives), Decimal("0.00")),
+                given_on=max((entry.occurred_on for entry in gives), default=None),
+                spent=sum(
+                    (entry.amount - entry.pocket_part for entry in spends),
+                    Decimal("0.00"),
+                ),
+                spent_waiting=any(
+                    entry.status == EntryStatus.WAITING for entry in spends
+                ),
+                left=can_spend + locked,
+                handing_back=locked,
+                can_spend=can_spend,
+            )
+        )
+    return rows
+
+
+def waiting_moves(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry]:
+    """Money given and handed over not confirmed yet: locked cash (B28, B30, B65).
+
+    Args:
+        session: The database session.
+        fund_ids: The funds the cash comes from.
+
+    Returns:
+        The waiting gives, handovers and hand-backs, oldest first.
+    """
+    return list(
+        session.exec(
+            select(Entry)
+            .where(
+                col(Entry.fund_id).in_(fund_ids),
+                col(Entry.kind).in_([EntryKind.GIVE, EntryKind.HANDOVER]),
+                Entry.status == EntryStatus.WAITING,
+            )
+            .order_by(col(Entry.created_at), col(Entry.id))
+        )
+    )
+
+
+def sender_of(entry: Entry) -> uuid.UUID | None:
+    """Whose cash money given or handed over leaves.
+
+    Args:
+        entry: A give or a handover.
+
+    Returns:
+        A give's holder; a handover's member.
+    """
+    return entry.holder_id if entry.kind == EntryKind.GIVE else entry.member_id
+
+
+def sent_from(
+    moves: Sequence[Entry],
+    fund_id: uuid.UUID,
+    member_id: uuid.UUID,
+    source: SharedFrom,
+) -> list[Entry]:
+    """Of these gives and handovers, one member's from a fund.
+
+    Args:
+        moves: Gives and handovers.
+        fund_id: The fund.
+        member_id: Who sent them.
+        source: From the cash they hold, or the money given to them.
+
+    Returns:
+        Theirs.
+    """
+    return [
+        entry
+        for entry in moves
+        if (entry.fund_id, sender_of(entry), entry.shared_from)
+        == (fund_id, member_id, source)
+    ]
+
+
+def fund_by_kind(session: Session, home_id: uuid.UUID, kind: FundKind) -> Fund:
+    """The home's grocery fund or home fund.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        kind: Which fund.
+
+    Returns:
+        The fund.
+    """
+    return session.exec(
+        select(Fund).where(Fund.home_id == home_id, Fund.kind == kind)
+    ).one()
+
+
+def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
+    """One of the home's funds.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        fund_id: The fund.
+
+    Returns:
+        The fund.
+
+    Raises:
+        HTTPException: 404 for another home's fund or an unknown id.
+    """
+    fund = session.get(Fund, fund_id)
+    if fund is None or fund.home_id != home_id:
+        raise HTTPException(404, FUND_NOT_FOUND)
+    return fund
+
+
+def set_keepers(
+    session: Session,
+    chooser: Membership,
+    fund_id: uuid.UUID,
+    data: KeepersIn,
+    now: datetime,
+) -> FundOut:
+    """Make these members a fund's keepers from the home's today (B13).
+
+    The list is the whole new set: a member not on it stops keeping the fund
+    today (their link is ended, never deleted); one already keeping it keeps
+    the same link; a new one gets a link from today.
+
+    Args:
+        session: The database session.
+        chooser: The owner or a manager choosing (B52).
+        fund_id: The fund.
+        data: Who keeps it from now on.
+        now: The current time.
+
+    Returns:
+        The fund with its keepers.
+
+    Raises:
+        HTTPException: 400 for a member who isn't current; 404 for another
+            home's fund or member.
+    """
+    fund = get_fund(session, chooser.home_id, fund_id)
+    chosen = list(dict.fromkeys(data.membership_ids))
+    for membership_id in chosen:
+        keeper = get_member(session, chooser.home_id, membership_id)
+        if keeper.status != MembershipStatus.ACTIVE:
+            raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=keeper.name))
+    today = home_today(session, chooser.home_id, now)
+    current = session.exec(
+        select(FundKeeper).where(
+            FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
+        )
+    ).all()
+    ending = [link for link in current if link.membership_id not in chosen]
+    for link in ending:
+        check_holds_nothing(session, session.get_one(Membership, link.membership_id))
+    for link in ending:
+        link.ended_on = today
+        session.add(link)
+        history.record_change(
+            session,
+            home_id=link.home_id,
+            changed_by=chooser.id,
+            entity=ChangeEntity.FUND_KEEPER,
+            entity_id=link.id,
+            action=ChangeAction.UPDATE,
+            old_values={"ended_on": None},
+            new_values={"ended_on": today.isoformat()},
+        )
+    kept = {link.membership_id for link in current}
+    for membership_id in chosen:
+        if membership_id not in kept:
+            link = FundKeeper(
+                home_id=fund.home_id,
+                fund_id=fund.id,
+                membership_id=membership_id,
+                started_on=today,
+            )
+            session.add(link)
+            history.record_change(
+                session,
+                home_id=link.home_id,
+                changed_by=chooser.id,
+                entity=ChangeEntity.FUND_KEEPER,
+                entity_id=link.id,
+                action=ChangeAction.CREATE,
+                new_values={
+                    "fund_id": str(fund.id),
+                    "membership_id": str(membership_id),
+                    "started_on": today.isoformat(),
+                },
+            )
+    session.commit()
+    [answer] = funds_out(session, [fund], chooser, month_start(today))
+    return answer
+
+
+def record_groceries(
+    session: Session, recorder: Membership, data: GroceryIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Record groceries someone bought, all from their own pocket (B1, B2).
+
+    A member's entry waits for the owner or a manager; the owner's and a
+    manager's, for themselves or anyone, are saved confirmed (FR-75). The
+    same save sent again answers the saved entry (B9).
+
+    Args:
+        session: The database session.
+        recorder: Who records them.
+        data: The groceries; ``member_id`` names the buyer, none for me.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 400 for a member who left, a day after today or before
+            the first month, or a receipt not uploaded, for something else
+            or already used; 404 for another home's member or receipt; 409
+            for an id saved with other details.
+    """
+    # Two sends of one save wait for each other on the buyer's row, so the
+    # second finds the first's entry (NFR-08).
+    buyer = get_member(
+        session, recorder.home_id, data.member_id or recorder.id, lock=True
+    )
+    if buyer.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.GROCERY,
+            member_id=buyer.id,
+            occurred_on=data.occurred_on,
+            amount=data.total,
+            note=data.items,
+            receipt_id=data.receipt_id,
+        ) or lines_of(session, saved.id) != [
+            LineOut(name=line.name, price=line.price) for line in data.lines or []
+        ]:
+            raise HTTPException(409, ID_USED)
+        out = entry_out(session, saved, recorder)
+        out = with_month_total(session, recorder.home_id, out)
+        return saved_out(session, saved, out, recorder), False
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
+    ready_attachment(
+        session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+    )
+    if is_receipt(session, data.receipt_id):
+        raise HTTPException(400, RECEIPT_USED)
+    staff = recorder.role in STAFF
+    shared, fund_id, source = spend(session, recorder.home_id, buyer.id, data, None)
+    entry = Entry(
+        id=data.id,
+        home_id=recorder.home_id,
+        kind=EntryKind.GROCERY,
+        occurred_on=data.occurred_on,
+        amount=data.total,
+        pocket_part=data.total - shared,
+        shared_from=source,
+        fund_id=fund_id,
+        member_id=buyer.id,
+        note=data.items,
+        receipt_id=data.receipt_id,
+        status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
+        created_by=recorder.id,
+    )
+    session.add(entry)
+    session.flush()
+    for position, line in enumerate(data.lines or []):
+        session.add(
+            EntryItem(
+                entry_id=entry.id, position=position, name=line.name, price=line.price
+            )
+        )
+    session.commit()
+    out = entry_out(session, entry, recorder)
+    out = with_month_total(session, recorder.home_id, out)
+    return saved_out(session, entry, out, recorder), True
+
+
+def edit_groceries(
+    session: Session,
+    editor: Membership,
+    entry_id: uuid.UUID,
+    data: GroceryEditIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Edit waiting groceries: they still wait (B41, FR-103).
+
+    The buyer never changes. The row is changed in place and its items
+    replaced; the history keeps the old and new values of what changed.
+
+    Args:
+        session: The database session.
+        editor: Their sender, the owner or a manager.
+        entry_id: The entry.
+        data: The groceries as they are now, and why.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for a member
+            editing another's; 409 for anything but waiting groceries; 400
+            as when they were saved: the buyer left, the date, the receipt,
+            not enough money.
+    """
+    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    if entry.created_by != editor.id and editor.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_EDIT)
+    if entry.kind != EntryKind.GROCERY:
+        raise HTTPException(409, GROCERIES_ONLY.format(what="edited"))
+    check_waiting(entry)
+    # The cap is checked again under the buyer's lock, as when saved (B22).
+    buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
+    if buyer.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    check_entry_date(session, editor.home_id, data.occurred_on, now, "Groceries")
+    if data.receipt_id != entry.receipt_id:
+        ready_attachment(
+            session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    shared, fund_id, source = spend(session, editor.home_id, buyer.id, data, entry)
+    old = edit_values(session, entry, lines_of(session, entry.id))
+    old_fund_id = entry.fund_id
+    entry.occurred_on, entry.amount = data.occurred_on, data.total
+    entry.pocket_part = data.total - shared
+    entry.shared_from, entry.fund_id = source, fund_id
+    entry.note, entry.receipt_id = data.items, data.receipt_id
+    lines = [LineOut(name=line.name, price=line.price) for line in data.lines or []]
+    new = edit_values(session, entry, lines)
+    changed = [field for field in new if new[field] != old[field]]
+    if changed:
+        replace_items(session, entry.id, lines)
+        # Its items aren't on its row: a new version for them too (B77).
+        entry.updated_at = now
+        session.add(entry)
+        history.record_change(
+            session,
+            home_id=entry.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.UPDATE,
+            old_values={field: old[field] for field in changed},
+            new_values={field: new[field] for field in changed},
+            reason=data.reason,
+        )
+    session.commit()
+    out = entry_page(session, entry, editor)
+    return saved_out(session, entry, out, editor, old_fund_id)
+
+
+def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[str, Any]:
+    """What an edit of groceries can change, as their history keeps it (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries.
+        lines: Their priced items.
+
+    Returns:
+        Each field an edit can change, by its ``EntryField`` name, as JSON;
+        money to the paisa, so ৳500 and ৳500.00 are no change.
+    """
+    return {
+        EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
+        EntryField.AMOUNT: f"{entry.amount:.2f}",
+        EntryField.ITEMS: entry.note,
+        EntryField.LINES: [
+            {"name": line.name, "price": f"{line.price:.2f}"} for line in lines
+        ],
+        EntryField.RECEIPT: str(entry.receipt_id),
+        EntryField.PAID_FROM: paid_from_of(session, entry),
+        EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
+    }
+
+
+def paid_from_of(session: Session, entry: Entry) -> str:
+    """Groceries' Paid from, as the form names it: "grocery_fund+pocket" (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries.
+
+    Returns:
+        The source, with "+pocket" when the buyer's pocket paid a part too.
+    """
+    if entry.shared_from is None:
+        return PaidFrom.POCKET
+    fund = session.get_one(Fund, entry.fund_id)
+    source = (
+        PaidFrom.GIVEN
+        if entry.shared_from == SharedFrom.GIVEN
+        else PaidFrom.HOME_FUND
+        if fund.kind == FundKind.HOME
+        else PaidFrom.GROCERY_FUND
+    )
+    return f"{source}+pocket" if entry.pocket_part else source
+
+
+def replace_items(session: Session, entry_id: uuid.UUID, lines: list[LineOut]) -> None:
+    """Replace waiting groceries' priced items with ``lines`` (B41).
+
+    Args:
+        session: The database session.
+        entry_id: The groceries.
+        lines: Their items now, in order.
+    """
+    for item in session.exec(select(EntryItem).where(EntryItem.entry_id == entry_id)):
+        session.delete(item)
+    session.flush()
+    for position, line in enumerate(lines):
+        session.add(
+            EntryItem(
+                entry_id=entry_id, position=position, name=line.name, price=line.price
+            )
+        )
+
+
+def spend(
+    session: Session,
+    home_id: uuid.UUID,
+    buyer_id: uuid.UUID,
+    data: GroceryFields,
+    own: Entry | None,
+) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
+    """What of groceries the buyer's shared cash pays, and from where (B19 to B33).
+
+    Called with the buyer's row locked, so two spends at once take turns
+    (B22).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        buyer_id: Who bought them.
+        data: The groceries, with Paid from.
+        own: The groceries being edited, whose cash the buyer has back for
+            them (B41); none for new ones.
+
+    Returns:
+        The shared part, its fund and which cash paid it; 0 and none for
+        groceries all from the pocket, a ৳0 shared part included (B21).
+
+    Raises:
+        HTTPException: 400 for more than the buyer has.
+    """
+    if data.paid_from == PaidFrom.POCKET:
+        return Decimal(0), None, None
+    kind = FundKind.HOME if data.paid_from == PaidFrom.HOME_FUND else FundKind.GROCERY
+    fund_id = fund_by_kind(session, home_id, kind).id
+    source = SharedFrom.GIVEN if data.paid_from == PaidFrom.GIVEN else SharedFrom.HELD
+    shared = shared_part(cash_for(session, fund_id, buyer_id, source, own), data)
+    if not shared:
+        return Decimal(0), None, None
+    return shared, fund_id, source
+
+
+def cash_for(
+    session: Session,
+    fund_id: uuid.UUID,
+    buyer_id: uuid.UUID,
+    source: SharedFrom,
+    own: Entry | None,
+) -> Decimal:
+    """What a buyer can spend of a fund's cash they hold or money given (B41).
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        buyer_id: The buyer.
+        source: The cash they hold, or the money given to them.
+        own: Groceries being edited: the part they paid from this cash
+            counts as not spent; none for new ones.
+
+    Returns:
+        The cash they can spend.
+    """
+    cash = (
+        given_cash(session, fund_id, buyer_id)
+        if source == SharedFrom.GIVEN
+        else held_cash(session, fund_id, buyer_id)
+    )
+    if own is not None and own.fund_id == fund_id and own.shared_from == source:
+        cash += own.amount - own.pocket_part
+    return cash
+
+
+def shared_part(cash: Decimal, data: GroceryFields) -> Decimal:
+    """How much of groceries the buyer's fund cash or money given pays (B20, B21, B27).
+
+    From it alone, all of it; with the pocket, the part asked for, or all
+    the buyer has, up to the total. Called with the buyer's row locked, so
+    two spends at once take turns (B22).
+
+    Args:
+        cash: What the buyer holds of the fund, or has left of money given.
+        data: The groceries.
+
+    Returns:
+        The shared part, 0 for none.
+
+    Raises:
+        HTTPException: 400 for more than the buyer has.
+    """
+    shared = data.total
+    if data.with_pocket:
+        shared = min(cash, data.total) if data.shared_part is None else data.shared_part
+    if shared > cash:
+        raise HTTPException(400, NOT_ENOUGH_MONEY)
+    return shared
+
+
+def check_entry_date(
+    session: Session, home_id: uuid.UUID, day: date, now: datetime, what: str
+) -> None:
+    """Refuse a day an entry can't be dated: after today, before the first month.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        day: The entry's day.
+        now: The current time.
+        what: What is dated, for the message: "Groceries", "Money put in",
+            "Money given", "A hand-back".
+
+    Raises:
+        HTTPException: 400 for either.
+    """
+    home = session.get_one(Home, home_id)
+    if day > home_today(session, home_id, now):
+        raise HTTPException(400, AFTER_TODAY.format(what=what))
+    if day < home.first_month:
+        first = month_text(home.first_month)
+        raise HTTPException(400, BEFORE_FIRST_MONTH.format(what=what, first=first))
+
+
+def record_fund_in(
+    session: Session, recorder: Membership, data: FundInIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Record money a member put into a fund, received by a holder (B16, B17).
+
+    It waits for the holder named, and counts in their cash only once they
+    confirm it.
+
+    Args:
+        session: The database session.
+        recorder: Who records it.
+        data: The money; ``member_id`` names who gave it and ``holder_id``
+            who got it, none for me.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    fund = get_fund(session, recorder.home_id, data.fund_id)
+    if fund.kind != FundKind.GROCERY:
+        raise HTTPException(400, GROCERY_FUND_ONLY)
+    # Two sends of one save wait for each other on the giver's row (NFR-08).
+    giver = get_member(
+        session, recorder.home_id, data.member_id or recorder.id, lock=True
+    )
+    if giver.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=giver.name))
+    holder = get_member(session, recorder.home_id, data.holder_id or recorder.id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.FUND_IN,
+            fund_id=data.fund_id,
+            member_id=giver.id,
+            holder_id=holder.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+            receipt_id=data.receipt_id,
+        ):
+            raise HTTPException(409, ID_USED)
+        out = entry_out(session, saved, recorder)
+        return saved_out(session, saved, out, recorder), False
+    if not holds_fund(session, holder, fund):
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+        )
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
+    ready_attachment(
+        session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+    )
+    if is_receipt(session, data.receipt_id):
+        raise HTTPException(400, RECEIPT_USED)
+    entry = Entry(
+        id=data.id,
+        home_id=recorder.home_id,
+        kind=EntryKind.FUND_IN,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=data.amount,
+        fund_id=fund.id,
+        member_id=giver.id,
+        holder_id=holder.id,
+        receipt_id=data.receipt_id,
+        # The holder who got it confirms it; recording it themselves is that.
+        status=EntryStatus.CONFIRMED
+        if holder.id == recorder.id
+        else EntryStatus.WAITING,
+        created_by=recorder.id,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, recorder)
+    return saved_out(session, entry, out, recorder), True
+
+
+def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
+    """Whether a member may hold a fund's cash (FR-65).
+
+    The owner and the managers always do; a member does while keeping it.
+
+    Args:
+        session: The database session.
+        member: The member.
+        fund: The fund.
+
+    Returns:
+        True for a current member who is staff or one of its current keepers.
+    """
+    if member.status != MembershipStatus.ACTIVE:
+        return False
+    if member.role in STAFF:
+        return True
+    link = session.exec(
+        select(FundKeeper).where(
+            FundKeeper.fund_id == fund.id,
+            FundKeeper.membership_id == member.id,
+            col(FundKeeper.ended_on).is_(None),
+        )
+    ).first()
+    return link is not None
+
+
+def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
+    """The cash of a fund a member holds now and can spend (BR-23).
+
+    Args:
+        session: The database session.
+        fund_id: The fund.
+        member_id: The holder.
+
+    Returns:
+        The cash, 0 with none.
+    """
+    return held_by_member(session, [fund_id], member_id)[fund_id, member_id]
+
+
+def held_by_member(
+    session: Session,
+    fund_ids: Sequence[uuid.UUID],
+    member_id: uuid.UUID | None = None,
+) -> Cash:
+    """The cash of funds each member holds now, summed from entries (BR-23).
+
+    In: money put in and handovers they received, once confirmed. Out: the
+    shared part of groceries they bought from it, the cash they hand over
+    and the grocery money they give, waiting or confirmed, so a waiting one
+    holds its cash at once and a rejected or withdrawn one gives it back.
+
+    Args:
+        session: The database session.
+        fund_ids: The funds.
+        member_id: Only this member, or everyone.
+
+    Returns:
+        The cash by fund and member, 0 with none.
+    """
+    # A move between the funds lands in its other fund.
+    lands_in = func.coalesce(Entry.to_fund_id, Entry.fund_id)
+    received = (
+        select(lands_in, Entry.holder_id, func.sum(Entry.amount))
+        .where(
+            lands_in.in_(fund_ids),
+            col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.HANDOVER]),
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+        .group_by(lands_in, col(Entry.holder_id))
+    )
+    gave = (
+        select(Entry.fund_id, Entry.holder_id, func.sum(Entry.amount))
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            Entry.kind == EntryKind.GIVE,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+        .group_by(col(Entry.fund_id), col(Entry.holder_id))
+    )
+    if member_id is not None:
+        received = received.where(Entry.holder_id == member_id)
+        gave = gave.where(Entry.holder_id == member_id)
+    held = no_cash()
+    for fund_id, holder_id, amount in session.exec(received):
+        held[fund_id, holder_id] += amount
+    for fund_id, holder_id, amount in session.exec(gave):
+        held[fund_id, holder_id] -= amount
+    spent = spent_by_member(session, fund_ids, SharedFrom.HELD, member_id)
+    for key, amount in spent.items():
+        held[key] -= amount
+    return held
+
+
+def spent_by_member(
+    session: Session,
+    fund_ids: Sequence[uuid.UUID],
+    source: SharedFrom,
+    member_id: uuid.UUID | None,
+) -> Cash:
+    """What members spent on groceries or handed over from funds.
+
+    Args:
+        session: The database session.
+        fund_ids: The funds.
+        source: From the cash they hold, or the money given to them.
+        member_id: Only this member, or everyone.
+
+    Returns:
+        The sums by fund and member, waiting ones included.
+    """
+    query = (
+        select(
+            Entry.fund_id,
+            Entry.member_id,
+            func.sum(Entry.amount - Entry.pocket_part),
+        )
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            col(Entry.kind).in_([EntryKind.GROCERY, EntryKind.HANDOVER]),
+            Entry.shared_from == source,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+        .group_by(col(Entry.fund_id), col(Entry.member_id))
+    )
+    if member_id is not None:
+        query = query.where(Entry.member_id == member_id)
+    return {(fund, member): amount for fund, member, amount in session.exec(query)}
+
+
+def no_cash() -> Cash:
+    """Cash by fund and member, to add up: ৳0 for everyone.
+
+    Returns:
+        The empty sums.
+    """
+    return defaultdict(lambda: Decimal("0.00"))
+
+
+def record_give(
+    session: Session, giver: Membership, data: GiveIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Give a shopper grocery money from the cash the giver holds (B25, B65).
+
+    Until the shopper confirms it, it stays in the giver's cash, locked.
+
+    Args:
+        session: The database session.
+        giver: The holder giving it.
+        data: The money and the shopper.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    fund = get_fund(session, giver.home_id, data.fund_id)
+    if fund.kind != FundKind.GROCERY:
+        raise HTTPException(400, GIVEN_FROM_GROCERY_FUND)
+    # Two gives at once, or two sends of one, wait for each other on the
+    # giver's row (NFR-08).
+    get_member(session, giver.home_id, giver.id, lock=True)
+    shopper = get_member(session, giver.home_id, data.member_id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=giver.home_id,
+            kind=EntryKind.GIVE,
+            fund_id=fund.id,
+            member_id=shopper.id,
+            holder_id=giver.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+        ):
+            raise HTTPException(409, ID_USED)
+        out = entry_out(session, saved, giver)
+        return saved_out(session, saved, out, giver), False
+    if not holds_fund(session, giver, fund):
+        raise HTTPException(403, NOT_A_GIVER)
+    if shopper.id == giver.id:
+        raise HTTPException(400, GIVE_TO_YOURSELF)
+    if shopper.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=shopper.name))
+    check_entry_date(session, giver.home_id, data.occurred_on, now, "Money given")
+    if data.amount > held_cash(session, fund.id, giver.id):
+        raise HTTPException(400, GIVE_MORE_THAN_HELD)
+    entry = Entry(
+        id=data.id,
+        home_id=giver.home_id,
+        kind=EntryKind.GIVE,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=Decimal(0),
+        # The giver's held cash pays it.
+        shared_from=SharedFrom.HELD,
+        fund_id=fund.id,
+        member_id=shopper.id,
+        holder_id=giver.id,
+        status=EntryStatus.WAITING,
+        created_by=giver.id,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, giver)
+    return saved_out(session, entry, out, giver), True
+
+
+def record_handover(
+    session: Session, sender: Membership, data: HandoverIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Hand cash to a holder of the fund, who confirms it (B28, B30).
+
+    The cash is the fund cash the sender holds, or money given them for
+    groceries handed back. Until the receiver confirms it, it stays with the
+    sender, locked: they can't spend it, and the receiver doesn't hold it
+    yet.
+
+    Args:
+        session: The database session.
+        sender: Who hands it over.
+        data: The money and the holder it goes to.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    fund = get_fund(session, sender.home_id, data.fund_id)
+    to_fund = data.to_fund_id and get_fund(session, sender.home_id, data.to_fund_id)
+    # The cash ends up in the other fund for a move between the funds.
+    receiving = to_fund or fund
+    source = SharedFrom(data.source.value)
+    # Two handovers at once, or two sends of one, wait for each other on the
+    # sender's row (NFR-08).
+    get_member(session, sender.home_id, sender.id, lock=True)
+    receiver = get_member(session, sender.home_id, data.holder_id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=sender.home_id,
+            kind=EntryKind.HANDOVER,
+            fund_id=fund.id,
+            to_fund_id=data.to_fund_id,
+            member_id=sender.id,
+            holder_id=receiver.id,
+            shared_from=source,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+        ):
+            raise HTTPException(409, ID_USED)
+        out = entry_out(session, saved, sender)
+        return saved_out(session, saved, out, sender), False
+    to_yourself = receiver.id == sender.id
+    if to_yourself and to_fund is None:
+        raise HTTPException(400, HAND_TO_YOURSELF)
+    if not holds_fund(session, receiver, receiving):
+        fund_words = FUND_WORDS[receiving.kind]
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=receiver.name, fund=fund_words)
+        )
+    what = "A handover" if source == SharedFrom.HELD else "A hand-back"
+    check_entry_date(session, sender.home_id, data.occurred_on, now, what)
+    cash = (
+        held_cash(session, fund.id, sender.id)
+        if source == SharedFrom.HELD
+        else given_cash(session, fund.id, sender.id)
+    )
+    if data.amount > cash:
+        raise HTTPException(400, SEND_MORE_THAN_HELD)
+    if data.receipt_id is not None:
+        ready_attachment(
+            session, sender.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    entry = Entry(
+        id=data.id,
+        home_id=sender.home_id,
+        kind=EntryKind.HANDOVER,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=Decimal(0),
+        shared_from=source,
+        fund_id=fund.id,
+        to_fund_id=data.to_fund_id,
+        member_id=sender.id,
+        holder_id=receiver.id,
+        receipt_id=data.receipt_id,
+        # Cash moved to yourself between the funds has nobody else to confirm it.
+        status=EntryStatus.CONFIRMED if to_yourself else EntryStatus.WAITING,
+        created_by=sender.id,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, sender)
+    return saved_out(session, entry, out, sender), True
+
+
+def still_holds(session: Session, member: Membership) -> Decimal:
+    """The money a member still has of the home's funds (B32, B70).
+
+    The cash they hold of any fund and the money given them for groceries
+    still left, locked in a give, a handover or a hand-back too; and what
+    waits for them to confirm, as the holder, the shopper or the member
+    whose money it is. Until it is ৳0 they can't be removed as a holder or
+    deactivated (FR-104).
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        The money, 0 with none.
+    """
+    fund_ids = session.exec(select(Fund.id).where(Fund.home_id == member.home_id)).all()
+    waiting = session.exec(
+        select(Entry).where(
+            Entry.home_id == member.home_id,
+            Entry.kind != EntryKind.GROCERY,
+            Entry.status == EntryStatus.WAITING,
+        )
+    )
+    return sum(
+        [
+            *held_by_member(session, fund_ids, member.id).values(),
+            *given_by_member(session, fund_ids, member.id).values(),
+            *(entry.amount for entry in waiting if keeps_here(entry, member.id)),
+        ],
+        Decimal("0.00"),
+    )
+
+
+def keeps_here(entry: Entry, member_id: uuid.UUID) -> bool:
+    """Whether a waiting entry keeps a member in the home until it is decided.
+
+    Args:
+        entry: Money put in, given or handed over, waiting.
+        member_id: The member.
+
+    Returns:
+        True for whose turn it is, for the holder money put in waits for
+        next, and for whose cash a give or handover locks.
+    """
+    if entry.kind == EntryKind.HANDOVER and entry.member_id == member_id:
+        return True
+    # A give's holder is its giver.
+    return member_id in (waits_for(entry), entry.holder_id)
+
+
+def check_holds_nothing(session: Session, member: Membership) -> None:
+    """Refuse to remove a holder who still has money of the funds (B32, FR-104).
+
+    Args:
+        session: The database session.
+        member: The holder being removed: as a keeper, a manager, or a member.
+
+    Raises:
+        HTTPException: 400 with how much they still hold.
+    """
+    held = still_holds(session, member)
+    if held:
+        raise HTTPException(
+            400, STILL_HOLDS.format(name=member.name, amount=taka_text(held))
+        )
+
+
+def taka_text(amount: Decimal) -> str:
+    """Money in a sentence: "1,000", or "1,000.50" with paisa.
+
+    Args:
+        amount: An amount in ৳.
+
+    Returns:
+        The amount with thousands separated, and paisa only when there are any.
+    """
+    text = f"{amount:,.2f}"
+    return text.removesuffix(".00")
+
+
+def same_entry(saved: Entry, **sent: object) -> bool:
+    """Whether a save sent again is the one already saved (NFR-08).
+
+    Args:
+        saved: The entry saved with the sent id.
+        **sent: Its columns as sent now: who, what, when and how much.
+
+    Returns:
+        True when every one of them matches the saved entry.
+    """
+    return all(getattr(saved, column) == value for column, value in sent.items())
+
+
+def given_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
+    """The money given to a shopper they can still spend (B27).
+
+    Args:
+        session: The database session.
+        fund_id: The fund it was given from.
+        member_id: The shopper.
+
+    Returns:
+        The money, 0 with none.
+    """
+    return given_by_member(session, [fund_id], member_id)[fund_id, member_id]
+
+
+def given_by_member(
+    session: Session,
+    fund_ids: Sequence[uuid.UUID],
+    member_id: uuid.UUID | None = None,
+) -> Cash:
+    """The money given to each shopper they can still spend (B27).
+
+    In: money given to them. Out: the shared part of groceries they paid
+    from it and what they hand back, waiting or confirmed, so a waiting
+    spend or hand-back holds it at once.
+
+    Args:
+        session: The database session.
+        fund_ids: The funds it was given from.
+        member_id: Only this shopper, or everyone.
+
+    Returns:
+        The money by fund and member, 0 with none.
+    """
+    got = (
+        select(Entry.fund_id, Entry.member_id, func.sum(Entry.amount))
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            Entry.kind == EntryKind.GIVE,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+        .group_by(col(Entry.fund_id), col(Entry.member_id))
+    )
+    if member_id is not None:
+        got = got.where(Entry.member_id == member_id)
+    given = no_cash()
+    for fund_id, shopper_id, amount in session.exec(got):
+        given[fund_id, shopper_id] += amount
+    spent = spent_by_member(session, fund_ids, SharedFrom.GIVEN, member_id)
+    for key, amount in spent.items():
+        given[key] -= amount
+    return given
+
+
+def lines_of(session: Session, entry_id: uuid.UUID) -> list[LineOut]:
+    """An entry's priced items, in order (B38).
+
+    Args:
+        session: The database session.
+        entry_id: The entry.
+
+    Returns:
+        Its items, none for items written out.
+    """
+    return lines_by_entry(session, [entry_id])[entry_id]
+
+
+def lines_by_entry(
+    session: Session, entry_ids: Sequence[uuid.UUID]
+) -> Mapping[uuid.UUID, list[LineOut]]:
+    """The priced items of many entries, read together (B62).
+
+    Args:
+        session: The database session.
+        entry_ids: The entries.
+
+    Returns:
+        Each entry's items in order, none for items written out.
+    """
+    items = session.exec(
+        select(EntryItem)
+        .where(col(EntryItem.entry_id).in_(entry_ids))
+        .order_by(col(EntryItem.position))
+    )
+    lines: dict[uuid.UUID, list[LineOut]] = defaultdict(list)
+    for item in items:
+        lines[item.entry_id].append(LineOut(name=item.name, price=item.price))
+    return lines
+
+
+def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
+    """An entry as ``viewer`` sees it.
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        The entry with its names.
+    """
+    [answer] = entries_out(session, [entry], viewer)
+    return answer
+
+
+def entries_out(
+    session: Session, entries: Sequence[Entry], viewer: Membership
+) -> list[EntryOut]:
+    """Entries as ``viewer`` sees them.
+
+    The names, funds and items are read for all of them together, so the
+    number of queries doesn't grow with the entries (B62).
+
+    Args:
+        session: The database session.
+        entries: The entries, all of the viewer's home.
+        viewer: Who is asking.
+
+    Returns:
+        The entries with their names, in the same order.
+    """
+    members = members_of(session, viewer.home_id)
+    funds = session.exec(select(Fund).where(Fund.home_id == viewer.home_id))
+    kinds = {fund.id: fund.kind for fund in funds}
+    lines = lines_by_entry(session, [entry.id for entry in entries])
+
+    def ref(member_id: uuid.UUID) -> MemberRef:
+        return MemberRef(id=member_id, name=members[member_id].name)
+
+    def turn_of(entry: Entry) -> MemberRef | None:
+        turn = waits_for(entry) if entry.status == EntryStatus.WAITING else None
+        return turn and ref(turn)
+
+    return [
+        EntryOut(
+            id=entry.id,
+            kind=entry.kind,
+            occurred_on=entry.occurred_on,
+            amount=entry.amount,
+            pocket_part=entry.pocket_part,
+            shared_part=entry.amount - entry.pocket_part,
+            shared_from=entry.shared_from,
+            fund=entry.fund_id and kinds[entry.fund_id],
+            to_fund=entry.to_fund_id and kinds[entry.to_fund_id],
+            member=ref(entry.member_id),
+            holder=entry.holder_id and ref(entry.holder_id),
+            note=entry.note,
+            lines=lines[entry.id],
+            receipt_id=entry.receipt_id,
+            status=entry.status,
+            created_by=members[entry.created_by].name,
+            created_by_role=members[entry.created_by].role,
+            created_at=entry.created_at,  # pyright: ignore[reportArgumentType]
+            updated_at=entry.updated_at,  # pyright: ignore[reportArgumentType]
+            decided_by=entry.decided_by and members[entry.decided_by].name,
+            decided_at=entry.decided_at,
+            reject_reason=entry.reject_reason,
+            reject_note=entry.reject_note,
+            delete_reason=entry.delete_reason,
+            delete_note=entry.delete_note,
+            waiting_for=turn_of(entry),
+            can_confirm=entry.status == EntryStatus.WAITING
+            and is_confirmer(entry, viewer),
+            can_withdraw=(
+                entry.status == EntryStatus.WAITING and entry.created_by == viewer.id
+            ),
+            can_edit=may_edit(entry, viewer),
+            can_delete=may_delete(entry, viewer),
+        )
+        for entry in entries
+    ]
+
+
+def may_edit(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may edit ``entry`` (B41, FR-103).
+
+    Waiting groceries, by their sender, the owner or a manager.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    return (
+        entry.kind == EntryKind.GROCERY
+        and entry.status == EntryStatus.WAITING
+        and (entry.created_by == viewer.id or viewer.role in STAFF)
+    )
+
+
+def may_delete(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may delete ``entry`` (B42, FR-96).
+
+    Groceries: the sender while they wait; the owner or a manager whatever
+    their status, once.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    if entry.kind != EntryKind.GROCERY or entry.status == EntryStatus.DELETED:
+        return False
+    if viewer.role in STAFF:
+        return True
+    return entry.created_by == viewer.id and entry.status == EntryStatus.WAITING
+
+
+def delete_entry(
+    session: Session,
+    deleter: Membership,
+    entry_id: uuid.UUID,
+    data: DeleteIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Delete groceries with a reason: they leave every total (B42, FR-96).
+
+    Soft: the row stays, deleted, with its page and history. Who confirmed
+    it before stays in the history.
+
+    Args:
+        session: The database session.
+        deleter: Its sender while it waits; the owner or a manager.
+        entry_id: The entry.
+        data: Why, and an optional note.
+        now: The current time.
+
+    Returns:
+        The deleted entry, with its history and its month's confirmed
+        groceries now (B37).
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for a member
+            deleting another's or a decided entry; 409 for one already
+            deleted, or anything but groceries.
+    """
+    entry = get_entry(session, deleter.home_id, entry_id, lock=True)
+    senders = entry.created_by == deleter.id and entry.status == EntryStatus.WAITING
+    if deleter.role not in STAFF and not senders:
+        raise HTTPException(403, NOT_YOUR_DELETE)
+    if entry.status == EntryStatus.DELETED:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+    if entry.kind != EntryKind.GROCERY:
+        raise HTTPException(409, GROCERIES_ONLY.format(what="deleted"))
+    # Read back from the database, the status is a plain string. A
+    # rejection's reason and note move to the history (CHECK `rejected`).
+    old_values = {
+        "status": str(entry.status),
+        "reject_reason": entry.reject_reason and str(entry.reject_reason),
+        "reject_note": entry.reject_note,
+    }
+    entry.status = EntryStatus.DELETED
+    entry.decided_by, entry.decided_at = deleter.id, now
+    entry.reject_reason, entry.reject_note = None, None
+    entry.delete_reason, entry.delete_note = data.reason, data.note
+    new_values = {
+        "status": EntryStatus.DELETED.value,
+        "delete_reason": data.reason.value,
+    }
+    if data.note:
+        new_values |= {"delete_note": data.note}
+    session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=deleter.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.DELETE,
+        old_values={key: value for key, value in old_values.items() if value},
+        new_values=new_values,
+    )
+    session.commit()
+    out = entry_page(session, entry, deleter)
+    out = with_month_total(session, deleter.home_id, out)
+    return saved_out(session, entry, out, deleter)
+
+
+def read_entry(session: Session, viewer: Membership, entry_id: uuid.UUID) -> EntryOut:
+    """One entry with its history, for its page (B40); deleted ones too.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking: any member of the home.
+        entry_id: The entry.
+
+    Returns:
+        The entry, with its history latest first.
+
+    Raises:
+        HTTPException: 404 for another home's entry or an unknown id.
+    """
+    entry = get_entry(session, viewer.home_id, entry_id)
+    return entry_page(session, entry, viewer)
+
+
+def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
+    """An entry as ``viewer`` sees it on its page (B40, B41).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        The entry, with its history latest first: its decisions and edits
+        from the change log, then its creation; its receipt's link and type
+        (B47); and, for one who may edit it, what its buyer can spend on it.
+    """
+    created = HistoryOut.model_validate(
+        {
+            "at": entry.created_at,
+            "by": session.get_one(Membership, entry.created_by).name,
+            "action": HistoryAction.CREATED,
+        }
+    )
+    changes = history.changes_of(session, entry.home_id, ChangeEntity.ENTRY, entry.id)
+    rows = [created, *(history_row(session, change) for change in changes)]
+    out = entry_out(session, entry, viewer)
+    spendable = spendable_on(session, entry) if out.can_edit else None
+    receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
+    return out.model_copy(
+        update={
+            "history": rows[::-1],
+            "spendable": spendable,
+            "receipt_url": file_url(entry.home_id, entry.receipt_id),
+            "receipt_type": receipt and receipt.content_type,
+        }
+    )
+
+
+def spendable_on(session: Session, entry: Entry) -> SpendableOut:
+    """What groceries' buyer can spend on them from each shared source (B41).
+
+    Args:
+        session: The database session.
+        entry: The groceries, whose own shared part counts as not spent.
+
+    Returns:
+        The grocery fund cash they hold, the money given to them, and the
+        home fund cash they hold.
+    """
+    grocery = fund_by_kind(session, entry.home_id, FundKind.GROCERY).id
+    home = fund_by_kind(session, entry.home_id, FundKind.HOME).id
+    buyer = entry.member_id
+    return SpendableOut(
+        grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, entry),
+        given=cash_for(session, grocery, buyer, SharedFrom.GIVEN, entry),
+        home_fund=cash_for(session, home, buyer, SharedFrom.HELD, entry),
+    )
+
+
+def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOut]:
+    """What each member can spend now from each shared source (B60).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The members with some, A to Z.
+    """
+    rows = session.exec(select(Fund).where(Fund.home_id == home_id))
+    funds = {fund.kind: fund.id for fund in rows}
+    grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
+    held = held_by_member(session, list(funds.values()))
+    given = given_by_member(session, list(funds.values()))
+    everyone = [
+        MemberSpendableOut(
+            member_id=member_id,
+            grocery_fund=held[grocery, member_id],
+            given=given[grocery, member_id],
+            home_fund=held[home, member_id],
+        )
+        for member_id in members_of(session, home_id)
+    ]
+    return [
+        each for each in everyone if each.grocery_fund + each.given + each.home_fund
+    ]
+
+
+def history_row(session: Session, change: ChangeLog) -> HistoryOut:
+    """One change of an entry as its history shows it (B40, B41).
+
+    A decision names its new status; an edit, the fields it changed.
+
+    Args:
+        session: The database session.
+        change: The change log row.
+
+    Returns:
+        The history row.
+    """
+    new = change.new_values or {}
+    row = {
+        "at": change.created_at,
+        "by": session.get_one(Membership, change.changed_by).name,
+    }
+    if "status" in new:
+        return HistoryOut.model_validate(
+            row
+            | {
+                "action": new["status"],
+                "reason": new.get("reject_reason") or new.get("delete_reason"),
+                "note": new.get("reject_note") or new.get("delete_note"),
+            }
+        )
+    if "member_confirmed_at" in new:
+        return HistoryOut.model_validate(row | {"action": HistoryAction.CONFIRMED})
+    old = change.old_values or {}
+    # In the form's order: JSONB doesn't keep the order the keys were saved in.
+    changes = [
+        {"field": field, "old": old.get(field), "new": new[field]}
+        for field in EntryField
+        if field in new
+    ]
+    return HistoryOut.model_validate(
+        row
+        | {"action": HistoryAction.EDITED, "changes": changes, "note": change.reason}
+    )
+
+
+def confirm_entry(
+    session: Session,
+    decider: Membership,
+    entry_id: uuid.UUID,
+    seen: ConfirmEntryIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Confirm a waiting entry: from now on it counts (B3).
+
+    Money put in that someone else recorded counts only after its holder's
+    confirmation too: the member's comes first and it goes on waiting (B68).
+    Nobody confirms what they didn't see: an edit since is refused (B77).
+
+    Args:
+        session: The database session.
+        decider: Whose turn it is.
+        entry_id: The entry.
+        seen: The version of it they saw.
+        now: The current time.
+
+    Returns:
+        The confirmed entry; groceries with their month's new total (B37).
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            confirmer; 409 for an entry no longer waiting or edited since.
+    """
+    entry = get_entry(session, decider.home_id, entry_id, lock=True)
+    check_confirmer(session, entry, decider)
+    check_waiting(entry)
+    if entry.updated_at != seen.updated_at:
+        raise HTTPException(409, ENTRY_EDITED)
+    if member_confirms_first(entry):
+        out = member_confirms(session, entry, decider, now)
+    else:
+        out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+    if entry.kind == EntryKind.GROCERY:
+        out = with_month_total(session, decider.home_id, out)
+    return saved_out(session, entry, out, decider)
+
+
+def saved_out(
+    session: Session,
+    entry: Entry,
+    out: EntryOut,
+    viewer: Membership,
+    old_fund_id: uuid.UUID | None = None,
+) -> SavedEntryOut:
+    """An entry just saved or decided, with what it changed (B61).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        out: The same entry, as ``viewer`` sees it.
+        viewer: Who changed it.
+        old_fund_id: The fund that paid it before an edit.
+
+    Returns:
+        The entry, its funds as ``home_funds`` answers them for its month,
+        and what each member can spend now; neither when no fund changed.
+    """
+    changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
+    funds = session.exec(
+        select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
+    ).all()
+    if not funds:
+        return SavedEntryOut(**dict(out), funds=None, spendable_by=None)
+    return SavedEntryOut(
+        **dict(out),
+        funds=funds_out(session, funds, viewer, month_start(entry.occurred_on)),
+        spendable_by=spendable_by(session, entry.home_id),
+    )
+
+
+def with_month_total(session: Session, home_id: uuid.UUID, entry: EntryOut) -> EntryOut:
+    """Groceries with their month's confirmed total, as it is now (B37).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        entry: Groceries just saved or confirmed.
+
+    Returns:
+        The same entry, with ``month_total``.
+    """
+    total = confirmed_groceries(session, home_id, month_start(entry.occurred_on))
+    return entry.model_copy(update={"month_total": total})
+
+
+def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
+    """A month's confirmed groceries: their whole amounts, every source (B5).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+
+    Returns:
+        The total, 0 with none.
+    """
+    total = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.home_id == home_id,
+            Entry.kind == EntryKind.GROCERY,
+            Entry.status == EntryStatus.CONFIRMED,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+    ).one()
+    return total or Decimal(0)
+
+
+def reject_entry(
+    session: Session,
+    decider: Membership,
+    entry_id: uuid.UUID,
+    data: RejectIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Reject a waiting entry with a reason: it never counts (B3).
+
+    Args:
+        session: The database session.
+        decider: The owner or a manager.
+        entry_id: The entry.
+        data: The reason and an optional note for the sender.
+        now: The current time.
+
+    Returns:
+        The rejected entry.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            confirmer; 409 for an entry no longer waiting.
+    """
+    entry = get_entry(session, decider.home_id, entry_id, lock=True)
+    check_confirmer(session, entry, decider)
+    out = decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
+    return saved_out(session, entry, out, decider)
+
+
+def get_entry(
+    session: Session, home_id: uuid.UUID, entry_id: uuid.UUID, *, lock: bool = False
+) -> Entry:
+    """One of the home's entries.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        entry_id: The entry.
+        lock: Lock it until the commit, so two decisions at the same moment
+            wait for each other and only one finds it waiting.
+
+    Returns:
+        The entry.
+
+    Raises:
+        HTTPException: 404 for another home's entry or an unknown id, so
+            nobody learns another home's entries exist.
+    """
+    query = select(Entry).where(Entry.id == entry_id, Entry.home_id == home_id)
+    if lock:
+        query = query.with_for_update()
+    entry = session.exec(query).first()
+    if entry is None:
+        raise HTTPException(404, ENTRY_NOT_FOUND)
+    return entry
+
+
+def check_confirmer(session: Session, entry: Entry, decider: Membership) -> None:
+    """Refuse anyone FR-75 doesn't let confirm or reject ``entry``.
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        decider: Who wants to confirm or reject it.
+
+    Raises:
+        HTTPException: 403 for anyone but the one it waits for; for
+            groceries, for a member and for its sender.
+    """
+    if entry.kind != EntryKind.GROCERY:
+        if decider.id != waits_for(entry):
+            turn = session.get_one(Membership, waits_for(entry))
+            refusal = NOT_THEIRS if member_confirms_first(entry) else NOT_RECEIVER
+            raise HTTPException(403, refusal.format(name=turn.name))
+        return
+    if decider.role not in STAFF:
+        raise HTTPException(403, NOT_CONFIRMER)
+    if entry.created_by == decider.id:
+        raise HTTPException(403, OWN_ENTRY)
+
+
+def member_confirms(
+    session: Session, entry: Entry, member: Membership, now: datetime
+) -> EntryOut:
+    """The member confirms money someone else put in for them (B68).
+
+    It goes on waiting, now for its holder.
+
+    Args:
+        session: The database session.
+        entry: The money put in.
+        member: Whose money it is.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
+    """
+    check_waiting(entry)
+    entry.member_confirmed_at = now
+    session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=member.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE,
+        old_values={"member_confirmed_at": None},
+        new_values={"member_confirmed_at": now.isoformat()},
+    )
+    session.commit()
+    return entry_page(session, entry, member)
+
+
+def check_waiting(entry: Entry) -> None:
+    """Refuse to decide an entry that is already decided.
+
+    Args:
+        entry: The entry.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
+    """
+    if entry.status != EntryStatus.WAITING:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+
+
+def decide(
+    session: Session,
+    entry: Entry,
+    decider: Membership,
+    status: EntryStatus,
+    now: datetime,
+    reason: RejectIn | None = None,
+) -> EntryOut:
+    """Save a decision on a waiting entry: who made it, when, and why.
+
+    The decision is kept in the history (FR-27, B11).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        decider: Who confirms, rejects or withdraws it.
+        status: The decision.
+        now: The current time.
+        reason: Why it is rejected, for a rejection.
+
+    Returns:
+        The decided entry, with its history.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
+    """
+    check_waiting(entry)
+    entry.status = status
+    entry.decided_by, entry.decided_at = decider.id, now
+    new_values = {"status": status.value}
+    if reason is not None:
+        entry.reject_reason, entry.reject_note = reason.reason, reason.note
+        new_values |= {"reject_reason": reason.reason.value}
+        if reason.note:
+            new_values |= {"reject_note": reason.note}
+    session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=decider.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE,
+        old_values={"status": EntryStatus.WAITING.value},
+        new_values=new_values,
+    )
+    session.commit()
+    return entry_page(session, entry, decider)
+
+
+def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
+    """The entries waiting for ``viewer`` to confirm, oldest first (B3).
+
+    Home's Needs you lists them.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+
+    Returns:
+        The waiting entries they may confirm; none for a member.
+    """
+    waiting = session.exec(
+        select(Entry)
+        .where(Entry.home_id == viewer.home_id, Entry.status == EntryStatus.WAITING)
+        .order_by(col(Entry.created_at), col(Entry.id))
+    )
+    mine = [entry for entry in waiting if is_confirmer(entry, viewer)]
+    return entries_out(session, mine, viewer)
+
+
+def entry_updates(
+    session: Session, viewer: Membership, now: datetime
+) -> list[EntryOut]:
+    """What someone else did with my entries, latest first (B44, B50).
+
+    Home's Your entries lists them until the Inbox (Phase 8).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        now: The current time.
+
+    Returns:
+        In the last ``ENTRY_UPDATES_DAYS``: the groceries someone else
+        recorded for them and the money put in its holder recorded for them,
+        and any of those, or the entries they sent, that someone else
+        rejected or deleted since; the latest first.
+    """
+    since = now - timedelta(days=ENTRY_UPDATES_DAYS)
+    decided = session.exec(
+        select(Entry).where(
+            Entry.home_id == viewer.home_id,
+            or_(
+                Entry.created_by == viewer.id,
+                and_(
+                    Entry.member_id == viewer.id,
+                    col(Entry.kind).in_(RECORDED_FOR_YOU),
+                ),
+            ),
+            col(Entry.status).in_(GONE),
+            Entry.decided_by != viewer.id,
+            col(Entry.decided_at) >= since,
+        )
+    ).all()
+    recorded = session.exec(
+        select(Entry).where(
+            Entry.home_id == viewer.home_id,
+            Entry.member_id == viewer.id,
+            Entry.created_by != viewer.id,
+            col(Entry.kind).in_(RECORDED_FOR_YOU),
+            # Anyone else's money put in asks them instead (B68).
+            or_(Entry.kind == EntryKind.GROCERY, Entry.created_by == Entry.holder_id),
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            col(Entry.created_at) >= since,
+        )
+    ).all()
+    # Ids are made in time order: the later of two at the same time first.
+    latest_first = sorted(
+        [*decided, *recorded],
+        key=lambda entry: (updated_at(entry), entry.id),
+        reverse=True,
+    )
+    return entries_out(session, latest_first, viewer)
+
+
+def updated_at(entry: Entry) -> datetime:
+    """When an update happened: its rejection or delete, else its recording.
+
+    Args:
+        entry: An entry on someone's updates.
+
+    Returns:
+        The time to sort it by.
+    """
+    when = entry.decided_at if entry.status in GONE else entry.created_at
+    # A saved entry has its recording time, and a rejected or deleted one
+    # its decision's.
+    assert when is not None
+    return when
+
+
+def waits_for(entry: Entry) -> uuid.UUID | None:
+    """Whose turn it is to confirm or reject an entry (FR-75, B67).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        The shopper given money (B65); the member whose money someone else
+        put in, until they confirm it (B68); else the holder who gets the
+        money; none for groceries, which any owner or manager confirms.
+    """
+    if entry.kind == EntryKind.GIVE or member_confirms_first(entry):
+        return entry.member_id
+    return entry.holder_id
+
+
+def member_confirms_first(entry: Entry) -> bool:
+    """Whether money put in still waits for the member whose money it is (B68).
+
+    Only money that neither they nor the holder recorded; a member who is
+    also the holder confirms once, as the holder (B69).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True until they confirm it.
+    """
+    return (
+        entry.kind == EntryKind.FUND_IN
+        and entry.member_confirmed_at is None
+        and entry.member_id != entry.holder_id
+        and entry.created_by not in (entry.member_id, entry.holder_id)
+    )
+
+
+def is_confirmer(entry: Entry, viewer: Membership) -> bool:
+    """Whether FR-75 lets ``viewer`` confirm or reject ``entry``.
+
+    Money given, put in or handed over: the one it waits for. Groceries: the
+    owner or a manager, never the one who sent them.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    if entry.kind != EntryKind.GROCERY:
+        return viewer.id == waits_for(entry)
+    return viewer.role in STAFF and entry.created_by != viewer.id
+
+
+def withdraw_entry(
+    session: Session, sender: Membership, entry_id: uuid.UUID, now: datetime
+) -> SavedEntryOut:
+    """Take back one's own waiting entry: it leaves every total (B4).
+
+    Args:
+        session: The database session.
+        sender: Who sent it.
+        entry_id: The entry.
+        now: The current time.
+
+    Returns:
+        The withdrawn entry.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for anyone but its
+            sender; 409 for an entry no longer waiting.
+    """
+    entry = get_entry(session, sender.home_id, entry_id, lock=True)
+    if entry.created_by != sender.id:
+        raise HTTPException(403, NOT_SENDER)
+    out = decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
+    return saved_out(session, entry, out, sender)
+
+
+def month_entries(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> EntriesOut:
+    """A month's entries for Expenses, latest first, with its total (B6).
+
+    Every member sees every entry of the home (the mission's openness);
+    deleted ones are left out (B42).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        The entries, the month's confirmed groceries, and the months offered.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    months = check_month(home.first_month, home_today(session, home.id, now), month)
+    entries = session.exec(
+        select(Entry)
+        .where(
+            Entry.home_id == home.id,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+            # A deleted entry is only on its own page (B42).
+            Entry.status != EntryStatus.DELETED,
+        )
+        .order_by(
+            col(Entry.occurred_on).desc(),
+            col(Entry.created_at).desc(),
+            col(Entry.id).desc(),
+        )
+    ).all()
+    return EntriesOut(
+        month=month,
+        months=months,
+        entries=entries_out(session, entries, viewer),
+        total=confirmed_groceries(session, home.id, month),
+        spendable_by=spendable_by(session, home.id),
+    )

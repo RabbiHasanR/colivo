@@ -1,0 +1,355 @@
+import Service, { service } from '@ember/service';
+import { tracked } from '@glimmer/tracking';
+import {
+  confirmEntry,
+  deleteEntry,
+  editEntry,
+  getEntries,
+  getEntry,
+  getEntryUpdates,
+  getWaitingEntries,
+  rejectEntry,
+  saveFundIn,
+  saveGive,
+  saveGroceries,
+  saveHandover,
+  withdrawEntry,
+  type EntriesMonth,
+  type DeleteFields,
+  type Entry,
+  type FundInFields,
+  type GiveFields,
+  type GroceryEditFields,
+  type GroceryFields,
+  type HandoverFields,
+  type RejectFields,
+  type SavedEntry,
+} from '../data/builders/entries';
+import type { Doc } from '../data/builders/request';
+import { ApiError } from '../utils/api-error';
+import { placeOf } from '../utils/entries';
+import { monthOf } from '../utils/months';
+import type FundsService from './funds';
+import type HomeSummaryService from './home-summary';
+import type Store from './store';
+
+// For components, which don't import the data layer.
+export type {
+  DeleteFields,
+  EntriesMonth,
+  Entry,
+  FundInFields,
+  GiveFields,
+  GroceryEditFields,
+  GroceryFields,
+  HandoverFields,
+  RejectFields,
+  RejectReason,
+} from '../data/builders/entries';
+
+/** Money recorded in the home (Phase 4): groceries in group 2. */
+export default class EntriesService extends Service {
+  @service declare funds: FundsService;
+  @service declare homeSummary: HomeSummaryService;
+  @service declare store: Store;
+
+  /** The month on Expenses: its entries, latest first, and its total (B6). */
+  @tracked month: EntriesMonth | null = null;
+
+  /**
+   * The entries waiting for me to confirm, oldest first: Needs you (B3).
+   * Plain copies of the cached records, so emptying the cache (choosing a
+   * home) never takes them off Home.
+   */
+  @tracked waiting: Entry[] = [];
+
+  /**
+   * My entries someone else rejected or deleted, latest first: Home's Your
+   * entries (B44). Plain copies, like `waiting`.
+   */
+  @tracked updates: Entry[] = [];
+
+  /** The entry on its page, with its history (B40); a plain copy. */
+  @tracked opened: Entry | null = null;
+
+  /** The month asked for when `month` was read: none for this month. */
+  private asked: string | undefined;
+
+  /** Read a month's entries (its 1st), or this month's (B6). */
+  async readMonth(month?: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry[]>>(
+      getEntries(month),
+    );
+    const meta = content.meta as Omit<EntriesMonth, 'entries'>;
+    this.asked = month;
+    this.month = { ...meta, entries: [...content.data] };
+  }
+
+  /**
+   * A month's entries for the Groceries tab: those on screen while Expenses
+   * is open on that month, as saves keep them up to date; else they are read.
+   */
+  async openMonth(month?: string): Promise<void> {
+    if (this.month && this.asked === month) return;
+    await this.readMonth(month);
+  }
+
+  /**
+   * What each member can spend now, for Home's Add groceries (B60): from
+   * this month's entries, which stay off screen.
+   */
+  async spendableBy(): Promise<EntriesMonth['spendable_by']> {
+    const { content } = await this.store.request<Doc<Entry[]>>(getEntries());
+    return (content.meta as Omit<EntriesMonth, 'entries'>).spendable_by;
+  }
+
+  /** Open an entry on its page, with its history (B40). */
+  async open(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
+    this.opened = { ...content.data };
+  }
+
+  /** Read the entries waiting for me (always from the API) for Home (B3). */
+  async readWaiting(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<Entry[]>>(getWaitingEntries());
+    this.waiting = this.store.plainList<Entry>('entry', content.data);
+  }
+
+  /** Read my updates (always from the API) for Home's Your entries (B44). */
+  async readUpdates(): Promise<void> {
+    const { content } =
+      await this.store.request<Doc<Entry[]>>(getEntryUpdates());
+    this.updates = this.store.plainList<Entry>('entry', content.data);
+  }
+
+  /**
+   * Confirm a waiting entry (B3): it counts from now, and the month on
+   * screen takes the answer's total (B37). Home's summary, if shown, is
+   * read again (B58). One edited or decided since it was shown is refused
+   * (409) and shown as it is now (B77).
+   *
+   * @param seen The entry as it is on screen.
+   */
+  async confirm(seen: Entry): Promise<void> {
+    let confirmed: SavedEntry;
+    try {
+      const { content } = await this.store.request<Doc<SavedEntry>>(
+        confirmEntry(seen),
+      );
+      confirmed = content.data;
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'conflict') {
+        await this.showAsItIsNow(seen.id);
+      }
+      throw error;
+    }
+    this.showOpened(confirmed);
+    this.leaveWaiting(seen.id);
+    await Promise.all([
+      this.fundsChanged(confirmed),
+      this.homeSummary.changed(),
+    ]);
+    this.totalsChanged();
+    this.showTotal(confirmed);
+  }
+
+  /**
+   * Reject a waiting entry (B3): it counts nowhere, so nothing is read
+   * again; its answer updates the entry where it is shown.
+   */
+  async reject(id: string, fields: RejectFields): Promise<void> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      rejectEntry(id, fields),
+    );
+    this.showOpened(content.data);
+    this.leaveWaiting(id);
+    await this.fundsChanged(content.data);
+  }
+
+  /**
+   * Withdraw my own waiting entry (B4): it counts nowhere, so nothing is
+   * read again; its answer updates the entry where it is shown.
+   */
+  async withdraw(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      withdrawEntry(id),
+    );
+    this.showOpened(content.data);
+    await this.fundsChanged(content.data);
+  }
+
+  /** Read an entry again where it is shown: its page, Needs you, its month. */
+  private async showAsItIsNow(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
+    const now = { ...content.data };
+    this.showOpened(now);
+    this.waiting = this.waiting.map((each) => (each.id === id ? now : each));
+  }
+
+  /** The entry on its page takes an answer about it, history included (B40). */
+  private showOpened(entry: Entry): void {
+    if (this.opened?.id === entry.id) this.opened = { ...entry };
+  }
+
+  /** The month on screen takes the total an answer about it gives (B37). */
+  private showTotal(entry: Entry): void {
+    const { month } = this;
+    if (entry.month_total && month?.month === monthOf(entry.occurred_on)) {
+      this.month = { ...month, total: entry.month_total };
+    }
+  }
+
+  /** An entry leaves the month on screen, here and in the cache. */
+  private leaveMonth(id: string): void {
+    const { month } = this;
+    if (!month?.entries.some((each) => each.id === id)) return;
+    this.store.removeFromList(getEntries(this.asked), 'entry', id);
+    this.month = {
+      ...month,
+      entries: month.entries.filter((each) => each.id !== id),
+    };
+  }
+
+  /** A decided entry no longer waits for me. */
+  private leaveWaiting(id: string): void {
+    this.store.removeFromList(getWaitingEntries(), 'entry', id);
+    this.waiting = this.waiting.filter((each) => each.id !== id);
+  }
+
+  /** Record groceries (B1, B2): Home's summary, if shown, is read again. */
+  async saveGroceries(fields: GroceryFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveGroceries(fields),
+    );
+    const saved = content.data;
+    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
+    this.showSaved(saved);
+    if (saved.status === 'confirmed') this.totalsChanged();
+    return saved;
+  }
+
+  /**
+   * Edit waiting groceries (B41): they still wait, so no total changes.
+   * The entry moves to its new place in the month on screen (or out of
+   * it), and its page shows the answer, with no read.
+   */
+  async edit(id: string, fields: GroceryEditFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      editEntry(id, fields),
+    );
+    const edited = content.data;
+    this.showOpened(edited);
+    this.leaveMonth(id);
+    this.showSaved(edited);
+    await this.fundsChanged(edited);
+    return edited;
+  }
+
+  /**
+   * Delete groceries with a reason (B42): they leave the month on screen
+   * and Needs you, the month takes the answer's total, and Meals, the
+   * months and any fund they spent from are read again when next shown.
+   * Their page shows them deleted.
+   */
+  async delete(id: string, fields: DeleteFields): Promise<void> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      deleteEntry(id, fields),
+    );
+    const deleted = content.data;
+    this.showOpened(deleted);
+    this.leaveWaiting(id);
+    this.leaveMonth(id);
+    await this.fundsChanged(deleted);
+    this.totalsChanged();
+    this.showTotal(deleted);
+  }
+
+  /**
+   * Record money put in the grocery fund (B16, B17): the funds list it, and
+   * Home's I paid counts it (B58).
+   */
+  async putMoneyIn(fields: FundInFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveFundIn(fields),
+    );
+    await Promise.all([
+      this.fundsChanged(content.data),
+      this.homeSummary.changed(),
+    ]);
+    return content.data;
+  }
+
+  /**
+   * Give a shopper grocery money (B25): it is locked with the giver until
+   * the shopper confirms it (B65).
+   */
+  async give(fields: GiveFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveGive(fields),
+    );
+    await this.fundsChanged(content.data);
+    return content.data;
+  }
+
+  /**
+   * Hand cash to a holder (B30, B31), or a shopper's leftover back (B28):
+   * it is locked with the sender at once.
+   */
+  async handOver(fields: HandoverFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveHandover(fields),
+    );
+    await this.fundsChanged(content.data);
+    return content.data;
+  }
+
+  /**
+   * A save that moved a fund's cash answers with it (B61): the month on
+   * screen says what each member can spend now, and so do the funds. The
+   * cached months are read again when next shown.
+   */
+  private async fundsChanged(saved: SavedEntry): Promise<void> {
+    const { funds, spendable_by } = saved;
+    if (!funds || !spendable_by) return;
+    this.store.markStale('entry');
+    if (this.month) this.month = { ...this.month, spendable_by };
+    await this.funds.showSaved(funds, monthOf(saved.occurred_on));
+  }
+
+  /**
+   * A confirmed entry changes its month's total and cost per meal (B2, B5):
+   * the months read and Meals are read again when next shown (B37).
+   */
+  private totalsChanged(): void {
+    this.store.markStale('entry');
+    this.store.markStale('meal-month');
+  }
+
+  /**
+   * Saved groceries go in the month on screen in their place, here and in
+   * the cache, with no read (B1, B37); a confirmed one brings the month's
+   * new total. Dated in another month, the cached months are read again
+   * when next opened.
+   */
+  private showSaved(entry: Entry): void {
+    const { month } = this;
+    if (!month || month.month !== monthOf(entry.occurred_on)) {
+      this.store.markStale('entry');
+      return;
+    }
+    const index = placeOf(entry, month.entries);
+    this.store.addToList(getEntries(this.asked), 'entry', entry.id, index);
+    this.month = {
+      ...month,
+      entries: month.entries.toSpliced(index, 0, entry),
+      total: entry.month_total ?? month.total,
+    };
+  }
+}
+
+declare module '@ember/service' {
+  interface Registry {
+    entries: EntriesService;
+  }
+}

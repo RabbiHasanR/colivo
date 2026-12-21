@@ -1,0 +1,5102 @@
+import threading
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from sqlalchemy import Engine, event, text
+from sqlmodel import Session, col, select
+from starlette.exceptions import HTTPException
+
+from app.modules.accounts.models import Membership, MembershipStatus, Role
+from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
+from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes.models import Home
+from app.modules.ledger import service
+from app.modules.ledger.models import (
+    DeleteReason,
+    Entry,
+    EntryKind,
+    EntryStatus,
+    FundKeeper,
+    FundKind,
+    RejectReason,
+    SharedFrom,
+)
+from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
+    DeleteIn,
+    EntryOut,
+    FundInIn,
+    GiveIn,
+    GroceryEditIn,
+    GroceryIn,
+    HandoverFrom,
+    HandoverIn,
+    HistoryAction,
+    HolderRole,
+    KeepersIn,
+    LineIn,
+    MemberRef,
+    PaidFrom,
+    RejectIn,
+    SavedEntryOut,
+    SpendableOut,
+)
+from tests.accounts.test_api import member_of_old_fort
+from tests.conftest import MovableClock, a_file, new_member
+from tests.ledger.conftest import Funds
+from tests.meals.conftest import TODAY, Flat
+
+
+def a_receipt(session: Session, uploader: Membership) -> Attachment:
+    """A ready receipt photo ``uploader`` uploaded (no bytes stored)."""
+    return a_file(session, uploader, purpose=AttachmentPurpose.RECEIPT)
+
+
+def groceries(receipt: Attachment, **changes: Any) -> GroceryIn:
+    """৳450 of potatoes, onions and eggs bought today from my pocket, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "amount": Decimal("450.00"),
+        "items": "Potatoes, onions, eggs",
+        "receipt_id": receipt.id,
+        "paid_from": PaidFrom.POCKET,
+    }
+    return GroceryIn(**(fields | changes))
+
+
+def test_a_members_groceries_wait_for_the_owner_or_a_manager(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) bought ৳450 of potatoes, onions and eggs today
+    WHEN  he records them with his receipt
+    THEN  they wait for the owner or a manager, all from his pocket, bought
+          and entered by him
+    """
+    receipt = a_receipt(session, flat.maruf)
+
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+
+    assert entry.status == EntryStatus.WAITING
+    assert (entry.amount, entry.pocket_part) == (Decimal("450.00"), Decimal("450.00"))
+    assert (entry.member.name, entry.created_by) == ("Maruf", "Maruf")
+    assert (entry.note, entry.occurred_on) == (
+        "Potatoes, onions, eggs",
+        date(2026, 11, 21),
+    )
+
+
+@pytest.mark.parametrize("recorder_name", ["rabbi", "hijam"])
+@pytest.mark.parametrize("buyer_name", ["themselves", "maruf"])
+def test_the_owners_and_a_managers_groceries_are_saved_confirmed(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    recorder_name: str,
+    buyer_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) or Hijam (manager)
+    WHEN  they record ৳450 of groceries bought by themselves or by Maruf
+    THEN  the entry is saved confirmed at once, bought by that member and
+          entered by them, with nobody deciding it later
+    """
+    recorder: Membership = getattr(flat, recorder_name)
+    buyer = recorder if buyer_name == "themselves" else flat.maruf
+
+    entry, _ = service.record_groceries(
+        session,
+        recorder,
+        groceries(a_receipt(session, recorder), member_id=buyer.id),
+        clock(),
+    )
+
+    assert entry.status == EntryStatus.CONFIRMED
+    assert (entry.member.name, entry.created_by) == (buyer.name, recorder.name)
+    assert (entry.decided_by, entry.decided_at) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("recorder_name", "again", "month_total"),
+    [
+        ("rabbi", False, Decimal("800.00")),
+        ("maruf", False, Decimal("300.00")),
+        ("rabbi", True, Decimal("800.00")),
+    ],
+    ids=["confirmed", "waiting", "sent again"],
+)
+def test_saving_groceries_answers_their_months_confirmed_total(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    recorder_name: str,
+    again: bool,
+    month_total: Decimal,
+) -> None:
+    """
+    GIVEN ৳300 of groceries already confirmed in November
+    WHEN  Rabbi (owner) saves ৳500 more, confirmed; or Maruf saves ৳500,
+          waiting; or Rabbi's save is sent a second time
+    THEN  the answer carries November's confirmed groceries after it:
+          ৳800, ৳300 and ৳800
+    """
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal("300.00")),
+        clock(),
+    )
+    recorder: Membership = getattr(flat, recorder_name)
+    data = groceries(a_receipt(session, recorder), amount=Decimal("500.00"))
+    if again:
+        service.record_groceries(session, recorder, data, clock())
+
+    entry, _ = service.record_groceries(session, recorder, data, clock())
+
+    assert entry.month_total == month_total
+
+
+def three_items() -> list[LineIn]:
+    """Rice ৳300, Oil ৳180.50 and Chicken ৳420: ৳900.50 in all."""
+    return [
+        LineIn(name="Rice", price=Decimal("300")),
+        LineIn(name="Oil", price=Decimal("180.50")),
+        LineIn(name="Chicken", price=Decimal("420")),
+    ]
+
+
+def test_groceries_as_priced_items_are_saved_with_their_sum(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf bought Rice for ৳300, Oil for ৳180.50 and Chicken for ৳420
+    WHEN  he records them as three priced items
+    THEN  the entry's amount and pocket part are ৳900.50, the items are kept
+          in that order, and there is no note
+    """
+    data = groceries(
+        a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.amount, entry.pocket_part) == (Decimal("900.50"), Decimal("900.50"))
+    assert [(line.name, line.price) for line in entry.lines] == [
+        ("Rice", Decimal("300.00")),
+        ("Oil", Decimal("180.50")),
+        ("Chicken", Decimal("420.00")),
+    ]
+    assert entry.note is None
+
+
+def test_groceries_for_a_member_who_left_are_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has left the home (deactivated)
+    WHEN  Rabbi (owner) records groceries bought by Maruf
+    THEN  it is refused with 400 "Maruf isn't a current member.", and nothing
+          is saved
+    """
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf isn't a current member.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def maruf_waiting(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
+    """Maruf's ৳450 of groceries today, waiting; the entry's id."""
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    return entry.id
+
+
+def confirm(
+    session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
+) -> SavedEntryOut:
+    """``decider`` confirms the entry as it is now."""
+    # Only its version, so the service still reads the entry itself afresh.
+    version = select(Entry.updated_at).where(Entry.id == entry_id)
+    updated_at = session.exec(version).one()
+    assert updated_at is not None
+    seen = ConfirmEntryIn(updated_at=updated_at)
+    return service.confirm_entry(session, decider, entry_id, seen, now)
+
+
+def test_confirming_a_waiting_entry_makes_it_count(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) confirms them
+    THEN  they are confirmed by Rabbi, now, and November's confirmed
+          groceries are ৳450
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = confirm(session, flat.rabbi, entry_id, clock())
+
+    assert entry.status == EntryStatus.CONFIRMED
+    assert (entry.decided_by, entry.decided_at) == ("Rabbi Hasan", clock())
+    assert service.confirmed_groceries(
+        session, flat.home_id, date(2026, 11, 1)
+    ) == Decimal("450.00")
+
+
+def test_confirming_groceries_answers_the_new_total_of_their_month(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; ৳300 of groceries bought on
+          31 Oct and ৳1,000 bought on 1 Nov are confirmed; Maruf's ৳450
+          bought on 31 Oct waits
+    WHEN  Rabbi (owner) confirms Maruf's today, 21 Nov
+    THEN  the answer carries October's confirmed groceries, ৳750, not
+          November's
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(date(2026, 10, 31), 300), (date(2026, 11, 1), 1000)]:
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi), occurred_on=day, amount=Decimal(amount)
+            ),
+            clock(),
+        )
+    marufs, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), occurred_on=date(2026, 10, 31)),
+        clock(),
+    )
+
+    confirmed = confirm(session, flat.rabbi, marufs.id, clock())
+
+    assert confirmed.month_total == Decimal("750.00")
+
+
+def test_rejecting_keeps_the_reason_and_the_note(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Hijam (manager) rejects them: the amount doesn't match, "Receipt
+          shows ৳400"
+    THEN  they are rejected by Hijam, now, with that reason and note
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.reject_entry(
+        session,
+        flat.hijam,
+        entry_id,
+        RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳400"),
+        clock(),
+    )
+
+    assert entry.status == EntryStatus.REJECTED
+    assert (entry.decided_by, entry.decided_at) == ("Hijam Shusil", clock())
+    assert (entry.reject_reason, entry.reject_note) == (
+        RejectReason.AMOUNT_MISMATCH,
+        "Receipt shows ৳400",
+    )
+
+
+def test_a_manager_never_confirms_an_entry_they_sent(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait, and then he is made a manager
+    WHEN  Maruf confirms them himself
+    THEN  it is refused with 403 "Someone else confirms your own entry.", and
+          they still wait
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    flat.maruf.role = Role.MANAGER
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, flat.maruf, entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Someone else confirms your own entry.",
+    )
+    assert session.get_one(Entry, entry_id).status == EntryStatus.WAITING
+
+
+def test_entries_waiting_for_me_are_the_ones_i_can_confirm_oldest_first(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf sent ৳450 of groceries, then ৳120 of bread; Rabbi (owner)
+          recorded his own ৳300, confirmed at once
+    WHEN  Rabbi, then Maruf, read the entries waiting for them
+    THEN  Rabbi gets Maruf's two, oldest first, each his to confirm; Maruf,
+          who confirms nothing, gets none
+    """
+    first = maruf_waiting(session, flat, clock)
+    second, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), amount=Decimal(120), items="Bread"),
+        clock(),
+    )
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(300)),
+        clock(),
+    )
+
+    for_rabbi = service.waiting_for(session, flat.rabbi)
+    for_maruf = service.waiting_for(session, flat.maruf)
+
+    assert [entry.id for entry in for_rabbi] == [first, second.id]
+    assert all(entry.can_confirm for entry in for_rabbi)
+    assert for_maruf == []
+
+
+def test_the_sender_withdraws_their_waiting_entry(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Maruf withdraws them
+    THEN  they are withdrawn by Maruf, now, and nobody can confirm them
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+    assert entry.status == EntryStatus.WITHDRAWN
+    assert (entry.decided_by, entry.decided_at) == ("Maruf", clock())
+    assert service.waiting_for(session, flat.rabbi) == []
+
+
+@pytest.mark.parametrize("decision", ["waiting", "rejected", "withdrawn"])
+def test_waiting_rejected_and_withdrawn_groceries_count_nowhere(
+    session: Session, flat: Flat, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today are waiting, rejected or withdrawn
+    WHEN  November's confirmed groceries are summed
+    THEN  they come to ৳0
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    if decision == "rejected":
+        service.reject_entry(
+            session,
+            flat.rabbi,
+            entry_id,
+            RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
+            clock(),
+        )
+    if decision == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+    total = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
+
+    assert total == 0
+
+
+def test_groceries_count_in_the_month_of_their_date(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Rabbi (owner) recorded ৳100 of
+          groceries bought on 31 Oct and ৳200 bought on 1 Nov
+    WHEN  October's and November's confirmed groceries are summed
+    THEN  October has ৳100 and November ৳200
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(date(2026, 10, 31), 100), (date(2026, 11, 1), 200)]:
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi),
+                occurred_on=day,
+                amount=Decimal(amount),
+            ),
+            clock(),
+        )
+
+    october = service.confirmed_groceries(session, flat.home_id, date(2026, 10, 1))
+    november = service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1))
+
+    assert (october, november) == (Decimal(100), Decimal(200))
+
+
+@pytest.mark.parametrize("listed_by", ["the month's entries", "waiting for me"])
+def test_a_months_and_the_waiting_entries_carry_their_items(
+    session: Session, flat: Flat, clock: MovableClock, listed_by: str
+) -> None:
+    """
+    GIVEN Maruf recorded Rice ৳300, Oil ৳180.50 and Chicken ৳420 as priced
+          items, waiting
+    WHEN  Rabbi (owner) reads November's entries, or the entries waiting for
+          him
+    THEN  the entry lists its three items in order
+    """
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+        ),
+        clock(),
+    )
+
+    if listed_by == "waiting for me":
+        [entry] = service.waiting_for(session, flat.rabbi)
+    else:
+        [entry] = service.month_entries(
+            session, flat.rabbi, date(2026, 11, 1), clock()
+        ).entries
+
+    assert [line.name for line in entry.lines] == ["Rice", "Oil", "Chicken"]
+
+
+def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Rabbi (owner) recorded ৳100 on
+          31 Oct, ৳200 on 1 Nov and ৳50 on 20 Nov; Maruf sent ৳450 today
+          (21 Nov), waiting
+    WHEN  Maruf reads November's entries
+    THEN  he gets the three November ones, latest first, with ৳250 of
+          confirmed groceries, and October and November to choose from
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    for day, amount in [(31, 100), (1, 200), (20, 50)]:
+        month = 10 if day == 31 else 11
+        service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi),
+                occurred_on=date(2026, month, day),
+                amount=Decimal(amount),
+            ),
+            clock(),
+        )
+    maruf_waiting(session, flat, clock)
+
+    listed = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [(each.occurred_on.day, each.amount) for each in listed.entries] == [
+        (21, Decimal(450)),
+        (20, Decimal(50)),
+        (1, Decimal(200)),
+    ]
+    assert listed.total == Decimal(250)
+    assert listed.months == [date(2026, 10, 1), date(2026, 11, 1)]
+
+
+def test_a_receipt_already_on_an_entry_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded ৳450 of groceries with his receipt
+    WHEN  he records other groceries with the same receipt
+    THEN  it is refused with 400 "That receipt is already on another entry."
+    """
+    receipt = a_receipt(session, flat.maruf)
+    service.record_groceries(session, flat.maruf, groceries(receipt), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session, flat.maruf, groceries(receipt, items="Bread"), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "That receipt is already on another entry.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            {"status": AttachmentStatus.PENDING},
+            "The file hasn't arrived; upload it again.",
+        ),
+        (
+            {"purpose": AttachmentPurpose.PROFILE_PHOTO},
+            "That file was uploaded for something else.",
+        ),
+    ],
+    ids=["not uploaded", "a profile photo"],
+)
+def test_a_receipt_not_uploaded_or_for_something_else_is_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    changes: dict[str, Any],
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf started a receipt upload that never arrived, or uploaded a
+          profile photo
+    WHEN  he records groceries with it as the receipt
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    receipt = a_file(
+        session, flat.maruf, **({"purpose": AttachmentPurpose.RECEIPT} | changes)
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, groceries(receipt), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        (date(2026, 11, 22), "Groceries can't be dated after today."),
+        (date(2026, 10, 31), "Groceries can be recorded from November 2026."),
+    ],
+    ids=["tomorrow", "before the first month"],
+)
+def test_groceries_dated_in_the_future_or_before_the_first_month_are_refused(
+    session: Session, flat: Flat, clock: MovableClock, day: date, message: str
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf records groceries dated tomorrow, or 31 Oct
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            flat.maruf,
+            groceries(a_receipt(session, flat.maruf), occurred_on=day),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_a_save_sent_twice_is_saved_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries, and the answer was lost
+    WHEN  his phone sends the same save again
+    THEN  it answers the saved entry, not saved again, and there is one entry
+    """
+    sent = groceries(a_receipt(session, flat.maruf))
+    first, _ = service.record_groceries(session, flat.maruf, sent, clock())
+
+    again, saved_now = service.record_groceries(session, flat.maruf, sent, clock())
+
+    assert (again, saved_now) == (first, False)
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize("sent_again", ["the same items", "other items"])
+def test_priced_items_sent_again_answer_the_saved_entry_unless_they_differ(
+    session: Session, flat: Flat, clock: MovableClock, sent_again: str
+) -> None:
+    """
+    GIVEN Maruf saved Rice ৳300, Oil ৳180.50 and Chicken ৳420 as priced items
+    WHEN  the save is sent again with the same items, or with Rice ৳480.50
+          and Chicken ৳420 (the same ৳900.50 total)
+    THEN  the same items answer the saved entry, saved once; other items are
+          refused with 409, and the saved items stay
+    """
+    receipt = a_receipt(session, flat.maruf)
+    first = groceries(receipt, amount=None, items=None, lines=three_items())
+    saved, _ = service.record_groceries(session, flat.maruf, first, clock())
+    lines = (
+        three_items()
+        if sent_again == "the same items"
+        else [
+            LineIn(name="Rice", price=Decimal("480.50")),
+            LineIn(name="Chicken", price=Decimal("420")),
+        ]
+    )
+    again = first.model_copy(update={"lines": lines})
+
+    if sent_again == "the same items":
+        answered, saved_now = service.record_groceries(
+            session, flat.maruf, again, clock()
+        )
+        assert (answered, saved_now) == (saved, False)
+    else:
+        with pytest.raises(HTTPException) as refused:
+            service.record_groceries(session, flat.maruf, again, clock())
+        assert refused.value.status_code == 409
+    assert len(service.lines_of(session, saved.id)) == 3
+
+
+@pytest.mark.parametrize("whose", ["other values", "another home's"])
+def test_an_id_already_used_for_something_else_is_refused(
+    session: Session, flat: Flat, clock: MovableClock, whose: str
+) -> None:
+    """
+    GIVEN Maruf saved ৳450 of groceries; Karim, in "Old Fort", saved some too
+    WHEN  Maruf sends ৳500 with his entry's id, or groceries with Karim's id
+    THEN  it is refused with 409 "That entry was already saved with other
+          details.", and nothing changes
+    """
+    first, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    karim = member_of_old_fort(session)
+    karims, _ = service.record_groceries(
+        session, karim, groceries(a_receipt(session, karim)), clock()
+    )
+    used = first.id if whose == "other values" else karims.id
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            flat.maruf,
+            groceries(a_receipt(session, flat.maruf), id=used, amount=Decimal(500)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    assert session.get_one(Entry, used).amount == Decimal(450)
+
+
+@pytest.mark.parametrize(
+    ("decision", "who", "new_values"),
+    [
+        ("confirm", "rabbi", {"status": "confirmed"}),
+        (
+            "reject",
+            "rabbi",
+            {
+                "status": "rejected",
+                "reject_reason": "amount_mismatch",
+                "reject_note": "Receipt shows ৳400",
+            },
+        ),
+        ("withdraw", "maruf", {"status": "withdrawn"}),
+    ],
+)
+def test_every_decision_is_kept_in_history(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    decision: str,
+    who: str,
+    new_values: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) confirms or rejects them, or Maruf withdraws them
+    THEN  the history has one change to the entry, by them: from waiting to
+          the decision, with the reason and note of a rejection
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    decider: Membership = getattr(flat, who)
+
+    if decision == "confirm":
+        confirm(session, decider, entry_id, clock())
+    if decision == "reject":
+        service.reject_entry(
+            session,
+            decider,
+            entry_id,
+            RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳400"),
+            clock(),
+        )
+    if decision == "withdraw":
+        service.withdraw_entry(session, decider, entry_id, clock())
+
+    [change] = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.ENTRY)
+    ).all()
+    assert (change.entity_id, change.action, change.changed_by) == (
+        entry_id,
+        ChangeAction.UPDATE,
+        decider.id,
+    )
+    assert (change.old_values, change.new_values) == ({"status": "waiting"}, new_values)
+
+
+def keepers(*members: Membership) -> KeepersIn:
+    """A fund's new keepers: these members."""
+    return KeepersIn(membership_ids=[member.id for member in members])
+
+
+def links_of(session: Session, fund_id: uuid.UUID) -> list[FundKeeper]:
+    """Every keeper link of a fund, current and ended."""
+    return list(session.exec(select(FundKeeper).where(FundKeeper.fund_id == fund_id)))
+
+
+def test_setting_keepers_adds_the_new_ones_and_ends_the_missing_ones(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Hijam and Maruf keep the grocery fund from 21 Nov
+    WHEN  on 22 Nov Rabbi sets its keepers to Maruf (twice) and Shusil
+    THEN  Hijam's link ends on 22 Nov, Maruf's is untouched, Shusil's starts
+          on 22 Nov; the fund answers Maruf and Shusil
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000001")
+    grocery = funds.grocery.id
+    service.set_keepers(
+        session, flat.rabbi, grocery, keepers(flat.hijam, flat.maruf), clock()
+    )
+    maruf_link = next(
+        link
+        for link in links_of(session, grocery)
+        if link.membership_id == flat.maruf.id
+    )
+    clock.advance(timedelta(days=1))
+
+    fund = service.set_keepers(
+        session, flat.rabbi, grocery, keepers(flat.maruf, flat.maruf, shusil), clock()
+    )
+
+    tomorrow = TODAY + timedelta(days=1)
+    assert {
+        (link.membership_id, link.started_on, link.ended_on)
+        for link in links_of(session, grocery)
+    } == {
+        (flat.hijam.id, TODAY, tomorrow),
+        (flat.maruf.id, TODAY, None),
+        (shusil.id, tomorrow, None),
+    }
+    assert maruf_link.ended_on is None
+    assert [keeper.name for keeper in fund.keepers] == ["Maruf", "Shusil"]
+
+
+def test_a_member_can_keep_both_funds(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund
+    WHEN  Rabbi makes him a keeper of the home fund too
+    THEN  he keeps both
+    """
+    service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+    )
+
+    service.set_keepers(
+        session, flat.rabbi, funds.home.id, keepers(flat.maruf), clock()
+    )
+
+    assert [
+        [keeper.name for keeper in fund.keepers]
+        for fund in service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    ] == [["Maruf"], ["Maruf"]]
+
+
+def test_chosen_keepers_are_saved_when_the_request_ends(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN the grocery fund has no keepers
+    WHEN  Rabbi makes Maruf its keeper and the request ends
+    THEN  Maruf still keeps it
+    """
+    session.commit()
+
+    service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+    )
+    # As the end of the request does: what wasn't committed goes.
+    session.rollback()
+
+    assert [link.membership_id for link in links_of(session, funds.grocery.id)] == [
+        flat.maruf.id
+    ]
+
+
+def test_a_removed_keeper_is_ended_today_and_kept_with_its_history(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Rabbi made Maruf a keeper of the grocery fund on 21 Nov
+    WHEN  he removes him on 22 Nov
+    THEN  Maruf's link is still there, ended on 22 Nov, and the history has
+          its start and its end, both by Rabbi
+    """
+    grocery = funds.grocery.id
+    service.set_keepers(session, flat.rabbi, grocery, keepers(flat.maruf), clock())
+    clock.advance(timedelta(days=1))
+
+    service.set_keepers(session, flat.rabbi, grocery, keepers(), clock())
+
+    [link] = links_of(session, grocery)
+    assert (link.started_on, link.ended_on) == (TODAY, date(2026, 11, 22))
+    changes = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.FUND_KEEPER)
+        .order_by(col(ChangeLog.action))
+    ).all()
+    assert [
+        (change.entity_id, change.action, change.changed_by, change.new_values)
+        for change in changes
+    ] == [
+        (
+            link.id,
+            ChangeAction.CREATE,
+            flat.rabbi.id,
+            {
+                "fund_id": str(grocery),
+                "membership_id": str(flat.maruf.id),
+                "started_on": "2026-11-21",
+            },
+        ),
+        (link.id, ChangeAction.UPDATE, flat.rabbi.id, {"ended_on": "2026-11-22"}),
+    ]
+
+
+def test_a_keeper_added_again_gets_a_new_link(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Rabbi made Maruf a keeper of the grocery fund on 21 Nov and removed
+          him on 22 Nov
+    WHEN  he makes him a keeper again on 23 Nov
+    THEN  Maruf has two links: 21 to 22 Nov, and one from 23 Nov
+    """
+    grocery = funds.grocery.id
+    for chosen in (keepers(flat.maruf), keepers()):
+        service.set_keepers(session, flat.rabbi, grocery, chosen, clock())
+        clock.advance(timedelta(days=1))
+
+    service.set_keepers(session, flat.rabbi, grocery, keepers(flat.maruf), clock())
+
+    assert {
+        (link.started_on, link.ended_on) for link in links_of(session, grocery)
+    } == {
+        (TODAY, date(2026, 11, 22)),
+        (date(2026, 11, 23), None),
+    }
+
+
+def test_a_keeper_who_is_not_a_current_member_is_refused(
+    session: Session, clock: MovableClock, flat: Flat, funds: Funds
+) -> None:
+    """
+    GIVEN Maruf has left the home (deactivated)
+    WHEN  Rabbi makes him a keeper of the grocery fund
+    THEN  it is refused with 400 "Maruf isn't a current member.", and nothing
+          is saved
+    """
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(
+            session, flat.rabbi, funds.grocery.id, keepers(flat.maruf), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf isn't a current member.",
+    )
+    assert links_of(session, funds.grocery.id) == []
+
+
+def money_in(
+    receipt: Attachment, funds: Funds, holder: Membership, **changes: Any
+) -> FundInIn:
+    """৳2,000 put into the grocery fund today, received by ``holder``, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": funds.grocery.id,
+        "holder_id": holder.id,
+        "occurred_on": TODAY,
+        "amount": Decimal("2000.00"),
+        "receipt_id": receipt.id,
+    }
+    return FundInIn(**(fields | changes))
+
+
+def test_money_put_in_waits_for_the_holder_named(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) gave ৳2,000 for the grocery fund to Hijam (manager)
+    WHEN  he records it with the receipt, naming Hijam as the one who got it
+    THEN  it waits for Hijam: money put in the grocery fund, credited to
+          Maruf in full, received by Hijam
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    assert (entry.kind, entry.status) == (EntryKind.FUND_IN, EntryStatus.WAITING)
+    assert (entry.fund, entry.holder) == (
+        FundKind.GROCERY,
+        MemberRef(id=flat.hijam.id, name="Hijam Shusil"),
+    )
+    assert (entry.member.name, entry.amount, entry.pocket_part) == (
+        "Maruf",
+        Decimal("2000.00"),
+        Decimal("2000.00"),
+    )
+    assert (entry.shared_from, entry.shared_part) == (None, Decimal(0))
+
+
+@pytest.mark.parametrize(
+    ("decision", "cash"),
+    [
+        ("waiting", Decimal(0)),
+        ("confirmed", Decimal("2000.00")),
+        ("rejected", Decimal(0)),
+        ("withdrawn", Decimal(0)),
+    ],
+)
+def test_money_put_in_counts_in_the_holders_cash_only_once_confirmed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decision: str,
+    cash: Decimal,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in the grocery fund, naming Hijam as the one who
+          got it
+    WHEN  it still waits, Hijam confirms it, Hijam rejects it ("not
+          received") or Maruf withdraws it
+    THEN  Hijam holds ৳2,000 of the grocery fund only once it is confirmed
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+    if decision == "confirmed":
+        confirm(session, flat.hijam, entry.id, clock())
+    elif decision == "rejected":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.hijam, entry.id, reason, clock())
+    elif decision == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+
+    assert service.held_cash(session, funds.grocery.id, flat.hijam.id) == cash
+
+
+def test_money_put_in_the_home_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf gave ৳2,000 to Hijam
+    WHEN  he records it as money put in the home fund
+    THEN  it is refused with 400 "Money is put into the grocery fund.", and
+          nothing is saved
+    """
+    data = money_in(
+        a_receipt(session, flat.maruf), funds, flat.hijam, fund_id=funds.home.id
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Money is put into the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        (date(2026, 11, 22), "Money put in can't be dated after today."),
+        (date(2026, 10, 31), "Money put in can be recorded from November 2026."),
+    ],
+    ids=["tomorrow", "before the first month"],
+)
+def test_money_put_in_dated_in_the_future_or_before_the_first_month_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    day: date,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf records money put in dated tomorrow, or 31 Oct
+    THEN  it is refused with 400 and why, and nothing is saved
+    """
+    data = money_in(a_receipt(session, flat.maruf), funds, flat.hijam, occurred_on=day)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []
+
+
+def keeps(session: Session, fund_id: uuid.UUID, member: Membership) -> None:
+    """Make ``member`` a keeper of the fund from today."""
+    session.add(
+        FundKeeper(
+            home_id=member.home_id,
+            fund_id=fund_id,
+            membership_id=member.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+
+
+@pytest.mark.parametrize("holder_name", ["rabbi", "hijam", "shusil"])
+def test_money_a_holder_got_is_saved_confirmed_in_their_cash(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    holder_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner), Hijam (manager) or Shusil (a member keeping the
+          grocery fund) got ৳2,000 from Maruf for the grocery fund
+    WHEN  they record it, given by Maruf, received by themselves
+    THEN  it is saved confirmed, credited to Maruf, and they hold ৳2,000
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holder: Membership = (
+        shusil if holder_name == "shusil" else getattr(flat, holder_name)
+    )
+    data = money_in(a_receipt(session, holder), funds, holder, member_id=flat.maruf.id)
+
+    entry, _ = service.record_fund_in(session, holder, data, clock())
+
+    assert (entry.status, entry.member.name) == (EntryStatus.CONFIRMED, "Maruf")
+    assert service.held_cash(session, funds.grocery.id, holder.id) == Decimal("2000.00")
+
+
+def test_money_put_in_for_a_member_who_left_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf has left the home (deactivated)
+    WHEN  Hijam (manager) records Maruf's money put in, which he got
+    THEN  it is refused with 400 "Maruf isn't a current member.", and nothing
+          is saved
+    """
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(
+            session,
+            flat.hijam,
+            money_in(
+                a_receipt(session, flat.hijam),
+                funds,
+                flat.hijam,
+                member_id=flat.maruf.id,
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf isn't a current member.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    "who",
+    ["a member", "a home fund keeper", "a removed keeper", "a manager who left"],
+)
+def test_money_put_in_to_someone_who_holds_no_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Shusil is a member who keeps no fund, keeps only the home fund, or
+          kept the grocery fund until Rabbi removed him today; or a manager
+          who left the home
+    WHEN  Maruf records ৳2,000 put in the grocery fund, received by Shusil
+    THEN  it is refused with 400 "Shusil doesn't hold the grocery fund.",
+          and nothing is saved
+    """
+    role = Role.MANAGER if who == "a manager who left" else Role.MEMBER
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111", role)
+    if who == "a manager who left":
+        shusil.status = MembershipStatus.INACTIVE
+        session.add(shusil)
+        session.flush()
+    elif who == "a home fund keeper":
+        keeps(session, funds.home.id, shusil)
+    elif who == "a removed keeper":
+        keeps(session, funds.grocery.id, shusil)
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+    data = money_in(a_receipt(session, flat.maruf), funds, shusil)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil doesn't hold the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("decider_name", ["rabbi", "hijam", "babu"])
+def test_only_the_holder_named_confirms_money_put_in(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Shusil and Babu keep the grocery fund; Maruf put ৳2,000 in,
+          naming Shusil as the one who got it
+    WHEN  Rabbi (owner), Hijam (manager) or Babu confirms it
+    THEN  it is refused with 403, and it still waits for Shusil
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    for keeper in (shusil, babu):
+        keeps(session, funds.grocery.id, keeper)
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, shusil),
+        clock(),
+    )
+    decider = {"rabbi": flat.rabbi, "hijam": flat.hijam, "babu": babu}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, decider, entry.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, entry.id).status == EntryStatus.WAITING
+
+
+def test_money_put_in_waits_for_its_holder_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in, naming Hijam (manager) as the one who got it
+    WHEN  Hijam and Rabbi (owner) read the entries waiting for them
+    THEN  Hijam's list has it, which he can confirm; Rabbi's is empty
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    hijams = service.waiting_for(session, flat.hijam)
+    rabbis = service.waiting_for(session, flat.rabbi)
+
+    assert [(waiting.id, waiting.can_confirm) for waiting in hijams] == [
+        (entry.id, True)
+    ]
+    assert rabbis == []
+
+
+def holding(
+    session: Session,
+    funds: Funds,
+    holder: Membership,
+    amount: str,
+    clock: MovableClock,
+) -> None:
+    """``holder`` put ``amount`` of their own money in the grocery fund: held."""
+    service.record_fund_in(
+        session,
+        holder,
+        money_in(a_receipt(session, holder), funds, holder, amount=Decimal(amount)),
+        clock(),
+    )
+
+
+def test_groceries_from_the_fund_take_the_buyers_cash_at_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he records ৳450 of groceries paid from the grocery fund
+    THEN  they wait for the owner or a manager, all of it the fund's share,
+          none his pocket; and he holds ৳1,550 at once
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.HELD,
+        Decimal("450.00"),
+        Decimal(0),
+    )
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == Decimal("1550.00")
+
+
+@pytest.mark.parametrize("decision", ["rejected", "withdrawn"])
+def test_rejected_or_withdrawn_fund_groceries_give_the_cash_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund, holds ৳2,000 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  Rabbi rejects them, or Shusil withdraws them
+    THEN  Shusil holds ৳2,000 again
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+    entry, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    if decision == "rejected":
+        reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    else:
+        service.withdraw_entry(session, shusil, entry.id, clock())
+
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == Decimal("2000.00")
+
+
+def test_the_owner_records_groceries_from_marufs_fund_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; Rabbi (owner)
+          holds ৳500
+    WHEN  Rabbi records ৳450 of groceries bought by Maruf, paid from the
+          grocery fund
+    THEN  they are saved confirmed, and the cash comes from Maruf's: he holds
+          ৳550, Rabbi still ৳500
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    holding(session, funds, flat.rabbi, "500", clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            member_id=flat.maruf.id,
+            paid_from=PaidFrom.GROCERY_FUND,
+        ),
+        clock(),
+    )
+
+    assert entry.status == EntryStatus.CONFIRMED
+    cash = {
+        member.name: service.held_cash(session, funds.grocery.id, member.id)
+        for member in (flat.maruf, flat.rabbi)
+    }
+    assert cash == {"Maruf": Decimal("550.00"), "Rabbi Hasan": Decimal("500.00")}
+
+
+@pytest.mark.parametrize(
+    ("case", "split"),
+    [
+        ("holds too little", {}),
+        ("holds too little", {"with_pocket": True, "shared_part": Decimal(200)}),
+        ("holds nothing", {}),
+    ],
+    ids=["fund alone", "a fund part above what he holds", "holds nothing"],
+)
+def test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    split: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳500 of the grocery fund; Maruf holds ৳140 of
+          it as a keeper, or keeps none of it
+    WHEN  Maruf records ৳450 of groceries paid from the grocery fund, or
+          ৳200 from the fund and the rest from his pocket
+    THEN  it is refused with 400 "Can't save: not enough money.", and his
+          groceries are not saved
+    """
+    holding(session, funds, flat.rabbi, "500", clock)
+    if case == "holds too little":
+        keeps(session, funds.grocery.id, flat.maruf)
+        holding(session, funds, flat.maruf, "140", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf), paid_from=PaidFrom.GROCERY_FUND, **split
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_fund_and_pocket_groceries_use_all_the_buyer_holds_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳140 of it
+    WHEN  he records ৳450 of groceries paid from the grocery fund and his
+          pocket, with one receipt, not saying how much from the fund
+    THEN  one entry is saved: ৳140 from the fund (all he holds), ৳310 from
+          his pocket; he holds ৳0
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "140", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.shared_part, entry.pocket_part, entry.receipt_id) == (
+        Decimal("140.00"),
+        Decimal("310.00"),
+        data.receipt_id,
+    )
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+def test_a_split_of_priced_items_uses_their_sum(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳500 of it
+    WHEN  he records Rice ৳300, Oil ৳180.50 and Chicken ৳420 paid from the
+          grocery fund and his pocket
+    THEN  the fund pays ৳500 (all he holds) and his pocket ৳400.50, of the
+          items' ৳900.50
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "500", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        amount=None,
+        items=None,
+        lines=three_items(),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.amount, entry.shared_part, entry.pocket_part) == (
+        Decimal("900.50"),
+        Decimal("500.00"),
+        Decimal("400.50"),
+    )
+
+
+def test_the_fund_part_can_be_lowered(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳900 of it
+    WHEN  he records ৳1,000 of groceries from the fund and his pocket, ৳740
+          of it from the fund
+    THEN  ৳740 is the fund's share and ৳260 his pocket; he holds ৳160
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "900", clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        amount=Decimal(1000),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+        shared_part=Decimal(740),
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (entry.shared_part, entry.pocket_part) == (Decimal(740), Decimal(260))
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 160
+
+
+@pytest.mark.parametrize(
+    ("held", "split", "parts"),
+    [
+        ("600", {}, (Decimal(450), Decimal(0), SharedFrom.HELD, FundKind.GROCERY)),
+        ("600", {"shared_part": Decimal(0)}, (Decimal(0), Decimal(450), None, None)),
+        (None, {}, (Decimal(0), Decimal(450), None, None)),
+    ],
+    ids=["holds more than the total", "a fund part of ৳0", "holds nothing"],
+)
+def test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    held: str | None,
+    split: dict[str, Any],
+    parts: tuple[Decimal, Decimal, SharedFrom | None, FundKind | None],
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳600 of it, or keeps none
+    WHEN  he records ৳450 of groceries from the fund and his pocket, the
+          fund's part not said or ৳0
+    THEN  holding more than the total, it is all the fund's (pocket ৳0);
+          with a ৳0 fund part or nothing held, it is all his pocket, with no
+          fund named
+    """
+    if held:
+        keeps(session, funds.grocery.id, flat.maruf)
+        holding(session, funds, flat.maruf, held, clock)
+    data = groceries(
+        a_receipt(session, flat.maruf),
+        paid_from=PaidFrom.GROCERY_FUND,
+        with_pocket=True,
+        **split,
+    )
+
+    entry, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (
+        entry.shared_part,
+        entry.pocket_part,
+        entry.shared_from,
+        entry.fund,
+    ) == parts
+
+
+def test_the_cost_per_meal_counts_the_whole_of_fund_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳140 of the grocery fund
+    WHEN  he records ৳450 of groceries from the fund and his pocket (saved
+          confirmed: ৳140 fund, ৳310 pocket)
+    THEN  November's groceries for the cost per meal are ৳450
+    """
+    holding(session, funds, flat.rabbi, "140", clock)
+
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            paid_from=PaidFrom.GROCERY_FUND,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert service.confirmed_groceries(
+        session, flat.home_id, date(2026, 11, 1)
+    ) == Decimal("450.00")
+
+
+def test_two_spends_at_once_cannot_both_pass_the_cap(engine: Engine) -> None:
+    """
+    GIVEN the owner of a home holds ৳500 of its grocery fund, committed
+    WHEN  he records two ৳400 groceries from the fund at the same moment, on
+          two connections
+    THEN  one is saved and the other is refused "Can't save: not enough
+          money."; he holds ৳100
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0004", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000004", Role.OWNER)
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.fund_by_kind(setup, home.id, FundKind.GROCERY)
+        service.record_fund_in(
+            setup,
+            owner,
+            FundInIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                occurred_on=now.date(),
+                amount=Decimal(500),
+                receipt_id=a_receipt(setup, owner).id,
+            ),
+            now,
+        )
+        receipt_ids = [a_receipt(setup, owner).id for _ in range(2)]
+        setup.commit()
+        home_id, owner_id, fund_id = home.id, owner.id, fund.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def spend(receipt_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            buyer = own.get_one(Membership, owner_id)
+            start.wait()
+            try:
+                service.record_groceries(
+                    own,
+                    buyer,
+                    GroceryIn(
+                        id=uuid.uuid7(),
+                        occurred_on=now.date(),
+                        amount=Decimal(400),
+                        items="Rice",
+                        receipt_id=receipt_id,
+                        paid_from=PaidFrom.GROCERY_FUND,
+                    ),
+                    now,
+                )
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=spend, args=(each,)) for each in receipt_ids]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == ["Can't save: not enough money.", "saved"]
+        with Session(engine) as check:
+            assert service.held_cash(check, fund_id, owner_id) == Decimal(100)
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(text("DELETE FROM person WHERE phone = '+8801500000004'"))
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
+
+
+def test_funds_show_each_holders_cash_and_the_total(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,550 of it; Hijam
+          (manager) holds ৳500; Rabbi (owner) holds none; Maruf keeps none
+    WHEN  the funds are read for November
+    THEN  the grocery fund holds ৳2,050, its holders (keeper first) with
+          their role and cash, Rabbi's ৳0 too, and Maruf not among them
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1550", clock)
+    holding(session, funds, flat.hijam, "500", clock)
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert grocery.total == Decimal("2050.00")
+    assert [(each.name, each.role, each.cash) for each in grocery.holders] == [
+        ("Shusil", HolderRole.KEEPER, Decimal("1550.00")),
+        ("Hijam Shusil", HolderRole.MANAGER, Decimal("500.00")),
+        ("Rabbi Hasan", HolderRole.OWNER, Decimal(0)),
+    ]
+
+
+def test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil and Babu keep the grocery fund; Hijam is a manager and
+          Rabbi the owner
+    WHEN  the funds are read
+    THEN  the grocery fund's holders are Babu, Shusil, Hijam, Rabbi
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    keeps(session, funds.grocery.id, shusil)
+    keeps(session, funds.grocery.id, babu)
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [each.name for each in grocery.holders] == [
+        "Babu",
+        "Shusil",
+        "Hijam Shusil",
+        "Rabbi Hasan",
+    ]
+
+
+def test_the_months_money_put_in_and_spends_are_listed_with_totals(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund. On 21 Nov he put ৳1,000 of his own
+          in (confirmed), Maruf put ৳2,000 in for him (still waiting), and
+          he spent ৳300 from the fund (waiting); on 1 Dec he spent ৳100
+    WHEN  November's funds are read
+    THEN  the grocery fund lists both sums put in, ৳1,000 in its total, and
+          the ৳300 spend, ৳300 in its total; December's spend is left out
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(a_receipt(session, flat.maruf), funds, shusil),
+        clock(),
+    )
+    for day, amount in ((TODAY, 300), (date(2026, 12, 1), 100)):
+        clock.now = clock.now.replace(month=day.month, day=day.day)
+        spend = groceries(
+            a_receipt(session, shusil),
+            occurred_on=day,
+            amount=Decimal(amount),
+            paid_from=PaidFrom.GROCERY_FUND,
+        )
+        service.record_groceries(session, shusil, spend, clock())
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert sorted(
+        (each.member.name, each.amount, each.status) for each in grocery.put_in
+    ) == [
+        ("Maruf", Decimal("2000.00"), EntryStatus.WAITING),
+        ("Shusil", Decimal("1000.00"), EntryStatus.CONFIRMED),
+    ]
+    assert grocery.put_in_total == Decimal("1000.00")
+    assert [each.shared_part for each in grocery.spent] == [Decimal("300.00")]
+    assert grocery.spent_total == Decimal("300.00")
+
+
+@pytest.mark.parametrize(
+    ("held", "low"), [("499.99", True), ("500", False)], ids=["৳499.99", "৳500"]
+)
+def test_running_low_when_the_grocery_fund_holds_under_500(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    held: str,
+    low: bool,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳499.99 or ৳500 of the grocery fund, nobody else any
+    WHEN  the funds are read
+    THEN  the grocery fund is running low under ৳500; the home fund never
+    """
+    holding(session, funds, flat.rabbi, held, clock)
+
+    grocery, home = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (grocery.running_low, home.running_low) == (low, False)
+
+
+def give(funds: Funds, shopper: Membership, **changes: Any) -> GiveIn:
+    """৳500 of the grocery fund given to ``shopper`` today, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": funds.grocery.id,
+        "member_id": shopper.id,
+        "occurred_on": TODAY,
+        "amount": Decimal(500),
+    }
+    return GiveIn(**(fields | changes))
+
+
+def give_confirmed(
+    session: Session, giver: Membership, data: GiveIn, now: datetime
+) -> EntryOut:
+    """``giver`` gives the money and its shopper confirms it."""
+    service.record_give(session, giver, data, now)
+    shopper = session.get_one(Membership, data.member_id)
+    return confirm(session, shopper, data.id, now)
+
+
+def test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳2,000 of it
+    WHEN  she gives Maruf ৳500 for groceries
+    THEN  it waits; she still holds ৳2,000, of which ৳500 is locked, handing
+          to Maruf; Maruf has nothing to spend and isn't listed with
+          shoppers; the fund still holds ৳2,000
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+
+    entry, _ = service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (entry.kind, entry.status) == (EntryKind.GIVE, EntryStatus.WAITING)
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [holder] = [each for each in grocery.holders if each.id == shusil.id]
+    assert (holder.cash, holder.locked, holder.can_spend) == (2000, 500, 1500)
+    assert [each.name for each in holder.handing_to] == ["Maruf"]
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+    assert (grocery.with_shoppers, grocery.total) == ([], 2000)
+
+
+def shusil_gives_maruf_500(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> tuple[Membership, uuid.UUID]:
+    """Shusil keeps the grocery fund, holds ৳2,000 and gives Maruf ৳500,
+    waiting for him: Shusil, and the give's id."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+    entry, _ = service.record_give(session, shusil, give(funds, flat.maruf), clock())
+    return shusil, entry.id
+
+
+def test_confirmed_money_given_is_the_shoppers_to_spend(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil holds ৳2,000 of the grocery fund and gave Maruf ৳500,
+          waiting for him
+    WHEN  Maruf confirms it
+    THEN  he can spend ৳500; she holds ৳1,500, none of it locked
+    """
+    shusil, give_id = shusil_gives_maruf_500(session, flat, funds, clock)
+
+    confirm(session, flat.maruf, give_id, clock())
+
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [holder] = [each for each in grocery.holders if each.id == shusil.id]
+    assert (holder.cash, holder.locked) == (1500, 0)
+
+
+@pytest.mark.parametrize("answer", ["not received", "withdrawn"])
+def test_not_received_or_withdrawn_money_given_goes_back_to_the_giver(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, answer: str
+) -> None:
+    """
+    GIVEN Shusil holds ৳2,000 of the grocery fund and gave Maruf ৳500,
+          waiting for him
+    WHEN  Maruf says he didn't get it, or Shusil withdraws it
+    THEN  she can spend all ৳2,000 again, and Maruf nothing
+    """
+    shusil, give_id = shusil_gives_maruf_500(session, flat, funds, clock)
+
+    if answer == "not received":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.maruf, give_id, reason, clock())
+    else:
+        service.withdraw_entry(session, shusil, give_id, clock())
+
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 2000
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+@pytest.mark.parametrize("decider_name", ["shusil", "rabbi"])
+def test_only_the_shopper_confirms_money_given(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 of the grocery fund, waiting for him
+    WHEN  Shusil (the giver) or Rabbi (the owner) confirms it
+    THEN  it is refused with 403, and it still waits for Maruf
+    """
+    shusil, give_id = shusil_gives_maruf_500(session, flat, funds, clock)
+    decider = {"shusil": shusil, "rabbi": flat.rabbi}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, decider, give_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Maruf, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, give_id).status == EntryStatus.WAITING
+
+
+@pytest.mark.parametrize("kind", ["give", "hand-back"])
+def test_an_id_sent_again_with_other_details_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund and gave Hijam ৳500; Hijam
+          handed ৳80 of it back to him
+    WHEN  the give, or the hand-back, is sent again with the same id for
+          ৳40 less
+    THEN  it is refused with 409 "That entry was already saved with other
+          details.", and the saved one is unchanged
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    given = give_confirmed(session, flat.rabbi, give(funds, flat.hijam), clock())
+    back, _ = service.record_handover(
+        session, flat.hijam, hand_back(funds, flat.rabbi), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        if kind == "give":
+            again = give(funds, flat.hijam, id=given.id, amount=Decimal(460))
+            service.record_give(session, flat.rabbi, again, clock())
+        else:
+            resent = hand_back(funds, flat.rabbi, id=back.id, amount=Decimal(40))
+            service.record_handover(session, flat.hijam, resent, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    saved = given if kind == "give" else back
+    assert session.get_one(Entry, saved.id).amount == saved.amount
+
+
+def test_giving_more_than_you_hold_is_refused_even_when_the_fund_has_enough(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳140; Rabbi holds ৳2,000
+    WHEN  she gives Maruf ৳500
+    THEN  it is refused with 400 "You can't give more than the cash you
+          hold.", and nothing is given
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "140", clock)
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "You can't give more than the cash you hold.",
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+
+
+@pytest.mark.parametrize(
+    ("shopper", "message"),
+    [
+        ("rabbi", "You can't give money to yourself."),
+        ("maruf", "Maruf isn't a current member."),
+    ],
+    ids=["himself", "a member who left"],
+)
+def test_a_give_to_yourself_or_to_someone_not_current_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    shopper: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund; Maruf has left the home
+    WHEN  Rabbi gives ৳500 to himself, or to Maruf
+    THEN  it is refused with 400 and why, and nothing is given
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    flat.maruf.status = MembershipStatus.INACTIVE
+    session.add(flat.maruf)
+    session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, flat.rabbi, give(funds, getattr(flat, shopper)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 2000
+
+
+@pytest.mark.parametrize("who", ["a member", "a home fund keeper", "a removed keeper"])
+def test_a_give_by_someone_who_holds_no_grocery_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Shusil is a member who keeps no fund, keeps only the home fund, or
+          kept the grocery fund until Rabbi removed him today
+    WHEN  he gives Maruf ৳500 of the grocery fund
+    THEN  it is refused with 403 "Only a grocery fund holder gives grocery
+          money.", and nothing is given
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if who == "a home fund keeper":
+        keeps(session, funds.home.id, shusil)
+    elif who == "a removed keeper":
+        keeps(session, funds.grocery.id, shusil)
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, shusil, give(funds, flat.maruf), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only a grocery fund holder gives grocery money.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_a_give_from_the_home_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds both funds
+    WHEN  he gives Maruf ৳500 from the home fund
+    THEN  it is refused with 400 "Grocery money is given from the grocery
+          fund.", and nothing is given
+    """
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, flat.rabbi, give(funds, flat.maruf, fund_id=funds.home.id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Grocery money is given from the grocery fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "day", "message"),
+    [
+        ("give", date(2026, 11, 22), "Money given can't be dated after today."),
+        (
+            "give",
+            date(2026, 10, 31),
+            "Money given can be recorded from November 2026.",
+        ),
+        ("hand-back", date(2026, 11, 22), "A hand-back can't be dated after today."),
+        (
+            "hand-back",
+            date(2026, 10, 31),
+            "A hand-back can be recorded from November 2026.",
+        ),
+    ],
+    ids=[
+        "a give tomorrow",
+        "a give before the first month",
+        "a hand-back tomorrow",
+        "a hand-back before the first month",
+    ],
+)
+def test_a_give_or_hand_back_dated_in_the_future_or_before_the_first_month_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    kind: str,
+    day: date,
+    message: str,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026; Rabbi
+          holds ৳2,000 of the grocery fund, and gave Hijam ৳500
+    WHEN  he gives Maruf ৳500, or Hijam hands ৳80 back to him, dated
+          tomorrow or 31 Oct
+    THEN  it is refused with 400 and why, and nothing moves
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.hijam), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        if kind == "give":
+            data = give(funds, flat.maruf, occurred_on=day)
+            service.record_give(session, flat.rabbi, data, clock())
+        else:
+            back = hand_back(funds, flat.rabbi, occurred_on=day)
+            service.record_handover(session, flat.hijam, back, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 1500
+    assert service.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
+
+
+@pytest.mark.parametrize(
+    ("kind", "refusal"),
+    [
+        ("give", "You can't give more than the cash you hold."),
+        ("hand-back", "Can't send: more than you hold."),
+        ("handover", "Can't send: more than you hold."),
+    ],
+)
+def test_two_gives_or_handovers_at_once_cannot_both_pass_the_cap(
+    engine: Engine, kind: str, refusal: str
+) -> None:
+    """
+    GIVEN the owner of a home holds ৳500 of its grocery fund, committed; or
+          he gave Babu all ৳500 of it; Babu keeps the fund for a handover
+    WHEN  he gives Babu ৳400, Babu hands ৳400 back to him, or he hands ৳400
+          to Babu, twice at the same moment, on two connections
+    THEN  one is saved and the other is refused; ৳100 is left to give or
+          hand over
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0005", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000005", Role.OWNER)
+        babu = new_member(setup, home.id, "Babu", "+8801500000006")
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.fund_by_kind(setup, home.id, FundKind.GROCERY)
+        service.record_fund_in(
+            setup,
+            owner,
+            FundInIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                occurred_on=now.date(),
+                amount=Decimal(500),
+                receipt_id=a_receipt(setup, owner).id,
+            ),
+            now,
+        )
+        if kind == "hand-back":
+            all_500 = GiveIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                member_id=babu.id,
+                occurred_on=now.date(),
+                amount=Decimal(500),
+            )
+            give_confirmed(setup, owner, all_500, now)
+        if kind == "handover":
+            keeps(setup, fund.id, babu)
+        setup.commit()
+        home_id, owner_id, babu_id, fund_id = home.id, owner.id, babu.id, fund.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def send() -> None:
+        with Session(engine) as own:
+            owner = own.get_one(Membership, owner_id)
+            babu = own.get_one(Membership, babu_id)
+            start.wait()
+            try:
+                if kind == "give":
+                    data = GiveIn(
+                        id=uuid.uuid7(),
+                        fund_id=fund_id,
+                        member_id=babu_id,
+                        occurred_on=now.date(),
+                        amount=Decimal(400),
+                    )
+                    service.record_give(own, owner, data, now)
+                elif kind == "handover":
+                    cash = HandoverIn.model_validate(
+                        {
+                            "id": uuid.uuid7(),
+                            "fund_id": fund_id,
+                            "holder_id": babu_id,
+                            "from": HandoverFrom.HELD,
+                            "occurred_on": now.date(),
+                            "amount": Decimal(400),
+                        }
+                    )
+                    service.record_handover(own, owner, cash, now)
+                else:
+                    back = HandoverIn.model_validate(
+                        {
+                            "id": uuid.uuid7(),
+                            "fund_id": fund_id,
+                            "holder_id": owner_id,
+                            "from": HandoverFrom.GIVEN,
+                            "occurred_on": now.date(),
+                            "amount": Decimal(400),
+                        }
+                    )
+                    service.record_handover(own, babu, back, now)
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=send) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [refusal, "saved"]
+        with Session(engine) as check:
+            left = (
+                service.given_cash(check, fund_id, babu_id)
+                if kind == "hand-back"
+                else service.held_cash(check, fund_id, owner_id)
+            )
+            assert left == Decimal(100)
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "fund_keeper",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(
+                text(
+                    "DELETE FROM person WHERE phone IN "
+                    "('+8801500000005', '+8801500000006')"
+                )
+            )
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
+
+
+def shusil_gave_maruf_500(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Membership:
+    """Shusil keeps the grocery fund, held ৳2,000 and gave Maruf ৳500 of it,
+    which he confirmed."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "2000", clock)
+    give_confirmed(session, shusil, give(funds, flat.maruf), clock())
+    return shusil
+
+
+@pytest.mark.parametrize(
+    ("use", "message"),
+    [
+        ("spend", "Can't save: not enough money."),
+        ("hand back", "Can't send: more than you hold."),
+    ],
+)
+def test_money_given_cant_be_spent_or_handed_back_before_its_confirmed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    use: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries, waiting for him
+    WHEN  before confirming it, Maruf records ৳450 of groceries paid from
+          it, or hands ৳80 of it back
+    THEN  it is refused with 400 and why
+    """
+    shusil, _ = shusil_gives_maruf_500(session, flat, funds, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        if use == "spend":
+            bought = groceries(a_receipt(session, flat.maruf), paid_from=PaidFrom.GIVEN)
+            service.record_groceries(session, flat.maruf, bought, clock())
+        else:
+            back = hand_back(funds, shusil)
+            service.record_handover(session, flat.maruf, back, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+def test_groceries_from_money_given_take_the_shoppers_given_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries
+    WHEN  Maruf records ৳420 of groceries paid from the money given
+    THEN  they wait for the owner or a manager, all of it from the money
+          given in the grocery fund, none his pocket; he can spend ৳80
+          more, and holds none of the fund's cash; Shusil still holds ৳1,500
+    """
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.GIVEN,
+        Decimal(420),
+        Decimal(0),
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 80
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
+
+
+def test_given_money_and_pocket_use_all_the_given_money_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries
+    WHEN  Maruf records ৳620 of groceries from the money given + his pocket
+    THEN  one entry is saved: ৳500 from the money given, ৳120 his pocket
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(620),
+            paid_from=PaidFrom.GIVEN,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        SharedFrom.GIVEN,
+        Decimal(500),
+        Decimal(120),
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount": Decimal(620)},
+        {"amount": Decimal(700), "with_pocket": True, "shared_part": Decimal(600)},
+        {"amount": Decimal(100), "member_id": "hijam"},
+    ],
+    ids=["৳620 from the money given", "a given part of ৳600", "nothing given"],
+)
+def test_spending_more_than_was_given_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 for groceries; Hijam was given nothing
+    WHEN  Maruf records ৳620 from the money given alone, or ৳700 with ৳600
+          of it from the money given; or Rabbi records ৳100 Hijam bought
+          from money given to him
+    THEN  it is refused with 400 "Can't save: not enough money.", and
+          nothing is saved
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+    recorder, buyer = flat.maruf, {}
+    if changes.get("member_id") == "hijam":
+        recorder, buyer = flat.rabbi, {"member_id": flat.hijam.id}
+    data = groceries(
+        a_receipt(session, recorder),
+        paid_from=PaidFrom.GIVEN,
+        **(changes | buyer),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, recorder, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
+    kinds = session.exec(select(Entry.kind)).all()
+    assert EntryKind.GROCERY not in kinds
+
+
+@pytest.mark.parametrize("decision", ["rejected", "withdrawn"])
+def test_rejected_or_withdrawn_given_groceries_give_the_money_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500, and Maruf spent ৳450 of it on groceries
+          still waiting
+    WHEN  Rabbi rejects them, or Maruf withdraws them
+    THEN  Maruf can spend ৳500 again
+    """
+    shusil_gave_maruf_500(session, flat, funds, clock)
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), paid_from=PaidFrom.GIVEN),
+        clock(),
+    )
+
+    if decision == "rejected":
+        reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    else:
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
+
+
+def hand_back(funds: Funds, holder: Membership, **changes: Any) -> HandoverIn:
+    """৳80 of money given handed back to ``holder`` today, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": funds.grocery.id,
+        "holder_id": holder.id,
+        "from": HandoverFrom.GIVEN,
+        "occurred_on": TODAY,
+        "amount": Decimal(80),
+    }
+    return HandoverIn(**(fields | changes))
+
+
+def test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil, holding ৳2,000, gave Maruf ৳500; Maruf spent ৳420
+    WHEN  Maruf hands the ৳80 left back to Shusil, and later Shusil
+          confirms it
+    THEN  until then it waits for Shusil, Maruf can't spend it and Shusil
+          doesn't hold it; once confirmed, Shusil holds ৳1,580; the fund
+          holds ৳1,580 all along
+    """
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+
+    entry, _ = service.record_handover(
+        session, flat.maruf, hand_back(funds, shusil), clock()
+    )
+
+    assert (entry.kind, entry.status, entry.shared_from) == (
+        EntryKind.HANDOVER,
+        EntryStatus.WAITING,
+        SharedFrom.GIVEN,
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    assert grocery.total == 1580
+    confirm(session, shusil, entry.id, clock())
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1580
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    assert grocery.total == 1580
+
+
+def maruf_hands_80_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> tuple[Membership, uuid.UUID]:
+    """Shusil gave Maruf ৳500; Maruf spent ৳420 and hands ৳80 back to her."""
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+    entry, _ = service.record_handover(
+        session, flat.maruf, hand_back(funds, shusil), clock()
+    )
+    return shusil, entry.id
+
+
+def test_not_received_gives_the_money_back_to_the_shopper(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf hands ৳80 of money given back to Shusil
+    WHEN  Shusil answers "Not received"
+    THEN  Maruf can spend the ৳80 again, and Shusil doesn't hold it
+    """
+    shusil, entry_id = maruf_hands_80_back(session, flat, funds, clock)
+
+    service.reject_entry(
+        session,
+        shusil,
+        entry_id,
+        RejectIn(reason=RejectReason.NOT_RECEIVED),
+        clock(),
+    )
+
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 80
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
+
+
+@pytest.mark.parametrize("decider_name", ["rabbi", "babu"])
+def test_only_the_receiving_holder_confirms_a_hand_back(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Maruf hands ৳80 of money given back to Shusil; Babu keeps the
+          grocery fund too
+    WHEN  Rabbi (owner) or Babu confirms it
+    THEN  it is refused with 403 "Only Shusil, who got the money, confirms
+          this.", and it still waits
+    """
+    _, entry_id = maruf_hands_80_back(session, flat, funds, clock)
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    keeps(session, funds.grocery.id, babu)
+    decider = {"rabbi": flat.rabbi, "babu": babu}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, decider, entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, entry_id).status == EntryStatus.WAITING
+
+
+def test_a_hand_back_waits_for_its_receiver_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf hands ৳80 of money given back to Shusil, and Maruf's ৳420
+          of groceries wait for the owner or a manager
+    WHEN  Shusil and Rabbi read the entries waiting for them
+    THEN  Shusil sees the hand-back, which she can confirm; Rabbi sees only
+          the groceries
+    """
+    shusil, entry_id = maruf_hands_80_back(session, flat, funds, clock)
+
+    shusils = service.waiting_for(session, shusil)
+    rabbis = service.waiting_for(session, flat.rabbi)
+
+    assert [(each.id, each.can_confirm) for each in shusils] == [(entry_id, True)]
+    assert [each.kind for each in rabbis] == [EntryKind.GROCERY]
+
+
+@pytest.mark.parametrize(
+    ("case", "amount", "handed_before"),
+    [("above what is left", 100, 0), ("a second while the first waits", 80, 1)],
+    ids=["above what is left", "a second while the first waits"],
+)
+def test_handing_back_more_than_is_left_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    amount: int,
+    handed_before: int,
+) -> None:
+    """
+    GIVEN Shusil gave Maruf ৳500 and he spent ৳420; or he also hands the
+          ৳80 left back to her, still waiting
+    WHEN  he hands ৳100, or ৳80 again, back to her
+    THEN  it is refused with 400 "Can't send: more than you hold.", and
+          nothing more is handed back
+    """
+    if handed_before:
+        shusil, _ = maruf_hands_80_back(session, flat, funds, clock)
+    else:
+        shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+        spend = groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        )
+        service.record_groceries(session, flat.maruf, spend, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(
+            session, flat.maruf, hand_back(funds, shusil, amount=amount), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't send: more than you hold.",
+    )
+    handovers = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert len(handovers.all()) == handed_before
+
+
+@pytest.mark.parametrize(
+    ("receiver", "message"),
+    [
+        ("herself", "You can't hand money to yourself."),
+        ("a member", "Babu doesn't hold the grocery fund."),
+        ("a removed keeper", "Babu doesn't hold the grocery fund."),
+    ],
+)
+def test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    receiver: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi, holding ৳2,000, gave Hijam (a manager, so a holder) ৳500;
+          Babu is a member who keeps no fund, or kept the grocery fund until
+          Rabbi removed him today
+    WHEN  Hijam hands ৳80 back to herself, or to Babu
+    THEN  it is refused with 400 and why, and nothing is handed back
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.hijam), clock())
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    if receiver == "a removed keeper":
+        keeps(session, funds.grocery.id, babu)
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+    holder = flat.hijam if receiver == "herself" else babu
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(session, flat.hijam, hand_back(funds, holder), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert service.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
+
+
+def test_funds_show_money_with_shoppers(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the grocery fund. In November he gave Maruf
+          ৳300 on 5 Nov and ৳200 on 11 Nov; Maruf spent ৳420 (waiting) and
+          hands ৳50 back (waiting). He gave Hijam ৳300 on 2 Nov, which she
+          spent. On 1 Dec he gave Babu ৳100, and Shusil ৳50, which she spent
+    WHEN  November's funds are read on 1 Dec
+    THEN  With shoppers lists Babu, Hijam and Maruf, A to Z: what each was
+          given and spent in November, and what each has now; Shusil, with
+          nothing in November and nothing left, isn't listed
+    """
+    holding(session, funds, flat.rabbi, "3000", clock)
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+
+    def gives(shopper: Membership, amount: int, day: date) -> None:
+        data = give(funds, shopper, amount=Decimal(amount), occurred_on=day)
+        give_confirmed(session, flat.rabbi, data, clock())
+
+    def spends(shopper: Membership, amount: int, day: date) -> None:
+        data = groceries(
+            a_receipt(session, shopper),
+            amount=Decimal(amount),
+            occurred_on=day,
+            paid_from=PaidFrom.GIVEN,
+        )
+        service.record_groceries(session, shopper, data, clock())
+
+    gives(flat.maruf, 300, date(2026, 11, 5))
+    gives(flat.maruf, 200, date(2026, 11, 11))
+    spends(flat.maruf, 420, date(2026, 11, 12))
+    back = hand_back(funds, flat.rabbi, amount=Decimal(50))
+    service.record_handover(session, flat.maruf, back, clock())
+    gives(flat.hijam, 300, date(2026, 11, 2))
+    spends(flat.hijam, 300, date(2026, 11, 3))
+    clock.now = clock.now.replace(month=12, day=1)
+    gives(babu, 100, date(2026, 12, 1))
+    gives(shusil, 50, date(2026, 12, 1))
+    spends(shusil, 50, date(2026, 12, 1))
+
+    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (
+            each.name,
+            each.given,
+            each.given_on,
+            each.spent,
+            each.spent_waiting,
+            each.left,
+            each.handing_back,
+            each.can_spend,
+        )
+        for each in grocery.with_shoppers
+    ] == [
+        ("Babu", 0, None, 0, False, 100, 0, 100),
+        ("Hijam Shusil", 300, date(2026, 11, 2), 300, False, 0, 0, 0),
+        ("Maruf", 500, date(2026, 11, 11), 420, True, 80, 50, 30),
+    ]
+
+
+def test_a_fund_lists_its_gives_and_handovers_still_waiting(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil holds ৳2,000 of the grocery fund. On 21 Nov she gave Maruf
+          ৳500, then gave Hijam ৳100, who confirmed it, then handed Rabbi
+          ৳1,000; only Maruf's and Rabbi's still wait
+    WHEN  December's funds are read on 1 Dec
+    THEN  the grocery fund lists the two that wait, oldest first; the home
+          fund none
+    """
+    shusil, to_maruf = shusil_gives_maruf_500(session, flat, funds, clock)
+    to_hijam = give(funds, flat.hijam, amount=Decimal(100))
+    service.record_give(session, shusil, to_hijam, clock())
+    confirm(session, flat.hijam, to_hijam.id, clock())
+    to_rabbi = handover(funds.grocery.id, flat.rabbi)
+    service.record_handover(session, shusil, to_rabbi, clock())
+    clock.now = clock.now.replace(month=12, day=1)
+
+    [grocery, home] = service.home_funds(
+        session, flat.rabbi, date(2026, 12, 1), clock()
+    )
+
+    assert [each.id for each in grocery.waiting] == [to_maruf, to_rabbi.id]
+    assert home.waiting == []
+
+
+def test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi held ৳640 of the grocery fund and gave Maruf ৳500 of it
+    WHEN  the funds are read
+    THEN  the grocery fund holds ৳640: ৳140 with its holders, ৳500 with
+          shoppers; it runs low, as its holders hold under ৳500
+    """
+    holding(session, funds, flat.rabbi, "640", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+
+    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (
+        grocery.total,
+        grocery.held,
+        grocery.with_shoppers_total,
+        grocery.running_low,
+    ) == (640, 140, 500, True)
+
+
+def test_spent_from_the_fund_lists_spends_of_held_cash_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund: he spent ৳300 of it on
+          groceries, and gave Maruf ৳500, who spent ৳420 of that
+    WHEN  the funds are read
+    THEN  Spent from the fund lists Rabbi's ৳300 only, its total ৳300;
+          Maruf's spend shows under With shoppers
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(300),
+            paid_from=PaidFrom.GROCERY_FUND,
+        ),
+        clock(),
+    )
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            amount=Decimal(420),
+            paid_from=PaidFrom.GIVEN,
+        ),
+        clock(),
+    )
+
+    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert [(each.member.name, each.shared_part) for each in grocery.spent] == [
+        ("Rabbi Hasan", 300)
+    ]
+    assert grocery.spent_total == 300
+
+
+def handover(fund_id: uuid.UUID, holder: Membership, **changes: Any) -> HandoverIn:
+    """৳1,000 of the fund cash held, handed to ``holder`` today, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "fund_id": fund_id,
+        "holder_id": holder.id,
+        "from": HandoverFrom.HELD,
+        "occurred_on": TODAY,
+        "amount": Decimal(1000),
+    }
+    return HandoverIn(**(fields | changes))
+
+
+def shusil_holds_1000(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Membership:
+    """Shusil keeps the grocery fund and holds ৳1,000 of it."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    return shusil
+
+
+def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it
+    WHEN  she hands all ৳1,000 to Rabbi, and later Rabbi confirms it
+    THEN  until then it waits for Rabbi: Shusil still holds ৳1,000, all of
+          it locked, so she can spend nothing, and Rabbi holds nothing;
+          once confirmed, Rabbi holds ৳1,000 and Shusil nothing; the fund
+          holds ৳1,000 all along
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    month = date(2026, 11, 1)
+
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.rabbi), clock()
+    )
+
+    assert (entry.kind, entry.status, entry.shared_from, entry.holder) == (
+        EntryKind.HANDOVER,
+        EntryStatus.WAITING,
+        SharedFrom.HELD,
+        MemberRef(id=flat.rabbi.id, name="Rabbi Hasan"),
+    )
+    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    holders = {each.name: each for each in grocery.holders}
+    assert (
+        holders["Shusil"].cash,
+        holders["Shusil"].locked,
+        holders["Shusil"].can_spend,
+        holders["Shusil"].handing_to,
+    ) == (1000, 1000, 0, [MemberRef(id=flat.rabbi.id, name="Rabbi Hasan")])
+    assert (holders["Rabbi Hasan"].cash, grocery.total) == (0, 1000)
+    confirm(session, flat.rabbi, entry.id, clock())
+    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    holders = {each.name: each for each in grocery.holders}
+    assert (holders["Shusil"].cash, holders["Shusil"].locked) == (0, 0)
+    assert (holders["Rabbi Hasan"].cash, grocery.total) == (1000, 1000)
+
+
+def test_not_received_releases_a_handover_to_the_giver(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil, holding ৳1,000 of the grocery fund, hands it all to Rabbi
+    WHEN  Rabbi answers "Not received"
+    THEN  Shusil can spend the ৳1,000 again, and Rabbi doesn't hold it
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.rabbi), clock()
+    )
+
+    service.reject_entry(
+        session,
+        flat.rabbi,
+        entry.id,
+        RejectIn(reason=RejectReason.NOT_RECEIVED),
+        clock(),
+    )
+
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 1000
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 0
+
+
+@pytest.mark.parametrize(
+    ("sender_name", "amount", "handed_before"),
+    [("shusil", 1500, 0), ("shusil", 600, 1), ("maruf", 100, 0)],
+    ids=["above the cash held", "a second while the first waits", "holds nothing"],
+)
+def test_handing_over_more_than_you_can_spend_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    sender_name: str,
+    amount: int,
+    handed_before: int,
+) -> None:
+    """
+    GIVEN Shusil holds ৳1,000 of the grocery fund (and has handed ৳600 of
+          it to Rabbi, still waiting); Maruf holds none
+    WHEN  Shusil hands Rabbi ৳1,500 (or ৳600 more), or Maruf hands ৳100
+    THEN  it is refused with 400 "Can't send: more than you hold.", and
+          nothing more is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    if handed_before:
+        service.record_handover(
+            session,
+            shusil,
+            handover(funds.grocery.id, flat.rabbi, amount=Decimal(600)),
+            clock(),
+        )
+    sender = {"shusil": shusil, "maruf": flat.maruf}[sender_name]
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(
+            session,
+            sender,
+            handover(funds.grocery.id, flat.rabbi, amount=Decimal(amount)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't send: more than you hold.",
+    )
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert len(handed.all()) == handed_before
+
+
+def test_only_the_receiving_holder_confirms_a_handover(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil, holding ৳1,000 of the grocery fund, hands it to Hijam
+          (manager)
+    WHEN  Rabbi (owner) confirms it, and both read the entries waiting for
+          them
+    THEN  Rabbi is refused with 403 "Only Hijam Shusil, who got the money,
+          confirms this."; it waits for Hijam alone
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    entry, _ = service.record_handover(
+        session, shusil, handover(funds.grocery.id, flat.hijam), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, flat.rabbi, entry.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Hijam Shusil, who got the money, confirms this.",
+    )
+    assert [each.id for each in service.waiting_for(session, flat.hijam)] == [entry.id]
+    assert service.waiting_for(session, flat.rabbi) == []
+
+
+@pytest.mark.parametrize(
+    ("photo_of", "status", "message"),
+    [
+        ("shusil pending", 400, "The file hasn't arrived; upload it again."),
+        ("on an entry", 400, "That receipt is already on another entry."),
+        ("another home", 404, "File not found."),
+    ],
+    ids=["not uploaded", "already on another entry", "another home's file"],
+)
+def test_a_handover_photo_is_a_ready_receipt_used_once(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    photo_of: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN Shusil holds ৳1,000 of the grocery fund
+    WHEN  she hands it to Rabbi with a photo whose upload never arrived, the
+          receipt of her own money put in, or a file of Karim's in Old Fort
+    THEN  it is refused with that status and why, and nothing is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    if photo_of == "shusil pending":
+        photo = a_file(
+            session,
+            shusil,
+            purpose=AttachmentPurpose.RECEIPT,
+            status=AttachmentStatus.PENDING,
+        )
+    elif photo_of == "on an entry":
+        put_in = session.exec(select(Entry).where(Entry.kind == EntryKind.FUND_IN))
+        photo = session.get_one(Attachment, put_in.one().receipt_id)
+    else:
+        photo = a_receipt(session, member_of_old_fort(session))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(
+            session,
+            shusil,
+            handover(funds.grocery.id, flat.rabbi, receipt_id=photo.id),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (status, message)
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert handed.all() == []
+
+
+def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to Hijam (manager), and
+          later Hijam confirms it
+    THEN  until then it waits for Hijam and the grocery fund still holds
+          ৳2,000; once confirmed, the grocery fund holds ৳1,700 and the
+          home fund ৳300, all with Hijam
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    month = date(2026, 11, 1)
+
+    entry, _ = service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id,
+            flat.hijam,
+            to_fund_id=funds.home.id,
+            amount=Decimal(300),
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.fund, entry.to_fund) == (
+        EntryStatus.WAITING,
+        FundKind.GROCERY,
+        FundKind.HOME,
+    )
+    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    assert (grocery.total, home.total) == (2000, 0)
+    confirm(session, flat.hijam, entry.id, clock())
+    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    assert (grocery.total, home.total) == (1700, 300)
+    assert service.held_cash(session, funds.home.id, flat.hijam.id) == 300
+
+
+def test_moving_cash_to_yourself_between_funds_is_saved_confirmed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to himself
+    THEN  it is saved confirmed, with nobody to decide it; he holds ৳1,700
+          of the grocery fund and ৳300 of the home fund at once
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    entry, _ = service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id,
+            flat.rabbi,
+            to_fund_id=funds.home.id,
+            amount=Decimal(300),
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.decided_by) == (EntryStatus.CONFIRMED, None)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 1700
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 300
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("herself in one fund", "You can't hand money to yourself."),
+        ("a member", "Maruf doesn't hold the grocery fund."),
+        ("a keeper of the other fund only", "Babu doesn't hold the grocery fund."),
+        ("a removed keeper", "Babu doesn't hold the grocery fund."),
+        (
+            "into the home fund to a grocery keeper",
+            "Shusil doesn't hold the home fund.",
+        ),
+    ],
+    ids=[
+        "herself in one fund",
+        "a member",
+        "a keeper of the other fund only",
+        "a removed keeper",
+        "into the home fund to a grocery keeper",
+    ],
+)
+def test_a_handover_to_yourself_in_one_fund_or_to_a_non_holder_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it; Babu keeps
+          the home fund only, or kept the grocery fund until today; Rabbi
+          (owner) holds ৳1,000 of the grocery fund
+    WHEN  Shusil hands cash to herself, Maruf (a member) or Babu; or Rabbi
+          moves cash into the home fund to Shusil
+    THEN  it is refused with 400 and why, and nothing is handed over
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    holding(session, funds, flat.rabbi, "1000", clock)
+    babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
+    if case == "a keeper of the other fund only":
+        keeps(session, funds.home.id, babu)
+    if case == "a removed keeper":
+        keeps(session, funds.grocery.id, babu)
+        service.set_keepers(
+            session, flat.rabbi, funds.grocery.id, keepers(shusil), clock()
+        )
+    sender, data = {
+        "herself in one fund": (shusil, handover(funds.grocery.id, shusil)),
+        "a member": (shusil, handover(funds.grocery.id, flat.maruf)),
+        "a keeper of the other fund only": (shusil, handover(funds.grocery.id, babu)),
+        "a removed keeper": (shusil, handover(funds.grocery.id, babu)),
+        "into the home fund to a grocery keeper": (
+            flat.rabbi,
+            handover(funds.grocery.id, shusil, to_fund_id=funds.home.id),
+        ),
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_handover(session, sender, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    handed = session.exec(select(Entry).where(Entry.kind == EntryKind.HANDOVER))
+    assert handed.all() == []
+
+
+@pytest.mark.parametrize(
+    ("case", "who", "holds"),
+    [
+        ("held cash", "shusil", 1000),
+        ("cash locked in a handover", "shusil", 1000),
+        ("money given left", "maruf", 500),
+        ("a hand-back waiting", "maruf", 500),
+        ("money put in waiting for them", "shusil", 3000),
+        ("a handover waiting for them", "hijam", 1000),
+        ("all settled", "shusil", 0),
+    ],
+    ids=[
+        "held cash",
+        "cash locked in a handover",
+        "money given left",
+        "a hand-back waiting",
+        "money put in waiting for them",
+        "a handover waiting for them",
+        "all settled",
+    ],
+)
+def test_still_holds_counts_cash_given_money_and_money_waiting_for_them(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    who: str,
+    holds: int,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000 of it, and then:
+          nothing more; she hands it to Rabbi, waiting; she gives Maruf ৳500;
+          she gives Maruf ৳500 and he hands it back, waiting; Maruf puts
+          ৳2,000 in to her, waiting; she hands it to Hijam, waiting; or she
+          hands it to Rabbi, who confirms it
+    WHEN  what Shusil, Maruf or Hijam still holds is read
+    THEN  it is the cash they hold, locked or not, the money given them, and
+          the money waiting for them to confirm; ৳0 once all is settled
+    """
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    to_rabbi = handover(funds.grocery.id, flat.rabbi)
+    if case in ("cash locked in a handover", "all settled"):
+        service.record_handover(session, shusil, to_rabbi, clock())
+    if case == "all settled":
+        confirm(session, flat.rabbi, to_rabbi.id, clock())
+    if case in ("money given left", "a hand-back waiting"):
+        give_confirmed(session, shusil, give(funds, flat.maruf), clock())
+    if case == "a hand-back waiting":
+        back = hand_back(funds, shusil, amount=Decimal(500))
+        service.record_handover(session, flat.maruf, back, clock())
+    if case == "money put in waiting for them":
+        put_in = money_in(a_receipt(session, flat.maruf), funds, shusil)
+        service.record_fund_in(session, flat.maruf, put_in, clock())
+    if case == "a handover waiting for them":
+        to_hijam = handover(funds.grocery.id, flat.hijam)
+        service.record_handover(session, shusil, to_hijam, clock())
+    member = {"shusil": shusil, "maruf": flat.maruf, "hijam": flat.hijam}[who]
+
+    assert service.still_holds(session, member) == holds
+
+
+def test_ending_a_keeper_who_still_holds_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳1,000.50 of it
+    WHEN  the owner takes her keeping away; then she hands it all to Rabbi,
+          who confirms it, and the owner takes it away again
+    THEN  the first is refused with 400 "Shusil still holds ৳1,000.50. They
+          hand it over first." and her link stays open; the second ends it
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000.50", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(session, flat.rabbi, funds.grocery.id, keepers(), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil still holds ৳1,000.50. They hand it over first.",
+    )
+    link = session.exec(select(FundKeeper).where(FundKeeper.membership_id == shusil.id))
+    assert link.one().ended_on is None
+    all_of_it = handover(funds.grocery.id, flat.rabbi, amount=Decimal("1000.50"))
+    service.record_handover(session, shusil, all_of_it, clock())
+    confirm(session, flat.rabbi, all_of_it.id, clock())
+    fund = service.set_keepers(
+        session, flat.rabbi, funds.grocery.id, keepers(), clock()
+    )
+    assert fund.keepers == []
+
+
+def rabbi_holds_300_of_the_home_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Rabbi (owner) put ৳2,000 in the grocery fund and moved ৳300 of it into
+    the home fund, to himself."""
+    holding(session, funds, flat.rabbi, "2000", clock)
+    service.record_handover(
+        session,
+        flat.rabbi,
+        handover(
+            funds.grocery.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(300)
+        ),
+        clock(),
+    )
+
+
+def test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund and ৳1,700 of the
+          grocery fund
+    WHEN  he records ৳200 of groceries paid from the home fund
+    THEN  they are saved confirmed, all of it the home fund's share; he can
+          spend ৳100 of the home fund, and his grocery fund cash is unchanged
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(200),
+            paid_from=PaidFrom.HOME_FUND,
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.shared_from, entry.fund, entry.pocket_part) == (
+        EntryStatus.CONFIRMED,
+        SharedFrom.HELD,
+        FundKind.HOME,
+        0,
+    )
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 100
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 1700
+
+
+def test_home_fund_and_pocket_use_all_the_home_fund_cash_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund
+    WHEN  he records ৳500 of groceries paid from the home fund + his pocket,
+          not saying how much from the fund
+    THEN  the home fund pays ৳300 and his pocket ৳200, in one entry
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(500),
+            paid_from=PaidFrom.HOME_FUND,
+            with_pocket=True,
+        ),
+        clock(),
+    )
+
+    assert (entry.shared_part, entry.pocket_part, entry.fund) == (
+        300,
+        200,
+        FundKind.HOME,
+    )
+
+
+@pytest.mark.parametrize("buyer_name", ["rabbi", "maruf"])
+def test_spending_more_home_fund_cash_than_you_hold_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    buyer_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund; Maruf (a member) none
+    WHEN  either records ৳400 of groceries paid from the home fund alone
+    THEN  it is refused with 400 "Can't save: not enough money.", and no
+          groceries are saved
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+    buyer = getattr(flat, buyer_name)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(
+            session,
+            buyer,
+            groceries(
+                a_receipt(session, buyer),
+                amount=Decimal(400),
+                paid_from=PaidFrom.HOME_FUND,
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    bought = session.exec(select(Entry).where(Entry.kind == EntryKind.GROCERY))
+    assert bought.all() == []
+
+
+def test_home_fund_groceries_count_toward_the_cost_per_meal(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳300 of the home fund
+    WHEN  he records ৳200 of groceries paid from it (saved confirmed)
+    THEN  November's confirmed groceries are ৳200
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(
+            a_receipt(session, flat.rabbi),
+            amount=Decimal(200),
+            paid_from=PaidFrom.HOME_FUND,
+        ),
+        clock(),
+    )
+
+    assert service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1)) == 200
+
+
+# Group 9: the entry page, editing and deleting.
+
+
+def test_an_entry_is_read_with_its_items_status_and_history(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded Rice ৳300, Oil ৳180.50 and Chicken ৳420, and Hijam
+          (manager) rejected them: the amount doesn't match, "Receipt shows
+          ৳850"
+    WHEN  Rabbi (owner) opens the entry
+    THEN  it has its three items in order, the reject reason and note, and
+          its history latest first: Rejected by Hijam with that reason and
+          note, then Created by Maruf
+    """
+    saved, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf), amount=None, items=None, lines=three_items()
+        ),
+        clock(),
+    )
+    service.reject_entry(
+        session,
+        flat.hijam,
+        saved.id,
+        RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="Receipt shows ৳850"),
+        clock(),
+    )
+
+    entry = service.read_entry(session, flat.rabbi, saved.id)
+
+    assert [line.name for line in entry.lines] == ["Rice", "Oil", "Chicken"]
+    assert (entry.status, entry.reject_reason, entry.reject_note) == (
+        EntryStatus.REJECTED,
+        RejectReason.AMOUNT_MISMATCH,
+        "Receipt shows ৳850",
+    )
+    assert [
+        (row.by, row.action, row.changes, row.reason, row.note)
+        for row in entry.history or []
+    ] == [
+        (
+            "Hijam Shusil",
+            HistoryAction.REJECTED,
+            [],
+            RejectReason.AMOUNT_MISMATCH,
+            "Receipt shows ৳850",
+        ),
+        ("Maruf", HistoryAction.CREATED, [], None, None),
+    ]
+
+
+def test_an_entrys_own_answer_carries_its_receipts_link_and_type(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries with a JPEG receipt
+    WHEN  Rabbi (owner) opens the entry
+    THEN  it carries a link to the receipt and its type, image/jpeg
+    """
+    receipt = a_file(
+        session,
+        flat.maruf,
+        purpose=AttachmentPurpose.RECEIPT,
+        content_type="image/jpeg",
+        filename="receipt.jpg",
+    )
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+
+    entry = service.read_entry(session, flat.rabbi, saved.id)
+
+    assert entry.receipt_url is not None
+    assert str(receipt.id) in entry.receipt_url
+    assert entry.receipt_type == "image/jpeg"
+
+
+def test_entry_lists_carry_no_receipt_link(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries with a receipt; they wait for Rabbi
+    WHEN  Rabbi reads the month's entries and the entries waiting for him
+    THEN  neither list carries a receipt link or type (the page reads them)
+    """
+    service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+
+    listed = [
+        *service.month_entries(
+            session, flat.rabbi, TODAY.replace(day=1), clock()
+        ).entries,
+        *service.waiting_for(session, flat.rabbi),
+    ]
+
+    assert [(entry.receipt_url, entry.receipt_type) for entry in listed] == [
+        (None, None),
+        (None, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("decision", "action"),
+    [
+        ("confirm", HistoryAction.CONFIRMED),
+        ("reject", HistoryAction.REJECTED),
+        ("withdraw", HistoryAction.WITHDRAWN),
+    ],
+)
+def test_decisions_answer_the_entry_with_its_history(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    decision: str,
+    action: HistoryAction,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) confirms or rejects them, or Maruf withdraws them
+    THEN  the answer's history starts with that decision, then Created;
+          November's list answers no history
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = RejectIn(reason=RejectReason.OTHER)
+    decide = {
+        "confirm": lambda: confirm(session, flat.rabbi, entry_id, clock()),
+        "reject": lambda: service.reject_entry(
+            session, flat.rabbi, entry_id, reason, clock()
+        ),
+        "withdraw": lambda: service.withdraw_entry(
+            session, flat.maruf, entry_id, clock()
+        ),
+    }[decision]
+
+    entry = decide()
+
+    assert [row.action for row in entry.history or []] == [
+        action,
+        HistoryAction.CREATED,
+    ]
+    month = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert [listed.history for listed in month.entries] == [None]
+
+
+def edited(receipt_id: uuid.UUID, **changes: Any) -> GroceryEditIn:
+    """Groceries edited into ৳450 of potatoes, onions and eggs from my pocket."""
+    fields: dict[str, Any] = {
+        "occurred_on": TODAY,
+        "amount": Decimal("450.00"),
+        "items": "Potatoes, onions, eggs",
+        "receipt_id": receipt_id,
+        "paid_from": PaidFrom.POCKET,
+    }
+    return GroceryEditIn(**(fields | changes))
+
+
+def test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today, "Rice, oil", wait
+    WHEN  he edits them into Rice ৳300 and Oil ৳200, with the same receipt,
+          because of a "typo"
+    THEN  they still wait, ৳500 with those two items and no note, and one
+          history row keeps the old and new amount, items and priced items,
+          with his reason
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, items="Rice, oil"), clock()
+    )
+    lines = [
+        LineIn(name="Rice", price=Decimal("300")),
+        LineIn(name="Oil", price=Decimal("200")),
+    ]
+
+    entry = service.edit_groceries(
+        session,
+        flat.maruf,
+        saved.id,
+        edited(receipt.id, amount=None, items=None, lines=lines, reason="typo"),
+        clock(),
+    )
+
+    assert (entry.status, entry.amount, entry.pocket_part, entry.note) == (
+        EntryStatus.WAITING,
+        Decimal("500.00"),
+        Decimal("500.00"),
+        None,
+    )
+    assert [(line.name, line.price) for line in entry.lines] == [
+        ("Rice", Decimal("300.00")),
+        ("Oil", Decimal("200.00")),
+    ]
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == saved.id)
+    ).all()
+    assert [
+        (row.action, row.old_values, row.new_values, row.reason) for row in changes
+    ] == [
+        (
+            ChangeAction.UPDATE,
+            {"amount": "450.00", "items": "Rice, oil", "lines": []},
+            {
+                "amount": "500.00",
+                "items": None,
+                "lines": [
+                    {"name": "Rice", "price": "300.00"},
+                    {"name": "Oil", "price": "200.00"},
+                ],
+            },
+            "typo",
+        )
+    ]
+
+
+@pytest.mark.parametrize("editor_name", ["rabbi", "hijam"])
+def test_the_owner_or_a_manager_edits_a_members_waiting_groceries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, editor_name: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Rabbi (owner) or Hijam (manager) edits them to ৳400
+    THEN  they still wait, ৳400, still bought by Maruf
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    editor: Membership = getattr(flat, editor_name)
+
+    entry = service.edit_groceries(
+        session, editor, saved.id, edited(receipt.id, amount=Decimal(400)), clock()
+    )
+
+    assert (entry.status, entry.amount, entry.member.name) == (
+        EntryStatus.WAITING,
+        Decimal("400.00"),
+        "Maruf",
+    )
+
+
+def test_an_edit_checks_the_cap_without_counting_the_entry_itself(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳500 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  he edits them to ৳501 from the grocery fund, then to ৳500
+    THEN  ৳501 is refused with 400 "Can't save: not enough money." and
+          nothing changes; ৳500 is saved, all from the fund
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "500", clock)
+    receipt = a_receipt(session, shusil)
+    saved, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(receipt, paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+    from_fund = {"paid_from": PaidFrom.GROCERY_FUND}
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session,
+            shusil,
+            saved.id,
+            edited(receipt.id, amount=Decimal(501), **from_fund),
+            clock(),
+        )
+    entry = service.edit_groceries(
+        session,
+        shusil,
+        saved.id,
+        edited(receipt.id, amount=Decimal(500), **from_fund),
+        clock(),
+    )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert (entry.amount, entry.shared_part) == (Decimal("500.00"), Decimal("500.00"))
+
+
+def test_spendable_is_what_the_buyer_can_spend_not_counting_this_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and holds ৳500 of it, and spent ৳450
+          of it on groceries still waiting
+    WHEN  Shusil opens the entry, and Maruf (member) does
+    THEN  Shusil sees he can spend ৳500 of the grocery fund on it, nothing
+          given and nothing of the home fund; Maruf, who can't edit it,
+          sees nothing
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "500", clock)
+    saved, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), paid_from=PaidFrom.GROCERY_FUND),
+        clock(),
+    )
+
+    his = service.read_entry(session, shusil, saved.id)
+    marufs = service.read_entry(session, flat.maruf, saved.id)
+
+    assert his.spendable == SpendableOut(
+        grocery_fund=Decimal(500), given=Decimal(0), home_fund=Decimal(0)
+    )
+    assert marufs.spendable is None
+
+
+def test_an_edit_that_changes_nothing_records_no_history(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he saves them unchanged, as a retried edit would
+    THEN  their history has no edit
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+
+    entry = service.edit_groceries(
+        session, flat.maruf, saved.id, edited(receipt.id), clock()
+    )
+
+    assert [row.action for row in entry.history or []] == [HistoryAction.CREATED]
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("after today", "Groceries can't be dated after today."),
+        ("before the first month", "Groceries can be recorded from November 2026."),
+        ("a receipt already used", "That receipt is already on another entry."),
+    ],
+)
+def test_an_edit_refuses_a_bad_date_or_receipt(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait, and his other groceries have
+          a receipt of their own
+    WHEN  he edits them to tomorrow, to 31 Oct (before November 2026, the
+          first month), or to the other groceries' receipt
+    THEN  it is refused with 400 and that message, and nothing changes
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    other, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    change = {
+        "after today": {"occurred_on": TODAY + timedelta(days=1)},
+        "before the first month": {"occurred_on": date(2026, 10, 31)},
+        "a receipt already used": {"receipt_id": other.receipt_id},
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session,
+            flat.maruf,
+            saved.id,
+            edited(**({"receipt_id": receipt.id} | change)),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.get_one(Entry, saved.id).receipt_id == receipt.id
+
+
+def test_a_member_editing_anothers_entry_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  Shusil (member) edits them to ৳400
+    THEN  it is refused with 403 "Only its sender, the owner or a manager
+          edits an entry.", and they stay ৳450
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session, shusil, saved.id, edited(receipt.id, amount=Decimal(400)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only its sender, the owner or a manager edits an entry.",
+    )
+    assert session.get_one(Entry, saved.id).amount == Decimal("450.00")
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("confirmed", "This entry is already confirmed."),
+        ("rejected", "This entry is already rejected."),
+        ("withdrawn", "This entry is already withdrawn."),
+        ("money put in", "Only groceries can be edited."),
+    ],
+)
+def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today, confirmed by Rabbi, rejected by
+          Rabbi or withdrawn by Maruf; or ৳2,000 Maruf put in for Hijam,
+          waiting
+    WHEN  Maruf edits it
+    THEN  it is refused with 409 and that message
+    """
+    receipt = a_receipt(session, flat.maruf)
+    if case == "money put in":
+        saved, _ = service.record_fund_in(
+            session, flat.maruf, money_in(receipt, funds, flat.hijam), clock()
+        )
+    else:
+        saved, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+    if case == "confirmed":
+        confirm(session, flat.rabbi, saved.id, clock())
+    if case == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    if case == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, saved.id, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session, flat.maruf, saved.id, edited(receipt.id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
+
+
+def test_the_sender_deletes_their_waiting_groceries_with_a_reason(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today wait
+    WHEN  he deletes them: entered twice, "Saved it again by mistake"
+    THEN  they are deleted by him, now, with that reason and note, and one
+          history row keeps it: waiting → deleted, with the reason and note
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+
+    entry = service.delete_entry(
+        session,
+        flat.maruf,
+        entry_id,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE, note="Saved it again by mistake"),
+        clock(),
+    )
+
+    assert (entry.status, entry.delete_reason, entry.delete_note) == (
+        EntryStatus.DELETED,
+        DeleteReason.ENTERED_TWICE,
+        "Saved it again by mistake",
+    )
+    assert (entry.decided_by, entry.decided_at) == ("Maruf", clock())
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == entry_id)
+    ).all()
+    assert [(row.action, row.old_values, row.new_values) for row in changes] == [
+        (
+            ChangeAction.DELETE,
+            {"status": "waiting"},
+            {
+                "status": "deleted",
+                "delete_reason": "entered_twice",
+                "delete_note": "Saved it again by mistake",
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize("deleter_name", ["rabbi", "hijam"])
+@pytest.mark.parametrize("status", ["waiting", "confirmed", "rejected", "withdrawn"])
+def test_the_owner_or_a_manager_deletes_groceries_whatever_their_status(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    deleter_name: str,
+    status: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today: waiting, confirmed by Rabbi,
+          rejected by Rabbi or withdrawn by Maruf
+    WHEN  Rabbi (owner) or Hijam (manager) deletes them: wrong amount
+    THEN  they are deleted by them, and the earlier decision stays in the
+          history below the delete
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    if status == "confirmed":
+        confirm(session, flat.rabbi, entry_id, clock())
+    if status == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
+    if status == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry_id, clock())
+    deleter: Membership = getattr(flat, deleter_name)
+
+    entry = service.delete_entry(
+        session,
+        deleter,
+        entry_id,
+        DeleteIn(reason=DeleteReason.WRONG_AMOUNT),
+        clock(),
+    )
+
+    assert (entry.status, entry.decided_by) == (EntryStatus.DELETED, deleter.name)
+    earlier = [] if status == "waiting" else [HistoryAction(status)]
+    assert [row.action for row in entry.history or []] == [
+        HistoryAction.DELETED,
+        *earlier,
+        HistoryAction.CREATED,
+    ]
+
+
+def test_a_deleted_entry_leaves_the_months_list_and_total(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
+    WHEN  he deletes them: entered twice
+    THEN  the answer's month total is ৳0, November lists no entry, and its
+          confirmed groceries (the cost per meal's) are ৳0
+    """
+    saved, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(500)),
+        clock(),
+    )
+
+    entry = service.delete_entry(
+        session,
+        flat.rabbi,
+        saved.id,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+        clock(),
+    )
+
+    assert entry.month_total == Decimal(0)
+    november = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert (november.entries, november.total) == ([], Decimal(0))
+
+
+@pytest.mark.parametrize("source", ["held cash", "money given"])
+def test_deleted_fund_groceries_give_the_cash_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, source: str
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳500 of the grocery fund and spent ৳450 of
+          it on groceries, saved confirmed; or Shusil gave Maruf ৳500 and
+          Maruf spent ৳450 of it on groceries still waiting
+    WHEN  the groceries are deleted by whoever bought them
+    THEN  the buyer can spend ৳500 again
+    """
+    if source == "held cash":
+        buyer, paid_from = flat.hijam, PaidFrom.GROCERY_FUND
+        holding(session, funds, buyer, "500", clock)
+        cash_of = service.held_cash
+    else:
+        buyer, paid_from = flat.maruf, PaidFrom.GIVEN
+        shusil_gave_maruf_500(session, flat, funds, clock)
+        cash_of = service.given_cash
+    entry, _ = service.record_groceries(
+        session,
+        buyer,
+        groceries(a_receipt(session, buyer), paid_from=paid_from),
+        clock(),
+    )
+
+    service.delete_entry(
+        session, buyer, entry.id, DeleteIn(reason=DeleteReason.OTHER), clock()
+    )
+
+    assert cash_of(session, funds.grocery.id, buyer.id) == Decimal(500)
+
+
+@pytest.mark.parametrize("case", ["another's waiting", "own confirmed", "own rejected"])
+def test_a_member_deleting_anothers_or_a_decided_entry_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries today: waiting, confirmed by Rabbi or
+          rejected by Rabbi
+    WHEN  Shusil (member) deletes the waiting ones, or Maruf deletes his
+          confirmed or rejected ones
+    THEN  it is refused with 403, and they are not deleted
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    deleter = flat.maruf
+    if case == "another's waiting":
+        deleter = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if case == "own confirmed":
+        confirm(session, flat.rabbi, entry_id, clock())
+    if case == "own rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.delete_entry(
+            session, deleter, entry_id, DeleteIn(reason=DeleteReason.OTHER), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only the owner or a manager deletes this; its sender only while it waits.",
+    )
+    assert session.get_one(Entry, entry_id).status != EntryStatus.DELETED
+
+
+@pytest.mark.parametrize(
+    ("action", "message"),
+    [
+        ("confirm", "This entry is already deleted."),
+        ("reject", "This entry is already deleted."),
+        ("withdraw", "This entry is already deleted."),
+        ("edit", "This entry is already deleted."),
+        ("delete", "This entry is already deleted."),
+        ("delete money put in", "Only groceries can be deleted."),
+    ],
+)
+def test_a_deleted_entry_is_never_decided_edited_or_deleted_again(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    action: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf deleted his ৳450 of groceries while they waited; or Maruf
+          put ৳2,000 in for Hijam, waiting
+    WHEN  Rabbi confirms, rejects or deletes the groceries, or Maruf
+          withdraws or edits them; or Rabbi deletes the money put in
+    THEN  it is refused with 409 and that message
+    """
+    receipt = a_receipt(session, flat.maruf)
+    if action == "delete money put in":
+        entry, _ = service.record_fund_in(
+            session, flat.maruf, money_in(receipt, funds, flat.hijam), clock()
+        )
+    else:
+        entry, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+        service.delete_entry(
+            session, flat.maruf, entry.id, DeleteIn(reason=DeleteReason.OTHER), clock()
+        )
+    reason = RejectIn(reason=RejectReason.OTHER)
+    delete = DeleteIn(reason=DeleteReason.OTHER)
+    act = {
+        "confirm": lambda: confirm(session, flat.rabbi, entry.id, clock()),
+        "reject": lambda: service.reject_entry(
+            session, flat.rabbi, entry.id, reason, clock()
+        ),
+        "withdraw": lambda: service.withdraw_entry(
+            session, flat.maruf, entry.id, clock()
+        ),
+        "edit": lambda: service.edit_groceries(
+            session, flat.maruf, entry.id, edited(receipt.id), clock()
+        ),
+        "delete": lambda: service.delete_entry(
+            session, flat.rabbi, entry.id, delete, clock()
+        ),
+        "delete money put in": lambda: service.delete_entry(
+            session, flat.rabbi, entry.id, delete, clock()
+        ),
+    }[action]
+
+    with pytest.raises(HTTPException) as refused:
+        act()
+
+    assert (refused.value.status_code, refused.value.detail) == (409, message)
+
+
+def test_my_entries_someone_else_rejected_or_deleted_are_my_updates_latest_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's three groceries wait today (21 Nov)
+    WHEN  Hijam rejects the first as "Receipt not clear" with a note, two
+          days later Rabbi deletes the second as entered twice, and the
+          third still waits
+    THEN  Maruf's updates are the second (deleted by Rabbi), then the first
+          (rejected by Hijam, with the note)
+    """
+    first, second, _ = (maruf_waiting(session, flat, clock) for _ in range(3))
+    service.reject_entry(
+        session,
+        flat.hijam,
+        first,
+        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR, note="The total is cut off"),
+        clock(),
+    )
+    clock.advance(timedelta(days=2))
+    service.delete_entry(
+        session,
+        flat.rabbi,
+        second,
+        DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+        clock(),
+    )
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [
+        (
+            each.id,
+            each.status,
+            each.decided_by,
+            each.reject_reason or each.delete_reason,
+            each.reject_note,
+        )
+        for each in updates
+    ] == [
+        (second, EntryStatus.DELETED, "Rabbi Hasan", DeleteReason.ENTERED_TWICE, None),
+        (
+            first,
+            EntryStatus.REJECTED,
+            "Hijam Shusil",
+            RejectReason.RECEIPT_UNCLEAR,
+            "The total is cut off",
+        ),
+    ]
+
+
+def recorded_at(session: Session, entry_id: uuid.UUID, when: datetime) -> None:
+    """Pin when an entry was recorded: the database sets it, not the clock."""
+    entry = session.get_one(Entry, entry_id)
+    entry.created_at = when
+    session.flush()
+
+
+def test_groceries_and_money_put_in_someone_else_recorded_for_me_are_my_updates(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's own groceries wait this morning, and Rabbi records
+          groceries Maruf bought
+    WHEN  three hours later Hijam rejects Maruf's own groceries, and the
+          next day Shusil (keeping the grocery fund) records ৳1,000 Maruf
+          gave her
+    THEN  Maruf's updates are, latest first: Shusil's money put in, the
+          rejection, then Rabbi's groceries
+    """
+    own = maruf_waiting(session, flat, clock)
+    bought, _ = service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id),
+        clock(),
+    )
+    recorded_at(session, bought.id, clock())
+    clock.advance(timedelta(hours=3))
+    reason = RejectIn(reason=RejectReason.RECEIPT_UNCLEAR)
+    service.reject_entry(session, flat.hijam, own, reason, clock())
+    clock.advance(timedelta(days=1))
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    got, _ = service.record_fund_in(
+        session,
+        shusil,
+        money_in(
+            a_receipt(session, shusil),
+            funds,
+            shusil,
+            member_id=flat.maruf.id,
+            amount=Decimal("1000.00"),
+        ),
+        clock(),
+    )
+    recorded_at(session, got.id, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [(each.id, each.status, each.created_by) for each in updates] == [
+        (got.id, EntryStatus.CONFIRMED, "Shusil"),
+        (own, EntryStatus.REJECTED, "Maruf"),
+        (bought.id, EntryStatus.CONFIRMED, "Rabbi Hasan"),
+    ]
+
+
+def recorded_myself(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Maruf records his own groceries."""
+    maruf_waiting(session, flat, clock)
+
+
+def recorded_for_shusil(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Rabbi records groceries Shusil bought."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    data = groceries(a_receipt(session, flat.rabbi), member_id=shusil.id)
+    service.record_groceries(session, flat.rabbi, data, clock())
+
+
+def given_to_me(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Shusil gives Maruf ৳500 of the grocery fund."""
+    shusil_gave_maruf_500(session, flat, funds, clock)
+
+
+def handed_to_me(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """Maruf keeps the grocery fund; Shusil hands him ৳1,000 of it."""
+    keeps(session, funds.grocery.id, flat.maruf)
+    shusil = shusil_holds_1000(session, flat, funds, clock)
+    data = handover(funds.grocery.id, flat.maruf)
+    service.record_handover(session, shusil, data, clock())
+
+
+@pytest.mark.parametrize(
+    "record", [recorded_myself, recorded_for_shusil, given_to_me, handed_to_me]
+)
+def test_my_updates_leave_out_what_was_not_recorded_for_me(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    record: Callable[[Session, Flat, Funds, MovableClock], None],
+) -> None:
+    """
+    GIVEN groceries Maruf recorded himself, groceries Rabbi recorded for
+          Shusil, money given to Maruf, or cash handed to Maruf
+    WHEN  Maruf's updates are read
+    THEN  there are none (only groceries and money put in recorded for him)
+    """
+    record(session, flat, funds, clock)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+@pytest.mark.parametrize(
+    ("age", "listed"),
+    [(timedelta(days=30), True), (timedelta(days=30, minutes=1), False)],
+    ids=["30 days", "30 days and a minute"],
+)
+def test_recorded_for_me_goes_back_30_days(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    age: timedelta,
+    listed: bool,
+) -> None:
+    """
+    GIVEN Rabbi recorded groceries Maruf bought
+    WHEN  Maruf's updates are read 30 days later, or 30 days and a minute
+    THEN  they list them at 30 days, and not after
+    """
+    data = groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id)
+    bought, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    recorded_at(session, bought.id, clock())
+    clock.advance(age)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [each.id for each in updates] == ([bought.id] if listed else [])
+
+
+def test_an_entry_recorded_for_me_and_deleted_by_someone_else_reads_as_deleted(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi recorded groceries Maruf bought
+    WHEN  an hour later Hijam (manager) deletes them as entered twice
+    THEN  Maruf's updates have them once: deleted by Hijam, entered twice
+    """
+    data = groceries(a_receipt(session, flat.rabbi), member_id=flat.maruf.id)
+    bought, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    recorded_at(session, bought.id, clock())
+    clock.advance(timedelta(hours=1))
+    reason = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    service.delete_entry(session, flat.hijam, bought.id, reason, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [
+        (each.id, each.status, each.decided_by, each.delete_reason) for each in updates
+    ] == [(bought.id, EntryStatus.DELETED, "Hijam Shusil", DeleteReason.ENTERED_TWICE)]
+
+
+def deleted_by_me(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Maruf deletes his own waiting groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    service.delete_entry(session, flat.maruf, entry_id, reason, clock())
+
+
+def anothers_rejected(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Hijam rejects Shusil's groceries."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801612345678")
+    entry, _ = service.record_groceries(
+        session, shusil, groceries(a_receipt(session, shusil)), clock()
+    )
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.hijam, entry.id, reason, clock())
+
+
+def withdrawn(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Maruf withdraws his waiting groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    service.withdraw_entry(session, flat.maruf, entry_id, clock())
+
+
+def confirmed(session: Session, flat: Flat, clock: MovableClock) -> None:
+    """Hijam confirms Maruf's groceries."""
+    entry_id = maruf_waiting(session, flat, clock)
+    confirm(session, flat.hijam, entry_id, clock())
+
+
+@pytest.mark.parametrize(
+    "decide", [deleted_by_me, anothers_rejected, withdrawn, confirmed]
+)
+def test_updates_leave_out_my_own_decisions_and_others_entries(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decide: Callable[[Session, Flat, MovableClock], None],
+) -> None:
+    """
+    GIVEN an entry Maruf deleted himself, Shusil's entry Hijam rejected, or
+          Maruf's entry withdrawn or confirmed
+    WHEN  Maruf's updates are read
+    THEN  there are none
+    """
+    decide(session, flat, clock)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+@pytest.mark.parametrize(
+    ("age", "listed"),
+    [(timedelta(days=30), True), (timedelta(days=30, minutes=1), False)],
+    ids=["30 days", "30 days and a minute"],
+)
+def test_updates_go_back_30_days(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    age: timedelta,
+    listed: bool,
+) -> None:
+    """
+    GIVEN Hijam rejected Maruf's groceries
+    WHEN  Maruf's updates are read 30 days later, or 30 days and a minute
+    THEN  they list it at 30 days, and not after
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.hijam, entry_id, reason, clock())
+    clock.advance(age)
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert [each.id for each in updates] == ([entry_id] if listed else [])
+
+
+def test_paid_by_adds_my_confirmed_money_put_in_and_my_pocket_parts(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳1,000 in the grocery fund, which he holds; he
+          bought groceries of ৳500, ৳300 from that fund and ৳200 from his
+          pocket, and more of ৳150 all from his pocket; Hijam (manager) put
+          ৳700 in and bought ৳90 from his pocket; all of it is confirmed
+    WHEN  what Rabbi paid in November is added up
+    THEN  it is ৳1,350: ৳1,000 to the fund and ৳350 from his pocket, with
+          nothing waiting
+    """
+    holding(session, funds, flat.rabbi, "1000", clock)
+    holding(session, funds, flat.hijam, "700", clock)
+    for buyer, amount, fields in [
+        (
+            flat.rabbi,
+            "500",
+            {
+                "paid_from": PaidFrom.GROCERY_FUND,
+                "with_pocket": True,
+                "shared_part": Decimal(300),
+            },
+        ),
+        (flat.rabbi, "150", {}),
+        (flat.hijam, "90", {}),
+    ]:
+        bought = groceries(a_receipt(session, buyer), amount=Decimal(amount), **fields)
+        service.record_groceries(session, buyer, bought, clock())
+
+    paid = service.paid_by(session, flat.rabbi, date(2026, 11, 1))
+
+    assert (paid.total, paid.fund, paid.pocket, paid.waiting) == (
+        Decimal("1350.00"),
+        Decimal("1000.00"),
+        Decimal("350.00"),
+        Decimal("0.00"),
+    )
+
+
+def test_paid_by_counts_waiting_money_apart(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) put ৳200 in the grocery fund for Rabbi and bought
+          ৳450 of groceries from his pocket; both wait
+    WHEN  what he paid in November is added up
+    THEN  he paid ৳0, with ৳650 waiting
+    """
+    put_in = money_in(
+        a_receipt(session, flat.maruf), funds, flat.rabbi, amount=Decimal(200)
+    )
+    service.record_fund_in(session, flat.maruf, put_in, clock())
+    bought = groceries(a_receipt(session, flat.maruf))
+    service.record_groceries(session, flat.maruf, bought, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.total, paid.fund, paid.pocket, paid.waiting) == (
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("650.00"),
+    )
+
+
+@pytest.mark.parametrize(
+    "outcome", ["rejected", "withdrawn", "deleted", "bought in December"]
+)
+def test_paid_by_leaves_out_what_did_not_count(
+    session: Session, flat: Flat, clock: MovableClock, outcome: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries from his pocket: Rabbi rejected or
+          deleted them, or Maruf withdrew them, or he bought them on 1 Dec
+    WHEN  what he paid in November is added up
+    THEN  it is ৳0, with nothing waiting
+    """
+    if outcome == "bought in December":
+        clock.now = clock.now.replace(month=12, day=1)
+    bought = groceries(a_receipt(session, flat.maruf), occurred_on=clock().date())
+    entry, _ = service.record_groceries(session, flat.maruf, bought, clock())
+    if outcome == "rejected":
+        reason = RejectIn(reason=RejectReason.OTHER)
+        service.reject_entry(session, flat.rabbi, entry.id, reason, clock())
+    if outcome == "withdrawn":
+        service.withdraw_entry(session, flat.maruf, entry.id, clock())
+    if outcome == "deleted":
+        why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+        service.delete_entry(session, flat.rabbi, entry.id, why, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.total, paid.waiting) == (Decimal("0.00"), Decimal("0.00"))
+
+
+def queries_of(session: Session, read: Callable[[], object]) -> int:
+    """How many queries ``read`` sends, with nothing kept from before it."""
+    session.expire_all()
+    sent: list[str] = []
+
+    def note(_c: object, _cur: object, statement: str, *_: object) -> None:
+        if statement.startswith("SELECT"):
+            sent.append(statement)
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        read()
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    return len(sent)
+
+
+def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the grocery fund with 1 entry, held by Rabbi and Hijam
+    WHEN  3 members keep it too, 18 more entries are put in, two of its
+          holders give money to a shopper and hand cash over, and the funds
+          are read again
+    THEN  reading them takes as many queries as before
+    """
+    month = date(2026, 11, 1)
+
+    def read() -> object:
+        return service.home_funds(session, flat.maruf, month, clock())
+
+    holding(session, funds, flat.rabbi, "2000", clock)
+    before = queries_of(session, read)
+    keepers = [
+        new_member(session, flat.home_id, name, f"+880171100011{number}")
+        for number, name in enumerate(["Shusil", "Babu", "Nurul"])
+    ]
+    for keeper in keepers:
+        keeps(session, funds.grocery.id, keeper)
+        for _ in range(6):
+            holding(session, funds, keeper, "200", clock)
+    for giver, shopper in ((keepers[0], flat.maruf), (keepers[1], keepers[2])):
+        service.record_give(session, giver, give(funds, shopper), clock())
+        sent = handover(funds.grocery.id, flat.rabbi, amount=Decimal(100))
+        service.record_handover(session, giver, sent, clock())
+
+    assert queries_of(session, read) == before
+
+
+def test_reading_a_months_entries_takes_the_same_queries_however_many(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November with Maruf's groceries, 1 entry
+    WHEN  19 more are recorded, by Rabbi, Hijam and Maruf in turn, every
+          other one with priced items, and November is read again
+    THEN  reading it takes as many queries as before
+    """
+    month = date(2026, 11, 1)
+
+    def read() -> object:
+        return service.month_entries(session, flat.maruf, month, clock())
+
+    def buy(buyer: Membership, **changes: Any) -> None:
+        data = groceries(a_receipt(session, buyer), **changes)
+        service.record_groceries(session, buyer, data, clock())
+
+    buy(flat.maruf)
+    before = queries_of(session, read)
+    buyers = (flat.rabbi, flat.hijam, flat.maruf)
+    for number in range(19):
+        priced = {"amount": None, "items": None, "lines": three_items()}
+        buy(buyers[number % 3], **(priced if number % 2 else {}))
+
+    assert queries_of(session, read) == before
+
+
+def test_a_months_entries_say_what_each_member_can_spend(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund;
+          Shusil held ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not
+          confirmed yet; Hijam has nothing
+    WHEN  Maruf reads the month's entries
+    THEN  they say what each can spend from each source: Shusil ৳500, as the
+          cash handed over is locked; Hijam isn't listed
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+    sent = handover(funds.grocery.id, flat.rabbi)
+    service.record_handover(session, shusil, sent, clock())
+
+    month = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (each.member_id, each.grocery_fund, each.given, each.home_fund)
+        for each in month.spendable_by
+    ] == [
+        (flat.maruf.id, 0, 500, 0),
+        (flat.rabbi.id, 1700, 0, 300),
+        (shusil.id, 500, 0, 0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "put in",
+        "give",
+        "hand over",
+        "buy from the fund",
+        "confirm",
+        "reject",
+        "withdraw",
+        "delete",
+        "send twice",
+    ],
+)
+def test_a_change_answers_the_funds_as_a_fresh_read_does(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳1,500 of the grocery fund and gave Maruf ৳500,
+          of which Maruf's ৳100 of groceries wait
+    WHEN  Rabbi puts ৳2,000 in, gives Maruf ৳500, hands Hijam ৳1,000, buys
+          for ৳450 from the fund, or confirms, rejects or deletes Maruf's
+          groceries; or Maruf withdraws them; or Rabbi's give is sent twice
+    THEN  the answer has the grocery fund and what each can spend, exactly
+          as reading them again does
+    """
+    rabbi, maruf = flat.rabbi, flat.maruf
+    holding(session, funds, rabbi, "2000", clock)
+    gave = give(funds, maruf)
+    give_confirmed(session, rabbi, gave, clock())
+    bought, _ = service.record_groceries(
+        session,
+        maruf,
+        groceries(
+            a_receipt(session, maruf), amount=Decimal(100), paid_from=PaidFrom.GIVEN
+        ),
+        clock(),
+    )
+    now = clock()
+    changer = maruf if change == "withdraw" else rabbi
+
+    match change:
+        case "put in":
+            money = money_in(a_receipt(session, rabbi), funds, rabbi)
+            answer, _ = service.record_fund_in(session, rabbi, money, now)
+        case "give":
+            answer, _ = service.record_give(session, rabbi, give(funds, maruf), now)
+        case "hand over":
+            sent = handover(funds.grocery.id, flat.hijam)
+            answer, _ = service.record_handover(session, rabbi, sent, now)
+        case "buy from the fund":
+            shopping = groceries(
+                a_receipt(session, rabbi), paid_from=PaidFrom.GROCERY_FUND
+            )
+            answer, _ = service.record_groceries(session, rabbi, shopping, now)
+        case "confirm":
+            answer = confirm(session, rabbi, bought.id, now)
+        case "reject":
+            reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+            answer = service.reject_entry(session, rabbi, bought.id, reason, now)
+        case "withdraw":
+            answer = service.withdraw_entry(session, maruf, bought.id, now)
+        case "delete":
+            why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+            answer = service.delete_entry(session, rabbi, bought.id, why, now)
+        case _:
+            answer, _ = service.record_give(session, rabbi, gave, now)
+
+    month = date(2026, 11, 1)
+    [grocery, _] = service.home_funds(session, changer, month, now)
+    assert answer.funds == [grocery]
+    entries = service.month_entries(session, changer, month, now)
+    assert answer.spendable_by == entries.spendable_by
+
+
+@pytest.mark.parametrize(
+    ("paid_from", "answered"),
+    [
+        (PaidFrom.HOME_FUND, [FundKind.GROCERY, FundKind.HOME]),
+        (PaidFrom.POCKET, [FundKind.GROCERY]),
+    ],
+)
+def test_an_edit_answers_every_fund_it_changed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    paid_from: PaidFrom,
+    answered: list[FundKind],
+) -> None:
+    """
+    GIVEN Maruf keeps both funds and holds ৳2,000 of the grocery fund and
+          ৳1,000 of the home fund, which Rabbi moved to him; his ৳450 of
+          groceries from the grocery fund wait
+    WHEN  he edits them to be paid from the home fund, or from his pocket
+    THEN  the answer has the grocery fund, with all its ৳2,000 back, and the
+          home fund too when it pays them now
+    """
+    maruf = flat.maruf
+    keeps(session, funds.grocery.id, maruf)
+    keeps(session, funds.home.id, maruf)
+    holding(session, funds, maruf, "2000", clock)
+    holding(session, funds, flat.rabbi, "1000", clock)
+    move = handover(funds.grocery.id, maruf, to_fund_id=funds.home.id)
+    moved, _ = service.record_handover(session, flat.rabbi, move, clock())
+    confirm(session, maruf, moved.id, clock())
+    receipt = a_receipt(session, maruf)
+    bought, _ = service.record_groceries(
+        session, maruf, groceries(receipt, paid_from=PaidFrom.GROCERY_FUND), clock()
+    )
+
+    answer = service.edit_groceries(
+        session, maruf, bought.id, edited(receipt.id, paid_from=paid_from), clock()
+    )
+
+    assert answer.funds is not None
+    assert [fund.kind for fund in answer.funds] == answered
+    fresh = service.home_funds(session, maruf, date(2026, 11, 1), clock())
+    assert answer.funds == fresh[: len(answered)]
+    assert answer.funds[0].total == 2000
+
+
+def test_a_move_between_the_funds_answers_both(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to himself
+    THEN  the answer has both funds: ৳1,700 and ৳300
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    move = handover(
+        funds.grocery.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(300)
+    )
+
+    answer, _ = service.record_handover(session, flat.rabbi, move, clock())
+
+    assert answer.funds is not None
+    assert [(fund.kind, fund.total) for fund in answer.funds] == [
+        (FundKind.GROCERY, 1700),
+        (FundKind.HOME, 300),
+    ]
+
+
+def test_groceries_from_the_pocket_answer_no_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf bought groceries with his own money
+    WHEN  he records them
+    THEN  the answer has no funds and no cash to spend: neither changed
+    """
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+
+    assert (entry.funds, entry.spendable_by) == (None, None)
+
+
+def test_an_entry_dated_last_month_answers_that_months_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026, and Rabbi put ৳2,000 in the
+          grocery fund today, in November
+    WHEN  he records ৳300 more, put in on 31 October
+    THEN  the fund in the answer lists October's ৳300 put in, and holds
+          ৳2,300 now
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    holding(session, funds, flat.rabbi, "2000", clock)
+    late = money_in(
+        a_receipt(session, flat.rabbi),
+        funds,
+        flat.rabbi,
+        amount=Decimal(300),
+        occurred_on=date(2026, 10, 31),
+    )
+
+    entry, _ = service.record_fund_in(session, flat.rabbi, late, clock())
+
+    assert entry.funds is not None
+    assert [(fund.put_in_total, fund.total) for fund in entry.funds] == [(300, 2300)]
+
+
+def hijam_records_marufs_1000(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> tuple[Membership, uuid.UUID]:
+    """Hijam (manager) records ৳1,000 of Maruf's money that Shusil, who keeps
+    the grocery fund, got: Shusil, and the entry's id."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    receipt = a_receipt(session, flat.hijam)
+    data = money_in(
+        receipt, funds, shusil, member_id=flat.maruf.id, amount=Decimal(1000)
+    )
+    entry, _ = service.record_fund_in(session, flat.hijam, data, clock())
+    return shusil, entry.id
+
+
+@pytest.mark.parametrize(
+    ("case", "waits_for"),
+    [
+        ("groceries", None),
+        ("money given", "Maruf"),
+        ("a handover", "Rabbi Hasan"),
+        ("my own money put in", "Shusil"),
+        ("someone else's money put in", "Maruf"),
+        ("money given, confirmed", None),
+    ],
+)
+def test_a_waiting_entry_says_who_it_waits_for(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    waits_for: str | None,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund, and then: Maruf's groceries; money
+          she gave Maruf; cash she handed Rabbi; money Maruf put in that she
+          got; money of Maruf's that Hijam recorded and she got; or money
+          she gave Maruf, which he confirmed
+    WHEN  the entry is read
+    THEN  it says whose turn it is: the shopper, the receiver, the holder,
+          or the member whose money it is; nobody for groceries, which any
+          owner or manager confirms, or once it is decided
+    """
+    if case == "groceries":
+        entry_id = maruf_waiting(session, flat, clock)
+    elif case == "someone else's money put in":
+        _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    else:
+        shusil, entry_id = shusil_gives_maruf_500(session, flat, funds, clock)
+        if case == "a handover":
+            to_rabbi = handover(funds.grocery.id, flat.rabbi)
+            service.record_handover(session, shusil, to_rabbi, clock())
+            entry_id = to_rabbi.id
+        if case == "my own money put in":
+            mine = money_in(a_receipt(session, flat.maruf), funds, shusil)
+            service.record_fund_in(session, flat.maruf, mine, clock())
+            entry_id = mine.id
+        if case == "money given, confirmed":
+            confirm(session, flat.maruf, entry_id, clock())
+
+    entry = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert (entry.waiting_for and entry.waiting_for.name) == waits_for
+
+
+def test_the_members_confirmation_leaves_it_waiting_for_the_holder(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf confirms it
+    THEN  it still waits, now for Shusil, who has it to confirm and Maruf
+          no more; it is in nobody's cash and credited to nobody yet
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+
+    confirmed = confirm(session, flat.maruf, entry_id, clock())
+
+    assert (confirmed.status, confirmed.can_confirm) == (EntryStatus.WAITING, False)
+    assert [each.id for each in service.waiting_for(session, shusil)] == [entry_id]
+    assert service.waiting_for(session, flat.maruf) == []
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 0
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+    assert (paid.total, paid.waiting) == (0, 1000)
+
+
+@pytest.mark.parametrize("decider_name", ["shusil", "hijam", "rabbi"])
+def test_only_the_member_confirms_their_money_first(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  before Maruf, Shusil (who got it), Hijam (who recorded it) or
+          Rabbi (the owner) confirms it
+    THEN  it is refused with 403, naming Maruf, and it still waits for him
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    deciders = {"shusil": shusil, "hijam": flat.hijam, "rabbi": flat.rabbi}
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, deciders[decider_name], entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Maruf, whose money it is, confirms this first.",
+    )
+    assert [each.id for each in service.waiting_for(session, flat.maruf)] == [entry_id]
+
+
+@pytest.mark.parametrize("decider_name", ["maruf", "rabbi"])
+def test_after_the_member_only_the_holder_confirms(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got, and Maruf
+          confirmed it
+    WHEN  Maruf confirms it again, or Rabbi (the owner) does
+    THEN  it is refused with 403, naming Shusil, and it still waits
+    """
+    _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    confirm(session, flat.maruf, entry_id, clock())
+    decider = {"maruf": flat.maruf, "rabbi": flat.rabbi}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, decider, entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, entry_id).status == EntryStatus.WAITING
+
+
+@pytest.mark.parametrize("who", ["maruf", "shusil"])
+def test_the_member_or_the_holder_rejects_it_on_their_turn(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf rejects it as "Amount doesn't match"; or he confirms it and
+          Shusil rejects it so
+    THEN  it is rejected with that reason, and waits for nobody
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if who == "shusil":
+        confirm(session, flat.maruf, entry_id, clock())
+    decider = {"maruf": flat.maruf, "shusil": shusil}[who]
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+
+    rejected = service.reject_entry(session, decider, entry_id, reason, clock())
+
+    assert (rejected.status, rejected.reject_reason, rejected.waiting_for) == (
+        EntryStatus.REJECTED,
+        RejectReason.AMOUNT_MISMATCH,
+        None,
+    )
+
+
+@pytest.mark.parametrize("member_confirmed", [False, True])
+def test_the_sender_withdraws_it_until_the_holder_confirms(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    member_confirmed: bool,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got; Maruf has
+          confirmed it, or not
+    WHEN  Hijam withdraws it
+    THEN  it is withdrawn, and Shusil never holds it
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if member_confirmed:
+        confirm(session, flat.maruf, entry_id, clock())
+
+    withdrawn = service.withdraw_entry(session, flat.hijam, entry_id, clock())
+
+    assert withdrawn.status == EntryStatus.WITHDRAWN
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 0
+
+
+@pytest.mark.parametrize("member_confirmed", [False, True])
+def test_money_i_am_asked_to_confirm_is_not_on_my_updates(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    member_confirmed: bool,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got; Maruf has
+          confirmed it, or not
+    WHEN  Maruf's updates are read
+    THEN  there are none: he is asked about it instead
+    """
+    _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if member_confirmed:
+        confirm(session, flat.maruf, entry_id, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+def test_a_member_who_is_also_the_holder_confirms_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund; Hijam recorded ৳2,000 of Maruf's
+          money that Maruf himself got
+    WHEN  Maruf confirms it
+    THEN  it is confirmed at once, and he holds ৳2,000
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    data = money_in(
+        a_receipt(session, flat.hijam), funds, flat.maruf, member_id=flat.maruf.id
+    )
+    service.record_fund_in(session, flat.hijam, data, clock())
+
+    confirmed = confirm(session, flat.maruf, data.id, clock())
+
+    assert confirmed.status == EntryStatus.CONFIRMED
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 2000
+
+
+def test_both_confirmations_are_in_the_history(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf confirms it, then Shusil does
+    THEN  its history is, latest first: confirmed by Shusil, confirmed by
+          Maruf, created by Hijam
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+
+    confirm(session, flat.maruf, entry_id, clock())
+    confirmed = confirm(session, shusil, entry_id, clock())
+
+    assert [(row.action, row.by) for row in confirmed.history or []] == [
+        (HistoryAction.CONFIRMED, "Shusil"),
+        (HistoryAction.CONFIRMED, "Maruf"),
+        (HistoryAction.CREATED, "Hijam Shusil"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("case", "who", "holds"),
+    [
+        ("money given to them", "maruf", 500),
+        ("money given to them", "shusil", 2000),
+        ("their money put in", "maruf", 1000),
+        ("their money put in, confirmed by them", "maruf", 0),
+    ],
+)
+def test_still_holds_counts_money_waiting_for_the_member_to_confirm(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    who: str,
+    holds: int,
+) -> None:
+    """
+    GIVEN Shusil holds ৳2,000 and gave Maruf ৳500 of it, waiting for him; or
+          Hijam recorded ৳1,000 of Maruf's money that Shusil got, waiting
+          for him, or confirmed by him
+    WHEN  what Maruf, or Shusil, still holds is read
+    THEN  Maruf's counts what waits for him, until he confirms it; Shusil's
+          counts the ৳500 locked in her give
+    """
+    if case == "money given to them":
+        shusil, _ = shusil_gives_maruf_500(session, flat, funds, clock)
+    else:
+        shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+        if case == "their money put in, confirmed by them":
+            confirm(session, flat.maruf, entry_id, clock())
+    member = {"maruf": flat.maruf, "shusil": shusil}[who]
+
+    assert service.still_holds(session, member) == holds
+
+
+def test_an_entry_says_the_role_its_recorder_has_now(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf recorded groceries as a member, then became a manager
+    WHEN  the entry is read
+    THEN  it says a manager added it
+    """
+    entry_id = maruf_waiting(session, flat, clock)
+    flat.maruf.role = Role.MANAGER
+    session.flush()
+
+    entry = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert (entry.created_by, entry.created_by_role) == ("Maruf", Role.MANAGER)
+
+
+@pytest.mark.parametrize(
+    "items",
+    [[("Rice", 4500), ("Oil", 500)], [("Rice", 300), ("Ghee", 200)]],
+    ids=["the amount", "only an item's name"],
+)
+def test_groceries_edited_since_they_were_seen_are_not_confirmed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    items: list[tuple[str, int]],
+) -> None:
+    """
+    GIVEN Rabbi (owner) saw Maruf's Rice ৳300 and Oil ৳200, and Maruf then
+          edited the prices, or only an item's name
+    WHEN  Rabbi confirms the version he saw
+    THEN  it is refused with 409, and they still wait
+    """
+    receipt = a_receipt(session, flat.maruf)
+    lines = [
+        LineIn(name="Rice", price=Decimal(300)),
+        LineIn(name="Oil", price=Decimal(200)),
+    ]
+    bought = groceries(receipt, amount=None, items=None, lines=lines)
+    saved, _ = service.record_groceries(session, flat.maruf, bought, clock())
+    seen = ConfirmEntryIn(updated_at=saved.updated_at)
+    now_lines = [LineIn(name=name, price=Decimal(price)) for name, price in items]
+    edit = edited(receipt.id, amount=None, items=None, lines=now_lines)
+    service.edit_groceries(session, flat.maruf, saved.id, edit, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, flat.rabbi, saved.id, seen, clock())
+
+    assert refused.value.status_code == 409
+    assert session.get_one(Entry, saved.id).status == EntryStatus.WAITING

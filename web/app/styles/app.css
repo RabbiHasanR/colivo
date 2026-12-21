@@ -64,6 +64,10 @@
   --color-tag-grocery-fund: #f9eeda;
   --color-tag-grocery-fund-ink: #6b4a0b;
 
+  /* Lines and the strong words on grocery fund cards. */
+  --color-tag-grocery-fund-line: #ebddbe;
+  --color-tag-grocery-fund-strong: #4a3407;
+
   --radius-card: 16px;
 
   /* Form controls and most buttons. */

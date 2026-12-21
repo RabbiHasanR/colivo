@@ -23,6 +23,7 @@ from app.modules.accounts.models import (
     Role,
 )
 from app.modules.homes import service as homes_service
+from app.modules.ledger.models import Fund
 from tests.conftest import PNG, FakeNotifier, MovableClock, upload
 
 PHONE = "01712 345678"
@@ -63,6 +64,21 @@ def test_owner_signs_up_and_home_is_created(
     assert me["home"]["name"] == "Our Flat"
     assert re.fullmatch(r"OF-\d{4}", me["home"]["code"])
     assert {"key": "home_created", "done": True} in setup["steps"]
+
+
+def test_sign_up_gives_the_new_home_a_grocery_fund_and_a_home_fund(
+    client: TestClient, session: Session, redis_client: Redis, clock: MovableClock
+) -> None:
+    """
+    GIVEN nobody uses the phone 01712 345678
+    WHEN  Rabbi signs up "Our Flat"
+    THEN  Our Flat has one grocery fund and one home fund
+    """
+    sign_up_owner(client, redis_client, clock)
+
+    home_id = client.get("/api/v1/me").json()["data"]["home"]["id"]
+    kinds = session.exec(select(Fund.kind).where(Fund.home_id == uuid.UUID(home_id)))
+    assert sorted(kinds) == ["grocery", "home"]
 
 
 def sign_up_body(code: str, **changes: Any) -> dict[str, Any]:
@@ -172,6 +188,7 @@ def test_codes_answer_422_for_something_that_is_not_a_phone_or_email(
         pytest.param("GET", "/api/v1/me", id="me"),
         pytest.param("POST", "/api/v1/auth/log-out", id="log-out"),
         pytest.param("GET", "/api/v1/home/setup", id="setup"),
+        pytest.param("GET", "/api/v1/home/summary", id="home summary"),
     ],
 )
 @pytest.mark.parametrize(
@@ -1325,6 +1342,7 @@ def test_members_list_says_whose_log_in_can_be_changed(
         "id_document_type",
         "photo_url",
         "away_until",
+        "still_holds",
     }
 
 

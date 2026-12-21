@@ -3,6 +3,7 @@ import { click, currentURL, fillIn, visit } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   loggedInAs,
   newHomeSetup,
@@ -55,5 +56,33 @@ module('Acceptance | member status', function (hooks) {
     await click('[data-test-deactivate-confirm]');
 
     assert.strictEqual(currentURL(), '/log-in');
+  });
+
+  test('a session that ended opens log-in without asking who is logged in', async function (assert) {
+    // GIVEN a manager has the Members page open, and their session ended
+    // WHEN  they deactivate Maruf, which the API answers with 401
+    // THEN  log-in opens, and nothing but that was sent
+    const log = requestLog();
+    const maruf = member();
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      ...membersApi([owner, maruf]),
+    );
+    await visit('/members');
+    worker.use(
+      log.handler,
+      http.all('*/api/v1/*', () =>
+        HttpResponse.json(notLoggedInBody, { status: 401 }),
+      ),
+    );
+    await click('[data-test-deactivate="Maruf"]');
+    await log.sent();
+    log.clear();
+
+    await click('[data-test-deactivate-confirm]');
+
+    assert.strictEqual(currentURL(), '/log-in');
+    assert.deepEqual(await log.sent(), [`POST members/${maruf.id}/deactivate`]);
   });
 });
