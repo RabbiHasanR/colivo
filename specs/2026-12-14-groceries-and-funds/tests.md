@@ -743,3 +743,83 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 ### B35 — group 14: another home (404 scoping)
 
 - [x] T35.8 integration — cash held in another home is never in this home's `spendable_by` ✅
+
+## Group 15 — Money given and others' money, confirmed
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_member_then_the_holder_confirm_money_someone_else_put_in`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › Maruf confirms money given to him on Home, then spends it
+
+The backend acceptance test: GIVEN Shusil keeps the grocery fund; WHEN Hijam records ৳1,000 of Maruf's money that Shusil got, Shusil tries to confirm it, Maruf confirms it, then Shusil does; THEN her first try is refused, it waits for her after Maruf, and only then does she hold ৳1,000.
+
+Agreed at the group 15 sketch (21 Dec 2026): one function, `waits_for`, says whose turn it is; the Funds tab's money put in rows have Confirm, Reject and Withdraw, and a **Waiting to be confirmed** card (not in the design) lists its gives and handovers, from a new `FundOut.waiting`; money I'm asked to confirm shows only on Needs you, so Your entries keeps only money its holder recorded; "Waiting for you" when it is my turn; the reject dialog names who recorded the entry, and starts at "Amount doesn't match" for my own money put in; deactivating keeps today's "still holds" words; a member's own meal request leaves their Needs you; `entry-status.gts` is unchanged (groceries never wait for one named person).
+
+Tests that change (approved at Gate 2, 21 Dec 2026):
+
+1. `test_a_give_moves_cash_from_the_giver_to_the_shopper_at_once`: replaced by T65.1 and T65.2.
+2. `test_a_keepers_give_answers_201_confirmed`: becomes `…_201_waiting`; the giver can withdraw it.
+3. `test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`: the shopper confirms first.
+4. `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`: Babu confirms, then Shusil.
+5. `test_giving_money_answers_the_funds_as_they_are_now`: ৳500 is locked, and Hijam has nothing to spend yet.
+6. `test_a_member_records_another_members_money_put_in_waiting_for_its_holder`: waits for Babu first.
+7. Setup only: 27 backend tests about money given confirm the give before they start; their checks stay the same.
+8. `needs-you-test.gts` › the first test says it is the owner looking.
+9. `unit/services/entries-test.ts` › after a give…: Maruf can't spend it yet.
+10. `funds-test.ts` › a keeper gives grocery money…: the give answers `waiting`.
+11. `unit/utils/entries-test.ts` › `updateText`…: one more case, money given.
+12. `e2e/groceries-and-funds.spec.ts`: Maruf confirms before spending.
+
+Setup only: shared web helpers gain the new fields, empty.
+
+### B65 — Money given waits for its shopper
+
+- [x] T65.1 unit — `test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms`
+- [x] T65.2 unit — `test_confirmed_money_given_is_the_shoppers_to_spend`
+- [x] T65.3 unit — `test_not_received_or_withdrawn_money_given_goes_back_to_the_giver` (parametrised)
+- [x] T65.4 unit — `test_only_the_shopper_confirms_money_given` (the giver, the owner: 403)
+- [x] T65.5 unit — `test_a_fund_lists_its_gives_and_handovers_still_waiting` (any month; decided ones leave the list)
+- [x] T65.6 web integration — Needs you says "Hijam Shusil gave you ৳500 for groceries", with Confirm and Not received; the reject dialog names Hijam
+- [x] T65.7 web integration — the Waiting to be confirmed card lists gives and handovers; Withdraw takes the row away with no read; no card when nothing waits
+- [x] T65.8 web integration — Give money says who confirms, before and after a shopper is chosen
+- [ ] T65.9 unit — two gives at once _(not selected: an existing test covers it)_
+
+### B66 — Not spendable before confirming
+
+- [x] T66.1 unit — `test_money_given_cant_be_spent_or_handed_back_before_its_confirmed` (both 400)
+- [ ] T66.2 integration — an earlier give stays confirmed _(not selected on its own: T69.3 checks it)_
+
+### B67 — Who it waits for
+
+- [x] T67.1 unit — `test_a_waiting_entry_says_who_it_waits_for` (parametrised; none once decided)
+- [x] T67.2 web integration — money put in says "Waiting for Maruf", or "Waiting for you" with Confirm and Reject; its sender has Withdraw
+
+### B68 — Someone else's money: the member, then the holder
+
+- [x] T68.1 unit — `test_the_members_confirmation_leaves_it_waiting_for_the_holder` (in nobody's cash, credited to nobody)
+- [x] T68.2 unit — `test_only_the_member_confirms_their_money_first` (the holder, the sender, the owner: 403)
+- [x] T68.3 unit — `test_after_the_member_only_the_holder_confirms` (the member again, the owner: 403)
+- [x] T68.4 unit — `test_the_member_or_the_holder_rejects_it_on_their_turn`
+- [x] T68.5 unit — `test_the_sender_withdraws_it_until_the_holder_confirms`
+- [x] T68.6 unit — `test_money_i_am_asked_to_confirm_is_not_on_my_updates`
+- [x] T68.7 unit — `test_only_money_put_in_has_a_members_confirmation` (CHECK)
+- [x] T68.8 web integration — Needs you says "Hijam Shusil recorded ৳1,000 you put in the grocery fund"; Reject starts at "Amount doesn't match" and names Hijam
+- [x] T68.9 web integration — Put money in says who confirms (my money, someone else's, theirs when they also got it, money I got)
+
+### B69 — Only who is needed is asked
+
+- [x] T69.1 unit — `test_a_member_who_is_also_the_holder_confirms_once`
+- [x] T69.2 unit — `test_both_confirmations_are_in_the_history`
+- [x] T69.3 integration — `test_migration_leaves_money_already_waiting_to_its_holder` (my own waiting money and a confirmed give don't change)
+- [ ] T69.4 unit — my own money, and money the holder records _(not selected: existing tests cover both)_
+
+### B70 — Leaving
+
+- [x] T70.1 unit — `test_still_holds_counts_money_waiting_for_the_member_to_confirm` (a give, money put in, ৳0 after their confirmation, the giver's locked money)
+- [x] T70.2 integration — `test_deactivating_a_member_with_money_given_waiting_answers_400`
+
+### Fix — a member's Needs you
+
+- [x] TF.1 web integration — a member's own meal request isn't listed with Approve and Decline
+
+### B35 — group 15: another home (404 scoping)
+
+- [ ] T35.9 integration — another home's give or money put in _(not selected: the existing 404 tests cover confirm, reject and give)_
