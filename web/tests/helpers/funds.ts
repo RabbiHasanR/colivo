@@ -35,7 +35,6 @@ const EMPTY = {
   holders: [],
   put_in: [],
   put_in_total: '0.00',
-  put_in_by: [],
   spent: [],
   spent_total: '0.00',
   running_low: false,

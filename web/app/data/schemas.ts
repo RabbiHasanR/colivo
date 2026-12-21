@@ -224,7 +224,6 @@ export const schemas = [
     holders: true,
     put_in: true,
     put_in_total: true,
-    put_in_by: true,
     spent: true,
     spent_total: true,
     running_low: true,

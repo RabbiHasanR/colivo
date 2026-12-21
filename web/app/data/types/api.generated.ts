@@ -2660,8 +2660,6 @@ export interface components {
             put_in: components["schemas"]["EntryOut"][];
             /** Put In Total */
             put_in_total: string;
-            /** Put In By */
-            put_in_by: components["schemas"]["PutInByOut"][];
             /** Spent */
             spent: components["schemas"]["EntryOut"][];
             /** Spent Total */
@@ -3952,17 +3950,6 @@ export interface components {
             meal_session_id: string;
             /** Own */
             own: string;
-        };
-        /**
-         * PutInByOut
-         * @description One member's money put in a fund this month (B51).
-         */
-        PutInByOut: {
-            member: components["schemas"]["MemberRef"];
-            /** Confirmed */
-            confirmed: string;
-            /** Waiting */
-            waiting: string;
         };
         /**
          * ReactivateIn

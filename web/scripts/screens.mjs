@@ -377,8 +377,6 @@ function fund(id, kind, changes = {}) {
     holders: [],
     put_in: [],
     put_in_total: '0.00',
-    // Group 11: each member's money put in this month.
-    put_in_by: [],
     spent: [],
     spent_total: '0.00',
     running_low: false,
@@ -531,13 +529,6 @@ const API = {
         moneyIn('e7', '2026-12-09', RABBI, MARUF, '2000.00', 'confirmed'),
       ],
       put_in_total: '2000.00',
-      put_in_by: [
-        {
-          member: { id: 'm1', name: 'Rabbi Hasan' },
-          confirmed: '2000.00',
-          waiting: '0.00',
-        },
-      ],
       spent: GROCERIES.filter((each) => each.fund),
       spent_total: '1360.00',
     }),
@@ -656,6 +647,25 @@ const API = {
   ],
   me: owner,
   'me/homes': homes,
+  // Home's stat cards (Phase 4, group 13): what Rabbi paid.
+  'home/summary': {
+    home_fund: {
+      total: '300.00',
+      holders: [
+        { name: 'Rabbi Hasan', cash: '200.00' },
+        { name: 'Maruf', cash: '100.00' },
+      ],
+    },
+    cost_per_meal: '97.48',
+    billable_meals: '107',
+    groceries: '10430.00',
+    i_paid: {
+      total: '2440.00',
+      fund: '2000.00',
+      pocket: '440.00',
+      waiting: '0.00',
+    },
+  },
   'home/setup': {
     steps: [
       { key: 'home_created', done: true },
@@ -1041,6 +1051,16 @@ const ROOMS_EQUAL = {
 
 /** What Maruf, a member, gets: the same home without private details (B79). */
 const MEMBER = {
+  // Maruf paid ৳3,000, and ৳200 more waits (group 13).
+  'home/summary': {
+    ...API['home/summary'],
+    i_paid: {
+      total: '3000.00',
+      fund: '2000.00',
+      pocket: '1000.00',
+      waiting: '200.00',
+    },
+  },
   // Hijam's ৳1,000 put in waits for Maruf, who got it (group 4).
   'entries/waiting': [
     moneyIn('e8', '2026-12-11', HIJAM, MARUF, '1000.00', 'waiting', {
@@ -1520,20 +1540,6 @@ const PAGES = [
           created_by: 'Rabbi Hasan',
           decided_by: 'Rabbi Hasan',
         }),
-      ],
-      // Group 11: Maruf put ৳1,000 in, and ৳200 more waits.
-      funds: [
-        {
-          ...API.funds[0],
-          put_in_by: [
-            {
-              member: { id: 'm3', name: 'Maruf' },
-              confirmed: '1000.00',
-              waiting: '200.00',
-            },
-          ],
-        },
-        API.funds[1],
       ],
     },
   },

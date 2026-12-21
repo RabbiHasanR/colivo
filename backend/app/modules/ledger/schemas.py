@@ -368,14 +368,6 @@ class HolderOut(BaseModel):
     handing_to: list[MemberRef]
 
 
-class PutInByOut(BaseModel):
-    """One member's money put in a fund this month (B51)."""
-
-    member: MemberRef
-    confirmed: Decimal
-    waiting: Decimal
-
-
 class PaidOut(BaseModel):
     """What a member paid for the home in a month: their own money (B58)."""
 
@@ -422,8 +414,6 @@ class FundOut(BaseModel):
     # The month's money put in, latest first; the total counts confirmed ones.
     put_in: list[EntryOut]
     put_in_total: Decimal
-    # The same per member who put it in, A to Z, for Home's I put in (B51).
-    put_in_by: list[PutInByOut]
     # The month's groceries paid from it, latest first, and its share of them.
     spent: list[EntryOut]
     spent_total: Decimal
