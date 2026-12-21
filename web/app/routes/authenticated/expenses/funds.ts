@@ -12,9 +12,8 @@ export interface ExpensesFundsModel extends ExpensesModel {
 }
 
 /**
- * The Funds tab (B23): Expenses' month and members, and the month's funds,
- * read when it first opens (B60). Give money and Hand over cash open the
- * same way.
+ * The Funds tab (B23): the month's funds, read when it first opens (B60).
+ * Give money and Hand over cash open the same way.
  */
 export default class AuthenticatedExpensesFundsRoute extends Route {
   @service declare funds: FundsService;

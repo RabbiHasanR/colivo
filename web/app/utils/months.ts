@@ -74,3 +74,27 @@ export function monthOf(isoDate: string): string {
 export function monthName(month: string): string {
   return formatMonth(month).split(' ')[0] ?? '';
 }
+
+/** This month in `timeZone`, as its 1st: `2026-12-01`. */
+export function thisMonth(now: Date, timeZone: string): string {
+  return choice(...yearAndMonth(now, timeZone)).value;
+}
+
+/**
+ * The months a page offers, each as its 1st, oldest first: the home's first
+ * month to this month (the backend refuses any other).
+ */
+export function monthsFrom(
+  firstMonth: string,
+  now: Date,
+  timeZone: string,
+): string[] {
+  const last = thisMonth(now, timeZone);
+  const months = [firstMonth];
+  let [year = 1970, month = 1] = firstMonth.split('-').map(Number);
+  while (months.at(-1)! < last) {
+    [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
+    months.push(choice(year, month).value);
+  }
+  return months;
+}

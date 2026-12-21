@@ -397,6 +397,44 @@ module('Unit | Service | entries', function (hooks) {
     ]);
   });
 
+  test('a save dated in another month than the funds on screen has them read again, with no entries read', async function (assert) {
+    // GIVEN Funds shows November, opened directly: no entries were read
+    // WHEN  Maruf puts ৳2,000 in, dated today, whose answer has this
+    //       month's money in and out
+    // THEN  the save is sent, then November's funds are read
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      saveFundInApi((fields) => ({
+        ...entry({
+          id: fields.id,
+          kind: 'fund_in',
+          fund: 'grocery',
+          occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+        }),
+        ...changedFunds(),
+      })),
+    );
+    const funds = this.owner.lookup('service:funds');
+    funds.show(await funds.list('2026-11-01'), '2026-11-01');
+    log.clear();
+
+    await entriesService(this.owner).putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/fund-in',
+      'GET funds?month=2026-11-01',
+    ]);
+  });
+
   test('after a give, the month on screen says what each member can spend now, with no read', async function (assert) {
     // GIVEN Expenses shows December, where only Shusil can spend: ৳2,000 of
     //       the grocery fund

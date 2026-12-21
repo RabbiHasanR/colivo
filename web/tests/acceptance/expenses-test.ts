@@ -15,8 +15,17 @@ import {
   entryApi,
   historyRow,
 } from 'colivo-web/tests/helpers/entries';
-import { fundsApi } from 'colivo-web/tests/helpers/funds';
-import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
+import {
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+} from 'colivo-web/tests/helpers/funds';
+import {
+  membersApi,
+  owner,
+  publicMembersApi,
+} from 'colivo-web/tests/helpers/members';
 
 const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
 
@@ -139,8 +148,9 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Maruf (a member) is logged in
     // WHEN  he opens Expenses, then Funds, then switches to Groceries and
     //       back
-    // THEN  opening Expenses reads the entries and the members; opening
-    //       Funds reads the funds; switching tabs reads nothing
+    // THEN  opening Expenses reads the entries (only the owner and managers
+    //       choose who bought, so no members); opening Funds reads the
+    //       funds; switching tabs reads nothing
     const log = requestLog();
     worker.use(
       log.handler,
@@ -159,8 +169,75 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-expenses-tab="groceries"]');
     await click('[data-test-expenses-tab="funds"]');
 
-    assert.deepEqual(opening.sort(), ['GET entries', 'GET me', 'GET members']);
+    assert.deepEqual(opening.sort(), ['GET entries', 'GET me']);
     assert.deepEqual(funds, ['GET funds']);
     assert.deepEqual(await log.sent(), []);
+  });
+
+  for (const [page, url, reads] of [
+    ['Groceries', '/expenses', ['GET entries', 'GET me', 'GET members']],
+    ['Give money', '/expenses/give', ['GET funds', 'GET me', 'GET members']],
+    ['Hand over cash', '/expenses/handover', ['GET funds', 'GET me']],
+    [
+      'an entry',
+      `/expenses/entries/${ENTRY_ID}`,
+      [`GET entries/${ENTRY_ID}`, 'GET me'],
+    ],
+  ] as Array<[string, string, string[]]>) {
+    test(`${page} opened directly asks only for what it shows`, async function (assert) {
+      // GIVEN the owner, who holds the grocery fund, is logged in
+      // WHEN  they open the page directly, as a reload does
+      // THEN  only who they are and what the page shows are asked for
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('owner', { id: owner.id }),
+        entriesApi(),
+        entryApi(entry({ history: [historyRow()] })),
+        ...membersApi([owner]),
+        ...fundsApi([
+          groceryFund({ holders: [holder(owner, '500.00', 'owner')] }),
+          homeFund(),
+        ]),
+      );
+
+      await visit(url);
+
+      assert.strictEqual(currentURL(), url);
+      assert.deepEqual([...(await log.sent())].sort(), reads);
+    });
+  }
+
+  test('a role change found by a 403 on Groceries reads the entries again', async function (assert) {
+    // GIVEN Hijam, a manager, has Groceries open, with Maruf's entry to
+    //       confirm; the owner made Hijam a member meanwhile
+    // WHEN  he presses Confirm, which is refused
+    // THEN  the entries are read again: what he may do with them changed
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('manager'),
+      entriesApi(entriesMonth({ entries: [entry({ can_confirm: true })] })),
+      ...membersApi([owner]),
+    );
+    await visit('/expenses');
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      publicMembersApi([owner]),
+      entriesApi(entriesMonth({ entries: [entry()] })),
+      http.post('*/api/v1/entries/:id/confirm', () =>
+        HttpResponse.json(
+          { success: false, message: 'Refused', errors: ['Refused'] },
+          { status: 403 },
+        ),
+      ),
+    );
+    log.clear();
+
+    await click(`[data-test-confirm-entry="${ENTRY_ID}"]`);
+
+    assert.true((await log.sent()).includes('GET entries'));
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).doesNotExist();
   });
 });

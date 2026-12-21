@@ -38,7 +38,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     // THEN  the cards read Grocery fund ৳140 Running low, Put in this month
     //       ৳2,000 and Spent this month ৳1,360; Who holds the funds lists
     //       each fund's holders, roles and cash with its total; the money
-    //       put in is "credited to Maruf"; Rabbi's spend is Waiting
+    //       put in is "credited to Maruf" and says Shusil added it, and
+    //       when; Rabbi's spend is Waiting
     const putIn = entry({
       id: 'put-in',
       kind: 'fund_in',
@@ -49,6 +50,9 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       holder: keeper(SHUSIL),
       note: null,
       status: 'confirmed',
+      created_by: 'Shusil',
+      created_by_role: 'member',
+      created_at: '2026-12-10T04:30:00Z',
     });
     const hijams = entry({
       id: 'hijams',
@@ -98,7 +102,9 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     await render(<template><FundsPage /></template>);
 
     const cells = (row: string) =>
-      findAll(`${row} :is(th, td)`).map((each) => each.textContent?.trim());
+      findAll(`${row} :is(th, td)`).map((each) =>
+        each.textContent?.trim().replace(/\s+/g, ' '),
+      );
     assert
       .dom('[data-test-funds-subtitle]')
       .hasText(
@@ -117,6 +123,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       '9 Dec',
       'Maruf',
       'credited to Maruf',
+      'Shusil · Member 10 Dec, 10:30 am',
       '+৳2,000',
     ]);
     assert.dom('[data-test-put-in-total]').hasText('Put in +৳2,000');

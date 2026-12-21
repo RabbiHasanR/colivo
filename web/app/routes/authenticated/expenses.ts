@@ -2,37 +2,24 @@ import Route from '@ember/routing/route';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
-import type MembersService from '../../services/members';
 
 export interface ExpensesModel {
   /** The month asked for: none for this month. */
   month: string | undefined;
-  /**
-   * The home's current members: the owner's and managers' Bought by (B2),
-   * and everyone's Whose money (B54).
-   */
-  members: Array<{ id: string; name: string }>;
 }
 
 /**
  * Expenses (Phase 4) and its tabs, a month at a time: the month in the URL,
- * else this month (B6). Both tabs share the month's entries and the home's
- * current members; the funds are read by the pages that show them (B60).
+ * else this month (B6). Each page reads only what it shows (B71).
  */
 export default class AuthenticatedExpensesRoute extends Route {
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
-  @service declare members: MembersService;
 
   queryParams = { month: { refreshModel: true } };
 
-  async model({ month }: { month?: string | null }): Promise<ExpensesModel> {
-    const asked = month ?? undefined;
-    const [, members] = await Promise.all([
-      this.entries.readMonth(asked),
-      this.members.current(),
-    ]);
-    return { month: asked, members };
+  model({ month }: { month?: string | null }): ExpensesModel {
+    return { month: month ?? undefined };
   }
 
   /** What `entries` and `funds` show is on screen: none once Expenses closes. */

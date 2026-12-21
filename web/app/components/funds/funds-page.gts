@@ -7,8 +7,9 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Entry } from '../../services/entries';
 import type { Fund } from '../../services/funds';
+import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
-import { dayMonth } from '../../utils/dates';
+import { dayMonth, dayTime } from '../../utils/dates';
 import { itemsText, waitingForText, waitingText } from '../../utils/entries';
 import {
   fundOf,
@@ -26,7 +27,9 @@ import {
   withShoppers,
 } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
+import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import { roleLabel } from '../../utils/roles';
 import EntryActions from '../expenses/entry-actions';
 import ExpensesTabs from '../expenses/expenses-tabs';
 import StatCard from '../home/stat-card';
@@ -47,22 +50,18 @@ const TABLE = 'w-full border-collapse text-sm tabular-nums';
 const creditedTo = (entry: { member: { name: string } }): string =>
   `credited to ${firstName(entry.member.name)}`;
 
-interface FundsPageSignature {
-  Args: {
-    /** The home's current members, for a holder's Who gave it (B17). */
-    members?: Array<{ id: string; name: string }>;
-  };
-}
-
 /**
  * Expenses · Funds (colivo-design/web/WebGroceryFund.html): the cash
  * in the fund, who holds it, and the month's money put in and spent (B23).
  */
-export default class FundsPage extends Component<FundsPageSignature> {
+export default class FundsPage extends Component {
   @service declare funds: FundsService;
+  @service declare members: MembersService;
   @service declare session: SessionService;
 
   @tracked puttingIn = false;
+  /** Whose money's choices: read when Put money in opens (B71). */
+  @tracked givers: Array<{ id: string; name: string }> = [];
   @tracked handingBack = false;
 
   get myId(): string {
@@ -104,7 +103,8 @@ export default class FundsPage extends Component<FundsPageSignature> {
     return `Who holds the home's cash · grocery fund ${grocery} · home fund ${home}`;
   }
 
-  @action putMoneyIn(): void {
+  @action async putMoneyIn(): Promise<void> {
+    this.givers = await this.members.current();
     this.puttingIn = true;
   }
 
@@ -229,6 +229,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                       <th scope="col" class={{HEAD}}>Date</th>
                       <th scope="col" class={{HEAD}}>Who</th>
                       <th scope="col" class={{HEAD}}>How</th>
+                      <th scope="col" class={{HEAD}}>Added by</th>
                       <th scope="col" class="{{HEAD}} text-right">Amount</th>
                     </tr>
                   </thead>
@@ -253,6 +254,14 @@ export default class FundsPage extends Component<FundsPageSignature> {
                             {{/if}}
                           </span>
                         </td>
+                        <td class={{CELL}} data-test-added-by>
+                          {{firstName entry.created_by}}
+                          ·
+                          {{roleLabel entry.created_by_role}}
+                          <span class="block text-xs text-muted">
+                            {{dayTime entry.created_at DEFAULT_TIME_ZONE}}
+                          </span>
+                        </td>
                         <td class="{{CELL}} text-right text-primary">
                           {{takaIn entry.amount}}
                         </td>
@@ -264,7 +273,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
                       class="border-t-2 border-line font-semibold"
                       data-test-put-in-total
                     >
-                      <td class={{CELL}} colspan="3">Put in</td>
+                      <td class={{CELL}} colspan="4">Put in</td>
                       <td class="{{CELL}} text-right">
                         {{takaIn grocery.put_in_total}}
                       </td>
@@ -483,7 +492,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
         {{#if this.puttingIn}}
           <PutMoneyIn
             @fund={{grocery}}
-            @members={{@members}}
+            @members={{this.givers}}
             @onClose={{this.closePutMoneyIn}}
           />
         {{/if}}

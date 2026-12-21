@@ -26,9 +26,8 @@ import {
   type SavedEntry,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
-import { todayIn } from '../utils/dates';
 import { placeOf } from '../utils/entries';
-import { DEFAULT_TIME_ZONE, monthOf } from '../utils/months';
+import { monthOf } from '../utils/months';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
@@ -83,6 +82,15 @@ export default class EntriesService extends Service {
     const meta = content.meta as Omit<EntriesMonth, 'entries'>;
     this.asked = month;
     this.month = { ...meta, entries: [...content.data] };
+  }
+
+  /**
+   * A month's entries for the Groceries tab: those on screen while Expenses
+   * is open on that month, as saves keep them up to date; else they are read.
+   */
+  async openMonth(month?: string): Promise<void> {
+    if (this.month && this.asked === month) return;
+    await this.readMonth(month);
   }
 
   /**
@@ -278,21 +286,15 @@ export default class EntriesService extends Service {
 
   /**
    * A save that moved a fund's cash answers with it (B61): the month on
-   * screen says what each member can spend now, and the funds on screen
-   * take the answer. Dated in another month than theirs, its money in and
-   * out isn't the one they show, so they are read again. The cached months
-   * and funds are read again when next shown.
+   * screen says what each member can spend now, and so do the funds. The
+   * cached months are read again when next shown.
    */
   private async fundsChanged(saved: SavedEntry): Promise<void> {
     const { funds, spendable_by } = saved;
     if (!funds || !spendable_by) return;
     this.store.markStale('entry');
     if (this.month) this.month = { ...this.month, spendable_by };
-    // Home shows this month.
-    const onScreen =
-      this.month?.month ?? monthOf(todayIn(new Date(), DEFAULT_TIME_ZONE));
-    if (monthOf(saved.occurred_on) === onScreen) this.funds.showChanged(funds);
-    else await this.funds.changed();
+    await this.funds.showSaved(funds, monthOf(saved.occurred_on));
   }
 
   /**

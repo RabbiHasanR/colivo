@@ -734,8 +734,9 @@ has a way back, and logging out asks nothing (requirements.md → group 16).
   "‹ Funds" (B73).
 - `components/funds/funds-page.gts` and
   `components/expenses/groceries-page.gts`: Added by; Bought by (B74, B75).
-- `services/session.ts`: `landing()` answers log-in without asking after
-  `logOut()` or `expire()`, until the next log-in or sign-up (B76).
+- `services/session.ts`: `landing()` answers log-in without asking, once,
+  after `logOut()` or `expire()` (B76); a role change empties Groceries
+  before the cache, so its rows never outlive their records (B71).
 - **Existing test that changes:** `web/tests/acceptance/expenses-test.ts` ›
   Expenses reads the funds only once the Funds tab opens…: a member's
   Groceries no longer asks for the members.

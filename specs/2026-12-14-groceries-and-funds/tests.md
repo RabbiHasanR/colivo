@@ -833,35 +833,36 @@ The backend acceptance test: GIVEN Hijam, a manager, recorded ৳1,000 of Maruf'
 
 The web acceptance test: GIVEN the owner, and ৳1,000 of Maruf's that Hijam recorded; WHEN the owner opens `/expenses/funds` directly; THEN only `/me` and `/funds` are asked for, and the row says "Hijam · Manager" and the time.
 
-Agreed at the group 16 sketch (21 Dec 2026): the funds service says which month is on screen after a save; switching tabs asks for nothing new; after logging out the tab stays on log-in until a log-in or a reload; Give money's subtitle goes under its title, as on Hand over cash.
+Agreed at the group 16 sketch (21 Dec 2026): the funds service says which month is on screen after a save; switching tabs asks for nothing new; the log-in page a log-out or an ended session opens asks nothing, and any later page asks as before (found while building: staying on log-in until a reload would miss a log-in from another tab); Give money's subtitle goes under its title, as on Hand over cash.
 
 Tests that change (approved with the sketch, 21 Dec 2026):
 
 1. `expenses-test.ts` › Expenses reads the funds only once the Funds tab opens…: a member's Groceries asks for no members.
 2. `funds-page-test.gts` › the Money put in row: gains Added by.
 3. `groceries-page-test.gts` › the headings: Bought by and Added by.
-4. `cache-test.ts` › log out, a 401 and a role change…: logs in again after the 401.
+
+`cache-test.ts` was approved to change too; it didn't need to.
 
 Setup only: shared web helpers gain `created_by_role` and `created_at`.
 
 ### B71 — Each page asks only for what it shows
 
-- [x] T71.1 web acceptance — opened directly, each page sends only its own requests (Groceries as the owner, Give money, Hand over cash, an entry)
-- [x] T71.2 web acceptance — Put money in reads the members when it opens, and Whose money lists them
-- [x] T71.3 web unit — a save on Funds, with no entries read and November on screen, reads November's funds again
-- [x] T71.4 web acceptance — after a role change found by a 403 on Groceries, its entries are read again
+- [x] T71.1 web acceptance — opened directly, each page sends only its own requests (Groceries as the owner, Give money, Hand over cash, an entry) ✅
+- [x] T71.2 web acceptance — Put money in reads the members when it opens, and Whose money lists them ✅
+- [x] T71.3 web unit — a save on Funds, with no entries read and November on screen, reads November's funds again ✅
+- [x] T71.4 web acceptance — after a role change found by a 403 on Groceries, its entries are read again ✅
 - [ ] T71.5 web acceptance — a member's Groceries, and switching tabs _(not selected: changed test 1 covers both)_
 - [ ] T71.6 web acceptance — Funds opened directly _(not selected: the acceptance test covers it)_
 
 ### B72 — The month picker
 
-- [x] T72.1 web unit — `monthsFrom` lists the first month to this month in the home's time zone (one month, across a new year, late on a month's last day in UTC)
-- [x] T72.2 web acceptance — Funds opened at `?month=2026-11-01` offers November and December, November chosen
+- [x] T72.1 web unit — `monthsFrom` lists the first month to this month in the home's time zone (one month, across a new year, late on a month's last day in UTC) ✅
+- [x] T72.2 web acceptance — Funds opened at `?month=2026-11-01` offers November and December, November chosen ✅
 - [ ] T72.3 web acceptance — choosing a month and keeping it across tabs _(not selected: existing tests cover both)_
 
 ### B73 — Back from Give money
 
-- [x] T73.1 web acceptance — "‹ Funds" on Give money opens Funds at the month chosen
+- [x] T73.1 web acceptance — "‹ Funds" on Give money opens Funds at the month chosen ✅
 
 ### B74 — Who added money put in
 
@@ -875,9 +876,9 @@ Setup only: shared web helpers gain `created_by_role` and `created_at`.
 
 ### B76 — No `/me` after logging out
 
-- [x] T76.1 web acceptance — Log out sends only the log-out request and shows log-in
-- [x] T76.2 web acceptance — a page's request answered 401 opens log-in with no `/me`
-- [ ] T76.3 web acceptance — logging in again after either _(not selected: `log-out-test.ts` and changed test 4 cover it)_
+- [x] T76.1 web acceptance — Log out sends only the log-out request and shows log-in ✅
+- [x] T76.2 web acceptance — a page's request answered 401 opens log-in with no `/me` ✅
+- [ ] T76.3 web acceptance — logging in again after either _(not selected: `log-out-test.ts` and `cache-test.ts` cover it)_
 - [ ] T76.4 web acceptance — opening the site logged out goes to log-in _(not selected: `access-test.ts` covers it)_
 
 ### B35 — group 16: another home, permission and bad input

@@ -3,6 +3,7 @@ import { click, currentURL, fillIn, visit } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   homesApi,
   loggedInAs,
@@ -53,5 +54,26 @@ module('Acceptance | log out', function (hooks) {
     await click('[data-test-log-in-submit]');
 
     assert.strictEqual(currentURL(), '/choose-home');
+  });
+
+  test('logging out asks for nothing after it', async function (assert) {
+    // GIVEN the owner is logged in, on their home page
+    // WHEN  they press "Log out"
+    // THEN  they are on log-in, and only the log-out was sent: nobody is
+    //       logged in, so who is isn't asked
+    const log = requestLog();
+    await visit('/');
+    worker.use(
+      notLoggedIn,
+      http.post('*/api/v1/auth/log-out', () =>
+        HttpResponse.json({ success: true, message: 'Logged out' }),
+      ),
+    );
+    worker.use(log.handler);
+
+    await click('[data-test-log-out]');
+
+    assert.strictEqual(currentURL(), '/log-in');
+    assert.deepEqual(await log.sent(), ['POST auth/log-out']);
   });
 });

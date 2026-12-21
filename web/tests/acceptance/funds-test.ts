@@ -31,6 +31,7 @@ import {
   spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
+import { DEFAULT_TIME_ZONE, thisMonthLabel } from 'colivo-web/utils/months';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   membersApi,
@@ -845,5 +846,100 @@ module('Acceptance | funds', function (hooks) {
       ]),
       [[SHUSIL.id, MARUF.id, '500']],
     );
+  });
+
+  test('acceptance: reloading Funds asks only for the funds, and money put in says who added it', async function (assert) {
+    // GIVEN the owner is logged in; Hijam, a manager, recorded ৳1,000 of
+    //       Maruf's money put in the grocery fund on 21 Dec at 9:02 pm
+    // WHEN  the owner opens /expenses/funds directly, as a reload does
+    // THEN  only who they are and the funds are asked for, and the money
+    //       put in was added by "Hijam · Manager", "21 Dec, 9:02 pm"
+    const log = requestLog();
+    const putIn = entry({
+      kind: 'fund_in',
+      amount: '1000.00',
+      pocket_part: '1000.00',
+      fund: 'grocery',
+      holder: keeper(SHUSIL),
+      note: null,
+      created_by: 'Hijam Shusil',
+      created_by_role: 'manager',
+      created_at: '2026-12-21T15:02:00Z',
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      entriesApi(),
+      ...membersApi([owner]),
+      ...fundsApi([groceryFund({ put_in: [putIn] }), homeFund()]),
+    );
+
+    await visit('/expenses/funds');
+
+    assert.deepEqual([...(await log.sent())].sort(), ['GET funds', 'GET me']);
+    assert
+      .dom(`[data-test-put-in="${putIn.id}"] [data-test-added-by]`)
+      .hasText('Hijam · Manager 21 Dec, 9:02 pm');
+  });
+
+  test('Put money in reads the members when it opens', async function (assert) {
+    // GIVEN Maruf (a member) opened Expenses → Funds; Rabbi, Maruf and
+    //       Shusil live in the home
+    // WHEN  he presses Put money in
+    // THEN  the members are asked for then, and Whose money lists them
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
+      publicMembersApi([owner, MARUF, SHUSIL]),
+      ...fundsApi(),
+    );
+    await visit('/expenses/funds');
+    await log.sent();
+    log.clear();
+
+    await click('[data-test-put-money-in]');
+
+    assert.deepEqual(await log.sent(), ['GET members']);
+    assert.dom('[data-test-whose-money] option').exists({ count: 3 });
+  });
+
+  test('Funds opened on a month offers every month of the home, that one chosen', async function (assert) {
+    // GIVEN the home's first month is November 2026
+    // WHEN  the owner opens Funds directly at November
+    // THEN  the month picker offers November to this month, November chosen
+    worker.use(loggedInAs('owner'), ...fundsApi());
+
+    await visit('/expenses/funds?month=2026-11-01');
+
+    const months = findAll('[data-test-expenses-month] option').map((each) =>
+      each.textContent?.trim(),
+    );
+    assert.strictEqual(months[0], 'November 2026');
+    assert.strictEqual(
+      months.at(-1),
+      thisMonthLabel(new Date(), DEFAULT_TIME_ZONE),
+    );
+    assert.dom('[data-test-expenses-month]').hasValue('2026-11-01');
+  });
+
+  test('Give money goes back to Funds at the month chosen', async function (assert) {
+    // GIVEN the owner holds the grocery fund and opened Give money from
+    //       November's Funds
+    // WHEN  they press "‹ Funds"
+    // THEN  they are on November's Funds
+    worker.use(
+      loggedInAs('owner', { id: owner.id }),
+      ...fundsApi([
+        groceryFund({ holders: [holder(owner, '500.00', 'owner')] }),
+        homeFund(),
+      ]),
+    );
+    await visit('/expenses/funds?month=2026-11-01');
+    await click('[data-test-give-for-groceries]');
+
+    await click('[data-test-back-to-funds]');
+
+    assert.strictEqual(currentURL(), '/expenses/funds?month=2026-11-01');
   });
 });

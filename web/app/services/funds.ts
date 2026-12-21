@@ -3,6 +3,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { getFunds, saveKeepers, type Fund } from '../data/builders/funds';
 import type { Doc } from '../data/builders/request';
+import { DEFAULT_TIME_ZONE, thisMonth } from '../utils/months';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -62,25 +63,21 @@ export default class FundsService extends Service {
   }
 
   /**
-   * A save answered with the funds it changed, as they are now (B61): those
-   * on screen take the answer, and the cached ones are read again when next
-   * shown.
+   * A save answered with the funds it changed, as they are now, and its
+   * entry's month's money in and out (B61): those on screen take the answer
+   * when they show that month, else they are read again now. The cached ones
+   * are read again when next shown.
    */
-  showChanged(funds: Fund[]): void {
+  async showSaved(funds: Fund[], month: string): Promise<void> {
     this.store.markStale('fund');
+    if (month !== (this.month ?? thisMonth(new Date(), DEFAULT_TIME_ZONE))) {
+      if (this.shown) this.show(await this.list(this.month), this.month);
+      return;
+    }
     this.shown =
       this.shown?.map(
         (shown) => funds.find(({ id }) => id === shown.id) ?? shown,
       ) ?? null;
-  }
-
-  /**
-   * Money moved in a fund in another month than the one on screen (B61):
-   * the funds on screen are read again now, the others when next shown.
-   */
-  async changed(): Promise<void> {
-    this.store.markStale('fund');
-    if (this.shown) this.show(await this.list(this.month), this.month);
   }
 
   /** Make these members a fund's keepers (B13): the owner only. */

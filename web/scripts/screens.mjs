@@ -296,6 +296,9 @@ function mealMonth(openFrom, locked = false) {
   };
 }
 
+/** Who isn't a plain member, for who added an entry (group 16). */
+const ROLES = { 'Rabbi Hasan': 'owner', 'Hijam Shusil': 'manager' };
+
 /**
  * A grocery entry (Phase 4) as the API sends it: `who` is [membership id,
  * name], `may` what the person looking may do.
@@ -317,6 +320,8 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     receipt_id: `rc-${id}`,
     status,
     created_by: who[1],
+    created_by_role: ROLES[who[1]] ?? 'member',
+    created_at: `${on}T15:02:00Z`,
     decided_by: status === 'waiting' ? null : 'Rabbi Hasan',
     decided_at: status === 'waiting' ? null : `${on}T18:00:00+06:00`,
     reject_reason: null,
@@ -1333,6 +1338,7 @@ const WAITING_FUNDS = [
     put_in: [
       moneyIn('w1', '2026-12-12', HIJAM, RABBI, '500.00', 'waiting', {
         created_by: 'Maruf',
+        created_by_role: 'member',
         waiting_for: { id: 'm2', name: 'Hijam Shusil' },
         can_withdraw: true,
       }),
@@ -1369,6 +1375,7 @@ const ASKS_MARUF = [
   }),
   moneyIn('w6', '2026-12-12', MARUF, RABBI, '1000.00', 'waiting', {
     created_by: 'Hijam Shusil',
+    created_by_role: 'manager',
     waiting_for: { id: 'm3', name: 'Maruf' },
     can_confirm: true,
   }),
