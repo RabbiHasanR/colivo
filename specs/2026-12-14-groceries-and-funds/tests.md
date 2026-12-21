@@ -813,8 +813,8 @@ Setup only: shared web helpers gain the new fields, empty.
 
 ### B70 — Leaving
 
-- [x] T70.1 unit — `test_still_holds_counts_money_waiting_for_the_member_to_confirm` (a give, money put in, ৳0 after their confirmation, the giver's locked money)
-- [x] T70.2 integration — `test_deactivating_a_member_with_money_given_waiting_answers_400`
+- [x] T70.1 unit — `test_still_holds_counts_money_waiting_for_the_member_to_confirm` ✅ (a give, money put in, ৳0 after their confirmation, the giver's locked money)
+- [x] T70.2 integration — `test_deactivating_a_member_with_money_given_waiting_answers_400` ✅
 
 ### Fix — a member's Needs you
 

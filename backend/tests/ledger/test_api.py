@@ -2563,6 +2563,36 @@ def test_deactivating_someone_who_still_holds_answers_400(
     assert session.get_one(Membership, member.id).status == "active"
 
 
+def test_deactivating_a_member_with_money_given_waiting_answers_400(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and gave Shusil ৳500, waiting for her
+    WHEN  Hijam (manager) deactivates Shusil from today
+    THEN  it answers 400 with the ৳500, and she stays active
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    data = GiveIn(**give_body(funds, shusil))
+    ledger.record_give(session, flat.maruf, data, clock())
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(
+        f"/api/v1/members/{shusil.id}/deactivate", json={"on": TODAY.isoformat()}
+    )
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Shusil still holds ৳500. They hand it over first.",
+    )
+    assert session.get_one(Membership, shusil.id).status == "active"
+
+
 def test_members_answer_what_each_still_holds(
     client: TestClient,
     session: Session,

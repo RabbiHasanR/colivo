@@ -97,10 +97,6 @@ from app.modules.ledger.schemas import (
     SpendableOut,
 )
 
-# Money put in and a handover are confirmed by the holder who gets it (FR-75,
-# FR-105).
-HOLDER_CONFIRMS = (EntryKind.FUND_IN, EntryKind.HANDOVER)
-
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
 RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
@@ -1381,12 +1377,13 @@ def record_handover(
 
 
 def still_holds(session: Session, member: Membership) -> Decimal:
-    """The money a member still has of the home's funds (B32).
+    """The money a member still has of the home's funds (B32, B70).
 
-    The cash they hold of any fund (locked in a handover too), the money
-    given them for groceries still left (a hand-back too), and money put in
-    or handed over waiting for them to confirm. Until it is ৳0 they can't be
-    removed as a holder or deactivated (FR-104).
+    The cash they hold of any fund and the money given them for groceries
+    still left, locked in a give, a handover or a hand-back too; and what
+    waits for them to confirm, as the holder, the shopper or the member
+    whose money it is. Until it is ৳0 they can't be removed as a holder or
+    deactivated (FR-104).
 
     Args:
         session: The database session.
@@ -1396,27 +1393,38 @@ def still_holds(session: Session, member: Membership) -> Decimal:
         The money, 0 with none.
     """
     fund_ids = session.exec(select(Fund.id).where(Fund.home_id == member.home_id)).all()
-    total = sum(
+    waiting = session.exec(
+        select(Entry).where(
+            Entry.home_id == member.home_id,
+            Entry.kind != EntryKind.GROCERY,
+            Entry.status == EntryStatus.WAITING,
+        )
+    )
+    return sum(
         [
             *held_by_member(session, fund_ids, member.id).values(),
             *given_by_member(session, fund_ids, member.id).values(),
-            *(
-                entry.amount
-                for entry in waiting_moves(session, fund_ids)
-                if sender_of(entry) == member.id
-            ),
+            *(entry.amount for entry in waiting if keeps_here(entry, member.id)),
         ],
         Decimal("0.00"),
     )
-    waiting = session.exec(
-        select(func.sum(Entry.amount)).where(
-            Entry.home_id == member.home_id,
-            col(Entry.kind).in_(HOLDER_CONFIRMS),
-            Entry.holder_id == member.id,
-            Entry.status == EntryStatus.WAITING,
-        )
-    ).one()
-    return total + (waiting or Decimal("0.00"))
+
+
+def keeps_here(entry: Entry, member_id: uuid.UUID) -> bool:
+    """Whether a waiting entry keeps a member in the home until it is decided.
+
+    Args:
+        entry: Money put in, given or handed over, waiting.
+        member_id: The member.
+
+    Returns:
+        True for whose turn it is, for the holder money put in waits for
+        next, and for whose cash a give or handover locks.
+    """
+    if entry.kind == EntryKind.HANDOVER and entry.member_id == member_id:
+        return True
+    # A give's holder is its giver.
+    return member_id in (waits_for(entry), entry.holder_id)
 
 
 def check_holds_nothing(session: Session, member: Membership) -> None:

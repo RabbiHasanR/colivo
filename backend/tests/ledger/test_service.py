@@ -4999,3 +4999,40 @@ def test_both_confirmations_are_in_the_history(
         (HistoryAction.CONFIRMED, "Maruf"),
         (HistoryAction.CREATED, "Hijam Shusil"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("case", "who", "holds"),
+    [
+        ("money given to them", "maruf", 500),
+        ("money given to them", "shusil", 2000),
+        ("their money put in", "maruf", 1000),
+        ("their money put in, confirmed by them", "maruf", 0),
+    ],
+)
+def test_still_holds_counts_money_waiting_for_the_member_to_confirm(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    who: str,
+    holds: int,
+) -> None:
+    """
+    GIVEN Shusil holds ৳2,000 and gave Maruf ৳500 of it, waiting for him; or
+          Hijam recorded ৳1,000 of Maruf's money that Shusil got, waiting
+          for him, or confirmed by him
+    WHEN  what Maruf, or Shusil, still holds is read
+    THEN  Maruf's counts what waits for him, until he confirms it; Shusil's
+          counts the ৳500 locked in her give
+    """
+    if case == "money given to them":
+        shusil, _ = shusil_gives_maruf_500(session, flat, funds, clock)
+    else:
+        shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+        if case == "their money put in, confirmed by them":
+            service.confirm_entry(session, flat.maruf, entry_id, clock())
+    member = {"maruf": flat.maruf, "shusil": shusil}[who]
+
+    assert service.still_holds(session, member) == holds
