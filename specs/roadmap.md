@@ -245,12 +245,12 @@ nothing about where they are.
   note, status, who added it), overlap with stays and with other away
   days, and how a request for past days is answered.
 
-## Phase 4 — Groceries and the grocery fund 🔎 Built, final manual check open
+## Phase 4 — Groceries and the grocery fund ✅ Complete
 
 `[backend] [web]`
 
 _As built (14–22 Dec 2026, `specs/2026-12-14-groceries-and-funds/`, groups
-1–16; groups 7–16 came from the manual checks): Expenses lists the month's
+1–17; groups 7–16 came from the manual checks): Expenses lists the month's
 groceries and its Funds tab shows each fund's cash, who holds it and what
 waits. Groceries are one amount or priced items, with a receipt, from the
 buyer's pocket, a fund they hold or money given, or one of these plus the
