@@ -117,7 +117,8 @@ adds a refusal to changing a role and deactivating.
 
 - B25 — A grocery fund holder gives money to a member who is shopping;
   it moves at once from the holder's cash to money with that shopper, with
-  no confirmation; the fund's total doesn't change. [backend] [web]
+  no confirmation (since group 15 the shopper confirms it first, B65); the
+  fund's total doesn't change. [backend] [web]
 - B26 — A give is refused when it is more than the giver holds ("You can't
   give more than the cash you hold, even if another holder has more"), to
   themselves, or to someone who is not a current member (400); a member
@@ -230,7 +231,7 @@ adds a refusal to changing a role and deactivating.
   recorded as bought by me and money put in someone else recorded as mine,
   with who; one rejected or deleted since by someone else reads as in B44.
   What I record myself is never listed. [backend] [web]
-- B51 — Home's **I put in** shows my confirmed money put in the grocery
+- B51 — _(replaced by B58 in group 13)_ Home's **I put in** shows my confirmed money put in the grocery
   fund this month and, while some waits, how much is waiting; ৳0 when
   none; for every role. Rejected and withdrawn money put in counts
   nowhere. [backend] [web]
@@ -252,6 +253,60 @@ adds a refusal to changing a role and deactivating.
 - B56 — The Funds tab has a **Home fund** stat card: the total and who
   holds it, worded as Home's; the grocery fund's card reads **Grocery
   fund**. [web]
+
+### Who paid what (group 13, added 21 Dec 2026)
+
+- B57 — The entry page lists what each source paid: the fund or money given,
+  and the buyer's pocket ("My pocket" for the buyer); a source that paid
+  nothing isn't listed. [web]
+- B58 — Home's **I paid** shows my confirmed money put in plus the pocket
+  part of my confirmed groceries this month, with "Fund … · Pocket …" and
+  what still waits; groceries paid with fund cash or money given are not in
+  it. The home fund, cost per meal and groceries cards show the same numbers
+  as before. [backend] [web]
+- B59 — Paid from always lists the grocery fund and the home fund; one the
+  buyer holds nothing of can't be chosen and says "you hold ৳0". [web]
+
+### Fewer, faster requests (group 14, added 21 Dec 2026)
+
+- B60 — Opening Expenses asks for the month's entries and the members, not
+  the funds; Paid from still shows what the buyer can spend. The funds are
+  asked for when Funds, Give money or Hand over cash first opens.
+  [backend] [web]
+- B61 — Every save, confirm, reject, withdraw, edit and delete that names a
+  fund answers with the changed funds as they are now; the page shows them
+  with no `GET /funds`, except when another month than the entry's is on
+  screen. [backend] [web]
+- B62 — Reading the funds, or a month's entries, takes the same number of
+  queries with 1 entry and with 20, and with 1 holder and with 5. [backend]
+- B63 — Home shows its page as soon as `/me` answers; each card shows a
+  placeholder, then its numbers; a card that can't load offers Try again and
+  the others still show. [web]
+- B64 — Home asks only for what it shows: no month grid for anyone, no funds
+  for the owner and managers, and the members only when a form that lists
+  them opens. [web]
+
+### Money given and others' money, confirmed (group 15, added 21 Dec 2026)
+
+- B65 — Money given waits for its shopper, who confirms it or says Not
+  received; until then it stays in the giver's cash, locked; Not received
+  or the giver's withdraw releases it. Nobody else confirms it (403).
+  [backend] [web]
+- B66 — A shopper can't spend or hand back money given before they confirm
+  it (400); a give recorded before group 15 stays confirmed. [backend]
+- B67 — A waiting entry says who it waits for. [backend] [web]
+- B68 — Money put in that someone else recorded for a member waits for that
+  member, then for the holder who got it; the holder confirming first is
+  refused (403); either rejects it with a reason; the sender withdraws it
+  until the holder confirms. It is in nobody's cash and credited to nobody
+  until the holder confirms. The database refuses `member_confirmed_at` on
+  any other kind of entry. [backend] [web]
+- B69 — My own money needs only the holder; money the holder records is
+  saved confirmed; a member who is also the holder confirms once; money
+  already waiting before group 15 waits only for its holder. Each
+  confirmation is in the history. [backend]
+- B70 — A member can't be deactivated while money given or money put in
+  waits for them to confirm (400). [backend]
 
 ### Across the phase
 
@@ -279,7 +334,7 @@ adds a refusal to changing a role and deactivating.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–6 and 7–10) is complete: each selected
+Every group's section in `tests.md` (groups 2–15) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 3's
 B25 tests of "—" on the cost card and By member, and any test pinning the
@@ -307,7 +362,7 @@ groundwork and has no tests.
      refused. Record "I spent from the fund" ৳900, fund + my pocket, with
      the fund part lowered to ৳740: ৳160 is her pocket part. Home shows ৳760
      and "Plus ৳500 given to Maruf".
-   - As Maruf: groceries ৳420 from money given; hand the ৳80 left back to
+   - As Maruf: confirm the ৳500 on Home; groceries ৳420 from money given; hand the ৳80 left back to
      Shusil; Shusil confirms. With shoppers shows Settled.
    - As Shusil: Hand over cash (`WebHandover.html`) ৳500 to Rabbi; Home shows
      it locked; as Rabbi confirm it. As Rabbi, move ৳300 from the grocery
@@ -330,7 +385,7 @@ groundwork and has no tests.
      click it: a new tab; "‹ Expenses" goes back to that month. Delete
      one: back on Expenses, it is gone. As Rabbi, add groceries bought by
      Maruf; as Maruf, Your entries says "Rabbi added groceries for you".
-     As Maruf, put ৳1,000 in to Shusil: **I put in** says ৳0 and "৳1,000
+     As Maruf, put ৳1,000 in to Shusil: **I paid** (I put in until group 13) says ৳0 and "৳1,000
      waiting"; once Shusil confirms, ৳1,000.
    - Group 12: as a manager, open Settings → **Funds** and make Maruf a
      grocery fund keeper. As Salma, open Expenses → **Funds**: a **Home
@@ -338,6 +393,18 @@ groundwork and has no tests.
      got it; choose Whose money: Nurul, ৳500. As Maruf, confirm it on Home;
      as Nurul, Your entries says "Salma recorded ৳500 you put in the
      grocery fund". As a member, Settings → Funds has no Save.
+   - Group 13: as Maruf, add groceries of ৳1,240 paid ৳800 from money given
+     and the rest from the pocket: the entry page lists both amounts. Once
+     confirmed, Home's **I paid** grows by ৳440, not ৳1,240. Paid from lists
+     "Home fund (you hold ৳0)", which can't be chosen.
+   - Group 14, watching the network: open Expenses (no `GET /funds`), then
+     Funds (one). Put money in and give money: one POST each, no `GET
+/funds`, and the cash changes. Log in with the network slowed: Home
+     shows at once and its cards fill in one by one.
+   - Group 15: as Shusil, give Maruf ৳500: her cash shows it locked. As
+     Maruf, Home's Needs you shows it; before confirming, it can't be spent;
+     after, it can. As Hijam, record ৳1,000 of Maruf's money that Shusil
+     got: Maruf confirms, then Shusil, and only then does Shusil hold it.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,

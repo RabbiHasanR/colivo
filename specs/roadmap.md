@@ -300,6 +300,16 @@ After this phase, groceries are recorded with who paid and from where.
   them (groceries, money put in).
 - Home's **I put in**: my money put in the grocery fund this month.
 
+### Funds check (added 21 Dec 2026, from the user's check of the funds)
+
+- The entry page shows what each source paid; Home's **I paid** adds my
+  money put in and my pocket; Paid from always names both funds.
+- Fewer, faster requests: Expenses reads the funds only where they show, a
+  save's answer brings the changed funds, and Home opens at once with cards
+  that load by themselves.
+- The **shopper confirms** money given; money someone else recorded as a
+  member's is confirmed by **that member, then the holder**.
+
 ## Phase 5 — Bills, payments and confirmation ⏳ Not started
 
 `[backend] [web]`

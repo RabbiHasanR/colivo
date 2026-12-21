@@ -303,7 +303,7 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
 ## 7. No second read after saving (added 16 Dec 2026)
 
 From the manual check of group 2: groups 7–10 are built before Verify
-(now group 13), and Phase 4 is merged only after them.
+(now group 16), and Phase 4 is merged only after them.
 
 - **Behaviours:** B37.
 - **Acceptance:** backend
@@ -553,7 +553,146 @@ is called Funds and shows the home fund. Handovers stay between holders
 - **End-to-end:** `web/e2e/groceries-and-funds.spec.ts` follows the new
   names (Funds tab).
 
-## 13. Verify and document
+## 13. Who paid what (added 21 Dec 2026)
+
+From the user's check of the funds (21 Dec 2026): each source's amount on
+the entry page, one total of what I paid, and both funds under Paid from
+(requirements.md → group 13).
+
+- **Behaviours:** B57–B59.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_home_summary_adds_my_money_put_in_and_my_pocket`;
+  web `web/tests/acceptance/home-test.ts` › Home shows what I paid, from the
+  fund and my pocket.
+- **Tables:** none.
+
+### Backend
+
+- `meals/schemas.py`, `meals/service.py`, `meals/router.py`:
+  `GET /home/summary` (B58). It lives in `meals`, which already reads both
+  the homes and the ledger; the cost per meal uses the same function as
+  `GET /meals`.
+- `ledger/service.py`: `paid_by(member, month)`, my confirmed money put in
+  and pocket parts, and what waits (B58). `put_in_by`, `amount_put_in` and
+  `PutInByOut` go: nothing else reads them.
+- Tests in `backend/tests/ledger/…` and `backend/tests/meals/…`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `utils/entries.ts` and `components/expenses/entry-page.gts`: one line per
+  source that paid, from `shared_part` and `pocket_part` (B57).
+- `data/builders/home.ts`, a `home-summary` service and
+  `components/home/home-stats.gts`: the stat cards from the summary, **I
+  paid** instead of I put in (B58). Home stops reading `GET /meals`. The
+  summary is marked stale by every save that marks the month's meals or the
+  funds stale.
+- `utils/entries.ts` (`paidFromOptions`), `components/ui/select.gts` (an
+  option that can't be chosen) and `components/expenses/add-groceries.gts`:
+  both funds always listed (B59).
+- Tests in `web/tests/integration/components/{expenses,home,ui}/…`,
+  `web/tests/unit/utils/entries-test.ts` and the acceptance test.
+
+## 14. Fewer, faster requests (added 21 Dec 2026)
+
+From the user's check of the funds (21 Dec 2026): Expenses reads the funds
+only where they show, a save is not followed by a read, and Home no longer
+freezes (requirements.md → group 14).
+
+- **Behaviours:** B60–B64.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_giving_money_answers_the_funds_as_they_are_now`;
+  web `web/tests/acceptance/one-request-test.ts` › putting money in shows
+  the new cash with one request.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/service.py`: the cash of every holder and shopper from grouped
+  sums, and the entries' names, funds and items read together, so `GET
+/funds` and `GET /entries` take a fixed number of queries (B62). First, as
+  a refactor under the existing tests; the per-person `held_cash` and
+  `given_cash` stay for the cap under its lock.
+- `ledger/schemas.py`, `service.py`, `router.py`: `spendable_by` in
+  `EntriesOut` (B60); `SavedEntryOut` with `funds` and `spendable_by` from
+  every save, decision, edit and delete (B61).
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `routes/authenticated/expenses.ts`: entries and members only;
+  `routes/authenticated/expenses/{funds,give,handover}.ts` read the funds
+  (B60). Add groceries takes one `@spendableBy` instead of the holders, home
+  holders and shoppers.
+- `services/{entries,funds}.ts`: a save's `funds` go in the cache and on
+  screen; the read stays only for another month on screen (B61).
+- `routes/authenticated/index.ts`: waits for nothing after `/me` but the
+  session; each card starts its own read. A small
+  `components/ui/loading-card.gts` shows the placeholder, or the error with
+  **Try again** (B63).
+- `components/home/…`: `GET /funds` for members only; Needs you's entries
+  for everyone, with no second round for holders; Put money in and Quick
+  actions read the members, and Quick actions the entries' `spendable_by`,
+  on opening (B64).
+- Look up the installed WarpDrive's request-state API (find-docs) before the
+  design sketch.
+- Tests in `web/tests/integration/components/{home,expenses,funds,ui}/…` and
+  `web/tests/acceptance/{one-request,home,expenses,funds}-test.ts`.
+
+## 15. Money given and others' money, confirmed (added 21 Dec 2026)
+
+From the user's check of the funds (21 Dec 2026): the shopper confirms money
+given, and a member confirms money someone else put in for them before the
+holder does (requirements.md → group 15).
+
+- **Behaviours:** B65–B70.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_member_then_the_holder_confirm_money_someone_else_put_in`;
+  web `web/tests/acceptance/funds-test.ts` › Maruf confirms money given to
+  him on Home, then spends it.
+- **Tables:** `entry.member_confirmed_at`, in `<rev>_member_confirms.py`.
+  Money put in already waiting, recorded by someone else, gets its
+  `created_at`, so it goes on waiting for its holder only.
+
+### Backend
+
+- `ledger/service.py`: `record_give` saves `waiting`; a waiting give is
+  locked in its giver's cash and not yet the shopper's (B65, B66). One
+  function, `waits_for(entry)`, answers whose turn it is; `is_confirmer` and
+  `check_confirmer` use it (B65, B68). `confirm_entry` sets
+  `member_confirmed_at` when the member confirms first, with its
+  `change_log` row (B68, B69). `still_holds` counts what waits for the
+  member to confirm (B70).
+- `ledger/models.py`: the column and its CHECK (B68).
+- `ledger/schemas.py`: `EntryOut.waiting_for` (B67).
+- Tests in `backend/tests/ledger/{test_service,test_api,test_models,test_migration}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `utils/entries.ts` (`waitingText`), `components/home/needs-you.gts` and
+  `components/expenses/entry-actions.gts`: money given and my money put in
+  by someone else, with Confirm and Not received or Reject (B65, B68).
+- `components/expenses/entry-status.gts` and `components/funds/funds-page.gts`:
+  "Waiting for Maruf"; the giver's locked cash (B65, B67).
+- `components/funds/{give-money-page,put-money-in}.gts`: who confirms, before
+  sending (B65, B68).
+- Tests in `web/tests/integration/components/{home,funds,expenses}/…`,
+  `web/tests/unit/utils/entries-test.ts` and the acceptance test.
+- **End-to-end:** `web/e2e/groceries-and-funds.spec.ts`: Maruf confirms the
+  money given before spending it.
+
+## 16. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks
@@ -565,14 +704,16 @@ is called Funds and shows the home fund. Handovers stay between holders
   client-made ids; the cap under the spender's row lock; cash per holder
   summed from entries); **Known limitations** (only a waiting entry is edited
   and only groceries are deleted until Phase 5's corrections; a member
-  records only groceries they bought until Phase 5; no payment method on money put in; the
+  records only groceries they bought until Phase 5; one shared source per
+  entry, and only cash the buyer holds; no payment method on money put in; the
   home fund gets cash only from the grocery fund until Phase 5; nobody is
   told until the Inbox, Phase 8, besides Home's Your entries); remove "Cost per meal shows '—'".
 - `colivo-design/requirements.md`: change lines where the build differs
   (FR-75: put money in from Funds until I paid; the Use a grocery fund
   switch left out; FR-62 and FR-63: the owner **or a manager** chooses fund
   keepers, as FR-64 and the role table say; FR-75: money put in names whose
-  money it is).
+  money it is, and that member confirms it first when someone else records
+  it; FR-69: the shopper confirms money given).
 - `README.md` if setup changed; `specs/roadmap.md`: Phase 4 `✅ Complete`
   with an "as built" note.
 - Tell the user to run `/changelog` before merging.
