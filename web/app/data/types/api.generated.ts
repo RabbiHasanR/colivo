@@ -1072,6 +1072,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home Summary
+         * @description The numbers on Home's cards: the home fund and this month's (B58).
+         */
+        get: operations["home_summary_api_v1_home_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals": {
         parameters: {
             query?: never;
@@ -2568,6 +2588,16 @@ export interface components {
          */
         EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted";
         /**
+         * FundHolderOut
+         * @description Someone who holds the home fund, for its card on Home (B58).
+         */
+        FundHolderOut: {
+            /** Name */
+            name: string;
+            /** Cash */
+            cash: string;
+        };
+        /**
          * FundInIn
          * @description Money a member put into a fund, received by a holder (FR-68).
          */
@@ -3028,6 +3058,16 @@ export interface components {
             photos: components["schemas"]["PhotoOut"][];
         };
         /**
+         * HomeFundOut
+         * @description The home fund's cash now, and who holds it (B58).
+         */
+        HomeFundOut: {
+            /** Total */
+            total: string;
+            /** Holders */
+            holders: components["schemas"]["FundHolderOut"][];
+        };
+        /**
          * HomeGuestsIn
          * @description A day's home guests in one or more sessions, saved together (B71).
          */
@@ -3109,6 +3149,20 @@ export interface components {
              */
             starts_on: string;
             rent_basis_change: components["schemas"]["RentBasisChangeOut"] | null;
+        };
+        /**
+         * HomeSummaryOut
+         * @description The numbers on Home's cards: this month's, and the home fund's now (B58).
+         */
+        HomeSummaryOut: {
+            home_fund: components["schemas"]["HomeFundOut"];
+            /** Cost Per Meal */
+            cost_per_meal: string | null;
+            /** Billable Meals */
+            billable_meals: string;
+            /** Groceries */
+            groceries: string;
+            i_paid: components["schemas"]["PaidOut"];
         };
         /**
          * IdDocType
@@ -3811,6 +3865,20 @@ export interface components {
          * @enum {string}
          */
         PaidFrom: "pocket" | "grocery_fund" | "given" | "home_fund";
+        /**
+         * PaidOut
+         * @description What a member paid for the home in a month: their own money (B58).
+         */
+        PaidOut: {
+            /** Total */
+            total: string;
+            /** Fund */
+            fund: string;
+            /** Pocket */
+            pocket: string;
+            /** Waiting */
+            waiting: string;
+        };
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -4515,6 +4583,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["HomeRulesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[HomeSummaryOut] */
+        StandardResponse_HomeSummaryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["HomeSummaryOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -7258,6 +7336,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_TodaysMealsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_summary_api_v1_home_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_HomeSummaryOut_"];
                 };
             };
             /** @description Validation Error */

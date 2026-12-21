@@ -3778,6 +3778,57 @@
         }
       }
     },
+    "/api/v1/home/summary": {
+      "get": {
+        "tags": [
+          "Meals"
+        ],
+        "summary": "Home Summary",
+        "description": "The numbers on Home's cards: the home fund and this month's (B58).",
+        "operationId": "home_summary_api_v1_home_summary_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_HomeSummaryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meals": {
       "get": {
         "tags": [
@@ -8207,6 +8258,25 @@
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
       },
+      "FundHolderOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cash": {
+            "type": "string",
+            "title": "Cash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "cash"
+        ],
+        "title": "FundHolderOut",
+        "description": "Someone who holds the home fund, for its card on Home (B58)."
+      },
       "FundInIn": {
         "properties": {
           "id": {
@@ -9354,6 +9424,28 @@
         "title": "HomeDetailsPublicOut",
         "description": "The home as every member sees it (B81): the landlord by name only."
       },
+      "HomeFundOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/FundHolderOut"
+            },
+            "type": "array",
+            "title": "Holders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "holders"
+        ],
+        "title": "HomeFundOut",
+        "description": "The home fund's cash now, and who holds it (B58)."
+      },
       "HomeGuestsIn": {
         "properties": {
           "served_on": {
@@ -9536,6 +9628,45 @@
         ],
         "title": "HomeRulesOut",
         "description": "The home's rules, the day they apply from, and a waiting way of sharing."
+      },
+      "HomeSummaryOut": {
+        "properties": {
+          "home_fund": {
+            "$ref": "#/components/schemas/HomeFundOut"
+          },
+          "cost_per_meal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Meal"
+          },
+          "billable_meals": {
+            "type": "string",
+            "title": "Billable Meals"
+          },
+          "groceries": {
+            "type": "string",
+            "title": "Groceries"
+          },
+          "i_paid": {
+            "$ref": "#/components/schemas/PaidOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "home_fund",
+          "cost_per_meal",
+          "billable_meals",
+          "groceries",
+          "i_paid"
+        ],
+        "title": "HomeSummaryOut",
+        "description": "The numbers on Home's cards: this month's, and the home fund's now (B58)."
       },
       "IdDocType": {
         "type": "string",
@@ -11260,6 +11391,35 @@
         ],
         "title": "PaidFrom",
         "description": "Where groceries were paid from."
+      },
+      "PaidOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "fund": {
+            "type": "string",
+            "title": "Fund"
+          },
+          "pocket": {
+            "type": "string",
+            "title": "Pocket"
+          },
+          "waiting": {
+            "type": "string",
+            "title": "Waiting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "fund",
+          "pocket",
+          "waiting"
+        ],
+        "title": "PaidOut",
+        "description": "What a member paid for the home in a month: their own money (B58)."
       },
       "PhotoIn": {
         "properties": {
@@ -13091,6 +13251,48 @@
           "message"
         ],
         "title": "StandardResponse[HomeRulesOut]"
+      },
+      "StandardResponse_HomeSummaryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[HomeSummaryOut]"
       },
       "StandardResponse_LinkOut_": {
         "properties": {
