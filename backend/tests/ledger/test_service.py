@@ -4412,3 +4412,190 @@ def test_a_months_entries_say_what_each_member_can_spend(
         (flat.rabbi.id, 1700, 0, 300),
         (shusil.id, 500, 0, 0),
     ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "put in",
+        "give",
+        "hand over",
+        "buy from the fund",
+        "confirm",
+        "reject",
+        "withdraw",
+        "delete",
+        "send twice",
+    ],
+)
+def test_a_change_answers_the_funds_as_a_fresh_read_does(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳1,500 of the grocery fund and gave Maruf ৳500,
+          of which Maruf's ৳100 of groceries wait
+    WHEN  Rabbi puts ৳2,000 in, gives Maruf ৳500, hands Hijam ৳1,000, buys
+          for ৳450 from the fund, or confirms, rejects or deletes Maruf's
+          groceries; or Maruf withdraws them; or Rabbi's give is sent twice
+    THEN  the answer has the grocery fund and what each can spend, exactly
+          as reading them again does
+    """
+    rabbi, maruf = flat.rabbi, flat.maruf
+    holding(session, funds, rabbi, "2000", clock)
+    gave = give(funds, maruf)
+    service.record_give(session, rabbi, gave, clock())
+    bought, _ = service.record_groceries(
+        session,
+        maruf,
+        groceries(
+            a_receipt(session, maruf), amount=Decimal(100), paid_from=PaidFrom.GIVEN
+        ),
+        clock(),
+    )
+    now = clock()
+    changer = maruf if change == "withdraw" else rabbi
+
+    match change:
+        case "put in":
+            money = money_in(a_receipt(session, rabbi), funds, rabbi)
+            answer, _ = service.record_fund_in(session, rabbi, money, now)
+        case "give":
+            answer, _ = service.record_give(session, rabbi, give(funds, maruf), now)
+        case "hand over":
+            sent = handover(funds.grocery.id, flat.hijam)
+            answer, _ = service.record_handover(session, rabbi, sent, now)
+        case "buy from the fund":
+            shopping = groceries(
+                a_receipt(session, rabbi), paid_from=PaidFrom.GROCERY_FUND
+            )
+            answer, _ = service.record_groceries(session, rabbi, shopping, now)
+        case "confirm":
+            answer = service.confirm_entry(session, rabbi, bought.id, now)
+        case "reject":
+            reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+            answer = service.reject_entry(session, rabbi, bought.id, reason, now)
+        case "withdraw":
+            answer = service.withdraw_entry(session, maruf, bought.id, now)
+        case "delete":
+            why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+            answer = service.delete_entry(session, rabbi, bought.id, why, now)
+        case _:
+            answer, _ = service.record_give(session, rabbi, gave, now)
+
+    month = date(2026, 11, 1)
+    [grocery, _] = service.home_funds(session, changer, month, now)
+    assert answer.funds == [grocery]
+    entries = service.month_entries(session, changer, month, now)
+    assert answer.spendable_by == entries.spendable_by
+
+
+@pytest.mark.parametrize(
+    ("paid_from", "answered"),
+    [
+        (PaidFrom.HOME_FUND, [FundKind.GROCERY, FundKind.HOME]),
+        (PaidFrom.POCKET, [FundKind.GROCERY]),
+    ],
+)
+def test_an_edit_answers_every_fund_it_changed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    paid_from: PaidFrom,
+    answered: list[FundKind],
+) -> None:
+    """
+    GIVEN Maruf keeps both funds and holds ৳2,000 of the grocery fund and
+          ৳1,000 of the home fund, which Rabbi moved to him; his ৳450 of
+          groceries from the grocery fund wait
+    WHEN  he edits them to be paid from the home fund, or from his pocket
+    THEN  the answer has the grocery fund, with all its ৳2,000 back, and the
+          home fund too when it pays them now
+    """
+    maruf = flat.maruf
+    keeps(session, funds.grocery.id, maruf)
+    keeps(session, funds.home.id, maruf)
+    holding(session, funds, maruf, "2000", clock)
+    holding(session, funds, flat.rabbi, "1000", clock)
+    move = handover(funds.grocery.id, maruf, to_fund_id=funds.home.id)
+    moved, _ = service.record_handover(session, flat.rabbi, move, clock())
+    service.confirm_entry(session, maruf, moved.id, clock())
+    receipt = a_receipt(session, maruf)
+    bought, _ = service.record_groceries(
+        session, maruf, groceries(receipt, paid_from=PaidFrom.GROCERY_FUND), clock()
+    )
+
+    answer = service.edit_groceries(
+        session, maruf, bought.id, edited(receipt.id, paid_from=paid_from), clock()
+    )
+
+    assert answer.funds is not None
+    assert [fund.kind for fund in answer.funds] == answered
+    fresh = service.home_funds(session, maruf, date(2026, 11, 1), clock())
+    assert answer.funds == fresh[: len(answered)]
+    assert answer.funds[0].total == 2000
+
+
+def test_a_move_between_the_funds_answers_both(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he moves ৳300 of it into the home fund, to himself
+    THEN  the answer has both funds: ৳1,700 and ৳300
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    move = handover(
+        funds.grocery.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(300)
+    )
+
+    answer, _ = service.record_handover(session, flat.rabbi, move, clock())
+
+    assert answer.funds is not None
+    assert [(fund.kind, fund.total) for fund in answer.funds] == [
+        (FundKind.GROCERY, 1700),
+        (FundKind.HOME, 300),
+    ]
+
+
+def test_groceries_from_the_pocket_answer_no_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf bought groceries with his own money
+    WHEN  he records them
+    THEN  the answer has no funds and no cash to spend: neither changed
+    """
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+
+    assert (entry.funds, entry.spendable_by) == (None, None)
+
+
+def test_an_entry_dated_last_month_answers_that_months_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026, and Rabbi put ৳2,000 in the
+          grocery fund today, in November
+    WHEN  he records ৳300 more, put in on 31 October
+    THEN  the fund in the answer lists October's ৳300 put in, and holds
+          ৳2,300 now
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    holding(session, funds, flat.rabbi, "2000", clock)
+    late = money_in(
+        a_receipt(session, flat.rabbi),
+        funds,
+        flat.rabbi,
+        amount=Decimal(300),
+        occurred_on=date(2026, 10, 31),
+    )
+
+    entry, _ = service.record_fund_in(session, flat.rabbi, late, clock())
+
+    assert entry.funds is not None
+    assert [(fund.put_in_total, fund.total) for fund in entry.funds] == [(300, 2300)]

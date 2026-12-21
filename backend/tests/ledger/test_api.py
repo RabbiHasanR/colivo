@@ -3038,9 +3038,6 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     }
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a save answers with the changed funds"
-)
 def test_giving_money_answers_the_funds_as_they_are_now(
     client: TestClient,
     session: Session,

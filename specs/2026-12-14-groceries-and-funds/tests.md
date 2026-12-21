@@ -712,11 +712,11 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 
 ### B61 — A save answers with the changed funds
 
-- [x] T61.1 unit — `test_a_change_answers_the_funds_as_a_fresh_read_does` (parametrised: money put in, a give, a handover, fund groceries, confirm, reject, withdraw, delete, a save sent twice)
-- [x] T61.2 unit — `test_an_edit_answers_every_fund_it_changed` (the grocery fund to the home fund: both; a fund to the pocket: the old fund)
-- [x] T61.3 unit — `test_a_move_between_the_funds_answers_both`
-- [x] T61.4 unit — `test_groceries_from_the_pocket_answer_no_funds` (`funds` and `spendable_by` null)
-- [x] T61.5 unit — `test_an_entry_dated_last_month_answers_that_months_funds`
+- [x] T61.1 unit — `test_a_change_answers_the_funds_as_a_fresh_read_does` ✅ (parametrised: money put in, a give, a handover, fund groceries, confirm, reject, withdraw, delete, a save sent twice)
+- [x] T61.2 unit — `test_an_edit_answers_every_fund_it_changed` ✅ (the grocery fund to the home fund: both; a fund to the pocket: the old fund)
+- [x] T61.3 unit — `test_a_move_between_the_funds_answers_both` ✅
+- [x] T61.4 unit — `test_groceries_from_the_pocket_answer_no_funds` ✅ (`funds` and `spendable_by` null)
+- [x] T61.5 unit — `test_an_entry_dated_last_month_answers_that_months_funds` ✅
 - [x] T61.6 web unit — with another month on screen, the funds are read again once
 - [x] T61.7 web unit — after a give, the entries on screen say the new amounts each can spend, with no read
 - [ ] T61.8 integration — 403, 404 and 422 _(not selected: the rules and requests don't change; existing tests cover them)_

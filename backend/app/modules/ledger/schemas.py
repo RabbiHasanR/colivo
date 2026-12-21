@@ -437,6 +437,19 @@ class FundOut(BaseModel):
     with_shoppers: list[ShopperOut]
 
 
+class SavedEntryOut(EntryOut):
+    """An entry just saved or decided, and what it changed (B61).
+
+    So the page shows the new cash without reading the funds again.
+    """
+
+    # The funds it changed, as they are now, with the entry's month's money;
+    # none when it is all from the pocket.
+    funds: list[FundOut] | None
+    # What each member can spend now, those with some; none when `funds` is.
+    spendable_by: list[MemberSpendableOut] | None
+
+
 class KeepersIn(BaseModel):
     """A fund's keepers from now on: the whole list (B13)."""
 

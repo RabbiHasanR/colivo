@@ -91,6 +91,7 @@ from app.modules.ledger.schemas import (
     PaidFrom,
     PaidOut,
     RejectIn,
+    SavedEntryOut,
     ShopperOut,
     SpendableOut,
 )
@@ -644,7 +645,7 @@ def set_keepers(
 
 def record_groceries(
     session: Session, recorder: Membership, data: GroceryIn, now: datetime
-) -> tuple[EntryOut, bool]:
+) -> tuple[SavedEntryOut, bool]:
     """Record groceries someone bought, all from their own pocket (B1, B2).
 
     A member's entry waits for the owner or a manager; the owner's and a
@@ -688,9 +689,9 @@ def record_groceries(
             LineOut(name=line.name, price=line.price) for line in data.lines or []
         ]:
             raise HTTPException(409, ID_USED)
-        return with_month_total(
-            session, recorder.home_id, entry_out(session, saved, recorder)
-        ), False
+        out = entry_out(session, saved, recorder)
+        out = with_month_total(session, recorder.home_id, out)
+        return saved_out(session, saved, out, recorder), False
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -723,9 +724,9 @@ def record_groceries(
             )
         )
     session.commit()
-    return with_month_total(
-        session, recorder.home_id, entry_out(session, entry, recorder)
-    ), True
+    out = entry_out(session, entry, recorder)
+    out = with_month_total(session, recorder.home_id, out)
+    return saved_out(session, entry, out, recorder), True
 
 
 def edit_groceries(
@@ -734,7 +735,7 @@ def edit_groceries(
     entry_id: uuid.UUID,
     data: GroceryEditIn,
     now: datetime,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Edit waiting groceries: they still wait (B41, FR-103).
 
     The buyer never changes. The row is changed in place and its items
@@ -776,6 +777,7 @@ def edit_groceries(
             raise HTTPException(400, RECEIPT_USED)
     shared, fund_id, source = spend(session, editor.home_id, buyer.id, data, entry)
     old = edit_values(session, entry, lines_of(session, entry.id))
+    old_fund_id = entry.fund_id
     entry.occurred_on, entry.amount = data.occurred_on, data.total
     entry.pocket_part = data.total - shared
     entry.shared_from, entry.fund_id = source, fund_id
@@ -798,7 +800,8 @@ def edit_groceries(
             reason=data.reason,
         )
     session.commit()
-    return entry_page(session, entry, editor)
+    out = entry_page(session, entry, editor)
+    return saved_out(session, entry, out, editor, old_fund_id)
 
 
 def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[str, Any]:
@@ -987,7 +990,7 @@ def check_entry_date(
 
 def record_fund_in(
     session: Session, recorder: Membership, data: FundInIn, now: datetime
-) -> tuple[EntryOut, bool]:
+) -> tuple[SavedEntryOut, bool]:
     """Record money a member put into a fund, received by a holder (B16, B17).
 
     It waits for the holder named, and counts in their cash only once they
@@ -1027,7 +1030,8 @@ def record_fund_in(
             receipt_id=data.receipt_id,
         ):
             raise HTTPException(409, ID_USED)
-        return entry_out(session, saved, recorder), False
+        out = entry_out(session, saved, recorder)
+        return saved_out(session, saved, out, recorder), False
     if not holds_fund(session, holder, fund):
         raise HTTPException(
             400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
@@ -1057,7 +1061,8 @@ def record_fund_in(
     )
     session.add(entry)
     session.commit()
-    return entry_out(session, entry, recorder), True
+    out = entry_out(session, entry, recorder)
+    return saved_out(session, entry, out, recorder), True
 
 
 def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
@@ -1203,7 +1208,7 @@ def no_cash() -> Cash:
 
 def record_give(
     session: Session, giver: Membership, data: GiveIn, now: datetime
-) -> tuple[EntryOut, bool]:
+) -> tuple[SavedEntryOut, bool]:
     """Give a shopper grocery money from the cash the giver holds (B25).
 
     It moves at once from the giver's cash to money with the shopper; nobody
@@ -1238,7 +1243,8 @@ def record_give(
             amount=data.amount,
         ):
             raise HTTPException(409, ID_USED)
-        return entry_out(session, saved, giver), False
+        out = entry_out(session, saved, giver)
+        return saved_out(session, saved, out, giver), False
     if not holds_fund(session, giver, fund):
         raise HTTPException(403, NOT_A_GIVER)
     if shopper.id == giver.id:
@@ -1265,12 +1271,13 @@ def record_give(
     )
     session.add(entry)
     session.commit()
-    return entry_out(session, entry, giver), True
+    out = entry_out(session, entry, giver)
+    return saved_out(session, entry, out, giver), True
 
 
 def record_handover(
     session: Session, sender: Membership, data: HandoverIn, now: datetime
-) -> tuple[EntryOut, bool]:
+) -> tuple[SavedEntryOut, bool]:
     """Hand cash to a holder of the fund, who confirms it (B28, B30).
 
     The cash is the fund cash the sender holds, or money given them for
@@ -1311,7 +1318,8 @@ def record_handover(
             amount=data.amount,
         ):
             raise HTTPException(409, ID_USED)
-        return entry_out(session, saved, sender), False
+        out = entry_out(session, saved, sender)
+        return saved_out(session, saved, out, sender), False
     to_yourself = receiver.id == sender.id
     if to_yourself and to_fund is None:
         raise HTTPException(400, HAND_TO_YOURSELF)
@@ -1354,7 +1362,8 @@ def record_handover(
     )
     session.add(entry)
     session.commit()
-    return entry_out(session, entry, sender), True
+    out = entry_out(session, entry, sender)
+    return saved_out(session, entry, out, sender), True
 
 
 def still_holds(session: Session, member: Membership) -> Decimal:
@@ -1648,7 +1657,7 @@ def delete_entry(
     entry_id: uuid.UUID,
     data: DeleteIn,
     now: datetime,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Delete groceries with a reason: they leave every total (B42, FR-96).
 
     Soft: the row stays, deleted, with its page and history. Who confirmed
@@ -1707,9 +1716,9 @@ def delete_entry(
         new_values=new_values,
     )
     session.commit()
-    return with_month_total(
-        session, deleter.home_id, entry_page(session, entry, deleter)
-    )
+    out = entry_page(session, entry, deleter)
+    out = with_month_total(session, deleter.home_id, out)
+    return saved_out(session, entry, out, deleter)
 
 
 def read_entry(session: Session, viewer: Membership, entry_id: uuid.UUID) -> EntryOut:
@@ -1856,7 +1865,7 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
 
 def confirm_entry(
     session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
-) -> EntryOut:
+) -> SavedEntryOut:
     """Confirm a waiting entry: from now on it counts (B3).
 
     Args:
@@ -1874,10 +1883,43 @@ def confirm_entry(
     """
     entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
-    confirmed = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
-    if entry.kind != EntryKind.GROCERY:
-        return confirmed
-    return with_month_total(session, decider.home_id, confirmed)
+    out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+    if entry.kind == EntryKind.GROCERY:
+        out = with_month_total(session, decider.home_id, out)
+    return saved_out(session, entry, out, decider)
+
+
+def saved_out(
+    session: Session,
+    entry: Entry,
+    out: EntryOut,
+    viewer: Membership,
+    old_fund_id: uuid.UUID | None = None,
+) -> SavedEntryOut:
+    """An entry just saved or decided, with what it changed (B61).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        out: The same entry, as ``viewer`` sees it.
+        viewer: Who changed it.
+        old_fund_id: The fund that paid it before an edit.
+
+    Returns:
+        The entry, its funds as ``home_funds`` answers them for its month,
+        and what each member can spend now; neither when no fund changed.
+    """
+    changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
+    funds = session.exec(
+        select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
+    ).all()
+    if not funds:
+        return SavedEntryOut(**dict(out), funds=None, spendable_by=None)
+    return SavedEntryOut(
+        **dict(out),
+        funds=funds_out(session, funds, viewer, month_start(entry.occurred_on)),
+        spendable_by=spendable_by(session, entry.home_id),
+    )
 
 
 def with_month_total(session: Session, home_id: uuid.UUID, entry: EntryOut) -> EntryOut:
@@ -1924,7 +1966,7 @@ def reject_entry(
     entry_id: uuid.UUID,
     data: RejectIn,
     now: datetime,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Reject a waiting entry with a reason: it never counts (B3).
 
     Args:
@@ -1943,7 +1985,8 @@ def reject_entry(
     """
     entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
-    return decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
+    out = decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
+    return saved_out(session, entry, out, decider)
 
 
 def get_entry(
@@ -2158,7 +2201,7 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
 
 def withdraw_entry(
     session: Session, sender: Membership, entry_id: uuid.UUID, now: datetime
-) -> EntryOut:
+) -> SavedEntryOut:
     """Take back one's own waiting entry: it leaves every total (B4).
 
     Args:
@@ -2177,7 +2220,8 @@ def withdraw_entry(
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
     if entry.created_by != sender.id:
         raise HTTPException(403, NOT_SENDER)
-    return decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
+    out = decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
+    return saved_out(session, entry, out, sender)
 
 
 def month_entries(

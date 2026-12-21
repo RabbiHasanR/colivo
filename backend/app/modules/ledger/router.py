@@ -31,6 +31,7 @@ from app.modules.ledger.schemas import (
     HandoverIn,
     KeepersIn,
     RejectIn,
+    SavedEntryOut,
 )
 
 router = CoreRouter()
@@ -44,7 +45,7 @@ def record_groceries(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
     if data.member_id not in (None, membership.id) and membership.role not in STAFF:
         raise HTTPException(403, NOT_YOUR_GROCERIES)
@@ -62,7 +63,7 @@ def record_fund_in(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54)."""
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
@@ -78,7 +79,7 @@ def record_give(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Give a shopper grocery money: 201, or 200 for a retry (B25).
 
     Who holds the grocery fund is checked in the service: it depends on its
@@ -98,7 +99,7 @@ def record_handover(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).
 
     Only the owner or a manager moves cash between the funds (B31).
@@ -158,7 +159,7 @@ def edit_groceries(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Edit waiting groceries; they still wait (B41).
 
     Who may edit them is checked in the service: it depends on the entry.
@@ -177,7 +178,7 @@ def delete_entry(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Delete groceries with a reason; they leave every total (B42).
 
     Who may delete them is checked in the service: it depends on the entry.
@@ -196,7 +197,7 @@ def confirm_entry(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Confirm a waiting entry: from now on it counts; its confirmer only (B3)."""
     confirmed = service.confirm_entry(session, membership, entry_id, clock())
     set_response_message(request, "Entry confirmed")
@@ -213,7 +214,7 @@ def reject_entry(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Reject a waiting entry with a reason; its confirmer only (B3)."""
     rejected = service.reject_entry(session, membership, entry_id, data, clock())
     set_response_message(request, "Entry rejected")
@@ -229,7 +230,7 @@ def withdraw_entry(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-) -> EntryOut:
+) -> SavedEntryOut:
     """Take back one's own waiting entry; its sender only (B4)."""
     withdrawn = service.withdraw_entry(session, membership, entry_id, clock())
     set_response_message(request, "Entry withdrawn")
