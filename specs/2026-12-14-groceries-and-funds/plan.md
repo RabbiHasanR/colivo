@@ -303,7 +303,7 @@ grocery_fund`, with or without the pocket, the shared part defaulting to
 ## 7. No second read after saving (added 16 Dec 2026)
 
 From the manual check of group 2: groups 7–10 are built before Verify
-(now group 16), and Phase 4 is merged only after them.
+(now group 17), and Phase 4 is merged only after them.
 
 - **Behaviours:** B37.
 - **Acceptance:** backend
@@ -692,7 +692,58 @@ holder does (requirements.md → group 15).
 - **End-to-end:** `web/e2e/groceries-and-funds.spec.ts`: Maruf confirms the
   money given before spending it.
 
-## 16. Verify and document
+## 16. Who added it, and requests only where needed (added 21 Dec 2026)
+
+From the user's manual check of group 15 (21 Dec 2026): each page of
+Expenses asks only for what it shows, entries say who added them, Give money
+has a way back, and logging out asks nothing (requirements.md → group 16).
+
+- **Behaviours:** B71–B76.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_money_put_in_says_who_added_it_their_role_and_when`;
+  web `web/tests/acceptance/funds-test.ts` › reloading Funds asks only for
+  the funds, and money put in says who added it.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/schemas.py`, `service.py`: `EntryOut.created_by_role` and
+  `created_at`, from the members and entries already read, so no new query
+  (B74).
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`.
+
+### Web
+
+- `routes/authenticated/expenses.ts` keeps only the month; the entries, and
+  the members for the owner and managers, move to
+  `routes/authenticated/expenses/index.ts`; `give.ts` reads the members with
+  the funds; `funds.ts` and `handover.ts` read only the funds (B71).
+- `components/funds/put-money-in.gts`: its members are read when it opens, as
+  Home's Put money in does (B71).
+- `utils/months.ts`: the months from a first month to this one;
+  `components/expenses/expenses-header.gts` uses it with the URL's month
+  (B72).
+- `services/entries.ts`: after a save, "the month on screen" can no longer
+  come from the entries alone, as Funds opens without them; it is
+  Expenses' month (B61 stays true).
+- `templates/authenticated/expenses/give.gts`: `ui/page-header.gts` with
+  "‹ Funds" (B73).
+- `components/funds/funds-page.gts` and
+  `components/expenses/groceries-page.gts`: Added by; Bought by (B74, B75).
+- `services/session.ts`: `landing()` answers log-in without asking after
+  `logOut()` or `expire()`, until the next log-in or sign-up (B76).
+- **Existing test that changes:** `web/tests/acceptance/expenses-test.ts` ›
+  Expenses reads the funds only once the Funds tab opens…: a member's
+  Groceries no longer asks for the members.
+- Tests in `web/tests/acceptance/{expenses,funds,log-out}-test.ts`,
+  `web/tests/integration/components/{expenses,funds}/…` and
+  `web/tests/unit/{utils,services}/…`.
+
+## 17. Verify and document
 
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks

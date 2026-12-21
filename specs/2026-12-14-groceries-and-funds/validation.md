@@ -271,7 +271,8 @@ adds a refusal to changing a role and deactivating.
 
 - B60 — Opening Expenses asks for the month's entries and the members, not
   the funds; Paid from still shows what the buyer can spend. The funds are
-  asked for when Funds, Give money or Hand over cash first opens.
+  asked for when Funds, Give money or Hand over cash first opens. _(which
+  page asks for the entries and members: changed by B71 in group 16)_
   [backend] [web]
 - B61 — Every save, confirm, reject, withdraw, edit and delete that names a
   fund answers with the changed funds as they are now; the page shows them
@@ -308,6 +309,24 @@ adds a refusal to changing a role and deactivating.
 - B70 — A member can't be deactivated while money given or money put in
   waits for them to confirm (400). [backend]
 
+### Who added it, and requests only where needed (group 16, added 21 Dec 2026)
+
+- B71 — Each page of Expenses, opened or reloaded, asks only for what it
+  shows: Groceries the entries, and the members for the owner and managers;
+  Funds the funds, and the members once Put money in opens; Give money the
+  funds and the members; Hand over cash the funds; an entry's page that
+  entry. A save on Funds with another month on screen still shows the right
+  cash. [web]
+- B72 — The month picker on Groceries and Funds offers the home's first
+  month to this month, with the month in the URL chosen. [web]
+- B73 — Give money has a "‹ Funds" link that keeps the month. [web]
+- B74 — Money put in says who added it, their role now, and the day and
+  time in the home's time zone. [backend] [web]
+- B75 — The Groceries table says who bought and who added each entry. [web]
+- B76 — Logging out, or a session that ended, opens log-in without asking
+  `/me`; logging in afterwards works as before, and opening the site logged
+  out asks once. [web]
+
 ### Across the phase
 
 - B35 — Every endpoint answers another home's entries, funds and members
@@ -334,7 +353,7 @@ adds a refusal to changing a role and deactivating.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–15) is complete: each selected
+Every group's section in `tests.md` (groups 2–16) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 3's
 B25 tests of "—" on the cost card and By member, and any test pinning the
@@ -405,6 +424,11 @@ groundwork and has no tests.
      Maruf, Home's Needs you shows it; before confirming, it can't be spent;
      after, it can. As Hijam, record ৳1,000 of Maruf's money that Shusil
      got: Maruf confirms, then Shusil, and only then does Shusil hold it.
+   - Group 16, watching the network: reload Funds (`/me` and `/funds`
+     only), then Put money in (the members). As Hijam, record money for
+     Maruf: once listed, Added by says "Hijam · Manager" and the time.
+     Groceries has Bought by and Added by. From Home open Give money:
+     "‹ Funds" goes to Funds. Log out: no `/me`.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,
