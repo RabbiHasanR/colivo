@@ -433,6 +433,103 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-you-hold]').includesText('৳1,580');
   });
 
+  test.todo(
+    'acceptance: Maruf confirms money given to him on Home, then spends it',
+    async function (assert) {
+      // GIVEN Shusil keeps the grocery fund and gave Maruf ৳500 of it, waiting
+      //       for him; Maruf (a member) is logged in
+      // WHEN  he presses Confirm on Home's Needs you, then Spend ›, and
+      //       records ৳450 of groceries paid from the money given
+      // THEN  Needs you says "Shusil gave you ৳500 for groceries"; once
+      //       confirmed, Money given to you shows ৳500; the groceries are sent
+      //       paid from the money given
+      const bought: GroceryFields[] = [];
+      let confirmed = false;
+      const give = entry({
+        kind: 'give',
+        amount: '500.00',
+        pocket_part: '0.00',
+        shared_part: '500.00',
+        shared_from: 'held',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        receipt_id: null,
+        created_by: 'Shusil',
+        waiting_for: MARUF,
+        can_confirm: true,
+      });
+      const fundsNow = () => [
+        groceryFund({
+          keepers: [keeper(SHUSIL)],
+          holders: [holder(SHUSIL, confirmed ? '1500.00' : '2000.00')],
+          with_shoppers: confirmed ? [shopper(MARUF)] : [],
+          waiting: confirmed ? [] : [give],
+        }),
+        homeFund(),
+      ];
+      const spendable = () =>
+        confirmed ? [spends(MARUF, { given: '500.00' })] : [];
+      worker.use(
+        loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
+        ...uploadsApi(),
+        publicMembersApi(PEOPLE),
+        waitingEntriesApi([give]),
+        http.get('*/api/v1/funds', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Funds',
+            data: fundsNow(),
+          }),
+        ),
+        http.get('*/api/v1/entries', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Entries',
+            data: entriesMonth({ spendable_by: spendable() }),
+          }),
+        ),
+        http.post('*/api/v1/entries/:id/confirm', () => {
+          confirmed = true;
+          return HttpResponse.json({
+            success: true,
+            message: 'Entry confirmed',
+            data: {
+              ...give,
+              status: 'confirmed',
+              waiting_for: null,
+              can_confirm: false,
+              funds: fundsNow(),
+              spendable_by: spendable(),
+            },
+          });
+        }),
+        saveGroceriesApi((fields) => entry({ id: fields.id }), bought),
+      );
+      await visit('/');
+      assert
+        .dom(`[data-test-waiting-entry="${give.id}"]`)
+        .includesText('Shusil gave you ৳500 for groceries');
+      assert.dom('[data-test-money-given]').doesNotExist();
+
+      await click(`[data-test-confirm-entry="${give.id}"]`);
+      assert.dom('[data-test-given-for]').hasText('For groceries · ৳500');
+      await click('[data-test-spend-given]');
+      await fillIn('[data-test-groceries-paid-from]', 'given');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await fillIn('[data-test-groceries-items]', 'Rice, dal');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-groceries]');
+
+      assert.deepEqual(
+        bought.map(({ paid_from, with_pocket }) => [paid_from, with_pocket]),
+        [['given', false]],
+      );
+    },
+  );
+
   test('acceptance: a keeper hands cash to the owner, who confirms, then removes the keeper', async function (assert) {
     // GIVEN Shusil keeps the grocery fund, holds ৳1,000 and is logged in
     // WHEN  on Expenses → Funds Shusil presses Hand over cash and
