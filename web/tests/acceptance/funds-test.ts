@@ -22,11 +22,13 @@ import {
   type GroceryFields,
   type HandoverFields,
   entriesApi,
+  entriesMonth,
   entry,
   saveFundInApi,
   saveGiveApi,
   saveGroceriesApi,
   saveHandoverApi,
+  spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -234,7 +236,14 @@ module('Acceptance | funds', function (hooks) {
     );
     await click('[data-test-log-out]');
     // Shusil logs in on this computer.
-    worker.use(loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }));
+    worker.use(
+      loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
+      entriesApi(
+        entriesMonth({
+          spendable_by: [spends(SHUSIL, { grocery_fund: '2000.00' })],
+        }),
+      ),
+    );
     await visit('/');
     assert
       .dom(`[data-test-waiting-entry="${waiting.id}"]`)
@@ -244,6 +253,9 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-you-hold]').includesText('৳2,000');
 
     await click('[data-test-spent-from-fund]');
+    assert
+      .dom('[data-test-groceries-paid-from]')
+      .includesText('Grocery fund (৳2,000)');
     await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');

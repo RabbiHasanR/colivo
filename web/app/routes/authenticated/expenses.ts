@@ -1,17 +1,12 @@
-import type Controller from '@ember/controller';
 import Route from '@ember/routing/route';
-import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type FundsService from '../../services/funds';
-import type { Fund } from '../../services/funds';
 import type MembersService from '../../services/members';
 
 export interface ExpensesModel {
   /** The month asked for: none for this month. */
   month: string | undefined;
-  /** The month's funds, put on screen for both tabs. */
-  funds: Fund[];
   /**
    * The home's current members: the owner's and managers' Bought by (B2),
    * and everyone's Whose money (B54).
@@ -21,8 +16,8 @@ export interface ExpensesModel {
 
 /**
  * Expenses (Phase 4) and its tabs, a month at a time: the month in the URL,
- * else this month (B6). Both tabs share the month's entries and funds
- * (B23), and the home's current members.
+ * else this month (B6). Both tabs share the month's entries and the home's
+ * current members; the funds are read by the pages that show them (B60).
  */
 export default class AuthenticatedExpensesRoute extends Route {
   @service declare entries: EntriesService;
@@ -33,21 +28,11 @@ export default class AuthenticatedExpensesRoute extends Route {
 
   async model({ month }: { month?: string | null }): Promise<ExpensesModel> {
     const asked = month ?? undefined;
-    const [, funds, members] = await Promise.all([
+    const [, members] = await Promise.all([
       this.entries.readMonth(asked),
-      this.funds.list(asked),
       this.members.current(),
     ]);
-    return { month: asked, funds, members };
-  }
-
-  override setupController(
-    controller: Controller,
-    model: ExpensesModel,
-    transition: Transition,
-  ): void {
-    super.setupController(controller, model, transition);
-    this.funds.show(model.funds, model.month);
+    return { month: asked, members };
   }
 
   /** What `entries` and `funds` show is on screen: none once Expenses closes. */

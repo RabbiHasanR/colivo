@@ -7,7 +7,6 @@ import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type FundsService from '../../services/funds';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
@@ -19,7 +18,6 @@ import {
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
-import { fundOf } from '../../utils/funds';
 import { monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
@@ -59,7 +57,6 @@ interface GroceriesPageSignature {
  */
 export default class GroceriesPage extends Component<GroceriesPageSignature> {
   @service declare entries: EntriesService;
-  @service declare funds: FundsService;
   @service declare router: RouterService;
   @service declare session: SessionService;
 
@@ -94,21 +91,6 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
       ({ id, name }) => ({ value: id, label: name }),
     );
     return [{ value: '', label: 'Everyone' }, ...members];
-  }
-
-  /** Who holds the grocery fund's cash, for Add groceries (B19). */
-  get holders(): Array<{ id: string; can_spend: string }> {
-    return fundOf(this.funds.shown, 'grocery')?.holders ?? [];
-  }
-
-  /** Who holds the home fund's cash, for Add groceries (B33). */
-  get homeHolders(): Array<{ id: string; can_spend: string }> {
-    return fundOf(this.funds.shown, 'home')?.holders ?? [];
-  }
-
-  /** Who was given grocery money, for Add groceries (B27). */
-  get shoppers(): Array<{ id: string; can_spend: string }> {
-    return fundOf(this.funds.shown, 'grocery')?.with_shoppers ?? [];
   }
 
   get rows(): Entry[] {
@@ -247,9 +229,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
           <div class="px-4 pt-1 pb-4">
             <AddGroceries
               @members={{@members}}
-              @holders={{this.holders}}
-              @homeHolders={{this.homeHolders}}
-              @shoppers={{this.shoppers}}
+              @spendableBy={{this.entries.month.spendable_by}}
             />
           </div>
         </Card>

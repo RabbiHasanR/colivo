@@ -3,22 +3,20 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type FundsService from '../../services/funds';
+import type EntriesService from '../../services/entries';
+import type { EntriesMonth } from '../../services/entries';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
-import { fundOf } from '../../utils/funds';
 import AddGroceries from '../expenses/add-groceries';
 import Card from '../ui/card';
 import FormDialog from '../ui/form-dialog';
-
-type Holders = Array<{ id: string; can_spend: string }>;
 
 /**
  * Home's Quick actions (colivo-design/web/WebManagerHome.html): only Add
  * groceries in Phase 4, opening the Expenses form in a dialog (B43).
  */
 export default class QuickActions extends Component {
-  @service declare funds: FundsService;
+  @service declare entries: EntriesService;
   @service declare members: MembersService;
   @service declare session: SessionService;
 
@@ -27,25 +25,14 @@ export default class QuickActions extends Component {
   /** Bought by's choices: read on opening, for the owner and managers (B2). */
   @tracked buyers: Array<{ id: string; name: string }> = [];
 
-  /** Who holds the grocery fund's cash, for Paid from (B19). */
-  get holders(): Holders {
-    return fundOf(this.funds.shown, 'grocery')?.holders ?? [];
-  }
-
-  /** Who holds the home fund's cash (B33). */
-  get homeHolders(): Holders {
-    return fundOf(this.funds.shown, 'home')?.holders ?? [];
-  }
-
-  /** Who was given grocery money (B27). */
-  get shoppers(): Holders {
-    return fundOf(this.funds.shown, 'grocery')?.with_shoppers ?? [];
-  }
+  /** What each member can spend, for Paid from: read on opening (B60). */
+  @tracked spendableBy: EntriesMonth['spendable_by'] = [];
 
   @action async open(): Promise<void> {
-    if (this.session.isOwnerOrManager) {
-      this.buyers = await this.members.current();
-    }
+    [this.spendableBy, this.buyers] = await Promise.all([
+      this.entries.spendableBy(),
+      this.session.isOwnerOrManager ? this.members.current() : [],
+    ]);
     this.adding = true;
   }
 
@@ -73,9 +60,7 @@ export default class QuickActions extends Component {
       >
         <AddGroceries
           @members={{this.buyers}}
-          @holders={{this.holders}}
-          @homeHolders={{this.homeHolders}}
-          @shoppers={{this.shoppers}}
+          @spendableBy={{this.spendableBy}}
           @onSaved={{this.close}}
         />
       </FormDialog>

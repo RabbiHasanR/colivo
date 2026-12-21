@@ -16,6 +16,7 @@ import {
   historyRow,
 } from 'colivo-web/tests/helpers/entries';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
+import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
 
 const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
 
@@ -132,5 +133,34 @@ module('Acceptance | expenses', function (hooks) {
     );
     await click('[data-test-expenses-tab="groceries"]');
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
+  });
+
+  test('Expenses reads the funds only once the Funds tab opens, and switching tabs reads nothing more', async function (assert) {
+    // GIVEN Maruf (a member) is logged in
+    // WHEN  he opens Expenses, then Funds, then switches to Groceries and
+    //       back
+    // THEN  opening Expenses reads the entries and the members; opening
+    //       Funds reads the funds; switching tabs reads nothing
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      entriesApi(),
+      publicMembersApi([owner]),
+      ...fundsApi(),
+    );
+
+    await visit('/expenses');
+    const opening = await log.sent();
+    log.clear();
+    await click('[data-test-expenses-tab="funds"]');
+    const funds = await log.sent();
+    log.clear();
+    await click('[data-test-expenses-tab="groceries"]');
+    await click('[data-test-expenses-tab="funds"]');
+
+    assert.deepEqual(opening.sort(), ['GET entries', 'GET me', 'GET members']);
+    assert.deepEqual(funds, ['GET funds']);
+    assert.deepEqual(await log.sent(), []);
   });
 });

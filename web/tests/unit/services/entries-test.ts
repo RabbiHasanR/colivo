@@ -27,6 +27,7 @@ import {
   saveGiveApi,
   saveGroceriesApi,
   saveHandoverApi,
+  spends,
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
@@ -403,20 +404,16 @@ module('Unit | Service | entries', function (hooks) {
     // THEN  only the give is sent; the month says Maruf can spend ৳500 of
     //       money given and Shusil ৳1,500 of the fund
     const log = requestLog();
-    const spends = (id: string, grocery_fund: string, given: string) => ({
-      member_id: id,
-      grocery_fund,
-      given,
-      home_fund: '0.00',
-    });
     const now = [
-      spends(MARUF.id, '0.00', '500.00'),
-      spends(SHUSIL.id, '1500.00', '0.00'),
+      spends(MARUF, { given: '500.00' }),
+      spends(SHUSIL, { grocery_fund: '1500.00' }),
     ];
     worker.use(
       log.handler,
       entriesApi(
-        entriesMonth({ spendable_by: [spends(SHUSIL.id, '2000.00', '0.00')] }),
+        entriesMonth({
+          spendable_by: [spends(SHUSIL, { grocery_fund: '2000.00' })],
+        }),
       ),
       saveGiveApi((fields) => ({
         ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),

@@ -89,6 +89,22 @@ export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
   };
 }
 
+export type MemberSpendable = Schemas['MemberSpendableOut'];
+
+/** What someone can spend now (B60): nothing, unless `fields` has some. */
+export function spends(
+  { id }: { id: string },
+  fields: Partial<MemberSpendable> = {},
+): MemberSpendable {
+  return {
+    member_id: id,
+    grocery_fund: '0.00',
+    given: '0.00',
+    home_fund: '0.00',
+    ...fields,
+  };
+}
+
 const answer = (data: unknown, status = 200) =>
   HttpResponse.json({ success: true, message: 'Entries', data }, { status });
 

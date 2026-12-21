@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -7,6 +8,7 @@ import {
   GROCERY_FUND_ID,
   MARUF,
   fundsApi,
+  groceryFund,
 } from 'colivo-web/tests/helpers/funds';
 
 interface Owner {
@@ -38,5 +40,31 @@ module('Unit | Service | funds', function (hooks) {
       `PUT funds/${GROCERY_FUND_ID}/keepers`,
     ]);
     assert.deepEqual(grocery?.keepers, [{ id: MARUF.id, name: 'Maruf' }]);
+  });
+
+  test("going back to a month shows that month's funds", async function (assert) {
+    // GIVEN November's funds, with ৳11 put in, were read, then December's,
+    //       with ৳12
+    // WHEN  November's are shown again, then December's
+    // THEN  each time it is that month's money put in
+    worker.use(
+      http.get('*/api/v1/funds', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month');
+        const put_in_total = month === '2026-11-01' ? '11.00' : '12.00';
+        return HttpResponse.json({
+          success: true,
+          message: 'Funds',
+          data: [groceryFund({ put_in_total })],
+        });
+      }),
+    );
+    const funds = fundsService(this.owner);
+    await funds.list('2026-11-01');
+    await funds.list('2026-12-01');
+
+    const [november] = await funds.list('2026-11-01');
+    assert.strictEqual(november?.put_in_total, '11.00');
+    const [december] = await funds.list('2026-12-01');
+    assert.strictEqual(december?.put_in_total, '12.00');
   });
 });

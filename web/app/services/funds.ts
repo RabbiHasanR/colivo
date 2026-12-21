@@ -1,3 +1,4 @@
+import type RouterService from '@ember/routing/router-service';
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import { getFunds, saveKeepers, type Fund } from '../data/builders/funds';
@@ -9,6 +10,7 @@ export type { Fund } from '../data/builders/funds';
 
 /** The home's grocery fund and home fund (Phase 4, group 3). */
 export default class FundsService extends Service {
+  @service declare router: RouterService;
   @service declare store: Store;
 
   /**
@@ -21,8 +23,17 @@ export default class FundsService extends Service {
   /** The month of the funds on screen: none for this month. */
   private month: string | undefined;
 
-  /** The funds, grocery first, with a month's money in and out (B12, B23). */
+  /** The month read last: none for this month. */
+  private lastRead: string | undefined;
+
+  /**
+   * The funds, grocery first, with a month's money in and out (B12, B23).
+   * The cache keeps one record per fund, so another month's answer took the
+   * place of the months read before it: they are read again (B60).
+   */
   async list(month?: string): Promise<Fund[]> {
+    if (month !== this.lastRead) this.store.markStale('fund');
+    this.lastRead = month;
     const { content } = await this.store.request<Doc<Fund[]>>(getFunds(month));
     return content.data;
   }
@@ -32,8 +43,22 @@ export default class FundsService extends Service {
    * route calls it from `setupController`, after the page it leaves closed.
    */
   show(funds: Fund[], month?: string): void {
-    this.shown = this.store.plainList<Fund>('fund', funds);
+    this.shown = funds.map((fund) => ({ ...fund }));
     this.month = month;
+  }
+
+  /**
+   * A month's funds for a page of Expenses (B60): those on screen while
+   * Expenses is open on that month, as saves keep them up to date; else
+   * they are read. Another page's go off screen as it closes.
+   */
+  async listForExpenses(month?: string): Promise<Fund[]> {
+    const inExpenses = this.router.currentRouteName?.startsWith(
+      'authenticated.expenses',
+    );
+    return inExpenses && this.shown && this.month === month
+      ? this.shown
+      : this.list(month);
   }
 
   /**

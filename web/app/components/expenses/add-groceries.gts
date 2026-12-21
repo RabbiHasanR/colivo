@@ -6,7 +6,11 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, GroceryFields } from '../../services/entries';
+import type {
+  EntriesMonth,
+  Entry,
+  GroceryFields,
+} from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
@@ -52,12 +56,8 @@ interface AddGroceriesSignature {
   Args: {
     /** The home's current members, for the owner's and managers' Bought by (B2). */
     members?: Buyer[];
-    /** Who holds the grocery fund's cash, and how much they can spend (B19). */
-    holders?: Array<{ id: string; can_spend: string }>;
-    /** Who holds the home fund's cash, and how much they can spend (B33). */
-    homeHolders?: Array<{ id: string; can_spend: string }>;
-    /** Who was given grocery money, and how much they can spend (B27). */
-    shoppers?: Array<{ id: string; can_spend: string }>;
+    /** What each member can spend now; those with nothing left out (B60). */
+    spendableBy?: EntriesMonth['spendable_by'];
     /** The current time; tests fix it. */
     now?: Date;
     /** Waiting groceries to edit, instead of new ones (B41). */
@@ -158,13 +158,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     // An edit's answer says what its buyer can spend, its own part included.
     const own = this.args.entry?.spendable;
     if (own) return own;
-    const spends = (people?: Array<{ id: string; can_spend: string }>) =>
-      people?.find((each) => each.id === this.boughtBy)?.can_spend;
-    return {
-      grocery_fund: spends(this.args.holders),
-      given: spends(this.args.shoppers),
-      home_fund: spends(this.args.homeHolders),
-    };
+    const { grocery_fund, given, home_fund } =
+      this.args.spendableBy?.find((each) => each.member_id === this.boughtBy) ??
+      {};
+    return { grocery_fund, given, home_fund };
   }
 
   get paidFrom(): SelectOption[] {

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { entriesMonth } from './entries';
 import { viewUrl } from './files';
 import { homeSummary } from './home-summary';
 import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
@@ -108,11 +109,12 @@ export function loggedInAs(
  * groceries (Home's stat cards) and none of my entries rejected or deleted
  * (Home's Your entries); since group 12, the members, only Rabbi
  * (Expenses' Whose money); since group 13, the summary with everything at
- * ৳0 (Home's stat cards). One handler, so every test that starts with it
+ * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries).
+ * One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries\/waiting|entries\/updates|funds|members)$/,
+  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/waiting|entries\/updates|funds|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/home/summary')) {
@@ -120,6 +122,13 @@ export const newHomeSetup = http.get(
         success: true,
         message: 'Home summary',
         data: homeSummary(),
+      });
+    }
+    if (path.endsWith('/entries')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: entriesMonth(),
       });
     }
     if (path.endsWith('/entries/updates')) {

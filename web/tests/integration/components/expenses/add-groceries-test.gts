@@ -23,8 +23,8 @@ import {
   entry,
   groceries,
   saveGroceriesApi,
+  spends,
 } from 'colivo-web/tests/helpers/entries';
-import { holder, shopper } from 'colivo-web/tests/helpers/funds';
 import AddGroceries from 'colivo-web/components/expenses/add-groceries';
 
 /** A UUID, as the form makes one for each new entry (NFR-08). */
@@ -135,13 +135,13 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     this.owner.lookup('service:session').me = me('owner');
     const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
     const members = [MARUF, HIJAM, rabbi];
-    const holders = [
-      holder(rabbi, '1550.00', 'owner'),
-      holder(HIJAM, '140.00', 'manager'),
+    const spendableBy = [
+      spends(rabbi, { grocery_fund: '1550.00' }),
+      spends(HIJAM, { grocery_fund: '140.00' }),
     ];
     await render(
       <template>
-        <AddGroceries @members={{members}} @holders={{holders}} />
+        <AddGroceries @members={{members}} @spendableBy={{spendableBy}} />
       </template>,
     );
     const offered = () =>
@@ -205,15 +205,13 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     this.owner.lookup('service:session').me = me('owner');
     const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
     const members = [MARUF, HIJAM, rabbi];
-    const holders = [holder(HIJAM, '140.00', 'manager')];
-    const shoppers = [shopper(HIJAM, '300.00'), shopper(MARUF, '500.00')];
+    const spendableBy = [
+      spends(HIJAM, { grocery_fund: '140.00', given: '300.00' }),
+      spends(MARUF, { given: '500.00' }),
+    ];
     await render(
       <template>
-        <AddGroceries
-          @members={{members}}
-          @holders={{holders}}
-          @shoppers={{shoppers}}
-        />
+        <AddGroceries @members={{members}} @spendableBy={{spendableBy}} />
       </template>,
     );
     const offered = () =>
@@ -270,8 +268,8 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
   });
 
   test('Paid from offers the home fund cash a buyer can spend', async function (assert) {
-    // GIVEN I (the owner) hold ৳500 of the home fund, ৳200 of it locked in
-    //       a handover; Maruf holds none of it
+    // GIVEN I (the owner) can spend ৳300 of the home fund; Maruf can spend
+    //       none of it
     // WHEN  I look at Paid from for me and Maruf, then save my ৳450 paid
     //       from "Home fund + my pocket"
     // THEN  mine offers Home fund (৳300) and Home fund + my pocket, and the
@@ -285,16 +283,10 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     this.owner.lookup('service:session').me = me('owner');
     const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
     const members = [MARUF, rabbi];
-    const homeHolders = [
-      {
-        ...holder(rabbi, '500.00', 'owner'),
-        locked: '200.00',
-        can_spend: '300.00',
-      },
-    ];
+    const spendableBy = [spends(rabbi, { home_fund: '300.00' })];
     await render(
       <template>
-        <AddGroceries @members={{members}} @homeHolders={{homeHolders}} />
+        <AddGroceries @members={{members}} @spendableBy={{spendableBy}} />
       </template>,
     );
     const offered = () =>
@@ -353,8 +345,10 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
         saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
       );
       this.owner.lookup('service:session').me = me('member');
-      const holders = [holder({ id: ME_ID, name: 'Maruf' }, '140.00')];
-      await render(<template><AddGroceries @holders={{holders}} /></template>);
+      const spendableBy = [spends({ id: ME_ID }, { grocery_fund: '140.00' })];
+      await render(
+        <template><AddGroceries @spendableBy={{spendableBy}} /></template>,
+      );
 
       assert.dom('[data-test-groceries-shared-part]').doesNotExist();
       await fillIn('[data-test-groceries-paid-from]', 'grocery_fund+pocket');

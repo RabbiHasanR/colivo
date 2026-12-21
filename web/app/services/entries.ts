@@ -85,6 +85,15 @@ export default class EntriesService extends Service {
     this.month = { ...meta, entries: [...content.data] };
   }
 
+  /**
+   * What each member can spend now, for Home's Add groceries (B60): from
+   * this month's entries, which stay off screen.
+   */
+  async spendableBy(): Promise<EntriesMonth['spendable_by']> {
+    const { content } = await this.store.request<Doc<Entry[]>>(getEntries());
+    return (content.meta as Omit<EntriesMonth, 'entries'>).spendable_by;
+  }
+
   /** Open an entry on its page, with its history (B40). */
   async open(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
