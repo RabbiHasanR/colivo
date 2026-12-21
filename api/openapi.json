@@ -6065,7 +6065,7 @@
           "Ledger"
         ],
         "summary": "Confirm Entry",
-        "description": "Confirm a waiting entry: from now on it counts; its confirmer only (B3).",
+        "description": "Confirm a waiting entry: from now on it counts; its confirmer only (B3).\n\nIt names the version they saw, so an edit since is refused (B77).",
         "operationId": "confirm_entry_api_v1_entries__entry_id__confirm_post",
         "parameters": [
           {
@@ -6096,6 +6096,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEntryIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7217,6 +7227,21 @@
         "title": "ColumnTotalOut",
         "description": "The Month row: a member's meals in one session over the month."
       },
+      "ConfirmEntryIn": {
+        "properties": {
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_at"
+        ],
+        "title": "ConfirmEntryIn",
+        "description": "Which version of the entry its confirmer saw (B77)."
+      },
       "ConfirmIn": {
         "properties": {
           "served_on": {
@@ -8092,6 +8117,11 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
           "decided_by": {
             "anyOf": [
               {
@@ -8260,6 +8290,7 @@
           "created_by",
           "created_by_role",
           "created_at",
+          "updated_at",
           "decided_by",
           "decided_at",
           "reject_reason",
@@ -12435,6 +12466,11 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
           "decided_by": {
             "anyOf": [
               {
@@ -12631,6 +12667,7 @@
           "created_by",
           "created_by_role",
           "created_at",
+          "updated_at",
           "decided_by",
           "decided_at",
           "reject_reason",

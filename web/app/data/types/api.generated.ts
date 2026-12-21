@@ -1768,6 +1768,8 @@ export interface paths {
         /**
          * Confirm Entry
          * @description Confirm a waiting entry: from now on it counts; its confirmer only (B3).
+         *
+         *     It names the version they saw, so an edit since is refused (B77).
          */
         post: operations["confirm_entry_api_v1_entries__entry_id__confirm_post"];
         delete?: never;
@@ -2202,6 +2204,17 @@ export interface components {
             total: string;
         };
         /**
+         * ConfirmEntryIn
+         * @description Which version of the entry its confirmer saw (B77).
+         */
+        ConfirmEntryIn: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * ConfirmIn
          * @description Sessions to confirm on one date or a range of dates (FR-108, B37).
          *
@@ -2561,6 +2574,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */
@@ -4335,6 +4353,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */
@@ -8716,7 +8739,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmEntryIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
