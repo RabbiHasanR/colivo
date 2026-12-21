@@ -37,34 +37,39 @@ export type Spendable = Record<string, string | undefined>;
 /**
  * Add groceries' Paid from for a buyer: their pocket; the grocery fund
  * cash they hold (B19), the grocery money given to them (B27) and the home
- * fund cash they hold (B33), each alone or with their pocket ("+ pocket"),
- * while they can spend some.
+ * fund cash they hold (B33); then each they can spend some of with their
+ * pocket ("+ pocket"). Both funds are always listed (B59): one with nothing
+ * to spend can't be chosen. Money given is listed while some is left.
  */
 export function paidFromOptions(
   mine: boolean,
   spendable: Spendable,
-): Array<{ value: string; label: string }> {
+): Array<{ value: string; label: string; disabled?: boolean }> {
+  const canSpend = (value: string) => Number(spendable[value] ?? 0) > 0;
   const sources = [
     { value: 'grocery_fund', name: 'Grocery fund' },
     { value: 'given', name: 'Grocery money given' },
     { value: 'home_fund', name: 'Home fund' },
-  ].filter(({ value }) => Number(spendable[value] ?? 0) > 0);
+  ].filter(({ value }) => value !== 'given' || canSpend(value));
   const pocket = mine ? 'my' : 'their';
   return [
     { value: 'pocket', label: pocketText(mine) },
-    ...sources.map(({ value, name }) => ({
-      value,
-      label: `${name} (${formatTaka(spendable[value] ?? '0')})`,
-    })),
-    ...sources.map(({ value, name }) => ({
-      value: `${value}+pocket`,
-      label: `${name} + ${pocket} pocket`,
-    })),
+    ...sources.map(({ value, name }) =>
+      canSpend(value)
+        ? { value, label: `${name} (${formatTaka(spendable[value] ?? '0')})` }
+        : { value, label: `${name} (৳0 to spend)`, disabled: true },
+    ),
+    ...sources
+      .filter(({ value }) => canSpend(value))
+      .map(({ value, name }) => ({
+        value: `${value}+pocket`,
+        label: `${name} + ${pocket} pocket`,
+      })),
   ];
 }
 
 /**
- * Under Paid from, while the grocery fund is offered
+ * Under Paid from, while a "+ pocket" option is offered
  * (colivo-design/web/WebExpenses.html, B21).
  */
 export function twoPlacesHint(mine: boolean): string {

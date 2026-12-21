@@ -171,9 +171,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return paidFromOptions(this.boughtBy === this.myId, this.spendable);
   }
 
-  /** How to pay from two places, once the grocery fund is offered (B21). */
+  /** How to pay from two places, once a "+ pocket" option is offered (B21). */
   get paidFromHint(): string | undefined {
-    return this.paidFrom.length > 1
+    return this.paidFrom.some(({ value }) => value.endsWith('+pocket'))
       ? twoPlacesHint(this.boughtBy === this.myId)
       : undefined;
   }

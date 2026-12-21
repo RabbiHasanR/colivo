@@ -673,7 +673,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 
 ### B59 — Paid from always lists both funds
 
-- [x] T59.1 web integration — a buyer with nothing to spend sees "Grocery fund (৳0 to spend)" and "Home fund (৳0 to spend)", neither can be chosen, with no "+ my pocket" option and no hint about two places
+- [x] T59.1 web integration — a buyer with nothing to spend sees "Grocery fund (৳0 to spend)" and "Home fund (৳0 to spend)", neither can be chosen, with no "+ my pocket" option and no hint about two places ✅
 
 ### B35 — group 13: another home (404 scoping)
 
