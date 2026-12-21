@@ -885,3 +885,21 @@ Setup only: shared web helpers gain `created_by_role` and `created_at`.
 ### B35 — group 16: another home, permission and bad input
 
 - [ ] No new tests _(no new endpoint, input or permission)_
+
+## Group 17 — Confirming what was seen
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_groceries_edited_after_the_manager_saw_them_are_not_confirmed`
+Web acceptance: `web/tests/integration/components/home/needs-you-test.gts` › groceries edited since are not confirmed, and the row shows them as they are now
+
+The backend acceptance test: GIVEN Rabbi's Needs you shows Maruf's ৳500 of groceries, and Maruf then edits them to ৳5,000; WHEN Rabbi confirms what he saw; THEN it is 409 and still waits; read again, it confirms.
+
+The web acceptance test: GIVEN Needs you shows Maruf's ৳450, since edited to ৳5,000; WHEN Confirm is pressed; THEN the row says why, shows ৳5,000 and still offers Confirm, which now confirms ৳5,000.
+
+Tests that change (approved 22 Dec 2026): every test that confirms an entry sends the version it saw, through one helper each in the backend's service and API tests; web answers gain `updated_at`.
+
+### B77 — Confirming what was seen
+
+- [x] T77.1 unit — `test_groceries_edited_since_they_were_seen_are_not_confirmed` (the amount; only an item's name) ✅
+- [x] T77.2 integration — `test_confirming_without_the_version_seen_is_422` ✅
+- [x] T77.3 web unit — Confirm sends the version on screen, and one refused as changed shows on the entry's page as it is now ✅
+- [ ] T77.4 unit — another home's entry, another confirmer _(not selected: the tests of B3 and B35 cover them)_

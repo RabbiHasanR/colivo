@@ -746,6 +746,14 @@ has a way back, and logging out asks nothing (requirements.md → group 16).
 
 ## 17. Verify and document
 
+- **Behaviours:** B77 (added 22 Dec 2026, from `/security-review`): confirming
+  sends the entry's `updated_at` as it was seen; an entry edited since is
+  refused with 409 and shown again. No table changes.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_groceries_edited_after_the_manager_saw_them_are_not_confirmed`;
+  web `web/tests/integration/components/home/needs-you-test.gts` › groceries
+  edited since are not confirmed, and the row shows them as they are now.
+
 - Run [validation.md](validation.md) in full: automated checks, the
   Phase 3c data migration check, `/security-review`, then the manual checks
   with the user.

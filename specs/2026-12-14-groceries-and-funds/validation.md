@@ -327,6 +327,12 @@ adds a refusal to changing a role and deactivating.
   `/me`; logging in afterwards works as before, and opening the site logged
   out asks once. [web]
 
+### Confirming what was seen (group 17, from the security review)
+
+- B77 — Confirming names the version of the entry that was on screen. If it
+  was edited since, even one item's name, nothing is confirmed and the page
+  shows the entry as it is now, with why. [backend] [web]
+
 ### Across the phase
 
 - B35 — Every endpoint answers another home's entries, funds and members
@@ -353,7 +359,7 @@ adds a refusal to changing a role and deactivating.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–16) is complete: each selected
+Every group's section in `tests.md` (groups 2–17) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 3's
 B25 tests of "—" on the cost card and By member, and any test pinning the
@@ -429,6 +435,9 @@ groundwork and has no tests.
      Maruf: once listed, Added by says "Hijam · Manager" and the time.
      Groceries has Bought by and Added by. From Home open Give money:
      "‹ Funds" goes to Funds. Log out: no `/me`.
+   - Group 17: with Home open as Hijam, showing Maruf's waiting groceries,
+     edit them as Maruf in another browser. As Hijam, Confirm: the row says
+     they were edited and shows the new amount; Confirm again confirms it.
    - Enter October 2026's groceries and meals: ৳97.48 per meal and each
      member's meal cost match the spreadsheet.
 2. **Responsive:** Expenses (both tabs, the Add groceries form), Give money,

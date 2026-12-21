@@ -471,6 +471,10 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   replaces its priced items, with the old values in `change_log`. A
   confirmed entry's values never change; groceries can be deleted with a
   reason, which marks the row `deleted` and keeps it.
+- **Confirming names the version seen:** Confirm sends the entry's
+  `updated_at`; one edited since is refused (409) and shown again, so nobody
+  confirms an amount they didn't see (security review, 22 Dec 2026). An
+  edit always sets `updated_at`, as items aren't on the entry's row.
 - **Money is worked out in the backend only:** `Decimal`, `numeric(12,2)`,
   sent as text. The web formats it. The one agreed exception is the running
   sum shown while typing priced items; the backend's sum is the one saved.
@@ -724,6 +728,10 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   Needs you and Your entries show them when Home is opened.
 - **Who added an entry shows their role now,** not the role they had when
   they added it.
+- **An uploaded file can be replaced for 10 minutes:** its upload form
+  works until it expires, even after the file is checked, so a sender could
+  swap a receipt just confirmed for another of the same type, no bigger. It
+  has been so for every upload since Phase 2 (security review, 22 Dec 2026).
 - **Away days (Phase 3c):** none without a last day (a member away for
   good is deactivated); no guest meals on a request; nobody is told of
   away days or a request's answer until the Inbox (Phase 8); away days
