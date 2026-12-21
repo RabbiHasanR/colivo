@@ -679,3 +679,67 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 ### B35 — group 13: another home (404 scoping)
 
 - [x] T35.7 integration — what I paid in another home is never in this home's summary (`test_what_is_recorded_for_me_in_another_home_is_never_this_homes`, changed) ✅
+
+## Group 14 — Fewer, faster requests
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_giving_money_answers_the_funds_as_they_are_now`
+Web acceptance: `web/tests/acceptance/one-request-test.ts` › putting money in shows the new cash with one request
+
+The backend acceptance test: GIVEN Shusil keeps the grocery fund and holds ৳2,000; WHEN she gives Maruf ৳500; THEN the answer's `funds` show her with ৳1,500 and Maruf with ৳500 left, and `spendable_by` says the same. The web acceptance test: the save sends one `POST` and no `GET`, and the Funds tab shows the new cash.
+
+Agreed at the group 14 sketch (21 Dec 2026): the cash rule is written once, in the grouped sums, which the per-person cap reads under its lock; `LoadingCard` uses WarpDrive's `getPromiseState`; the placeholder (no design) is the card with its heading and soft grey bars, a stat card keeps its label; a card that can't load says "Couldn't load this." with **Try again**, the stat cards sharing one; cards that are often empty (the fund cards, Your entries) show no placeholder but do show the error; an answer that arrives after Home closed is ignored; reading another month marks the funds read before as out of date; a save's funds go on screen and the cached copy is marked out of date.
+
+Tests that change (approved at Gate 2, 21 Dec 2026):
+
+1. `add-groceries-test.gts`: the four tests passing `@holders`, `@homeHolders` or `@shoppers` pass `@spendableBy`.
+2. `unit/services/entries-test.ts`: money put in, the "moves" cases, confirming money put in, the hand-backs, the edit cases and the delete: the answers carry the funds, so no `GET funds` follows while they show.
+3. `give-money-page-test.gts` › after a give the form is empty…: the `POST` only.
+4. `funds-test.ts`: the three acceptance journeys' saves answer with funds, and `GET entries` says what Shusil can spend; "a member's Home reads the funds, and what waits for them only if they hold one" is replaced by T64.1.
+5. `away-days-test.ts` › Home shows coming away days…: the requests gain `GET entries/waiting`.
+6. `cache-test.ts` › each screen reads its data once: the owner's list loses `funds`.
+7. `quick-actions-test.gts`: opening the form also reads the entries; a member reads no members.
+8. `you-hold-card-test.gts` › the test that presses + Money put in answers `GET members`.
+9. `home-page-meals-test.gts`: Home loads its own cards, so the data comes from MSW.
+
+Setup only: shared helpers gain the new fields, empty; tests that fake Home's requests themselves answer `GET entries/waiting`.
+
+### B60 — Expenses doesn't ask for the funds
+
+- [x] T60.1 unit — `test_a_months_entries_say_what_each_member_can_spend` (cash locked in a handover isn't counted; a member with nothing isn't listed)
+- [x] T60.2 web acceptance — opening Expenses asks for the entries and the members, not the funds; opening Funds asks once; switching tabs asks for nothing more
+- [x] T60.3 web unit — going back to a month shows that month's funds
+- [ ] T60.4 web integration — Paid from from `@spendableBy` _(not selected: the four changed Add groceries tests cover it)_
+
+### B61 — A save answers with the changed funds
+
+- [x] T61.1 unit — `test_a_change_answers_the_funds_as_a_fresh_read_does` (parametrised: money put in, a give, a handover, fund groceries, confirm, reject, withdraw, delete, a save sent twice)
+- [x] T61.2 unit — `test_an_edit_answers_every_fund_it_changed` (the grocery fund to the home fund: both; a fund to the pocket: the old fund)
+- [x] T61.3 unit — `test_a_move_between_the_funds_answers_both`
+- [x] T61.4 unit — `test_groceries_from_the_pocket_answer_no_funds` (`funds` and `spendable_by` null)
+- [x] T61.5 unit — `test_an_entry_dated_last_month_answers_that_months_funds`
+- [x] T61.6 web unit — with another month on screen, the funds are read again once
+- [x] T61.7 web unit — after a give, the entries on screen say the new amounts each can spend, with no read
+- [ ] T61.8 integration — 403, 404 and 422 _(not selected: the rules and requests don't change; existing tests cover them)_
+
+### B62 — A fixed number of queries
+
+- [x] T62.1 unit — `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` (1 entry and 1 holder; 20 entries, 5 holders and shoppers)
+- [x] T62.2 unit — `test_reading_a_months_entries_takes_the_same_queries_however_many` (1 and 20, some with priced items)
+
+### B63 — Home opens at once
+
+- [x] T63.1 web integration — `LoadingCard` shows its placeholder, then its content
+- [x] T63.2 web integration — a failed load says "Couldn't load this."; Try again loads it
+- [x] T63.3 web integration — a card that may be empty shows no placeholder, but shows the error
+- [x] T63.4 web integration — an answer that arrives after the card closed is ignored
+- [x] T63.5 web acceptance — with every card's request held back, Home shows its heading and card labels; the numbers appear once they arrive
+- [x] T63.6 web acceptance — when the summary fails, the other cards still show, and Try again fills it in
+
+### B64 — Home asks only for what it shows
+
+- [x] T64.1 web acceptance — the exact requests Home sends (loop: the owner, a manager, a member, a fund keeper)
+- [x] T64.2 web integration — Quick actions reads what each member can spend, and the members for the owner and managers, only when opened
+
+### B35 — group 14: another home (404 scoping)
+
+- [x] T35.8 integration — cash held in another home is never in this home's `spendable_by`
