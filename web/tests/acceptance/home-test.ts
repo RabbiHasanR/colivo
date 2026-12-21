@@ -8,7 +8,12 @@ import {
   me,
   newHomeSetup,
 } from 'colivo-web/tests/helpers/accounts';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { membersApi } from 'colivo-web/tests/helpers/members';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 
 module('Acceptance | home', function (hooks) {
   setupApplicationTest(hooks);
@@ -78,4 +83,40 @@ module('Acceptance | home', function (hooks) {
     assert.strictEqual(checklistRequests, 0, 'no checklist request');
     assert.dom('[data-test-setup-checklist]').doesNotExist();
   });
+
+  test.todo(
+    'acceptance: Home shows what I paid, from the fund and my pocket',
+    async function (assert) {
+      // GIVEN Maruf (member) put ৳2,000 in the grocery fund this month and
+      //       paid ৳440 of groceries from his pocket
+      // WHEN  he opens Home
+      // THEN  I paid reads ৳2,440, "Fund ৳2,000 · Pocket ৳440"; the month's
+      //       meal grid isn't asked for
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('member'),
+        homeSummaryApi(
+          homeSummary({
+            i_paid: {
+              total: '2440.00',
+              fund: '2000.00',
+              pocket: '440.00',
+              waiting: '0.00',
+            },
+          }),
+        ),
+      );
+
+      await visit('/');
+
+      assert
+        .dom('[data-test-stat="i-paid"] [data-test-stat-value]')
+        .hasText('৳2,440');
+      assert
+        .dom('[data-test-stat="i-paid"] [data-test-stat-note]')
+        .hasText('Fund ৳2,000 · Pocket ৳440');
+      assert.false((await log.sent()).includes('GET meals'));
+    },
+  );
 });
