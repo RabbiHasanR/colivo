@@ -3222,3 +3222,55 @@ def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
     assert [(row["member"]["name"], row["status"]) for row in after["put_in"]] == [
         ("Maruf", "confirmed")
     ]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: money put in says who added it, their role and when"
+)
+def test_money_put_in_says_who_added_it_their_role_and_when(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    clean_storage: str,
+) -> None:
+    """
+    GIVEN Shusil keeps Our Flat's grocery fund; Hijam (manager) recorded
+          ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf reads the funds
+    THEN  that money put in says Hijam, a manager, added it, and when
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    session.add(
+        FundKeeper(
+            home_id=flat.home_id,
+            fund_id=funds.grocery.id,
+            membership_id=shusil.id,
+            started_on=TODAY,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.hijam)
+    saved = client.post(
+        "/api/v1/entries/fund-in",
+        json={
+            "id": str(uuid.uuid7()),
+            "fund_id": str(funds.grocery.id),
+            "member_id": str(flat.maruf.id),
+            "holder_id": str(shusil.id),
+            "occurred_on": TODAY.isoformat(),
+            "amount": "1000.00",
+            "receipt_id": upload(client, "receipt"),
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    [put_in] = grocery["put_in"]
+    added_at = session.get_one(Entry, uuid.UUID(put_in["id"])).created_at
+    assert (put_in["created_by"], put_in["created_by_role"]) == ("Hijam", "manager")
+    assert datetime.fromisoformat(put_in["created_at"]) == added_at
