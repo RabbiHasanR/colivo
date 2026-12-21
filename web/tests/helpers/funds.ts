@@ -39,6 +39,7 @@ const EMPTY = {
   spent_total: '0.00',
   running_low: false,
   with_shoppers: [],
+  waiting: [],
 };
 
 /** Our Flat's grocery fund, empty, with any field changed. */

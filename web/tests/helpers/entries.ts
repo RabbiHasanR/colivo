@@ -55,6 +55,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     reject_note: null,
     delete_reason: null,
     delete_note: null,
+    waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
     can_edit: false,

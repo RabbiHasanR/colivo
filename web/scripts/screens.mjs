@@ -321,6 +321,7 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     decided_at: status === 'waiting' ? null : `${on}T18:00:00+06:00`,
     reject_reason: null,
     reject_note: null,
+    waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
     ...changes,
@@ -383,6 +384,7 @@ function fund(id, kind, changes = {}) {
     // Group 5: the cash its holders hold, and the money with shoppers.
     held: changes.total ?? '0.00',
     with_shoppers: [],
+    waiting: [],
     with_shoppers_total: '0.00',
     ...changes,
   };

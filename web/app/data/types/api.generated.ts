@@ -2565,6 +2565,7 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
             /** Can Withdraw */
@@ -2670,6 +2671,8 @@ export interface components {
             running_low: boolean;
             /** With Shoppers */
             with_shoppers: components["schemas"]["ShopperOut"][];
+            /** Waiting */
+            waiting: components["schemas"]["EntryOut"][];
         };
         /**
          * GiveIn
@@ -4330,6 +4333,7 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
             /** Can Withdraw */

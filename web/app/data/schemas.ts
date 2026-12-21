@@ -196,6 +196,7 @@ export const schemas = [
     decided_at: true,
     reject_reason: true,
     reject_note: true,
+    waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
     // Groceries' month's confirmed total after a save or confirm (group 7).
@@ -232,5 +233,6 @@ export const schemas = [
     spent_total: true,
     running_low: true,
     with_shoppers: true,
+    waiting: true,
   }),
 ];

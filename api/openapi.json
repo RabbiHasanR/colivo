@@ -8149,6 +8149,16 @@
             ],
             "title": "Delete Note"
           },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "can_confirm": {
             "type": "boolean",
             "title": "Can Confirm"
@@ -8246,6 +8256,7 @@
           "reject_note",
           "delete_reason",
           "delete_note",
+          "waiting_for",
           "can_confirm",
           "can_withdraw",
           "can_edit",
@@ -8433,6 +8444,13 @@
             },
             "type": "array",
             "title": "With Shoppers"
+          },
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Waiting"
           }
         },
         "type": "object",
@@ -8449,7 +8467,8 @@
           "spent",
           "spent_total",
           "running_low",
-          "with_shoppers"
+          "with_shoppers",
+          "waiting"
         ],
         "title": "FundOut",
         "description": "A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."
@@ -12463,6 +12482,16 @@
             ],
             "title": "Delete Note"
           },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "can_confirm": {
             "type": "boolean",
             "title": "Can Confirm"
@@ -12588,6 +12617,7 @@
           "reject_note",
           "delete_reason",
           "delete_note",
+          "waiting_for",
           "can_confirm",
           "can_withdraw",
           "can_edit",
