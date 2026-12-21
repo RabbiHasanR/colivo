@@ -37,6 +37,8 @@ ID_USED = "That entry was already saved with other details."
 NOT_YOUR_GROCERIES = "Only the owner or a manager records groceries for someone else."
 NOT_CONFIRMER = "Only the owner or a manager confirms this."
 NOT_RECEIVER = "Only {name}, who got the money, confirms this."
+# Money someone else put in for them: they confirm before the holder (B68).
+NOT_THEIRS = "Only {name}, whose money it is, confirms this first."
 NOT_SENDER = "Only its sender withdraws an entry."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."

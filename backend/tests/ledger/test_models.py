@@ -336,3 +336,18 @@ def test_a_delete_reason_goes_with_the_deleted_status_only(
 
     with pytest.raises(IntegrityError, match=check):
         session.flush()
+
+
+def test_only_money_put_in_has_a_members_confirmation(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf's waiting grocery entry
+    WHEN  it is saved with a member's confirmation, which only money put in
+          that someone else recorded has
+    THEN  the database refuses it
+    """
+    session.add(grocery_row(session, flat.maruf, member_confirmed_at=TEST_NOW))
+
+    with pytest.raises(IntegrityError, match="ck_entry_member_confirmed"):
+        session.flush()

@@ -1663,7 +1663,7 @@ def test_money_put_in_naming_another_homes_fund_member_or_receipt_answers_404(
     assert session.exec(select(Entry)).all() == []
 
 
-def test_a_member_records_another_members_money_put_in_waiting_for_its_holder(
+def test_a_member_records_another_members_money_put_in_waiting_for_them_first(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -1674,8 +1674,8 @@ def test_a_member_records_another_members_money_put_in_waiting_for_its_holder(
     """
     GIVEN Maruf (member) is logged in; Babu lives in Our Flat too
     WHEN  he records Babu's money put in the grocery fund, which Hijam got
-    THEN  it answers 201: waiting for Hijam, credited to Babu, and Maruf can
-          withdraw it
+    THEN  it answers 201: Babu's money, waiting for them to confirm first,
+          and Maruf can withdraw it
     """
     babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -1689,7 +1689,7 @@ def test_a_member_records_another_members_money_put_in_waiting_for_its_holder(
 
     assert response.status_code == 201, response.text
     data = response.json()["data"]
-    assert (data["status"], data["member"]["name"], data["can_withdraw"]) == (
+    assert (data["status"], data["waiting_for"]["name"], data["can_withdraw"]) == (
         "waiting",
         "Babu",
         True,
@@ -2948,7 +2948,7 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
     GIVEN Hijam (manager), Maruf and Babu (members) and Shusil live in Our
           Flat; nobody keeps the grocery fund
     WHEN  Hijam makes Shusil the grocery fund's keeper; Maruf records ৳500
-          of Babu's money that Shusil got; Shusil confirms it
+          of Babu's money that Shusil got; Babu confirms it, then Shusil
     THEN  the grocery fund's holders start with Shusil, who holds ৳500, and
           its money put in is Babu's ৳500, confirmed
     """
@@ -2975,6 +2975,9 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
         },
     )
     assert put_in.status_code == 201, put_in.text
+    log_in_member(client, redis_client, clock, babu)
+    babus = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    assert babus.status_code == 200, babus.text
     log_in_member(client, redis_client, clock, shusil)
     confirmed = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
     [grocery, _] = client.get("/api/v1/funds").json()["data"]
@@ -3123,9 +3126,6 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
     ] == [(str(flat.maruf.id), "2000.00")]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: others' money is confirmed by its member first"
-)
 def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
     client: TestClient,
     session: Session,

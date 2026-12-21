@@ -4743,3 +4743,259 @@ def test_an_entry_dated_last_month_answers_that_months_funds(
 
     assert entry.funds is not None
     assert [(fund.put_in_total, fund.total) for fund in entry.funds] == [(300, 2300)]
+
+
+def hijam_records_marufs_1000(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> tuple[Membership, uuid.UUID]:
+    """Hijam (manager) records ৳1,000 of Maruf's money that Shusil, who keeps
+    the grocery fund, got: Shusil, and the entry's id."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    receipt = a_receipt(session, flat.hijam)
+    data = money_in(
+        receipt, funds, shusil, member_id=flat.maruf.id, amount=Decimal(1000)
+    )
+    entry, _ = service.record_fund_in(session, flat.hijam, data, clock())
+    return shusil, entry.id
+
+
+@pytest.mark.parametrize(
+    ("case", "waits_for"),
+    [
+        ("groceries", None),
+        ("money given", "Maruf"),
+        ("a handover", "Rabbi Hasan"),
+        ("my own money put in", "Shusil"),
+        ("someone else's money put in", "Maruf"),
+        ("money given, confirmed", None),
+    ],
+)
+def test_a_waiting_entry_says_who_it_waits_for(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    waits_for: str | None,
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund, and then: Maruf's groceries; money
+          she gave Maruf; cash she handed Rabbi; money Maruf put in that she
+          got; money of Maruf's that Hijam recorded and she got; or money
+          she gave Maruf, which he confirmed
+    WHEN  the entry is read
+    THEN  it says whose turn it is: the shopper, the receiver, the holder,
+          or the member whose money it is; nobody for groceries, which any
+          owner or manager confirms, or once it is decided
+    """
+    if case == "groceries":
+        entry_id = maruf_waiting(session, flat, clock)
+    elif case == "someone else's money put in":
+        _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    else:
+        shusil, entry_id = shusil_gives_maruf_500(session, flat, funds, clock)
+        if case == "a handover":
+            to_rabbi = handover(funds.grocery.id, flat.rabbi)
+            service.record_handover(session, shusil, to_rabbi, clock())
+            entry_id = to_rabbi.id
+        if case == "my own money put in":
+            mine = money_in(a_receipt(session, flat.maruf), funds, shusil)
+            service.record_fund_in(session, flat.maruf, mine, clock())
+            entry_id = mine.id
+        if case == "money given, confirmed":
+            service.confirm_entry(session, flat.maruf, entry_id, clock())
+
+    entry = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert (entry.waiting_for and entry.waiting_for.name) == waits_for
+
+
+def test_the_members_confirmation_leaves_it_waiting_for_the_holder(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf confirms it
+    THEN  it still waits, now for Shusil, who has it to confirm and Maruf
+          no more; it is in nobody's cash and credited to nobody yet
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+
+    confirmed = service.confirm_entry(session, flat.maruf, entry_id, clock())
+
+    assert (confirmed.status, confirmed.can_confirm) == (EntryStatus.WAITING, False)
+    assert [each.id for each in service.waiting_for(session, shusil)] == [entry_id]
+    assert service.waiting_for(session, flat.maruf) == []
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 0
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+    assert (paid.total, paid.waiting) == (0, 1000)
+
+
+@pytest.mark.parametrize("decider_name", ["shusil", "hijam", "rabbi"])
+def test_only_the_member_confirms_their_money_first(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  before Maruf, Shusil (who got it), Hijam (who recorded it) or
+          Rabbi (the owner) confirms it
+    THEN  it is refused with 403, naming Maruf, and it still waits for him
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    deciders = {"shusil": shusil, "hijam": flat.hijam, "rabbi": flat.rabbi}
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, deciders[decider_name], entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Maruf, whose money it is, confirms this first.",
+    )
+    assert [each.id for each in service.waiting_for(session, flat.maruf)] == [entry_id]
+
+
+@pytest.mark.parametrize("decider_name", ["maruf", "rabbi"])
+def test_after_the_member_only_the_holder_confirms(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got, and Maruf
+          confirmed it
+    WHEN  Maruf confirms it again, or Rabbi (the owner) does
+    THEN  it is refused with 403, naming Shusil, and it still waits
+    """
+    _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    service.confirm_entry(session, flat.maruf, entry_id, clock())
+    decider = {"maruf": flat.maruf, "rabbi": flat.rabbi}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, decider, entry_id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Shusil, who got the money, confirms this.",
+    )
+    assert session.get_one(Entry, entry_id).status == EntryStatus.WAITING
+
+
+@pytest.mark.parametrize("who", ["maruf", "shusil"])
+def test_the_member_or_the_holder_rejects_it_on_their_turn(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf rejects it as "Amount doesn't match"; or he confirms it and
+          Shusil rejects it so
+    THEN  it is rejected with that reason, and waits for nobody
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if who == "shusil":
+        service.confirm_entry(session, flat.maruf, entry_id, clock())
+    decider = {"maruf": flat.maruf, "shusil": shusil}[who]
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+
+    rejected = service.reject_entry(session, decider, entry_id, reason, clock())
+
+    assert (rejected.status, rejected.reject_reason, rejected.waiting_for) == (
+        EntryStatus.REJECTED,
+        RejectReason.AMOUNT_MISMATCH,
+        None,
+    )
+
+
+@pytest.mark.parametrize("member_confirmed", [False, True])
+def test_the_sender_withdraws_it_until_the_holder_confirms(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    member_confirmed: bool,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got; Maruf has
+          confirmed it, or not
+    WHEN  Hijam withdraws it
+    THEN  it is withdrawn, and Shusil never holds it
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if member_confirmed:
+        service.confirm_entry(session, flat.maruf, entry_id, clock())
+
+    withdrawn = service.withdraw_entry(session, flat.hijam, entry_id, clock())
+
+    assert withdrawn.status == EntryStatus.WITHDRAWN
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 0
+
+
+@pytest.mark.parametrize("member_confirmed", [False, True])
+def test_money_i_am_asked_to_confirm_is_not_on_my_updates(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    member_confirmed: bool,
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got; Maruf has
+          confirmed it, or not
+    WHEN  Maruf's updates are read
+    THEN  there are none: he is asked about it instead
+    """
+    _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+    if member_confirmed:
+        service.confirm_entry(session, flat.maruf, entry_id, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    assert updates == []
+
+
+def test_a_member_who_is_also_the_holder_confirms_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund; Hijam recorded ৳2,000 of Maruf's
+          money that Maruf himself got
+    WHEN  Maruf confirms it
+    THEN  it is confirmed at once, and he holds ৳2,000
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    data = money_in(
+        a_receipt(session, flat.hijam), funds, flat.maruf, member_id=flat.maruf.id
+    )
+    service.record_fund_in(session, flat.hijam, data, clock())
+
+    confirmed = service.confirm_entry(session, flat.maruf, data.id, clock())
+
+    assert confirmed.status == EntryStatus.CONFIRMED
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 2000
+
+
+def test_both_confirmations_are_in_the_history(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam recorded ৳1,000 of Maruf's money that Shusil got
+    WHEN  Maruf confirms it, then Shusil does
+    THEN  its history is, latest first: confirmed by Shusil, confirmed by
+          Maruf, created by Hijam
+    """
+    shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
+
+    service.confirm_entry(session, flat.maruf, entry_id, clock())
+    confirmed = service.confirm_entry(session, shusil, entry_id, clock())
+
+    assert [(row.action, row.by) for row in confirmed.history or []] == [
+        (HistoryAction.CONFIRMED, "Shusil"),
+        (HistoryAction.CONFIRMED, "Maruf"),
+        (HistoryAction.CREATED, "Hijam Shusil"),
+    ]

@@ -185,6 +185,10 @@ class Entry(TableBase, table=True):
         CheckConstraint(
             "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
         ),
+        # Only money put in is confirmed by its member first (B68).
+        CheckConstraint(
+            "member_confirmed_at IS NULL OR kind = 'fund_in'", name="member_confirmed"
+        ),
         # The cost per meal and the Expenses total: a month's confirmed groceries.
         Index(
             "ix_entry_confirmed",
@@ -236,6 +240,12 @@ class Entry(TableBase, table=True):
     status: EntryStatus = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     # Who entered it decides who confirms it (FR-75).
     created_by: uuid.UUID = Field(foreign_key="membership.id")
+    # When the member confirmed money put in that someone else recorded for
+    # them, before its holder does (B68).
+    member_confirmed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
     # Who confirmed, rejected or withdrew it, and when; none when saved confirmed.
     decided_by: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     decided_at: datetime | None = Field(

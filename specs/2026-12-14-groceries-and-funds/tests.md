@@ -789,26 +789,26 @@ Setup only: shared web helpers gain the new fields, empty.
 
 ### B67 — Who it waits for
 
-- [x] T67.1 unit — `test_a_waiting_entry_says_who_it_waits_for` (parametrised; none once decided)
+- [x] T67.1 unit — `test_a_waiting_entry_says_who_it_waits_for` ✅ (parametrised; none once decided)
 - [x] T67.2 web integration — money put in says "Waiting for Maruf", or "Waiting for you" with Confirm and Reject; its sender has Withdraw
 
 ### B68 — Someone else's money: the member, then the holder
 
-- [x] T68.1 unit — `test_the_members_confirmation_leaves_it_waiting_for_the_holder` (in nobody's cash, credited to nobody)
-- [x] T68.2 unit — `test_only_the_member_confirms_their_money_first` (the holder, the sender, the owner: 403)
-- [x] T68.3 unit — `test_after_the_member_only_the_holder_confirms` (the member again, the owner: 403)
-- [x] T68.4 unit — `test_the_member_or_the_holder_rejects_it_on_their_turn`
-- [x] T68.5 unit — `test_the_sender_withdraws_it_until_the_holder_confirms`
-- [x] T68.6 unit — `test_money_i_am_asked_to_confirm_is_not_on_my_updates`
-- [x] T68.7 unit — `test_only_money_put_in_has_a_members_confirmation` (CHECK)
+- [x] T68.1 unit — `test_the_members_confirmation_leaves_it_waiting_for_the_holder` ✅ (in nobody's cash, credited to nobody)
+- [x] T68.2 unit — `test_only_the_member_confirms_their_money_first` ✅ (the holder, the sender, the owner: 403)
+- [x] T68.3 unit — `test_after_the_member_only_the_holder_confirms` ✅ (the member again, the owner: 403)
+- [x] T68.4 unit — `test_the_member_or_the_holder_rejects_it_on_their_turn` ✅
+- [x] T68.5 unit — `test_the_sender_withdraws_it_until_the_holder_confirms` ✅
+- [x] T68.6 unit — `test_money_i_am_asked_to_confirm_is_not_on_my_updates` ✅
+- [x] T68.7 unit — `test_only_money_put_in_has_a_members_confirmation` ✅ (CHECK)
 - [x] T68.8 web integration — Needs you says "Hijam Shusil recorded ৳1,000 you put in the grocery fund"; Reject starts at "Amount doesn't match" and names Hijam
 - [x] T68.9 web integration — Put money in says who confirms (my money, someone else's, theirs when they also got it, money I got)
 
 ### B69 — Only who is needed is asked
 
-- [x] T69.1 unit — `test_a_member_who_is_also_the_holder_confirms_once`
-- [x] T69.2 unit — `test_both_confirmations_are_in_the_history`
-- [x] T69.3 integration — `test_migration_leaves_money_already_waiting_to_its_holder` (my own waiting money and a confirmed give don't change)
+- [x] T69.1 unit — `test_a_member_who_is_also_the_holder_confirms_once` ✅
+- [x] T69.2 unit — `test_both_confirmations_are_in_the_history` ✅
+- [x] T69.3 integration — `test_migration_leaves_money_already_waiting_to_its_holder` ✅ (my own waiting money and a confirmed give don't change)
 - [ ] T69.4 unit — my own money, and money the holder records _(not selected: existing tests cover both)_
 
 ### B70 — Leaving

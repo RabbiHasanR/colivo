@@ -50,6 +50,7 @@ from app.modules.ledger.constants import (
     NOT_ENOUGH_MONEY,
     NOT_RECEIVER,
     NOT_SENDER,
+    NOT_THEIRS,
     NOT_WAITING,
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
@@ -778,8 +779,7 @@ def edit_groceries(
         raise HTTPException(403, NOT_YOUR_EDIT)
     if entry.kind != EntryKind.GROCERY:
         raise HTTPException(409, GROCERIES_ONLY.format(what="edited"))
-    if entry.status != EntryStatus.WAITING:
-        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+    check_waiting(entry)
     # The cap is checked again under the buyer's lock, as when saved (B22).
     buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
     if buyer.status != MembershipStatus.ACTIVE:
@@ -1590,6 +1590,10 @@ def entries_out(
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
 
+    def turn_of(entry: Entry) -> MemberRef | None:
+        turn = waits_for(entry) if entry.status == EntryStatus.WAITING else None
+        return turn and ref(turn)
+
     return [
         EntryOut(
             id=entry.id,
@@ -1614,6 +1618,7 @@ def entries_out(
             reject_note=entry.reject_note,
             delete_reason=entry.delete_reason,
             delete_note=entry.delete_note,
+            waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
             can_withdraw=(
@@ -1864,6 +1869,8 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
                 "note": new.get("reject_note") or new.get("delete_note"),
             }
         )
+    if "member_confirmed_at" in new:
+        return HistoryOut.model_validate(row | {"action": HistoryAction.CONFIRMED})
     old = change.old_values or {}
     # In the form's order: JSONB doesn't keep the order the keys were saved in.
     changes = [
@@ -1882,9 +1889,12 @@ def confirm_entry(
 ) -> SavedEntryOut:
     """Confirm a waiting entry: from now on it counts (B3).
 
+    Money put in that someone else recorded counts only after its holder's
+    confirmation too: the member's comes first and it goes on waiting (B68).
+
     Args:
         session: The database session.
-        decider: The owner or a manager.
+        decider: Whose turn it is.
         entry_id: The entry.
         now: The current time.
 
@@ -1897,7 +1907,10 @@ def confirm_entry(
     """
     entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
-    out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+    if member_confirms_first(entry):
+        out = member_confirms(session, entry, decider, now)
+    else:
+        out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
     if entry.kind == EntryKind.GROCERY:
         out = with_month_total(session, decider.home_id, out)
     return saved_out(session, entry, out, decider)
@@ -2045,13 +2058,63 @@ def check_confirmer(session: Session, entry: Entry, decider: Membership) -> None
     """
     if entry.kind != EntryKind.GROCERY:
         if decider.id != waits_for(entry):
-            receiver = session.get_one(Membership, waits_for(entry))
-            raise HTTPException(403, NOT_RECEIVER.format(name=receiver.name))
+            turn = session.get_one(Membership, waits_for(entry))
+            refusal = NOT_THEIRS if member_confirms_first(entry) else NOT_RECEIVER
+            raise HTTPException(403, refusal.format(name=turn.name))
         return
     if decider.role not in STAFF:
         raise HTTPException(403, NOT_CONFIRMER)
     if entry.created_by == decider.id:
         raise HTTPException(403, OWN_ENTRY)
+
+
+def member_confirms(
+    session: Session, entry: Entry, member: Membership, now: datetime
+) -> EntryOut:
+    """The member confirms money someone else put in for them (B68).
+
+    It goes on waiting, now for its holder.
+
+    Args:
+        session: The database session.
+        entry: The money put in.
+        member: Whose money it is.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
+    """
+    check_waiting(entry)
+    entry.member_confirmed_at = now
+    session.add(entry)
+    history.record_change(
+        session,
+        home_id=entry.home_id,
+        changed_by=member.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=entry.id,
+        action=ChangeAction.UPDATE,
+        old_values={"member_confirmed_at": None},
+        new_values={"member_confirmed_at": now.isoformat()},
+    )
+    session.commit()
+    return entry_page(session, entry, member)
+
+
+def check_waiting(entry: Entry) -> None:
+    """Refuse to decide an entry that is already decided.
+
+    Args:
+        entry: The entry.
+
+    Raises:
+        HTTPException: 409 for an entry no longer waiting.
+    """
+    if entry.status != EntryStatus.WAITING:
+        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
 
 
 def decide(
@@ -2080,8 +2143,7 @@ def decide(
     Raises:
         HTTPException: 409 for an entry no longer waiting.
     """
-    if entry.status != EntryStatus.WAITING:
-        raise HTTPException(409, NOT_WAITING.format(status=entry.status))
+    check_waiting(entry)
     entry.status = status
     entry.decided_by, entry.decided_at = decider.id, now
     new_values = {"status": status.value}
@@ -2139,9 +2201,10 @@ def entry_updates(
         now: The current time.
 
     Returns:
-        In the last ``ENTRY_UPDATES_DAYS``: the groceries and money put in
-        someone else recorded for them, and those and the entries they sent
-        that someone else rejected or deleted since; the latest first.
+        In the last ``ENTRY_UPDATES_DAYS``: the groceries someone else
+        recorded for them and the money put in its holder recorded for them,
+        and any of those, or the entries they sent, that someone else
+        rejected or deleted since; the latest first.
     """
     since = now - timedelta(days=ENTRY_UPDATES_DAYS)
     decided = session.exec(
@@ -2165,6 +2228,8 @@ def entry_updates(
             Entry.member_id == viewer.id,
             Entry.created_by != viewer.id,
             col(Entry.kind).in_(RECORDED_FOR_YOU),
+            # Anyone else's money put in asks them instead (B68).
+            or_(Entry.kind == EntryKind.GROCERY, Entry.created_by == Entry.holder_id),
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
             col(Entry.created_at) >= since,
         )
@@ -2195,16 +2260,39 @@ def updated_at(entry: Entry) -> datetime:
 
 
 def waits_for(entry: Entry) -> uuid.UUID | None:
-    """Who confirms or rejects an entry: the one who gets the money (FR-75).
+    """Whose turn it is to confirm or reject an entry (FR-75, B67).
 
     Args:
         entry: The entry.
 
     Returns:
-        A give's shopper (B65); the holder who gets money put in or handed
-        over; none for groceries, which any owner or manager confirms.
+        The shopper given money (B65); the member whose money someone else
+        put in, until they confirm it (B68); else the holder who gets the
+        money; none for groceries, which any owner or manager confirms.
     """
-    return entry.member_id if entry.kind == EntryKind.GIVE else entry.holder_id
+    if entry.kind == EntryKind.GIVE or member_confirms_first(entry):
+        return entry.member_id
+    return entry.holder_id
+
+
+def member_confirms_first(entry: Entry) -> bool:
+    """Whether money put in still waits for the member whose money it is (B68).
+
+    Only money that neither they nor the holder recorded; a member who is
+    also the holder confirms once, as the holder (B69).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True until they confirm it.
+    """
+    return (
+        entry.kind == EntryKind.FUND_IN
+        and entry.member_confirmed_at is None
+        and entry.member_id != entry.holder_id
+        and entry.created_by not in (entry.member_id, entry.holder_id)
+    )
 
 
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:

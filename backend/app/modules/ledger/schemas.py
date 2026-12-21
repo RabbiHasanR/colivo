@@ -325,6 +325,9 @@ class EntryOut(BaseModel):
     # Why it was deleted, and a note (B42).
     delete_reason: DeleteReason | None
     delete_note: str | None
+    # Whose turn it is to confirm money given, put in or handed over (B67);
+    # none for groceries and once decided.
+    waiting_for: MemberRef | None
     # What the one asking may do with it.
     can_confirm: bool
     can_withdraw: bool
