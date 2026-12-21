@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -15,6 +16,7 @@ from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectReason
 from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
     FundInIn,
     GiveIn,
     GroceryIn,
@@ -30,12 +32,21 @@ from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
 
+def confirm(client: TestClient, entry_id: str) -> httpx2.Response:
+    """Confirm the entry as whoever is logged in sees it now."""
+    seen = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
+    return client.post(
+        f"/api/v1/entries/{entry_id}/confirm", json={"updated_at": seen["updated_at"]}
+    )
+
+
 def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_meal(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
+    funds: Funds,
     clean_storage: str,
 ) -> None:
     """
@@ -81,7 +92,7 @@ def test_a_member_records_groceries_and_once_confirmed_they_set_the_cost_per_mea
     assert saved.status_code == 201, saved.text
     log_in_member(client, redis_client, clock, flat.rabbi)
     [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
-    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    confirmed = confirm(client, waiting["id"])
     assert confirmed.status_code == 200, confirmed.text
 
     grid = client.get("/api/v1/meals", params={"month": "2026-11-01"}).json()["data"]
@@ -100,6 +111,7 @@ def test_saving_confirmed_groceries_answers_the_months_new_total(
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
+    funds: Funds,
     clean_storage: str,
 ) -> None:
     """
@@ -134,7 +146,7 @@ def test_saving_confirmed_groceries_answers_the_months_new_total(
             "paid_from": "pocket",
         },
     )
-    confirmed = client.post(f"/api/v1/entries/{marufs['id']}/confirm")
+    confirmed = confirm(client, marufs["id"])
 
     assert saved.status_code == 201, saved.text
     assert saved.json()["data"]["month_total"] == "500.00"
@@ -147,6 +159,7 @@ def test_groceries_saved_as_priced_items_count_their_sum(
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
+    funds: Funds,
     clean_storage: str,
 ) -> None:
     """
@@ -174,7 +187,7 @@ def test_groceries_saved_as_priced_items_count_their_sum(
     assert saved.status_code == 201, saved.text
     log_in_member(client, redis_client, clock, flat.rabbi)
 
-    confirmed = client.post(f"/api/v1/entries/{saved.json()['data']['id']}/confirm")
+    confirmed = confirm(client, saved.json()["data"]["id"])
 
     assert confirmed.status_code == 200, confirmed.text
     entry = confirmed.json()["data"]
@@ -544,7 +557,7 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
     assert put_in.status_code == 201, put_in.text
     log_in_member(client, redis_client, clock, flat.maruf)
     [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
-    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    confirmed = confirm(client, waiting["id"])
     assert confirmed.status_code == 200, confirmed.text
     spent = client.post(
         "/api/v1/entries/groceries",
@@ -625,7 +638,7 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     assert given.status_code == 201, given.text
     log_in_member(client, redis_client, clock, flat.maruf)
     [to_maruf] = client.get("/api/v1/entries/waiting").json()["data"]
-    received = client.post(f"/api/v1/entries/{to_maruf['id']}/confirm")
+    received = confirm(client, to_maruf["id"])
     assert received.status_code == 200, received.text
     spent = client.post(
         "/api/v1/entries/groceries",
@@ -653,7 +666,7 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     assert handed.status_code == 201, handed.text
     log_in_member(client, redis_client, clock, shusil)
     [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
-    confirmed = client.post(f"/api/v1/entries/{waiting['id']}/confirm")
+    confirmed = confirm(client, waiting["id"])
     assert confirmed.status_code == 200, confirmed.text
 
     [grocery, _] = client.get("/api/v1/funds").json()["data"]
@@ -728,7 +741,7 @@ def test_cash_is_handed_over_and_a_holder_is_removed_only_after(
     )
     assert handed.status_code == 201, handed.text
     log_in_member(client, redis_client, clock, flat.rabbi)
-    confirmed = client.post(f"/api/v1/entries/{handed.json()['data']['id']}/confirm")
+    confirmed = confirm(client, handed.json()["data"]["id"])
     assert confirmed.status_code == 200, confirmed.text
     moved = client.post(
         "/api/v1/entries/handover",
@@ -1109,7 +1122,10 @@ def test_a_member_recording_groceries_for_someone_else_answers_403(
 
 @pytest.mark.parametrize(
     ("action", "body"),
-    [("confirm", None), ("reject", {"reason": "other"})],
+    [
+        ("confirm", {"updated_at": "2026-11-21T06:00:00Z"}),
+        ("reject", {"reason": "other"}),
+    ],
 )
 def test_a_member_confirming_or_rejecting_answers_403(
     client: TestClient,
@@ -1167,7 +1183,7 @@ def test_withdrawing_anothers_entry_answers_403(
 @pytest.mark.parametrize(
     ("who", "action", "body"),
     [
-        ("rabbi", "confirm", None),
+        ("rabbi", "confirm", {"updated_at": "2026-11-21T06:00:00Z"}),
         ("rabbi", "reject", {"reason": "other"}),
         ("maruf", "withdraw", None),
     ],
@@ -1178,6 +1194,7 @@ def test_deciding_an_entry_no_longer_waiting_answers_409(
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
+    funds: Funds,
     who: str,
     action: str,
     body: dict[str, str] | None,
@@ -1190,7 +1207,7 @@ def test_deciding_an_entry_no_longer_waiting_answers_409(
     """
     entry_id = maruf_sends(client, session, redis_client, clock, flat)
     log_in_member(client, redis_client, clock, flat.rabbi)
-    client.post(f"/api/v1/entries/{entry_id}/confirm")
+    confirm(client, entry_id)
     log_in_member(client, redis_client, clock, getattr(flat, who))
 
     response = client.post(f"/api/v1/entries/{entry_id}/{action}", json=body)
@@ -1205,10 +1222,10 @@ def test_deciding_an_entry_no_longer_waiting_answers_409(
 @pytest.mark.parametrize(
     ("whose", "action", "body"),
     [
-        ("another home's", "confirm", None),
+        ("another home's", "confirm", {"updated_at": "2026-11-21T06:00:00Z"}),
         ("another home's", "reject", {"reason": "other"}),
         ("another home's", "withdraw", None),
-        ("nobody's", "confirm", None),
+        ("nobody's", "confirm", {"updated_at": "2026-11-21T06:00:00Z"}),
     ],
 )
 def test_another_homes_entry_answers_404_and_is_never_listed(
@@ -1915,7 +1932,9 @@ def give_confirmed(
     """``giver`` gives the money and its shopper confirms it."""
     ledger.record_give(session, giver, data, now)
     shopper = session.get_one(Membership, data.member_id)
-    ledger.confirm_entry(session, shopper, data.id, now)
+    given = ledger.read_entry(session, shopper, data.id)
+    seen = ConfirmEntryIn(updated_at=given.updated_at)
+    ledger.confirm_entry(session, shopper, data.id, seen, now)
 
 
 def test_a_keepers_give_answers_201_waiting(
@@ -2516,7 +2535,7 @@ def test_taking_the_manager_role_from_someone_who_still_holds_answers_400(
         json=handover_body(funds.grocery, flat.rabbi, amount="2000.00"),
     )
     log_in_member(client, redis_client, clock, flat.rabbi)
-    client.post(f"/api/v1/entries/{handed.json()['data']['id']}/confirm")
+    confirm(client, handed.json()["data"]["id"])
     assert client.put(role, json={"role": "member"}).status_code == 200
 
 
@@ -3006,10 +3025,10 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
     )
     assert put_in.status_code == 201, put_in.text
     log_in_member(client, redis_client, clock, babu)
-    babus = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    babus = confirm(client, put_in.json()["data"]["id"])
     assert babus.status_code == 200, babus.text
     log_in_member(client, redis_client, clock, shusil)
-    confirmed = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    confirmed = confirm(client, put_in.json()["data"]["id"])
     [grocery, _] = client.get("/api/v1/funds").json()["data"]
 
     assert confirmed.status_code == 200, confirmed.text
@@ -3047,7 +3066,7 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     )
     assert put_in.status_code == 201, put_in.text
     log_in_member(client, redis_client, clock, flat.rabbi)
-    got = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    got = confirm(client, put_in.json()["data"]["id"])
     assert got.status_code == 200, got.text
     given = client.post(
         "/api/v1/entries/give", json=give_body(funds, flat.maruf, amount="800.00")
@@ -3055,7 +3074,7 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     assert given.status_code == 201, given.text
 
     log_in_member(client, redis_client, clock, flat.maruf)
-    client.post(f"/api/v1/entries/{given.json()['data']['id']}/confirm")
+    confirm(client, given.json()["data"]["id"])
     bought = client.post(
         "/api/v1/entries/groceries",
         json=groceries_body(
@@ -3064,7 +3083,7 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     )
     assert bought.status_code == 201, bought.text
     log_in_member(client, redis_client, clock, flat.rabbi)
-    confirmed = client.post(f"/api/v1/entries/{bought.json()['data']['id']}/confirm")
+    confirmed = confirm(client, bought.json()["data"]["id"])
     assert confirmed.status_code == 200, confirmed.text
     log_in_member(client, redis_client, clock, flat.maruf)
     summary = client.get("/api/v1/home/summary")
@@ -3196,15 +3215,15 @@ def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
         },
     )
     assert put_in.status_code == 201, put_in.text
-    confirm = f"/api/v1/entries/{put_in.json()['data']['id']}/confirm"
+    entry_id = put_in.json()["data"]["id"]
 
     log_in_member(client, redis_client, clock, shusil)
-    too_early = client.post(confirm)
+    too_early = confirm(client, entry_id)
     log_in_member(client, redis_client, clock, flat.maruf)
-    marufs = client.post(confirm)
+    marufs = confirm(client, entry_id)
     log_in_member(client, redis_client, clock, shusil)
     [before, _] = client.get("/api/v1/funds").json()["data"]
-    shusils = client.post(confirm)
+    shusils = confirm(client, entry_id)
     [after, _] = client.get("/api/v1/funds").json()["data"]
 
     assert too_early.status_code == 403, too_early.text
@@ -3274,3 +3293,74 @@ def test_money_put_in_says_who_added_it_their_role_and_when(
         "manager",
     )
     assert datetime.fromisoformat(put_in["created_at"]) == added_at
+
+
+def test_groceries_edited_after_the_manager_saw_them_are_not_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi's (owner) Needs you shows Maruf's ৳450 of groceries, and Maruf
+          then edits them to ৳5,000
+    WHEN  Rabbi confirms what he saw, then looks again and confirms
+    THEN  the first is 409 and they still wait, uncounted; the second
+          confirms the ৳5,000 he now sees
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    [seen] = client.get("/api/v1/entries/waiting").json()["data"]
+    log_in_member(client, redis_client, clock, flat.maruf)
+    edited = client.put(
+        f"/api/v1/entries/{entry_id}",
+        json={
+            "occurred_on": seen["occurred_on"],
+            "amount": "5000.00",
+            "items": seen["note"],
+            "receipt_id": seen["receipt_id"],
+            "paid_from": "pocket",
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    refused = client.post(
+        f"/api/v1/entries/{entry_id}/confirm", json={"updated_at": seen["updated_at"]}
+    )
+    [now_seen] = client.get("/api/v1/entries/waiting").json()["data"]
+    confirmed = client.post(
+        f"/api/v1/entries/{entry_id}/confirm",
+        json={"updated_at": now_seen["updated_at"]},
+    )
+
+    assert (refused.status_code, refused.json()["message"]) == (
+        409,
+        "This entry was edited after you opened it. Check it, then confirm.",
+    )
+    assert (now_seen["amount"], now_seen["status"]) == ("5000.00", "waiting")
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["data"]["month_total"] == "5000.00"
+
+
+def test_confirming_without_the_version_seen_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries wait
+    WHEN  Rabbi (owner) confirms them without saying which version he saw
+    THEN  it answers 422, and they still wait
+    """
+    entry_id = maruf_sends(client, session, redis_client, clock, flat)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{entry_id}/confirm", json={})
+
+    assert response.status_code == 422
+    assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"

@@ -48,6 +48,7 @@ NOT_YOUR_DELETE = (
     "Only the owner or a manager deletes this; its sender only while it waits."
 )
 NOT_WAITING = "This entry is already {status}."
+ENTRY_EDITED = "This entry was edited after you opened it. Check it, then confirm."
 ENTRY_NOT_FOUND = "Entry not found."
 # Home's Your entries: my entries rejected or deleted this many days back (B44).
 ENTRY_UPDATES_DAYS = 30

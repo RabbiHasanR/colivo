@@ -26,6 +26,7 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
     DeleteIn,
     EntryOut,
     FundInIn,
@@ -41,6 +42,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     PaidFrom,
     RejectIn,
+    SavedEntryOut,
     SpendableOut,
 )
 from tests.accounts.test_api import member_of_old_fort
@@ -230,6 +232,18 @@ def maruf_waiting(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUI
     return entry.id
 
 
+def confirm(
+    session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
+) -> SavedEntryOut:
+    """``decider`` confirms the entry as it is now."""
+    # Only its version, so the service still reads the entry itself afresh.
+    version = select(Entry.updated_at).where(Entry.id == entry_id)
+    updated_at = session.exec(version).one()
+    assert updated_at is not None
+    seen = ConfirmEntryIn(updated_at=updated_at)
+    return service.confirm_entry(session, decider, entry_id, seen, now)
+
+
 def test_confirming_a_waiting_entry_makes_it_count(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
@@ -241,7 +255,7 @@ def test_confirming_a_waiting_entry_makes_it_count(
     """
     entry_id = maruf_waiting(session, flat, clock)
 
-    entry = service.confirm_entry(session, flat.rabbi, entry_id, clock())
+    entry = confirm(session, flat.rabbi, entry_id, clock())
 
     assert entry.status == EntryStatus.CONFIRMED
     assert (entry.decided_by, entry.decided_at) == ("Rabbi Hasan", clock())
@@ -280,7 +294,7 @@ def test_confirming_groceries_answers_the_new_total_of_their_month(
         clock(),
     )
 
-    confirmed = service.confirm_entry(session, flat.rabbi, marufs.id, clock())
+    confirmed = confirm(session, flat.rabbi, marufs.id, clock())
 
     assert confirmed.month_total == Decimal("750.00")
 
@@ -327,7 +341,7 @@ def test_a_manager_never_confirms_an_entry_they_sent(
     session.flush()
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, flat.maruf, entry_id, clock())
+        confirm(session, flat.maruf, entry_id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -719,7 +733,7 @@ def test_every_decision_is_kept_in_history(
     decider: Membership = getattr(flat, who)
 
     if decision == "confirm":
-        service.confirm_entry(session, decider, entry_id, clock())
+        confirm(session, decider, entry_id, clock())
     if decision == "reject":
         service.reject_entry(
             session,
@@ -997,7 +1011,7 @@ def test_money_put_in_counts_in_the_holders_cash_only_once_confirmed(
         clock(),
     )
     if decision == "confirmed":
-        service.confirm_entry(session, flat.hijam, entry.id, clock())
+        confirm(session, flat.hijam, entry.id, clock())
     elif decision == "rejected":
         reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
         service.reject_entry(session, flat.hijam, entry.id, reason, clock())
@@ -1198,7 +1212,7 @@ def test_only_the_holder_named_confirms_money_put_in(
     decider = {"rabbi": flat.rabbi, "hijam": flat.hijam, "babu": babu}[decider_name]
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, decider, entry.id, clock())
+        confirm(session, decider, entry.id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -1758,7 +1772,7 @@ def give_confirmed(
     """``giver`` gives the money and its shopper confirms it."""
     service.record_give(session, giver, data, now)
     shopper = session.get_one(Membership, data.member_id)
-    return service.confirm_entry(session, shopper, data.id, now)
+    return confirm(session, shopper, data.id, now)
 
 
 def test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms(
@@ -1809,7 +1823,7 @@ def test_confirmed_money_given_is_the_shoppers_to_spend(
     """
     shusil, give_id = shusil_gives_maruf_500(session, flat, funds, clock)
 
-    service.confirm_entry(session, flat.maruf, give_id, clock())
+    confirm(session, flat.maruf, give_id, clock())
 
     assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
     [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
@@ -1856,7 +1870,7 @@ def test_only_the_shopper_confirms_money_given(
     decider = {"shusil": shusil, "rabbi": flat.rabbi}[decider_name]
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, decider, give_id, clock())
+        confirm(session, decider, give_id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -2434,7 +2448,7 @@ def test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms(
     assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
     [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
     assert grocery.total == 1580
-    service.confirm_entry(session, shusil, entry.id, clock())
+    confirm(session, shusil, entry.id, clock())
     assert service.held_cash(session, funds.grocery.id, shusil.id) == 1580
     [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
     assert grocery.total == 1580
@@ -2504,7 +2518,7 @@ def test_only_the_receiving_holder_confirms_a_hand_back(
     decider = {"rabbi": flat.rabbi, "babu": babu}[decider_name]
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, decider, entry_id, clock())
+        confirm(session, decider, entry_id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -2692,7 +2706,7 @@ def test_a_fund_lists_its_gives_and_handovers_still_waiting(
     shusil, to_maruf = shusil_gives_maruf_500(session, flat, funds, clock)
     to_hijam = give(funds, flat.hijam, amount=Decimal(100))
     service.record_give(session, shusil, to_hijam, clock())
-    service.confirm_entry(session, flat.hijam, to_hijam.id, clock())
+    confirm(session, flat.hijam, to_hijam.id, clock())
     to_rabbi = handover(funds.grocery.id, flat.rabbi)
     service.record_handover(session, shusil, to_rabbi, clock())
     clock.now = clock.now.replace(month=12, day=1)
@@ -2824,7 +2838,7 @@ def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
         holders["Shusil"].handing_to,
     ) == (1000, 1000, 0, [MemberRef(id=flat.rabbi.id, name="Rabbi Hasan")])
     assert (holders["Rabbi Hasan"].cash, grocery.total) == (0, 1000)
-    service.confirm_entry(session, flat.rabbi, entry.id, clock())
+    confirm(session, flat.rabbi, entry.id, clock())
     [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
     holders = {each.name: each for each in grocery.holders}
     assert (holders["Shusil"].cash, holders["Shusil"].locked) == (0, 0)
@@ -2920,7 +2934,7 @@ def test_only_the_receiving_holder_confirms_a_handover(
     )
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, flat.rabbi, entry.id, clock())
+        confirm(session, flat.rabbi, entry.id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -3014,7 +3028,7 @@ def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
     )
     grocery, home = service.home_funds(session, flat.maruf, month, clock())
     assert (grocery.total, home.total) == (2000, 0)
-    service.confirm_entry(session, flat.hijam, entry.id, clock())
+    confirm(session, flat.hijam, entry.id, clock())
     grocery, home = service.home_funds(session, flat.maruf, month, clock())
     assert (grocery.total, home.total) == (1700, 300)
     assert service.held_cash(session, funds.home.id, flat.hijam.id) == 300
@@ -3158,7 +3172,7 @@ def test_still_holds_counts_cash_given_money_and_money_waiting_for_them(
     if case in ("cash locked in a handover", "all settled"):
         service.record_handover(session, shusil, to_rabbi, clock())
     if case == "all settled":
-        service.confirm_entry(session, flat.rabbi, to_rabbi.id, clock())
+        confirm(session, flat.rabbi, to_rabbi.id, clock())
     if case in ("money given left", "a hand-back waiting"):
         give_confirmed(session, shusil, give(funds, flat.maruf), clock())
     if case == "a hand-back waiting":
@@ -3200,7 +3214,7 @@ def test_ending_a_keeper_who_still_holds_is_refused(
     assert link.one().ended_on is None
     all_of_it = handover(funds.grocery.id, flat.rabbi, amount=Decimal("1000.50"))
     service.record_handover(session, shusil, all_of_it, clock())
-    service.confirm_entry(session, flat.rabbi, all_of_it.id, clock())
+    confirm(session, flat.rabbi, all_of_it.id, clock())
     fund = service.set_keepers(
         session, flat.rabbi, funds.grocery.id, keepers(), clock()
     )
@@ -3476,9 +3490,7 @@ def test_decisions_answer_the_entry_with_its_history(
     entry_id = maruf_waiting(session, flat, clock)
     reason = RejectIn(reason=RejectReason.OTHER)
     decide = {
-        "confirm": lambda: service.confirm_entry(
-            session, flat.rabbi, entry_id, clock()
-        ),
+        "confirm": lambda: confirm(session, flat.rabbi, entry_id, clock()),
         "reject": lambda: service.reject_entry(
             session, flat.rabbi, entry_id, reason, clock()
         ),
@@ -3800,7 +3812,7 @@ def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
             session, flat.maruf, groceries(receipt), clock()
         )
     if case == "confirmed":
-        service.confirm_entry(session, flat.rabbi, saved.id, clock())
+        confirm(session, flat.rabbi, saved.id, clock())
     if case == "rejected":
         reason = RejectIn(reason=RejectReason.OTHER)
         service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
@@ -3875,7 +3887,7 @@ def test_the_owner_or_a_manager_deletes_groceries_whatever_their_status(
     """
     entry_id = maruf_waiting(session, flat, clock)
     if status == "confirmed":
-        service.confirm_entry(session, flat.rabbi, entry_id, clock())
+        confirm(session, flat.rabbi, entry_id, clock())
     if status == "rejected":
         reason = RejectIn(reason=RejectReason.OTHER)
         service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
@@ -3978,7 +3990,7 @@ def test_a_member_deleting_anothers_or_a_decided_entry_is_refused(
     if case == "another's waiting":
         deleter = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     if case == "own confirmed":
-        service.confirm_entry(session, flat.rabbi, entry_id, clock())
+        confirm(session, flat.rabbi, entry_id, clock())
     if case == "own rejected":
         reason = RejectIn(reason=RejectReason.OTHER)
         service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
@@ -4036,9 +4048,7 @@ def test_a_deleted_entry_is_never_decided_edited_or_deleted_again(
     reason = RejectIn(reason=RejectReason.OTHER)
     delete = DeleteIn(reason=DeleteReason.OTHER)
     act = {
-        "confirm": lambda: service.confirm_entry(
-            session, flat.rabbi, entry.id, clock()
-        ),
+        "confirm": lambda: confirm(session, flat.rabbi, entry.id, clock()),
         "reject": lambda: service.reject_entry(
             session, flat.rabbi, entry.id, reason, clock()
         ),
@@ -4301,7 +4311,7 @@ def withdrawn(session: Session, flat: Flat, clock: MovableClock) -> None:
 def confirmed(session: Session, flat: Flat, clock: MovableClock) -> None:
     """Hijam confirms Maruf's groceries."""
     entry_id = maruf_waiting(session, flat, clock)
-    service.confirm_entry(session, flat.hijam, entry_id, clock())
+    confirm(session, flat.hijam, entry_id, clock())
 
 
 @pytest.mark.parametrize(
@@ -4614,7 +4624,7 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
             )
             answer, _ = service.record_groceries(session, rabbi, shopping, now)
         case "confirm":
-            answer = service.confirm_entry(session, rabbi, bought.id, now)
+            answer = confirm(session, rabbi, bought.id, now)
         case "reject":
             reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
             answer = service.reject_entry(session, rabbi, bought.id, reason, now)
@@ -4663,7 +4673,7 @@ def test_an_edit_answers_every_fund_it_changed(
     holding(session, funds, flat.rabbi, "1000", clock)
     move = handover(funds.grocery.id, maruf, to_fund_id=funds.home.id)
     moved, _ = service.record_handover(session, flat.rabbi, move, clock())
-    service.confirm_entry(session, maruf, moved.id, clock())
+    confirm(session, maruf, moved.id, clock())
     receipt = a_receipt(session, maruf)
     bought, _ = service.record_groceries(
         session, maruf, groceries(receipt, paid_from=PaidFrom.GROCERY_FUND), clock()
@@ -4804,7 +4814,7 @@ def test_a_waiting_entry_says_who_it_waits_for(
             service.record_fund_in(session, flat.maruf, mine, clock())
             entry_id = mine.id
         if case == "money given, confirmed":
-            service.confirm_entry(session, flat.maruf, entry_id, clock())
+            confirm(session, flat.maruf, entry_id, clock())
 
     entry = service.read_entry(session, flat.rabbi, entry_id)
 
@@ -4822,7 +4832,7 @@ def test_the_members_confirmation_leaves_it_waiting_for_the_holder(
     """
     shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
 
-    confirmed = service.confirm_entry(session, flat.maruf, entry_id, clock())
+    confirmed = confirm(session, flat.maruf, entry_id, clock())
 
     assert (confirmed.status, confirmed.can_confirm) == (EntryStatus.WAITING, False)
     assert [each.id for each in service.waiting_for(session, shusil)] == [entry_id]
@@ -4850,7 +4860,7 @@ def test_only_the_member_confirms_their_money_first(
     deciders = {"shusil": shusil, "hijam": flat.hijam, "rabbi": flat.rabbi}
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, deciders[decider_name], entry_id, clock())
+        confirm(session, deciders[decider_name], entry_id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -4874,11 +4884,11 @@ def test_after_the_member_only_the_holder_confirms(
     THEN  it is refused with 403, naming Shusil, and it still waits
     """
     _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
-    service.confirm_entry(session, flat.maruf, entry_id, clock())
+    confirm(session, flat.maruf, entry_id, clock())
     decider = {"maruf": flat.maruf, "rabbi": flat.rabbi}[decider_name]
 
     with pytest.raises(HTTPException) as refused:
-        service.confirm_entry(session, decider, entry_id, clock())
+        confirm(session, decider, entry_id, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (
         403,
@@ -4899,7 +4909,7 @@ def test_the_member_or_the_holder_rejects_it_on_their_turn(
     """
     shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
     if who == "shusil":
-        service.confirm_entry(session, flat.maruf, entry_id, clock())
+        confirm(session, flat.maruf, entry_id, clock())
     decider = {"maruf": flat.maruf, "shusil": shusil}[who]
     reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
 
@@ -4928,7 +4938,7 @@ def test_the_sender_withdraws_it_until_the_holder_confirms(
     """
     shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
     if member_confirmed:
-        service.confirm_entry(session, flat.maruf, entry_id, clock())
+        confirm(session, flat.maruf, entry_id, clock())
 
     withdrawn = service.withdraw_entry(session, flat.hijam, entry_id, clock())
 
@@ -4952,7 +4962,7 @@ def test_money_i_am_asked_to_confirm_is_not_on_my_updates(
     """
     _, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
     if member_confirmed:
-        service.confirm_entry(session, flat.maruf, entry_id, clock())
+        confirm(session, flat.maruf, entry_id, clock())
 
     updates = service.entry_updates(session, flat.maruf, clock())
 
@@ -4974,7 +4984,7 @@ def test_a_member_who_is_also_the_holder_confirms_once(
     )
     service.record_fund_in(session, flat.hijam, data, clock())
 
-    confirmed = service.confirm_entry(session, flat.maruf, data.id, clock())
+    confirmed = confirm(session, flat.maruf, data.id, clock())
 
     assert confirmed.status == EntryStatus.CONFIRMED
     assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 2000
@@ -4991,8 +5001,8 @@ def test_both_confirmations_are_in_the_history(
     """
     shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
 
-    service.confirm_entry(session, flat.maruf, entry_id, clock())
-    confirmed = service.confirm_entry(session, shusil, entry_id, clock())
+    confirm(session, flat.maruf, entry_id, clock())
+    confirmed = confirm(session, shusil, entry_id, clock())
 
     assert [(row.action, row.by) for row in confirmed.history or []] == [
         (HistoryAction.CONFIRMED, "Shusil"),
@@ -5032,7 +5042,7 @@ def test_still_holds_counts_money_waiting_for_the_member_to_confirm(
     else:
         shusil, entry_id = hijam_records_marufs_1000(session, flat, funds, clock)
         if case == "their money put in, confirmed by them":
-            service.confirm_entry(session, flat.maruf, entry_id, clock())
+            confirm(session, flat.maruf, entry_id, clock())
     member = {"maruf": flat.maruf, "shusil": shusil}[who]
 
     assert service.still_holds(session, member) == holds
@@ -5053,3 +5063,40 @@ def test_an_entry_says_the_role_its_recorder_has_now(
     entry = service.read_entry(session, flat.rabbi, entry_id)
 
     assert (entry.created_by, entry.created_by_role) == ("Maruf", Role.MANAGER)
+
+
+@pytest.mark.parametrize(
+    "items",
+    [[("Rice", 4500), ("Oil", 500)], [("Rice", 300), ("Ghee", 200)]],
+    ids=["the amount", "only an item's name"],
+)
+def test_groceries_edited_since_they_were_seen_are_not_confirmed(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    items: list[tuple[str, int]],
+) -> None:
+    """
+    GIVEN Rabbi (owner) saw Maruf's Rice ৳300 and Oil ৳200, and Maruf then
+          edited the prices, or only an item's name
+    WHEN  Rabbi confirms the version he saw
+    THEN  it is refused with 409, and they still wait
+    """
+    receipt = a_receipt(session, flat.maruf)
+    lines = [
+        LineIn(name="Rice", price=Decimal(300)),
+        LineIn(name="Oil", price=Decimal(200)),
+    ]
+    bought = groceries(receipt, amount=None, items=None, lines=lines)
+    saved, _ = service.record_groceries(session, flat.maruf, bought, clock())
+    seen = ConfirmEntryIn(updated_at=saved.updated_at)
+    now_lines = [LineIn(name=name, price=Decimal(price)) for name, price in items]
+    edit = edited(receipt.id, amount=None, items=None, lines=now_lines)
+    service.edit_groceries(session, flat.maruf, saved.id, edit, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(session, flat.rabbi, saved.id, seen, clock())
+
+    assert refused.value.status_code == 409
+    assert session.get_one(Entry, saved.id).status == EntryStatus.WAITING

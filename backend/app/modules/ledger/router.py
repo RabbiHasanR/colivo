@@ -19,6 +19,7 @@ from app.modules.ledger.constants import (
     NOT_YOUR_GROCERIES,
 )
 from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
     EntryOut,
@@ -194,12 +195,16 @@ def confirm_entry(
     request: Request,
     response: Response,
     entry_id: uuid.UUID,
+    data: ConfirmEntryIn,
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Confirm a waiting entry: from now on it counts; its confirmer only (B3)."""
-    confirmed = service.confirm_entry(session, membership, entry_id, clock())
+    """Confirm a waiting entry: from now on it counts; its confirmer only (B3).
+
+    It names the version they saw, so an edit since is refused (B77).
+    """
+    confirmed = service.confirm_entry(session, membership, entry_id, data, clock())
     set_response_message(request, "Entry confirmed")
     response.status_code = 200
     return confirmed

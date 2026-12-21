@@ -32,6 +32,7 @@ from app.modules.homes.models import Home
 from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
+    ENTRY_EDITED,
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
     FUND_NOT_FOUND,
@@ -70,6 +71,7 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
     EntryField,
@@ -799,6 +801,8 @@ def edit_groceries(
     changed = [field for field in new if new[field] != old[field]]
     if changed:
         replace_items(session, entry.id, lines)
+        # Its items aren't on its row: a new version for them too (B77).
+        entry.updated_at = now
         session.add(entry)
         history.record_change(
             session,
@@ -1622,6 +1626,7 @@ def entries_out(
             created_by=members[entry.created_by].name,
             created_by_role=members[entry.created_by].role,
             created_at=entry.created_at,  # pyright: ignore[reportArgumentType]
+            updated_at=entry.updated_at,  # pyright: ignore[reportArgumentType]
             decided_by=entry.decided_by and members[entry.decided_by].name,
             decided_at=entry.decided_at,
             reject_reason=entry.reject_reason,
@@ -1895,17 +1900,23 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
 
 
 def confirm_entry(
-    session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
+    session: Session,
+    decider: Membership,
+    entry_id: uuid.UUID,
+    seen: ConfirmEntryIn,
+    now: datetime,
 ) -> SavedEntryOut:
     """Confirm a waiting entry: from now on it counts (B3).
 
     Money put in that someone else recorded counts only after its holder's
     confirmation too: the member's comes first and it goes on waiting (B68).
+    Nobody confirms what they didn't see: an edit since is refused (B77).
 
     Args:
         session: The database session.
         decider: Whose turn it is.
         entry_id: The entry.
+        seen: The version of it they saw.
         now: The current time.
 
     Returns:
@@ -1913,10 +1924,13 @@ def confirm_entry(
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for anyone but its
-            confirmer; 409 for an entry no longer waiting.
+            confirmer; 409 for an entry no longer waiting or edited since.
     """
     entry = get_entry(session, decider.home_id, entry_id, lock=True)
     check_confirmer(session, entry, decider)
+    check_waiting(entry)
+    if entry.updated_at != seen.updated_at:
+        raise HTTPException(409, ENTRY_EDITED)
     if member_confirms_first(entry):
         out = member_confirms(session, entry, decider, now)
     else:

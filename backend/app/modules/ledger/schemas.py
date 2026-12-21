@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.accounts.models import Role
 from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
@@ -192,6 +192,12 @@ class HandoverIn(BaseModel):
         return self
 
 
+class ConfirmEntryIn(BaseModel):
+    """Which version of the entry its confirmer saw (B77)."""
+
+    updated_at: AwareDatetime
+
+
 class RejectIn(BaseModel):
     """Why an entry is rejected, and an optional note for the sender (FR-91)."""
 
@@ -321,6 +327,8 @@ class EntryOut(BaseModel):
     created_by: str
     created_by_role: Role
     created_at: datetime
+    # The version on screen, which confirming names (B77).
+    updated_at: datetime
     # Who confirmed, rejected or withdrew it, and when.
     decided_by: str | None
     decided_at: datetime | None
