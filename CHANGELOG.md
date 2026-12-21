@@ -2,6 +2,98 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-22
+
+- The Groceries table says who bought and who added each entry.
+- Confirming an entry names the version on screen: groceries edited since, even one item's name, are not confirmed, and the page shows them as they are now and says why (found by the phase's security review).
+- An end-to-end journey no longer leaves "Go to my home" before Home has opened, which failed when several ran at once.
+- Recorded Phase 4 as built: the ledger tables marked built and checked against their migrations, the decisions and known limitations of Phase 4 in the tech stack (an uploaded file can be replaced for 10 minutes among them), and change notes on FR-15, FR-62, FR-63, FR-69 and FR-75; Phase 3c data was checked to migrate unchanged.
+- Completed Phase 4 — Groceries and the grocery fund.
+
+## 2026-12-21
+
+- The card on Settings → Funds reads "Fund keepers".
+- In the specs, Phase 4 gained groups 13 to 15 from the check of the funds: who paid what, fewer requests, and confirming money given or put in.
+- An entry's page lists what each source paid, for example ৳800 from money given and ৳440 from the pocket.
+- Home shows "I paid", my money put in and my groceries' pocket parts this month, in place of "I put in", from one small summary that follows every confirm.
+- Paid from always lists both funds, with what there is to spend.
+- The API reads the funds and a month's entries in the same few queries however many there are.
+- A save answers with the funds it changed and what each member can spend, so the page shows them with nothing read again, and Expenses reads the funds only where they show.
+- Home opens at once and its cards load by themselves, each with a placeholder and Try again.
+- Money given to a shopper waits until they confirm it; until then it stays locked in the giver's cash.
+- Money put in that someone else recorded is confirmed by the member whose money it is, then by the holder who received it, and waiting money says whose turn it is.
+- A member can't be deactivated while money waits for them to confirm it.
+- In the specs, Phase 4 gained group 16, from the manual check of group 15.
+- Money put in says who added it, their role, and the day and time.
+- Each Expenses page asks only for what it shows, Give money has a "‹ Funds" link, and logging out no longer asks who is logged in.
+
+## 2026-12-20
+
+- In the specs, Phase 4 gained group 11, from the manual check of groups 7 to 10, and group 12, from the questions about the funds.
+- Typing in Add groceries' item lines keeps the cursor in its field.
+- A click anywhere on an Expenses row opens its entry.
+- An entry's page shows the receipt photo itself and has a "‹ Expenses" link back to the entry's month; deleting goes back there too.
+- Home's Your entries also tells a member when someone else recorded groceries or money put in for them.
+- Home shows "I put in", my money put in the grocery fund this month.
+- Managers choose fund keepers too, not only the owner.
+- A fund's keepers are listed first among the people who hold it.
+- Put money in asks whose money it is, and any member can record another current member's.
+- The Expenses tab and the settings page are called "Funds", and the tab shows the home fund beside the grocery fund.
+
+## 2026-12-17
+
+- Home's Quick actions add groceries in a dialog, for every role.
+- Home's Your entries tells a member which of their entries someone else rejected or deleted in the last 30 days, and why.
+- The groceries and funds end-to-end journey also adds groceries from Home, then edits, rejects and deletes them.
+
+## 2026-12-16
+
+- A holder hands cash to another holder of the fund; it is locked until the receiver confirms it, and "Not received" gives it back.
+- The owner or a manager moves cash between the grocery fund and the home fund.
+- Removing a fund keeper or manager, or deactivating a member, is refused while they still hold money or have some waiting for them.
+- A holder pays for groceries from the home fund cash they hold.
+- The funds show each holder's locked cash and who it goes to.
+- Home's cards show the home fund, the cost per meal and the month's groceries.
+- Saving a fund's keepers now keeps them; before, the answer showed them but they were lost.
+- Home no longer goes blank or crashes after choosing a home.
+- An end-to-end journey: money goes into the grocery fund, out to a shopper and back, and a keeper is removed once they hold nothing; the journeys now run one at a time.
+- In the specs, Phase 4 gained groups 7 to 10, from the manual check of group 2.
+- Saving or confirming groceries answers with the month's total, so Expenses reads nothing again.
+- Groceries can be added as priced items, 1 to 50; the amount is their sum, shown while typing.
+- The Funds page and Home name the items of groceries paid from a fund.
+- An entry opens on its own page, with its history.
+- The sender, the owner or a manager edits groceries that still wait; the history keeps the old and new values.
+- Groceries are deleted with a reason: they leave every total but stay in the history. The sender can delete them while they wait, the owner or a manager at any time.
+- The backend's fast tests run on four workers, in about 30 seconds instead of 71.
+
+## 2026-12-15
+
+- Expenses has a Grocery fund tab with the fund's cash, who holds it, and the month's money in and out; a holder's Home shows the cash they hold.
+- A grocery fund holder gives a member money for groceries, up to the cash they hold.
+- A shopper pays for groceries from the money given to them, with anything above it from their pocket in the same entry.
+- A shopper hands the leftover back, and the holder confirms it.
+- The grocery fund shows the money with shoppers: given, spent and left.
+- A member who holds the grocery fund can choose who gave the money again; the list was empty on Expenses and Home.
+
+## 2026-12-14
+
+- In the specs, planned Phase 4 — Groceries and the grocery fund, with its data model agreed: one `entry` table for every money movement, funds with keepers, and each holder's cash summed from entries, never stored.
+- A member records groceries they bought from their own pocket, with a receipt; they count once the owner or a manager confirms them.
+- The owner and managers record groceries for any current member, saved confirmed.
+- Waiting groceries are listed on Home's Needs you, to confirm or to reject with a reason and a note; nobody confirms their own.
+- The sender can withdraw their waiting groceries.
+- Meals shows the cost per meal, from the month's confirmed groceries, and each member's cost.
+- The new Expenses page lists a month's groceries, latest first, with filters and the confirmed total, to everyone.
+- Every entry has a receipt (PDF or photo, up to 10 MB) that everyone in the home can open; a receipt is used on one entry only.
+- Groceries are refused, with the reason shown, for an amount of ৳0 or less, or a date after today or before the home's first month.
+- A save sent twice, for example after a lost connection, is saved once.
+- Every decision on an entry is kept in history, and another home's entries can't be seen or decided.
+- Every home has a grocery fund and a home fund.
+- The owner chooses each fund's keepers in Home settings → Grocery fund; removed keepers stay in the history.
+- Waiting groceries dated in another month show there when that month is opened.
+- A member puts money in the grocery fund and names who received it; it counts once that holder confirms it, or at once when the holder records it.
+- A holder pays for groceries from the grocery fund cash they hold, alone or together with their pocket, and never more than they hold, even with two saves at once.
+
 ## 2026-12-13
 
 - In the specs, Phase 3c gained group 6, asked for after the manual check: Home shows coming away days and a member's plans.
