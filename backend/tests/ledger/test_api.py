@@ -2992,3 +2992,58 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
             "waiting": "0.00",
         }
     ]
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: Home's summary says what I paid")
+def test_home_summary_adds_my_money_put_in_and_my_pocket(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf put ৳2,000 in the grocery fund to Rabbi (owner), who
+          confirmed it and gave him ৳800 of it for groceries
+    WHEN  Maruf records ৳1,240 of groceries, ৳800 from the money given and
+          the rest from his pocket; Rabbi confirms them; Maruf reads his
+          home's summary
+    THEN  he paid ৳2,440: ৳2,000 to the fund and ৳440 from his pocket, with
+          nothing waiting; the ৳800 he spent from the fund isn't added again
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    put_in = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(flat.maruf, session, funds, flat.rabbi),
+    )
+    assert put_in.status_code == 201, put_in.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    got = client.post(f"/api/v1/entries/{put_in.json()['data']['id']}/confirm")
+    assert got.status_code == 200, got.text
+    given = client.post(
+        "/api/v1/entries/give", json=give_body(funds, flat.maruf, amount="800.00")
+    )
+    assert given.status_code == 201, given.text
+
+    log_in_member(client, redis_client, clock, flat.maruf)
+    bought = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(
+            flat.maruf, session, amount="1240.00", paid_from="given", with_pocket=True
+        ),
+    )
+    assert bought.status_code == 201, bought.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = client.post(f"/api/v1/entries/{bought.json()['data']['id']}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    summary = client.get("/api/v1/home/summary")
+
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["data"]["i_paid"] == {
+        "total": "2440.00",
+        "fund": "2000.00",
+        "pocket": "440.00",
+        "waiting": "0.00",
+    }
