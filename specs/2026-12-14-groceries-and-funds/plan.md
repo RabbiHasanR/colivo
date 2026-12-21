@@ -588,8 +588,8 @@ the entry page, one total of what I paid, and both funds under Paid from
 - `data/builders/home.ts`, a `home-summary` service and
   `components/home/home-stats.gts`: the stat cards from the summary, **I
   paid** instead of I put in (B58). Home stops reading `GET /meals`. The
-  summary is marked stale by every save that marks the month's meals or the
-  funds stale.
+  summary is read from the API each time Home opens, and again after a save
+  on Home.
 - `utils/entries.ts` (`paidFromOptions`), `components/ui/select.gts` (an
   option that can't be chosen) and `components/expenses/add-groceries.gts`:
   both funds always listed (B59).

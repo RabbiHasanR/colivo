@@ -265,7 +265,7 @@ adds a refusal to changing a role and deactivating.
   it. The home fund, cost per meal and groceries cards show the same numbers
   as before. [backend] [web]
 - B59 — Paid from always lists the grocery fund and the home fund; one the
-  buyer holds nothing of can't be chosen and says "you hold ৳0". [web]
+  buyer can spend nothing of can't be chosen and says "৳0 to spend". [web]
 
 ### Fewer, faster requests (group 14, added 21 Dec 2026)
 
@@ -396,7 +396,7 @@ groundwork and has no tests.
    - Group 13: as Maruf, add groceries of ৳1,240 paid ৳800 from money given
      and the rest from the pocket: the entry page lists both amounts. Once
      confirmed, Home's **I paid** grows by ৳440, not ৳1,240. Paid from lists
-     "Home fund (you hold ৳0)", which can't be chosen.
+     "Home fund (৳0 to spend)", which can't be chosen.
    - Group 14, watching the network: open Expenses (no `GET /funds`), then
      Funds (one). Put money in and give money: one POST each, no `GET
 /funds`, and the cash changes. Log in with the network slowed: Home

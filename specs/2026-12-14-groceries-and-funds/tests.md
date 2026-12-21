@@ -629,3 +629,52 @@ Tests that change (approved at Gate 2, 20 Dec 2026):
 - [ ] T35.6 integration — another home's fund or member _(not selected: T15.3 and T16.8 answer 404 for another home's fund, keeper and giver; the role change doesn't touch scoping)_
 
 422: neither request shape changes; T15.4 (keepers) and T16.6 (money put in) cover it.
+
+## Group 13 — Who paid what
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_home_summary_adds_my_money_put_in_and_my_pocket`
+Web acceptance: `web/tests/acceptance/home-test.ts` › Home shows what I paid, from the fund and my pocket
+
+The backend acceptance test: GIVEN Maruf's confirmed ৳2,000 put in the grocery fund, and confirmed groceries of ৳1,240 paid ৳800 from money given and ৳440 from his pocket; WHEN he reads `GET /home/summary`; THEN `i_paid` is total ৳2,440, fund ৳2,000, pocket ৳440, waiting ৳0. The web acceptance test also checks that Home doesn't send `GET /meals`.
+
+Agreed at the group 13 sketch (21 Dec 2026): a fund the buyer can spend nothing of reads "Home fund (৳0 to spend)", not "you hold ৳0" (cash locked in a handover is held but can't be spent); the summary is read from the API each time Home opens and again after a save on Home; it has no `month` (nothing reads it); the entry page shows the source line also when one source paid everything.
+
+Tests that change (approved at Gate 2, 21 Dec 2026):
+
+1. `test_service.py` T51.1 (`test_put_in_by_is_each_members_confirmed_and_waiting_money_put_in_this_month`): replaced by T58.1 and T58.2.
+2. `test_service.py` T51.2 (`test_put_in_by_leaves_out_rejected_withdrawn_and_other_months`): replaced by T58.3.
+3. `test_api.py` › `test_what_others_recorded_for_me_is_on_my_updates_and_my_put_in`: reads `i_paid` from the summary.
+4. `test_api.py` › `test_what_is_recorded_for_me_in_another_home_is_never_this_homes`: the same; it is T35.7.
+5. `test_api.py` › `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member`: Babu's ৳500 is checked in the fund's `put_in`.
+6. `home-stats-test.gts`: T51.5 becomes T58.9; T36.1 and T36.2 keep what they check, with data from the summary.
+7. `add-groceries-test.gts`: the four tests that list Paid from's exact options (the grocery fund, T27.6, T33.6 and the edit) gain the fund options that can't be chosen.
+8. `groceries-test.ts` › the owner adds groceries from Home…: one `GET home/summary` instead of `GET meals`.
+9. `choose-home-test.ts` › choosing a home shows its home fund on Home: the ৳300 comes from the summary.
+10. `away-days-test.ts` (what Home asks for when it opens) and `cache-test.ts` (the list of all reads): `home/summary`.
+11. `newHomeSetup` answers `GET home/summary`, so the other tests that open Home keep working.
+
+### B57 — The entry page lists what each source paid
+
+- [x] T57.1 web unit — the source lines (loop over cases): a fund and the pocket give two lines, "My pocket" or "Rabbi's pocket"; money given; the home fund; one source gives one line
+- [x] T57.2 web integration — the page shows "Grocery fund ৳800" and "My pocket ৳440" under the amount
+
+### B58 — Home's I paid card
+
+- [x] T58.1 unit — `test_paid_by_adds_my_confirmed_money_put_in_and_my_pocket_parts` (another member's money is not in it)
+- [x] T58.2 unit — `test_paid_by_counts_waiting_money_apart` (waiting money put in and the pocket part of waiting groceries)
+- [x] T58.3 unit — `test_paid_by_leaves_out_what_did_not_count` (parametrised: rejected, withdrawn, deleted, another month)
+- [x] T58.4 unit — `test_home_summary_shows_the_home_fund_the_cost_per_meal_and_groceries` (৳300 held by two; the cost to the paisa)
+- [x] T58.5 unit — `test_home_summary_has_no_cost_per_meal_until_groceries`
+- [x] T58.6 integration — `GET /api/v1/home/summary` answers 401 when nobody is logged in (a case of `test_endpoints_need_a_log_in`)
+- [ ] T58.7 integration — 403 by role _(not selected: every role may read it)_
+- [ ] T58.8 integration — 422 _(not selected: it takes no input)_
+- [x] T58.9 web integration — I paid shows the total and "Fund ৳2,000 · Pocket ৳1,000", with " · ৳200 waiting" only while some waits; ৳0 is grey (loop over cases, owner and member)
+- [x] T58.10 web acceptance — after confirming a meal session on Home, the cost per meal card shows the new summary
+
+### B59 — Paid from always lists both funds
+
+- [x] T59.1 web integration — a buyer with nothing to spend sees "Grocery fund (৳0 to spend)" and "Home fund (৳0 to spend)", neither can be chosen, with no "+ my pocket" option and no hint about two places
+
+### B35 — group 13: another home (404 scoping)
+
+- [x] T35.7 integration — what I paid in another home is never in this home's summary (`test_what_is_recorded_for_me_in_another_home_is_never_this_homes`, changed)
