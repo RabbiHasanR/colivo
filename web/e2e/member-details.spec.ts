@@ -61,6 +61,7 @@ test('the owner undoes a mistaken leaving, and the member sees the owner’s pho
 
   await logIn(maruf, marufPhone);
   await maruf.locator('[data-test-go-to-my-home]').click();
+  await expect(maruf).toHaveURL(/\/$/);
   await maruf.locator('[data-test-nav-members]').click();
   await expect(
     maruf.locator(
