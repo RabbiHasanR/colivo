@@ -1302,6 +1302,35 @@ const MARUF_HOLDS = API.members.map((each) =>
   each.id === 'm3' ? { ...each, still_holds: '1140.00' } : each,
 );
 
+/** Answers a page can give a path: none yet, or a failure (group 14). */
+const HELD = Symbol('held');
+const FAILS = Symbol('fails');
+
+/** Every answer Home's cards wait for, as `answer`. */
+const homeCards = (answer) =>
+  Object.fromEntries(
+    [
+      'home/summary',
+      'home/setup',
+      'meals/today',
+      'entries/waiting',
+      'entries/updates',
+      'funds',
+    ].map((path) => [path, answer]),
+  );
+
+/** What each member can spend, from the sample funds (group 14). */
+function spendableBy([grocery, home]) {
+  const of = (people, id) =>
+    people.find((each) => each.id === id)?.can_spend ?? '0.00';
+  return [RABBI, HIJAM, MARUF].map(([id]) => ({
+    member_id: id,
+    grocery_fund: of(grocery.holders, id),
+    given: of(grocery.with_shoppers, id),
+    home_fund: of(home.holders, id),
+  }));
+}
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -2055,6 +2084,14 @@ const PAGES = [
     click: '[data-test-edit-member="Hijam Shusil"]',
   },
   asMember('home', '/'),
+  // Phase 4, group 14: Home before its cards are answered, and when they
+  // can't load.
+  { name: 'home-loading', path: '/', loggedIn: true, api: homeCards(HELD) },
+  { name: 'home-failing', path: '/', loggedIn: true, api: homeCards(FAILS) },
+  {
+    ...asMember('home-failing', '/'),
+    api: { ...MEMBER, ...homeCards(FAILS) },
+  },
   asMember('home-landlord', '/settings/home'),
   asMember('rooms', '/settings/rooms'),
   asMember('room-page', '/settings/rooms/r2'),
@@ -2097,6 +2134,10 @@ function json(status, body) {
  */
 async function answerApi(page, loggedIn, overrides = {}) {
   const answers = { ...API, ...overrides };
+  if (Array.isArray(answers.funds)) {
+    const spendable_by = spendableBy(answers.funds);
+    answers.entries = { ...answers.entries, spendable_by };
+  }
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());
     const past = url.searchParams.get('status') === 'past' ? '?past' : '';
@@ -2109,6 +2150,12 @@ async function answerApi(page, loggedIn, overrides = {}) {
     if (!(path in answers)) {
       return route.fulfill(
         json(404, { success: false, message: `No sample for ${path}` }),
+      );
+    }
+    if (answers[path] === HELD) return undefined;
+    if (answers[path] === FAILS) {
+      return route.fulfill(
+        json(500, { success: false, message: 'Something went wrong.' }),
       );
     }
     return route.fulfill(
@@ -2157,7 +2204,11 @@ async function main() {
         await answerApi(page, loggedIn, api);
         // A clock that can jump, e.g. to when a code has expired.
         if (pass) await page.clock.install();
-        await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+        const held = Object.values(api ?? {}).includes(HELD);
+        await page.goto(`${BASE}${path}`, {
+          waitUntil: held ? 'load' : 'networkidle',
+        });
+        if (held) await page.waitForSelector('[data-test-loading]');
         if (click) {
           await page.click(click);
           await page.waitForLoadState('networkidle');
