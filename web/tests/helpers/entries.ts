@@ -4,6 +4,10 @@ import type { components } from 'colivo-web/data/types/api.generated';
 /** Typed API bodies for groceries (Phase 4, group 2), shared by web tests. */
 type Schemas = components['schemas'];
 export type Entry = Schemas['EntryOut'];
+/** A save's answer: the entry, the funds it changed and what each can spend. */
+export type SavedEntry = Schemas['SavedEntryOut'];
+/** The entry as a test gives it: the changed funds only when it says so. */
+type Saved = Entry & Partial<SavedEntry>;
 export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 export type FundInFields = Schemas['FundInIn'];
@@ -88,6 +92,12 @@ export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
 const answer = (data: unknown, status = 200) =>
   HttpResponse.json({ success: true, message: 'Entries', data }, { status });
 
+/** A save's answer: no fund changed, unless `saved` has some. */
+const savedAnswer = (saved: Saved, status = 200) => {
+  const data: SavedEntry = { funds: null, spendable_by: null, ...saved };
+  return answer(data, status);
+};
+
 /** `GET /entries` answering `month`, whichever month is asked for. */
 export function entriesApi(month: EntriesMonth = entriesMonth()) {
   return http.get('*/api/v1/entries', () => answer(month));
@@ -108,13 +118,13 @@ export function entryUpdatesApi(entries: Entry[] = []) {
  * sent goes into `sent`.
  */
 export function saveGroceriesApi(
-  saved: (fields: GroceryFields) => Entry,
+  saved: (fields: GroceryFields) => Saved,
   sent: GroceryFields[] = [],
 ) {
   return http.post('*/api/v1/entries/groceries', async ({ request }) => {
     const fields = (await request.json()) as GroceryFields;
     sent.push(fields);
-    return answer(saved(fields), 201);
+    return savedAnswer(saved(fields), 201);
   });
 }
 
@@ -122,14 +132,14 @@ export function saveGroceriesApi(
  * `POST /entries/:id/confirm`, `/reject` and `/withdraw` answering `decided`;
  * each reject's body goes into `rejected`.
  */
-export function decideEntryApi(decided: Entry, rejected: RejectFields[] = []) {
+export function decideEntryApi(decided: Saved, rejected: RejectFields[] = []) {
   return http.post(
     '*/api/v1/entries/:id/:decision',
     async ({ params, request }) => {
       if (params['decision'] === 'reject') {
         rejected.push((await request.json()) as RejectFields);
       }
-      return answer(decided);
+      return savedAnswer(decided);
     },
   );
 }
@@ -139,13 +149,13 @@ export function decideEntryApi(decided: Entry, rejected: RejectFields[] = []) {
  * sent goes into `sent`.
  */
 export function saveFundInApi(
-  saved: (fields: FundInFields) => Entry,
+  saved: (fields: FundInFields) => Saved,
   sent: FundInFields[] = [],
 ) {
   return http.post('*/api/v1/entries/fund-in', async ({ request }) => {
     const fields = (await request.json()) as FundInFields;
     sent.push(fields);
-    return answer(saved(fields), 201);
+    return savedAnswer(saved(fields), 201);
   });
 }
 
@@ -154,13 +164,13 @@ export function saveFundInApi(
  * goes into `sent`.
  */
 export function saveGiveApi(
-  saved: (fields: GiveFields) => Entry,
+  saved: (fields: GiveFields) => Saved,
   sent: GiveFields[] = [],
 ) {
   return http.post('*/api/v1/entries/give', async ({ request }) => {
     const fields = (await request.json()) as GiveFields;
     sent.push(fields);
-    return answer(saved(fields), 201);
+    return savedAnswer(saved(fields), 201);
   });
 }
 
@@ -169,13 +179,13 @@ export function saveGiveApi(
  * sent goes into `sent`.
  */
 export function saveHandoverApi(
-  saved: (fields: HandoverFields) => Entry,
+  saved: (fields: HandoverFields) => Saved,
   sent: HandoverFields[] = [],
 ) {
   return http.post('*/api/v1/entries/handover', async ({ request }) => {
     const fields = (await request.json()) as HandoverFields;
     sent.push(fields);
-    return answer(saved(fields), 201);
+    return savedAnswer(saved(fields), 201);
   });
 }
 
@@ -217,10 +227,10 @@ export function entryApi(read: Entry) {
 }
 
 /** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */
-export function editEntryApi(edited: Entry, sent: GroceryEditFields[] = []) {
+export function editEntryApi(edited: Saved, sent: GroceryEditFields[] = []) {
   return http.put('*/api/v1/entries/:id', async ({ request }) => {
     sent.push((await request.json()) as GroceryEditFields);
-    return answer(edited);
+    return savedAnswer(edited);
   });
 }
 
@@ -228,9 +238,9 @@ export function editEntryApi(edited: Entry, sent: GroceryEditFields[] = []) {
  * `POST /entries/:id/delete` answering `deleted`; each body sent goes into
  * `sent`.
  */
-export function deleteEntryApi(deleted: Entry, sent: DeleteFields[] = []) {
+export function deleteEntryApi(deleted: Saved, sent: DeleteFields[] = []) {
   return http.post('*/api/v1/entries/:id/delete', async ({ request }) => {
     sent.push((await request.json()) as DeleteFields);
-    return answer(deleted);
+    return savedAnswer(deleted);
   });
 }
