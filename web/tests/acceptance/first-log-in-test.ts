@@ -10,18 +10,22 @@ import {
   homeSummary,
   homeSummaryApi,
 } from 'colivo-web/tests/helpers/home-summary';
-import { entryUpdatesApi } from 'colivo-web/tests/helpers/entries';
+import {
+  entryUpdatesApi,
+  waitingEntriesApi,
+} from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | first log-in', function (hooks) {
   setupApplicationTest(hooks);
   // Home reads today's meals (Phase 3), the funds, its stat cards' summary,
-  // and my rejected or deleted entries (Phase 4).
+  // my rejected or deleted entries and those waiting for me (Phase 4).
   setupMsw(
     hooks,
     todaysMealsApi(),
     ...fundsApi([]),
     homeSummaryApi(homeSummary()),
     entryUpdatesApi(),
+    waitingEntriesApi(),
   );
 
   test('a member checks their details once, then goes straight home', async function (assert) {

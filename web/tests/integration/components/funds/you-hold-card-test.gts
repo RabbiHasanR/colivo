@@ -3,7 +3,7 @@ import { click, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
-import { owner } from 'colivo-web/tests/helpers/members';
+import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
 import { HIJAM, MARUF, entry } from 'colivo-web/tests/helpers/entries';
 import {
   SHUSIL,
@@ -76,6 +76,7 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
         }),
         homeFund(),
       ]),
+      publicMembersApi([owner, SHUSIL]),
     );
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     this.owner.lookup('service:session').me = me('member', {
@@ -117,6 +118,7 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       .hasAttribute('href', '/expenses/funds');
     await click('[data-test-money-put-in]');
     assert.dom('[data-test-fund-in-amount]').exists();
+    assert.dom('[data-test-whose-money]').includesText('Rabbi Hasan');
   });
 
   const people = [

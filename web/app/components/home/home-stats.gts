@@ -10,6 +10,8 @@ interface HomeStatsSignature {
   Args: {
     /** The month the home is in: `November 2026`. */
     month: string;
+    /** The summary isn't read yet: the cards show their labels (B63). */
+    loading?: boolean;
   };
 }
 
@@ -65,6 +67,7 @@ export default class HomeStats extends Component<HomeStatsSignature> {
         @value={{formatTaka this.homeFund}}
         @note={{this.homeFundNote}}
         @empty={{isNone this.homeFund}}
+        @loading={{@loading}}
         data-test-stat="home-fund"
       />
       {{#if this.costPerMeal}}
@@ -80,6 +83,7 @@ export default class HomeStats extends Component<HomeStatsSignature> {
           @value="—"
           @note="Shows after the first groceries"
           @empty={{true}}
+          @loading={{@loading}}
           data-test-stat="cost-per-meal"
         />
       {{/if}}
@@ -88,6 +92,7 @@ export default class HomeStats extends Component<HomeStatsSignature> {
         @value={{formatTaka this.groceries}}
         @note={{@month}}
         @empty={{isNone this.groceries}}
+        @loading={{@loading}}
         data-test-stat="groceries"
       />
       <StatCard
@@ -95,6 +100,7 @@ export default class HomeStats extends Component<HomeStatsSignature> {
         @value={{formatTaka this.iPaid}}
         @note={{this.iPaidNote}}
         @empty={{isNone this.iPaid}}
+        @loading={{@loading}}
         data-test-stat="i-paid"
       />
       <StatCard

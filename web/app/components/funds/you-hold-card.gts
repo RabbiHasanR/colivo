@@ -6,29 +6,27 @@ import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
+import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import { fundOf, heldBy, withShoppers } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import Button, { buttonClasses } from '../ui/button';
 import PutMoneyIn from './put-money-in';
 
-interface YouHoldCardSignature {
-  Args: {
-    /** The home's current members, for Who gave it (B17). */
-    members?: Array<{ id: string; name: string }>;
-  };
-}
-
 /**
  * Home's "Grocery fund · you hold" card (colivo-design/web/WebKeeperHome.html),
  * for a holder only (B24): the cash they hold, whether it runs low, and
  * ways to spend it or record money put in.
  */
-export default class YouHoldCard extends Component<YouHoldCardSignature> {
+export default class YouHoldCard extends Component {
   @service declare funds: FundsService;
+  @service declare members: MembersService;
   @service declare session: SessionService;
 
   @tracked puttingIn = false;
+
+  /** Whose money's choices: read on opening (B54, B64). */
+  @tracked givers: Array<{ id: string; name: string }> = [];
 
   /** The grocery fund and the cash I hold of it, if I hold it. */
   get holding(): { fund: Fund; cash: string } | undefined {
@@ -45,7 +43,8 @@ export default class YouHoldCard extends Component<YouHoldCardSignature> {
       : undefined;
   }
 
-  @action putMoneyIn(): void {
+  @action async putMoneyIn(): Promise<void> {
+    this.givers = await this.members.current();
     this.puttingIn = true;
   }
 
@@ -100,7 +99,7 @@ export default class YouHoldCard extends Component<YouHoldCardSignature> {
         {{#if this.puttingIn}}
           <PutMoneyIn
             @fund={{holding.fund}}
-            @members={{@members}}
+            @members={{this.givers}}
             @onClose={{this.closePutMoneyIn}}
           />
         {{/if}}

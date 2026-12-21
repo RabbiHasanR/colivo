@@ -606,46 +606,6 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-hand-over-cash]').doesNotExist();
   });
 
-  const homes = [
-    // [who opens Home, the funds and waiting entries read]
-    [
-      'Shusil, who keeps the grocery fund',
-      SHUSIL,
-      ['GET entries/waiting', 'GET funds'],
-    ],
-    ['Maruf, who keeps no fund', MARUF, ['GET funds']],
-  ] as const;
-  for (const [who, person, reads] of homes) {
-    test(`a member's Home reads the funds, and what waits for them only if they hold one (${who})`, async function (assert) {
-      // GIVEN Shusil keeps the grocery fund; Maruf keeps none
-      // WHEN  ${who} opens Home
-      // THEN  the funds are read once; the entries waiting are read once
-      //       for a holder, and not at all for anyone else
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('member', { id: person.id, name: person.name }),
-        publicMembersApi(PEOPLE),
-        ...fundsApi([
-          groceryFund({
-            keepers: [keeper(SHUSIL)],
-            holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
-          }),
-          homeFund(),
-        ]),
-      );
-
-      await visit('/');
-
-      const sent = await log.sent();
-      assert.deepEqual(
-        sent
-          .filter((each) => /^GET (funds|entries\/waiting)/.test(each))
-          .sort(),
-        [...reads],
-      );
-    });
-  }
   test('a home fund keeper sees a handover waiting for them on Needs you', async function (assert) {
     // GIVEN Maruf, a member, keeps the home fund; Rabbi hands them ৳1,000
     //       of it, waiting

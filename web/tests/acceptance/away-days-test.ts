@@ -397,12 +397,13 @@ module('Acceptance | away days', function (hooks) {
       .hasText('Away: Maruf, 20–22 Nov; Hijam, 26–27 Nov');
     assert.dom('[data-test-away-days]').hasText("I'm away · until 22 Nov");
     assert.dom('[data-test-plan-days]').hasText('Plan days · until 25 Nov');
-    assert.deepEqual(await log.sent(), [
-      'GET me',
-      'GET funds',
-      'GET meals/today',
-      'GET home/summary',
+    assert.deepEqual((await log.sent()).sort(), [
       'GET entries/updates',
+      'GET entries/waiting',
+      'GET funds',
+      'GET home/summary',
+      'GET me',
+      'GET meals/today',
     ]);
   });
 });

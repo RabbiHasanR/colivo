@@ -1,5 +1,12 @@
 import { module, test } from 'qunit';
-import { click, currentURL, visit } from '@ember/test-helpers';
+import {
+  click,
+  currentURL,
+  findAll,
+  settled,
+  visit,
+  waitFor,
+} from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -12,6 +19,15 @@ import {
   homeSummary,
   homeSummaryApi,
 } from 'colivo-web/tests/helpers/home-summary';
+import {
+  MARUF,
+  SHUSIL,
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+  keeper,
+} from 'colivo-web/tests/helpers/funds';
 import { membersApi } from 'colivo-web/tests/helpers/members';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 
@@ -116,4 +132,120 @@ module('Acceptance | home', function (hooks) {
       .hasText('Fund ৳2,000 · Pocket ৳440');
     assert.false((await log.sent()).includes('GET meals'));
   });
+
+  test('Home shows at once with its headings, and each card fills in when its answer arrives', async function (assert) {
+    // GIVEN the owner of a new home, whose groceries are ৳1,070 this month;
+    //       only who they are is answered yet
+    // WHEN  they open Home, then every other request is answered
+    // THEN  Home greets them, with its stat cards' labels and a placeholder
+    //       for each card; then the numbers show and no placeholder is left
+    let release = () => {};
+    const answers = new Promise<void>((resolve) => (release = resolve));
+    // If the test fails before releasing them, it must not hang the run.
+    setTimeout(release, 3000);
+    worker.use(
+      loggedInAs('owner'),
+      http.get('*/api/v1/*', async () => {
+        await answers;
+        return undefined;
+      }),
+      homeSummaryApi(homeSummary({ groceries: '1070.00' })),
+    );
+
+    void visit('/');
+    await waitFor('[data-test-stat="groceries"]');
+
+    assert.dom('h1').includesText('Rabbi');
+    assert
+      .dom('[data-test-stat="groceries"]')
+      .hasText('Groceries', 'its label alone');
+    assert.deepEqual(
+      findAll('[data-test-loading] h2').map((each) => each.textContent?.trim()),
+      ["Today's meals", 'Set up your home', 'Needs you'],
+    );
+    assert.dom('[data-test-quick-add-groceries]').exists();
+
+    release();
+    await settled();
+
+    assert.dom('[data-test-stat="groceries"]').includesText('৳1,070');
+    assert.dom('[data-test-setup-checklist]').exists();
+    assert.dom('[data-test-loading]').doesNotExist();
+  });
+
+  test("when the stat cards can't load, the other cards still show, and Try again fills them in", async function (assert) {
+    // GIVEN the owner of a new home; the API fails to answer the summary once
+    // WHEN  they open Home, then press Try again
+    // THEN  the stat cards say "Couldn't load this." once, and the
+    //       checklist shows; then Groceries reads ৳1,070
+    worker.use(
+      loggedInAs('owner'),
+      http.get(
+        '*/api/v1/home/summary',
+        () =>
+          HttpResponse.json(
+            { success: false, message: 'Something went wrong.' },
+            { status: 500 },
+          ),
+        { once: true },
+      ),
+      homeSummaryApi(homeSummary({ groceries: '1070.00' })),
+    );
+
+    await visit('/');
+
+    assert
+      .dom('[data-test-load-error]')
+      .exists({ count: 1 })
+      .includesText("Couldn't load this.");
+    assert.dom('[data-test-setup-checklist]').exists();
+
+    await click('[data-test-try-again]');
+
+    assert.dom('[data-test-load-error]').doesNotExist();
+    assert.dom('[data-test-stat="groceries"]').includesText('৳1,070');
+  });
+
+  const everyone = [
+    'GET entries/updates',
+    'GET entries/waiting',
+    'GET home/summary',
+    'GET me',
+    'GET meals/today',
+  ];
+  const staff = [
+    ...everyone,
+    'GET away-days/requests',
+    'GET home/setup',
+    'GET meal-change-requests',
+  ];
+  const readers = [
+    // [who opens Home, their role and membership, what Home reads]
+    ['the owner', 'owner', {}, staff],
+    ['a manager', 'manager', {}, staff],
+    ['a member', 'member', keeper(MARUF), [...everyone, 'GET funds']],
+    ['a fund keeper', 'member', keeper(SHUSIL), [...everyone, 'GET funds']],
+  ] as const;
+  for (const [who, role, person, reads] of readers) {
+    test(`Home asks only for what it shows (${who})`, async function (assert) {
+      // GIVEN a home still being set up, whose grocery fund Shusil keeps
+      // WHEN  ${who} opens Home
+      // THEN  each thing it shows is read once, and nothing else: the
+      //       checklist and members' requests for the owner and managers,
+      //       the funds for members
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs(role, person),
+        ...fundsApi([
+          groceryFund({ keepers: [keeper(SHUSIL)], holders: [holder(SHUSIL)] }),
+          homeFund(),
+        ]),
+      );
+
+      await visit('/');
+
+      assert.deepEqual((await log.sent()).sort(), [...reads].sort());
+    });
+  }
 });

@@ -728,16 +728,16 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 
 ### B63 — Home opens at once
 
-- [x] T63.1 web integration — `LoadingCard` shows its placeholder, then its content
-- [x] T63.2 web integration — a failed load says "Couldn't load this."; Try again loads it
-- [x] T63.3 web integration — a card that may be empty shows no placeholder, but shows the error
-- [x] T63.4 web integration — an answer that arrives after the card closed is ignored
-- [x] T63.5 web acceptance — with every card's request held back, Home shows its heading and card labels; the numbers appear once they arrive
-- [x] T63.6 web acceptance — when the summary fails, the other cards still show, and Try again fills it in
+- [x] T63.1 web integration — `LoadingCard` shows its placeholder, then its content ✅
+- [x] T63.2 web integration — a failed load says "Couldn't load this."; Try again loads it ✅
+- [x] T63.3 web integration — a card that may be empty shows no placeholder, but shows the error ✅
+- [x] T63.4 web integration — an answer that arrives after the card closed is ignored ✅
+- [x] T63.5 web acceptance — with every card's request held back, Home shows its heading and card labels; the numbers appear once they arrive ✅
+- [x] T63.6 web acceptance — when the summary fails, the other cards still show, and Try again fills it in ✅
 
 ### B64 — Home asks only for what it shows
 
-- [x] T64.1 web acceptance — the exact requests Home sends (loop: the owner, a manager, a member, a fund keeper)
+- [x] T64.1 web acceptance — the exact requests Home sends (loop: the owner, a manager, a member, a fund keeper) ✅
 - [x] T64.2 web integration — Quick actions reads what each member can spend, and the members for the owner and managers, only when opened ✅
 
 ### B35 — group 14: another home (404 scoping)
