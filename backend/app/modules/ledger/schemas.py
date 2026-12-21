@@ -372,13 +372,13 @@ class HolderOut(BaseModel):
     id: uuid.UUID
     name: str
     role: HolderRole
-    # All they hold now, a handover still waiting included.
+    # All they hold now, a give or handover still waiting included.
     cash: Decimal
-    # Handed over, waiting for its receiver to confirm it: locked.
+    # Given or handed over, waiting for its receiver to confirm it: locked.
     locked: Decimal
     # What they can still spend, give or hand over: the cash, less what is locked.
     can_spend: Decimal
-    # Who their waiting handovers go to, A to Z.
+    # Who their waiting gives and handovers go to, A to Z.
     handing_to: list[MemberRef]
 
 
@@ -435,6 +435,9 @@ class FundOut(BaseModel):
     running_low: bool
     # Money given to shoppers, A to Z: those with some this month or left now.
     with_shoppers: list[ShopperOut]
+    # Its cash given or handed over and not confirmed yet, whatever its month,
+    # oldest first (B65).
+    waiting: list[EntryOut]
 
 
 class SavedEntryOut(EntryOut):

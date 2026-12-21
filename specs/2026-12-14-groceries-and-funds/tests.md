@@ -772,11 +772,11 @@ Setup only: shared web helpers gain the new fields, empty.
 
 ### B65 — Money given waits for its shopper
 
-- [x] T65.1 unit — `test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms`
-- [x] T65.2 unit — `test_confirmed_money_given_is_the_shoppers_to_spend`
-- [x] T65.3 unit — `test_not_received_or_withdrawn_money_given_goes_back_to_the_giver` (parametrised)
-- [x] T65.4 unit — `test_only_the_shopper_confirms_money_given` (the giver, the owner: 403)
-- [x] T65.5 unit — `test_a_fund_lists_its_gives_and_handovers_still_waiting` (any month; decided ones leave the list)
+- [x] T65.1 unit — `test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms` ✅
+- [x] T65.2 unit — `test_confirmed_money_given_is_the_shoppers_to_spend` ✅
+- [x] T65.3 unit — `test_not_received_or_withdrawn_money_given_goes_back_to_the_giver` ✅ (parametrised)
+- [x] T65.4 unit — `test_only_the_shopper_confirms_money_given` ✅ (the giver, the owner: 403)
+- [x] T65.5 unit — `test_a_fund_lists_its_gives_and_handovers_still_waiting` ✅ (any month; decided ones leave the list)
 - [x] T65.6 web integration — Needs you says "Hijam Shusil gave you ৳500 for groceries", with Confirm and Not received; the reject dialog names Hijam
 - [x] T65.7 web integration — the Waiting to be confirmed card lists gives and handovers; Withdraw takes the row away with no read; no card when nothing waits
 - [x] T65.8 web integration — Give money says who confirms, before and after a shopper is chosen
@@ -784,7 +784,7 @@ Setup only: shared web helpers gain the new fields, empty.
 
 ### B66 — Not spendable before confirming
 
-- [x] T66.1 unit — `test_money_given_cant_be_spent_or_handed_back_before_its_confirmed` (both 400)
+- [x] T66.1 unit — `test_money_given_cant_be_spent_or_handed_back_before_its_confirmed` ✅ (both 400)
 - [ ] T66.2 integration — an earlier give stays confirmed _(not selected on its own: T69.3 checks it)_
 
 ### B67 — Who it waits for

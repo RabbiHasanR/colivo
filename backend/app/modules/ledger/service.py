@@ -48,7 +48,7 @@ from app.modules.ledger.constants import (
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
     NOT_ENOUGH_MONEY,
-    NOT_HOLDER_CONFIRMS,
+    NOT_RECEIVER,
     NOT_SENDER,
     NOT_WAITING,
     NOT_YOUR_DELETE,
@@ -179,7 +179,7 @@ def funds_out(
     keepers = keepers_of(session, fund_ids)
     held = held_by_member(session, fund_ids)
     given = given_by_member(session, fund_ids)
-    handovers = waiting_handovers(session, fund_ids)
+    moves = waiting_moves(session, fund_ids)
     # The months' money in and out, waiting too; a rejected or withdrawn one
     # moved nothing.
     entries = session.exec(
@@ -196,7 +196,8 @@ def funds_out(
             col(Entry.id).desc(),
         )
     ).all()
-    rows = {row.id: row for row in entries_out(session, entries, viewer)}
+    listed = [*entries, *moves]
+    rows = {row.id: row for row in entries_out(session, listed, viewer)}
     answer = []
     for fund in funds:
         moved = [entry for entry in entries if entry.fund_id == fund.id]
@@ -208,10 +209,10 @@ def funds_out(
             if entry.kind == EntryKind.GROCERY and entry.shared_from == SharedFrom.HELD
         ]
         holders = [
-            holder_out(fund.id, holder, held, handovers, members)
+            holder_out(fund.id, holder, held, moves, members)
             for holder in holders_among(members, keepers[fund.id])
         ]
-        shoppers = with_shoppers(fund.id, members, moved, given, handovers)
+        shoppers = with_shoppers(fund.id, members, moved, given, moves)
         cash = sum((holder.cash for holder in holders), Decimal("0.00"))
         # The money given out not yet spent, a hand-back waiting included.
         out = sum((shopper.left for shopper in shoppers), Decimal("0.00"))
@@ -245,6 +246,7 @@ def funds_out(
                 ),
                 running_low=fund.kind == FundKind.GROCERY and cash < GROCERY_FUND_LOW,
                 with_shoppers=shoppers,
+                waiting=[rows[entry.id] for entry in moves if entry.fund_id == fund.id],
             )
         )
     return answer
@@ -331,9 +333,9 @@ def holders_of(session: Session, fund: Fund) -> list[HolderOut]:
     """
     members = members_of(session, fund.home_id)
     held = held_by_member(session, [fund.id])
-    handovers = waiting_handovers(session, [fund.id])
+    moves = waiting_moves(session, [fund.id])
     return [
-        holder_out(fund.id, holder, held, handovers, members)
+        holder_out(fund.id, holder, held, moves, members)
         for holder in holders_among(members, keepers_of(session, [fund.id])[fund.id])
     ]
 
@@ -379,7 +381,7 @@ def holder_out(
     fund_id: uuid.UUID,
     holder: Membership,
     held: Cash,
-    handovers: Sequence[Entry],
+    moves: Sequence[Entry],
     members: Mapping[uuid.UUID, Membership],
 ) -> HolderOut:
     """A holder of a fund: what they hold, and what of it is locked (B23, B30).
@@ -388,17 +390,16 @@ def holder_out(
         fund_id: The fund.
         holder: The holder.
         held: The cash each member can spend.
-        handovers: The handovers waiting to be confirmed.
+        moves: The gives and handovers waiting to be confirmed.
         members: The home's members, by id.
 
     Returns:
-        The holder with their cash; a waiting handover stays in it, locked.
+        The holder with their cash; what waits stays in it, locked.
     """
     can_spend = held[fund_id, holder.id]
-    waiting = sent_from(handovers, fund_id, holder.id, SharedFrom.HELD)
+    waiting = sent_from(moves, fund_id, holder.id, SharedFrom.HELD)
     locked = sum((entry.amount for entry in waiting), Decimal("0.00"))
-    # A handover always has its receiver (CHECK `holder`).
-    receivers = {entry.holder_id for entry in waiting if entry.holder_id}
+    receivers = {waits_for(entry) for entry in waiting}
     return HolderOut(
         id=holder.id,
         name=holder.name,
@@ -408,10 +409,8 @@ def holder_out(
         can_spend=can_spend,
         handing_to=[
             MemberRef(id=each.id, name=each.name)
-            for each in sorted(
-                (members[receiver] for receiver in receivers),
-                key=lambda each: each.name,
-            )
+            for each in members.values()
+            if each.id in receivers
         ],
     )
 
@@ -421,7 +420,7 @@ def with_shoppers(
     members: Mapping[uuid.UUID, Membership],
     moved: Sequence[Entry],
     given: Cash,
-    handovers: Sequence[Entry],
+    moves: Sequence[Entry],
 ) -> list[ShopperOut]:
     """Money given to shoppers from a fund, A to Z (B29).
 
@@ -433,7 +432,7 @@ def with_shoppers(
         members: The home's members, A to Z.
         moved: The fund's entries of the month, waiting or confirmed.
         given: The money given each member can spend.
-        handovers: The handovers waiting to be confirmed.
+        moves: The gives and handovers waiting to be confirmed.
 
     Returns:
         Each shopper's month: given and spent; and what they have now.
@@ -443,7 +442,10 @@ def with_shoppers(
         gives = [
             entry
             for entry in moved
-            if entry.kind == EntryKind.GIVE and entry.member_id == shopper.id
+            if entry.kind == EntryKind.GIVE
+            and entry.member_id == shopper.id
+            # Until the shopper confirms it, it is still with its giver (B65).
+            and entry.status == EntryStatus.CONFIRMED
         ]
         spends = [
             entry
@@ -453,7 +455,7 @@ def with_shoppers(
             and entry.member_id == shopper.id
         ]
         can_spend = given[fund_id, shopper.id]
-        handing_back = sent_from(handovers, fund_id, shopper.id, SharedFrom.GIVEN)
+        handing_back = sent_from(moves, fund_id, shopper.id, SharedFrom.GIVEN)
         locked = sum((entry.amount for entry in handing_back), Decimal("0.00"))
         if not (gives or spends or can_spend or locked):
             continue
@@ -478,37 +480,51 @@ def with_shoppers(
     return rows
 
 
-def waiting_handovers(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry]:
-    """Handovers and hand-backs not confirmed yet: their cash is locked (B28, B30).
+def waiting_moves(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry]:
+    """Money given and handed over not confirmed yet: locked cash (B28, B30, B65).
 
     Args:
         session: The database session.
         fund_ids: The funds the cash comes from.
 
     Returns:
-        The waiting handovers.
+        The waiting gives, handovers and hand-backs, oldest first.
     """
     return list(
         session.exec(
-            select(Entry).where(
+            select(Entry)
+            .where(
                 col(Entry.fund_id).in_(fund_ids),
-                Entry.kind == EntryKind.HANDOVER,
+                col(Entry.kind).in_([EntryKind.GIVE, EntryKind.HANDOVER]),
                 Entry.status == EntryStatus.WAITING,
             )
+            .order_by(col(Entry.created_at), col(Entry.id))
         )
     )
 
 
+def sender_of(entry: Entry) -> uuid.UUID | None:
+    """Whose cash money given or handed over leaves.
+
+    Args:
+        entry: A give or a handover.
+
+    Returns:
+        A give's holder; a handover's member.
+    """
+    return entry.holder_id if entry.kind == EntryKind.GIVE else entry.member_id
+
+
 def sent_from(
-    handovers: Sequence[Entry],
+    moves: Sequence[Entry],
     fund_id: uuid.UUID,
     member_id: uuid.UUID,
     source: SharedFrom,
 ) -> list[Entry]:
-    """Of these handovers, one member's from a fund.
+    """Of these gives and handovers, one member's from a fund.
 
     Args:
-        handovers: Handovers.
+        moves: Gives and handovers.
         fund_id: The fund.
         member_id: Who sent them.
         source: From the cash they hold, or the money given to them.
@@ -518,8 +534,8 @@ def sent_from(
     """
     return [
         entry
-        for entry in handovers
-        if (entry.fund_id, entry.member_id, entry.shared_from)
+        for entry in moves
+        if (entry.fund_id, sender_of(entry), entry.shared_from)
         == (fund_id, member_id, source)
     ]
 
@@ -1114,10 +1130,9 @@ def held_by_member(
     """The cash of funds each member holds now, summed from entries (BR-23).
 
     In: money put in and handovers they received, once confirmed. Out: the
-    shared part of groceries they bought from it and the cash they hand
-    over, waiting or confirmed, so a waiting spend or handover holds its
-    cash at once and a rejected or withdrawn one gives it back; and grocery
-    money they gave.
+    shared part of groceries they bought from it, the cash they hand over
+    and the grocery money they give, waiting or confirmed, so a waiting one
+    holds its cash at once and a rejected or withdrawn one gives it back.
 
     Args:
         session: The database session.
@@ -1143,7 +1158,7 @@ def held_by_member(
         .where(
             col(Entry.fund_id).in_(fund_ids),
             Entry.kind == EntryKind.GIVE,
-            Entry.status == EntryStatus.CONFIRMED,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
         .group_by(col(Entry.fund_id), col(Entry.holder_id))
     )
@@ -1209,10 +1224,9 @@ def no_cash() -> Cash:
 def record_give(
     session: Session, giver: Membership, data: GiveIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
-    """Give a shopper grocery money from the cash the giver holds (B25).
+    """Give a shopper grocery money from the cash the giver holds (B25, B65).
 
-    It moves at once from the giver's cash to money with the shopper; nobody
-    confirms it (the holder hands it over in person).
+    Until the shopper confirms it, it stays in the giver's cash, locked.
 
     Args:
         session: The database session.
@@ -1266,7 +1280,7 @@ def record_give(
         fund_id=fund.id,
         member_id=shopper.id,
         holder_id=giver.id,
-        status=EntryStatus.CONFIRMED,
+        status=EntryStatus.WAITING,
         created_by=giver.id,
     )
     session.add(entry)
@@ -1388,8 +1402,8 @@ def still_holds(session: Session, member: Membership) -> Decimal:
             *given_by_member(session, fund_ids, member.id).values(),
             *(
                 entry.amount
-                for entry in waiting_handovers(session, fund_ids)
-                if entry.member_id == member.id
+                for entry in waiting_moves(session, fund_ids)
+                if sender_of(entry) == member.id
             ),
         ],
         Decimal("0.00"),
@@ -2026,14 +2040,13 @@ def check_confirmer(session: Session, entry: Entry, decider: Membership) -> None
         decider: Who wants to confirm or reject it.
 
     Raises:
-        HTTPException: 403 for anyone but the holder named in money put in
-            or a handover;
-            for groceries, for a member and for its sender.
+        HTTPException: 403 for anyone but the one it waits for; for
+            groceries, for a member and for its sender.
     """
-    if entry.kind in HOLDER_CONFIRMS:
-        if decider.id != entry.holder_id:
-            holder = session.get_one(Membership, entry.holder_id)
-            raise HTTPException(403, NOT_HOLDER_CONFIRMS.format(name=holder.name))
+    if entry.kind != EntryKind.GROCERY:
+        if decider.id != waits_for(entry):
+            receiver = session.get_one(Membership, waits_for(entry))
+            raise HTTPException(403, NOT_RECEIVER.format(name=receiver.name))
         return
     if decider.role not in STAFF:
         raise HTTPException(403, NOT_CONFIRMER)
@@ -2181,10 +2194,23 @@ def updated_at(entry: Entry) -> datetime:
     return when
 
 
+def waits_for(entry: Entry) -> uuid.UUID | None:
+    """Who confirms or rejects an entry: the one who gets the money (FR-75).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        A give's shopper (B65); the holder who gets money put in or handed
+        over; none for groceries, which any owner or manager confirms.
+    """
+    return entry.member_id if entry.kind == EntryKind.GIVE else entry.holder_id
+
+
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     """Whether FR-75 lets ``viewer`` confirm or reject ``entry``.
 
-    Money put in and a handover: the holder who gets it. Groceries: the
+    Money given, put in or handed over: the one it waits for. Groceries: the
     owner or a manager, never the one who sent them.
 
     Args:
@@ -2194,8 +2220,8 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     Returns:
         True when they may.
     """
-    if entry.kind in HOLDER_CONFIRMS:
-        return viewer.id == entry.holder_id
+    if entry.kind != EntryKind.GROCERY:
+        return viewer.id == waits_for(entry)
     return viewer.role in STAFF and entry.created_by != viewer.id
 
 

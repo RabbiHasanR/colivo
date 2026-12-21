@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -582,9 +582,9 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
 ) -> None:
     """
     GIVEN Shusil keeps Our Flat's grocery fund and holds ৳2,000 of it
-    WHEN  Shusil gives Maruf ৳500 for groceries; Maruf records ৳420 of
-          groceries paid from the money given and hands the ৳80 left back
-          to Shusil, who confirms it from the entries waiting for him
+    WHEN  Shusil gives Maruf ৳500 for groceries; Maruf confirms it from the
+          entries waiting for him, records ৳420 of groceries paid from it
+          and hands the ৳80 left back to Shusil, who confirms it
     THEN  the grocery fund holds ৳1,580, all with Shusil; Maruf was given
           ৳500 and spent ৳420, and has nothing left
     """
@@ -624,6 +624,9 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     )
     assert given.status_code == 201, given.text
     log_in_member(client, redis_client, clock, flat.maruf)
+    [to_maruf] = client.get("/api/v1/entries/waiting").json()["data"]
+    received = client.post(f"/api/v1/entries/{to_maruf['id']}/confirm")
+    assert received.status_code == 200, received.text
     spent = client.post(
         "/api/v1/entries/groceries",
         json={
@@ -1906,7 +1909,16 @@ def give_body(funds: Funds, shopper: Membership, **changes: Any) -> dict[str, An
     } | changes
 
 
-def test_a_keepers_give_answers_201_confirmed(
+def give_confirmed(
+    session: Session, giver: Membership, data: GiveIn, now: datetime
+) -> None:
+    """``giver`` gives the money and its shopper confirms it."""
+    ledger.record_give(session, giver, data, now)
+    shopper = session.get_one(Membership, data.member_id)
+    ledger.confirm_entry(session, shopper, data.id, now)
+
+
+def test_a_keepers_give_answers_201_waiting(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -1917,8 +1929,8 @@ def test_a_keepers_give_answers_201_confirmed(
     """
     GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
     WHEN  he sends POST /api/v1/entries/give for ৳500 to Hijam
-    THEN  it answers 201 "Money given" with the confirmed give: Hijam the
-          shopper, Maruf the giver, nothing for anyone to decide
+    THEN  it answers 201 "Money given" with the give waiting for Hijam, the
+          shopper; Maruf, the giver, can withdraw it
     """
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -1930,12 +1942,12 @@ def test_a_keepers_give_answers_201_confirmed(
     entry = body["data"]
     assert (entry["kind"], entry["status"], entry["fund"]) == (
         "give",
-        "confirmed",
+        "waiting",
         "grocery",
     )
     assert entry["member"] == {"id": str(flat.hijam.id), "name": "Hijam Shusil"}
     assert entry["holder"] == {"id": str(flat.maruf.id), "name": "Maruf"}
-    assert (entry["can_confirm"], entry["can_withdraw"]) == (False, False)
+    assert (entry["can_confirm"], entry["can_withdraw"]) == (False, True)
 
 
 def test_a_give_sent_again_answers_200_and_is_saved_once(
@@ -2049,9 +2061,7 @@ def test_groceries_from_money_given_answer_201_with_its_share(
           grocery fund, ৳0 from her pocket
     """
     maruf_holds_2000(session, clock, flat, funds)
-    ledger.record_give(
-        session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock()
-    )
+    give_confirmed(session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock())
     log_in_member(client, redis_client, clock, flat.hijam)
 
     response = client.post(
@@ -2086,9 +2096,7 @@ def maruf_gave_hijam_500(
 ) -> None:
     """Maruf keeps the grocery fund, held ৳2,000 and gave Hijam ৳500 of it."""
     maruf_holds_2000(session, clock, flat, funds)
-    ledger.record_give(
-        session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock()
-    )
+    give_confirmed(session, flat.maruf, GiveIn(**give_body(funds, flat.hijam)), clock())
 
 
 def test_a_hand_back_answers_201_waiting_for_its_holder(
@@ -2543,9 +2551,7 @@ def test_deactivating_someone_who_still_holds_answers_400(
     maruf_holds_2000(session, clock, flat, funds)
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     if case == "a shopper's money given":
-        ledger.record_give(
-            session, flat.maruf, GiveIn(**give_body(funds, shusil)), clock()
-        )
+        give_confirmed(session, flat.maruf, GiveIn(**give_body(funds, shusil)), clock())
     member = flat.maruf if case == "a keeper's cash" else shusil
     log_in_member(client, redis_client, clock, flat.hijam)
 
@@ -3016,6 +3022,7 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     assert given.status_code == 201, given.text
 
     log_in_member(client, redis_client, clock, flat.maruf)
+    client.post(f"/api/v1/entries/{given.json()['data']['id']}/confirm")
     bought = client.post(
         "/api/v1/entries/groceries",
         json=groceries_body(
@@ -3049,8 +3056,8 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     """
     GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
     WHEN  he gives Hijam ৳500 for groceries
-    THEN  the answer has the grocery fund as it is now: he holds ৳1,500 and
-          Hijam has ৳500 left; and the same as what each can spend
+    THEN  the answer has the grocery fund as it is now: he holds ৳2,000, ৳500
+          of it locked until Hijam confirms; only he can spend, ৳1,500
     """
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -3061,20 +3068,11 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     entry = given.json()["data"]
     [grocery] = entry["funds"]
     assert grocery["kind"] == "grocery"
-    assert {each["name"]: each["cash"] for each in grocery["holders"]}["Maruf"] == (
-        "1500.00"
-    )
-    assert [(each["name"], each["left"]) for each in grocery["with_shoppers"]] == [
-        ("Hijam Shusil", "500.00")
-    ]
+    [maruf] = [each for each in grocery["holders"] if each["name"] == "Maruf"]
+    assert (maruf["cash"], maruf["locked"]) == ("2000.00", "500.00")
+    assert grocery["with_shoppers"] == []
     none = "0.00"
-    assert sorted(entry["spendable_by"], key=lambda each: each["grocery_fund"]) == [
-        {
-            "member_id": str(flat.hijam.id),
-            "grocery_fund": none,
-            "given": "500.00",
-            "home_fund": none,
-        },
+    assert entry["spendable_by"] == [
         {
             "member_id": str(flat.maruf.id),
             "grocery_fund": "1500.00",
