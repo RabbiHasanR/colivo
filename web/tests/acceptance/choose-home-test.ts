@@ -13,6 +13,10 @@ import {
   twoHomes,
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { roomsApi } from 'colivo-web/tests/helpers/rooms';
 import {
@@ -228,13 +232,14 @@ module('Acceptance | choose a home', function (hooks) {
     // THEN  Home's Home fund card reads ৳300, held by him
     worker.use(
       ...homesApi(undefined, { loggedIn: true }),
-      ...fundsApi([
-        groceryFund(),
-        homeFund({
-          total: '300.00',
-          holders: [holder(owner, '300.00', 'owner')],
+      homeSummaryApi(
+        homeSummary({
+          home_fund: {
+            total: '300.00',
+            holders: [{ name: 'Rabbi Hasan', cash: '300.00' }],
+          },
         }),
-      ]),
+      ),
     );
     await visit('/choose-home');
 

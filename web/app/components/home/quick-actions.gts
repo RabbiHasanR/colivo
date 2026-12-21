@@ -4,7 +4,6 @@ import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
-import type MealsService from '../../services/meals';
 import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import { fundOf } from '../../utils/funds';
@@ -20,7 +19,6 @@ type Holders = Array<{ id: string; can_spend: string }>;
  */
 export default class QuickActions extends Component {
   @service declare funds: FundsService;
-  @service declare meals: MealsService;
   @service declare members: MembersService;
   @service declare session: SessionService;
 
@@ -55,16 +53,6 @@ export default class QuickActions extends Component {
     this.adding = false;
   }
 
-  /**
-   * Saved: Home's stat cards read the month's meals again, which a confirmed
-   * save marked stale; a waiting one changes nothing, so the cache answers
-   * (B43).
-   */
-  @action async saved(): Promise<void> {
-    this.adding = false;
-    await this.meals.readMonth();
-  }
-
   <template>
     <Card aria-label="Quick actions" data-test-quick-actions>
       <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Quick actions</h2>
@@ -88,7 +76,7 @@ export default class QuickActions extends Component {
           @holders={{this.holders}}
           @homeHolders={{this.homeHolders}}
           @shoppers={{this.shoppers}}
-          @onSaved={{this.saved}}
+          @onSaved={{this.close}}
         />
       </FormDialog>
     {{/if}}

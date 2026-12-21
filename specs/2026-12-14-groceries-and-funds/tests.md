@@ -668,7 +668,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 - [x] T58.6 integration — `GET /api/v1/home/summary` answers 401 when nobody is logged in (a case of `test_endpoints_need_a_log_in`) ✅
 - [ ] T58.7 integration — 403 by role _(not selected: every role may read it)_
 - [ ] T58.8 integration — 422 _(not selected: it takes no input)_
-- [x] T58.9 web integration — I paid shows the total and "Fund ৳2,000 · Pocket ৳1,000", with " · ৳200 waiting" only while some waits; ৳0 is grey (loop over cases, owner and member)
+- [x] T58.9 web integration — I paid shows the total and "Fund ৳2,000 · Pocket ৳1,000", with " · ৳200 waiting" only while some waits; ৳0 is grey (loop over cases, owner and member) ✅
 - [x] T58.10 web acceptance — after confirming a meal session on Home, the cost per meal card shows the new summary
 
 ### B59 — Paid from always lists both funds

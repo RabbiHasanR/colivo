@@ -119,8 +119,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
     //       go Home, then open each again
     // THEN  each kind of data was read once (Home's open change and away
     //       requests, waiting entries and my rejected or deleted entries are
-    //       always read fresh, B88, B16, Phase 4 B3 and B44; Home, with its
-    //       funds and month's meals (B36), was opened once)
+    //       always read fresh, B88, B16, Phase 4 B3 and B44, as is Home's
+    //       summary, B58; Home, with its funds, was opened once)
     const reads: string[] = [];
     worker.use(
       loggedInAs('owner'),
@@ -156,8 +156,8 @@ module('Acceptance | WarpDrive cache', function (hooks) {
       'entries/waiting',
       'funds',
       'home',
+      'home/summary',
       'meal-change-requests',
-      'meals',
       'meals/today',
       'members',
       'rooms',

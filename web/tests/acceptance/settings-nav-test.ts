@@ -5,8 +5,6 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
   mealDefaultsApi,
-  mealMonth,
-  mealMonthApi,
   mealSessionsApi,
   todaysMealsApi,
 } from 'colivo-web/tests/helpers/meals';
@@ -25,6 +23,10 @@ import {
 } from 'colivo-web/tests/helpers/contacts';
 import { entryUpdatesApi } from 'colivo-web/tests/helpers/entries';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { publicMembersApi } from 'colivo-web/tests/helpers/members';
 import {
   homeRulesApi,
@@ -46,15 +48,15 @@ const PAGES = [
 module('Acceptance | settings nav', function (hooks) {
   setupApplicationTest(hooks);
   // Home reads today's meals, and Home rules the meal sessions (Phase 3);
-  // Home, the funds and the month's meals for its stat cards, and my
-  // rejected or deleted entries (Phase 4).
+  // Home, the funds, its stat cards' summary, and my rejected or deleted
+  // entries (Phase 4).
   setupMsw(
     hooks,
     todaysMealsApi(),
     ...mealSessionsApi(),
     ...mealDefaultsApi(),
     ...fundsApi([]),
-    mealMonthApi(mealMonth()),
+    homeSummaryApi(homeSummary()),
     entryUpdatesApi(),
   );
 

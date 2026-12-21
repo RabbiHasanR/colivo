@@ -10,7 +10,10 @@ import {
   notLoggedIn,
 } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
-import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
 import {
   type GroceryFields,
@@ -221,12 +224,12 @@ module('Acceptance | groceries', function (hooks) {
       .includesText('Rice, Oil, Chicken');
   });
 
-  test('the owner adds groceries from Home and its stat cards show the month read again', async function (assert) {
+  test('the owner adds groceries from Home and its stat cards show the summary read again', async function (assert) {
     // GIVEN the owner is on Home; no groceries are confirmed this month
     // WHEN  she adds ৳450 of groceries from Quick actions → Add groceries
     //       (saved confirmed)
-    // THEN  the month's meals are read again once, and the Groceries and
-    //       Cost per meal cards show them: ৳450 and ৳45
+    // THEN  the summary is read again once, and the Groceries and Cost per
+    //       meal cards show it: ৳450 and ৳45
     const log = requestLog();
     worker.use(
       log.handler,
@@ -249,8 +252,8 @@ module('Acceptance | groceries', function (hooks) {
 
     worker.use(
       log.handler,
-      mealMonthApi(
-        mealMonth({
+      homeSummaryApi(
+        homeSummary({
           groceries: '450.00',
           cost_per_meal: '45.00',
           billable_meals: '10',
@@ -267,8 +270,10 @@ module('Acceptance | groceries', function (hooks) {
     });
     await click('[data-test-save-groceries]');
 
-    const reads = (await log.sent()).filter((each) => each === 'GET meals');
-    assert.deepEqual(reads, ['GET meals'], 'the meals are read again once');
+    const reads = (await log.sent()).filter(
+      (each) => each === 'GET home/summary',
+    );
+    assert.deepEqual(reads, ['GET home/summary'], 'it is read again once');
     assert
       .dom('[data-test-stat="groceries"] [data-test-stat-value]')
       .hasText('৳450');

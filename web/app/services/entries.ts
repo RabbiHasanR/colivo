@@ -28,6 +28,7 @@ import type { Doc } from '../data/builders/request';
 import { placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
 import type FundsService from './funds';
+import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -47,6 +48,7 @@ export type {
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare funds: FundsService;
+  @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
   /** The month on Expenses: its entries, latest first, and its total (B6). */
@@ -168,13 +170,13 @@ export default class EntriesService extends Service {
     this.waiting = this.waiting.filter((each) => each.id !== id);
   }
 
-  /** Record groceries (B1, B2). */
+  /** Record groceries (B1, B2): Home's summary, if shown, is read again. */
   async saveGroceries(fields: GroceryFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<Entry>>(
       saveGroceries(fields),
     );
     const saved = content.data;
-    await this.fundsChanged(saved);
+    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
@@ -220,13 +222,14 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Record money put in the grocery fund (B16, B17): the funds list it.
+   * Record money put in the grocery fund (B16, B17): the funds list it, and
+   * Home's I paid counts it (B58).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<Entry>>(
       saveFundIn(fields),
     );
-    await this.funds.changed();
+    await Promise.all([this.funds.changed(), this.homeSummary.changed()]);
     return content.data;
   }
 

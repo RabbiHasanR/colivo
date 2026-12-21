@@ -1,9 +1,7 @@
 import Component from '@glimmer/component';
 import { service } from '@ember/service';
-import type FundsService from '../../services/funds';
-import type MealsService from '../../services/meals';
-import type SessionService from '../../services/session';
-import { fundOf, homeFundNote, isNone } from '../../utils/funds';
+import type HomeSummaryService from '../../services/home-summary';
+import { homeFundNote, isNone } from '../../utils/funds';
 import { mealCount } from '../../utils/meals';
 import { formatTaka } from '../../utils/money';
 import StatCard from './stat-card';
@@ -17,54 +15,43 @@ interface HomeStatsSignature {
 
 /**
  * Home's stat cards (colivo-design/web/WebHomeEmpty.html): the home fund,
- * the cost per meal and the month's groceries, as the API answers them
- * (B36), and what I put in the grocery fund (B51); bills wait for Phase 5.
+ * the cost per meal, the month's groceries (B36) and what I paid (B58), as
+ * the API's summary answers them; bills wait for Phase 5.
  */
 export default class HomeStats extends Component<HomeStatsSignature> {
-  @service declare funds: FundsService;
-  @service declare meals: MealsService;
-  @service declare session: SessionService;
+  @service declare homeSummary: HomeSummaryService;
 
   get homeFund(): string {
-    return fundOf(this.funds.shown, 'home')?.total ?? '0';
+    return this.homeSummary.shown?.home_fund.total ?? '0';
   }
 
   get homeFundNote(): string {
-    return homeFundNote(fundOf(this.funds.shown, 'home'));
+    return homeFundNote(this.homeSummary.shown?.home_fund);
   }
 
   get costPerMeal(): string | null {
-    return this.meals.month?.cost_per_meal ?? null;
+    return this.homeSummary.shown?.cost_per_meal ?? null;
   }
 
   get mealsNote(): string {
-    return `${mealCount(this.meals.month?.billable_meals ?? '0')} meals`;
+    return `${mealCount(this.homeSummary.shown?.billable_meals ?? '0')} meals`;
   }
 
   get groceries(): string {
-    return this.meals.month?.groceries ?? '0';
+    return this.homeSummary.shown?.groceries ?? '0';
   }
 
-  /** My row of the grocery fund's money put in this month, if any (B51). */
-  get myPutIn() {
-    const myId = this.session.me?.membership.id;
-    return fundOf(this.funds.shown, 'grocery')?.put_in_by.find(
-      (row) => row.member.id === myId,
-    );
+  get iPaid(): string {
+    return this.homeSummary.shown?.i_paid.total ?? '0';
   }
 
-  /** What I put in that counts: confirmed. */
-  get putIn(): string {
-    return this.myPutIn?.confirmed ?? '0';
-  }
-
-  /** "Grocery fund · December", and " · ৳200 waiting" while some waits. */
-  get putInNote(): string {
-    // The month's name alone, from "December 2026".
-    const month = this.args.month.split(' ')[0] ?? '';
-    const waiting = this.myPutIn?.waiting ?? '0';
+  /** "Fund ৳2,000 · Pocket ৳1,000", and " · ৳200 waiting" while some waits. */
+  get iPaidNote(): string {
+    const paid = this.homeSummary.shown?.i_paid;
+    const waiting = paid?.waiting ?? '0';
     return [
-      `Grocery fund · ${month}`,
+      `Fund ${formatTaka(paid?.fund ?? '0')}`,
+      `Pocket ${formatTaka(paid?.pocket ?? '0')}`,
       isNone(waiting) ? null : `${formatTaka(waiting)} waiting`,
     ]
       .filter(Boolean)
@@ -104,11 +91,11 @@ export default class HomeStats extends Component<HomeStatsSignature> {
         data-test-stat="groceries"
       />
       <StatCard
-        @label="I put in"
-        @value={{formatTaka this.putIn}}
-        @note={{this.putInNote}}
-        @empty={{isNone this.putIn}}
-        data-test-stat="put-in"
+        @label="I paid"
+        @value={{formatTaka this.iPaid}}
+        @note={{this.iPaidNote}}
+        @empty={{isNone this.iPaid}}
+        data-test-stat="i-paid"
       />
       <StatCard
         @label="Bills to pay"

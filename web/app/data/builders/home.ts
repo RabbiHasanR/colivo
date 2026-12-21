@@ -19,6 +19,21 @@ export function getSetup() {
   };
 }
 
+/** Home's stat cards (`GET /home/summary`), and what I paid this month. */
+export type HomeSummary = components['schemas']['HomeSummaryOut'];
+
+/**
+ * Home's summary. Never cached: nearly every save of money or meals changes
+ * it, so Home asks each time it opens (B58).
+ */
+export function getSummary() {
+  return {
+    url: apiUrl('home/summary'),
+    method: 'GET' as const,
+    cacheOptions: { [SkipCache]: true as const },
+  };
+}
+
 /** The home on Home & landlord (`HomeDetailsOut`), and what changes it. */
 export type HomeDetails = components['schemas']['HomeDetailsOut'];
 /** The home as a member sees it (B81). */
