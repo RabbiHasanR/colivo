@@ -65,6 +65,7 @@ import { monthEnd } from '../utils/months';
 type MonthChange = NonNullable<MealPlan['month']>;
 /** One cell of the grid. */
 type Cell = MealMonth['entries'][number];
+import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -279,6 +280,7 @@ function gridConfirmed(grid: MealMonth, confirmed: Confirmed) {
 
 /** Meals (Phase 3): today's meals on Home, and the meal grid. */
 export default class MealsService extends Service {
+  @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
   /**
@@ -479,24 +481,27 @@ export default class MealsService extends Service {
   /**
    * Confirm sessions of a date or a range (B19, B37). The grid shows the
    * answer's days and billable meals at once, and Home its sessions of
-   * today, with nothing read again.
+   * today; only Home's summary, if shown, is read again (B58).
    */
   async confirmMeals(fields: ConfirmFields): Promise<void> {
     const { content } = await this.store.request<Confirmed>(
       confirmMeals(fields),
     );
     this.showConfirmed(fields.served_on, content);
+    await this.homeSummary.changed();
   }
 
   /**
    * Undo a session's confirmation on a date (B38). The grid and Home show
-   * it waiting at once, and the billable meals without it.
+   * it waiting at once, and the billable meals without it; Home's summary,
+   * if shown, is read again (B58).
    */
   async undoConfirm(fields: UndoFields): Promise<void> {
     const { content } = await this.store.request<Confirmed>(
       undoConfirm(fields),
     );
     this.showConfirmed(fields.served_on, content);
+    await this.homeSummary.changed();
   }
 
   /**

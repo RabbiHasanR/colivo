@@ -652,6 +652,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 9. `choose-home-test.ts` › choosing a home shows its home fund on Home: the ৳300 comes from the summary.
 10. `away-days-test.ts` (what Home asks for when it opens) and `cache-test.ts` (the list of all reads): `home/summary`.
 11. `newHomeSetup` answers `GET home/summary`, so the other tests that open Home keep working.
+12. `confirm-meals-test.ts` › manager confirms today from Home, and `groceries-test.ts` › a member adds groceries and the owner confirms them on Home: a confirm on Home also sends `GET home/summary` (approved while building, 21 Dec 2026).
 
 ### B57 — The entry page lists what each source paid
 
@@ -669,7 +670,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 - [ ] T58.7 integration — 403 by role _(not selected: every role may read it)_
 - [ ] T58.8 integration — 422 _(not selected: it takes no input)_
 - [x] T58.9 web integration — I paid shows the total and "Fund ৳2,000 · Pocket ৳1,000", with " · ৳200 waiting" only while some waits; ৳0 is grey (loop over cases, owner and member) ✅
-- [x] T58.10 web acceptance — after confirming a meal session on Home, the cost per meal card shows the new summary
+- [x] T58.10 web acceptance — after confirming a meal session on Home, the cost per meal card shows the new summary ✅
 
 ### B59 — Paid from always lists both funds
 

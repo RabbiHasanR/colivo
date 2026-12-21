@@ -105,14 +105,18 @@ export default class EntriesService extends Service {
 
   /**
    * Confirm a waiting entry (B3): it counts from now, and the month on
-   * screen takes the answer's total (B37).
+   * screen takes the answer's total (B37). Home's summary, if shown, is
+   * read again (B58).
    */
   async confirm(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
     const confirmed = content.data;
     this.showOpened(confirmed);
     this.leaveWaiting(id);
-    await this.fundsChanged(confirmed);
+    await Promise.all([
+      this.fundsChanged(confirmed),
+      this.homeSummary.changed(),
+    ]);
     this.totalsChanged();
     this.showTotal(confirmed);
   }

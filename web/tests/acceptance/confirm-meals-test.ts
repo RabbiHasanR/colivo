@@ -2,6 +2,10 @@ import { module, test } from 'qunit';
 import { click, visit } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import {
+  homeSummary,
+  homeSummaryApi,
+} from 'colivo-web/tests/helpers/home-summary';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
@@ -114,8 +118,8 @@ module('Acceptance | confirm meals', function (hooks) {
     //       closed, dinner hasn't, both are waiting; Maruf's dinner is his
     //       default 1
     // WHEN  he presses Confirm today's meals in Today's meals
-    // THEN  one confirm of today with lunch and dinner is sent and nothing
-    //       read again; the status line names Hijam for both, the button
+    // THEN  one confirm of today with lunch and dinner is sent and only
+    //       Home's summary read again; the status line names Hijam for both, the button
     //       is gone and Maruf's dinner reads 1, no longer a default
     const sent: ConfirmFields[] = [];
     const maruf = todayMember(MARUF_ID, 'Maruf', ['1', '0'], ['1', '0'], '2');
@@ -166,7 +170,10 @@ module('Acceptance | confirm meals', function (hooks) {
 
     await click('[data-test-todays-meals] [data-test-confirm-all]');
 
-    assert.deepEqual(await log.sent(), ['POST meal-days/confirm']);
+    assert.deepEqual(await log.sent(), [
+      'POST meal-days/confirm',
+      'GET home/summary',
+    ]);
     assert.deepEqual(sent, [
       { served_on: TODAY, meal_session_ids: [LUNCH_ID, DINNER_ID] },
     ]);
@@ -177,5 +184,58 @@ module('Acceptance | confirm meals', function (hooks) {
       .dom('[data-test-todays-meals] [data-test-confirm-all]')
       .doesNotExist();
     assert.dom(`[data-test-meal="${MARUF_ID}:${DINNER_ID}"]`).hasText('1');
+  });
+
+  test("confirming today's meals on Home shows the new cost per meal", async function (assert) {
+    // GIVEN Hijam (manager) is on Home: today's 2 meals wait to be
+    //       confirmed, and ৳450 of groceries over 8 meals are ৳56.25 a meal
+    // WHEN  he presses Confirm today's meals; the home now has 10 meals
+    // THEN  the Cost per meal card shows the summary read again: ৳45, 10
+    //       meals
+    worker.use(
+      loggedInAs('manager', { id: HIJAM_ID }),
+      todaysMealsApi(
+        todaysMeals({
+          sessions: [
+            todaySession(LUNCH_ID, 'Lunch', '1'),
+            todaySession(DINNER_ID, 'Dinner', '1'),
+          ],
+          members: [
+            todayMember(HIJAM_ID, 'Hijam Shusil', ['1', '0'], ['1', '0'], '2'),
+            todayMember(MARUF_ID, 'Maruf', ['0', '0'], ['0', '0'], '0'),
+          ],
+          my_membership_id: HIJAM_ID,
+        }),
+      ),
+      homeSummaryApi(
+        homeSummary({ cost_per_meal: '56.25', billable_meals: '8' }),
+      ),
+      confirmMealsApi({
+        days: [LUNCH_ID, DINNER_ID].map((id) =>
+          mealDay(id, TODAY, {
+            confirmed_by: 'Hijam Shusil',
+            confirmed_at: '2026-11-21T14:35:00+06:00',
+          }),
+        ),
+        written: [],
+        billable: [],
+        billable_meals: '10',
+      }),
+    );
+    await visit('/');
+    worker.use(
+      homeSummaryApi(
+        homeSummary({ cost_per_meal: '45.00', billable_meals: '10' }),
+      ),
+    );
+
+    await click('[data-test-todays-meals] [data-test-confirm-all]');
+
+    assert
+      .dom('[data-test-stat="cost-per-meal"] [data-test-stat-value]')
+      .hasText('৳45');
+    assert
+      .dom('[data-test-stat="cost-per-meal"] [data-test-stat-note]')
+      .hasText('10 meals');
   });
 });
