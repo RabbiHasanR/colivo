@@ -245,9 +245,20 @@ nothing about where they are.
   note, status, who added it), overlap with stays and with other away
   days, and how a request for past days is answered.
 
-## Phase 4 — Groceries and the grocery fund ⏳ Not started
+## Phase 4 — Groceries and the grocery fund 🔎 Built, final manual check open
 
 `[backend] [web]`
+
+_As built (14–22 Dec 2026, `specs/2026-12-14-groceries-and-funds/`, groups
+1–16; groups 7–16 came from the manual checks): Expenses lists the month's
+groceries and its Funds tab shows each fund's cash, who holds it and what
+waits. Groceries are one amount or priced items, with a receipt, from the
+buyer's pocket, a fund they hold or money given, or one of these plus the
+pocket; the owner or a manager confirms a member's. Money goes in, out to a
+shopper, back and between holders, each step confirmed by whoever received
+it; the owner or a manager chooses fund keepers. Waiting groceries are
+edited, and groceries deleted, with a history. Meals shows the cost per meal,
+matching October 2026 to the paisa._
 
 After this phase, groceries are recorded with who paid and from where.
 
@@ -309,6 +320,12 @@ After this phase, groceries are recorded with who paid and from where.
   that load by themselves.
 - The **shopper confirms** money given; money someone else recorded as a
   member's is confirmed by **that member, then the holder**.
+
+### Manual check of group 15 (added 21 Dec 2026)
+
+- Money put in and groceries say **who added them**.
+- Each page of Expenses asks only for what it shows; Give money has a
+  "‹ Funds" link; logging out asks nothing more.
 
 ## Phase 5 — Bills, payments and confirmation ⏳ Not started
 
