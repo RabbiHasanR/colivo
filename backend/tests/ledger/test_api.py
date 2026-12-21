@@ -3085,3 +3085,44 @@ def test_giving_money_answers_the_funds_as_they_are_now(
             "home_fund": none,
         },
     ]
+
+
+def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Karim (manager of "Old Fort") holds ৳1,000 of Old Fort's grocery
+          fund, and Maruf ৳2,000 of Our Flat's
+    WHEN  Maruf reads Our Flat's entries
+    THEN  only his own ৳2,000 can be spent there
+    """
+    karim = member_of_old_fort(session)
+    karim.role = Role.MANAGER
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_fund = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    receipt = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+    put_in = FundInIn(
+        id=uuid.uuid7(),
+        fund_id=old_fort_fund.id,
+        holder_id=karim.id,
+        occurred_on=TODAY,
+        amount=Decimal("1000.00"),
+        receipt_id=receipt.id,
+    )
+    ledger.record_fund_in(session, karim, put_in, clock())
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries")
+
+    assert response.status_code == 200, response.text
+    assert [
+        (each["member_id"], each["grocery_fund"])
+        for each in response.json()["data"]["spendable_by"]
+    ] == [(str(flat.maruf.id), "2000.00")]

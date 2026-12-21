@@ -279,6 +279,18 @@ class SpendableOut(BaseModel):
     home_fund: Decimal
 
 
+class MemberSpendableOut(BaseModel):
+    """What a member can spend now of each shared source (B60).
+
+    Cash locked in a handover isn't counted.
+    """
+
+    member_id: uuid.UUID
+    grocery_fund: Decimal
+    given: Decimal
+    home_fund: Decimal
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -342,6 +354,8 @@ class EntriesOut(BaseModel):
     entries: list[EntryOut]
     # The month's confirmed groceries, whatever the page filters.
     total: Decimal
+    # What each member can spend now, for Add groceries; those with some (B60).
+    spendable_by: list[MemberSpendableOut]
 
 
 class HolderRole(StrEnum):

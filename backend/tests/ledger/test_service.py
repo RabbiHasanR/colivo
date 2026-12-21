@@ -4384,3 +4384,31 @@ def test_reading_a_months_entries_takes_the_same_queries_however_many(
         buy(buyers[number % 3], **(priced if number % 2 else {}))
 
     assert queries_of(session, read) == before
+
+
+def test_a_months_entries_say_what_each_member_can_spend(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund;
+          Shusil held ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not
+          confirmed yet; Hijam has nothing
+    WHEN  Maruf reads the month's entries
+    THEN  they say what each can spend from each source: Shusil ৳500, as the
+          cash handed over is locked; Hijam isn't listed
+    """
+    rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+    shusil = shusil_gave_maruf_500(session, flat, funds, clock)
+    sent = handover(funds.grocery.id, flat.rabbi)
+    service.record_handover(session, shusil, sent, clock())
+
+    month = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (each.member_id, each.grocery_fund, each.given, each.home_fund)
+        for each in month.spendable_by
+    ] == [
+        (flat.maruf.id, 0, 500, 0),
+        (flat.rabbi.id, 1700, 0, 300),
+        (shusil.id, 500, 0, 0),
+    ]

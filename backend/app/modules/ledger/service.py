@@ -87,6 +87,7 @@ from app.modules.ledger.schemas import (
     KeepersIn,
     LineOut,
     MemberRef,
+    MemberSpendableOut,
     PaidFrom,
     PaidOut,
     RejectIn,
@@ -1785,6 +1786,35 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
     )
 
 
+def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOut]:
+    """What each member can spend now from each shared source (B60).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The members with some, A to Z.
+    """
+    rows = session.exec(select(Fund).where(Fund.home_id == home_id))
+    funds = {fund.kind: fund.id for fund in rows}
+    grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
+    held = held_by_member(session, list(funds.values()))
+    given = given_by_member(session, list(funds.values()))
+    everyone = [
+        MemberSpendableOut(
+            member_id=member_id,
+            grocery_fund=held[grocery, member_id],
+            given=given[grocery, member_id],
+            home_fund=held[home, member_id],
+        )
+        for member_id in members_of(session, home_id)
+    ]
+    return [
+        each for each in everyone if each.grocery_fund + each.given + each.home_fund
+    ]
+
+
 def history_row(session: Session, change: ChangeLog) -> HistoryOut:
     """One change of an entry as its history shows it (B40, B41).
 
@@ -2192,4 +2222,5 @@ def month_entries(
         months=months,
         entries=entries_out(session, entries, viewer),
         total=confirmed_groceries(session, home.id, month),
+        spendable_by=spendable_by(session, home.id),
     )

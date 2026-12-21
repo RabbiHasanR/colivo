@@ -705,7 +705,7 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 
 ### B60 — Expenses doesn't ask for the funds
 
-- [x] T60.1 unit — `test_a_months_entries_say_what_each_member_can_spend` (cash locked in a handover isn't counted; a member with nothing isn't listed)
+- [x] T60.1 unit — `test_a_months_entries_say_what_each_member_can_spend` ✅ (cash locked in a handover isn't counted; a member with nothing isn't listed)
 - [x] T60.2 web acceptance — opening Expenses asks for the entries and the members, not the funds; opening Funds asks once; switching tabs asks for nothing more
 - [x] T60.3 web unit — going back to a month shows that month's funds
 - [ ] T60.4 web integration — Paid from from `@spendableBy` _(not selected: the four changed Add groceries tests cover it)_
@@ -742,4 +742,4 @@ Setup only: shared helpers gain the new fields, empty; tests that fake Home's re
 
 ### B35 — group 14: another home (404 scoping)
 
-- [x] T35.8 integration — cash held in another home is never in this home's `spendable_by`
+- [x] T35.8 integration — cash held in another home is never in this home's `spendable_by` ✅
