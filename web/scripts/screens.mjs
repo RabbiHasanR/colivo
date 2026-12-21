@@ -347,6 +347,20 @@ function moneyIn(id, on, who, holder, amount, status, changes = {}) {
     kind: 'fund_in',
     fund: 'grocery',
     holder: { id: holder[0], name: holder[1] },
+    waiting_for:
+      status === 'waiting' ? { id: holder[0], name: holder[1] } : null,
+    ...changes,
+  };
+}
+
+/** Cash given or handed over (groups 5 and 6), waiting (group 15). */
+function moving(id, kind, who, holder, amount, changes = {}) {
+  return {
+    ...grocery(id, '2026-12-12', null, who, amount, 'waiting'),
+    kind,
+    shared_from: 'held',
+    fund: 'grocery',
+    holder: { id: holder[0], name: holder[1] },
     ...changes,
   };
 }
@@ -1299,6 +1313,67 @@ const HANDING_FUNDS = [
   },
 ];
 
+/**
+ * Group 15, as the keeper Maruf sees it: he gave Hijam ৳100, Rabbi hands him
+ * ৳3,120 of the home fund and put ৳1,000 in, and Maruf recorded ৳500 of
+ * Hijam's that Rabbi got; all wait.
+ */
+const WAITING_FUNDS = [
+  {
+    ...API.funds[0],
+    holders: [
+      holder(HIJAM, 'manager', '0.00'),
+      holder(MARUF, 'keeper', '140.00', {
+        locked: '100.00',
+        can_spend: '40.00',
+        handing_to: [{ id: 'm2', name: 'Hijam Shusil' }],
+      }),
+      holder(RABBI, 'owner', '0.00'),
+    ],
+    put_in: [
+      moneyIn('w1', '2026-12-12', HIJAM, RABBI, '500.00', 'waiting', {
+        created_by: 'Maruf',
+        waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+        can_withdraw: true,
+      }),
+      moneyIn('w2', '2026-12-11', RABBI, MARUF, '1000.00', 'waiting', {
+        can_confirm: true,
+      }),
+      ...API.funds[0].put_in,
+    ],
+    waiting: [
+      moving('w3', 'give', HIJAM, MARUF, '100.00', {
+        waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+        can_withdraw: true,
+      }),
+    ],
+  },
+  {
+    ...API.funds[1],
+    waiting: [
+      moving('w4', 'handover', RABBI, MARUF, '3120.00', {
+        fund: 'home',
+        waiting_for: { id: 'm3', name: 'Maruf' },
+        can_confirm: true,
+      }),
+    ],
+  },
+];
+
+/** Money given to Maruf, and his own that Hijam recorded (group 15). */
+const ASKS_MARUF = [
+  moving('w5', 'give', MARUF, HIJAM, '500.00', {
+    created_by: 'Hijam Shusil',
+    waiting_for: { id: 'm3', name: 'Maruf' },
+    can_confirm: true,
+  }),
+  moneyIn('w6', '2026-12-12', MARUF, RABBI, '1000.00', 'waiting', {
+    created_by: 'Hijam Shusil',
+    waiting_for: { id: 'm3', name: 'Maruf' },
+    can_confirm: true,
+  }),
+];
+
 /** Maruf, as the owner reads him, still holding ৳1,140 (B32). */
 const MARUF_HOLDS = API.members.map((each) =>
   each.id === 'm3' ? { ...each, still_holds: '1140.00' } : each,
@@ -1443,6 +1518,23 @@ const PAGES = [
     loggedIn: true,
     height: 1400,
     api: { funds: HANDING_FUNDS },
+  },
+  // Phase 4, group 15: whose turn it is on the Funds tab, and what a member
+  // is asked to confirm on Home.
+  {
+    ...asMember('expenses-funds-waiting', '/expenses/funds'),
+    height: 1400,
+    api: { ...MEMBER, funds: WAITING_FUNDS },
+  },
+  {
+    ...asMember('home-asked-to-confirm', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': ASKS_MARUF },
+  },
+  {
+    ...asMember('reject-my-money', '/'),
+    api: { ...MEMBER, 'entries/waiting': ASKS_MARUF },
+    click: '[data-test-reject-entry="w6"]',
   },
   {
     name: 'member-deactivate-holds',
