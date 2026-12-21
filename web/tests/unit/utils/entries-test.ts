@@ -8,6 +8,7 @@ import {
   linesSum,
   paidFromText,
   paidFromValue,
+  paidParts,
   updateText,
   waitingText,
   type EntryFilters,
@@ -62,6 +63,65 @@ module('Unit | Utils | entries', function () {
       assert.deepEqual(
         rows.map((each) => each.id),
         kept,
+      );
+    });
+  }
+
+  const paid: Array<[string, Partial<Entry>, string[]]> = [
+    [
+      'the grocery fund and my pocket',
+      {
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'held',
+        fund: 'grocery',
+      },
+      ['Grocery fund 800.00', 'My pocket 440.00'],
+    ],
+    [
+      "money given and another buyer's pocket",
+      {
+        member: HIJAM,
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'given',
+        fund: 'grocery',
+      },
+      ['Grocery money given 800.00', "Hijam's pocket 440.00"],
+    ],
+    [
+      'the home fund alone',
+      {
+        pocket_part: '0.00',
+        shared_part: '1240.00',
+        shared_from: 'held',
+        fund: 'home',
+      },
+      ['Home fund 1240.00'],
+    ],
+    [
+      'my pocket alone',
+      {
+        member: { id: ME_ID, name: 'Rabbi Hasan' },
+        pocket_part: '1240.00',
+        shared_part: '0.00',
+      },
+      ['My pocket 1240.00'],
+    ],
+  ];
+  for (const [name, fields, parts] of paid) {
+    test(`an entry's parts say what each source paid (${name})`, function (assert) {
+      // GIVEN ৳1,240 of groceries paid from ${name}
+      // WHEN  what each source paid is listed
+      // THEN  it is ${parts.join(', ')}; a source that paid nothing isn't
+      const bought = entry({ amount: '1240.00', ...fields });
+
+      assert.deepEqual(
+        paidParts(bought, ME_ID).map(
+          ({ source, amount }) => `${source} ${amount}`,
+        ),
+        parts,
       );
     });
   }

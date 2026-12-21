@@ -78,6 +78,31 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.strictEqual(tab.location.href, viewUrl(RECEIPT_ID));
   });
 
+  test('the page lists what each source paid', async function (assert) {
+    // GIVEN I (Maruf) bought ৳1,240 of groceries: ৳800 from the grocery
+    //       fund I hold and ৳440 from my pocket
+    // WHEN  I open the entry
+    // THEN  under the amount it lists "Grocery fund ৳800" and "My pocket
+    //       ৳440"
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      amount: '1240.00',
+      pocket_part: '440.00',
+      shared_part: '800.00',
+      shared_from: 'held',
+      fund: 'grocery',
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert.deepEqual(texts('[data-test-entry-paid]'), [
+      'Grocery fund ৳800',
+      'My pocket ৳440',
+    ]);
+  });
+
   for (const { type, picture, pdf } of [
     { type: 'image/jpeg', picture: true, pdf: false },
     { type: 'application/pdf', picture: false, pdf: true },

@@ -16,6 +16,8 @@ import {
   historyText,
   itemsText,
   paidFromText,
+  paidParts,
+  type PaidPart,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
@@ -75,6 +77,11 @@ export default class EntryPage extends Component {
     if (!entry) return '';
     const paidFrom = paidFromText(entry, this.myId).toLowerCase();
     return `${formatDate(entry.occurred_on)} · bought by ${firstName(entry.member.name)} · paid from ${paidFrom}`;
+  }
+
+  /** What each source paid (B57). */
+  get paid(): PaidPart[] {
+    return this.entry ? paidParts(this.entry, this.myId) : [];
   }
 
   get myId(): string {
@@ -177,6 +184,16 @@ export default class EntryPage extends Component {
                   <p class="text-sm/normal text-ink-soft" data-test-entry-facts>
                     {{this.facts}}
                   </p>
+                  <ul class="flex flex-col gap-0.5 text-sm tabular-nums">
+                    {{#each this.paid as |part|}}
+                      <li class="flex gap-2" data-test-entry-paid>
+                        <span class="text-ink-soft">{{part.source}}</span>
+                        <span class="font-semibold">{{formatTaka
+                            part.amount
+                          }}</span>
+                      </li>
+                    {{/each}}
+                  </ul>
                   {{#if this.entry.lines.length}}
                     <ul class="flex flex-col text-sm tabular-nums">
                       {{#each this.entry.lines as |line|}}

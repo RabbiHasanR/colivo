@@ -655,8 +655,8 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 
 ### B57 — The entry page lists what each source paid
 
-- [x] T57.1 web unit — the source lines (loop over cases): a fund and the pocket give two lines, "My pocket" or "Rabbi's pocket"; money given; the home fund; one source gives one line
-- [x] T57.2 web integration — the page shows "Grocery fund ৳800" and "My pocket ৳440" under the amount
+- [x] T57.1 web unit — the source lines (loop over cases): a fund and the pocket give two lines, "My pocket" or "Rabbi's pocket"; money given; the home fund; one source gives one line ✅
+- [x] T57.2 web integration — the page shows "Grocery fund ৳800" and "My pocket ৳440" under the amount ✅
 
 ### B58 — Home's I paid card
 

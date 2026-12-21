@@ -240,6 +240,37 @@ export function paidFromText(entry: Row, myId: string): string {
   return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
 }
 
+/** What one source paid of an entry (B57). */
+export interface PaidPart {
+  source: string;
+  amount: string;
+}
+
+/**
+ * What each source paid of groceries, for the entry page (B57): the shared
+ * money first, then the buyer's pocket, "My pocket" when that is the person
+ * looking.
+ */
+export function paidParts(
+  entry: Row & { member: { name: string }; shared_part: string },
+  myId: string,
+): PaidPart[] {
+  const source = sourceOf(entry);
+  const pocket = {
+    source:
+      entry.member.id === myId
+        ? pocketText(true)
+        : `${firstName(entry.member.name)}'s pocket`,
+    amount: entry.pocket_part,
+  };
+  if (source === 'pocket') return [pocket];
+  const shared = {
+    source: SOURCE_WORDS[source] ?? source,
+    amount: entry.shared_part,
+  };
+  return Number(entry.pocket_part) > 0 ? [shared, pocket] : [shared];
+}
+
 /** An entry's Paid from as the form's value: "grocery_fund+pocket" (B41). */
 export function paidFromValue(entry: Row): string {
   const source = sourceOf(entry);
