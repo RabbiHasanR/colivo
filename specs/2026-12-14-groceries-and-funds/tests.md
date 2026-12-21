@@ -685,7 +685,7 @@ Tests that change (approved at Gate 2, 21 Dec 2026):
 Backend acceptance: `backend/tests/ledger/test_api.py::test_giving_money_answers_the_funds_as_they_are_now`
 Web acceptance: `web/tests/acceptance/one-request-test.ts` › putting money in shows the new cash with one request
 
-The backend acceptance test: GIVEN Shusil keeps the grocery fund and holds ৳2,000; WHEN she gives Maruf ৳500; THEN the answer's `funds` show her with ৳1,500 and Maruf with ৳500 left, and `spendable_by` says the same. The web acceptance test: the save sends one `POST` and no `GET`, and the Funds tab shows the new cash.
+The backend acceptance test: GIVEN Maruf keeps the grocery fund and holds ৳2,000; WHEN he gives Hijam ৳500; THEN the answer's `funds` show him with ৳1,500 and Hijam with ৳500 left, and `spendable_by` says the same. The web acceptance test: the save sends one `POST` and no `GET`, and the Funds tab shows the new cash.
 
 Agreed at the group 14 sketch (21 Dec 2026): the cash rule is written once, in the grouped sums, which the per-person cap reads under its lock; `LoadingCard` uses WarpDrive's `getPromiseState`; the placeholder (no design) is the card with its heading and soft grey bars, a stat card keeps its label; a card that can't load says "Couldn't load this." with **Try again**, the stat cards sharing one; cards that are often empty (the fund cards, Your entries) show no placeholder but do show the error; an answer that arrives after Home closed is ignored; reading another month marks the funds read before as out of date; a save's funds go on screen and the cached copy is marked out of date.
 

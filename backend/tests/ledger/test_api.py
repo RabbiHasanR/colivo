@@ -3036,3 +3036,52 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
         "pocket": "440.00",
         "waiting": "0.00",
     }
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a save answers with the changed funds"
+)
+def test_giving_money_answers_the_funds_as_they_are_now(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
+    WHEN  he gives Hijam ৳500 for groceries
+    THEN  the answer has the grocery fund as it is now: he holds ৳1,500 and
+          Hijam has ৳500 left; and the same as what each can spend
+    """
+    maruf_holds_2000(session, clock, flat, funds)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    given = client.post("/api/v1/entries/give", json=give_body(funds, flat.hijam))
+
+    assert given.status_code == 201, given.text
+    entry = given.json()["data"]
+    [grocery] = entry["funds"]
+    assert grocery["kind"] == "grocery"
+    assert {each["name"]: each["cash"] for each in grocery["holders"]}["Maruf"] == (
+        "1500.00"
+    )
+    assert [(each["name"], each["left"]) for each in grocery["with_shoppers"]] == [
+        ("Hijam Shusil", "500.00")
+    ]
+    none = "0.00"
+    assert sorted(entry["spendable_by"], key=lambda each: each["grocery_fund"]) == [
+        {
+            "member_id": str(flat.hijam.id),
+            "grocery_fund": none,
+            "given": "500.00",
+            "home_fund": none,
+        },
+        {
+            "member_id": str(flat.maruf.id),
+            "grocery_fund": "1500.00",
+            "given": none,
+            "home_fund": none,
+        },
+    ]
