@@ -823,3 +823,63 @@ Setup only: shared web helpers gain the new fields, empty.
 ### B35 — group 15: another home (404 scoping)
 
 - [ ] T35.9 integration — another home's give or money put in _(not selected: the existing 404 tests cover confirm, reject and give)_
+
+## Group 16 — Who added it, and requests only where needed
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_put_in_says_who_added_it_their_role_and_when`
+Web acceptance: `web/tests/acceptance/funds-test.ts` › reloading Funds asks only for the funds, and money put in says who added it
+
+The backend acceptance test: GIVEN Hijam, a manager, recorded ৳1,000 of Maruf's money that Shusil got; WHEN Maruf reads the funds; THEN that money put in says it was added by Hijam, a manager, and when.
+
+The web acceptance test: GIVEN the owner, and ৳1,000 of Maruf's that Hijam recorded; WHEN the owner opens `/expenses/funds` directly; THEN only `/me` and `/funds` are asked for, and the row says "Hijam · Manager" and the time.
+
+Agreed at the group 16 sketch (21 Dec 2026): the funds service says which month is on screen after a save; switching tabs asks for nothing new; after logging out the tab stays on log-in until a log-in or a reload; Give money's subtitle goes under its title, as on Hand over cash.
+
+Tests that change (approved with the sketch, 21 Dec 2026):
+
+1. `expenses-test.ts` › Expenses reads the funds only once the Funds tab opens…: a member's Groceries asks for no members.
+2. `funds-page-test.gts` › the Money put in row: gains Added by.
+3. `groceries-page-test.gts` › the headings: Bought by and Added by.
+4. `cache-test.ts` › log out, a 401 and a role change…: logs in again after the 401.
+
+Setup only: shared web helpers gain `created_by_role` and `created_at`.
+
+### B71 — Each page asks only for what it shows
+
+- [x] T71.1 web acceptance — opened directly, each page sends only its own requests (Groceries as the owner, Give money, Hand over cash, an entry)
+- [x] T71.2 web acceptance — Put money in reads the members when it opens, and Whose money lists them
+- [x] T71.3 web unit — a save on Funds, with no entries read and November on screen, reads November's funds again
+- [x] T71.4 web acceptance — after a role change found by a 403 on Groceries, its entries are read again
+- [ ] T71.5 web acceptance — a member's Groceries, and switching tabs _(not selected: changed test 1 covers both)_
+- [ ] T71.6 web acceptance — Funds opened directly _(not selected: the acceptance test covers it)_
+
+### B72 — The month picker
+
+- [x] T72.1 web unit — `monthsFrom` lists the first month to this month in the home's time zone (one month, across a new year, late on a month's last day in UTC)
+- [x] T72.2 web acceptance — Funds opened at `?month=2026-11-01` offers November and December, November chosen
+- [ ] T72.3 web acceptance — choosing a month and keeping it across tabs _(not selected: existing tests cover both)_
+
+### B73 — Back from Give money
+
+- [x] T73.1 web acceptance — "‹ Funds" on Give money opens Funds at the month chosen
+
+### B74 — Who added money put in
+
+- [x] T74.1 unit — `test_an_entry_says_the_role_its_recorder_has_now`
+- [ ] T74.2 web integration — the row's Added by _(not selected: changed test 2 covers it)_
+- [ ] T74.3 unit — the same number of queries _(not selected: the B62 tests cover it)_
+
+### B75 — Who added groceries
+
+- [x] T75.1 web integration — groceries Hijam added for Maruf say Maruf under Bought by and Hijam under Added by
+
+### B76 — No `/me` after logging out
+
+- [x] T76.1 web acceptance — Log out sends only the log-out request and shows log-in
+- [x] T76.2 web acceptance — a page's request answered 401 opens log-in with no `/me`
+- [ ] T76.3 web acceptance — logging in again after either _(not selected: `log-out-test.ts` and changed test 4 cover it)_
+- [ ] T76.4 web acceptance — opening the site logged out goes to log-in _(not selected: `access-test.ts` covers it)_
+
+### B35 — group 16: another home, permission and bad input
+
+- [ ] No new tests _(no new endpoint, input or permission)_
