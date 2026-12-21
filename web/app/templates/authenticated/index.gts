@@ -175,7 +175,7 @@ export default class HomeTemplate extends Component<{
           {{/if}}
           <LoadingCard @title="Needs you" @load={{this.readWaiting}}>
             {{#if this.needsYou}}
-              <NeedsYou />
+              <NeedsYou @runsHome={{model.runsHome}} />
             {{else}}
               <EmptyState
                 @title="All caught up"

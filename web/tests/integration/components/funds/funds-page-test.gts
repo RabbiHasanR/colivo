@@ -4,7 +4,14 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { owner } from 'colivo-web/tests/helpers/members';
-import { HIJAM, entry } from 'colivo-web/tests/helpers/entries';
+import {
+  type Entry,
+  HIJAM,
+  decideEntryApi,
+  entriesMonth,
+  entry,
+} from 'colivo-web/tests/helpers/entries';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   MARUF,
   SHUSIL,
@@ -447,5 +454,156 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     await render(<template><FundsPage /></template>);
 
     assert.dom('[data-test-spent="hijams"]').includesText('Rice, Oil, Chicken');
+  });
+
+  test('money put in says whose turn it is, with the buttons of whoever may use them', async function (assert) {
+    // GIVEN three of ৳1,000 wait: Hijam's money, which I recorded and may
+    //       withdraw; mine, waiting for me; and Rabbi's, waiting for Shusil,
+    //       which isn't mine to decide
+    // WHEN  I (Maruf) see the Funds tab
+    // THEN  they read "Waiting for Hijam" with Withdraw, "Waiting for you"
+    //       with Confirm and Reject, and "Waiting for Shusil" with nothing
+    const putIn = (fields: Partial<Entry>) =>
+      entry({
+        kind: 'fund_in',
+        amount: '1000.00',
+        pocket_part: '1000.00',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        ...fields,
+      });
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        put_in: [
+          putIn({
+            id: 'hijams',
+            member: HIJAM,
+            created_by: 'Maruf',
+            waiting_for: HIJAM,
+            can_withdraw: true,
+          }),
+          putIn({
+            id: 'mine',
+            waiting_for: keeper(MARUF),
+            created_by: 'Shusil',
+            can_confirm: true,
+          }),
+          putIn({
+            id: 'rabbis',
+            member: keeper(owner),
+            created_by: 'Rabbi Hasan',
+            waiting_for: keeper(SHUSIL),
+          }),
+        ],
+      }),
+      homeFund(),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    const row = (id: string) => `[data-test-put-in="${id}"]`;
+    assert
+      .dom(`${row('hijams')} [data-test-waiting]`)
+      .hasText('Waiting for Hijam');
+    assert.dom(`${row('hijams')} [data-test-withdraw-entry]`).exists();
+    assert.dom(`${row('mine')} [data-test-waiting]`).hasText('Waiting for you');
+    assert.dom(`${row('mine')} [data-test-confirm-entry]`).hasText('Confirm');
+    assert.dom(`${row('mine')} [data-test-reject-entry]`).hasText('Reject');
+    assert
+      .dom(`${row('rabbis')} [data-test-waiting]`)
+      .hasText('Waiting for Shusil');
+    assert.dom(`${row('rabbis')} button`).doesNotExist();
+  });
+
+  test('lists the money given and handed over still waiting; Withdraw takes its row away', async function (assert) {
+    // GIVEN Shusil gave Maruf ৳500 for groceries, and Hijam hands her
+    //       ৳1,000 of the home fund; both wait
+    // WHEN  Shusil sees the Funds tab, and withdraws the ৳500
+    // THEN  Waiting to be confirmed lists the give, "Waiting for Maruf" with
+    //       Withdraw, and the handover, "Waiting for you" with Confirm and
+    //       Not received; one withdraw is sent with no read, and only the
+    //       handover is left
+    const give = entry({
+      id: 'give',
+      kind: 'give',
+      amount: '500.00',
+      fund: 'grocery',
+      shared_from: 'held',
+      holder: keeper(SHUSIL),
+      note: null,
+      waiting_for: MARUF,
+      can_withdraw: true,
+    });
+    const handover = entry({
+      id: 'handover',
+      kind: 'handover',
+      amount: '1000.00',
+      fund: 'home',
+      shared_from: 'held',
+      member: HIJAM,
+      holder: keeper(SHUSIL),
+      note: null,
+      waiting_for: keeper(SHUSIL),
+      can_confirm: true,
+    });
+    const home = homeFund({ waiting: [handover] });
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      decideEntryApi({
+        ...give,
+        status: 'withdrawn',
+        funds: [groceryFund(), home],
+        spendable_by: [],
+      }),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: SHUSIL.name,
+    });
+    this.owner.lookup('service:entries').month = entriesMonth();
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({ waiting: [give] }),
+      home,
+    ];
+    await render(<template><FundsPage /></template>);
+
+    const row = (id: string) => `[data-test-waiting-move="${id}"]`;
+    assert
+      .dom('[data-test-waiting-moves] h2')
+      .hasText('Waiting to be confirmed');
+    assert
+      .dom(row('give'))
+      .hasText(
+        'Shusil gave Maruf ৳500 for groceries Waiting for Maruf Withdraw',
+      );
+    assert
+      .dom(row('handover'))
+      .hasText(
+        'Hijam Shusil hands over ৳1,000 of the home fund Waiting for you Confirm Not received',
+      );
+    await click('[data-test-withdraw-entry="give"]');
+
+    assert.deepEqual(await log.sent(), ['POST entries/give/withdraw']);
+    assert.dom(row('give')).doesNotExist();
+    assert.dom(row('handover')).exists();
+  });
+
+  test('with no money given or handed over waiting, there is no Waiting to be confirmed card', async function (assert) {
+    // GIVEN no give or handover waits
+    // WHEN  I see the Funds tab
+    // THEN  there is no Waiting to be confirmed card
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+
+    await render(<template><FundsPage /></template>);
+
+    assert.dom('[data-test-fund-card="in"]').exists();
+    assert.dom('[data-test-waiting-moves]').doesNotExist();
   });
 });

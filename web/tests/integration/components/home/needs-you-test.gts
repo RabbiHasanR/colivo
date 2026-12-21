@@ -6,6 +6,7 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { awayDay, changeRequest } from 'colivo-web/tests/helpers/meals';
 import {
   ENTRY_ID,
+  HIJAM,
   decideEntryApi,
   entry,
 } from 'colivo-web/tests/helpers/entries';
@@ -34,7 +35,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     this.owner.lookup('service:entries').waiting = [
       entry({ can_confirm: true }),
     ];
-    await render(<template><NeedsYou /></template>);
+    await render(<template><NeedsYou @runsHome={{true}} /></template>);
 
     assert.dom('[data-test-change-requests] h2').hasText('Needs you');
     assert.dom('[data-test-waiting]').hasText('3');
@@ -137,6 +138,107 @@ module('Integration | Component | home/needs-you', function (hooks) {
     await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+  });
+
+  test("a member's own meal and away requests aren't theirs to answer", async function (assert) {
+    // GIVEN Maruf (a member) asked to change a lunch and to be away, and was
+    //       given ৳500 for groceries
+    // WHEN  he sees Needs you
+    // THEN  it counts 1, the money given; neither request is listed
+    const meals = this.owner.lookup('service:meals');
+    meals.requests = [changeRequest()];
+    meals.awayRequests = [awayDay('away', '2026-12-18', '2026-12-19')];
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'give',
+        fund: 'grocery',
+        holder: HIJAM,
+        waiting_for: MARUF,
+        can_confirm: true,
+      }),
+    ];
+
+    await render(<template><NeedsYou /></template>);
+
+    assert.dom('[data-test-waiting]').hasText('1');
+    assert.dom('[data-test-change-request]').doesNotExist();
+    assert.dom('[data-test-away-request]').doesNotExist();
+  });
+
+  test('lists money given to me, with Confirm and Not received, which names the giver', async function (assert) {
+    // GIVEN Hijam Shusil gave Maruf ৳500 for groceries; Maruf is looking
+    // WHEN  he sees Needs you and presses Not received on it
+    // THEN  it reads "Hijam Shusil gave you ৳500 for groceries", with
+    //       Confirm; the dialog has "Money not received" chosen and says
+    //       Hijam Shusil sees the reason
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'give',
+        amount: '500.00',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'grocery',
+        holder: HIJAM,
+        note: null,
+        created_by: HIJAM.name,
+        waiting_for: MARUF,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil gave you ৳500 for groceries');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert
+      .dom(`[data-test-reject-entry="${ENTRY_ID}"]`)
+      .hasText('Not received');
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+    assert
+      .dom('[data-test-reject-line]')
+      .hasText(
+        'Nothing is counted. Hijam Shusil sees your reason on the entry.',
+      );
+  });
+
+  test('lists my money someone else recorded; Reject starts at "Amount doesn\'t match" and names them', async function (assert) {
+    // GIVEN Hijam Shusil recorded ৳1,000 of Maruf's money that Shusil got;
+    //       Maruf is looking
+    // WHEN  he sees Needs you and presses Reject on it
+    // THEN  it reads "Hijam Shusil recorded ৳1,000 you put in the grocery
+    //       fund", with Confirm; the dialog has "Amount doesn't match"
+    //       chosen and says Hijam Shusil sees the reason
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '1000.00',
+        pocket_part: '1000.00',
+        fund: 'grocery',
+        holder: keeper(SHUSIL),
+        note: null,
+        created_by: HIJAM.name,
+        waiting_for: MARUF,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil recorded ৳1,000 you put in the grocery fund');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+    await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+    assert.dom('[data-test-reject-reason="amount_mismatch"] input').isChecked();
+    assert
+      .dom('[data-test-reject-line]')
+      .hasText(
+        'Nothing is counted. Hijam Shusil sees your reason on the entry.',
+      );
   });
 
   test("a waiting grocery row's Details › opens the entry's page", async function (assert) {

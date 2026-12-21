@@ -52,8 +52,8 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   // GIVEN Rabbi signs up and creates "Funds Flat", with Shusil and Maruf
   //       (members) living there from today
   // WHEN  Rabbi makes Shusil a grocery fund keeper; Maruf puts ৳2,000 in
-  //       to Shusil, who confirms; Shusil gives Maruf ৳500; Maruf records
-  //       ৳420 of groceries from it and hands ৳80 back, which Shusil
+  //       to Shusil, who confirms; Shusil gives Maruf ৳500; Maruf
+  //       confirms it, records ৳420 of groceries from it and hands ৳80 back, which Shusil
   //       confirms; Rabbi confirms Maruf's groceries and today's lunch;
   //       Shusil hands the ৳1,580 left to Rabbi, who confirms, then takes
   //       Shusil's keeping away; Maruf adds priced items from Home's Quick
@@ -116,7 +116,9 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await shusil.locator('[data-test-save-give]').click();
   await given;
 
-  // Maruf spends ৳420 of it on groceries and hands the ৳80 left back.
+  // Maruf confirms it, spends ৳420 of it on groceries and hands the ৳80 left
+  // back.
+  await confirmOnHome(maruf, 'Shusil gave you ৳500 for groceries');
   await maruf.goto('/expenses');
   await maruf.locator('[data-test-groceries-paid-from]').selectOption('given');
   await maruf.locator('[data-test-groceries-amount]').fill('420');

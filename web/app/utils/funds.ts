@@ -37,15 +37,21 @@ export function sameIds(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * Under Put money in: who confirms it, by who got it (B16, B17). Money the
- * person looking got is theirs to confirm, so it is saved right away.
+ * Under Put money in: who confirms it, by whose money it is and who got it
+ * (B16, B17). Money the person looking got is theirs to confirm, so it is
+ * saved right away; someone else's is theirs to confirm first (B68), once
+ * when they also got it (B69).
  */
 export function moneyInConfirmsText(
+  giver: { id: string; name: string } | undefined,
   holder: { id: string; name: string } | undefined,
   myId: string,
 ): string {
   if (!holder) return 'The one who got it confirms it before it counts.';
   if (holder.id === myId) return 'Saved right away: you got it.';
+  if (giver && giver.id !== myId && giver.id !== holder.id) {
+    return `${firstName(giver.name)} confirms it first, then ${firstName(holder.name)}.`;
+  }
   return `${firstName(holder.name)} confirms it before it counts.`;
 }
 

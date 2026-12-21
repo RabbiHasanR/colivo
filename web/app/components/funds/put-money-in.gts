@@ -44,8 +44,9 @@ interface PutMoneyInSignature {
 
 /**
  * Put money in the grocery fund: the day, the amount, whose money it is
- * (B54), the holder who got it and a receipt (B16). It waits for that
- * holder, or is saved right away when that is me. Each new entry gets its
+ * (B54), the holder who got it and a receipt (B16). It waits for the member
+ * when it isn't my money (B68), then for that holder, or is saved right away
+ * when that is me. Each new entry gets its
  * own id, kept until it is saved.
  */
 export default class PutMoneyIn extends Component<PutMoneyInSignature> {
@@ -93,8 +94,9 @@ export default class PutMoneyIn extends Component<PutMoneyInSignature> {
   }
 
   get whoConfirms(): string {
+    const giver = this.args.members?.find((each) => each.id === this.giver);
     const holder = this.holders.find((each) => each.id === this.holderId);
-    return moneyInConfirmsText(holder, this.myId);
+    return moneyInConfirmsText(giver, holder, this.myId);
   }
 
   get fieldErrors(): Record<string, string[]> {

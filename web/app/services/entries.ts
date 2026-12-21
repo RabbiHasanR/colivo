@@ -252,7 +252,10 @@ export default class EntriesService extends Service {
     return content.data;
   }
 
-  /** Give a shopper grocery money (B25): it moves at once. */
+  /**
+   * Give a shopper grocery money (B25): it is locked with the giver until
+   * the shopper confirms it (B65).
+   */
   async give(fields: GiveFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       saveGive(fields),

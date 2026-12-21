@@ -102,6 +102,30 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     });
   });
 
+  test('says who confirms the money before they can spend it', async function (assert) {
+    // GIVEN Shusil (a keeper) holds ৳1,500 of the grocery fund
+    // WHEN  Give money shows, and she chooses Maruf
+    // THEN  it says the shopper confirms it before they can spend it, then
+    //       names Maruf
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = funds;
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-give-who-confirms]')
+      .hasText('The shopper confirms it before they can spend it.');
+    await fillIn('[data-test-give-shopper]', MARUF.id);
+
+    assert
+      .dom('[data-test-give-who-confirms]')
+      .hasText('Maruf confirms it before they can spend it.');
+  });
+
   test('after a give the form is empty, the figures are its answer, and the next give gets a new id', async function (assert) {
     // GIVEN Shusil holds ৳1,500 of the grocery fund; she gave Hijam ৳500
     // WHEN  the give is answered, and she gives Maruf ৳200 next

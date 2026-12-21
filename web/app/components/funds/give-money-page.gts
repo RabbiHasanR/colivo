@@ -97,12 +97,22 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     ];
   }
 
-  /** The shopper's first name once a shopper and amount are chosen. */
-  get chosen(): string | undefined {
+  /** The shopper's first name, once one is chosen. */
+  get shopper(): string | undefined {
     const shopper = this.args.members?.find(
       (each) => each.id === this.shopperId,
     );
-    return shopper && this.amount ? firstName(shopper.name) : undefined;
+    return shopper && firstName(shopper.name);
+  }
+
+  /** The shopper's first name once a shopper and amount are chosen. */
+  get chosen(): string | undefined {
+    return this.amount ? this.shopper : undefined;
+  }
+
+  /** The give stays with me, locked, until they confirm it (B65). */
+  get whoConfirms(): string {
+    return `${this.shopper ?? 'The shopper'} confirms it before they can spend it.`;
   }
 
   /** "Give ৳500 to Maruf" once both are chosen. */
@@ -220,6 +230,10 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
                 data-test-save-give
               >{{this.giveLabel}}</Button>
             </div>
+            <p
+              class="text-[13px] text-muted"
+              data-test-give-who-confirms
+            >{{this.whoConfirms}}</p>
           </Stack>
         </form>
       </Card>

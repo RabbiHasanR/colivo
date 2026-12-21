@@ -18,18 +18,26 @@ const isGroceries = (entry: { kind: string }): boolean =>
   entry.kind === 'grocery';
 
 /**
- * Needs you on Home, for the owner and managers
- * (colivo-design/web/WebManagerHome.html): members' meal and away requests
- * (B89, B16) and the entries waiting for them to confirm (B3), counted
- * together.
+ * Needs you on Home (colivo-design/web/WebManagerHome.html): the entries
+ * waiting for me to confirm (B3), and for the owner and managers members'
+ * meal and away requests too (B89, B16), counted together.
  */
-export default class NeedsYou extends Component {
+export default class NeedsYou extends Component<{
+  Args: {
+    /** Whether they are the owner or a manager. */
+    runsHome?: boolean;
+  };
+}> {
   @service declare entries: EntriesService;
   @service declare meals: MealsService;
 
+  /** A member's own requests are listed on Meals, not here to answer. */
   get waiting(): number {
     const { requests, awayRequests } = this.meals;
-    return requests.length + awayRequests.length + this.entries.waiting.length;
+    const forStaff = this.args.runsHome
+      ? requests.length + awayRequests.length
+      : 0;
+    return forStaff + this.entries.waiting.length;
   }
 
   <template>
@@ -38,7 +46,9 @@ export default class NeedsYou extends Component {
         <h2 class="font-sans text-base font-semibold">Needs you</h2>
         <Tag @tone="brown" data-test-waiting>{{this.waiting}}</Tag>
       </div>
-      <RequestRows />
+      {{#if @runsHome}}
+        <RequestRows />
+      {{/if}}
       {{#each this.entries.waiting as |entry|}}
         <div
           class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"

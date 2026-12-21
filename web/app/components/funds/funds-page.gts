@@ -5,10 +5,11 @@ import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
+import type { Entry } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
-import { itemsText } from '../../utils/entries';
+import { itemsText, waitingForText, waitingText } from '../../utils/entries';
 import {
   fundOf,
   givenText,
@@ -26,6 +27,7 @@ import {
 } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { firstName } from '../../utils/names';
+import EntryActions from '../expenses/entry-actions';
 import ExpensesTabs from '../expenses/expenses-tabs';
 import StatCard from '../home/stat-card';
 import Button, { buttonClasses } from '../ui/button';
@@ -78,6 +80,11 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   get home(): Fund | undefined {
     return fundOf(this.funds.shown, 'home');
+  }
+
+  /** Both funds' gives and handovers not confirmed yet (B65). */
+  get waitingMoves(): Entry[] {
+    return (this.funds.shown ?? []).flatMap((fund) => fund.waiting);
   }
 
   get homeTotal(): string {
@@ -187,6 +194,27 @@ export default class FundsPage extends Component<FundsPageSignature> {
         </div>
         <div class="flex flex-wrap items-start gap-4">
           <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
+            {{#if this.waitingMoves.length}}
+              <Card class="flex min-w-0 flex-col" data-test-waiting-moves>
+                <h2
+                  class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold"
+                >
+                  Waiting to be confirmed
+                </h2>
+                {{#each this.waitingMoves key="id" as |move|}}
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-2 border-t border-divider px-4 py-2.5"
+                    data-test-waiting-move={{move.id}}
+                  >
+                    <span class="text-sm">{{waitingText move}}</span>
+                    <span class="flex flex-wrap items-center gap-2">
+                      <Tag @tone="amber">{{waitingForText move}}</Tag>
+                      <EntryActions @entry={{move}} />
+                    </span>
+                  </div>
+                {{/each}}
+              </Card>
+            {{/if}}
             <Card
               class="flex min-w-0 flex-col overflow-hidden"
               aria-label="Money put in"
@@ -215,10 +243,15 @@ export default class FundsPage extends Component<FundsPageSignature> {
                         </th>
                         <td class={{CELL}}>{{firstName entry.member.name}}</td>
                         <td class={{CELL}}>
-                          {{creditedTo entry}}
-                          {{#if (isWaiting entry)}}
-                            <Tag @tone="amber" data-test-waiting>Waiting</Tag>
-                          {{/if}}
+                          <span class="flex flex-wrap items-center gap-2">
+                            {{creditedTo entry}}
+                            {{#if (isWaiting entry)}}
+                              <Tag @tone="amber" data-test-waiting>
+                                {{waitingForText entry}}
+                              </Tag>
+                              <EntryActions @entry={{entry}} />
+                            {{/if}}
+                          </span>
                         </td>
                         <td class="{{CELL}} text-right text-primary">
                           {{takaIn entry.amount}}

@@ -140,4 +140,51 @@ module('Integration | Component | funds/put-money-in', function (hooks) {
       [[SHUSIL.id, owner.id]],
     );
   });
+
+  for (const [whose, giver, holderId, words] of [
+    ['my money', HIJAM.id, SHUSIL.id, 'Shusil confirms it before it counts.'],
+    [
+      "someone else's",
+      MARUF.id,
+      SHUSIL.id,
+      'Maruf confirms it first, then Shusil.',
+    ],
+    [
+      "someone else's, who also got it",
+      SHUSIL.id,
+      SHUSIL.id,
+      'Shusil confirms it before it counts.',
+    ],
+    [
+      "someone else's, that I got",
+      MARUF.id,
+      HIJAM.id,
+      'Saved right away: you got it.',
+    ],
+  ] as const) {
+    test(`says who confirms ${whose}`, async function (assert) {
+      // GIVEN Hijam (a manager) and Shusil hold the grocery fund; Hijam is
+      //       looking
+      // WHEN  he chooses whose money it is and who got it: ${whose}
+      // THEN  the form says "${words}"
+      this.owner.lookup('service:session').me = me('manager', {
+        id: HIJAM.id,
+        name: HIJAM.name,
+      });
+      const members = [HIJAM, MARUF, SHUSIL];
+      const held = groceryFund({
+        holders: [holder(HIJAM, '0.00', 'manager'), holder(SHUSIL)],
+      });
+      await render(
+        <template>
+          <PutMoneyIn @fund={{held}} @members={{members}} @onClose={{noop}} />
+        </template>,
+      );
+
+      await fillIn('[data-test-whose-money]', giver);
+      await click(`[data-test-who-got-it="${holderId}"]`);
+
+      assert.dom('[data-test-fund-in-who-confirms]').hasText(words);
+    });
+  }
 });

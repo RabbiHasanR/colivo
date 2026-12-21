@@ -25,9 +25,10 @@ export default class EntryActions extends Component<{
   /** Why the API refused the last action, if it did (B10). */
   @tracked refused: string | null = null;
 
-  /** Cash handed over is refused as never received (B34, B28). */
+  /** Cash given or handed over is refused as never received (B28, B34, B65). */
   get rejectLabel(): string {
-    return this.args.entry.kind === 'handover' ? 'Not received' : 'Reject';
+    const { kind } = this.args.entry;
+    return kind === 'give' || kind === 'handover' ? 'Not received' : 'Reject';
   }
 
   /** Send an action; a refusal (403, 404, 409) shows on the row. */

@@ -401,13 +401,10 @@ module('Unit | Service | entries', function (hooks) {
     // GIVEN Expenses shows December, where only Shusil can spend: ৳2,000 of
     //       the grocery fund
     // WHEN  he gives Maruf ৳500 of it
-    // THEN  only the give is sent; the month says Maruf can spend ৳500 of
-    //       money given and Shusil ৳1,500 of the fund
+    // THEN  only the give is sent; the month says Shusil can spend ৳1,500 of
+    //       the fund, and Maruf nothing until he confirms it
     const log = requestLog();
-    const now = [
-      spends(MARUF, { given: '500.00' }),
-      spends(SHUSIL, { grocery_fund: '1500.00' }),
-    ];
+    const now = [spends(SHUSIL, { grocery_fund: '1500.00' })];
     worker.use(
       log.handler,
       entriesApi(

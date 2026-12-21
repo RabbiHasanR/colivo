@@ -87,15 +87,42 @@ export function whoConfirmsText(role: string | undefined): string {
 }
 
 /**
- * A waiting entry on Needs you: "Maruf · ৳450 · Potatoes, onions, eggs"
- * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18); a
- * hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
+ * Whose turn it is to confirm money put in, given or handed over (B67):
+ * "Waiting for Maruf", or "Waiting for you" when it is mine.
+ */
+export function waitingForText(entry: {
+  waiting_for: { name: string } | null;
+  can_confirm: boolean;
+}): string {
+  if (entry.can_confirm) return 'Waiting for you';
+  return `Waiting for ${firstName(entry.waiting_for?.name ?? '')}`;
+}
+
+/** Whether money put in waits for the member whose money it is (B68). */
+function waitsForItsMember(entry: {
+  kind: string;
+  member: { id: string };
+  waiting_for: { id: string } | null;
+}): boolean {
+  return entry.kind === 'fund_in' && entry.waiting_for?.id === entry.member.id;
+}
+
+/**
+ * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or
+ * "Hijam Shusil recorded ৳1,000 you put in the grocery fund" while it asks
+ * me about my own (B68); money given, "Hijam Shusil gave you ৳500 for
+ * groceries", or who got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
  * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
  */
 export function waitingText(entry: {
   kind: string;
-  member: { name: string };
+  member: { id: string; name: string };
+  holder: { name: string } | null;
+  created_by: string;
+  waiting_for: { id: string } | null;
+  can_confirm: boolean;
   amount: string;
   note: string | null;
   lines: ReadonlyArray<{ name: string }>;
@@ -105,6 +132,13 @@ export function waitingText(entry: {
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
+  if (waitsForItsMember(entry)) {
+    return `${entry.created_by} recorded ${amount} you put in the grocery fund`;
+  }
+  if (entry.kind === 'give') {
+    const shopper = entry.can_confirm ? 'you' : name;
+    return `${entry.holder?.name} gave ${shopper} ${amount} for groceries`;
+  }
   if (entry.kind === 'fund_in') {
     return `${name} put ${amount} in the grocery fund`;
   }
@@ -130,13 +164,17 @@ export const REJECT_REASONS = [
 ] as const;
 
 /**
- * The reason a rejection starts at: money put in or handed back that never
- * arrived, or groceries whose amount doesn't match (B3, B18, B28).
+ * The reason a rejection starts at: money that never arrived, or groceries
+ * and my own money put in whose amount doesn't match (B3, B18, B28, B68).
  */
-export function firstRejectReason(
-  kind: string,
-): (typeof REJECT_REASONS)[number]['value'] {
-  return kind === 'grocery' ? 'amount_mismatch' : 'not_received';
+export function firstRejectReason(entry: {
+  kind: string;
+  member: { id: string };
+  waiting_for: { id: string } | null;
+}): (typeof REJECT_REASONS)[number]['value'] {
+  return entry.kind === 'grocery' || waitsForItsMember(entry)
+    ? 'amount_mismatch'
+    : 'not_received';
 }
 
 /** The reasons to delete groceries, in the dialog's order (FR-96). */
@@ -461,9 +499,10 @@ function recordedText(entry: {
     : `${who} added groceries for you ${amount}`;
 }
 
-/** An entry's kind in Your entries: groceries, money put in, a handover. */
+/** An entry's kind in Your entries: groceries, money put in, money given. */
 function updateWords(entry: { kind: string; shared_from: string | null }) {
   if (entry.kind === 'fund_in') return 'money put in';
+  if (entry.kind === 'give') return 'money given';
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
     return 'hand-back';
   }

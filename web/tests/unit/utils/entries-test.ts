@@ -440,8 +440,8 @@ module('Unit | Utils | entries', function () {
   });
 
   test('updateText says who rejected or deleted my entry, what it was and why', function (assert) {
-    // GIVEN my groceries, money put in, a handover and a hand-back, rejected
-    //       or deleted by someone else
+    // GIVEN my groceries, money put in, money given, a handover and a
+    //       hand-back, rejected or deleted by someone else
     // WHEN  Home's Your entries writes them
     // THEN  each names who decided, what it was with its amount, and the
     //       reason
@@ -473,6 +473,16 @@ module('Unit | Utils | entries', function () {
           reject_reason: 'not_received',
         }),
         text: 'Hijam rejected your money put in ৳1,000 · Money not received',
+      },
+      {
+        entry: rejected({
+          kind: 'give',
+          amount: '500.00',
+          fund: 'grocery',
+          shared_from: 'held',
+          reject_reason: 'not_received',
+        }),
+        text: 'Hijam rejected your money given ৳500 · Money not received',
       },
       {
         entry: rejected({

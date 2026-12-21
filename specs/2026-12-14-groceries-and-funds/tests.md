@@ -777,9 +777,9 @@ Setup only: shared web helpers gain the new fields, empty.
 - [x] T65.3 unit — `test_not_received_or_withdrawn_money_given_goes_back_to_the_giver` ✅ (parametrised)
 - [x] T65.4 unit — `test_only_the_shopper_confirms_money_given` ✅ (the giver, the owner: 403)
 - [x] T65.5 unit — `test_a_fund_lists_its_gives_and_handovers_still_waiting` ✅ (any month; decided ones leave the list)
-- [x] T65.6 web integration — Needs you says "Hijam Shusil gave you ৳500 for groceries", with Confirm and Not received; the reject dialog names Hijam
-- [x] T65.7 web integration — the Waiting to be confirmed card lists gives and handovers; Withdraw takes the row away with no read; no card when nothing waits
-- [x] T65.8 web integration — Give money says who confirms, before and after a shopper is chosen
+- [x] T65.6 web integration — Needs you says "Hijam Shusil gave you ৳500 for groceries", with Confirm and Not received; the reject dialog names Hijam ✅
+- [x] T65.7 web integration — the Waiting to be confirmed card lists gives and handovers; Withdraw takes the row away with no read; no card when nothing waits ✅
+- [x] T65.8 web integration — Give money says who confirms, before and after a shopper is chosen ✅
 - [ ] T65.9 unit — two gives at once _(not selected: an existing test covers it)_
 
 ### B66 — Not spendable before confirming
@@ -790,7 +790,7 @@ Setup only: shared web helpers gain the new fields, empty.
 ### B67 — Who it waits for
 
 - [x] T67.1 unit — `test_a_waiting_entry_says_who_it_waits_for` ✅ (parametrised; none once decided)
-- [x] T67.2 web integration — money put in says "Waiting for Maruf", or "Waiting for you" with Confirm and Reject; its sender has Withdraw
+- [x] T67.2 web integration — money put in says "Waiting for Maruf", or "Waiting for you" with Confirm and Reject; its sender has Withdraw ✅
 
 ### B68 — Someone else's money: the member, then the holder
 
@@ -801,8 +801,8 @@ Setup only: shared web helpers gain the new fields, empty.
 - [x] T68.5 unit — `test_the_sender_withdraws_it_until_the_holder_confirms` ✅
 - [x] T68.6 unit — `test_money_i_am_asked_to_confirm_is_not_on_my_updates` ✅
 - [x] T68.7 unit — `test_only_money_put_in_has_a_members_confirmation` ✅ (CHECK)
-- [x] T68.8 web integration — Needs you says "Hijam Shusil recorded ৳1,000 you put in the grocery fund"; Reject starts at "Amount doesn't match" and names Hijam
-- [x] T68.9 web integration — Put money in says who confirms (my money, someone else's, theirs when they also got it, money I got)
+- [x] T68.8 web integration — Needs you says "Hijam Shusil recorded ৳1,000 you put in the grocery fund"; Reject starts at "Amount doesn't match" and names Hijam ✅
+- [x] T68.9 web integration — Put money in says who confirms (my money, someone else's, theirs when they also got it, money I got) ✅
 
 ### B69 — Only who is needed is asked
 
@@ -818,7 +818,7 @@ Setup only: shared web helpers gain the new fields, empty.
 
 ### Fix — a member's Needs you
 
-- [x] TF.1 web integration — a member's own meal request isn't listed with Approve and Decline
+- [x] TF.1 web integration — a member's own meal request isn't listed with Approve and Decline ✅
 
 ### B35 — group 15: another home (404 scoping)
 

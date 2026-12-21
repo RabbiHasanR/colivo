@@ -47,12 +47,13 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
 
   readonly reasons = REJECT_REASONS;
 
-  @tracked reason: RejectReason = firstRejectReason(this.args.entry.kind);
+  @tracked reason: RejectReason = firstRejectReason(this.args.entry);
   @tracked note = '';
   @tracked refusal: Refusal | null = null;
 
+  /** Who recorded it, and so hears why it was rejected. */
   get sender(): string {
-    return this.args.entry.member.name;
+    return this.args.entry.created_by;
   }
 
   @action choose(reason: RejectReason): void {
