@@ -167,7 +167,8 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                 <tr>
                   <th scope="col" class={{HEAD}}>Date</th>
                   <th scope="col" class={{HEAD}}>Items</th>
-                  <th scope="col" class={{HEAD}}>By</th>
+                  <th scope="col" class={{HEAD}}>Bought by</th>
+                  <th scope="col" class={{HEAD}}>Added by</th>
                   <th scope="col" class={{HEAD}}>Paid from</th>
                   <th scope="col" class="{{HEAD}} text-right">Amount</th>
                   <th scope="col" class={{HEAD}}>Status</th>
@@ -189,7 +190,12 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                         class="hover:underline"
                         data-test-entry-link
                       >{{itemsText entry}}</LinkTo></td>
-                    <td class={{CELL}}>{{firstName entry.member.name}}</td>
+                    <td class={{CELL}} data-test-bought-by>{{firstName
+                        entry.member.name
+                      }}</td>
+                    <td class={{CELL}} data-test-added-by>{{firstName
+                        entry.created_by
+                      }}</td>
                     <td class={{CELL}}>{{this.paidFrom entry}}</td>
                     <td class="{{CELL}} text-right">{{formatTaka
                         entry.amount
@@ -210,7 +216,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     data-test-entries-total
                   >
                     <td></td>
-                    <td class={{CELL}} colspan="3">{{this.monthName}} total</td>
+                    <td class={{CELL}} colspan="4">{{this.monthName}} total</td>
                     <td class="{{CELL}} text-right">{{formatTaka
                         this.entries.month.total
                       }}</td>

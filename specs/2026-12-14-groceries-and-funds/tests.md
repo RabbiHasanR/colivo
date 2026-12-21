@@ -840,6 +840,7 @@ Tests that change (approved with the sketch, 21 Dec 2026):
 1. `expenses-test.ts` › Expenses reads the funds only once the Funds tab opens…: a member's Groceries asks for no members.
 2. `funds-page-test.gts` › the Money put in row: gains Added by.
 3. `groceries-page-test.gts` › the headings: Bought by and Added by.
+4. `groceries-page-test.gts` › spends from the grocery fund…: Paid from is now the 5th cell (approved 22 Dec 2026).
 
 `cache-test.ts` was approved to change too; it didn't need to.
 
@@ -872,7 +873,7 @@ Setup only: shared web helpers gain `created_by_role` and `created_at`.
 
 ### B75 — Who added groceries
 
-- [x] T75.1 web integration — groceries Hijam added for Maruf say Maruf under Bought by and Hijam under Added by
+- [x] T75.1 web integration — groceries Hijam added for Maruf say Maruf under Bought by and Hijam under Added by ✅
 
 ### B76 — No `/me` after logging out
 
