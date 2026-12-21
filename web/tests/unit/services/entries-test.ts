@@ -5,6 +5,8 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
 import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
+import { todayIn } from 'colivo-web/utils/dates';
+import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
 import {
   ENTRY_ID,
   HIJAM,
@@ -22,6 +24,7 @@ import {
   groceryEdit,
   historyRow,
   saveFundInApi,
+  saveGiveApi,
   saveGroceriesApi,
   saveHandoverApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -53,6 +56,12 @@ const hijams = entry({
   pocket_part: '620.00',
   member: HIJAM,
   status: 'confirmed',
+});
+
+/** The answer's part about the funds: the grocery fund, changed. */
+const changedFunds = (fields: Parameters<typeof groceryFund>[0] = {}) => ({
+  funds: [groceryFund(fields)],
+  spendable_by: [],
 });
 
 module('Unit | Service | entries', function (hooks) {
@@ -212,7 +221,10 @@ module('Unit | Service | entries', function (hooks) {
     worker.use(
       log.handler,
       ...fundsApi(),
-      saveFundInApi((fields) => entry({ id: fields.id, kind: 'fund_in' })),
+      saveFundInApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        ...changedFunds(),
+      })),
     );
     const funds = this.owner.lookup('service:funds');
     await funds.list();
@@ -233,13 +245,17 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(sent, ['POST entries/fund-in']);
     assert.deepEqual(await log.sent(), ['GET funds']);
   });
+
   /** Maruf's ৳450 of groceries, all from the grocery fund. */
-  const fromTheFund = entry({
-    pocket_part: '0.00',
-    shared_part: '450.00',
-    shared_from: 'held',
-    fund: 'grocery',
-  });
+  const fromTheFund = {
+    ...entry({
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: 'grocery',
+    }),
+    ...changedFunds(),
+  };
   const moves = [
     // [what is done, the entry answered, its request, the funds read again]
     [
@@ -307,55 +323,138 @@ module('Unit | Service | entries', function (hooks) {
     });
   }
 
-  test('confirming money put in while the funds show reads them again once, with the new cash', async function (assert) {
-    // GIVEN Shusil's Home shows the grocery fund: he holds ৳140, and Maruf's
-    //       ৳2,000 put in waits for him
+  test('confirming money put in while the funds show puts the answer on screen, with no read', async function (assert) {
+    // GIVEN Shusil's Home shows the grocery fund, where he holds ৳140, and
+    //       the home fund; Maruf's ৳2,000 put in today waits for him
     // WHEN  he confirms it
-    // THEN  the confirm is sent, then the funds are read once; they show
-    //       that he holds ৳2,140
+    // THEN  only the confirm is sent; the grocery fund shows that he holds
+    //       ৳2,140, and the home fund is still there
     const log = requestLog();
-    const fundWith = (cash: string) => [
-      groceryFund({ holders: [holder(SHUSIL, cash)] }),
-      homeFund(),
-    ];
     worker.use(
       log.handler,
-      ...fundsApi(fundWith('140.00')),
-      decideEntryApi(
-        entry({
+      ...fundsApi([
+        groceryFund({ holders: [holder(SHUSIL, '140.00')] }),
+        homeFund(),
+      ]),
+      decideEntryApi({
+        ...entry({
           kind: 'fund_in',
+          occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
           amount: '2000.00',
           pocket_part: '2000.00',
           fund: 'grocery',
           holder: keeper(SHUSIL),
           status: 'confirmed',
         }),
-      ),
+        ...changedFunds({ holders: [holder(SHUSIL, '2140.00')] }),
+      }),
     );
     const funds = this.owner.lookup('service:funds');
     funds.show(await funds.list());
-    worker.use(log.handler, ...fundsApi(fundWith('2140.00')));
     log.clear();
 
     await entriesService(this.owner).confirm(ENTRY_ID);
 
-    assert.deepEqual(await log.sent(), [
-      `POST entries/${ENTRY_ID}/confirm`,
-      'GET funds',
-    ]);
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.strictEqual(funds.shown?.[0]?.holders[0]?.cash, '2140.00');
+    assert.strictEqual(funds.shown?.[1]?.kind, 'home');
   });
+
+  test('with another month on screen, a save has its funds read again once', async function (assert) {
+    // GIVEN Expenses shows November, its entries and funds
+    // WHEN  Maruf puts ৳2,000 in, dated 12 December, whose answer has
+    //       December's money in and out
+    // THEN  the save is sent, then November's funds are read once
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      entriesApi(entriesMonth({ month: '2026-11-01' })),
+      saveFundInApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        ...changedFunds(),
+      })),
+    );
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+    await entries.readMonth('2026-11-01');
+    funds.show(await funds.list('2026-11-01'), '2026-11-01');
+    log.clear();
+
+    await entries.putMoneyIn({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      holder_id: SHUSIL.id,
+      occurred_on: '2026-12-12',
+      amount: '2000',
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/fund-in',
+      'GET funds?month=2026-11-01',
+    ]);
+  });
+
+  test('after a give, the month on screen says what each member can spend now, with no read', async function (assert) {
+    // GIVEN Expenses shows December, where only Shusil can spend: ৳2,000 of
+    //       the grocery fund
+    // WHEN  he gives Maruf ৳500 of it
+    // THEN  only the give is sent; the month says Maruf can spend ৳500 of
+    //       money given and Shusil ৳1,500 of the fund
+    const log = requestLog();
+    const spends = (id: string, grocery_fund: string, given: string) => ({
+      member_id: id,
+      grocery_fund,
+      given,
+      home_fund: '0.00',
+    });
+    const now = [
+      spends(MARUF.id, '0.00', '500.00'),
+      spends(SHUSIL.id, '1500.00', '0.00'),
+    ];
+    worker.use(
+      log.handler,
+      entriesApi(
+        entriesMonth({ spendable_by: [spends(SHUSIL.id, '2000.00', '0.00')] }),
+      ),
+      saveGiveApi((fields) => ({
+        ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
+        funds: [groceryFund()],
+        spendable_by: now,
+      })),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.give({
+      id: ENTRY_ID,
+      fund_id: GROCERY_FUND_ID,
+      member_id: MARUF.id,
+      occurred_on: '2026-12-12',
+      amount: '500',
+    });
+
+    assert.deepEqual(await log.sent(), ['POST entries/give']);
+    assert.deepEqual(entries.month?.spendable_by, now);
+  });
+
   /** Maruf's ৳80 of grocery money handed back to Shusil. */
-  const handBack = entry({
-    kind: 'handover',
-    member: MARUF,
-    amount: '80.00',
-    pocket_part: '0.00',
-    shared_from: 'given',
-    fund: 'grocery',
-    holder: keeper(SHUSIL),
-    note: null,
-  });
+  const handBack = {
+    ...entry({
+      kind: 'handover',
+      member: MARUF,
+      occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
+      amount: '80.00',
+      pocket_part: '0.00',
+      shared_from: 'given',
+      fund: 'grocery',
+      holder: keeper(SHUSIL),
+      note: null,
+    }),
+    ...changedFunds({ held: '80.00' }),
+  };
   const handBacks = [
     // [what is done, the entry answered, its request]
     [
@@ -388,10 +487,10 @@ module('Unit | Service | entries', function (hooks) {
   ] as const;
   for (const [what, answered, act, request] of handBacks) {
     for (const shown of [true, false]) {
-      test(`${what} reads the funds again: now if they show, else when next shown (${shown ? 'shown' : 'closed'})`, async function (assert) {
+      test(`${what} sends only its request; the funds that show take its answer (${shown ? 'shown' : 'closed'})`, async function (assert) {
         // GIVEN the funds were read for a page that ${shown ? 'shows' : 'is now closed'}
         // WHEN  ${what}, then the funds are shown again
-        // THEN  ${shown ? 'its request, then the funds once; showing them again reads nothing' : 'only its request; showing them again reads the funds'}
+        // THEN  only its request is sent${shown ? ' and the funds on screen are the answer' : ''}; showing them again reads them
         const log = requestLog();
         worker.use(
           log.handler,
@@ -406,11 +505,13 @@ module('Unit | Service | entries', function (hooks) {
 
         await act(entriesService(this.owner));
         const sent = await log.sent();
+        const held = funds.shown?.[0]?.held;
         log.clear();
         await funds.list();
 
-        assert.deepEqual(sent, shown ? [request, 'GET funds'] : [request]);
-        assert.deepEqual(await log.sent(), shown ? [] : ['GET funds']);
+        assert.deepEqual(sent, [request]);
+        assert.strictEqual(held, shown ? '80.00' : undefined);
+        assert.deepEqual(await log.sent(), ['GET funds']);
       });
     }
   }
@@ -542,8 +643,18 @@ module('Unit | Service | entries', function (hooks) {
       fund: 'grocery',
     };
     const cases = [
-      { what: 'fund to pocket', before: entry(fund), after: entry(), reads: 1 },
-      { what: 'pocket to fund', before: entry(), after: entry(fund), reads: 1 },
+      {
+        what: 'fund to pocket',
+        before: entry(fund),
+        after: { ...entry(), ...changedFunds() },
+        reads: 1,
+      },
+      {
+        what: 'pocket to fund',
+        before: entry(),
+        after: { ...entry(fund), ...changedFunds() },
+        reads: 1,
+      },
       { what: 'pocket to pocket', before: entry(), after: entry(), reads: 0 },
     ];
     const entries = entriesService(this.owner);
@@ -592,14 +703,15 @@ module('Unit | Service | entries', function (hooks) {
           total: '1070.00',
         }),
       ),
-      deleteEntryApi(
-        entry({
+      deleteEntryApi({
+        ...entry({
           ...fromTheFund,
           status: 'deleted',
           delete_reason: 'entered_twice',
           month_total: '620.00',
         }),
-      ),
+        ...changedFunds(),
+      }),
     );
     const entries = entriesService(this.owner);
     const meals = this.owner.lookup('service:meals');

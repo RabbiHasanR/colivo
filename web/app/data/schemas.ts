@@ -174,7 +174,7 @@ export const schemas = [
   }),
   // Money recorded in the home (Phase 4): groceries in group 2, money put in
   // and spending from a fund in group 4, gives and handovers in groups 5–6.
-  resource<Schemas['EntryOut']>('entry', {
+  resource<Schemas['SavedEntryOut']>('entry', {
     kind: true,
     occurred_on: true,
     amount: true,
@@ -211,6 +211,10 @@ export const schemas = [
     // Its receipt's link and type, on its page (group 11).
     receipt_url: true,
     receipt_type: true,
+    // The funds a save changed and what each member can spend after it, in
+    // its answer only (group 14).
+    funds: true,
+    spendable_by: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's

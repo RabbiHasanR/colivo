@@ -234,66 +234,63 @@ module('Acceptance | one request per save', function (hooks) {
     ]);
   });
 
-  test.todo(
-    'acceptance: putting money in shows the new cash with one request',
-    async function (assert) {
-      // GIVEN the owner, holding nothing of the grocery fund, opened Expenses →
-      //       Funds
-      // WHEN  they put in ৳2,000 they got themselves and save it
-      // THEN  one save is sent and nothing is read; the page says the owner
-      //       holds ৳2,000
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner', { id: owner.id }),
-        ...uploadsApi(),
-        ...membersApi([owner]),
-        entriesApi(),
-        ...fundsApi([
-          groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
-          homeFund(),
-        ]),
-        saveFundInApi((fields) => ({
-          ...entry({
-            id: fields.id,
-            kind: 'fund_in',
-            amount: '2000.00',
-            pocket_part: '2000.00',
-            fund: 'grocery',
-            member: { id: owner.id, name: owner.name },
-            holder: { id: owner.id, name: owner.name },
-            status: 'confirmed',
+  test('acceptance: putting money in shows the new cash with one request', async function (assert) {
+    // GIVEN the owner, holding nothing of the grocery fund, opened Expenses →
+    //       Funds
+    // WHEN  they put in ৳2,000 they got themselves and save it
+    // THEN  one save is sent and nothing is read; the page says the owner
+    //       holds ৳2,000
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner', { id: owner.id }),
+      ...uploadsApi(),
+      ...membersApi([owner]),
+      entriesApi(),
+      ...fundsApi([
+        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
+        homeFund(),
+      ]),
+      saveFundInApi((fields) => ({
+        ...entry({
+          id: fields.id,
+          kind: 'fund_in',
+          amount: '2000.00',
+          pocket_part: '2000.00',
+          fund: 'grocery',
+          member: { id: owner.id, name: owner.name },
+          holder: { id: owner.id, name: owner.name },
+          status: 'confirmed',
+        }),
+        funds: [
+          groceryFund({
+            total: '2000.00',
+            held: '2000.00',
+            holders: [holder(owner, '2000.00', 'owner')],
           }),
-          funds: [
-            groceryFund({
-              total: '2000.00',
-              held: '2000.00',
-              holders: [holder(owner, '2000.00', 'owner')],
-            }),
-          ],
-          spendable_by: [
-            {
-              member_id: owner.id,
-              grocery_fund: '2000.00',
-              given: '0.00',
-              home_fund: '0.00',
-            },
-          ],
-        })),
-      );
-      await visit('/expenses/funds');
-      await click('[data-test-put-money-in]');
-      await click(`[data-test-who-got-it="${owner.id}"]`);
-      await fillIn('[data-test-fund-in-amount]', '2000');
-      await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
-        files: [pngFile('receipt.png')],
-      });
-      log.clear();
+        ],
+        spendable_by: [
+          {
+            member_id: owner.id,
+            grocery_fund: '2000.00',
+            given: '0.00',
+            home_fund: '0.00',
+          },
+        ],
+      })),
+    );
+    await visit('/expenses/funds');
+    await click('[data-test-put-money-in]');
+    await click(`[data-test-who-got-it="${owner.id}"]`);
+    await fillIn('[data-test-fund-in-amount]', '2000');
+    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    log.clear();
 
-      await click('[data-test-save-fund-in]');
+    await click('[data-test-save-fund-in]');
 
-      assert.dom('[data-test-holders="grocery"]').includesText('৳2,000');
-      assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
-    },
-  );
+    assert.dom('[data-test-holders="grocery"]').includesText('৳2,000');
+    assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
+  });
 });

@@ -37,8 +37,21 @@ export default class FundsService extends Service {
   }
 
   /**
-   * Money moved in a fund (B18, B19): the funds on screen are read again
-   * now, the others when next shown.
+   * A save answered with the funds it changed, as they are now (B61): those
+   * on screen take the answer, and the cached ones are read again when next
+   * shown.
+   */
+  showChanged(funds: Fund[]): void {
+    this.store.markStale('fund');
+    this.shown =
+      this.shown?.map(
+        (shown) => funds.find(({ id }) => id === shown.id) ?? shown,
+      ) ?? null;
+  }
+
+  /**
+   * Money moved in a fund in another month than the one on screen (B61):
+   * the funds on screen are read again now, the others when next shown.
    */
   async changed(): Promise<void> {
     this.store.markStale('fund');

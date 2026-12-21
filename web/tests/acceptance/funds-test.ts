@@ -165,8 +165,8 @@ module('Acceptance | funds', function (hooks) {
         }),
       ),
       saveFundInApi(
-        (fields) =>
-          entry({
+        (fields) => ({
+          ...entry({
             id: fields.id,
             kind: 'fund_in',
             amount: '2000.00',
@@ -176,6 +176,9 @@ module('Acceptance | funds', function (hooks) {
             note: null,
             can_withdraw: true,
           }),
+          funds: fundsNow(),
+          spendable_by: [],
+        }),
         putIn,
       ),
       http.post('*/api/v1/auth/log-out', () => {
@@ -218,7 +221,13 @@ module('Acceptance | funds', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
-          data: { ...waiting, status: 'confirmed', can_confirm: false },
+          data: {
+            ...waiting,
+            status: 'confirmed',
+            can_confirm: false,
+            funds: fundsNow(),
+            spendable_by: [],
+          },
         });
       }),
       saveGroceriesApi((fields) => entry({ id: fields.id }), bought),
@@ -288,19 +297,23 @@ module('Acceptance | funds', function (hooks) {
       ),
       saveGiveApi((fields) => {
         shusilHolds = '1500.00';
-        return entry({
-          id: fields.id,
-          kind: 'give',
-          amount: '500.00',
-          pocket_part: '0.00',
-          shared_part: '500.00',
-          shared_from: 'held',
-          fund: 'grocery',
-          holder: keeper(SHUSIL),
-          note: null,
-          receipt_id: null,
-          status: 'confirmed',
-        });
+        return {
+          ...entry({
+            id: fields.id,
+            kind: 'give',
+            amount: '500.00',
+            pocket_part: '0.00',
+            shared_part: '500.00',
+            shared_from: 'held',
+            fund: 'grocery',
+            holder: keeper(SHUSIL),
+            note: null,
+            receipt_id: null,
+            status: 'confirmed',
+          }),
+          funds: fundsNow(),
+          spendable_by: [],
+        };
       }, given),
       logOut,
     );
@@ -327,19 +340,23 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       saveHandoverApi((fields) => {
         marufHas = { ...marufHas, handing_back: '80.00', can_spend: '0.00' };
-        return entry({
-          id: fields.id,
-          kind: 'handover',
-          amount: '80.00',
-          pocket_part: '0.00',
-          shared_part: '80.00',
-          shared_from: 'given',
-          fund: 'grocery',
-          holder: keeper(SHUSIL),
-          note: null,
-          receipt_id: null,
-          can_withdraw: true,
-        });
+        return {
+          ...entry({
+            id: fields.id,
+            kind: 'handover',
+            amount: '80.00',
+            pocket_part: '0.00',
+            shared_part: '80.00',
+            shared_from: 'given',
+            fund: 'grocery',
+            holder: keeper(SHUSIL),
+            note: null,
+            receipt_id: null,
+            can_withdraw: true,
+          }),
+          funds: fundsNow(),
+          spendable_by: [],
+        };
       }, handed),
     );
     await click('[data-test-log-out]');
@@ -382,7 +399,13 @@ module('Acceptance | funds', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
-          data: { ...waiting, status: 'confirmed', can_confirm: false },
+          data: {
+            ...waiting,
+            status: 'confirmed',
+            can_confirm: false,
+            funds: fundsNow(),
+            spendable_by: [],
+          },
         });
       }),
     );
@@ -441,20 +464,24 @@ module('Acceptance | funds', function (hooks) {
           can_spend: '0.00',
           handing_to: [keeper(owner)],
         };
-        return entry({
-          id: fields.id,
-          kind: 'handover',
-          amount: '1000.00',
-          pocket_part: '0.00',
-          shared_part: '1000.00',
-          shared_from: 'held',
-          fund: 'grocery',
-          member: keeper(SHUSIL),
-          holder: keeper(owner),
-          note: null,
-          receipt_id: null,
-          can_withdraw: true,
-        });
+        return {
+          ...entry({
+            id: fields.id,
+            kind: 'handover',
+            amount: '1000.00',
+            pocket_part: '0.00',
+            shared_part: '1000.00',
+            shared_from: 'held',
+            fund: 'grocery',
+            member: keeper(SHUSIL),
+            holder: keeper(owner),
+            note: null,
+            receipt_id: null,
+            can_withdraw: true,
+          }),
+          funds: fundsNow(),
+          spendable_by: [],
+        };
       }, handed),
       logOut,
     );
@@ -498,7 +525,13 @@ module('Acceptance | funds', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
-          data: { ...waiting, status: 'confirmed', can_confirm: false },
+          data: {
+            ...waiting,
+            status: 'confirmed',
+            can_confirm: false,
+            funds: fundsNow(),
+            spendable_by: [],
+          },
         });
       }),
     );

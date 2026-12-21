@@ -7,6 +7,7 @@ import { loggedInAs, me } from 'colivo-web/tests/helpers/accounts';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   type GiveFields,
+  entriesMonth,
   entry,
   saveGiveApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -101,11 +102,11 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     });
   });
 
-  test('after a give the form is empty, the figures are read again once, and the next give gets a new id', async function (assert) {
+  test('after a give the form is empty, the figures are its answer, and the next give gets a new id', async function (assert) {
     // GIVEN Shusil holds ৳1,500 of the grocery fund; she gave Hijam ৳500
     // WHEN  the give is answered, and she gives Maruf ৳200 next
-    // THEN  Who is shopping and Amount are empty again; the funds are read
-    //       once and the card shows the ৳1,000 she holds now; the second
+    // THEN  Who is shopping and Amount are empty again; only the give is
+    //       sent and the card shows the ৳1,000 she holds now; the second
     //       give has another id
     const sent: GiveFields[] = [];
     const log = requestLog();
@@ -116,13 +117,19 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
         with_shoppers: [shopper(HIJAM), shopper(MARUF)],
         with_shoppers_total: '1000.00',
       }),
-      homeFund(),
     ];
     worker.use(
       log.handler,
-      ...fundsApi(after),
-      saveGiveApi((fields) => entry({ id: fields.id, kind: 'give' }), sent),
+      saveGiveApi(
+        (fields) => ({
+          ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
+          funds: after,
+          spendable_by: [],
+        }),
+        sent,
+      ),
     );
+    this.owner.lookup('service:entries').month = entriesMonth();
     this.owner.lookup('service:session').me = me('member', {
       id: SHUSIL.id,
       name: 'Shusil',
@@ -138,7 +145,7 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     assert.dom('[data-test-give-shopper]').hasValue('');
     assert.dom('[data-test-give-amount]').hasValue('');
     assert.dom('[data-test-cash-you-hold]').includesText('৳1,000');
-    assert.deepEqual(await log.sent(), ['POST entries/give', 'GET funds']);
+    assert.deepEqual(await log.sent(), ['POST entries/give']);
 
     await fillIn('[data-test-give-shopper]', MARUF.id);
     await fillIn('[data-test-give-amount]', '200');

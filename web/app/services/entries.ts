@@ -23,10 +23,12 @@ import {
   type GroceryFields,
   type HandoverFields,
   type RejectFields,
+  type SavedEntry,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
+import { todayIn } from '../utils/dates';
 import { placeOf } from '../utils/entries';
-import { monthOf } from '../utils/months';
+import { DEFAULT_TIME_ZONE, monthOf } from '../utils/months';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
@@ -109,7 +111,9 @@ export default class EntriesService extends Service {
    * read again (B58).
    */
   async confirm(id: string): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry>>(confirmEntry(id));
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      confirmEntry(id),
+    );
     const confirmed = content.data;
     this.showOpened(confirmed);
     this.leaveWaiting(id);
@@ -126,7 +130,7 @@ export default class EntriesService extends Service {
    * again; its answer updates the entry where it is shown.
    */
   async reject(id: string, fields: RejectFields): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       rejectEntry(id, fields),
     );
     this.showOpened(content.data);
@@ -139,7 +143,9 @@ export default class EntriesService extends Service {
    * read again; its answer updates the entry where it is shown.
    */
   async withdraw(id: string): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry>>(withdrawEntry(id));
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      withdrawEntry(id),
+    );
     this.showOpened(content.data);
     await this.fundsChanged(content.data);
   }
@@ -176,7 +182,7 @@ export default class EntriesService extends Service {
 
   /** Record groceries (B1, B2): Home's summary, if shown, is read again. */
   async saveGroceries(fields: GroceryFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       saveGroceries(fields),
     );
     const saved = content.data;
@@ -189,20 +195,17 @@ export default class EntriesService extends Service {
   /**
    * Edit waiting groceries (B41): they still wait, so no total changes.
    * The entry moves to its new place in the month on screen (or out of
-   * it), and its page shows the answer, with no read. Fund cash it spent
-   * before or now is read again.
+   * it), and its page shows the answer, with no read.
    */
   async edit(id: string, fields: GroceryEditFields): Promise<Entry> {
-    const before = this.opened?.id === id ? this.opened : null;
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       editEntry(id, fields),
     );
     const edited = content.data;
     this.showOpened(edited);
     this.leaveMonth(id);
     this.showSaved(edited);
-    if (before?.fund) await this.funds.changed();
-    else await this.fundsChanged(edited);
+    await this.fundsChanged(edited);
     return edited;
   }
 
@@ -213,7 +216,7 @@ export default class EntriesService extends Service {
    * Their page shows them deleted.
    */
   async delete(id: string, fields: DeleteFields): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       deleteEntry(id, fields),
     );
     const deleted = content.data;
@@ -230,42 +233,54 @@ export default class EntriesService extends Service {
    * Home's I paid counts it (B58).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       saveFundIn(fields),
     );
-    await Promise.all([this.funds.changed(), this.homeSummary.changed()]);
+    await Promise.all([
+      this.fundsChanged(content.data),
+      this.homeSummary.changed(),
+    ]);
     return content.data;
   }
 
-  /**
-   * Give a shopper grocery money (B25): it moves at once, so the funds are
-   * read again.
-   */
+  /** Give a shopper grocery money (B25): it moves at once. */
   async give(fields: GiveFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<Entry>>(saveGive(fields));
-    await this.funds.changed();
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveGive(fields),
+    );
+    await this.fundsChanged(content.data);
     return content.data;
   }
 
   /**
    * Hand cash to a holder (B30, B31), or a shopper's leftover back (B28):
-   * it is locked with the sender at once, so the funds are read again.
+   * it is locked with the sender at once.
    */
   async handOver(fields: HandoverFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<Entry>>(
+    const { content } = await this.store.request<Doc<SavedEntry>>(
       saveHandover(fields),
     );
-    await this.funds.changed();
+    await this.fundsChanged(content.data);
     return content.data;
   }
 
   /**
-   * A decided entry or groceries paid from a fund move its cash (B18, B19,
-   * B24): the funds on screen are read again now, the others when next
-   * shown.
+   * A save that moved a fund's cash answers with it (B61): the month on
+   * screen says what each member can spend now, and the funds on screen
+   * take the answer. Dated in another month than theirs, its money in and
+   * out isn't the one they show, so they are read again. The cached months
+   * and funds are read again when next shown.
    */
-  private async fundsChanged(entry: Entry): Promise<void> {
-    if (entry.fund) await this.funds.changed();
+  private async fundsChanged(saved: SavedEntry): Promise<void> {
+    const { funds, spendable_by } = saved;
+    if (!funds || !spendable_by) return;
+    this.store.markStale('entry');
+    if (this.month) this.month = { ...this.month, spendable_by };
+    // Home shows this month.
+    const onScreen =
+      this.month?.month ?? monthOf(todayIn(new Date(), DEFAULT_TIME_ZONE));
+    if (monthOf(saved.occurred_on) === onScreen) this.funds.showChanged(funds);
+    else await this.funds.changed();
   }
 
   /**

@@ -4,6 +4,12 @@ import type { components } from '../types/api.generated';
 type Schemas = components['schemas'];
 /** Money recorded in the home (`EntryOut`): groceries in group 2. */
 export type Entry = Schemas['EntryOut'];
+/**
+ * What a save, an edit or a decision answers (B61): the entry, the funds it
+ * changed as they are now, and what each member can spend; none of the last
+ * two when no fund changed.
+ */
+export type SavedEntry = Schemas['SavedEntryOut'];
 /** A month's entries, the months to choose and its confirmed total (B6). */
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
