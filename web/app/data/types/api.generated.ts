@@ -2555,6 +2555,12 @@ export interface components {
             status: components["schemas"]["EntryStatus"];
             /** Created By */
             created_by: string;
+            created_by_role: components["schemas"]["Role"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */
@@ -4323,6 +4329,12 @@ export interface components {
             status: components["schemas"]["EntryStatus"];
             /** Created By */
             created_by: string;
+            created_by_role: components["schemas"]["Role"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */

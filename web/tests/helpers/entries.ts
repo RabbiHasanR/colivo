@@ -49,6 +49,8 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     receipt_id: RECEIPT_ID,
     status: 'waiting',
     created_by: 'Maruf',
+    created_by_role: 'member',
+    created_at: '2026-12-12T15:02:00Z',
     decided_by: null,
     decided_at: null,
     reject_reason: null,

@@ -192,6 +192,8 @@ export const schemas = [
     receipt_id: true,
     status: true,
     created_by: true,
+    created_by_role: true,
+    created_at: true,
     decided_by: true,
     decided_at: true,
     reject_reason: true,
