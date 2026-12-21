@@ -2501,6 +2501,8 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             /** Total */
             total: string;
+            /** Spendable By */
+            spendable_by: components["schemas"]["MemberSpendableOut"][];
         };
         /**
          * EntryField
@@ -3786,6 +3788,25 @@ export interface components {
             name: string;
         };
         /**
+         * MemberSpendableOut
+         * @description What a member can spend now of each shared source (B60).
+         *
+         *     Cash locked in a handover isn't counted.
+         */
+        MemberSpendableOut: {
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /** Grocery Fund */
+            grocery_fund: string;
+            /** Given */
+            given: string;
+            /** Home Fund */
+            home_fund: string;
+        };
+        /**
          * MemberUpdateIn
          * @description Change a member's details; leave out what stays the same.
          *
@@ -4259,6 +4280,79 @@ export interface components {
             room_photos_max: number;
         };
         /**
+         * SavedEntryOut
+         * @description An entry just saved or decided, and what it changed (B61).
+         *
+         *     So the page shows the new cash without reading the funds again.
+         */
+        SavedEntryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: string;
+            /** Pocket Part */
+            pocket_part: string;
+            /** Shared Part */
+            shared_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundKind"] | null;
+            to_fund: components["schemas"]["FundKind"] | null;
+            member: components["schemas"]["MemberRef"];
+            holder: components["schemas"]["MemberRef"] | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["LineOut"][];
+            /** Receipt Id */
+            receipt_id: string | null;
+            status: components["schemas"]["EntryStatus"];
+            /** Created By */
+            created_by: string;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            delete_reason: components["schemas"]["DeleteReason"] | null;
+            /** Delete Note */
+            delete_note: string | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Delete */
+            can_delete: boolean;
+            /** Month Total */
+            month_total?: string | null;
+            /** History */
+            history?: components["schemas"]["HistoryOut"][] | null;
+            spendable?: components["schemas"]["SpendableOut"] | null;
+            /** Receipt Url */
+            receipt_url?: string | null;
+            /** Receipt Type */
+            receipt_type?: string | null;
+            /** Funds */
+            funds: components["schemas"]["FundOut"][] | null;
+            /** Spendable By */
+            spendable_by: components["schemas"]["MemberSpendableOut"][] | null;
+        };
+        /**
          * ServiceStatus
          * @description Whether a dependency of the backend answered.
          * @enum {string}
@@ -4700,6 +4794,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["RoomsOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[SavedEntryOut] */
+        StandardResponse_SavedEntryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["SavedEntryOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -8264,7 +8368,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8299,7 +8403,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8334,7 +8438,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8369,7 +8473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8534,7 +8638,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8571,7 +8675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8604,7 +8708,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8641,7 +8745,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */
@@ -8674,7 +8778,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_EntryOut_"];
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
                 };
             };
             /** @description Validation Error */

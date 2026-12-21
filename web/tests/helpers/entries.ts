@@ -80,6 +80,7 @@ export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
     months: ['2026-11-01', '2026-12-01'],
     entries: [],
     total: '0.00',
+    spendable_by: [],
     ...fields,
   };
 }
