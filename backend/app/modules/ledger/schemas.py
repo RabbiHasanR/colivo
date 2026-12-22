@@ -9,6 +9,8 @@ from typing import Annotated, Literal, Self
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.accounts.models import Role
+from app.modules.bills.models import BillClass
+from app.modules.bills.schemas import BillPaidToOut
 from app.modules.ledger.constants import (
     ITEM_NAME_MAX,
     ITEMS_MAX,
@@ -528,3 +530,56 @@ class KeepersIn(BaseModel):
     """A fund's keepers from now on: the whole list (B13)."""
 
     membership_ids: list[uuid.UUID]
+
+
+class BillIn(BaseModel):
+    """A bill the home owes, not paid yet (Phase 5, B10)."""
+
+    # Made by the client, so a retried save is saved once (NFR-08).
+    id: uuid.UUID
+    bill_category_id: uuid.UUID
+    # The month it is charged in: its 1st.
+    month: date
+    amount: Amount
+    due_on: date | None = None
+    # "October salary".
+    note: Note | None = None
+
+
+class BillStatus(StrEnum):
+    """How much of a bill the home owes is paid (B12)."""
+
+    NOT_PAID = "not_paid"
+    PART_PAID = "part_paid"
+    PAID = "paid"
+
+
+class BillCategoryRef(BaseModel):
+    """The bill category a bill or a bill paid is for."""
+
+    id: uuid.UUID
+    name: str
+    bill_class: BillClass
+
+
+class BillOut(BaseModel):
+    """A bill the home owes, with what is paid, waiting and left (B12)."""
+
+    id: uuid.UUID
+    bill_category: BillCategoryRef
+    month: date
+    amount: Decimal
+    due_on: date | None
+    note: str | None
+    # Its category's Paid to now: name and primary phone (FR-111).
+    paid_to: BillPaidToOut | None
+    # Confirmed payments toward it, those waiting, and what neither covers.
+    paid: Decimal
+    waiting: Decimal
+    left: Decimal
+    status: BillStatus
+    # Who added it.
+    created_by: str
+    removed_at: datetime | None
+    # The owner and managers change and remove bills (B18).
+    can_edit: bool

@@ -79,3 +79,8 @@ NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
 BELOW_ZERO = "{name} would hold less than ৳0."
 # One waiting correction per entry (B43).
 CORRECTION_WAITING = "Only one correction can wait at a time."
+# A bill of a removed category, or for a month out of range (B10).
+CATEGORY_REMOVED = "{name} was removed; choose a current bill."
+BILL_BEFORE_FIRST_MONTH = "A bill can be added from {first}."
+BILL_AFTER_NEXT_MONTH = "A bill can be added up to {last}."
+BILL_NOT_FOUND = "Bill not found."

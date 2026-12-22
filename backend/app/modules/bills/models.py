@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -7,7 +7,7 @@ from sqlalchemy import CheckConstraint, DateTime, Index, Numeric, Text, func, te
 from sqlmodel import Field
 
 from app.core.models import TableBase, check_in, short_text_check
-from app.modules.bills.constants import BILL_NAME_MAX
+from app.modules.bills.constants import BILL_NAME_MAX, BILL_NOTE_MAX
 
 
 class BillClass(StrEnum):
@@ -68,6 +68,45 @@ class BillCategory(TableBase, table=True):
     # Which starting bill this is; None for bills the home added.
     starting: StartingBill | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     archived_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
+
+
+class Bill(TableBase, table=True):
+    """A bill the home owes before it is paid (Phase 5, 2A): the cook's salary.
+
+    Bills paid on the spot are entries of kind ``bill`` with no row here.
+    Edited in place and removed with ``removed_at``; every change is in
+    ``change_log`` (``entity = bill``).
+    """
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount"),
+        CheckConstraint("EXTRACT(DAY FROM month) = 1", name="month"),
+        short_text_check("note", optional=True, max_length=BILL_NOTE_MAX),
+        # Bills to pay and Expenses → Bills for a month.
+        Index(
+            "ix_bill_home_id_month",
+            "home_id",
+            "month",
+            postgresql_where=text("removed_at IS NULL"),
+        ),
+    )
+
+    home_id: uuid.UUID = Field(foreign_key="home.id")
+    bill_category_id: uuid.UUID = Field(foreign_key="bill_category.id")
+    # The month it is charged in: its 1st.
+    month: date
+    # What the home owes.
+    amount: Decimal = Field(sa_type=Numeric(12, 2))  # pyright: ignore[reportArgumentType]
+    due_on: date | None = None
+    # "October salary".
+    note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Who added it.
+    created_by: uuid.UUID = Field(foreign_key="membership.id")
+    # Added by mistake: removed while nothing is paid or waiting on it.
+    removed_at: datetime | None = Field(
         default=None,
         sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
     )

@@ -17,6 +17,8 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
+from app.modules.bills import service as bills_service
+from app.modules.bills.models import Bill, BillCategory
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
 from app.modules.history import service as history
@@ -32,6 +34,10 @@ from app.modules.homes.models import Home
 from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
+    BILL_AFTER_NEXT_MONTH,
+    BILL_BEFORE_FIRST_MONTH,
+    BILL_NOT_FOUND,
+    CATEGORY_REMOVED,
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
@@ -76,6 +82,10 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    BillCategoryRef,
+    BillIn,
+    BillOut,
+    BillStatus,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -1597,11 +1607,11 @@ def taka_text(amount: Decimal) -> str:
     return text.removesuffix(".00")
 
 
-def same_entry(saved: Entry, **sent: object) -> bool:
+def same_entry(saved: Entry | Bill, **sent: object) -> bool:
     """Whether a save sent again is the one already saved (NFR-08).
 
     Args:
-        saved: The entry saved with the sent id.
+        saved: The entry or bill saved with the sent id.
         **sent: Its columns as sent now: who, what, when and how much.
 
     Returns:
@@ -2546,3 +2556,213 @@ def month_entries(
         total=confirmed_groceries(session, home.id, month),
         spendable_by=spendable_by(session, home.id),
     )
+
+
+def add_bill(
+    session: Session, editor: Membership, data: BillIn, now: datetime
+) -> tuple[BillOut, bool]:
+    """Add a bill the home owes, not paid yet (B10); kept in its history.
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        data: The bill.
+        now: The current time.
+
+    Returns:
+        The bill, and True when it was saved now, False for a retry.
+    """
+    saved = session.get(Bill, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=editor.home_id,
+            bill_category_id=data.bill_category_id,
+            month=data.month,
+            amount=data.amount,
+            due_on=data.due_on,
+            note=data.note,
+        ):
+            raise HTTPException(409, ID_USED)
+        return bill_out(session, saved, editor), False
+    category_of(session, editor.home_id, data.bill_category_id)
+    check_bill_month(session, editor.home_id, data.month, now)
+    bill = Bill(
+        id=data.id,
+        home_id=editor.home_id,
+        bill_category_id=data.bill_category_id,
+        month=data.month,
+        amount=data.amount,
+        due_on=data.due_on,
+        note=data.note,
+        created_by=editor.id,
+    )
+    session.add(bill)
+    session.flush()
+    history.record_change(
+        session,
+        home_id=bill.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.BILL,
+        entity_id=bill.id,
+        action=ChangeAction.CREATE,
+        new_values=data.model_dump(mode="json", exclude={"id"}),
+    )
+    session.commit()
+    return bill_out(session, bill, editor), True
+
+
+def category_of(
+    session: Session, home_id: uuid.UUID, category_id: uuid.UUID
+) -> BillCategory:
+    """A bill category of the home that bills can be added to now (B10, B11).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        category_id: The bill category.
+
+    Returns:
+        The category.
+
+    Raises:
+        HTTPException: 404 for another home's; 400 for a removed one.
+    """
+    category = session.get(BillCategory, category_id)
+    if category is None or category.home_id != home_id:
+        raise HTTPException(404, BILL_NOT_FOUND)
+    if category.archived_at is not None:
+        raise HTTPException(400, CATEGORY_REMOVED.format(name=category.name))
+    return category
+
+
+def check_bill_month(
+    session: Session, home_id: uuid.UUID, month: date, now: datetime
+) -> None:
+    """Refuse a bill's month before the home's first month or after next month (B10).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The bill's month, its 1st.
+        now: The current time.
+
+    Raises:
+        HTTPException: 400 for either.
+    """
+    home = session.get_one(Home, home_id)
+    if month < home.first_month:
+        first = month_text(home.first_month)
+        raise HTTPException(400, BILL_BEFORE_FIRST_MONTH.format(first=first))
+    last = next_month_start(home_today(session, home_id, now))
+    if month > last:
+        raise HTTPException(400, BILL_AFTER_NEXT_MONTH.format(last=month_text(last)))
+
+
+def bill_out(session: Session, bill: Bill, viewer: Membership) -> BillOut:
+    """A bill the home owes as ``viewer`` sees it (B12).
+
+    Args:
+        session: The database session.
+        bill: The bill.
+        viewer: Who is asking.
+
+    Returns:
+        The bill with what is paid, waiting and left.
+    """
+    [answer] = bills_out(session, [bill], viewer)
+    return answer
+
+
+def bills_out(
+    session: Session, bills: Sequence[Bill], viewer: Membership
+) -> list[BillOut]:
+    """Bills the home owes as ``viewer`` sees them, in the same order (B12).
+
+    What is paid and waiting on them is summed in one query (B62).
+
+    Args:
+        session: The database session.
+        bills: The bills, all of the viewer's home.
+        viewer: Who is asking.
+
+    Returns:
+        Each bill with what is paid, waiting and left, and its status.
+    """
+    members = members_of(session, viewer.home_id)
+    categories = {
+        category.id: category
+        for category in session.exec(
+            select(BillCategory).where(BillCategory.home_id == viewer.home_id)
+        )
+    }
+    paid, waiting = paid_on_bills(session, [bill.id for bill in bills])
+    answer = []
+    for bill in bills:
+        category = categories[bill.bill_category_id]
+        left = bill.amount - paid[bill.id] - waiting[bill.id]
+        answer.append(
+            BillOut(
+                id=bill.id,
+                bill_category=BillCategoryRef(
+                    id=category.id, name=category.name, bill_class=category.bill_class
+                ),
+                month=bill.month,
+                amount=bill.amount,
+                due_on=bill.due_on,
+                note=bill.note,
+                paid_to=bills_service.paid_to_out(session, category.paid_to_contact_id),
+                paid=paid[bill.id],
+                waiting=waiting[bill.id],
+                left=left,
+                status=bill_status(bill.amount, paid[bill.id]),
+                created_by=members[bill.created_by].name,
+                removed_at=bill.removed_at,
+                can_edit=viewer.role in STAFF and bill.removed_at is None,
+            )
+        )
+    return answer
+
+
+def paid_on_bills(
+    session: Session, bill_ids: Sequence[uuid.UUID]
+) -> tuple[dict[uuid.UUID, Decimal], dict[uuid.UUID, Decimal]]:
+    """What is paid and what waits on each bill (B12, B16).
+
+    Args:
+        session: The database session.
+        bill_ids: The bills.
+
+    Returns:
+        The confirmed payments' sum and the waiting payments' sum, by bill,
+        0 with none.
+    """
+    rows = session.exec(
+        select(Entry.bill_id, Entry.status, func.sum(Entry.amount))
+        .where(
+            col(Entry.bill_id).in_(bill_ids),
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+        .group_by(col(Entry.bill_id), col(Entry.status))
+    )
+    paid: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    waiting: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    for bill_id, status, amount in rows:
+        assert bill_id is not None
+        (paid if status == EntryStatus.CONFIRMED else waiting)[bill_id] += amount
+    return paid, waiting
+
+
+def bill_status(amount: Decimal, paid: Decimal) -> BillStatus:
+    """A bill's status from what is confirmed paid of it (B12).
+
+    Args:
+        amount: What the home owes.
+        paid: The confirmed payments toward it.
+
+    Returns:
+        Paid when nothing is left, Part paid when some is, else Not paid.
+    """
+    if paid >= amount:
+        return BillStatus.PAID
+    return BillStatus.PART_PAID if paid else BillStatus.NOT_PAID

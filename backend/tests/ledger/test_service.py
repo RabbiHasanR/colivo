@@ -11,6 +11,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
+from app.modules.bills.models import BillCategory
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
@@ -26,6 +27,8 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    BillIn,
+    BillStatus,
     ConfirmEntryIn,
     DeleteIn,
     EntryOut,
@@ -48,7 +51,7 @@ from app.modules.ledger.schemas import (
 )
 from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
-from tests.ledger.conftest import Funds
+from tests.ledger.conftest import Funds, a_category
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -5483,3 +5486,83 @@ def test_groceries_edited_since_they_were_seen_are_not_confirmed(
 
     assert refused.value.status_code == 409
     assert session.get_one(Entry, saved.id).status == EntryStatus.WAITING
+
+
+# Bills and Bills to pay (Phase 5, group 3).
+
+
+def bill_in(category: BillCategory, **changes: Any) -> BillIn:
+    """Cook's ৳2,500 for November, due 30 Nov, "November salary", with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "bill_category_id": category.id,
+        "month": date(2026, 11, 1),
+        "amount": Decimal("2500.00"),
+        "due_on": date(2026, 11, 30),
+        "note": "November salary",
+    }
+    return BillIn(**(fields | changes))
+
+
+def test_the_owner_adds_a_bill_not_paid_yet_and_its_history_keeps_it(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat pays a cook (Postpaid)
+    WHEN  Rabbi (owner) adds the cook's ৳2,500 for November, due 30 Nov,
+          not paid yet
+    THEN  the bill is Not paid with ৳2,500 left and nothing paid or
+          waiting, and its history has Rabbi adding it
+    """
+    cook = a_category(session, flat.home_id)
+
+    bill, saved_now = service.add_bill(session, flat.rabbi, bill_in(cook), clock())
+
+    assert saved_now
+    assert (bill.status, bill.paid, bill.waiting, bill.left) == (
+        BillStatus.NOT_PAID,
+        Decimal(0),
+        Decimal(0),
+        Decimal("2500.00"),
+    )
+    assert (bill.bill_category.name, bill.note, bill.created_by) == (
+        "Cook",
+        "November salary",
+        "Rabbi Hasan",
+    )
+    [change] = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity == ChangeEntity.BILL, ChangeLog.entity_id == bill.id
+        )
+    ).all()
+    assert (change.action, change.changed_by) == (ChangeAction.CREATE, flat.rabbi.id)
+
+
+@pytest.mark.parametrize(
+    ("archived", "month", "message"),
+    [
+        (True, date(2026, 11, 1), "Cook was removed; choose a current bill."),
+        (False, date(2026, 10, 1), "A bill can be added from November 2026."),
+        (False, date(2027, 1, 1), "A bill can be added up to December 2026."),
+    ],
+)
+def test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    archived: bool,
+    month: date,
+    message: str,
+) -> None:
+    """
+    GIVEN Our Flat's first month is November 2026, today is 21 Nov
+    WHEN  Rabbi adds a bill of a removed category, for October, or for
+          January (after next month)
+    THEN  it is refused (400) with what to change, and nothing is saved
+    """
+    cook = a_category(session, flat.home_id, archived_at=clock() if archived else None)
+
+    with pytest.raises(HTTPException) as refused:
+        service.add_bill(session, flat.rabbi, bill_in(cook, month=month), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)

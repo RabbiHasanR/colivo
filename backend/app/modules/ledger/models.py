@@ -86,6 +86,8 @@ class EntryKind(StrEnum):
     GIVE = "give"
     # Cash handed to a holder: a shopper's leftover (FR-105).
     HANDOVER = "handover"
+    # A bill paid: on the spot, or toward a bill the home owes (Phase 5).
+    BILL = "bill"
 
 
 class SharedFrom(StrEnum):
@@ -182,14 +184,19 @@ class Entry(TableBase, table=True):
         CheckConstraint(
             "(shared_from IS NULL) = (pocket_part = amount)", name="shared"
         ),
-        # Groceries name a fund when its cash paid a part; money put in always.
+        # Groceries and bills paid name a fund when its cash paid a part;
+        # money put in always.
         CheckConstraint(
-            "(kind = 'grocery' AND (fund_id IS NULL) = (shared_from IS NULL))"
-            " OR (kind <> 'grocery' AND fund_id IS NOT NULL)",
+            "(kind IN ('grocery', 'bill')"
+            " AND (fund_id IS NULL) = (shared_from IS NULL))"
+            " OR (kind NOT IN ('grocery', 'bill') AND fund_id IS NOT NULL)",
             name="fund",
         ),
-        # The other side: who received money put in; groceries have none.
-        CheckConstraint("(kind = 'grocery') = (holder_id IS NULL)", name="holder"),
+        # The other side: who received money put in; groceries and bills
+        # paid have none.
+        CheckConstraint(
+            "(kind IN ('grocery', 'bill')) = (holder_id IS NULL)", name="holder"
+        ),
         # Money given or handed over goes from one person to another; only a
         # move between the funds may go to yourself.
         CheckConstraint(
@@ -203,7 +210,7 @@ class Entry(TableBase, table=True):
             name="to_fund",
         ),
         CheckConstraint(
-            "kind NOT IN ('grocery', 'fund_in') OR receipt_id IS NOT NULL",
+            "kind NOT IN ('grocery', 'fund_in', 'bill') OR receipt_id IS NOT NULL",
             name="receipt",
         ),
         CheckConstraint("(decided_by IS NULL) = (decided_at IS NULL)", name="decided"),
@@ -213,6 +220,14 @@ class Entry(TableBase, table=True):
         # A delete needs a reason (FR-96).
         CheckConstraint(
             "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
+        ),
+        # A bill paid names its bill; only bills have a bill and Paid to (B19).
+        CheckConstraint(
+            "(kind = 'bill') = (bill_category_id IS NOT NULL)", name="bill_category"
+        ),
+        CheckConstraint("bill_id IS NULL OR kind = 'bill'", name="bill_kind"),
+        CheckConstraint(
+            "paid_to_contact_id IS NULL OR kind = 'bill'", name="paid_to_kind"
         ),
         # Only money put in is confirmed by its member first (B68).
         CheckConstraint(
@@ -239,6 +254,12 @@ class Entry(TableBase, table=True):
         ),
         # Cash per holder, the fund page and the spending cap (B19 to B23).
         Index("ix_entry_home_id_fund_id", "home_id", "fund_id"),
+        # What is paid of each bill; Bills to pay; the bill cap (B16, B20).
+        Index(
+            "ix_entry_bill_id",
+            "bill_id",
+            postgresql_where=text("bill_id IS NOT NULL"),
+        ),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
@@ -292,6 +313,13 @@ class Entry(TableBase, table=True):
     # How it was paid, and the transaction ID of a bKash, Nagad or bank payment.
     method: PaymentMethod | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     transaction_ref: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # A bill paid: which bill category, the bill it pays (none on the spot),
+    # and whom it was paid to (FR-111), which never changes after.
+    bill_category_id: uuid.UUID | None = Field(
+        default=None, foreign_key="bill_category.id"
+    )
+    bill_id: uuid.UUID | None = Field(default=None, foreign_key="bill.id")
+    paid_to_contact_id: uuid.UUID | None = Field(default=None, foreign_key="contact.id")
 
 
 class EntryItem(AppendOnlyBase, table=True):

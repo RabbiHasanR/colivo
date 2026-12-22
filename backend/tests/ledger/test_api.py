@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
+from app.modules.bills.models import Bill
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
@@ -28,7 +29,7 @@ from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
-from tests.ledger.conftest import Funds
+from tests.ledger.conftest import Funds, a_category
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -3841,3 +3842,74 @@ def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
     assert [
         (each["member"]["name"], each["amount"]) for each in answer["already_paid"]
     ] == [("Hijam Shusil", "2500.00")]
+
+
+def test_a_bill_added_answers_201_and_the_same_save_again_200(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in and Our Flat pays a cook
+    WHEN  he sends POST /api/v1/bills for the cook's ৳2,500, then sends the
+          same save again
+    THEN  the first answers 201 with the bill, Not paid; the second 200 with
+          the same bill, and only one bill is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_body(a_bill_category(client))
+
+    first = client.post("/api/v1/bills", json=body)
+    again = client.post("/api/v1/bills", json=body)
+
+    assert first.status_code == 201, first.text
+    assert again.status_code == 200, again.text
+    bill = first.json()["data"]
+    assert (bill["id"], bill["status"], bill["left"]) == (
+        body["id"],
+        "not_paid",
+        "2500.00",
+    )
+    assert again.json()["data"]["id"] == body["id"]
+    assert len(session.exec(select(Bill)).all()) == 1
+
+
+def test_a_bill_id_saved_with_other_values_is_409(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Rabbi (owner) added the cook's ৳2,500 for November
+    WHEN  he sends POST /api/v1/bills with the same id and ৳3,000
+    THEN  it answers 409: that id is saved with other details
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_body(a_bill_category(client))
+    client.post("/api/v1/bills", json=body)
+
+    response = client.post("/api/v1/bills", json=body | {"amount": "3000.00"})
+
+    assert response.status_code == 409, response.text
+
+
+def test_a_bill_of_another_homes_category_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Old Fort, another home, pays its own cook
+    WHEN  Rabbi (owner of Our Flat) sends POST /api/v1/bills naming Old
+          Fort's Cook
+    THEN  it answers 404 and no bill is saved
+    """
+    theirs = a_category(session, member_of_old_fort(session).home_id)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/bills", json=bill_body(str(theirs.id)))
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Bill)).all() == []

@@ -88,11 +88,11 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B10 — The owner or a manager adds a bill not paid yet; it shows on Bills to pay
 
-- [x] T10.1 unit — `test_the_owner_adds_a_bill_not_paid_yet_and_its_history_keeps_it` (left = amount, Not paid; a `create` row under `entity = bill`)
-- [x] T10.2 integration — `POST /api/v1/bills` returns 201 `BillOut`; the same id with the same values again returns 200 and saves nothing new
-- [x] T10.3 integration — `POST /api/v1/bills` with an id already used with other values returns 409
-- [x] T10.4 unit — `test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused` (parametrized: archived category, before the first month, after next month → 400)
-- [x] T10.5 integration — `POST /api/v1/bills` naming another home's bill category returns 404
+- [x] T10.1 unit — `test_the_owner_adds_a_bill_not_paid_yet_and_its_history_keeps_it` (left = amount, Not paid; a `create` row under `entity = bill`) ✅
+- [x] T10.2 integration — `POST /api/v1/bills` returns 201 `BillOut`; the same id with the same values again returns 200 and saves nothing new ✅
+- [x] T10.3 integration — `POST /api/v1/bills` with an id already used with other values returns 409 ✅
+- [x] T10.4 unit — `test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused` (parametrized: archived category, before the first month, after next month → 400) ✅
+- [x] T10.5 integration — `POST /api/v1/bills` naming another home's bill category returns 404 ✅ _(passed on its first run: T10.4's category check reads the home; taking the home out of it made it fail)_
 - [x] T10.6 web integration — add-bill, Not paid yet: Bill, Month, Amount, Due date and Note are sent; no receipt or Paid to is asked
 - [x] T10.7 web integration — add-bill shows the server's 400 refusal
 

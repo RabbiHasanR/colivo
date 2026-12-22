@@ -19,6 +19,8 @@ from app.modules.ledger.constants import (
     NOT_YOUR_GROCERIES,
 )
 from app.modules.ledger.schemas import (
+    BillIn,
+    BillOut,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -277,3 +279,19 @@ def set_keepers(
     fund = service.set_keepers(session, membership, fund_id, data, clock())
     set_response_message(request, "Fund keepers saved")
     return fund
+
+
+@router.post("/bills")
+def add_bill(
+    request: Request,
+    response: Response,
+    data: BillIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Add a bill not paid yet: 201, or 200 for a retry (B10)."""
+    bill, saved_now = service.add_bill(session, membership, data, clock())
+    set_response_message(request, "Bill added")
+    response.status_code = 201 if saved_now else 200
+    return bill
