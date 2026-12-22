@@ -11,6 +11,7 @@ import type SessionService from '../../services/session';
 import {
   billPaidText,
   billStatusText,
+  billStatusTone,
   dueText,
   paidToText,
 } from '../../utils/bills';
@@ -186,9 +187,10 @@ export default class BillPage extends Component<BillPageSignature> {
               <span
                 class="font-display text-2xl font-semibold tabular-nums"
               >{{formatTaka this.bill.amount}}</span>
-              <Tag data-test-bill-status>{{billStatusText
-                  this.bill.status
-                }}</Tag>
+              <Tag
+                @tone={{billStatusTone this.bill.status}}
+                data-test-bill-status
+              >{{billStatusText this.bill.status}}</Tag>
               {{#if this.bill.removed_at}}
                 <Tag @tone="brown" data-test-bill-removed>Removed</Tag>
               {{/if}}
@@ -197,9 +199,11 @@ export default class BillPage extends Component<BillPageSignature> {
               · left
               {{formatTaka this.bill.left}}</p>
             <p class="text-sm text-muted">{{dueText this.bill}}</p>
-            <p class="text-sm text-muted">To
-              {{paidToText this.bill.paid_to}}
-              · added by
+            {{#if this.bill.paid_to}}
+              <p class="text-sm text-muted">To
+                {{paidToText this.bill.paid_to}}</p>
+            {{/if}}
+            <p class="text-sm text-muted">Added by
               {{firstName this.bill.created_by}}</p>
           </Card>
           <Card class="flex min-w-0 flex-col overflow-hidden">

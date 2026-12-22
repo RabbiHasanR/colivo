@@ -27,6 +27,17 @@ const TITLE = 'px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold';
 
 type ClassTotal = BillsToPay['by_class'][number];
 
+/** A class's total in its tag's colour once above ৳0, as the design's Postpaid. */
+const TOTAL_TONES: Record<string, string> = {
+  rent: 'text-tag-rent-ink',
+  prepaid: 'text-tag-prepaid-ink',
+  postpaid: 'text-tag-postpaid-ink',
+  other: 'text-tag-rent-ink',
+};
+
+const totalTone = (each: ClassTotal): string =>
+  Number(each.total) > 0 ? (TOTAL_TONES[each.bill_class] ?? '') : '';
+
 /** Household shows only once it is above ৳0 (the design's card has three). */
 const shown = (each: ClassTotal): boolean =>
   each.bill_class !== 'other' || Number(each.total) > 0;
@@ -105,18 +116,21 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
       />
     </header>
     {{#if this.toPay.short_by}}
-      <Card
-        class="flex flex-col gap-1 border-owes bg-owes-tint p-4"
+      <section
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-card bg-owes-tint px-5 py-4"
+        aria-label="Short by"
         data-test-short-by
       >
-        <span class="text-xs font-semibold text-owes-ink">Short by</span>
-        <span
-          class="font-display text-2xl font-semibold text-owes-ink tabular-nums"
-        >{{formatTaka this.toPay.short_by}}</span>
-        <span class="text-sm text-ink-soft">Bills to pay
+        <div class="flex flex-col">
+          <span class="text-[13px] text-owes-ink">Short by</span>
+          <span
+            class="font-display text-[34px] leading-tight font-semibold text-owes-ink tabular-nums"
+          >{{formatTaka this.toPay.short_by}}</span>
+        </div>
+        <p class="max-w-md text-sm/normal text-owes-ink">Bills to pay
           {{formatTaka this.toPay.total}}, free to spend
-          {{formatTaka this.toPay.free_to_spend}}.</span>
-      </Card>
+          {{formatTaka this.toPay.free_to_spend}}.</p>
+      </section>
     {{/if}}
     {{#if this.toPay}}
       <div class="flex flex-wrap items-start gap-4">
@@ -229,22 +243,24 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
           </Card>
         </div>
         <div class="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-          <Card class="flex flex-col gap-2 p-4" aria-label="By type">
-            {{#each this.classTotals as |byClass|}}
-              <p
-                class="flex items-center justify-between text-sm"
-                data-test-class-total={{byClass.bill_class}}
-              >
-                <span>{{classTotalLabel byClass.bill_class}}</span>
-                <span class="font-semibold tabular-nums">{{formatTaka
-                    byClass.total
-                  }}</span>
-              </p>
-            {{/each}}
-          </Card>
-          <p class="text-xs text-muted">Unpaid bills move into next month's
-            Bills to pay when the month closes. A bill still on its estimate
-            shows
+          {{#each this.classTotals as |byClass|}}
+            <Card
+              class="flex flex-col gap-1 p-4"
+              data-test-class-total={{byClass.bill_class}}
+            >
+              <span class="text-xs text-muted">{{classTotalLabel
+                  byClass.bill_class
+                }}</span>
+              <span
+                class="font-display text-2xl font-semibold tabular-nums
+                  {{totalTone byClass}}"
+              >{{formatTaka byClass.total}}</span>
+            </Card>
+          {{/each}}
+          <p
+            class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
+          >Unpaid bills move into next month's Bills to pay when the month
+            closes. A bill still on its estimate shows
             <Tag @tone="amber">Estimated</Tag>.</p>
         </div>
       </div>

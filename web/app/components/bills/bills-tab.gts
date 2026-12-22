@@ -11,7 +11,11 @@ import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
-import { billPaidText, billStatusText } from '../../utils/bills';
+import {
+  billPaidText,
+  billStatusText,
+  billStatusTone,
+} from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import { paidFromText } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
@@ -20,7 +24,7 @@ import { firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
-import Tag, { type TagTone } from '../ui/tag';
+import Tag from '../ui/tag';
 import EntryStatus from '../expenses/entry-status';
 import ExpensesTabs from '../expenses/expenses-tabs';
 import AddBill from './add-bill';
@@ -29,13 +33,6 @@ const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 
-const TONES: Record<Bill['status'], TagTone> = {
-  not_paid: 'brown',
-  part_paid: 'amber',
-  paid: 'teal',
-};
-
-const toneOf = (bill: Bill): TagTone => TONES[bill.status];
 const isWaiting = (bill: Bill): boolean => Number(bill.waiting) > 0;
 
 /**
@@ -105,7 +102,9 @@ export default class BillsTab extends Component<BillsTabSignature> {
   }
 
   <template>
-    <ExpensesTabs @current="bills" />
+    <div class="flex flex-wrap items-center gap-2">
+      <ExpensesTabs @current="bills" />
+    </div>
     <div class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-3">
         <Card class="flex min-w-0 flex-col overflow-hidden">
@@ -137,11 +136,8 @@ export default class BillsTab extends Component<BillsTabSignature> {
                     data-test-bill={{bill.id}}
                     {{on "click" (fn this.openBill bill)}}
                   >
-                    <td class={{CELL}}>{{if
-                        bill.due_on
-                        (dayMonth bill.due_on)
-                        "—"
-                      }}</td>
+                    <td class={{CELL}}>{{#if bill.due_on}}Due
+                        {{dayMonth bill.due_on}}{{else}}—{{/if}}</td>
                     <td class="{{CELL}} whitespace-normal">
                       <span class="flex flex-col">
                         <LinkTo
@@ -164,7 +160,7 @@ export default class BillsTab extends Component<BillsTabSignature> {
                     <td class={{CELL}}>
                       <span class="flex flex-col items-start gap-1">
                         <Tag
-                          @tone={{toneOf bill}}
+                          @tone={{billStatusTone bill.status}}
                           data-test-bill-status
                         >{{billStatusText bill.status}}</Tag>
                         {{#if (isWaiting bill)}}

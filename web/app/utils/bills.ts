@@ -69,3 +69,14 @@ export function dueText(line: {
 export function classTotalLabel(billClass: string): string {
   return billClass === 'other' ? 'Household' : classLabel(billClass);
 }
+
+const STATUS_TONES: Record<string, 'brown' | 'amber' | 'teal'> = {
+  not_paid: 'brown',
+  part_paid: 'amber',
+  paid: 'teal',
+};
+
+/** A bill's status tag colour: brown not paid, amber part paid, teal paid. */
+export function billStatusTone(status: string): 'brown' | 'amber' | 'teal' {
+  return STATUS_TONES[status] ?? 'brown';
+}

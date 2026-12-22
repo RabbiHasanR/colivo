@@ -4,7 +4,7 @@ import { classLabel, classTone, dueText, paidToText } from '../../utils/bills';
 import { formatTaka } from '../../utils/money';
 import Tag from '../ui/tag';
 
-const CELL = 'px-3.5 py-2.5 text-left align-top';
+const CELL = 'px-3.5 py-3 text-left align-middle';
 
 interface ToPayRowSignature {
   Args: { line: ToPayLine };
@@ -21,15 +21,7 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
     class="border-t border-divider"
     data-test-to-pay-line={{@line.bill_category.name}}
   >
-    <td class={{CELL}}>
-      <span class="flex flex-col gap-0.5">
-        <span class="font-semibold">{{@line.bill_category.name}}</span>
-        {{#if @line.paid_to}}
-          <span class="text-xs text-muted" data-test-to-pay-paid-to>To
-            {{paidToText @line.paid_to}}</span>
-        {{/if}}
-      </span>
-    </td>
+    <td class={{CELL}}>{{@line.bill_category.name}}</td>
     <td class={{CELL}}>
       <span class="flex flex-wrap gap-1">
         <Tag @tone={{classTone @line.bill_category.bill_class}}>{{classLabel
@@ -40,11 +32,19 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
         {{/if}}
       </span>
     </td>
-    <td class="{{CELL}} text-muted">{{dueText @line}}</td>
-    <td class="{{CELL}} text-right font-semibold tabular-nums">{{formatTaka
+    <td class={{CELL}}>
+      <span class="flex flex-col gap-0.5">
+        <span>{{dueText @line}}</span>
+        {{#if @line.paid_to}}
+          <span class="text-xs text-muted" data-test-to-pay-paid-to>To
+            {{paidToText @line.paid_to}}</span>
+        {{/if}}
+      </span>
+    </td>
+    <td class="{{CELL}} text-right tabular-nums">{{formatTaka
         @line.amount
       }}</td>
-    <td class="{{CELL}} text-right">{{yield}}</td>
+    <td class="{{CELL}} text-right whitespace-nowrap">{{yield}}</td>
   </tr>
 </template>;
 
