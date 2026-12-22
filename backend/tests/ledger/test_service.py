@@ -6224,3 +6224,31 @@ def test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left(
             cleanup.execute(
                 text("DELETE FROM home WHERE id = :home"), {"home": home_id}
             )
+
+
+def test_a_bill_paid_from_the_grocery_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳2,000 of the grocery fund
+    WHEN  he records the internet top-up as paid from the grocery fund
+    THEN  it is refused (400): bills are paid from the home fund
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            bill_paid(
+                a_receipt(session, flat.rabbi),
+                an_internet_bill(session, flat),
+                paid_from=PaidFrom.GROCERY_FUND,
+            ),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Bills are paid from the home fund.",
+    )

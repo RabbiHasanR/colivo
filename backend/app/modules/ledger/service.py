@@ -42,6 +42,7 @@ from app.modules.ledger.constants import (
     BILL_HAS_PAYMENTS,
     BILL_NOT_FOUND,
     BILL_REMOVED,
+    BILLS_FROM_HOME_FUND,
     CATEGORY_REMOVED,
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
@@ -57,6 +58,7 @@ from app.modules.ledger.constants import (
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
     NO_PURPOSE,
+    NOT_A_BILL_PAYER,
     NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_A_PAYMENT,
@@ -1267,6 +1269,21 @@ def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
         )
     ).first()
     return link is not None
+
+
+def holds_home_fund(session: Session, member: Membership) -> bool:
+    """Whether a member may hold the home fund's cash, and so pay bills (B16).
+
+    Args:
+        session: The database session.
+        member: The member.
+
+    Returns:
+        True for the owner, a manager or a current home fund keeper.
+    """
+    return holds_fund(
+        session, member, fund_by_kind(session, member.home_id, FundKind.HOME)
+    )
 
 
 def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
@@ -2877,7 +2894,8 @@ def record_bill_payment(
 
     Raises:
         HTTPException: 409 for an id saved with other details; 404 for
-            another home's member, bill, category, contact or receipt; 400
+            another home's member, bill, category, contact or receipt; 403
+            for a member, or a fund keeper naming someone else; 400
             for a payer who left or doesn't hold the home fund, a removed
             bill or category, more than is left of the bill or than the payer
             has, a contact who left, the date or the receipt.
@@ -2906,6 +2924,13 @@ def record_bill_payment(
         ), False
     if payer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
+    # A home fund keeper records their own; members report theirs in group 4.
+    if recorder.role not in STAFF and (
+        payer.id != recorder.id or not holds_home_fund(session, recorder)
+    ):
+        raise HTTPException(403, NOT_A_BILL_PAYER)
+    if data.paid_from == PaidFrom.GROCERY_FUND:
+        raise HTTPException(400, BILLS_FROM_HOME_FUND)
     if data.bill_id is not None:
         # Two payments of one bill take turns on its row (B20).
         bill = get_bill(session, recorder.home_id, data.bill_id, lock=True)
@@ -2925,13 +2950,9 @@ def record_bill_payment(
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    if data.paid_from == PaidFrom.HOME_FUND:
-        home_fund = fund_by_kind(session, recorder.home_id, FundKind.HOME)
-        if not holds_fund(session, payer, home_fund):
-            raise HTTPException(
-                400,
-                NOT_A_HOLDER.format(name=payer.name, fund=FUND_WORDS[FundKind.HOME]),
-            )
+    if data.paid_from == PaidFrom.HOME_FUND and not holds_home_fund(session, payer):
+        home = FUND_WORDS[FundKind.HOME]
+        raise HTTPException(400, NOT_A_HOLDER.format(name=payer.name, fund=home))
     shared, fund_id, source = spend(session, recorder.home_id, payer.id, data, None)
     entry = Entry(
         id=data.id,

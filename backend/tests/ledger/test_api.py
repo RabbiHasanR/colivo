@@ -4228,3 +4228,46 @@ def test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422(
 
     assert response.status_code == 422, response.text
     assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    "action", ["add", "change", "remove", "pay"], ids=["add", "change", "remove", "pay"]
+)
+def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    action: str,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill; Maruf is a member and keeps no fund
+    WHEN  he adds a bill, changes or removes the cook's, or records a bill
+          he paid from his pocket
+    THEN  it answers 403 and nothing changes (members report bills they paid
+          from group 4)
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    cook_id = session.get_one(Bill, bill_id).bill_category_id
+    log_in_member(client, redis_client, clock, flat.maruf)
+    requests = {
+        "add": lambda: client.post("/api/v1/bills", json=bill_body(str(cook_id))),
+        "change": lambda: client.put(
+            f"/api/v1/bills/{bill_id}", json={"amount": "2800.00"}
+        ),
+        "remove": lambda: client.post(f"/api/v1/bills/{bill_id}/remove", json={}),
+        "pay": lambda: client.post(
+            "/api/v1/entries/bills",
+            json=bill_paid_body(
+                flat.maruf, session, bill_id=str(bill_id), paid_from="pocket"
+            ),
+        ),
+    }
+
+    response = requests[action]()
+
+    assert response.status_code == 403, response.text
+    assert session.exec(select(Entry)).all() == []
+    assert len(session.exec(select(Bill)).all()) == 1
