@@ -105,6 +105,62 @@ module('Integration | Component | home/needs-you', function (hooks) {
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
   });
+  test('lists a payment waiting for its holder by its purpose', async function (assert) {
+    // GIVEN Maruf paid Hijam ৳3,887.50 of rent into the home fund; Hijam
+    //       is looking
+    // WHEN  Hijam sees Needs you
+    // THEN  it reads "Maruf paid you ৳3,887.50 · Rent", with Confirm and
+    //       Reject
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '3887.50',
+        pocket_part: '3887.50',
+        fund: 'home',
+        holder: HIJAM,
+        note: null,
+        paid_for: 'rent',
+        method: 'bkash',
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf paid you ৳3,887.50 · Rent');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+  });
+
+  test('lists my payment someone else recorded, naming its fund', async function (assert) {
+    // GIVEN Rabbi Hasan recorded ৳3,887.50 of Maruf's rent that Hijam got;
+    //       Maruf is looking
+    // WHEN  he sees Needs you
+    // THEN  it reads "Rabbi Hasan recorded ৳3,887.50 you put in the home
+    //       fund"
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '3887.50',
+        pocket_part: '3887.50',
+        fund: 'home',
+        holder: HIJAM,
+        note: null,
+        paid_for: 'rent',
+        method: 'cash',
+        created_by: 'Rabbi Hasan',
+        waiting_for: MARUF,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Rabbi Hasan recorded ৳3,887.50 you put in the home fund');
+  });
+
   test('lists grocery money handed back to its holder; Not received starts at "Money not received"', async function (assert) {
     // GIVEN Maruf Hasan hands ৳80 of grocery money given to him back to
     //       Shusil, who is looking

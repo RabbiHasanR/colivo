@@ -20,7 +20,8 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 - [x] T2.1 unit — `test_a_confirmed_home_fund_payment_counts_in_the_holders_cash` ✅ _(passed on its first run: `held_cash` already sums per fund)_
 - [x] T2.2 unit — `test_a_confirmed_home_fund_payment_counts_in_the_members_i_paid` _(pins Phase 4's `paid_by`: expected to pass once B1 exists)_ ✅
-- [x] T2.3 web integration — Needs you names a payment's purpose: "Maruf paid you ৳3,887.50 · Rent", with Confirm and Reject
+- [x] T2.3 web integration — Needs you names a payment's purpose: "Maruf paid you ৳3,887.50 · Rent", with Confirm and Reject ✅
+- [x] T2.6 web integration — Needs you names the fund of my payment someone else recorded: "Rabbi Hasan recorded ৳3,887.50 you put in the home fund" ✅ _(added while building: the line named the grocery fund for every fund, wrong for a payment recorded under B6)_
 - [ ] T2.4 integration — anyone but the holder confirming gets 403 _(skipped: Phase 4's B17 tests cover it; same code path for both funds)_
 - [ ] T2.5 web integration — Home's I paid card shows the amount _(skipped: Phase 4's group 13 test covers the card; the sum is backend, T2.2)_
 

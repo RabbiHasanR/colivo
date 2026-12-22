@@ -2,6 +2,7 @@ import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
 import { firstName } from './names';
+import { paidForText } from './payments';
 
 /** An entry as these helpers need it. */
 interface Dated {
@@ -109,9 +110,10 @@ function waitsForItsMember(entry: {
 
 /**
  * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
- * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or
- * "Hijam Shusil recorded ৳1,000 you put in the grocery fund" while it asks
- * me about my own (B68); money given, "Hijam Shusil gave you ৳500 for
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or a
+ * payment, "Maruf paid you ৳3,887.50 · Rent" (Phase 5 B2), or "Hijam Shusil
+ * recorded ৳1,000 you put in the grocery fund" while it asks me about my
+ * own (B68); money given, "Hijam Shusil gave you ৳500 for
  * groceries", or who got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
  * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
@@ -129,15 +131,19 @@ export function waitingText(entry: {
   shared_from: string | null;
   fund: string | null;
   to_fund: string | null;
+  paid_for?: string | null;
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
   if (waitsForItsMember(entry)) {
-    return `${entry.created_by} recorded ${amount} you put in the grocery fund`;
+    return `${entry.created_by} recorded ${amount} you put in the ${fundWords(entry.fund)}`;
   }
   if (entry.kind === 'give') {
     const shopper = entry.can_confirm ? 'you' : name;
     return `${entry.holder?.name} gave ${shopper} ${amount} for groceries`;
+  }
+  if (entry.kind === 'fund_in' && entry.paid_for) {
+    return `${name} paid you ${amount} · ${paidForText(entry.paid_for)}`;
   }
   if (entry.kind === 'fund_in') {
     return `${name} put ${amount} in the grocery fund`;
