@@ -24,6 +24,8 @@ from app.modules.ledger.models import (
     EntryStatus,
     FundKeeper,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     RejectReason,
     SharedFrom,
 )
@@ -6104,3 +6106,121 @@ def test_a_bill_is_removed_only_while_nothing_is_paid_or_waiting_on_it(
     ).one()
     assert (change.changed_by, change.reason) == (flat.rabbi.id, "Added twice")
     assert again.value.status_code == 409
+
+
+def test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left(
+    engine: Engine,
+) -> None:
+    """
+    GIVEN the owner and a manager of a home each hold ৳2,000 of its home
+          fund, and its cook's ৳2,500 bill is added, all committed
+    WHEN  each pays ৳1,500 of the bill at the same moment, on two
+          connections
+    THEN  one is saved and the other is refused "Can't pay more than is
+          left of this bill."; ৳1,000 is left
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0005", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000005", Role.OWNER)
+        manager = new_member(setup, home.id, "Manager", "+8801500000006", Role.MANAGER)
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.fund_by_kind(setup, home.id, FundKind.HOME)
+        for holder in (owner, manager):
+            service.record_fund_in(
+                setup,
+                holder,
+                FundInIn(
+                    id=uuid.uuid7(),
+                    fund_id=fund.id,
+                    occurred_on=now.date(),
+                    amount=Decimal(2000),
+                    receipt_id=a_receipt(setup, holder).id,
+                    paid_for=PaidFor.RENT,
+                    method=PaymentMethod.CASH,
+                ),
+                now,
+            )
+        cook = a_category(setup, home.id)
+        bill, _ = service.add_bill(
+            setup,
+            owner,
+            BillIn(
+                id=uuid.uuid7(),
+                bill_category_id=cook.id,
+                month=date(2026, 11, 1),
+                amount=Decimal(2500),
+            ),
+            now,
+        )
+        receipts = {each.id: a_receipt(setup, each).id for each in (owner, manager)}
+        setup.commit()
+        home_id, bill_id = home.id, bill.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def pay(payer_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            payer = own.get_one(Membership, payer_id)
+            start.wait()
+            try:
+                service.record_bill_payment(
+                    own,
+                    payer,
+                    BillPaymentIn(
+                        id=uuid.uuid7(),
+                        occurred_on=now.date(),
+                        amount=Decimal(1500),
+                        bill_id=bill_id,
+                        receipt_id=receipts[payer_id],
+                        paid_from=PaidFrom.HOME_FUND,
+                    ),
+                    now,
+                )
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=pay, args=(each,)) for each in receipts]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [
+            "Can't pay more than is left of this bill.",
+            "saved",
+        ]
+        with Session(engine) as check:
+            viewer = check.get_one(Membership, next(iter(receipts)))
+            left = service.bill_out(check, check.get_one(Bill, bill_id), viewer).left
+            assert left == Decimal("1000.00")
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "bill",
+                "bill_category",
+                "attachment",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(
+                text(
+                    "DELETE FROM person"
+                    " WHERE phone IN ('+8801500000005', '+8801500000006')"
+                )
+            )
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )

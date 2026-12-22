@@ -176,7 +176,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B20 — Two payments of one bill at once can't pay more than is left
 
-- [x] T20.1 unit — `test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left` (two threads, as Phase 4's cap test)
+- [x] T20.1 unit — `test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left` (two threads, as Phase 4's cap test) ✅ _(passed on its first run: T16.1 locks the bill row; without the lock it failed 3 runs of 3)_
 
 ### B21 — Bills only from the home fund and the pocket; members read-only
 
