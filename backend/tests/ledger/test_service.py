@@ -6602,3 +6602,38 @@ def test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid(
         if line.estimated
     ]
     assert estimated == ([("Internet", Decimal(1050))] if entered == "nothing" else [])
+
+
+@pytest.mark.parametrize(
+    ("internet", "short_by"), [(None, None), (Decimal(1050), Decimal(550))]
+)
+def test_free_to_spend_is_every_holders_home_fund_cash_and_short_by_the_rest(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    internet: Decimal | None,
+    short_by: Decimal | None,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳1,000 of the home fund and Shusil, its keeper,
+          ৳2,000; November owes the cook's ৳2,500, and maybe ৳1,050 of
+          internet too
+    WHEN  November's Bills to pay is read
+    THEN  free to spend is ৳3,000; with the cook alone the home is not
+          short; with the internet too it is short by ৳550
+    """
+    holds_home_fund(session, funds, flat.rabbi, "1000", clock)
+    shusil_keeps_the_home_fund(session, flat, funds, clock)
+    cooks_bill(session, flat, clock)
+    if internet:
+        service.add_bill(
+            session,
+            flat.rabbi,
+            bill_in(an_internet_bill(session, flat), amount=internet),
+            clock(),
+        )
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert (to_pay.free_to_spend, to_pay.short_by) == (Decimal(3000), short_by)

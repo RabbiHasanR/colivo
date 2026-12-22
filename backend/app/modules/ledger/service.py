@@ -3387,6 +3387,10 @@ def bills_to_pay(
     by_class = {bill_class: Decimal("0.00") for bill_class in BillClass}
     for line in every_line:
         by_class[line.bill_category.bill_class] += line.amount
+    total = sum(by_class.values(), Decimal("0.00"))
+    # Every holder's home fund cash, until Phase 7 sets some aside (B15).
+    home_fund = fund_by_kind(session, home.id, FundKind.HOME)
+    free = sum(held_by_member(session, [home_fund.id]).values(), Decimal("0.00"))
     return BillsToPayOut(
         month=month,
         months=months,
@@ -3396,9 +3400,9 @@ def bills_to_pay(
             ClassTotalOut(bill_class=bill_class, total=total)
             for bill_class, total in by_class.items()
         ],
-        total=sum(by_class.values(), Decimal("0.00")),
-        free_to_spend=Decimal(0),
-        short_by=None,
+        total=total,
+        free_to_spend=free,
+        short_by=total - free if total > free else None,
         already_paid=entries_out(session, paid, viewer),
         can_pay=holds_home_fund(session, viewer),
     )
