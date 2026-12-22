@@ -10,7 +10,7 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
-import { moneyInConfirmsText } from '../../utils/funds';
+import { heldBy, moneyInConfirmsText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
@@ -56,7 +56,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
 
   @tracked id = newId();
   @tracked typedMember: string | null = null;
-  @tracked holderId: string | null = null;
+  @tracked chosenHolder: string | null = null;
   @tracked typedDate: string | null = null;
   @tracked amount = '';
   @tracked category: PaidFor = 'general';
@@ -66,12 +66,8 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   @tracked refusal: Refusal | null = null;
 
   readonly receiptLabel = RECEIPT_LABEL;
-  readonly categories: SelectOption[] = CATEGORIES.map((each) => ({
-    ...each,
-  }));
-  readonly methods: SelectOption[] = PAYMENT_METHODS.map((each) => ({
-    ...each,
-  }));
+  readonly categories = CATEGORIES;
+  readonly methods = PAYMENT_METHODS;
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
@@ -95,11 +91,25 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
     );
   }
 
-  /** Received by: "Me (Rabbi) · saved now", "Hijam Shusil · they confirm". */
-  receivedByLabel = (holder: { id: string; name: string }): string =>
-    holder.id === this.myId
-      ? `Me (${firstName(holder.name)}) · saved now`
-      : `${holder.name} · they confirm`;
+  /**
+   * Received by: "Me (Rabbi) · saved now", "Hijam Shusil · they confirm";
+   * me unless chosen, as the design starts it, else the first holder.
+   */
+  get receivedBy(): SelectOption[] {
+    return this.args.fund.holders.map((holder) => ({
+      value: holder.id,
+      label:
+        holder.id === this.myId
+          ? `Me (${firstName(holder.name)}) · saved now`
+          : `${holder.name} · they confirm`,
+    }));
+  }
+
+  get holderId(): string {
+    const { fund } = this.args;
+    const first = heldBy(fund, this.myId) ?? fund.holders[0];
+    return this.chosenHolder ?? first?.id ?? '';
+  }
 
   get whoConfirms(): string {
     const member = this.args.members.find((each) => each.id === this.memberId);
@@ -118,7 +128,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   }
 
   @action choose(id: string): void {
-    this.holderId = id;
+    this.chosenHolder = id;
   }
 
   @action setDate(value: string): void {
@@ -187,7 +197,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   /** Saved: the form is empty again, for the next payment, with a new id. */
   private startAgain(): void {
     this.id = newId();
-    this.holderId = null;
+    this.chosenHolder = null;
     this.typedDate = null;
     this.amount = '';
     this.transactionRef = '';
@@ -197,105 +207,111 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   <template>
     <form {{on "submit" this.submit}} data-test-record-payment-form>
       <Stack>
-        <Field
-          @label="Member"
-          @errors={{get this.fieldErrors "member_id"}}
-          data-test-field="member_id"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.memberOptions}}
-            @value={{this.memberId}}
-            @onChange={{this.setMember}}
-            data-test-payment-member
-          />
-        </Field>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+          <Field
+            @label="Member"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.memberOptions}}
+              @value={{this.memberId}}
+              @onChange={{this.setMember}}
+              data-test-payment-member
+            />
+          </Field>
+          <Field
+            @label="Received by"
+            @errors={{get this.fieldErrors "holder_id"}}
+            data-test-field="holder_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.receivedBy}}
+              @value={{this.holderId}}
+              @onChange={{this.choose}}
+              data-test-received-by
+            />
+          </Field>
+          <Field
+            @label="Amount (৳)"
+            @errors={{get this.fieldErrors "amount"}}
+            data-test-field="amount"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              @value={{this.amount}}
+              @onInput={{this.setAmount}}
+              data-test-payment-amount
+            />
+          </Field>
+          <Field
+            @label="Date"
+            @errors={{get this.fieldErrors "occurred_on"}}
+            data-test-field="occurred_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              @value={{this.date}}
+              @onInput={{this.setDate}}
+              data-test-payment-date
+            />
+          </Field>
+        </div>
         <fieldset
           class="flex min-w-0 flex-col gap-1.5"
-          data-test-field="holder_id"
+          data-test-field="paid_for"
         >
-          <legend class="pb-1.5 text-xs text-muted">Received by</legend>
+          <legend class="pb-1.5 text-xs text-muted">Category</legend>
           <div class="flex flex-wrap gap-2">
-            {{#each @fund.holders as |holder|}}
+            {{#each this.categories as |option|}}
               <label
-                class={{choiceClasses (eq holder.id this.holderId)}}
-                data-test-received-by={{holder.id}}
+                class={{choiceClasses (eq option.value this.category)}}
+                data-test-category={{option.value}}
               >
                 <input
                   type="radio"
                   class="sr-only"
-                  name="received-by"
-                  value={{holder.id}}
-                  checked={{eq holder.id this.holderId}}
-                  {{on "change" (fn this.choose holder.id)}}
+                  name="category"
+                  value={{option.value}}
+                  checked={{eq option.value this.category}}
+                  {{on "change" (fn this.setCategory option.value)}}
                 />
-                {{this.receivedByLabel holder}}
+                {{option.label}}
               </label>
             {{/each}}
           </div>
-          {{#each (get this.fieldErrors "holder_id") as |error|}}
-            <p
-              class="text-sm leading-snug text-owes-ink"
-              data-test-field-error
-            >{{error}}</p>
-          {{/each}}
         </fieldset>
-        <Field
-          @label="Date"
-          @errors={{get this.fieldErrors "occurred_on"}}
-          data-test-field="occurred_on"
-          as |id|
-        >
-          <DateInput
-            id={{id}}
-            @value={{this.date}}
-            @onInput={{this.setDate}}
-            data-test-payment-date
-          />
-        </Field>
-        <Field
-          @label="Amount (৳)"
-          @errors={{get this.fieldErrors "amount"}}
-          data-test-field="amount"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            inputmode="decimal"
-            @value={{this.amount}}
-            @onInput={{this.setAmount}}
-            data-test-payment-amount
-          />
-        </Field>
-        <Field
-          @label="Category"
-          @errors={{get this.fieldErrors "paid_for"}}
-          data-test-field="paid_for"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.categories}}
-            @value={{this.category}}
-            @onChange={{this.setCategory}}
-            data-test-payment-category
-          />
-        </Field>
-        <Field
-          @label="Method"
-          @errors={{get this.fieldErrors "method"}}
+        <fieldset
+          class="flex min-w-0 flex-col gap-1.5"
           data-test-field="method"
-          as |id|
         >
-          <Select
-            id={{id}}
-            @options={{this.methods}}
-            @value={{this.method}}
-            @onChange={{this.setMethod}}
-            data-test-payment-method
-          />
-        </Field>
+          <legend class="pb-1.5 text-xs text-muted">Method</legend>
+          <div class="flex flex-wrap gap-2">
+            {{#each this.methods as |option|}}
+              <label
+                class={{choiceClasses (eq option.value this.method)}}
+                data-test-method={{option.value}}
+              >
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name="method"
+                  value={{option.value}}
+                  checked={{eq option.value this.method}}
+                  {{on "change" (fn this.setMethod option.value)}}
+                />
+                {{option.label}}
+              </label>
+            {{/each}}
+          </div>
+        </fieldset>
         <Field
           @label="Transaction ID (optional)"
           @errors={{get this.fieldErrors "transaction_ref"}}
@@ -324,7 +340,8 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
             data-test-payment-error
           >{{this.refusal.message}}</FormError>
         {{/if}}
-        <Button type="submit" data-test-save-payment>Save payment</Button>
+        <Button type="submit" class="self-start" data-test-save-payment>Save
+          payment</Button>
         <p
           class="text-[13px] text-muted"
           data-test-payment-who-confirms

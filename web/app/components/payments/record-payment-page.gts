@@ -4,10 +4,12 @@ import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import { dayMonth } from '../../utils/dates';
+import { waitingForText } from '../../utils/entries';
 import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { categoryText, methodText } from '../../utils/payments';
 import Card from '../ui/card';
+import Tag from '../ui/tag';
 import RecordPaymentForm from './record-payment-form';
 
 interface RecordPaymentPageSignature {
@@ -31,6 +33,7 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
   readonly formatTaka = formatTaka;
   readonly categoryText = categoryText;
   readonly methodText = methodText;
+  readonly waitingForText = waitingForText;
 
   /** Recent payments: the month's payments into the home fund (B7). */
   get payments(): Entry[] {
@@ -62,8 +65,6 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
             {{/if}}
           </div>
         </Card>
-      </div>
-      <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
         <Card class="flex min-w-0 flex-col" aria-label="Recent payments">
           <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Recent payments</h2>
           <table class="w-full text-sm" data-test-recent-payments>
@@ -86,10 +87,17 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
                       payment.occurred_on
                     }}</td>
                   <td class="px-2 py-2.5">{{payment.member.name}}</td>
-                  <td class="px-2 py-2.5">{{if
-                      payment.paid_for
-                      (this.categoryText payment.paid_for)
-                    }}</td>
+                  <td class="px-2 py-2.5" data-test-recent-for>
+                    <span class="flex flex-wrap items-center gap-2">
+                      {{if
+                        payment.paid_for
+                        (this.categoryText payment.paid_for)
+                      }}
+                      {{#if payment.waiting_for}}
+                        <Tag @tone="amber">{{this.waitingForText payment}}</Tag>
+                      {{/if}}
+                    </span>
+                  </td>
                   <td class="px-2 py-2.5">{{if
                       payment.method
                       (this.methodText payment.method)
@@ -103,6 +111,8 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
           </table>
         </Card>
       </div>
+      {{! Balances now joins in Phase 6; its column keeps the design's widths. }}
+      <div class="min-w-0 flex-[1_1_320px]"></div>
     </div>
   </template>
 }

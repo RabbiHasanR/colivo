@@ -215,60 +215,62 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
   <template>
     <form {{on "submit" this.submit}} data-test-payment-form>
       <Stack>
-        <Field
-          @label="Date"
-          @errors={{get this.fieldErrors "occurred_on"}}
-          data-test-field="occurred_on"
-          as |id|
-        >
-          <DateInput
-            id={{id}}
-            @value={{this.date}}
-            @onInput={{this.setDate}}
-            data-test-payment-date
-          />
-        </Field>
-        <Field
-          @label="Amount (৳)"
-          @errors={{get this.fieldErrors "amount"}}
-          data-test-field="amount"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            inputmode="decimal"
-            @value={{this.amount}}
-            @onInput={{this.setAmount}}
-            data-test-payment-amount
-          />
-        </Field>
-        <Field
-          @label="Method"
-          @errors={{get this.fieldErrors "method"}}
-          data-test-field="method"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.methods}}
-            @value={{this.method}}
-            @onChange={{this.setMethod}}
-            data-test-payment-method
-          />
-        </Field>
-        <Field
-          @label="Transaction ID"
-          @errors={{get this.fieldErrors "transaction_ref"}}
-          data-test-field="transaction_ref"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            @value={{this.transactionRef}}
-            @onInput={{this.setTransactionRef}}
-            data-test-payment-ref
-          />
-        </Field>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+          <Field
+            @label="Amount (৳)"
+            @errors={{get this.fieldErrors "amount"}}
+            data-test-field="amount"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              @value={{this.amount}}
+              @onInput={{this.setAmount}}
+              data-test-payment-amount
+            />
+          </Field>
+          <Field
+            @label="Method"
+            @errors={{get this.fieldErrors "method"}}
+            data-test-field="method"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.methods}}
+              @value={{this.method}}
+              @onChange={{this.setMethod}}
+              data-test-payment-method
+            />
+          </Field>
+          <Field
+            @label="Transaction ID"
+            @errors={{get this.fieldErrors "transaction_ref"}}
+            data-test-field="transaction_ref"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              @value={{this.transactionRef}}
+              @onInput={{this.setTransactionRef}}
+              data-test-payment-ref
+            />
+          </Field>
+          <Field
+            @label="Date"
+            @errors={{get this.fieldErrors "occurred_on"}}
+            data-test-field="occurred_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              @value={{this.date}}
+              @onInput={{this.setDate}}
+              data-test-payment-date
+            />
+          </Field>
+        </div>
         <fieldset
           class="flex min-w-0 flex-col gap-1.5"
           data-test-field="holder_id"
@@ -329,14 +331,16 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
               data-test-payment-reason
             />
           </Field>
-          <Button type="submit" data-test-save-payment>Save changes</Button>
+          <Button type="submit" class="self-start" data-test-save-payment>Save
+            changes</Button>
         {{else}}
           <p
-            class="text-[13px] text-muted"
+            class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
             data-test-payment-who-confirms
           >{{this.whoConfirms}}</p>
           <Button
             type="submit"
+            class="self-start"
             data-test-save-payment
           >{{this.saveLabel}}</Button>
         {{/if}}

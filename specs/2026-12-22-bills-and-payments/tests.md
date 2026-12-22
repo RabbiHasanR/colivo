@@ -58,6 +58,8 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 - [x] T7.4 web integration — a payment recorded joins Recent payments ✅ _(added while building, as T5.2: `putMoneyIn` now puts the payment in the month on screen, as the other saves do)_
 - [x] T7.3 web integration — Funds' Money put in shows "bKash · credited to Maruf" and lists home fund payments with their purpose ✅ _(each fund under its own heading with its own total, as Who holds the funds does)_
 - [x] T7.5 web integration — the entry page says a payment's purpose, method, transaction ID and whom it was paid to ✅ _(added while building: requirements.md → Screens asks for it, and I paid's My recent links payments to their page, which read as groceries)_
+- [x] T7.6 web integration — a waiting payment in Recent payments says whom it waits for: "Rent Waiting for Hijam" ✅ _(added while matching the design: WebPayments.html tags a waiting payment)_
+- Changed: while matching WebPayments.html, Received by became a select that starts on "Me", and Category and Method became chips; T6.2 and T7.4 choose them that way, and T6.2 also checks Received by starts on "Me (Rabbi) · saved now".
 
 ### B8 — A waiting payment in is edited by its sender, the owner or a manager
 

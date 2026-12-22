@@ -50,8 +50,8 @@ module(
       // GIVEN Rabbi (owner) is logged in; Rabbi and Hijam hold the home fund
       // WHEN  he picks Maruf, Hijam under Received by, ৳3,887.50 on 12 Dec,
       //       Rent and Cash, adds a receipt and saves the payment
-      // THEN  Received by reads "Me (Rabbi) · saved now" and "Hijam Shusil ·
-      //       they confirm"; the line says Maruf confirms first, then Hijam;
+      // THEN  Received by starts on "Me (Rabbi) · saved now" and offers
+      //       "Hijam Shusil · they confirm"; the line says Maruf confirms first, then Hijam;
       //       one payment is sent for Maruf into the home fund, received by
       //       Hijam, for rent, in cash
       const sent: FundInFields[] = [];
@@ -69,16 +69,17 @@ module(
         </template>,
       );
 
-      assert.deepEqual(texts('[data-test-received-by]'), [
+      assert.dom('[data-test-received-by]').hasValue(owner.id);
+      assert.deepEqual(texts('[data-test-received-by] option'), [
         'Me (Rabbi) · saved now',
         'Hijam Shusil · they confirm',
       ]);
       await fillIn('[data-test-payment-member]', MARUF.id);
-      await click(`[data-test-received-by="${HIJAM.id}"]`);
+      await fillIn('[data-test-received-by]', HIJAM.id);
       await fillIn('[data-test-payment-date]', '2026-12-12');
       await fillIn('[data-test-payment-amount]', '3887.50');
-      await fillIn('[data-test-payment-category]', 'rent');
-      await fillIn('[data-test-payment-method]', 'cash');
+      await click('[data-test-category="rent"]');
+      await click('[data-test-method="cash"]');
       await triggerEvent('[data-test-payment-receipt] input', 'change', {
         files: [pngFile('receipt.png')],
       });
@@ -190,11 +191,11 @@ module(
       );
 
       await fillIn('[data-test-payment-member]', MARUF.id);
-      await click(`[data-test-received-by="${owner.id}"]`);
+      await fillIn('[data-test-received-by]', owner.id);
       await fillIn('[data-test-payment-date]', '2026-12-12');
       await fillIn('[data-test-payment-amount]', '3887.50');
-      await fillIn('[data-test-payment-category]', 'rent');
-      await fillIn('[data-test-payment-method]', 'cash');
+      await click('[data-test-category="rent"]');
+      await click('[data-test-method="cash"]');
       await triggerEvent('[data-test-payment-receipt] input', 'change', {
         files: [pngFile('receipt.png')],
       });
@@ -208,6 +209,36 @@ module(
         ),
         [['12 Dec', 'Maruf', 'Rent', 'Cash', '৳3,887.50']],
       );
+    });
+
+    test('a waiting payment in Recent payments says whom it waits for', async function (assert) {
+      // GIVEN Maruf's ৳3,887.50 of rent, received by Hijam, waits for him
+      // WHEN  Rabbi (owner) opens Record a payment
+      // THEN  its For reads "Rent Waiting for Hijam"
+      this.owner.lookup('service:session').me = me('owner');
+      this.owner.lookup('service:entries').month = entriesMonth({
+        entries: [
+          entry({
+            id: 'rent',
+            kind: 'fund_in',
+            amount: '3887.50',
+            fund: 'home',
+            paid_for: 'rent',
+            method: 'bkash',
+            status: 'waiting',
+            waiting_for: { id: HIJAM.id, name: HIJAM.name },
+          }),
+        ],
+      });
+      await render(
+        <template>
+          <RecordPaymentPage @funds={{funds}} @members={{members}} />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-recent-payment="rent"] [data-test-recent-for]')
+        .hasText('Rent Waiting for Hijam');
     });
   },
 );
