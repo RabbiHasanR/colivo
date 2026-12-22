@@ -14,6 +14,7 @@ Router.map(function () {
   this.route('authenticated', { path: '' }, function () {
     // The meal grid (Phase 3), a month at a time: `?month=2026-11-01`.
     this.route('meals');
+    this.route('i-paid');
     // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its tabs
     // are Groceries (the index) and Funds (group 4); Give money
     // for groceries (group 5) reads the same funds and members.

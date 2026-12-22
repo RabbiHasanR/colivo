@@ -54,7 +54,7 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
 
     await fillIn('[data-test-payment-date]', '2026-12-12');
     await fillIn('[data-test-payment-amount]', '3887.50');
-    await click('[data-test-payment-method="bkash"]');
+    await fillIn('[data-test-payment-method]', 'bkash');
     await fillIn('[data-test-payment-ref]', '8K2Q91');
     await click(`[data-test-who-got-it="${HIJAM.id}"]`);
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
@@ -81,18 +81,18 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
   });
 
   test("a payment shows the API's refusal", async function (assert) {
-    // GIVEN Maruf (a member) is logged in, and an API that refuses a payment
-    //       into the home fund with no method
-    // WHEN  he sends rent with an amount, Hijam and a receipt but no method
-    // THEN  the form shows "A payment into the home fund needs a method."
+    // GIVEN Maruf (a member) is logged in, and an API that refuses the
+    //       payment: Hijam no longer holds the home fund
+    // WHEN  he sends rent with an amount, Hijam and a receipt
+    // THEN  the form shows "Hijam Shusil doesn't hold the home fund."
     worker.use(
       ...uploadsApi(),
       http.post('*/api/v1/entries/fund-in', () =>
         HttpResponse.json(
           {
             success: false,
-            message: 'A payment into the home fund needs a method.',
-            errors: ['A payment into the home fund needs a method.'],
+            message: "Hijam Shusil doesn't hold the home fund.",
+            errors: ["Hijam Shusil doesn't hold the home fund."],
           },
           { status: 400 },
         ),
@@ -115,6 +115,6 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
 
     assert
       .dom('[data-test-payment-error]')
-      .hasText('A payment into the home fund needs a method.');
+      .hasText("Hijam Shusil doesn't hold the home fund.");
   });
 });

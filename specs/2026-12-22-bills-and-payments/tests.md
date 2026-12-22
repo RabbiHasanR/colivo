@@ -34,8 +34,9 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B4 — I paid is one page for every purpose
 
-- [x] T4.1 web integration — i-paid-page lists Rent, Prepaid utilities, Postpaid utilities, General payment, Put into grocery fund, Groceries I bought (no Deposit, no A bill I paid); Groceries I bought shows Add groceries; Rent shows the payment form
-- [x] T4.2 web integration — i-paid-page says who confirms for a member, and "Saved right away" for the owner and managers
+- [x] T4.1 web integration — i-paid-page lists Rent, Prepaid utilities, Postpaid utilities, General payment, Put into grocery fund, Groceries I bought (no Deposit, no A bill I paid); Groceries I bought shows Add groceries; Rent shows the payment form ✅
+- [x] T4.2 web integration — i-paid-page says who confirms for a member, and "Saved right away" for the owner and managers ✅ _(the form says who confirms by who got the money: "Saved right away: you got it." when the owner or a manager names themselves)_
+- Changed: `app-shell-test.gts` lists I paid after Expenses for every role (the nav item from requirements.md → Screens).
 
 ### B5 — My recent
 

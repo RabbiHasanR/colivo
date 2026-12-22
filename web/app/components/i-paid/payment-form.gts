@@ -23,6 +23,7 @@ import { choiceClasses } from '../ui/choice-classes';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
 
@@ -59,14 +60,17 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
   @tracked id = newId();
   @tracked typedDate: string | null = null;
   @tracked amount = '';
-  @tracked method: PaymentMethod | null = null;
+  /** bKash first, as the design's Method shows it. */
+  @tracked method: PaymentMethod = 'bkash';
   @tracked transactionRef = '';
   @tracked holderId: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
 
   readonly receiptLabel = RECEIPT_LABEL;
-  readonly methods = PAYMENT_METHODS;
+  readonly methods: SelectOption[] = PAYMENT_METHODS.map((each) => ({
+    ...each,
+  }));
   readonly holderLabel = holderLabel;
 
   get date(): string {
@@ -87,6 +91,11 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
     return moneyInConfirmsText(me, holder, this.myId);
   }
 
+  /** Saved right away when I got it; else it waits for the holder. */
+  get saveLabel(): string {
+    return this.holderId === this.myId ? 'Save' : 'Send for confirmation';
+  }
+
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
   }
@@ -99,8 +108,9 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
     this.amount = value;
   }
 
-  @action setMethod(value: PaymentMethod): void {
-    this.method = value;
+  @action setMethod(value: string): void {
+    const chosen = PAYMENT_METHODS.find((each) => each.value === value);
+    if (chosen) this.method = chosen.value;
   }
 
   @action setTransactionRef(value: string): void {
@@ -133,7 +143,7 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
         id: this.id,
         fund_id: this.args.fund.id,
         ...(this.args.paidFor ? { paid_for: this.args.paidFor } : {}),
-        ...(method ? { method } : {}),
+        method,
         ...(transactionRef ? { transaction_ref: transactionRef } : {}),
         holder_id: holderId,
         occurred_on: this.date,
@@ -177,30 +187,20 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
             data-test-payment-amount
           />
         </Field>
-        <fieldset
-          class="flex min-w-0 flex-col gap-1.5"
+        <Field
+          @label="Method"
+          @errors={{get this.fieldErrors "method"}}
           data-test-field="method"
+          as |id|
         >
-          <legend class="pb-1.5 text-xs text-muted">Method</legend>
-          <div class="flex flex-wrap gap-2">
-            {{#each this.methods as |method|}}
-              <label
-                class={{choiceClasses (eq method.value this.method)}}
-                data-test-payment-method={{method.value}}
-              >
-                <input
-                  type="radio"
-                  class="sr-only"
-                  name="method"
-                  value={{method.value}}
-                  checked={{eq method.value this.method}}
-                  {{on "change" (fn this.setMethod method.value)}}
-                />
-                {{method.label}}
-              </label>
-            {{/each}}
-          </div>
-        </fieldset>
+          <Select
+            id={{id}}
+            @options={{this.methods}}
+            @value={{this.method}}
+            @onChange={{this.setMethod}}
+            data-test-payment-method
+          />
+        </Field>
         <Field
           @label="Transaction ID"
           @errors={{get this.fieldErrors "transaction_ref"}}
@@ -263,7 +263,7 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
           class="text-[13px] text-muted"
           data-test-payment-who-confirms
         >{{this.whoConfirms}}</p>
-        <Button type="submit" data-test-save-payment>Send for confirmation</Button>
+        <Button type="submit" data-test-save-payment>{{this.saveLabel}}</Button>
       </Stack>
     </form>
   </template>
