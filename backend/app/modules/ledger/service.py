@@ -1786,9 +1786,10 @@ def entries_out(
 
 
 def may_edit(entry: Entry, viewer: Membership) -> bool:
-    """Whether ``viewer`` may edit ``entry`` (B41, FR-103).
+    """Whether ``viewer`` may edit ``entry`` (B41, FR-103; Phase 5 B8).
 
-    Waiting groceries, by their sender, the owner or a manager.
+    Waiting groceries or a waiting payment in, by their sender, the owner
+    or a manager.
 
     Args:
         entry: The entry.
@@ -1798,7 +1799,7 @@ def may_edit(entry: Entry, viewer: Membership) -> bool:
         True when they may.
     """
     return (
-        entry.kind == EntryKind.GROCERY
+        entry.kind in (EntryKind.GROCERY, EntryKind.FUND_IN)
         and entry.status == EntryStatus.WAITING
         and (entry.created_by == viewer.id or viewer.role in STAFF)
     )

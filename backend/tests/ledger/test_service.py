@@ -3867,6 +3867,30 @@ def test_the_sender_edits_a_waiting_payment_and_the_history_keeps_both(
     ]
 
 
+def test_a_waiting_payment_offers_edit_to_its_sender_the_owner_and_managers(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳3,887.50 rent to Hijam waits
+    WHEN  Maruf (its sender), Rabbi (owner), Hijam (manager) and Shusil
+          (another member) open it
+    THEN  all but Shusil may edit it
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_fund_in(
+        session, flat.maruf, rent(receipt, funds, flat.hijam), clock()
+    )
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000444")
+    entry = session.get_one(Entry, saved.id)
+
+    may_edit = [
+        service.entry_page(session, entry, viewer).can_edit
+        for viewer in (flat.maruf, flat.rabbi, flat.hijam, shusil)
+    ]
+
+    assert may_edit == [True, True, True, False]
+
+
 def test_editing_a_payment_the_member_confirmed_asks_them_again(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
