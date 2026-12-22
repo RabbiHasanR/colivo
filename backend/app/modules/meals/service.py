@@ -1550,7 +1550,8 @@ def home_summary(session: Session, viewer: Membership, now: datetime) -> HomeSum
 
     Returns:
         The home fund's cash now; this month's groceries, billable meals and
-        cost per meal; and what ``viewer`` paid this month.
+        cost per meal; what ``viewer`` paid this month; and what the home
+        still owes.
     """
     month = month_start(home_today(session, viewer.home_id, now))
     home_fund = ledger.fund_by_kind(session, viewer.home_id, FundKind.HOME)
@@ -1568,6 +1569,7 @@ def home_summary(session: Session, viewer: Membership, now: datetime) -> HomeSum
         billable_meals=sum(billable.values(), Decimal(0)),
         groceries=groceries,
         i_paid=ledger.paid_by(session, viewer, month),
+        bills_to_pay=ledger.bills_to_pay(session, viewer, month, now).total,
     )
 
 

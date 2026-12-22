@@ -4382,3 +4382,30 @@ def test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills(
     }
     assert [line["amount"] for line in answer["lines"]] == ["2500.00"]
     assert answer["can_pay"] is True
+
+
+def test_home_summary_carries_this_months_total_to_pay(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November, ৳1,000 of it paid from the home
+          fund
+    WHEN  Maruf (member) sends GET /api/v1/home/summary on 21 Nov
+    THEN  its bills to pay is ৳1,500
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/home/summary")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["bills_to_pay"] == "1500.00"

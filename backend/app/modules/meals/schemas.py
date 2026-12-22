@@ -272,6 +272,9 @@ class HomeSummaryOut(BaseModel):
     groceries: Decimal
     # What the one asking paid.
     i_paid: PaidOut
+    # What the home still owes this month, earlier months' bills included
+    # (Phase 5, B13).
+    bills_to_pay: Decimal
 
 
 class HomeGuestsSessionIn(BaseModel):
