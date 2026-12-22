@@ -26,6 +26,7 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRemoveIn,
     BillsOut,
+    BillsToPayOut,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -359,6 +360,20 @@ def month_bills(
     now = clock()
     chosen = month or month_start(home_today(session, membership.home_id, now))
     return service.month_bills(session, membership, chosen, now)
+
+
+# Before /bills/{bill_id}, which would read "to-pay" as a bill's id.
+@router.get("/bills/to-pay")
+def bills_to_pay(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> BillsToPayOut:
+    """What the home still owes in a month, by its 1st; this month when none (B13)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.bills_to_pay(session, membership, chosen, now)
 
 
 @router.get("/bills/{bill_id}")

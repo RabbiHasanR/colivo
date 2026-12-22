@@ -5,7 +5,12 @@ from typing import Any
 from sqlmodel import Session
 
 from app.modules.bills.models import BillCategory, BillClass
-from app.modules.contacts.models import Contact, HomeContactKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactMethod,
+    HomeContactKind,
+    MethodKind,
+)
 from tests.meals.conftest import Funds, clock, flat, funds
 
 __all__ = ["Funds", "a_category", "a_contact", "clock", "flat", "funds"]
@@ -32,9 +37,11 @@ def a_contact(
     home_id: uuid.UUID,
     name: str = "Rahima Begum",
     kind: HomeContactKind = HomeContactKind.COOK,
+    phone: str | None = None,
     **changes: Any,
 ) -> Contact:
-    """A contact of the home from 1 Nov 2026, saved straight in the database."""
+    """A contact of the home from 1 Nov 2026, with a primary phone if given,
+    saved straight in the database."""
     contact = Contact(
         home_id=home_id,
         kind=kind,
@@ -44,4 +51,15 @@ def a_contact(
     )
     session.add(contact)
     session.flush()
+    if phone is not None:
+        session.add(
+            ContactMethod(
+                home_id=home_id,
+                contact_id=contact.id,
+                kind=MethodKind.PHONE,
+                value=phone,
+                is_primary=True,
+            )
+        )
+        session.flush()
     return contact

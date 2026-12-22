@@ -5810,8 +5810,9 @@ def test_a_bill_payment_keeps_the_rules_of_an_entry(
 
 
 def cooks_bill(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
-    """Rabbi added the cook's ৳2,500 for November, paid to Rahima Begum."""
-    rahima = a_contact(session, flat.home_id)
+    """Rabbi added the cook's ৳2,500 for November, due 30 Nov, paid to Rahima
+    Begum (01911-223344)."""
+    rahima = a_contact(session, flat.home_id, phone="+8801911223344")
     cook = a_category(session, flat.home_id, paid_to_contact_id=rahima.id)
     bill, _ = service.add_bill(session, flat.rabbi, bill_in(cook), clock())
     return bill.id
@@ -6343,3 +6344,157 @@ def test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_sp
     november = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
 
     assert november.total == Decimal("3550.00")
+
+
+def test_bills_to_pay_lists_the_months_bills_with_something_left(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November: the cook's ৳2,500, due 30 Nov, paid to Rahima Begum
+          (01911-223344), with ৳1,000 of it paid; Gas ৳600 paid in full
+    WHEN  November's Bills to pay is read
+    THEN  it lists the cook's bill alone: Postpaid, due 30 Nov, to Rahima
+          Begum on 01911-223344, ৳1,500 left, entered not estimated
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    cook = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
+    )
+    gas_category = a_category(session, flat.home_id, "Gas", BillClass.PREPAID)
+    gas, _ = service.add_bill(
+        session, flat.rabbi, bill_in(gas_category, amount=Decimal(600)), clock()
+    )
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, gas.id, "600"), clock()
+    )
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
+
+    [line] = to_pay.lines
+    assert (line.bill_id, line.bill_category.bill_class, line.due_on) == (
+        cook,
+        BillClass.POSTPAID,
+        date(2026, 11, 30),
+    )
+    assert line.paid_to is not None
+    assert (line.paid_to.name, line.paid_to.phone) == ("Rahima Begum", "01911-223344")
+    assert (line.amount, line.estimated) == (Decimal("1500.00"), False)
+
+
+def test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November's cook ৳2,500 with ৳1,000 paid, and November's Gas ৳600
+          paid in full; today is 5 Dec and December has a cook's bill too
+    WHEN  December's Bills to pay is read
+    THEN  December's cook bill is in its lines, and "From November" lists
+          November's cook bill with ৳1,500 left, not Gas
+    """
+    holds_home_fund(session, funds, flat.rabbi, "4000", clock)
+    cook = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
+    )
+    gas_category = a_category(session, flat.home_id, "Gas", BillClass.PREPAID)
+    gas, _ = service.add_bill(
+        session, flat.rabbi, bill_in(gas_category, amount=Decimal(600)), clock()
+    )
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, gas.id, "600"), clock()
+    )
+    cook_category = session.get_one(
+        BillCategory, session.get_one(Bill, cook).bill_category_id
+    )
+    december, _ = service.add_bill(
+        session,
+        flat.rabbi,
+        bill_in(cook_category, month=date(2026, 12, 1), note="December salary"),
+        clock(),
+    )
+    clock.now = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 12, 1), clock())
+
+    assert [line.bill_id for line in to_pay.lines] == [december.id]
+    [november] = to_pay.earlier
+    assert november.month == date(2026, 11, 1)
+    assert [(line.bill_id, line.amount) for line in november.lines] == [
+        (cook, Decimal("1500.00"))
+    ]
+
+
+def test_bills_to_pay_totals_each_class_and_all_of_them(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November's cook ৳2,500 (Postpaid), unpaid; today is 5 Dec, and
+          December has Internet ৳1,050 (Prepaid) and Household ৳300 owed
+    WHEN  December's Bills to pay is read
+    THEN  Rent ৳0, Prepaid ৳1,050, Postpaid ৳2,500 and Household ৳300, in
+          that order; ৳3,850 in all, the earlier month included
+    """
+    cooks_bill(session, flat, clock)
+    internet = an_internet_bill(session, flat)
+    household = a_category(session, flat.home_id, "Household", BillClass.OTHER)
+    for category, amount in ((internet, 1050), (household, 300)):
+        service.add_bill(
+            session,
+            flat.rabbi,
+            bill_in(category, month=date(2026, 12, 1), amount=Decimal(amount)),
+            clock(),
+        )
+    clock.now = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 12, 1), clock())
+
+    assert [(each.bill_class, each.total) for each in to_pay.by_class] == [
+        (BillClass.RENT, Decimal(0)),
+        (BillClass.PREPAID, Decimal(1050)),
+        (BillClass.POSTPAID, Decimal(2500)),
+        (BillClass.OTHER, Decimal(300)),
+    ]
+    assert to_pay.total == Decimal("3850.00")
+
+
+def test_bills_to_pay_lists_the_months_bill_payments_with_who_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN today Rabbi paid ৳1,000 of the cook's bill from the home fund,
+          then Hijam paid the ৳1,050 internet top-up from his pocket, and
+          Shusil's ৳500 toward the cook was rejected
+    WHEN  November's Bills to pay is read
+    THEN  Already paid lists Hijam's ৳1,050 then Rabbi's ৳1,000, not the
+          rejected one
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    cook = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
+    )
+    service.record_bill_payment(
+        session,
+        flat.hijam,
+        bill_paid(a_receipt(session, flat.hijam), an_internet_bill(session, flat)),
+        clock(),
+    )
+    rejected, _ = service.record_bill_payment(
+        session, shusil, toward(session, shusil, cook, "500"), clock()
+    )
+    service.reject_entry(
+        session,
+        flat.rabbi,
+        rejected.id,
+        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
+        clock(),
+    )
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [(each.member.name, each.amount) for each in to_pay.already_paid] == [
+        ("Hijam Shusil", Decimal("1050.00")),
+        ("Rabbi Hasan", Decimal("1000.00")),
+    ]

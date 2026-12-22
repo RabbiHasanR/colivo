@@ -3792,10 +3792,6 @@ def bill_paid_body(
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a bill added unpaid is marked paid from the home fund",
-)
 def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
     client: TestClient,
     session: Session,
@@ -4337,3 +4333,52 @@ def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
         "note": "November salary",
     }
     assert paid["paid_to"]["name"] == "Rahima Begum"
+
+
+def test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Old Fort, another home, owes its
+          own ৳900 bill for November
+    WHEN  Rabbi (owner) sends GET /api/v1/bills/to-pay for November
+    THEN  it answers 200 with every part, the cook's bill alone in its
+          lines, and Mark paid his (he holds the home fund)
+    """
+    cooks_bill(session, flat, clock)
+    karim = member_of_old_fort(session)
+    session.add(
+        Bill(
+            home_id=karim.home_id,
+            bill_category_id=a_category(session, karim.home_id).id,
+            month=date(2026, 11, 1),
+            amount=Decimal(900),
+            created_by=karim.id,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200, response.text
+    answer = response.json()["data"]
+    assert set(answer) == {
+        "month",
+        "months",
+        "lines",
+        "earlier",
+        "by_class",
+        "total",
+        "free_to_spend",
+        "short_by",
+        "already_paid",
+        "can_pay",
+    }
+    assert [line["amount"] for line in answer["lines"]] == ["2500.00"]
+    assert answer["can_pay"] is True

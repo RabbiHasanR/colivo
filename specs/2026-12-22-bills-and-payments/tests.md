@@ -120,11 +120,11 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B13 — Bills to pay: what is left this month, earlier months, totals by class, already paid
 
-- [x] T13.1 unit — `test_bills_to_pay_lists_the_months_bills_with_something_left` (class, due date, Paid to's name and primary phone, left; paid bills left out)
-- [x] T13.2 unit — `test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month`
-- [x] T13.3 unit — `test_bills_to_pay_totals_each_class_and_all_of_them`
-- [x] T13.4 unit — `test_bills_to_pay_lists_the_months_bill_payments_with_who_paid`
-- [x] T13.5 integration — `GET /api/v1/bills/to-pay?month=` returns 200 with `lines`, `earlier`, `by_class`, `total`, `free_to_spend`, `short_by`, `already_paid`, `can_pay`; another home's bills are never listed
+- [x] T13.1 unit — `test_bills_to_pay_lists_the_months_bills_with_something_left` (class, due date, Paid to's name and primary phone, left; paid bills left out) ✅
+- [x] T13.2 unit — `test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month` ✅
+- [x] T13.3 unit — `test_bills_to_pay_totals_each_class_and_all_of_them` ✅
+- [x] T13.4 unit — `test_bills_to_pay_lists_the_months_bill_payments_with_who_paid` ✅
+- [x] T13.5 integration — `GET /api/v1/bills/to-pay?month=` returns 200 with `lines`, `earlier`, `by_class`, `total`, `free_to_spend`, `short_by`, `already_paid`, `can_pay`; another home's bills are never listed ✅
 - [x] T13.6 web integration — bills-to-pay-page: Whom we owe (bill, class tag, due, "To Rahima Begum · 01911-223344", amount), From September, the class totals with Household only above ৳0, and Already paid
 - [x] T13.7 web integration — the nav lists Bills to pay after I paid for every role; Home's Quick actions has Bills to pay
 - [x] T13.8 integration — `GET /api/v1/home/summary` carries this month's total to pay, and Home's Bills to pay card shows it _(added at Gate 2: the card showed Phase 2's "৳0 · Add bills in settings" placeholder)_

@@ -731,3 +731,60 @@ class BillsOut(BaseModel):
     bills: list[BillOut]
     # The bills charged in the month and the bills paid on the spot, confirmed.
     total: Decimal
+
+
+class ToPayLine(BaseModel):
+    """One line of Bills to pay: a bill with something left, or worked out (B13, B14).
+
+    A worked-out line (Landlord rent from the home's rent, or a default
+    estimate) has no bill until it is entered or paid.
+    """
+
+    # The bill; none for a worked-out line.
+    bill_id: uuid.UUID | None
+    bill_category: BillCategoryRef
+    month: date
+    due_on: date | None
+    note: str | None
+    paid_to: BillPaidToOut | None
+    # What is left to pay of it.
+    amount: Decimal
+    # Worked out, not entered: shown "Estimated".
+    estimated: bool
+
+
+class EarlierMonthOut(BaseModel):
+    """An earlier month's bills with something left: "From September" (B13)."""
+
+    month: date
+    lines: list[ToPayLine]
+
+
+class ClassTotalOut(BaseModel):
+    """What is left to pay of one class of bills (B13)."""
+
+    bill_class: BillClass
+    total: Decimal
+
+
+class BillsToPayOut(BaseModel):
+    """What the home still owes in a month, and what it can pay it with (B13–B15)."""
+
+    month: date
+    # The months the page offers: the home's first month to this month.
+    months: list[date]
+    # The month's bills with something left, then its worked-out lines.
+    lines: list[ToPayLine]
+    # Earlier months' bills with something left, oldest month first.
+    earlier: list[EarlierMonthOut]
+    # Each class's share of all of them, in the classes' order.
+    by_class: list[ClassTotalOut]
+    total: Decimal
+    # Every holder's home fund cash they can spend now (deposits: Phase 7).
+    free_to_spend: Decimal
+    # How much more the bills are than that; none when they aren't.
+    short_by: Decimal | None
+    # The month's bills paid, latest first, with who paid.
+    already_paid: list[EntryOut]
+    # The one asking holds the home fund: Mark paid is theirs.
+    can_pay: bool
