@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
+from app.modules.bills.models import Bill
 from app.modules.files.models import AttachmentPurpose
 from app.modules.ledger.models import (
     DeleteReason,
@@ -23,7 +24,7 @@ from app.modules.ledger.models import (
     RejectReason,
 )
 from tests.conftest import TEST_NOW, a_file
-from tests.ledger.conftest import Funds
+from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -380,4 +381,85 @@ def test_only_money_put_in_has_a_members_confirmation(
     session.add(grocery_row(session, flat.maruf, member_confirmed_at=TEST_NOW))
 
     with pytest.raises(IntegrityError, match="ck_entry_member_confirmed"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("kind", "changes", "check"),
+    [
+        (EntryKind.BILL, {"bill_category_id": None}, "ck_entry_bill_category"),
+        (EntryKind.BILL, {"receipt_id": None}, "ck_entry_receipt"),
+        (EntryKind.BILL, {"holder_id": "maruf"}, "ck_entry_holder"),
+        (EntryKind.GROCERY, {"bill_id": "bill"}, "ck_entry_bill_kind"),
+        (EntryKind.GROCERY, {"paid_to_contact_id": "contact"}, "ck_entry_paid_to_kind"),
+    ],
+    ids=[
+        "a bill paid without its category",
+        "a bill paid without a receipt",
+        "a bill paid with a holder",
+        "groceries paying a bill",
+        "groceries with a Paid to",
+    ],
+)
+def test_the_database_refuses_bill_fields_on_other_kinds(
+    session: Session,
+    flat: Flat,
+    kind: EntryKind,
+    changes: dict[str, Any],
+    check: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 bill paid for the cook, or his ৳450 groceries, with
+          one bill rule broken
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    cook = a_category(session, flat.home_id)
+    bill = Bill(
+        home_id=flat.home_id,
+        bill_category_id=cook.id,
+        month=TODAY.replace(day=1),
+        amount=Decimal(2500),
+        created_by=flat.rabbi.id,
+    )
+    session.add(bill)
+    session.flush()
+    named = {
+        "maruf": flat.maruf.id,
+        "bill": bill.id,
+        "contact": a_contact(session, flat.home_id).id,
+    }
+    fields: dict[str, Any] = {"kind": kind}
+    if kind == EntryKind.BILL:
+        fields["bill_category_id"] = cook.id
+    fields |= {key: named.get(value, value) for key, value in changes.items()}
+    session.add(grocery_row(session, flat.maruf, **fields))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [({"amount": Decimal(0)}, "ck_bill_amount"), ({"month": TODAY}, "ck_bill_month")],
+    ids=["৳0", "not a 1st"],
+)
+def test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill for November, at ৳0 or for 21 Nov
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    fields: dict[str, Any] = {
+        "home_id": flat.home_id,
+        "bill_category_id": a_category(session, flat.home_id).id,
+        "month": TODAY.replace(day=1),
+        "amount": Decimal(2500),
+        "created_by": flat.rabbi.id,
+    }
+    session.add(Bill(**(fields | changes)))
+
+    with pytest.raises(IntegrityError, match=check):
         session.flush()

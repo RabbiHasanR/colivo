@@ -6,7 +6,14 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.modules.accounts.models import Role
 from app.modules.bills.models import BillClass
@@ -602,6 +609,21 @@ class BillIn(BaseModel):
     due_on: date | None = None
     # "October salary".
     note: Note | None = None
+
+    @field_validator("month")
+    @classmethod
+    def a_months_first(cls, month: date) -> date:
+        """Refuse a month that isn't its 1st (B19).
+
+        Returns:
+            The month.
+
+        Raises:
+            ValueError: For any other day.
+        """
+        if month.day != 1:
+            raise ValueError("A bill's month is its 1st.")
+        return month
 
 
 class BillEditIn(BaseModel):

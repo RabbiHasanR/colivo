@@ -4166,3 +4166,65 @@ def test_a_bills_page_answers_its_payments_and_history_and_404_for_another_home(
         ("created", [], None),
     ]
     assert theirs.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"amount": "0.00"}, {"month": "2026-11-15"}, {"note": "x" * 201}],
+    ids=["৳0", "not a 1st", "long note"],
+)
+def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    change: dict[str, str],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in and Our Flat pays a cook
+    WHEN  he sends POST /api/v1/bills with ৳0, the month as 15 Nov, or a
+          note of 201 characters
+    THEN  it answers 422 and no bill is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/bills", json=bill_body(a_bill_category(client)) | change
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Bill)).all() == []
+
+
+@pytest.mark.parametrize(
+    "names", ["both", "neither", "no note"], ids=["both", "neither", "no note"]
+)
+def test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    names: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) added the cook's bill; Our Flat pays for internet
+    WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill
+          and the Internet category, neither, or Internet with no note of
+          what it was
+    THEN  it answers 422 and nothing is saved
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_paid_body(flat.rabbi, session, paid_from="pocket")
+    if names in ("both", "no note"):
+        body["bill_category_id"] = str(internet.id)
+    if names == "both":
+        body["bill_id"] = str(bill_id)
+
+    response = client.post("/api/v1/entries/bills", json=body)
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []

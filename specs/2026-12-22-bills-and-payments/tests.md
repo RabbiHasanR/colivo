@@ -168,11 +168,11 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B19 — A bill above ৳0 on a month's 1st; a bill paid names its bill and has a receipt; only bills have Paid to
 
-- [x] T19.1 integration — `POST /api/v1/bills` returns 422 for amount 0, a month not a 1st, a note over 200 (parametrized)
-- [x] T19.2 integration — `POST /api/v1/entries/bills` returns 422 for both `bill_id` and `bill_category_id`, neither, or no note without `bill_id` (parametrized)
-- [x] T19.3 unit — `test_the_database_refuses_bill_fields_on_other_kinds` (test_models: a bill without its category or receipt, or with a holder; `bill_id` on groceries; Paid to on money put in)
-- [x] T19.4 unit — `test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first` (test_models)
-- [x] T19.5 unit — `test_every_check_matches_its_enum` covers `EntryKind.BILL` and `ChangeEntity.BILL` _(expected to pass unchanged: it reads every StrEnum column)_
+- [x] T19.1 integration — `POST /api/v1/bills` returns 422 for amount 0, a month not a 1st, a note over 200 (parametrized) ✅
+- [x] T19.2 integration — `POST /api/v1/entries/bills` returns 422 for both `bill_id` and `bill_category_id`, neither, or no note without `bill_id` (parametrized) ✅ _(passed on its first run: the validator came with BillPaymentIn in T11.1; taking it out made all three fail)_
+- [x] T19.3 unit — `test_the_database_refuses_bill_fields_on_other_kinds` (test_models: a bill without its category or receipt, or with a holder; `bill_id` on groceries; Paid to on money put in) ✅ _(passed on its first run: the CHECKs came with the group's migration in B10; dropping ck_entry_bill_category made it fail)_
+- [x] T19.4 unit — `test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first` (test_models) ✅ _(passed on its first run, as T19.3; dropping ck_bill_month made it fail)_
+- [x] T19.5 unit — `test_every_check_matches_its_enum` covers `EntryKind.BILL` and `ChangeEntity.BILL` _(expected to pass unchanged: it reads every StrEnum column)_ ✅
 
 ### B20 — Two payments of one bill at once can't pay more than is left
 
