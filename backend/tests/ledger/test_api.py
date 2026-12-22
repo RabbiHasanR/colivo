@@ -3739,3 +3739,105 @@ def test_confirming_without_the_version_seen_is_422(
 
     assert response.status_code == 422
     assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+# Bills and Bills to pay (Phase 5, group 3).
+
+
+def a_bill_category(
+    client: TestClient, name: str = "Cook", bill_class: str = "postpaid"
+) -> str:
+    """Add a bill category as the logged-in owner or manager; its id."""
+    response = client.post(
+        "/api/v1/bill-categories", json={"name": name, "bill_class": bill_class}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["data"]["id"]
+
+
+def bill_body(category_id: str, **changes: Any) -> dict[str, Any]:
+    """Cook's ৳2,500 for November, due 30 Nov, "November salary", with changes."""
+    return {
+        "id": str(uuid.uuid7()),
+        "bill_category_id": category_id,
+        "month": "2026-11-01",
+        "amount": "2500.00",
+        "due_on": "2026-11-30",
+        "note": "November salary",
+    } | changes
+
+
+def bill_paid_body(
+    payer: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """A bill ``payer`` paid today from the home fund cash they hold, with a
+    ready receipt they uploaded, and any field changed."""
+    receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2500.00",
+        "receipt_id": str(receipt.id),
+        "paid_from": "home_fund",
+    } | changes
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a bill added unpaid is marked paid from the home fund",
+)
+def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳6,670 of the home fund, his own rent
+    WHEN  Rabbi (owner) adds the cook's ৳2,500 for November, not paid yet,
+          and Hijam marks it paid in full from the cash he holds
+    THEN  the bill is Paid with nothing left; Bills to pay listed it before
+          and no longer does, and its Already paid shows Hijam's ৳2,500
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.hijam,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="6670.00",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    cook = a_bill_category(client)
+    added = client.post("/api/v1/bills", json=bill_body(cook))
+    assert added.status_code == 201, added.text
+    bill_id = added.json()["data"]["id"]
+    before = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+    assert [line["amount"] for line in before.json()["data"]["lines"]] == ["2500.00"]
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(flat.hijam, session, bill_id=bill_id),
+    )
+
+    assert paid.status_code == 201, paid.text
+    assert paid.json()["data"]["status"] == "confirmed"
+    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
+    [bill] = bills["bills"]
+    assert (bill["status"], bill["paid"], bill["left"]) == ("paid", "2500.00", "0.00")
+    to_pay = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+    answer = to_pay.json()["data"]
+    assert answer["lines"] == []
+    assert [
+        (each["member"]["name"], each["amount"]) for each in answer["already_paid"]
+    ] == [("Hijam Shusil", "2500.00")]
