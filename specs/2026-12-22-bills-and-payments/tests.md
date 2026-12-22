@@ -182,7 +182,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 - [x] T21.1 unit — `test_a_bill_paid_from_the_grocery_fund_is_refused` (400) ✅
 - [x] T21.2 integration — a member adding, changing or removing a bill, or recording a bill payment, returns 403 (parametrized; the last one changes in group 4, B25) ✅
-- [x] T21.3 web integration — a member sees Expenses → Bills, the bill page and Bills to pay without Add a bill, Edit, Remove or Mark paid
+- [x] T21.3 web integration — a member sees Expenses → Bills, the bill page and Bills to pay without Add a bill, Edit, Remove or Mark paid ✅ _(passed on its first run: the buttons were gated by role, can_edit and can_pay as they were built; verified by breaking each gate)_
 
 ### B22 — October 2026: Rabbi's I paid is ৳11,410.00
 
