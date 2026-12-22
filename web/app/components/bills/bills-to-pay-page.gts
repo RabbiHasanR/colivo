@@ -28,8 +28,9 @@ const shown = (each: ClassTotal): boolean =>
 
 /**
  * Bills to pay (colivo-design/web/WebBillsToPay.html): what the home still
- * owes in a month, the unpaid bills of earlier months, the totals by class
- * and what is already paid, all as the server works them out (B13).
+ * owes in a month, how much the home is short by (B15), the unpaid bills of
+ * earlier months, the totals by class and what is already paid, all as the
+ * server works them out (B13).
  */
 export default class BillsToPayPage extends Component {
   @service declare bills: BillsService;
@@ -80,6 +81,20 @@ export default class BillsToPayPage extends Component {
         data-test-to-pay-month
       />
     </header>
+    {{#if this.toPay.short_by}}
+      <Card
+        class="flex flex-col gap-1 border-owes bg-owes-tint p-4"
+        data-test-short-by
+      >
+        <span class="text-xs font-semibold text-owes-ink">Short by</span>
+        <span
+          class="font-display text-2xl font-semibold text-owes-ink tabular-nums"
+        >{{formatTaka this.toPay.short_by}}</span>
+        <span class="text-sm text-ink-soft">Bills to pay
+          {{formatTaka this.toPay.total}}, free to spend
+          {{formatTaka this.toPay.free_to_spend}}.</span>
+      </Card>
+    {{/if}}
     {{#if this.toPay}}
       <div class="flex flex-wrap items-start gap-4">
         <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">

@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { findAll, render } from '@ember/test-helpers';
+import { findAll, render, settled } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -176,5 +176,38 @@ module('Integration | Component | bills/bills-to-pay-page', function (hooks) {
     assert
       .dom('[data-test-to-pay-line="Cook"] [data-test-estimated]')
       .doesNotExist();
+  });
+
+  test('Short by shows how much more the bills are than the cash free to spend, only when they are', async function (assert) {
+    // GIVEN December's bills to pay are ৳3,081 and ৳1,620 is free to
+    //       spend, so the server says short by ৳1,461; then it is not short
+    // WHEN  Bills to pay shows December
+    // THEN  Short by reads ৳1,461 with "Bills to pay ৳3,081, free to spend
+    //       ৳1,620."; once not short, there is no Short by card
+    worker.use(
+      billsToPayApi(
+        billsToPay({
+          total: '3081.00',
+          free_to_spend: '1620.00',
+          short_by: '1461.00',
+        }),
+      ),
+    );
+    await this.owner.lookup('service:bills').readToPay();
+
+    await render(<template><BillsToPayPage /></template>);
+
+    assert
+      .dom('[data-test-short-by]')
+      .includesText('৳1,461')
+      .includesText('Bills to pay ৳3,081, free to spend ৳1,620.');
+
+    worker.use(
+      billsToPayApi(billsToPay({ total: '500.00', free_to_spend: '1620.00' })),
+    );
+    await this.owner.lookup('service:bills').readToPay();
+    await settled();
+
+    assert.dom('[data-test-short-by]').doesNotExist();
   });
 });

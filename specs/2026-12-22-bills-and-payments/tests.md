@@ -138,7 +138,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 ### B15 — Free to spend and Short by
 
 - [x] T15.1 unit — `test_free_to_spend_is_every_holders_home_fund_cash_and_short_by_the_rest` (two holders; short when the bills are more, none when not) ✅
-- [x] T15.2 web integration — Short by "৳1,461" with "Bills to pay ৳3,081, free to spend ৳1,620."; no Short by card when not short
+- [x] T15.2 web integration — Short by "৳1,461" with "Bills to pay ৳3,081, free to spend ৳1,620."; no Short by card when not short ✅
 
 ### B16 — Mark paid from held cash: capped, Paid to named; staff confirmed, a fund keeper's waits with its cash held
 
