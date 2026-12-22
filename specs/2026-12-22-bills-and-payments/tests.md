@@ -93,8 +93,8 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - [x] T10.3 integration — `POST /api/v1/bills` with an id already used with other values returns 409 ✅
 - [x] T10.4 unit — `test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused` (parametrized: archived category, before the first month, after next month → 400) ✅
 - [x] T10.5 integration — `POST /api/v1/bills` naming another home's bill category returns 404 ✅ _(passed on its first run: T10.4's category check reads the home; taking the home out of it made it fail)_
-- [x] T10.6 web integration — add-bill, Not paid yet: Bill, Month, Amount, Due date and Note are sent; no receipt or Paid to is asked
-- [x] T10.7 web integration — add-bill shows the server's 400 refusal
+- [x] T10.6 web integration — add-bill, Not paid yet: Bill, Month, Amount, Due date and Note are sent; no receipt or Paid to is asked ✅
+- [x] T10.7 web integration — add-bill shows the server's 400 refusal ✅
 
 ### B11 — A bill paid on the spot: by a member's pocket, or a holder's home fund cash with or without their pocket
 

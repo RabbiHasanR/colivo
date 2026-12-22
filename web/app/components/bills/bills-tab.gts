@@ -5,6 +5,7 @@ import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
+import type { BillCategory } from '../../services/bill-categories';
 import type BillsService from '../../services/bills';
 import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
@@ -22,6 +23,7 @@ import ScrollBox from '../ui/scroll-box';
 import Tag, { type TagTone } from '../ui/tag';
 import EntryStatus from '../expenses/entry-status';
 import ExpensesTabs from '../expenses/expenses-tabs';
+import AddBill from './add-bill';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -40,9 +42,17 @@ const isWaiting = (bill: Bill): boolean => Number(bill.waiting) > 0;
  * Expenses · Bills (colivo-design/mobile/Bazar.html's Bills tab, in
  * WebExpenses.html's Groceries layout): the month's bills the home owes,
  * with what is paid of each, then the bills paid on the spot, and the
- * month's bills total from the server (B12).
+ * month's bills total from the server (B12); Add a bill for the owner and
+ * managers (B10).
  */
-export default class BillsTab extends Component {
+interface BillsTabSignature {
+  Args: {
+    /** The home's bills, for the owner's and managers' Add a bill (B10). */
+    categories?: BillCategory[];
+  };
+}
+
+export default class BillsTab extends Component<BillsTabSignature> {
   @service declare bills: BillsService;
   @service declare entries: EntriesService;
   @service declare router: RouterService;
@@ -55,6 +65,14 @@ export default class BillsTab extends Component {
   get monthName(): string {
     const month = this.bills.month?.month;
     return month ? monthName(month) : '';
+  }
+
+  get categories(): BillCategory[] {
+    return this.args.categories ?? [];
+  }
+
+  get months(): string[] {
+    return this.entries.month?.months ?? [];
   }
 
   get owed(): Bill[] {
@@ -204,6 +222,24 @@ export default class BillsTab extends Component {
           </ScrollBox>
         </Card>
       </div>
+      {{#if this.session.isOwnerOrManager}}
+        {{#if this.bills.month}}
+          <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+            <Card class="flex min-w-0 flex-col" aria-label="Add a bill">
+              <h2
+                class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold"
+              >Add a bill</h2>
+              <div class="px-4 pt-1 pb-4">
+                <AddBill
+                  @categories={{this.categories}}
+                  @months={{this.months}}
+                  @month={{this.bills.month.month}}
+                />
+              </div>
+            </Card>
+          </div>
+        {{/if}}
+      {{/if}}
     </div>
   </template>
 }

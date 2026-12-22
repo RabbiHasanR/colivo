@@ -1,7 +1,14 @@
 import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
-import { getBills, type Bill, type BillsMonth } from '../data/builders/bills';
+import {
+  addBill,
+  getBills,
+  type Bill,
+  type BillFields,
+  type BillsMonth,
+} from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
+import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
@@ -15,6 +22,7 @@ export type {
 
 /** The bills the home owes (Phase 5, group 3). */
 export default class BillsService extends Service {
+  @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
   /** The month on Expenses → Bills: its bills and total (B12). */
@@ -35,6 +43,25 @@ export default class BillsService extends Service {
   async openMonth(month?: string): Promise<void> {
     if (this.month && this.asked === month) return;
     await this.readMonth(month);
+  }
+
+  /** Add a bill not paid yet (B10): what it changes is read again. */
+  async add(fields: BillFields): Promise<Bill> {
+    const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
+    await this.changed();
+    return content.data;
+  }
+
+  /**
+   * A bill or a bill paid changed: the month's bills on screen and Home's
+   * summary, if shown, are read again; the cached months when next shown.
+   */
+  async changed(): Promise<void> {
+    this.store.markStale('bill');
+    await Promise.all([
+      this.month ? this.readMonth(this.asked) : null,
+      this.homeSummary.changed(),
+    ]);
   }
 }
 
