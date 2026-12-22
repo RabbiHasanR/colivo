@@ -21,6 +21,7 @@ from app.modules.ledger.constants import (
 from app.modules.ledger.schemas import (
     BillIn,
     BillOut,
+    BillPaymentIn,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -71,6 +72,22 @@ def record_fund_in(
     """Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54)."""
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/bills")
+def record_bill_payment(
+    request: Request,
+    response: Response,
+    data: BillPaymentIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16)."""
+    entry, saved_now = service.record_bill_payment(session, membership, data, clock())
+    set_response_message(request, "Bill paid saved")
     response.status_code = 201 if saved_now else 200
     return entry
 

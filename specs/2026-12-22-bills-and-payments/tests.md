@@ -98,13 +98,13 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B11 — A bill paid on the spot: by a member's pocket, or a holder's home fund cash with or without their pocket
 
-- [x] T11.1 unit — `test_the_owner_records_a_bill_a_member_paid_from_their_pocket_saved_confirmed_and_credited` (pocket part = amount; Paid to = the category's contact when none is sent)
-- [x] T11.2 unit — `test_a_bill_paid_from_a_holders_home_fund_cash_and_pocket_takes_the_shared_part_from_their_cash`
-- [x] T11.3 unit — `test_a_bill_paid_keeps_the_paid_to_sent_and_refuses_a_contact_who_left` (400)
-- [x] T11.4 integration — `POST /api/v1/entries/bills` returns 201 `SavedEntryOut` with `bill_category`, `paid_to` and the home fund in `funds`
-- [x] T11.5 unit — `test_the_same_bill_payment_id_with_another_amount_is_refused` (409; the same values answer the saved entry)
-- [x] T11.6 integration — `POST /api/v1/entries/bills` naming another home's category, member, contact or receipt returns 404 (parametrized)
-- [x] T11.7 unit — `test_a_bill_payment_keeps_the_rules_of_an_entry` (parametrized → 400: a payer who doesn't hold the home fund paying from it, a payer who left, a date after today, a used receipt)
+- [x] T11.1 unit — `test_a_bill_a_member_paid_from_their_pocket_is_saved_confirmed_and_credited` (pocket part = amount; Paid to = the category's contact when none is sent) ✅ _(its first run failed on an import, not red; I wrote the code, then saw it fail by taking out the Paid to default)_
+- [x] T11.2 unit — `test_a_bill_paid_from_home_fund_cash_and_pocket_takes_the_shared_part` ✅
+- [x] T11.3 unit — `test_a_bill_paid_keeps_the_paid_to_sent_and_refuses_a_contact_who_left` (400) ✅
+- [x] T11.4 integration — `POST /api/v1/entries/bills` returns 201 `SavedEntryOut` with `bill_category`, `paid_to` and the home fund in `funds` ✅
+- [x] T11.5 unit — `test_the_same_bill_payment_id_with_another_amount_is_refused` (409; the same values answer the saved entry) ✅
+- [x] T11.6 integration — `POST /api/v1/entries/bills` naming another home's category, member, contact or receipt returns 404 (parametrized) ✅
+- [x] T11.7 unit — `test_a_bill_payment_keeps_the_rules_of_an_entry` (parametrized → 400: a payer who doesn't hold the home fund paying from it, a payer who left, a date after today, a used receipt) ✅
 - [x] T11.8 web integration — add-bill, A member: the member, date, amount, what it was, Paid to (starting on the category's contact) and the receipt are sent from the pocket
 - [x] T11.9 web integration — add-bill, The home fund: only home fund holders are offered as payer; with my pocket, the shared part is sent
 

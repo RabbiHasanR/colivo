@@ -70,7 +70,45 @@ class PaidFrom(StrEnum):
     HOME_FUND = "home_fund"
 
 
-class GroceryFields(BaseModel):
+class SpendFields(BaseModel):
+    """Where an amount was paid from, and a split with the pocket (FR-69, FR-98).
+
+    Groceries and bills paid share these rules.
+    """
+
+    paid_from: PaidFrom
+    # A shared source and the payer's pocket together, in one entry (FR-69).
+    with_pocket: bool = False
+    # How much of it the shared source pays; none means all the payer holds.
+    shared_part: Part | None = None
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        raise NotImplementedError
+
+    @model_validator(mode="after")
+    def split_with_the_pocket(self) -> Self:
+        """Check that a split stays within the total (B21).
+
+        Returns:
+            The same fields.
+
+        Raises:
+            ValueError: For the pocket with itself, a shared part without the
+                pocket, or a shared part above the total.
+        """
+        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
+            raise ValueError("The pocket is split with a shared source.")
+        if self.shared_part is not None:
+            if not self.with_pocket:
+                raise ValueError("A shared part is sent with the pocket.")
+            if self.shared_part > self.total:
+                raise ValueError("The shared part can't be more than the total.")
+        return self
+
+
+class GroceryFields(SpendFields):
     """What groceries are: saved new, or edited while they wait (B1, B41)."""
 
     occurred_on: date
@@ -81,11 +119,6 @@ class GroceryFields(BaseModel):
         None
     )
     receipt_id: uuid.UUID
-    paid_from: PaidFrom
-    # A shared source and the buyer's pocket together, in one entry (FR-69).
-    with_pocket: bool = False
-    # How much of it the shared source pays; none means all the buyer holds.
-    shared_part: Part | None = None
 
     @property
     def total(self) -> Decimal:
@@ -95,29 +128,20 @@ class GroceryFields(BaseModel):
         return sum((line.price for line in self.lines), Decimal(0))
 
     @model_validator(mode="after")
-    def split_with_the_pocket(self) -> Self:
-        """Check the groceries' form, and that a split stays within the total.
+    def written_out_or_priced(self) -> Self:
+        """Check the groceries' form: an amount and items, or priced items (B38).
 
         Returns:
             The same groceries.
 
         Raises:
-            ValueError: For both an amount and items, or neither (B38); for
-                the pocket with itself, a shared part without the pocket, or
-                a shared part above the total (B21).
+            ValueError: For both an amount and items, or neither.
         """
         written_out = self.amount is not None and self.items is not None
         if written_out == (self.lines is not None) or (
             self.lines is not None and (self.amount, self.items) != (None, None)
         ):
             raise ValueError("Send the amount and items, or priced items.")
-        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
-            raise ValueError("The pocket is split with a shared source.")
-        if self.shared_part is not None:
-            if not self.with_pocket:
-                raise ValueError("A shared part is sent with the pocket.")
-            if self.shared_part > self.total:
-                raise ValueError("The shared part can't be more than the total.")
         return self
 
 
@@ -352,6 +376,29 @@ class MemberSpendableOut(BaseModel):
     home_fund: Decimal
 
 
+class BillCategoryRef(BaseModel):
+    """The bill category a bill or a bill paid is for."""
+
+    id: uuid.UUID
+    name: str
+    bill_class: BillClass
+
+
+class BillRef(BaseModel):
+    """The bill the home owes that a bill paid pays (B16)."""
+
+    id: uuid.UUID
+    month: date
+    note: str | None
+
+
+class PaidToRef(BaseModel):
+    """Whom a bill was paid to (FR-111)."""
+
+    id: uuid.UUID
+    name: str
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -395,6 +442,11 @@ class EntryOut(BaseModel):
     paid_for: PaidFor | None
     method: PaymentMethod | None
     transaction_ref: str | None
+    # A bill paid: its bill category, the bill it pays (none on the spot),
+    # and whom it was paid to.
+    bill_category: BillCategoryRef | None
+    bill: BillRef | None
+    paid_to: PaidToRef | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None
@@ -554,14 +606,6 @@ class BillStatus(StrEnum):
     PAID = "paid"
 
 
-class BillCategoryRef(BaseModel):
-    """The bill category a bill or a bill paid is for."""
-
-    id: uuid.UUID
-    name: str
-    bill_class: BillClass
-
-
 class BillOut(BaseModel):
     """A bill the home owes, with what is paid, waiting and left (B12)."""
 
@@ -583,3 +627,44 @@ class BillOut(BaseModel):
     removed_at: datetime | None
     # The owner and managers change and remove bills (B18).
     can_edit: bool
+
+
+class BillPaymentIn(SpendFields):
+    """A bill paid: on the spot, or toward a bill the home owes (B11, B16)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who paid it; none means me.
+    member_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    # The bill it pays, or, paid on the spot, its bill category: one of them.
+    bill_id: uuid.UUID | None = None
+    bill_category_id: uuid.UUID | None = None
+    # What it was; needed on the spot (B19).
+    note: Note | None = None
+    # Whom it was paid to; none means the category's contact (FR-111).
+    paid_to_contact_id: uuid.UUID | None = None
+    receipt_id: uuid.UUID
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        return self.amount
+
+    @model_validator(mode="after")
+    def names_its_bill(self) -> Self:
+        """Check it names its bill or its category, and what it was (B19).
+
+        Returns:
+            The same payment.
+
+        Raises:
+            ValueError: For both a bill and a category, or neither; for a bill
+                paid on the spot that doesn't say what it was.
+        """
+        if (self.bill_id is None) == (self.bill_category_id is None):
+            raise ValueError("Send the bill, or the bill category paid on the spot.")
+        if self.bill_id is None and self.note is None:
+            raise ValueError("Say what was paid.")
+        return self

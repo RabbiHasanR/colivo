@@ -19,6 +19,7 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import Bill, BillCategory
+from app.modules.contacts.models import Contact
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
 from app.modules.history import service as history
@@ -85,6 +86,8 @@ from app.modules.ledger.schemas import (
     BillCategoryRef,
     BillIn,
     BillOut,
+    BillPaymentIn,
+    BillRef,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
@@ -96,7 +99,6 @@ from app.modules.ledger.schemas import (
     FundOut,
     GiveIn,
     GroceryEditIn,
-    GroceryFields,
     GroceryIn,
     HandoverIn,
     HistoryAction,
@@ -109,10 +111,12 @@ from app.modules.ledger.schemas import (
     MemberSpendableOut,
     PaidFrom,
     PaidOut,
+    PaidToRef,
     RejectIn,
     SavedEntryOut,
     ShopperOut,
     SpendableOut,
+    SpendFields,
 )
 
 # Entries someone else may record in my name, which my updates tell me of
@@ -1008,7 +1012,7 @@ def spend(
     session: Session,
     home_id: uuid.UUID,
     buyer_id: uuid.UUID,
-    data: GroceryFields,
+    data: SpendFields,
     own: Entry | None,
 ) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
     """What of groceries the buyer's shared cash pays, and from where (B19 to B33).
@@ -1072,7 +1076,7 @@ def cash_for(
     return cash
 
 
-def shared_part(cash: Decimal, data: GroceryFields) -> Decimal:
+def shared_part(cash: Decimal, data: SpendFields) -> Decimal:
     """How much of groceries the buyer's fund cash or money given pays (B20, B21, B27).
 
     From it alone, all of it; with the pocket, the part asked for, or all
@@ -1328,7 +1332,7 @@ def spent_by_member(
     source: SharedFrom,
     member_id: uuid.UUID | None,
 ) -> Cash:
-    """What members spent on groceries or handed over from funds.
+    """What members spent on groceries and bills, or handed over, from funds.
 
     Args:
         session: The database session.
@@ -1347,7 +1351,9 @@ def spent_by_member(
         )
         .where(
             col(Entry.fund_id).in_(fund_ids),
-            col(Entry.kind).in_([EntryKind.GROCERY, EntryKind.HANDOVER]),
+            col(Entry.kind).in_(
+                [EntryKind.GROCERY, EntryKind.BILL, EntryKind.HANDOVER]
+            ),
             Entry.shared_from == source,
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
@@ -1744,6 +1750,7 @@ def entries_out(
     funds = session.exec(select(Fund).where(Fund.home_id == viewer.home_id))
     kinds = {fund.id: fund.kind for fund in funds}
     lines = lines_by_entry(session, [entry.id for entry in entries])
+    categories, bills, payees = bill_refs(session, entries)
 
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
@@ -1782,6 +1789,9 @@ def entries_out(
             paid_for=entry.paid_for,
             method=entry.method,
             transaction_ref=entry.transaction_ref,
+            bill_category=entry.bill_category_id and categories[entry.bill_category_id],
+            bill=entry.bill_id and bills[entry.bill_id],
+            paid_to=entry.paid_to_contact_id and payees[entry.paid_to_contact_id],
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
@@ -1793,6 +1803,44 @@ def entries_out(
         )
         for entry in entries
     ]
+
+
+def bill_refs(
+    session: Session, entries: Sequence[Entry]
+) -> tuple[
+    dict[uuid.UUID, BillCategoryRef],
+    dict[uuid.UUID, BillRef],
+    dict[uuid.UUID, PaidToRef],
+]:
+    """The bill categories, bills and Paid to contacts bills paid name (B12).
+
+    One query each, whatever the number of entries (B62).
+
+    Args:
+        session: The database session.
+        entries: The entries.
+
+    Returns:
+        Each by id: the categories, the bills and the contacts.
+    """
+    category_ids = {entry.bill_category_id for entry in entries} - {None}
+    bill_ids = {entry.bill_id for entry in entries} - {None}
+    contact_ids = {entry.paid_to_contact_id for entry in entries} - {None}
+    categories = {
+        row.id: BillCategoryRef(id=row.id, name=row.name, bill_class=row.bill_class)
+        for row in session.exec(
+            select(BillCategory).where(col(BillCategory.id).in_(category_ids))
+        )
+    }
+    bills = {
+        row.id: BillRef(id=row.id, month=row.month, note=row.note)
+        for row in session.exec(select(Bill).where(col(Bill.id).in_(bill_ids)))
+    }
+    payees = {
+        row.id: PaidToRef(id=row.id, name=row.name)
+        for row in session.exec(select(Contact).where(col(Contact.id).in_(contact_ids)))
+    }
+    return categories, bills, payees
 
 
 def may_edit(entry: Entry, viewer: Membership) -> bool:
@@ -2766,3 +2814,83 @@ def bill_status(amount: Decimal, paid: Decimal) -> BillStatus:
     if paid >= amount:
         return BillStatus.PAID
     return BillStatus.PART_PAID if paid else BillStatus.NOT_PAID
+
+
+def record_bill_payment(
+    session: Session, recorder: Membership, data: BillPaymentIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Record a bill paid: on the spot, or toward a bill the home owes (B11, B16).
+
+    The owner's and a manager's are saved confirmed (FR-75).
+
+    Args:
+        session: The database session.
+        recorder: Who records it.
+        data: The bill paid; ``member_id`` names who paid it, none for me.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+    """
+    # Two sends of one save wait for each other on the payer's row, so the
+    # second finds the first's entry (NFR-08).
+    payer = get_member(
+        session, recorder.home_id, data.member_id or recorder.id, lock=True
+    )
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.BILL,
+            member_id=payer.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+            bill_id=data.bill_id,
+            note=data.note,
+            receipt_id=data.receipt_id,
+        ):
+            raise HTTPException(409, ID_USED)
+        return saved_out(
+            session, saved, entry_out(session, saved, recorder), recorder
+        ), False
+    if payer.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
+    assert data.bill_category_id is not None
+    category = category_of(session, recorder.home_id, data.bill_category_id)
+    bills_service.check_paid_to(session, recorder.home_id, data.paid_to_contact_id)
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "A bill paid")
+    ready_attachment(
+        session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+    )
+    if is_receipt(session, data.receipt_id):
+        raise HTTPException(400, RECEIPT_USED)
+    if data.paid_from == PaidFrom.HOME_FUND:
+        home_fund = fund_by_kind(session, recorder.home_id, FundKind.HOME)
+        if not holds_fund(session, payer, home_fund):
+            raise HTTPException(
+                400,
+                NOT_A_HOLDER.format(name=payer.name, fund=FUND_WORDS[FundKind.HOME]),
+            )
+    shared, fund_id, source = spend(session, recorder.home_id, payer.id, data, None)
+    entry = Entry(
+        id=data.id,
+        home_id=recorder.home_id,
+        kind=EntryKind.BILL,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=data.amount - shared,
+        shared_from=source,
+        fund_id=fund_id,
+        member_id=payer.id,
+        note=data.note,
+        receipt_id=data.receipt_id,
+        status=EntryStatus.CONFIRMED,
+        created_by=recorder.id,
+        bill_category_id=category.id,
+        paid_to_contact_id=data.paid_to_contact_id or category.paid_to_contact_id,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, recorder)
+    return saved_out(session, entry, out, recorder), True

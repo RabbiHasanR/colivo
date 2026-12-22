@@ -11,7 +11,8 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
-from app.modules.bills.models import BillCategory
+from app.modules.bills.models import BillCategory, BillClass
+from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home
@@ -28,6 +29,7 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     BillIn,
+    BillPaymentIn,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
@@ -51,7 +53,7 @@ from app.modules.ledger.schemas import (
 )
 from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
-from tests.ledger.conftest import Funds, a_category
+from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -5564,5 +5566,240 @@ def test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused(
 
     with pytest.raises(HTTPException) as refused:
         service.add_bill(session, flat.rabbi, bill_in(cook, month=month), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+def bill_paid(
+    receipt: Attachment, category: BillCategory, **changes: Any
+) -> BillPaymentIn:
+    """৳1,050 of ``category`` paid today from the payer's pocket, "November
+    top-up", with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "amount": Decimal("1050.00"),
+        "bill_category_id": category.id,
+        "note": "November top-up",
+        "receipt_id": receipt.id,
+        "paid_from": PaidFrom.POCKET,
+    }
+    return BillPaymentIn(**(fields | changes))
+
+
+def an_internet_bill(session: Session, flat: Flat) -> BillCategory:
+    """Our Flat's Internet bill (Prepaid), paid to Link3."""
+    link3 = a_contact(session, flat.home_id, "Link3", HomeContactKind.INTERNET)
+    return a_category(
+        session,
+        flat.home_id,
+        "Internet",
+        BillClass.PREPAID,
+        paid_to_contact_id=link3.id,
+    )
+
+
+def test_a_bill_a_member_paid_from_their_pocket_is_saved_confirmed_and_credited(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat's Internet bill is paid to Link3
+    WHEN  Rabbi (owner) records the ৳1,050 internet top-up Maruf paid today
+          from his pocket, naming no Paid to
+    THEN  it is saved confirmed: an Internet bill paid, by Maruf, credited
+          to him in full, paid to Link3
+    """
+    internet = an_internet_bill(session, flat)
+
+    entry, saved_now = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(a_receipt(session, flat.rabbi), internet, member_id=flat.maruf.id),
+        clock(),
+    )
+
+    assert saved_now
+    assert (entry.kind, entry.status, entry.member.name) == (
+        EntryKind.BILL,
+        EntryStatus.CONFIRMED,
+        "Maruf",
+    )
+    assert (entry.pocket_part, entry.shared_part) == (Decimal("1050.00"), Decimal(0))
+    assert entry.bill_category is not None and entry.paid_to is not None
+    assert (entry.bill_category.name, entry.paid_to.name) == ("Internet", "Link3")
+
+
+def holds_home_fund(
+    session: Session,
+    funds: Funds,
+    holder: Membership,
+    amount: str,
+    clock: MovableClock,
+) -> None:
+    """``holder`` paid ``amount`` of rent in cash to themselves: home fund cash held."""
+    service.record_fund_in(
+        session,
+        holder,
+        rent(
+            a_receipt(session, holder),
+            funds,
+            holder,
+            amount=Decimal(amount),
+            method="cash",
+            transaction_ref=None,
+        ),
+        clock(),
+    )
+
+
+def test_a_bill_paid_from_home_fund_cash_and_pocket_takes_the_shared_part(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳1,000 of the home fund
+    WHEN  he records the ৳1,050 internet top-up he paid today: ৳600 from the
+          home fund cash he holds, the rest from his pocket
+    THEN  it is saved confirmed with ৳450 credited to him, and he holds
+          ৳400 of the home fund
+    """
+    holds_home_fund(session, funds, flat.hijam, "1000", clock)
+
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.hijam,
+        bill_paid(
+            a_receipt(session, flat.hijam),
+            an_internet_bill(session, flat),
+            paid_from=PaidFrom.HOME_FUND,
+            with_pocket=True,
+            shared_part=Decimal(600),
+        ),
+        clock(),
+    )
+
+    assert (entry.status, entry.pocket_part, entry.shared_part) == (
+        EntryStatus.CONFIRMED,
+        Decimal("450.00"),
+        Decimal("600.00"),
+    )
+    assert (entry.fund, entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
+    assert service.held_cash(session, funds.home.id, flat.hijam.id) == Decimal("400.00")
+
+
+def test_a_bill_paid_keeps_the_paid_to_sent_and_refuses_a_contact_who_left(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat's Internet bill is paid to Link3; Amber IT is a current
+          contact and Dot Net left on 10 Nov
+    WHEN  Rabbi records the internet top-up he paid to Amber IT, then
+          another paid to Dot Net
+    THEN  the first is paid to Amber IT; the second is refused (400):
+          Dot Net has left
+    """
+    internet = an_internet_bill(session, flat)
+    amber = a_contact(session, flat.home_id, "Amber IT", HomeContactKind.INTERNET)
+    dot_net = a_contact(
+        session,
+        flat.home_id,
+        "Dot Net",
+        HomeContactKind.INTERNET,
+        ended_on=date(2026, 11, 10),
+    )
+
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(
+            a_receipt(session, flat.rabbi), internet, paid_to_contact_id=amber.id
+        ),
+        clock(),
+    )
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            bill_paid(
+                a_receipt(session, flat.rabbi), internet, paid_to_contact_id=dot_net.id
+            ),
+            clock(),
+        )
+
+    assert entry.paid_to is not None and entry.paid_to.name == "Amber IT"
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Dot Net has left; choose a current contact.",
+    )
+
+
+def test_the_same_bill_payment_id_with_another_amount_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi recorded the ৳1,050 internet top-up he paid
+    WHEN  the same save comes again, then the same id with ৳1,100
+    THEN  the first answers the saved entry, not saved again; the second is
+          refused (409)
+    """
+    paid = bill_paid(a_receipt(session, flat.rabbi), an_internet_bill(session, flat))
+    first, _ = service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+    again, saved_now = service.record_bill_payment(session, flat.rabbi, paid, clock())
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            paid.model_copy(update={"amount": Decimal(1100)}),
+            clock(),
+        )
+
+    assert (again.id, saved_now) == (first.id, False)
+    assert refused.value.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("not a holder", "Maruf doesn't hold the home fund."),
+        ("left", "Maruf isn't a current member."),
+        ("tomorrow", "A bill paid can't be dated after today."),
+        ("used receipt", "That receipt is already on another entry."),
+    ],
+)
+def test_a_bill_payment_keeps_the_rules_of_an_entry(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf (member) doesn't hold the home fund
+    WHEN  Rabbi records a bill Maruf paid from the home fund, or one Maruf
+          paid after he left, or dated tomorrow, or with a receipt already
+          on other groceries
+    THEN  it is refused (400) with what is wrong
+    """
+    receipt = a_receipt(session, flat.rabbi)
+    changes: dict[str, Any] = {"member_id": flat.maruf.id}
+    if case == "not a holder":
+        changes["paid_from"] = PaidFrom.HOME_FUND
+    if case == "left":
+        flat.maruf.status = MembershipStatus.INACTIVE
+        session.add(flat.maruf)
+        session.flush()
+    if case == "tomorrow":
+        changes["occurred_on"] = TODAY + timedelta(days=1)
+    if case == "used receipt":
+        service.record_groceries(session, flat.rabbi, groceries(receipt), clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            bill_paid(receipt, an_internet_bill(session, flat), **changes),
+            clock(),
+        )
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)

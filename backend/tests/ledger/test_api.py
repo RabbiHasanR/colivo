@@ -11,7 +11,8 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
-from app.modules.bills.models import Bill
+from app.modules.bills.models import Bill, BillClass
+from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
@@ -29,7 +30,7 @@ from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
-from tests.ledger.conftest import Funds, a_category
+from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -3913,3 +3914,116 @@ def test_a_bill_of_another_homes_category_is_404(
 
     assert response.status_code == 404, response.text
     assert session.exec(select(Bill)).all() == []
+
+
+def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳6,670 of the home fund; Our Flat's Internet
+          bill is paid to Link3
+    WHEN  he sends POST /api/v1/entries/bills for the ৳1,050 internet top-up
+          he paid today from that cash
+    THEN  it answers 201: confirmed, Internet, paid to Link3, with the home
+          fund as it is now (Hijam holds ৳5,620)
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.hijam,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="6670.00",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    link3 = a_contact(session, flat.home_id, "Link3", HomeContactKind.INTERNET)
+    internet = a_category(
+        session,
+        flat.home_id,
+        "Internet",
+        BillClass.PREPAID,
+        paid_to_contact_id=link3.id,
+    )
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.hijam,
+            session,
+            amount="1050.00",
+            bill_category_id=str(internet.id),
+            note="November top-up",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["status"],
+        entry["bill_category"]["name"],
+        entry["paid_to"]["name"],
+    ) == (
+        "confirmed",
+        "Internet",
+        "Link3",
+    )
+    [home_fund] = entry["funds"]
+    assert home_fund["kind"] == "home"
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Hijam Shusil"
+    ] == "5620.00"
+
+
+@pytest.mark.parametrize(
+    "theirs", ["bill_category_id", "member_id", "paid_to_contact_id", "receipt_id"]
+)
+def test_a_bill_paid_naming_another_homes_records_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    theirs: str,
+) -> None:
+    """
+    GIVEN Karim lives in Old Fort, another home, with its own Internet bill,
+          its own internet provider and a receipt he uploaded
+    WHEN  Rabbi (owner of Our Flat) sends POST /api/v1/entries/bills naming
+          one of them
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    old_fort = {
+        "bill_category_id": a_category(session, karim.home_id, "Internet").id,
+        "member_id": karim.id,
+        "paid_to_contact_id": a_contact(session, karim.home_id, "Their ISP").id,
+        "receipt_id": a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id,
+    }
+    ours = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.rabbi,
+            session,
+            amount="1050.00",
+            bill_category_id=str(ours.id),
+            note="November top-up",
+            paid_from="pocket",
+        )
+        | {theirs: str(old_fort[theirs])},
+    )
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Entry)).all() == []
