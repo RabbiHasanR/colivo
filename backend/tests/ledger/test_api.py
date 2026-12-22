@@ -1537,6 +1537,64 @@ def fund_in_body(
     } | changes
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a member pays rent to a home fund holder who confirms it",
+)
+def test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) and Hijam (manager), who holds the home fund
+    WHEN  Maruf reports ৳3,887.50 of rent he paid Hijam today by bKash
+          (TrxID 8K2Q91), and Hijam confirms it
+    THEN  the payment is confirmed as Rent by bKash, Hijam holds ৳3,887.50
+          of the home fund, and Maruf's I paid this month is ৳3,887.50
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="3887.50",
+            paid_for="rent",
+            method="bkash",
+            transaction_ref="8K2Q91",
+        ),
+    )
+    assert sent.status_code == 201, sent.text
+    entry_id = sent.json()["data"]["id"]
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    confirmed = confirm(client, entry_id)
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = confirmed.json()["data"]
+    assert (entry["status"], entry["paid_for"], entry["method"]) == (
+        "confirmed",
+        "rent",
+        "bkash",
+    )
+    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
+        "data"
+    ][1]
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Hijam Shusil"
+    ] == "3887.50"
+    log_in_member(client, redis_client, clock, flat.maruf)
+    summary = client.get("/api/v1/home/summary").json()["data"]
+    assert summary["i_paid"]["total"] == "3887.50"
+
+
 def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
     client: TestClient,
     session: Session,
