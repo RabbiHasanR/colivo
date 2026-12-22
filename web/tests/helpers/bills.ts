@@ -20,13 +20,17 @@ export const COOK_BILL_ID = '01a1fd00-0000-7000-8000-0000000b0001';
 
 /** The cook as a bill's category: Cook, Postpaid. */
 const cook = billCategory();
-export const COOK = { id: cook.id, name: cook.name, bill_class: 'postpaid' };
+export const COOK: Schemas['BillCategoryRef'] = {
+  id: cook.id,
+  name: cook.name,
+  bill_class: 'postpaid',
+};
 
 /** The cook's ৳2,500 December salary, due 31 Dec, nothing paid yet. */
 export function bill(fields: Partial<Bill> = {}): Bill {
   return {
     id: COOK_BILL_ID,
-    bill_category: { ...COOK, bill_class: 'postpaid' },
+    bill_category: COOK,
     month: '2026-12-01',
     amount: '2500.00',
     due_on: '2026-12-31',
@@ -57,7 +61,7 @@ export function billsMonth(fields: Partial<BillsMonth> = {}): BillsMonth {
 export function toPayLine(fields: Partial<ToPayLine> = {}): ToPayLine {
   return {
     bill_id: COOK_BILL_ID,
-    bill_category: { ...COOK, bill_class: 'postpaid' },
+    bill_category: COOK,
     month: '2026-12-01',
     due_on: '2026-12-31',
     note: 'December salary',
