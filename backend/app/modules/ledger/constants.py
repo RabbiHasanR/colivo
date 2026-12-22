@@ -57,3 +57,20 @@ FUND_NOT_FOUND = "Fund not found."
 GROCERY_FUND_ONLY = "Money is put into the grocery fund."
 # {fund}: "grocery fund" or "home fund".
 NOT_A_HOLDER = "{name} doesn't hold the {fund}."
+
+# Bills, payments, returns and corrections (Phase 5).
+
+# A payment's transaction ID: 1 to 40 characters (B3).
+TRANSACTION_REF_MAX = 40
+# Paying a bill past what is left of it (B16, B20).
+MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."
+# Bills are paid from the home fund and the payer's pocket (B21).
+BILLS_FROM_HOME_FUND = "Bills are paid from the home fund."
+# A return past what is left of the entry (B35).
+MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
+# A correction with a new amount, or a resent entry (B28, B39).
+NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
+# Lowering a confirmed payment in (B44).
+BELOW_ZERO = "{name} would hold less than ৳0."
+# One waiting correction per entry (B43).
+CORRECTION_WAITING = "Only one correction can wait at a time."
