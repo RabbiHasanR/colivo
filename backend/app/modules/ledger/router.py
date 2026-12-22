@@ -22,11 +22,12 @@ from app.modules.ledger.schemas import (
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
+    EntryEditIn,
     EntryOut,
+    FundInEditIn,
     FundInIn,
     FundOut,
     GiveIn,
-    GroceryEditIn,
     GroceryIn,
     HandoverFrom,
     HandoverIn,
@@ -153,20 +154,24 @@ def read_entry(
 
 
 @router.put("/entries/{entry_id}")
-def edit_groceries(
+def edit_entry(
     request: Request,
     entry_id: uuid.UUID,
-    data: GroceryEditIn,
+    data: EntryEditIn,
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Edit waiting groceries; they still wait (B41).
+    """Edit waiting groceries or money put in; they still wait (B41, B8).
 
     Who may edit them is checked in the service: it depends on the entry.
     """
-    edited = service.edit_groceries(session, membership, entry_id, data, clock())
-    set_response_message(request, "Groceries saved")
+    if isinstance(data, FundInEditIn):
+        edited = service.edit_fund_in(session, membership, entry_id, data, clock())
+        set_response_message(request, "Payment saved")
+    else:
+        edited = service.edit_groceries(session, membership, entry_id, data, clock())
+        set_response_message(request, "Groceries saved")
     return edited
 
 

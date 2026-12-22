@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
@@ -131,20 +131,14 @@ class GroceryIn(GroceryFields):
 class GroceryEditIn(GroceryFields):
     """Waiting groceries as edited: the buyer never changes (B41, FR-103)."""
 
+    kind: Literal["grocery"]
     # Why they were edited, for the history.
     reason: Note | None = None
 
 
-class FundInIn(BaseModel):
-    """Money a member put into a fund, received by a holder (FR-68)."""
+class FundInFields(BaseModel):
+    """What money put in is: saved new, or edited while it waits (B1, B8)."""
 
-    # Made by the client, so a retried save never counts twice (NFR-08).
-    id: uuid.UUID
-    fund_id: uuid.UUID
-    # Who gave it, credited with it; none means me.
-    member_id: uuid.UUID | None = None
-    # Who got it and holds it from now on; none means me.
-    holder_id: uuid.UUID | None = None
     occurred_on: date
     amount: Amount
     receipt_id: uuid.UUID
@@ -160,6 +154,32 @@ class FundInIn(BaseModel):
         if self.transaction_ref is not None and self.method is None:
             raise ValueError(TRANSACTION_WITHOUT_METHOD)
         return self
+
+
+class FundInIn(FundInFields):
+    """Money a member put into a fund, received by a holder (FR-68)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    fund_id: uuid.UUID
+    # Who gave it, credited with it; none means me.
+    member_id: uuid.UUID | None = None
+    # Who got it and holds it from now on; none means me.
+    holder_id: uuid.UUID | None = None
+
+
+class FundInEditIn(FundInFields):
+    """Waiting money put in as edited: whose money it is never changes (B8)."""
+
+    kind: Literal["fund_in"]
+    # Who got it: one of the fund's holders.
+    holder_id: uuid.UUID
+    # Why it was edited, for the history.
+    reason: Note | None = None
+
+
+# An edit's body: groceries or money put in, told apart by its kind (B41, B8).
+EntryEditIn = Annotated[GroceryEditIn | FundInEditIn, Field(discriminator="kind")]
 
 
 class GiveIn(BaseModel):
@@ -265,7 +285,7 @@ class HistoryAction(StrEnum):
 
 
 class EntryField(StrEnum):
-    """A field of groceries an edit can change (B41)."""
+    """A field of groceries or of money put in an edit can change (B41, B8)."""
 
     OCCURRED_ON = "occurred_on"
     AMOUNT = "amount"
@@ -277,6 +297,11 @@ class EntryField(StrEnum):
     # The form's Paid from: "pocket", "grocery_fund+pocket" and so on.
     PAID_FROM = "paid_from"
     SHARED_PART = "shared_part"
+    # Money put in: what for, how, its transaction ID, and who got it, by name.
+    PAID_FOR = "paid_for"
+    METHOD = "method"
+    TRANSACTION_REF = "transaction_ref"
+    HOLDER = "holder"
 
 
 class ChangeOut(BaseModel):

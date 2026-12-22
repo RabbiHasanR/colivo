@@ -55,11 +55,13 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B8 — A waiting payment in is edited by its sender, the owner or a manager
 
-- [x] T8.1 unit — `test_the_sender_edits_a_waiting_payment_and_the_history_keeps_both`
-- [x] T8.2 unit — `test_editing_a_payment_the_member_confirmed_asks_them_again`
-- [x] T8.3 integration — `PUT /api/v1/entries/{id}`: a member editing another's payment gets 403; another home's entry gets 404
-- [x] T8.4 integration — `PUT /api/v1/entries/{id}` returns 409 for a confirmed payment and for a body whose `kind` doesn't match (parametrized)
-- [x] T8.5 integration — `PUT /api/v1/entries/{id}` with an unknown method returns 422
+- [x] T8.1 unit — `test_the_sender_edits_a_waiting_payment_and_the_history_keeps_both` ✅
+- [x] T8.2 unit — `test_editing_a_payment_the_member_confirmed_asks_them_again` ✅
+- [x] T8.3 integration — `PUT /api/v1/entries/{id}`: a member editing another's payment gets 403; another home's entry gets 404 ✅
+- [x] T8.4 integration — `PUT /api/v1/entries/{id}` returns 409 for a confirmed payment and for a body whose `kind` doesn't match (parametrized) ✅
+- [x] T8.5 integration — `PUT /api/v1/entries/{id}` with an unknown method returns 422 ✅ _(passed on its first run: Pydantic refuses the value through the union)_
+- [x] T8.8 unit — `test_a_payment_edit_keeps_the_rules_of_a_new_one` (a holder who doesn't hold the fund, a date after today, a used receipt, no purpose → 400) ✅ _(added while building: without it an edit could get around B1's and B3's rules)_
+- Changed: Phase 4's groceries edits send `kind: "grocery"` now that the `PUT` body is a tagged union: the `edited()` helper in `test_service.py` and five `PUT` bodies in `test_api.py`, nothing else.
 - [x] T8.6 web integration — entry page: Edit on a waiting payment opens the payment form filled in and saves it
 - [x] T8.7 web integration — add-groceries' edit sends `kind: 'grocery'` _(changed test: Phase 4's edit test)_
 

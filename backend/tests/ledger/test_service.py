@@ -29,6 +29,7 @@ from app.modules.ledger.schemas import (
     ConfirmEntryIn,
     DeleteIn,
     EntryOut,
+    FundInEditIn,
     FundInIn,
     GiveIn,
     GroceryEditIn,
@@ -3719,6 +3720,7 @@ def test_decisions_answer_the_entry_with_its_history(
 def edited(receipt_id: uuid.UUID, **changes: Any) -> GroceryEditIn:
     """Groceries edited into ৳450 of potatoes, onions and eggs from my pocket."""
     fields: dict[str, Any] = {
+        "kind": "grocery",
         "occurred_on": TODAY,
         "amount": Decimal("450.00"),
         "items": "Potatoes, onions, eggs",
@@ -3786,6 +3788,156 @@ def test_the_sender_edits_their_waiting_groceries_and_history_keeps_old_and_new(
             "typo",
         )
     ]
+
+
+def rent_edited(
+    receipt_id: uuid.UUID, holder: Membership, **changes: Any
+) -> FundInEditIn:
+    """Rent edited into ৳4,000 paid today by Nagad (TrxID 7N3P22), received by
+    ``holder``, with changes."""
+    fields: dict[str, Any] = {
+        "kind": "fund_in",
+        "occurred_on": TODAY,
+        "amount": Decimal("4000.00"),
+        "paid_for": "rent",
+        "method": "nagad",
+        "transaction_ref": "7N3P22",
+        "holder_id": holder.id,
+        "receipt_id": receipt_id,
+    }
+    return FundInEditIn(**(fields | changes))
+
+
+def test_the_sender_edits_a_waiting_payment_and_the_history_keeps_both(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳3,887.50 rent to Hijam by bKash (TrxID 8K2Q91) waits
+    WHEN  he edits it into ৳4,000 by Nagad (TrxID 7N3P22) received by Rabbi,
+          with the same receipt, because of a "wrong amount"
+    THEN  it still waits, now for Rabbi, and one history row keeps the old
+          and new amount, method, transaction ID and who got it, with his
+          reason
+    """
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_fund_in(
+        session, flat.maruf, rent(receipt, funds, flat.hijam), clock()
+    )
+
+    entry = service.edit_fund_in(
+        session,
+        flat.maruf,
+        saved.id,
+        rent_edited(receipt.id, flat.rabbi, reason="wrong amount"),
+        clock(),
+    )
+
+    assert (entry.status, entry.amount, entry.pocket_part) == (
+        EntryStatus.WAITING,
+        Decimal("4000.00"),
+        Decimal("4000.00"),
+    )
+    assert (entry.holder, entry.method, entry.transaction_ref) == (
+        MemberRef(id=flat.rabbi.id, name="Rabbi Hasan"),
+        "nagad",
+        "7N3P22",
+    )
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == saved.id)
+    ).all()
+    assert [
+        (row.action, row.old_values, row.new_values, row.reason) for row in changes
+    ] == [
+        (
+            ChangeAction.UPDATE,
+            {
+                "amount": "3887.50",
+                "method": "bkash",
+                "transaction_ref": "8K2Q91",
+                "holder": "Hijam Shusil",
+            },
+            {
+                "amount": "4000.00",
+                "method": "nagad",
+                "transaction_ref": "7N3P22",
+                "holder": "Rabbi Hasan",
+            },
+            "wrong amount",
+        )
+    ]
+
+
+def test_editing_a_payment_the_member_confirmed_asks_them_again(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi recorded ৳3,887.50 rent of Maruf's that Hijam got, and Maruf
+          confirmed it, so it waits for Hijam
+    WHEN  Rabbi edits it into ৳4,000 by Nagad
+    THEN  it waits for Maruf again, to confirm the new values first
+    """
+    receipt = a_receipt(session, flat.rabbi)
+    data = rent(receipt, funds, flat.hijam, member_id=flat.maruf.id)
+    saved, _ = service.record_fund_in(session, flat.rabbi, data, clock())
+    confirm(session, flat.maruf, saved.id, clock())
+
+    entry = service.edit_fund_in(
+        session, flat.rabbi, saved.id, rent_edited(receipt.id, flat.hijam), clock()
+    )
+
+    assert entry.waiting_for == MemberRef(id=flat.maruf.id, name="Maruf")
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("received by Maruf", "Maruf doesn't hold the home fund."),
+        ("dated after today", "Money put in can't be dated after today."),
+        ("a receipt already used", "That receipt is already on another entry."),
+        ("no purpose", "A payment into the home fund needs a purpose."),
+    ],
+)
+def test_a_payment_edit_keeps_the_rules_of_a_new_one(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi waits, and Maruf's groceries
+          have their own receipt
+    WHEN  Hijam edits it to be received by Maruf (a member), dated tomorrow,
+          with Maruf's receipt, or with no purpose
+    THEN  it is refused with 400 and that message, and it is still ৳3,887.50
+          for Rabbi
+    """
+    receipt = a_receipt(session, flat.hijam)
+    saved, _ = service.record_fund_in(
+        session, flat.hijam, rent(receipt, funds, flat.rabbi), clock()
+    )
+    marufs = a_receipt(session, flat.maruf)
+    service.record_groceries(session, flat.maruf, groceries(marufs), clock())
+    changes: dict[str, Any] = {
+        "received by Maruf": {"holder_id": flat.maruf.id},
+        "dated after today": {"occurred_on": date(2026, 11, 22)},
+        "a receipt already used": {"receipt_id": marufs.id},
+        "no purpose": {"paid_for": None},
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_fund_in(
+            session,
+            flat.hijam,
+            saved.id,
+            rent_edited(changes.pop("receipt_id", receipt.id), flat.rabbi, **changes),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    entry = session.get_one(Entry, saved.id)
+    assert (entry.amount, entry.holder_id) == (Decimal("3887.50"), flat.rabbi.id)
 
 
 @pytest.mark.parametrize("editor_name", ["rabbi", "hijam"])

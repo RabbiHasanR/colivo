@@ -47,6 +47,7 @@ from app.modules.ledger.constants import (
     NO_PURPOSE,
     NOT_A_GIVER,
     NOT_A_HOLDER,
+    NOT_A_PAYMENT,
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
     NOT_ENOUGH_MONEY,
@@ -80,6 +81,7 @@ from app.modules.ledger.schemas import (
     EntriesOut,
     EntryField,
     EntryOut,
+    FundInEditIn,
     FundInIn,
     FundOut,
     GiveIn,
@@ -822,6 +824,107 @@ def edit_groceries(
     session.commit()
     out = entry_page(session, entry, editor)
     return saved_out(session, entry, out, editor, old_fund_id)
+
+
+def edit_fund_in(
+    session: Session,
+    editor: Membership,
+    entry_id: uuid.UUID,
+    data: FundInEditIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Edit waiting money put in: it still waits (B8, FR-103).
+
+    Whose money it is and its fund never change. The row is changed in
+    place; the history keeps the old and new values of what changed.
+
+    Args:
+        session: The database session.
+        editor: Its sender, the owner or a manager.
+        entry_id: The entry.
+        data: The money as it is now, and why.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 404 for another home's entry or holder; 403 for a
+            member editing another's; 409 for anything but waiting money put
+            in; 400 as when it was saved: its fund's rules, a holder who
+            doesn't hold the fund, the date, the receipt.
+    """
+    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    if entry.created_by != editor.id and editor.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_EDIT)
+    if entry.kind != EntryKind.FUND_IN:
+        raise HTTPException(409, NOT_A_PAYMENT)
+    check_waiting(entry)
+    # As when it was saved: its fund's rules, a holder, the date, the receipt.
+    fund = session.get_one(Fund, entry.fund_id)
+    check_payment(fund.kind, data.paid_for, data.method)
+    holder = get_member(session, editor.home_id, data.holder_id)
+    if not holds_fund(session, holder, fund):
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+        )
+    check_entry_date(session, editor.home_id, data.occurred_on, now, "Money put in")
+    if data.receipt_id != entry.receipt_id:
+        ready_attachment(
+            session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    old = payment_values(session, entry)
+    entry.occurred_on, entry.amount = data.occurred_on, data.amount
+    entry.pocket_part = data.amount
+    entry.paid_for, entry.method = data.paid_for, data.method
+    entry.transaction_ref = data.transaction_ref
+    entry.holder_id, entry.receipt_id = holder.id, data.receipt_id
+    new = payment_values(session, entry)
+    changed = [field for field in new if new[field] != old[field]]
+    if changed:
+        # Changed by someone else, the member confirms the new values (B68).
+        if editor.id != entry.member_id:
+            entry.member_confirmed_at = None
+        session.add(entry)
+        history.record_change(
+            session,
+            home_id=entry.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.UPDATE,
+            old_values={field: old[field] for field in changed},
+            new_values={field: new[field] for field in changed},
+            reason=data.reason,
+        )
+    session.commit()
+    out = entry_page(session, entry, editor)
+    return saved_out(session, entry, out, editor)
+
+
+def payment_values(session: Session, entry: Entry) -> dict[str, Any]:
+    """What an edit of money put in can change, as its history keeps it (B8).
+
+    Args:
+        session: The database session.
+        entry: The money put in.
+
+    Returns:
+        Each field an edit can change, by its ``EntryField`` name, as JSON;
+        who got it by name, as the history shows it.
+    """
+    holder = session.get_one(Membership, entry.holder_id)
+    return {
+        EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
+        EntryField.AMOUNT: f"{entry.amount:.2f}",
+        EntryField.PAID_FOR: entry.paid_for,
+        EntryField.METHOD: entry.method,
+        EntryField.TRANSACTION_REF: entry.transaction_ref,
+        EntryField.HOLDER: holder.name,
+        EntryField.RECEIPT: str(entry.receipt_id),
+    }
 
 
 def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[str, Any]:

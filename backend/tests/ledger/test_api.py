@@ -22,6 +22,7 @@ from app.modules.ledger.schemas import (
     GroceryIn,
     HandoverIn,
     RejectIn,
+    SavedEntryOut,
 )
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
@@ -235,6 +236,7 @@ def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
         json={
+            "kind": "grocery",
             "occurred_on": TODAY.isoformat(),
             "lines": [
                 {"name": "Rice", "price": "300"},
@@ -357,7 +359,9 @@ def test_an_edit_answers_200_still_waiting_with_history_and_spendable(
         "/api/v1/entries/groceries", json=body | {"id": str(uuid.uuid7())}
     ).json()["data"]["id"]
 
-    edited = client.put(f"/api/v1/entries/{entry_id}", json=body | {"amount": "400"})
+    edited = client.put(
+        f"/api/v1/entries/{entry_id}", json=body | {"kind": "grocery", "amount": "400"}
+    )
 
     assert edited.status_code == 200, edited.text
     entry = edited.json()["data"]
@@ -397,7 +401,7 @@ def test_an_edit_with_both_written_out_and_priced_items_answers_422(
 
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
-        json=body | {"lines": [{"name": "Rice", "price": "300"}]},
+        json=body | {"kind": "grocery", "lines": [{"name": "Rice", "price": "300"}]},
     )
 
     assert edited.status_code == 422, edited.text
@@ -1294,7 +1298,9 @@ def test_reading_editing_or_deleting_another_homes_entry_answers_404(
 
     response = {
         "read": lambda: client.get(path),
-        "edit": lambda: client.put(path, json=edit | {"amount": "1.00"}),
+        "edit": lambda: client.put(
+            path, json=edit | {"kind": "grocery", "amount": "1.00"}
+        ),
         "delete": lambda: client.post(f"{path}/delete", json={"reason": "other"}),
     }[action]()
 
@@ -1756,6 +1762,153 @@ def test_the_owner_records_rent_for_a_member_received_by_himself_saved_confirmed
         "Maruf",
         "rent",
     )
+
+
+def hijams_rent(
+    session: Session, funds: Funds, flat: Flat, clock: MovableClock
+) -> SavedEntryOut:
+    """Hijam's ৳3,887.50 rent he paid Rabbi by bKash, waiting for Rabbi."""
+    body = fund_in_body(
+        flat.hijam,
+        session,
+        funds,
+        flat.rabbi,
+        fund_id=str(funds.home.id),
+        amount="3887.50",
+        paid_for="rent",
+        method="bkash",
+    )
+    saved, _ = ledger.record_fund_in(session, flat.hijam, FundInIn(**body), clock())
+    return saved
+
+
+def rent_edit_body(
+    entry: SavedEntryOut, holder: Membership, **changes: Any
+) -> dict[str, Any]:
+    """``entry`` edited into ৳4,000 of rent paid today by Nagad, received by
+    ``holder``, with its receipt, and any field changed."""
+    return {
+        "kind": "fund_in",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "4000.00",
+        "paid_for": "rent",
+        "method": "nagad",
+        "holder_id": str(holder.id),
+        "receipt_id": str(entry.receipt_id),
+    } | changes
+
+
+@pytest.mark.parametrize(
+    ("whose", "status", "message"),
+    [
+        ("Hijam's", 403, "Only its sender, the owner or a manager edits an entry."),
+        ("another home's", 404, "Entry not found."),
+    ],
+)
+def test_a_member_editing_anothers_payment_answers_403_and_another_homes_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    whose: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi waits; Karim, in "Old Fort",
+          sent groceries, waiting
+    WHEN  Maruf (member) edits Hijam's payment, or Karim's entry, as rent
+    THEN  it answers 403 for Hijam's and 404 for Karim's, and Hijam's is
+          still ৳3,887.50
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    hijams = hijams_rent(session, funds, flat, clock)
+    entry = hijams if whose == "Hijam's" else karims
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}", json=rent_edit_body(entry, flat.rabbi)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (status, message)
+    assert session.get_one(Entry, hijams.id).amount == Decimal("3887.50")
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("a confirmed payment", "This entry is already confirmed."),
+        ("groceries", "This entry isn't a payment."),
+    ],
+)
+def test_editing_a_confirmed_payment_or_groceries_as_a_payment_answers_409(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi, which Rabbi confirmed; or
+          Hijam's groceries, waiting
+    WHEN  Hijam edits it as rent of ৳4,000
+    THEN  it answers 409 with that message, and nothing changes
+    """
+    if case == "a confirmed payment":
+        entry = hijams_rent(session, funds, flat, clock)
+        ledger.confirm_entry(
+            session,
+            flat.rabbi,
+            entry.id,
+            ConfirmEntryIn(updated_at=entry.updated_at),
+            clock(),
+        )
+    else:
+        body = groceries_body(flat.hijam, session)
+        entry, _ = ledger.record_groceries(
+            session, flat.hijam, GroceryIn(**body), clock()
+        )
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}", json=rent_edit_body(entry, flat.rabbi)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (409, message)
+    assert session.get_one(Entry, entry.id).amount == entry.amount
+
+
+def test_a_payment_edit_with_an_unknown_method_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi waits
+    WHEN  Hijam edits it to say it was paid by "cheque"
+    THEN  it answers 422, and it is still ৳3,887.50 by bKash
+    """
+    entry = hijams_rent(session, funds, flat, clock)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}",
+        json=rent_edit_body(entry, flat.rabbi, method="cheque"),
+    )
+
+    assert response.status_code == 422
+    saved = session.get_one(Entry, entry.id)
+    assert (saved.amount, saved.method) == (Decimal("3887.50"), "bkash")
 
 
 def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
@@ -3538,6 +3691,7 @@ def test_groceries_edited_after_the_manager_saw_them_are_not_confirmed(
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
         json={
+            "kind": "grocery",
             "occurred_on": seen["occurred_on"],
             "amount": "5000.00",
             "items": seen["note"],
