@@ -1,3 +1,4 @@
+import { formatDate } from './dates';
 import { firstName } from './names';
 
 /** The ways to pay, in the design's order (WebIPaid.html, FR-16). */
@@ -70,6 +71,28 @@ export function putInText(entry: {
     entry.method && methodText(entry.method),
   ];
   return [...said, `credited to ${firstName(entry.member.name)}`]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * A payment's facts on its page: "12 Dec 2026 · paid by Maruf to Hijam ·
+ * bKash · Transaction ID 8F3K2Q" (requirements.md → Screens).
+ */
+export function paymentFactsText(entry: {
+  occurred_on: string;
+  member: { name: string };
+  holder: { name: string } | null;
+  method: string | null;
+  transaction_ref: string | null;
+}): string {
+  const to = entry.holder ? ` to ${firstName(entry.holder.name)}` : '';
+  return [
+    formatDate(entry.occurred_on),
+    `paid by ${firstName(entry.member.name)}${to}`,
+    entry.method && methodText(entry.method),
+    entry.transaction_ref && `Transaction ID ${entry.transaction_ref}`,
+  ]
     .filter(Boolean)
     .join(' · ');
 }

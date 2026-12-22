@@ -5,6 +5,7 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
+  HIJAM,
   ME_ID,
   RECEIPT_ID,
   type GroceryEditFields,
@@ -329,5 +330,41 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       },
     ]);
     assert.dom('[data-test-add-groceries]').doesNotExist();
+  });
+
+  test('a payment says what it was for, how it was paid and to whom', async function (assert) {
+    // GIVEN Maruf paid ৳3,887.50 of rent to Hijam by bKash on 12 Dec,
+    //       transaction ID 8F3K2Q
+    // WHEN  I open it
+    // THEN  it reads "Payment · December", "Rent" as its title, ৳3,887.50,
+    //       "12 Dec 2026 · paid by Maruf to Hijam · bKash · Transaction ID
+    //       8F3K2Q", and no pocket line
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      kind: 'fund_in',
+      occurred_on: '2026-12-12',
+      amount: '3887.50',
+      pocket_part: '3887.50',
+      fund: 'home',
+      holder: { id: HIJAM.id, name: HIJAM.name },
+      paid_for: 'rent',
+      method: 'bkash',
+      transaction_ref: '8F3K2Q',
+      note: null,
+      lines: [],
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-entry-eyebrow]').hasText('Payment · December');
+    assert.dom('[data-test-entry-title]').hasText('Rent');
+    assert.dom('[data-test-entry-amount]').hasText('৳3,887.50');
+    assert
+      .dom('[data-test-entry-facts]')
+      .hasText(
+        '12 Dec 2026 · paid by Maruf to Hijam · bKash · Transaction ID 8F3K2Q',
+      );
+    assert.dom('[data-test-entry-paid]').doesNotExist();
   });
 });

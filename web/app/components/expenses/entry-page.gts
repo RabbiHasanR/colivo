@@ -22,6 +22,7 @@ import {
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import { paymentFactsText, purposeText } from '../../utils/payments';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -65,23 +66,41 @@ export default class EntryPage extends Component {
     return monthOf(this.entry?.occurred_on ?? '');
   }
 
-  /** "Grocery entry · October". */
-  get eyebrow(): string {
-    const date = this.entry?.occurred_on ?? '';
-    return date ? `Grocery entry · ${monthName(monthOf(date))}` : '';
+  /** Money paid into a fund, not groceries (Phase 5 B1). */
+  get isPayment(): boolean {
+    return this.entry?.kind === 'fund_in';
   }
 
-  /** "12 Oct 2026 · bought by Maruf · paid from their pocket". */
+  /** "Grocery entry · October", or "Payment · December". */
+  get eyebrow(): string {
+    const date = this.entry?.occurred_on ?? '';
+    const what = this.isPayment ? 'Payment' : 'Grocery entry';
+    return date ? `${what} · ${monthName(monthOf(date))}` : '';
+  }
+
+  /** Groceries' items, or what a payment was for: "Rent". */
+  get title(): string {
+    const entry = this.entry;
+    if (!entry) return '';
+    return this.isPayment ? purposeText(entry) : itemsText(entry);
+  }
+
+  /**
+   * "12 Oct 2026 · bought by Maruf · paid from their pocket", or a
+   * payment's: whom it was paid to, how, and its transaction ID.
+   */
   get facts(): string {
     const entry = this.entry;
     if (!entry) return '';
+    if (this.isPayment) return paymentFactsText(entry);
     const paidFrom = paidFromText(entry, this.myId).toLowerCase();
     return `${formatDate(entry.occurred_on)} · bought by ${firstName(entry.member.name)} · paid from ${paidFrom}`;
   }
 
-  /** What each source paid (B57). */
+  /** What each source paid of groceries (B57); a payment has no parts. */
   get paid(): PaidPart[] {
-    return this.entry ? paidParts(this.entry, this.myId) : [];
+    if (!this.entry || this.isPayment) return [];
+    return paidParts(this.entry, this.myId);
   }
 
   get myId(): string {
@@ -137,7 +156,7 @@ export default class EntryPage extends Component {
             class="min-w-0 text-3xl font-semibold break-words"
             data-test-entry-title
           >
-            {{itemsText this.entry}}
+            {{this.title}}
           </h1>
         </div>
         <div class="flex flex-wrap items-start gap-4">
