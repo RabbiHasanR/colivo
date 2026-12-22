@@ -138,4 +138,43 @@ module('Integration | Component | bills/bills-to-pay-page', function (hooks) {
       'Household ৳800',
     ]);
   });
+
+  test('a worked-out line is tagged Estimated; an entered one is not', async function (assert) {
+    // GIVEN December's Bills to pay has Landlord rent worked out at ৳15,645
+    //       and the cook's ৳2,500 entered
+    // WHEN  Bills to pay shows December
+    // THEN  Landlord rent is tagged Estimated; Cook is not
+    worker.use(
+      billsToPayApi(
+        billsToPay({
+          lines: [
+            toPayLine(),
+            toPayLine({
+              bill_id: null,
+              bill_category: {
+                id: '01a1fd00-0000-7000-8000-0000000000d9',
+                name: 'Landlord rent',
+                bill_class: 'rent',
+              },
+              due_on: null,
+              note: null,
+              paid_to: null,
+              amount: '15645.00',
+              estimated: true,
+            }),
+          ],
+        }),
+      ),
+    );
+    await this.owner.lookup('service:bills').readToPay();
+
+    await render(<template><BillsToPayPage /></template>);
+
+    assert
+      .dom('[data-test-to-pay-line="Landlord rent"] [data-test-estimated]')
+      .hasText('Estimated');
+    assert
+      .dom('[data-test-to-pay-line="Cook"] [data-test-estimated]')
+      .doesNotExist();
+  });
 });
