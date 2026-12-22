@@ -62,8 +62,8 @@ interface AddGroceriesSignature {
     now?: Date;
     /** Waiting groceries to edit, instead of new ones (B41). */
     entry?: Entry;
-    /** Called once the groceries are saved. */
-    onSaved?: () => void;
+    /** Called once the groceries are saved, with them as saved. */
+    onSaved?: (saved: Entry) => void;
   };
 }
 
@@ -299,15 +299,16 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         : {}),
     };
     const { entry } = this.args;
+    let saved: Entry;
     try {
       if (entry) {
-        await this.entries.edit(entry.id, {
+        saved = await this.entries.edit(entry.id, {
           kind: 'grocery',
           ...fields,
           reason: this.reason || null,
         });
       } else {
-        await this.entries.saveGroceries({
+        saved = await this.entries.saveGroceries({
           id: this.id,
           ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
           ...fields,
@@ -321,7 +322,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       return;
     }
     this.startAfresh();
-    this.args.onSaved?.();
+    this.args.onSaved?.(saved);
   }
 
   /** Saved: the next groceries are a new entry, with an id of their own. */

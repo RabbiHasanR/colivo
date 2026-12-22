@@ -5,7 +5,7 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { PaidFor, PaymentMethod } from '../../services/entries';
+import type { Entry, PaidFor, PaymentMethod } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
@@ -43,6 +43,8 @@ interface PaymentFormSignature {
     paidFor?: PaidFor;
     /** The current time; tests fix it. */
     now?: Date;
+    /** Told the payment as saved. */
+    onSaved?: (entry: Entry) => void;
   };
 }
 
@@ -138,8 +140,9 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
             ...(receipt ? {} : { receipt_id: [NO_RECEIPT] }),
           });
     if (!holderId || !receipt) return;
+    let saved: Entry;
     try {
-      await this.entries.putMoneyIn({
+      saved = await this.entries.putMoneyIn({
         id: this.id,
         fund_id: this.args.fund.id,
         ...(this.args.paidFor ? { paid_for: this.args.paidFor } : {}),
@@ -154,7 +157,21 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
       // Not saved: the same id goes with the next try (NFR-08).
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
+      return;
     }
+    this.args.onSaved?.(saved);
+    this.startAgain();
+  }
+
+  /** Saved: the form is empty again, for the next payment, with a new id. */
+  private startAgain(): void {
+    this.id = newId();
+    this.typedDate = null;
+    this.amount = '';
+    this.method = 'bkash';
+    this.transactionRef = '';
+    this.holderId = null;
+    this.receipt = null;
   }
 
   <template>

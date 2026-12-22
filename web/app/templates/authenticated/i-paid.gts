@@ -7,7 +7,7 @@ const IPaidTemplate: TOC<{ Args: { model: IPaidModel } }> = <template>
   <IPaidPage
     @funds={{@model.funds}}
     @members={{@model.members}}
-    @spendableBy={{@model.spendableBy}}
+    @month={{@model.month}}
   />
 </template>;
 

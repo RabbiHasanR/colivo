@@ -40,7 +40,9 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B5 — My recent
 
-- [x] T5.1 web integration — My recent lists only my entries this month, latest first, with their status, each linking to its entry page
+- [x] T5.1 web integration — My recent lists only my entries this month, latest first, with their status, each linking to its entry page ✅
+- [x] T5.2 web integration — a payment saved on I paid joins My recent, and the form starts again ✅ _(added while building: without it a second press sent the same payment)_
+- [x] T5.3 web integration — groceries saved on I paid join My recent, and their form starts again ✅ _(added while building, as T5.2; Add groceries' `@onSaved` now passes the saved entry)_
 
 ### B6 — The owner or a manager records a payment for any member
 

@@ -12,11 +12,11 @@ export interface IPaidModel {
   funds: Fund[];
   /** Bought by's choices on Groceries I bought: the owner and managers. */
   members: Array<{ id: string; name: string }>;
-  /** What each member can spend, for Groceries I bought's Paid from. */
-  spendableBy: EntriesMonth['spendable_by'];
+  /** This month's entries, for My recent and Groceries I bought. */
+  month: EntriesMonth;
 }
 
-/** I paid (B4): the funds, and what Groceries I bought needs. */
+/** I paid (B4, B5): the funds, this month's entries and, for staff, the members. */
 export default class AuthenticatedIPaidRoute extends Route {
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
@@ -24,11 +24,11 @@ export default class AuthenticatedIPaidRoute extends Route {
   @service declare session: SessionService;
 
   async model(): Promise<IPaidModel> {
-    const [funds, spendableBy, members] = await Promise.all([
+    const [funds, month, members] = await Promise.all([
       this.funds.list(),
-      this.entries.spendableBy(),
+      this.entries.thisMonth(),
       this.session.isOwnerOrManager ? this.members.current() : [],
     ]);
-    return { funds, members, spendableBy };
+    return { funds, members, month };
   }
 }

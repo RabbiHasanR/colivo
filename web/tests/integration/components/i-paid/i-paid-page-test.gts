@@ -1,8 +1,21 @@
 import { module, test } from 'qunit';
-import { click, findAll, render } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { setupMsw } from 'colivo-web/tests/helpers/msw';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
+import {
+  entriesMonth,
+  entry,
+  saveFundInApi,
+  saveGroceriesApi,
+} from 'colivo-web/tests/helpers/entries';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
   MARUF,
@@ -82,5 +95,165 @@ module('Integration | Component | i-paid/i-paid-page', function (hooks) {
       .dom('[data-test-payment-who-confirms]')
       .hasText('Saved right away: you got it.');
     assert.dom('[data-test-save-payment]').hasText('Save');
+  });
+
+  test('My recent lists my entries this month, latest first, with their status and a link to each', async function (assert) {
+    // GIVEN this month Maruf reported rent on 12 Dec (waiting), bought
+    //       groceries on 10 Dec (confirmed) and put money in the grocery
+    //       fund on 8 Dec (rejected: money not received); Hijam bought
+    //       groceries on 11 Dec; Maruf is logged in
+    // WHEN  he opens I paid
+    // THEN  My recent lists his three, latest first: date, what for,
+    //       amount and status, each linking to its entry page
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    const month = entriesMonth({
+      entries: [
+        entry({
+          id: 'rent',
+          kind: 'fund_in',
+          occurred_on: '2026-12-12',
+          amount: '3887.50',
+          fund: 'home',
+          paid_for: 'rent',
+          method: 'bkash',
+        }),
+        entry({
+          id: 'hijams',
+          occurred_on: '2026-12-11',
+          member: { id: HIJAM.id, name: HIJAM.name },
+        }),
+        entry({
+          id: 'groceries',
+          occurred_on: '2026-12-10',
+          status: 'confirmed',
+        }),
+        entry({
+          id: 'put-in',
+          kind: 'fund_in',
+          occurred_on: '2026-12-08',
+          amount: '2000.00',
+          fund: 'grocery',
+          status: 'rejected',
+          reject_reason: 'not_received',
+        }),
+      ],
+    });
+    await render(
+      <template><IPaidPage @funds={{funds}} @month={{month}} /></template>,
+    );
+
+    assert.deepEqual(
+      findAll('[data-test-recent-entry]').map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim()),
+      ),
+      [
+        ['12 Dec', 'Rent', '৳3,887.50', 'Waiting'],
+        ['10 Dec', 'Groceries I bought', '৳450', 'Confirmed'],
+        [
+          '8 Dec',
+          'Put into grocery fund',
+          '৳2,000',
+          'Rejected · Money not received',
+        ],
+      ],
+    );
+    assert.deepEqual(
+      findAll('[data-test-recent-entry] a').map((link) =>
+        link.getAttribute('href'),
+      ),
+      [
+        '/expenses/entries/rent',
+        '/expenses/entries/groceries',
+        '/expenses/entries/put-in',
+      ],
+    );
+  });
+
+  test('a payment saved joins My recent at the top, and the form starts again', async function (assert) {
+    // GIVEN Maruf (a member) is on I paid, with nothing this month yet
+    // WHEN  he sends ৳3,887.50 of rent on 12 Dec to Hijam, with a receipt
+    // THEN  My recent lists it, waiting; the form's amount is empty again
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) =>
+        entry({
+          id: fields.id,
+          kind: 'fund_in',
+          occurred_on: fields.occurred_on,
+          amount: '3887.50',
+          fund: 'home',
+          paid_for: 'rent',
+          method: 'bkash',
+        }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    const month = entriesMonth();
+    await render(
+      <template><IPaidPage @funds={{funds}} @month={{month}} /></template>,
+    );
+
+    await click('[data-test-purpose="rent"]');
+    await fillIn('[data-test-payment-date]', '2026-12-12');
+    await fillIn('[data-test-payment-amount]', '3887.50');
+    await click(`[data-test-who-got-it="${HIJAM.id}"]`);
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(
+      findAll('[data-test-recent-entry]').map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim()),
+      ),
+      [['12 Dec', 'Rent', '৳3,887.50', 'Waiting']],
+    );
+    assert.dom('[data-test-payment-amount]').hasValue('');
+  });
+
+  test('groceries saved here join My recent too, and their form starts again', async function (assert) {
+    // GIVEN Maruf (a member) is on I paid, with nothing this month yet
+    // WHEN  under Groceries I bought he saves ৳450 of groceries on 12 Dec
+    // THEN  My recent lists them, waiting; the amount is empty again
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    worker.use(
+      ...uploadsApi(),
+      saveGroceriesApi((fields) =>
+        entry({ id: fields.id, occurred_on: fields.occurred_on }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    const month = entriesMonth();
+    await render(
+      <template><IPaidPage @funds={{funds}} @month={{month}} /></template>,
+    );
+
+    await click('[data-test-purpose="groceries"]');
+    await fillIn('[data-test-groceries-date]', '2026-12-12');
+    await fillIn('[data-test-groceries-amount]', '450');
+    await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      findAll('[data-test-recent-entry]').map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim()),
+      ),
+      [['12 Dec', 'Groceries I bought', '৳450', 'Waiting']],
+    );
+    assert.dom('[data-test-groceries-amount]').hasValue('');
   });
 });
