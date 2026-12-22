@@ -116,7 +116,8 @@ function waitsForItsMember(entry: {
  * own (B68); money given, "Hijam Shusil gave you ৳500 for
  * groceries", or who got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
- * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
+ * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31); a
+ * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16).
  */
 export function waitingText(entry: {
   kind: string;
@@ -132,6 +133,7 @@ export function waitingText(entry: {
   fund: string | null;
   to_fund: string | null;
   paid_for?: string | null;
+  bill_category?: { name: string } | null;
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
@@ -141,6 +143,9 @@ export function waitingText(entry: {
   if (entry.kind === 'give') {
     const shopper = entry.can_confirm ? 'you' : name;
     return `${entry.holder?.name} gave ${shopper} ${amount} for groceries`;
+  }
+  if (entry.kind === 'bill') {
+    return `${name} paid ${amount} · ${entry.bill_category?.name ?? ''}`;
   }
   if (entry.kind === 'fund_in' && entry.paid_for) {
     return `${name} paid you ${amount} · ${paidForText(entry.paid_for)}`;

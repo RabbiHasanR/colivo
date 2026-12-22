@@ -343,4 +343,37 @@ module('Integration | Component | home/needs-you', function (hooks) {
       .hasText('Details ›')
       .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
   });
+
+  test("lists a fund keeper's bill payment by its bill", async function (assert) {
+    // GIVEN Hijam, a home fund keeper, paid ৳1,000 of the cook's bill from
+    //       the home fund; the owner is looking
+    // WHEN  the owner sees Needs you
+    // THEN  it reads "Hijam Shusil paid ৳1,000 · Cook", with Confirm and
+    //       Reject
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'bill',
+        amount: '1000.00',
+        pocket_part: '0.00',
+        shared_part: '1000.00',
+        shared_from: 'held',
+        fund: 'home',
+        member: HIJAM,
+        note: null,
+        bill_category: {
+          id: '01a1fd00-0000-7000-8000-0000000000d1',
+          name: 'Cook',
+          bill_class: 'postpaid',
+        },
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil paid ৳1,000 · Cook');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+  });
 });

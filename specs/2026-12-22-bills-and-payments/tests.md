@@ -147,9 +147,9 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - [x] T16.3 integration — `POST /api/v1/entries/{id}/confirm` on a fund keeper's bill payment by that fund keeper returns 403; by the owner returns 200 ✅ _(passed on its first run: T16.2 brought the rule; taking bills out of it made it fail)_
 - [x] T16.4 unit — `test_paying_more_than_is_left_of_the_bill_or_than_is_held_is_refused` (parametrized → 400: more than left, more than held, a removed bill) ✅
 - [x] T16.5 unit — `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent` ✅
-- [x] T16.6 web integration — mark-paid-dialog: amount (starting on what is left), date, Paid to (starting on the line's contact) and receipt are sent with `bill_id` from the home fund; Bills to pay shows the new answer
-- [x] T16.7 web integration — mark-paid-dialog shows the server's 400 refusal
-- [x] T16.8 web integration — Needs you names a fund keeper's bill payment: "Hijam paid ৳1,000 · Cook", with Confirm and Reject
+- [x] T16.6 web integration — mark-paid-dialog: amount (starting on what is left), date, Paid to (starting on the line's contact) and receipt are sent with `bill_id` from the home fund; Bills to pay shows the new answer ✅
+- [x] T16.7 web integration — mark-paid-dialog shows the server's 400 refusal ✅
+- [x] T16.8 web integration — Needs you names a fund keeper's bill payment: "Hijam paid ৳1,000 · Cook", with Confirm and Reject ✅
 
 ### B17 — Mark paid on a worked-out line asks the actual amount first
 

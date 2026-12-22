@@ -1,18 +1,23 @@
 import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
-import type { BillsToPay } from '../../services/bills';
+import type { BillsToPay, ToPayLine } from '../../services/bills';
 import type { Entry } from '../../services/entries';
 import { classLabel, classTone, classTotalLabel } from '../../utils/bills';
 import { formatTaka } from '../../utils/money';
 import { formatMonth, monthName } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
 import Tag from '../ui/tag';
+import MarkPaidDialog from './mark-paid-dialog';
 import ToPayRow from './to-pay-row';
 
 const HEAD =
@@ -32,9 +37,19 @@ const shown = (each: ClassTotal): boolean =>
  * earlier months, the totals by class and what is already paid, all as the
  * server works them out (B13).
  */
-export default class BillsToPayPage extends Component {
+interface BillsToPayPageSignature {
+  Args: {
+    /** Whom a bill may be paid to, for a holder's Mark paid (B16). */
+    contacts?: Array<{ id: string; name: string }>;
+  };
+}
+
+export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
   @service declare bills: BillsService;
   @service declare router: RouterService;
+
+  /** The line being marked paid, in its dialog (B16). */
+  @tracked paying: ToPayLine | null = null;
 
   get toPay(): BillsToPay | null {
     return this.bills.toPay;
@@ -60,6 +75,14 @@ export default class BillsToPayPage extends Component {
   }
 
   payer = (entry: Entry): string => firstName(entry.member.name);
+
+  @action markPaid(line: ToPayLine): void {
+    this.paying = line;
+  }
+
+  @action closePaying(): void {
+    this.paying = null;
+  }
 
   @action chooseMonth(month: string): void {
     void this.router.transitionTo({ queryParams: { month } });
@@ -115,7 +138,15 @@ export default class BillsToPayPage extends Component {
                 </thead>
                 <tbody>
                   {{#each this.toPay.lines as |line|}}
-                    <ToPayRow @line={{line}} />
+                    <ToPayRow @line={{line}}>
+                      {{#if this.toPay.can_pay}}
+                        <Button
+                          @variant="secondary"
+                          data-test-mark-paid={{line.bill_category.name}}
+                          {{on "click" (fn this.markPaid line)}}
+                        >Mark paid</Button>
+                      {{/if}}
+                    </ToPayRow>
                   {{/each}}
                 </tbody>
                 <tfoot>
@@ -143,7 +174,15 @@ export default class BillsToPayPage extends Component {
                 <table class="w-full border-collapse text-sm">
                   <tbody>
                     {{#each earlier.lines as |line|}}
-                      <ToPayRow @line={{line}} />
+                      <ToPayRow @line={{line}}>
+                        {{#if this.toPay.can_pay}}
+                          <Button
+                            @variant="secondary"
+                            data-test-mark-paid={{line.bill_category.name}}
+                            {{on "click" (fn this.markPaid line)}}
+                          >Mark paid</Button>
+                        {{/if}}
+                      </ToPayRow>
                     {{/each}}
                   </tbody>
                 </table>
@@ -209,6 +248,13 @@ export default class BillsToPayPage extends Component {
             <Tag @tone="amber">Estimated</Tag>.</p>
         </div>
       </div>
+    {{/if}}
+    {{#if this.paying}}
+      <MarkPaidDialog
+        @line={{this.paying}}
+        @contacts={{@contacts}}
+        @onClose={{this.closePaying}}
+      />
     {{/if}}
   </template>
 }
