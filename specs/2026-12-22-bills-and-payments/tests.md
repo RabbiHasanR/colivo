@@ -186,7 +186,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B22 — October 2026: Rabbi's I paid is ৳11,410.00
 
-- [x] T22.1 unit — `test_october_2026_rabbis_i_paid_matches_the_spreadsheet` (৳3,690 groceries from his pocket, the ৳1,050 internet bill from his pocket, ৳6,670 rent → total 11,410.00, pocket 4,740.00, fund 6,670.00)
+- [x] T22.1 unit — `test_october_2026_rabbis_i_paid_matches_the_spreadsheet` (৳3,690 groceries from his pocket, the ৳1,050 internet bill from his pocket, ৳6,670 rent → total 11,410.00, pocket 4,740.00, fund 6,670.00) ✅
 
 ### Not selected
 

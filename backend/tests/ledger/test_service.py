@@ -6637,3 +6637,38 @@ def test_free_to_spend_is_every_holders_home_fund_cash_and_short_by_the_rest(
     to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
 
     assert (to_pay.free_to_spend, to_pay.short_by) == (Decimal(3000), short_by)
+
+
+def test_october_2026_rabbis_i_paid_matches_the_spreadsheet(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the October 2026 sheet, replayed in Our Flat's first month: Rabbi
+          (owner) bought ৳3,690 of groceries from his pocket, paid the
+          ৳1,050 internet bill from his pocket and paid ৳6,670 of rent
+          into the home fund
+    WHEN  what Rabbi paid that month is added up
+    THEN  it is ৳11,410.00: ৳4,740.00 from his pocket and ৳6,670.00 to the
+          fund, as the sheet says
+    """
+    service.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(3690)),
+        clock(),
+    )
+    service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(a_receipt(session, flat.rabbi), an_internet_bill(session, flat)),
+        clock(),
+    )
+    holds_home_fund(session, funds, flat.rabbi, "6670", clock)
+
+    paid = service.paid_by(session, flat.rabbi, date(2026, 11, 1))
+
+    assert (paid.total, paid.pocket, paid.fund) == (
+        Decimal("11410.00"),
+        Decimal("4740.00"),
+        Decimal("6670.00"),
+    )

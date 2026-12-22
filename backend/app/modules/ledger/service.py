@@ -382,8 +382,8 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
     """What a member paid for the home in a month, for Home's I paid (B58).
 
     Their own money (BR-6): what they put in a fund, and the pocket part of
-    the groceries they bought. Groceries paid with a fund's cash aren't in
-    it: that money was counted when it was put in.
+    the groceries and bills they paid (B22). What they paid with a fund's
+    cash isn't in it: that money was counted when it was put in.
 
     Args:
         session: The database session.
@@ -396,7 +396,7 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
     entries = session.exec(
         select(Entry).where(
             Entry.member_id == member.id,
-            col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.GROCERY]),
+            col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.GROCERY, EntryKind.BILL]),
             # A rejected, withdrawn or deleted one paid nothing.
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
             Entry.occurred_on >= month,
@@ -404,14 +404,14 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
         )
     ).all()
     # Money put in is all the member's own: its pocket part is its amount.
-    paid = {EntryKind.FUND_IN: Decimal("0.00"), EntryKind.GROCERY: Decimal("0.00")}
-    waiting = Decimal("0.00")
+    fund, pocket, waiting = Decimal("0.00"), Decimal("0.00"), Decimal("0.00")
     for entry in entries:
         if entry.status == EntryStatus.WAITING:
             waiting += entry.pocket_part
+        elif entry.kind == EntryKind.FUND_IN:
+            fund += entry.pocket_part
         else:
-            paid[entry.kind] += entry.pocket_part
-    fund, pocket = paid[EntryKind.FUND_IN], paid[EntryKind.GROCERY]
+            pocket += entry.pocket_part
     return PaidOut(total=fund + pocket, fund=fund, pocket=pocket, waiting=waiting)
 
 

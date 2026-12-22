@@ -526,7 +526,7 @@ class PaidOut(BaseModel):
     total: Decimal
     # Put in a fund.
     fund: Decimal
-    # Groceries' pocket parts.
+    # Groceries' and bills' pocket parts (B22).
     pocket: Decimal
     # Of either, still waiting to be confirmed; not in the total.
     waiting: Decimal
