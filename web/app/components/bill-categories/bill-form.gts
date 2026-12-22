@@ -4,8 +4,12 @@ import { action } from '@ember/object';
 import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type BillsService from '../../services/bills';
-import type { Bill, BillClass, BillFields } from '../../services/bills';
+import type BillCategoriesService from '../../services/bill-categories';
+import type {
+  BillCategory,
+  BillClass,
+  BillCategoryFields,
+} from '../../services/bill-categories';
 import type { Contact } from '../../services/contacts';
 import { kindLabel } from '../../utils/contacts';
 import { changedFields } from '../../utils/changes';
@@ -36,10 +40,10 @@ interface Draft {
 
 interface BillFormSignature {
   Args: {
-    bill?: Bill;
+    bill?: BillCategory;
     /** The home's current contacts, for Paid to. */
     contacts: Contact[];
-    onSaved: (bill: Bill) => void;
+    onSaved: (bill: BillCategory) => void;
     /** Editing a bill the home added: shows Remove bill. */
     onRemove?: () => void;
   };
@@ -47,7 +51,7 @@ interface BillFormSignature {
 
 /** "Add a bill", or "Edit Cook" (colivo-design/web/WebSetBills.html). */
 export default class BillForm extends Component<BillFormSignature> {
-  @service declare bills: BillsService;
+  @service('bill-categories') declare billCategories: BillCategoriesService;
 
   readonly classes = CLASSES;
 
@@ -74,7 +78,7 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   /** What the form shows, as the API takes it. */
-  get fields(): BillFields {
+  get fields(): BillCategoryFields {
     return {
       name: this.name,
       bill_class: this.billClass,
@@ -84,8 +88,8 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   /** What differs from the bill being edited: only this is sent (B95). */
-  changesTo(bill: Bill): Partial<BillFields> {
-    return changedFields<BillFields>(
+  changesTo(bill: BillCategory): Partial<BillCategoryFields> {
+    return changedFields<BillCategoryFields>(
       {
         name: bill.name,
         bill_class: bill.bill_class,
@@ -148,11 +152,11 @@ export default class BillForm extends Component<BillFormSignature> {
     );
     if (this.refusal) return;
     const { bill } = this.args;
-    let saved: Bill;
+    let saved: BillCategory;
     try {
       saved = bill
-        ? await this.bills.update(bill.id, this.changesTo(bill))
-        : await this.bills.add(this.fields);
+        ? await this.billCategories.update(bill.id, this.changesTo(bill))
+        : await this.billCategories.add(this.fields);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;

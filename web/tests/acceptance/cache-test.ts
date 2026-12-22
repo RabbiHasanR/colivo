@@ -25,9 +25,9 @@ import {
 } from 'colivo-web/tests/helpers/accounts';
 import { TAB_HOME_KEY } from 'colivo-web/services/current-home';
 import {
-  billsApi as billsWith,
+  billCategoriesApi as billsWith,
   household,
-} from 'colivo-web/tests/helpers/bills';
+} from 'colivo-web/tests/helpers/bill-categories';
 import {
   contactsApi,
   homeDetails,

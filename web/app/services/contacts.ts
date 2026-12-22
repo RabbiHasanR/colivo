@@ -127,7 +127,7 @@ export default class ContactsService extends Service {
    * read again when next shown.
    */
   private contactsChanged(): void {
-    this.store.markStale('bill');
+    this.store.markStale('bill-category');
   }
 }
 

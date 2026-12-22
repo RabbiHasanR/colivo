@@ -4,7 +4,7 @@ import { action } from '@ember/object';
 import { concat, fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type { Bill } from '../../services/bills';
+import type { BillCategory } from '../../services/bill-categories';
 import type ContactsService from '../../services/contacts';
 import type { Contact } from '../../services/contacts';
 import {
@@ -31,7 +31,7 @@ const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
 
 interface BillsPageSignature {
   Args: {
-    bills: Bill[];
+    bills: BillCategory[];
     /** For members: the table, with nothing to change (B79). */
     readOnly?: boolean;
   };
@@ -46,17 +46,17 @@ export default class BillsPage extends Component<BillsPageSignature> {
   /** Whether the "Add a bill" form is open. */
   @tracked adding = false;
   /** The bill whose edit form is open, if any. */
-  @tracked editing: Bill | null = null;
+  @tracked editing: BillCategory | null = null;
   /** The bill being removed (the dialog is open), if any. */
-  @tracked removing: Bill | null = null;
+  @tracked removing: BillCategory | null = null;
 
   /** The cached list, which every save's answer updates (B91). */
-  get shown(): Bill[] {
+  get shown(): BillCategory[] {
     return byName(this.args.bills);
   }
 
   /** The bill being edited, as a list of one: a new form for each bill. */
-  get editingList(): Bill[] {
+  get editingList(): BillCategory[] {
     return this.editing ? [this.editing] : [];
   }
 
@@ -71,7 +71,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
   }
 
   @action
-  async edit(bill: Bill): Promise<void> {
+  async edit(bill: BillCategory): Promise<void> {
     await this.readContacts();
     this.adding = false;
     this.editing = bill;

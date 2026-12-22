@@ -3,14 +3,14 @@ import { click, fillIn, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
-  bill,
-  billsApi,
+  billCategory,
+  billCategoriesApi,
   household,
   landlordRent,
   paidToRahima,
-} from 'colivo-web/tests/helpers/bills';
+} from 'colivo-web/tests/helpers/bill-categories';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
-import BillsPage from 'colivo-web/components/bills/bills-page';
+import BillsPage from 'colivo-web/components/bill-categories/bills-page';
 
 module('Integration | Component | bills/bills-page', function (hooks) {
   setupRenderingTest(hooks);
@@ -21,7 +21,11 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // WHEN  Bills & categories is rendered
     // THEN  each row shows its group, split and estimate ("Actual only" for
     //       none), and Cook's Paid to with her phone
-    const bills = [bill({ paid_to: paidToRahima }), household, landlordRent];
+    const bills = [
+      billCategory({ paid_to: paidToRahima }),
+      household,
+      landlordRent,
+    ];
 
     await render(<template><BillsPage @bills={{bills}} /></template>);
 
@@ -45,7 +49,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // GIVEN Cook (৳2,500, paid to Rahima), for someone who can't change bills
     // WHEN  Bills & categories is rendered read-only
     // THEN  Cook shows its estimate and Paid to, and there is no button
-    const bills = [bill({ paid_to: paidToRahima })];
+    const bills = [billCategory({ paid_to: paidToRahima })];
 
     await render(
       <template><BillsPage @bills={{bills}} @readOnly={{true}} /></template>,
@@ -65,8 +69,8 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // WHEN  the owner edits Cook's estimate to 2800 and saves, then removes Cook
     // THEN  the form showed Cook's values; the list showed ৳2,800; after
     //       confirming, Cook is gone
-    worker.use(...billsApi([bill(), household, landlordRent]));
-    const bills = await this.owner.lookup('service:bills').list();
+    worker.use(...billCategoriesApi([billCategory(), household, landlordRent]));
+    const bills = await this.owner.lookup('service:bill-categories').list();
     await render(<template><BillsPage @bills={{bills}} /></template>);
 
     await click('[data-test-edit-bill="Cook"]');
@@ -103,7 +107,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
     // GIVEN Cook, paid to Rahima Begum, who has left
     // WHEN  Bills & categories is rendered
     // THEN  Cook's Paid to says "Rahima Begum (left)"
-    const bills = [bill({ paid_to: { ...paidToRahima, left: true } })];
+    const bills = [billCategory({ paid_to: { ...paidToRahima, left: true } })];
 
     await render(<template><BillsPage @bills={{bills}} /></template>);
 

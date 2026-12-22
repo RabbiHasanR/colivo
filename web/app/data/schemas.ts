@@ -65,7 +65,7 @@ export const schemas = [
     photo_url: true,
     documents: true,
   }),
-  resource<Schemas['BillCategoryOut']>('bill', {
+  resource<Schemas['BillCategoryOut']>('bill-category', {
     name: true,
     bill_class: true,
     split: true,

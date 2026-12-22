@@ -3,8 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
-import type BillsService from '../../services/bills';
-import type { Bill } from '../../services/bills';
+import type BillCategoriesService from '../../services/bill-categories';
+import type { BillCategory } from '../../services/bill-categories';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Dialog from '../ui/dialog';
@@ -12,12 +12,16 @@ import FormError from '../ui/form-error';
 import Stack from '../ui/stack';
 
 interface RemoveBillDialogSignature {
-  Args: { bill: Bill; onDone: (bill: Bill) => void; onCancel: () => void };
+  Args: {
+    bill: BillCategory;
+    onDone: (bill: BillCategory) => void;
+    onCancel: () => void;
+  };
 }
 
 /** Remove a bill the home added (FR-96): it is archived and stays on record. */
 export default class RemoveBillDialog extends Component<RemoveBillDialogSignature> {
-  @service declare bills: BillsService;
+  @service('bill-categories') declare billCategories: BillCategoriesService;
 
   @tracked refusal: Refusal | null = null;
 
@@ -25,9 +29,9 @@ export default class RemoveBillDialog extends Component<RemoveBillDialogSignatur
   async confirm(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.refusal = null;
-    let removed: Bill;
+    let removed: BillCategory;
     try {
-      removed = await this.bills.remove(this.args.bill.id);
+      removed = await this.billCategories.remove(this.args.bill.id);
     } catch (error) {
       this.refusal = refusalFrom(error);
       if (!this.refusal) throw error;
