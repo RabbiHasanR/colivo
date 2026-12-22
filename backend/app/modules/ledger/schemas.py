@@ -308,10 +308,12 @@ class HistoryAction(StrEnum):
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
     DELETED = "deleted"
+    # A bill the home owes taken away (B18).
+    REMOVED = "removed"
 
 
 class EntryField(StrEnum):
-    """A field of groceries or of money put in an edit can change (B41, B8)."""
+    """A field an edit changes: of groceries, money put in or a bill (B41, B8, B18)."""
 
     OCCURRED_ON = "occurred_on"
     AMOUNT = "amount"
@@ -328,6 +330,9 @@ class EntryField(StrEnum):
     METHOD = "method"
     TRANSACTION_REF = "transaction_ref"
     HOLDER = "holder"
+    # A bill the home owes: its due date and note.
+    DUE_ON = "due_on"
+    NOTE = "note"
 
 
 class ChangeOut(BaseModel):
@@ -599,6 +604,22 @@ class BillIn(BaseModel):
     note: Note | None = None
 
 
+class BillEditIn(BaseModel):
+    """A bill the home owes as changed: never below what is paid or waiting (B18)."""
+
+    amount: Amount
+    due_on: date | None = None
+    note: Note | None = None
+    # Why it was changed, for the history.
+    reason: Note | None = None
+
+
+class BillRemoveIn(BaseModel):
+    """Why a bill the home owes is removed, for its history (B18)."""
+
+    reason: Note | None = None
+
+
 class BillStatus(StrEnum):
     """How much of a bill the home owes is paid (B12)."""
 
@@ -669,3 +690,12 @@ class BillPaymentIn(SpendFields):
         if self.bill_id is None and self.note is None:
             raise ValueError("Say what was paid.")
         return self
+
+
+class BillPageOut(BillOut):
+    """A bill the home owes on its page: its payments and history (B18)."""
+
+    # Every payment toward it, latest first.
+    payments: list[EntryOut]
+    # Added, changed, removed: latest first.
+    history: list[HistoryOut]

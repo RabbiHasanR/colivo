@@ -28,8 +28,10 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    BillEditIn,
     BillIn,
     BillPaymentIn,
+    BillRemoveIn,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
@@ -5978,3 +5980,127 @@ def test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent(
 
     assert [entry.id for entry in home_fund.spent] == [paid.id]
     assert home_fund.spent_total == Decimal("1000.00")
+
+
+def test_the_owner_changes_a_bills_amount_due_date_and_note_and_the_history_keeps_both(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi added the cook's ৳2,500 for November, due 30 Nov, "November
+          salary"
+    WHEN  Hijam (manager) changes it to ৳2,800, due 5 Dec, "November salary
+          and Eid bonus", because of the bonus
+    THEN  the bill has the new values, and its history keeps the old and
+          new ones with why
+    """
+    bill_id = cooks_bill(session, flat, clock)
+
+    bill = service.edit_bill(
+        session,
+        flat.hijam,
+        bill_id,
+        BillEditIn(
+            amount=Decimal(2800),
+            due_on=date(2026, 12, 5),
+            note="November salary and Eid bonus",
+            reason="Eid bonus",
+        ),
+        clock(),
+    )
+
+    assert (bill.amount, bill.due_on, bill.note, bill.left) == (
+        Decimal("2800.00"),
+        date(2026, 12, 5),
+        "November salary and Eid bonus",
+        Decimal("2800.00"),
+    )
+    change = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == bill_id, ChangeLog.action == ChangeAction.UPDATE
+        )
+    ).one()
+    assert (change.changed_by, change.reason) == (flat.hijam.id, "Eid bonus")
+    assert (change.old_values, change.new_values) == (
+        {"amount": "2500.00", "due_on": "2026-11-30", "note": "November salary"},
+        {
+            "amount": "2800.00",
+            "due_on": "2026-12-05",
+            "note": "November salary and Eid bonus",
+        },
+    )
+
+
+def test_a_bill_cant_go_below_what_is_paid_or_waiting_on_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the cook's ৳2,500: Rabbi paid ৳1,000 of it, and Shusil's ৳500
+          from the home fund waits
+    WHEN  Rabbi lowers it to ৳1,400
+    THEN  it is refused (400): ৳1,500 is paid or waiting; the bill stays
+          ৳2,500
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    service.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "500"), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_bill(
+            session, flat.rabbi, bill_id, BillEditIn(amount=Decimal(1400)), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "This bill can't be less than the ৳1,500 paid or waiting on it.",
+    )
+    session.rollback()
+    assert session.get_one(Bill, bill_id).amount == Decimal("2500.00")
+
+
+def test_a_bill_is_removed_only_while_nothing_is_paid_or_waiting_on_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the cook's ৳2,500, with Shusil's ৳500 from the home fund waiting
+    WHEN  Rabbi removes it; then, once he rejected Shusil's payment, removes
+          it again "Added twice", and once more
+    THEN  the first is refused (400); the second removes it and its history
+          keeps why; the third is refused (409): already removed
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+    waiting, _ = service.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "500"), clock()
+    )
+
+    with pytest.raises(HTTPException) as with_payment:
+        service.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
+    session.rollback()
+    service.reject_entry(
+        session,
+        flat.rabbi,
+        waiting.id,
+        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
+        clock(),
+    )
+    removed = service.remove_bill(
+        session, flat.rabbi, bill_id, BillRemoveIn(reason="Added twice"), clock()
+    )
+    with pytest.raises(HTTPException) as again:
+        service.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
+
+    assert with_payment.value.status_code == 400
+    assert (removed.removed_at, removed.can_edit) == (clock(), False)
+    change = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == bill_id, ChangeLog.action == ChangeAction.DELETE
+        )
+    ).one()
+    assert (change.changed_by, change.reason) == (flat.rabbi.id, "Added twice")
+    assert again.value.status_code == 409

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -18,6 +18,8 @@ from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectReason
 from app.modules.ledger.schemas import (
+    BillEditIn,
+    BillRemoveIn,
     ConfirmEntryIn,
     FundInIn,
     GiveIn,
@@ -31,7 +33,12 @@ from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.ledger.conftest import Funds, a_category, a_contact
-from tests.ledger.test_service import cooks_bill, shusil_keeps_the_home_fund, toward
+from tests.ledger.test_service import (
+    cooks_bill,
+    holds_home_fund,
+    shusil_keeps_the_home_fund,
+    toward,
+)
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -4058,3 +4065,104 @@ def test_a_fund_keepers_bill_payment_is_confirmed_by_the_owner_not_by_them(
     assert by_shusil.status_code == 403, by_shusil.text
     assert by_rabbi.status_code == 200, by_rabbi.text
     assert by_rabbi.json()["data"]["status"] == "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("case", "status"), [("removed", 409), ("another home's", 404), ("৳0", 422)]
+)
+def test_changing_a_removed_or_another_homes_bill_or_to_zero_is_refused(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    case: str,
+    status: int,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Old Fort, another home, has a bill
+          too
+    WHEN  Rabbi sends PUT /api/v1/bills/{id} for the cook's bill once it was
+          removed, for Old Fort's bill, or with ৳0
+    THEN  it answers 409, 404 or 422, and the bill is unchanged
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    if case == "removed":
+        ledger.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
+    if case == "another home's":
+        karim = member_of_old_fort(session)
+        theirs = Bill(
+            home_id=karim.home_id,
+            bill_category_id=a_category(session, karim.home_id).id,
+            month=date(2026, 11, 1),
+            amount=Decimal(2500),
+            created_by=karim.id,
+        )
+        session.add(theirs)
+        session.flush()
+        bill_id = theirs.id
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/bills/{bill_id}",
+        json={"amount": "0.00" if case == "৳0" else "2800.00"},
+    )
+
+    assert response.status_code == status, response.text
+    session.expire_all()
+    assert session.get_one(Bill, bill_id).amount == Decimal("2500.00")
+
+
+def test_a_bills_page_answers_its_payments_and_history_and_404_for_another_home(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi added the cook's ৳2,500, changed it to ৳2,800 for the Eid
+          bonus, and paid ৳1,000 of it from the home fund cash he holds
+    WHEN  he sends GET /api/v1/bills/{id}, then for a bill of Old Fort
+    THEN  the first answers the bill with its payment and its history,
+          latest first: changed ৳2,500 → ৳2,800 with why, then added; the
+          second answers 404
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.edit_bill(
+        session,
+        flat.rabbi,
+        bill_id,
+        BillEditIn(
+            amount=Decimal(2800),
+            due_on=date(2026, 11, 30),
+            note="November salary",
+            reason="Eid bonus",
+        ),
+        clock(),
+    )
+    paid, _ = ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.get(f"/api/v1/bills/{bill_id}")
+    theirs = client.get(f"/api/v1/bills/{uuid.uuid7()}")
+
+    assert response.status_code == 200, response.text
+    bill = response.json()["data"]
+    assert (bill["amount"], bill["left"]) == ("2800.00", "1800.00")
+    assert [each["id"] for each in bill["payments"]] == [str(paid.id)]
+    assert [
+        (row["action"], row["changes"], row["note"]) for row in bill["history"]
+    ] == [
+        (
+            "edited",
+            [{"field": "amount", "old": "2500.00", "new": "2800.00"}],
+            "Eid bonus",
+        ),
+        ("created", [], None),
+    ]
+    assert theirs.status_code == 404

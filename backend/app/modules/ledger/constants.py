@@ -85,3 +85,7 @@ BILL_BEFORE_FIRST_MONTH = "A bill can be added from {first}."
 BILL_AFTER_NEXT_MONTH = "A bill can be added up to {last}."
 BILL_NOT_FOUND = "Bill not found."
 BILL_REMOVED = "This bill was removed."
+# Lowering or removing a bill with payments on it (B18).
+BILL_BELOW_PAID = "This bill can't be less than the ৳{amount} paid or waiting on it."
+BILL_HAS_PAYMENTS = "Something is paid or waiting on this bill; it can't be removed."
+BILL_ALREADY_REMOVED = "This bill is already removed."

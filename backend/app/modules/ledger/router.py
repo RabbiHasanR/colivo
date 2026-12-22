@@ -19,9 +19,12 @@ from app.modules.ledger.constants import (
     NOT_YOUR_GROCERIES,
 )
 from app.modules.ledger.schemas import (
+    BillEditIn,
     BillIn,
     BillOut,
+    BillPageOut,
     BillPaymentIn,
+    BillRemoveIn,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -312,3 +315,41 @@ def add_bill(
     set_response_message(request, "Bill added")
     response.status_code = 201 if saved_now else 200
     return bill
+
+
+@router.put("/bills/{bill_id}")
+def edit_bill(
+    request: Request,
+    bill_id: uuid.UUID,
+    data: BillEditIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Change a bill's amount, due date or note (B18)."""
+    bill = service.edit_bill(session, membership, bill_id, data, clock())
+    set_response_message(request, "Bill changed")
+    return bill
+
+
+@router.post("/bills/{bill_id}/remove")
+def remove_bill(
+    request: Request,
+    bill_id: uuid.UUID,
+    data: BillRemoveIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Remove a bill while nothing is paid or waiting on it (B18)."""
+    bill = service.remove_bill(session, membership, bill_id, data, clock())
+    set_response_message(request, "Bill removed")
+    return bill
+
+
+@router.get("/bills/{bill_id}")
+def read_bill(
+    bill_id: uuid.UUID, membership: CurrentMemberDep, session: SessionDep
+) -> BillPageOut:
+    """A bill the home owes, with its payments and history; everyone (B18)."""
+    return service.read_bill(session, membership, bill_id)

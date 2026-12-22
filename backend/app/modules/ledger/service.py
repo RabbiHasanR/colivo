@@ -36,7 +36,10 @@ from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
     BILL_AFTER_NEXT_MONTH,
+    BILL_ALREADY_REMOVED,
     BILL_BEFORE_FIRST_MONTH,
+    BILL_BELOW_PAID,
+    BILL_HAS_PAYMENTS,
     BILL_NOT_FOUND,
     BILL_REMOVED,
     CATEGORY_REMOVED,
@@ -86,10 +89,13 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     BillCategoryRef,
+    BillEditIn,
     BillIn,
     BillOut,
+    BillPageOut,
     BillPaymentIn,
     BillRef,
+    BillRemoveIn,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
@@ -2625,6 +2631,11 @@ def add_bill(
 
     Returns:
         The bill, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 409 for an id saved with other details; 404 for
+            another home's category; 400 for a removed category or a month
+            out of range.
     """
     saved = session.get(Bill, data.id)
     if saved is not None:
@@ -2863,6 +2874,13 @@ def record_bill_payment(
 
     Returns:
         The saved entry, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 409 for an id saved with other details; 404 for
+            another home's member, bill, category, contact or receipt; 400
+            for a payer who left or doesn't hold the home fund, a removed
+            bill or category, more than is left of the bill or than the payer
+            has, a contact who left, the date or the receipt.
     """
     # Two sends of one save wait for each other on the payer's row, so the
     # second finds the first's entry (NFR-08).
@@ -2937,3 +2955,173 @@ def record_bill_payment(
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
+
+
+def edit_bill(
+    session: Session,
+    editor: Membership,
+    bill_id: uuid.UUID,
+    data: BillEditIn,
+    now: datetime,
+) -> BillOut:
+    """Change a bill the home owes in place, kept in its history (B18).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        bill_id: The bill.
+        data: Its amount, due date and note now, and why.
+        now: The current time.
+
+    Returns:
+        The bill as it is now.
+
+    Raises:
+        HTTPException: 404 for another home's; 409 for a removed one; 400 for
+            an amount below what is paid or waiting on it.
+    """
+    bill = get_bill(session, editor.home_id, bill_id, lock=True)
+    if bill.removed_at is not None:
+        raise HTTPException(409, BILL_ALREADY_REMOVED)
+    paid, waiting = paid_on_bills(session, [bill.id])
+    covered = paid[bill.id] + waiting[bill.id]
+    if data.amount < covered:
+        raise HTTPException(400, BILL_BELOW_PAID.format(amount=taka_text(covered)))
+    old = bill_values(bill)
+    bill.amount, bill.due_on, bill.note = data.amount, data.due_on, data.note
+    new = bill_values(bill)
+    changed = [field for field in new if new[field] != old[field]]
+    if changed:
+        bill.updated_at = now
+        session.add(bill)
+        history.record_change(
+            session,
+            home_id=bill.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.BILL,
+            entity_id=bill.id,
+            action=ChangeAction.UPDATE,
+            old_values={field: old[field] for field in changed},
+            new_values={field: new[field] for field in changed},
+            reason=data.reason,
+        )
+    session.commit()
+    return bill_out(session, bill, editor)
+
+
+def bill_values(bill: Bill) -> dict[str, str | None]:
+    """What an edit of a bill can change, as its history keeps it (B18).
+
+    Args:
+        bill: The bill.
+
+    Returns:
+        Its amount to the paisa, due date and note, as JSON.
+    """
+    return {
+        "amount": f"{bill.amount:.2f}",
+        "due_on": bill.due_on and bill.due_on.isoformat(),
+        "note": bill.note,
+    }
+
+
+def remove_bill(
+    session: Session,
+    editor: Membership,
+    bill_id: uuid.UUID,
+    data: BillRemoveIn,
+    now: datetime,
+) -> BillOut:
+    """Remove a bill added by mistake, kept with its history (B18).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        bill_id: The bill.
+        data: Why.
+        now: The current time.
+
+    Returns:
+        The removed bill.
+
+    Raises:
+        HTTPException: 404 for another home's; 409 for one already removed;
+            400 while something is paid or waiting on it.
+    """
+    bill = get_bill(session, editor.home_id, bill_id, lock=True)
+    if bill.removed_at is not None:
+        raise HTTPException(409, BILL_ALREADY_REMOVED)
+    paid, waiting = paid_on_bills(session, [bill.id])
+    if paid[bill.id] or waiting[bill.id]:
+        raise HTTPException(400, BILL_HAS_PAYMENTS)
+    bill.removed_at = now
+    session.add(bill)
+    history.record_change(
+        session,
+        home_id=bill.home_id,
+        changed_by=editor.id,
+        entity=ChangeEntity.BILL,
+        entity_id=bill.id,
+        action=ChangeAction.DELETE,
+        reason=data.reason,
+    )
+    session.commit()
+    return bill_out(session, bill, editor)
+
+
+def read_bill(session: Session, viewer: Membership, bill_id: uuid.UUID) -> BillPageOut:
+    """A bill the home owes, with its payments and history (B18).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        bill_id: The bill.
+
+    Returns:
+        The bill, every payment toward it and its history, latest first.
+
+    Raises:
+        HTTPException: 404 for another home's.
+    """
+    bill = get_bill(session, viewer.home_id, bill_id)
+    payments = session.exec(
+        select(Entry)
+        .where(Entry.bill_id == bill.id)
+        .order_by(col(Entry.occurred_on).desc(), col(Entry.created_at).desc())
+    ).all()
+    changes = history.changes_of(session, bill.home_id, ChangeEntity.BILL, bill.id)
+    return BillPageOut(
+        **dict(bill_out(session, bill, viewer)),
+        payments=entries_out(session, payments, viewer),
+        history=[bill_history_row(session, change) for change in changes][::-1],
+    )
+
+
+def bill_history_row(session: Session, change: ChangeLog) -> HistoryOut:
+    """One change of a bill the home owes as its page shows it (B18).
+
+    Args:
+        session: The database session.
+        change: The change log row.
+
+    Returns:
+        Added, removed with why, or changed with its old and new values.
+    """
+    row: dict[str, Any] = {
+        "at": change.created_at,
+        "by": session.get_one(Membership, change.changed_by).name,
+        "note": change.reason,
+    }
+    if change.action == ChangeAction.CREATE:
+        return HistoryOut.model_validate(row | {"action": HistoryAction.CREATED})
+    if change.action == ChangeAction.DELETE:
+        return HistoryOut.model_validate(row | {"action": HistoryAction.REMOVED})
+    old, new = change.old_values or {}, change.new_values or {}
+    changes = [
+        {"field": field, "old": old.get(field), "new": new[field]}
+        for field in EntryField
+        if field in new
+    ]
+    return HistoryOut.model_validate(
+        row | {"action": HistoryAction.EDITED, "changes": changes}
+    )
