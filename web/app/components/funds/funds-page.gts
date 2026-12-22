@@ -29,6 +29,7 @@ import {
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import { putInText } from '../../utils/payments';
 import { roleLabel } from '../../utils/roles';
 import EntryActions from '../expenses/entry-actions';
 import ExpensesTabs from '../expenses/expenses-tabs';
@@ -45,10 +46,6 @@ const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 const TABLE = 'w-full border-collapse text-sm tabular-nums';
-
-/** Money put in counts for whoever gave it (B16). */
-const creditedTo = (entry: { member: { name: string } }): string =>
-  `credited to ${firstName(entry.member.name)}`;
 
 /**
  * Expenses · Funds (colivo-design/web/WebGroceryFund.html): the cash
@@ -229,65 +226,78 @@ export default class FundsPage extends Component {
               <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">
                 Money put in
               </h2>
-              <ScrollBox>
-                <table class={{TABLE}}>
-                  <thead>
-                    <tr>
-                      <th scope="col" class={{HEAD}}>Date</th>
-                      <th scope="col" class={{HEAD}}>Who</th>
-                      <th scope="col" class={{HEAD}}>How</th>
-                      <th scope="col" class={{HEAD}}>Added by</th>
-                      <th scope="col" class="{{HEAD}} text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {{#each grocery.put_in as |entry|}}
-                      <tr
-                        class="border-t border-divider"
-                        data-test-put-in={{entry.id}}
-                      >
-                        <th scope="row" class="{{CELL}} font-medium">
-                          {{dayMonth entry.occurred_on}}
-                        </th>
-                        <td class={{CELL}}>{{firstName entry.member.name}}</td>
-                        <td class={{CELL}}>
-                          <span class="flex flex-wrap items-center gap-2">
-                            {{creditedTo entry}}
-                            {{#if (isWaiting entry)}}
-                              <Tag @tone="amber" data-test-waiting>
-                                {{waitingForText entry}}
-                              </Tag>
-                              <EntryActions @entry={{entry}} />
-                            {{/if}}
-                          </span>
-                        </td>
-                        <td class={{CELL}} data-test-added-by>
-                          {{firstName entry.created_by}}
-                          ·
-                          {{roleLabel entry.created_by_role}}
-                          <span class="block text-xs text-muted">
-                            {{dayTime entry.created_at DEFAULT_TIME_ZONE}}
-                          </span>
-                        </td>
-                        <td class="{{CELL}} text-right text-primary">
-                          {{takaIn entry.amount}}
-                        </td>
-                      </tr>
-                    {{/each}}
-                  </tbody>
-                  <tfoot>
-                    <tr
-                      class="border-t-2 border-line font-semibold"
-                      data-test-put-in-total
-                    >
-                      <td class={{CELL}} colspan="4">Put in</td>
-                      <td class="{{CELL}} text-right">
-                        {{takaIn grocery.put_in_total}}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </ScrollBox>
+              {{#each (array grocery this.home) as |fund|}}
+                {{#if fund}}
+                  <h3 class="px-4 pt-2 text-[13px] font-semibold text-muted">
+                    {{if (isGrocery fund) "Grocery fund" "Home fund"}}
+                  </h3>
+                  <ScrollBox>
+                    <table class={{TABLE}}>
+                      <thead>
+                        <tr>
+                          <th scope="col" class={{HEAD}}>Date</th>
+                          <th scope="col" class={{HEAD}}>Who</th>
+                          <th scope="col" class={{HEAD}}>How</th>
+                          <th scope="col" class={{HEAD}}>Added by</th>
+                          <th scope="col" class="{{HEAD}} text-right">
+                            Amount
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {{#each fund.put_in as |entry|}}
+                          <tr
+                            class="border-t border-divider"
+                            data-test-put-in={{entry.id}}
+                          >
+                            <th scope="row" class="{{CELL}} font-medium">
+                              {{dayMonth entry.occurred_on}}
+                            </th>
+                            <td class={{CELL}}>
+                              {{firstName entry.member.name}}
+                            </td>
+                            <td class={{CELL}}>
+                              <span class="flex flex-wrap items-center gap-2">
+                                <span data-test-put-in-how>
+                                  {{putInText entry}}
+                                </span>
+                                {{#if (isWaiting entry)}}
+                                  <Tag @tone="amber" data-test-waiting>
+                                    {{waitingForText entry}}
+                                  </Tag>
+                                  <EntryActions @entry={{entry}} />
+                                {{/if}}
+                              </span>
+                            </td>
+                            <td class={{CELL}} data-test-added-by>
+                              {{firstName entry.created_by}}
+                              ·
+                              {{roleLabel entry.created_by_role}}
+                              <span class="block text-xs text-muted">
+                                {{dayTime entry.created_at DEFAULT_TIME_ZONE}}
+                              </span>
+                            </td>
+                            <td class="{{CELL}} text-right text-primary">
+                              {{takaIn entry.amount}}
+                            </td>
+                          </tr>
+                        {{/each}}
+                      </tbody>
+                      <tfoot>
+                        <tr
+                          class="border-t-2 border-line font-semibold"
+                          data-test-put-in-total={{fund.kind}}
+                        >
+                          <td class={{CELL}} colspan="4">Put in</td>
+                          <td class="{{CELL}} text-right">
+                            {{takaIn fund.put_in_total}}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </ScrollBox>
+                {{/if}}
+              {{/each}}
             </Card>
             <Card
               class="flex min-w-0 flex-col overflow-hidden"

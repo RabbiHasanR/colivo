@@ -1,6 +1,12 @@
 import Component from '@glimmer/component';
+import { service } from '@ember/service';
+import type EntriesService from '../../services/entries';
+import type { Entry } from '../../services/entries';
 import type { Fund } from '../../services/funds';
+import { dayMonth } from '../../utils/dates';
 import { fundOf } from '../../utils/funds';
+import { formatTaka } from '../../utils/money';
+import { categoryText, methodText } from '../../utils/payments';
 import Card from '../ui/card';
 import RecordPaymentForm from './record-payment-form';
 
@@ -15,9 +21,24 @@ interface RecordPaymentPageSignature {
 
 /**
  * Record a payment (colivo-design/web/WebPayments.html): the owner or a
- * manager records a payment for any current member (B6).
+ * manager records a payment for any current member (B6), and sees the
+ * month's payments into the home fund with what for and how (B7).
  */
 export default class RecordPaymentPage extends Component<RecordPaymentPageSignature> {
+  @service declare entries: EntriesService;
+
+  readonly dayMonth = dayMonth;
+  readonly formatTaka = formatTaka;
+  readonly categoryText = categoryText;
+  readonly methodText = methodText;
+
+  /** Recent payments: the month's payments into the home fund (B7). */
+  get payments(): Entry[] {
+    return (this.entries.month?.entries ?? []).filter(
+      (entry) => entry.kind === 'fund_in' && entry.paid_for,
+    );
+  }
+
   get homeFund(): Fund | undefined {
     return fundOf(this.args.funds, 'home');
   }
@@ -40,6 +61,46 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
               />
             {{/if}}
           </div>
+        </Card>
+      </div>
+      <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+        <Card class="flex min-w-0 flex-col" aria-label="Recent payments">
+          <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Recent payments</h2>
+          <table class="w-full text-sm" data-test-recent-payments>
+            <thead class="text-left text-xs text-muted">
+              <tr>
+                <th class="px-4 py-2 font-medium">Date</th>
+                <th class="px-2 py-2 font-medium">Member</th>
+                <th class="px-2 py-2 font-medium">For</th>
+                <th class="px-2 py-2 font-medium">Method</th>
+                <th class="px-4 py-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each this.payments key="id" as |payment|}}
+                <tr
+                  class="border-t border-divider"
+                  data-test-recent-payment={{payment.id}}
+                >
+                  <td class="px-4 py-2.5">{{this.dayMonth
+                      payment.occurred_on
+                    }}</td>
+                  <td class="px-2 py-2.5">{{payment.member.name}}</td>
+                  <td class="px-2 py-2.5">{{if
+                      payment.paid_for
+                      (this.categoryText payment.paid_for)
+                    }}</td>
+                  <td class="px-2 py-2.5">{{if
+                      payment.method
+                      (this.methodText payment.method)
+                    }}</td>
+                  <td class="px-4 py-2.5 text-right">{{this.formatTaka
+                      payment.amount
+                    }}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
         </Card>
       </div>
     </div>

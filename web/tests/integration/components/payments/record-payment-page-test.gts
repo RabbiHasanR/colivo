@@ -13,6 +13,7 @@ import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   RECEIPT_ID,
   type FundInFields,
+  entriesMonth,
   entry,
   saveFundInApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -99,6 +100,114 @@ module(
         amount: '3887.50',
         receipt_id: RECEIPT_ID,
       });
+    });
+
+    test("Recent payments lists the month's payments in with their purpose and method", async function (assert) {
+      // GIVEN this month Maruf paid ৳3,887.50 of rent by bKash on 12 Dec,
+      //       Hijam a general payment of ৳2,000 in cash on 10 Dec, and
+      //       Maruf bought groceries and put money in the grocery fund
+      // WHEN  Rabbi (owner) opens Record a payment
+      // THEN  Recent payments lists the two payments into the home fund,
+      //       latest first: date, member, what for, method and amount
+      this.owner.lookup('service:session').me = me('owner');
+      this.owner.lookup('service:entries').month = entriesMonth({
+        entries: [
+          entry({
+            id: 'rent',
+            kind: 'fund_in',
+            occurred_on: '2026-12-12',
+            amount: '3887.50',
+            fund: 'home',
+            paid_for: 'rent',
+            method: 'bkash',
+          }),
+          entry({ id: 'groceries', occurred_on: '2026-12-11' }),
+          entry({
+            id: 'general',
+            kind: 'fund_in',
+            occurred_on: '2026-12-10',
+            amount: '2000.00',
+            member: { id: HIJAM.id, name: HIJAM.name },
+            fund: 'home',
+            paid_for: 'general',
+            method: 'cash',
+          }),
+          entry({
+            id: 'put-in',
+            kind: 'fund_in',
+            occurred_on: '2026-12-08',
+            amount: '2000.00',
+            fund: 'grocery',
+          }),
+        ],
+      });
+      await render(
+        <template>
+          <RecordPaymentPage @funds={{funds}} @members={{members}} />
+        </template>,
+      );
+
+      assert.deepEqual(
+        findAll('[data-test-recent-payment]').map((row) =>
+          [...row.querySelectorAll('td')].map((cell) =>
+            cell.textContent?.trim(),
+          ),
+        ),
+        [
+          ['12 Dec', 'Maruf', 'Rent', 'bKash', '৳3,887.50'],
+          ['10 Dec', 'Hijam Shusil', 'General', 'Cash', '৳2,000'],
+        ],
+      );
+    });
+
+    test('a payment recorded joins Recent payments', async function (assert) {
+      // GIVEN Rabbi (owner) is on Record a payment, with no payments this
+      //       month yet
+      // WHEN  he records ৳3,887.50 of Maruf's rent on 12 Dec, received by
+      //       himself, in cash, with a receipt
+      // THEN  Recent payments lists it
+      worker.use(
+        ...uploadsApi(),
+        saveFundInApi((fields) =>
+          entry({
+            id: fields.id,
+            kind: 'fund_in',
+            occurred_on: fields.occurred_on,
+            amount: '3887.50',
+            fund: 'home',
+            paid_for: 'rent',
+            method: 'cash',
+            status: 'confirmed',
+          }),
+        ),
+      );
+      this.owner.lookup('service:session').me = me('owner');
+      this.owner.lookup('service:entries').month = entriesMonth();
+      await render(
+        <template>
+          <RecordPaymentPage @funds={{funds}} @members={{members}} />
+        </template>,
+      );
+
+      await fillIn('[data-test-payment-member]', MARUF.id);
+      await click(`[data-test-received-by="${owner.id}"]`);
+      await fillIn('[data-test-payment-date]', '2026-12-12');
+      await fillIn('[data-test-payment-amount]', '3887.50');
+      await fillIn('[data-test-payment-category]', 'rent');
+      await fillIn('[data-test-payment-method]', 'cash');
+      await triggerEvent('[data-test-payment-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-payment]');
+
+      assert.deepEqual(
+        findAll('[data-test-recent-payment]').map((row) =>
+          [...row.querySelectorAll('td')].map((cell) =>
+            cell.textContent?.trim(),
+          ),
+        ),
+        [['12 Dec', 'Maruf', 'Rent', 'Cash', '৳3,887.50']],
+      );
     });
   },
 );

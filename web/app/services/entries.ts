@@ -281,7 +281,8 @@ export default class EntriesService extends Service {
 
   /**
    * Record money put in a fund (B16, B17; Phase 5 B1): the funds list it,
-   * and Home's I paid counts it (B58).
+   * Home's I paid counts it (B58), and it joins the month on screen, as
+   * Record a payment's Recent payments shows (Phase 5 B7).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
@@ -291,6 +292,7 @@ export default class EntriesService extends Service {
       this.fundsChanged(content.data),
       this.homeSummary.changed(),
     ]);
+    this.showSaved(content.data);
     return content.data;
   }
 

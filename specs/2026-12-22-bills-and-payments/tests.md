@@ -53,9 +53,10 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B7 — Purpose and method shown
 
-- [x] T7.1 web unit — `paidForText` and `methodText` in `utils/payments.ts`
-- [x] T7.2 web integration — Recent payments shows "Rent · bKash"
-- [x] T7.3 web integration — Funds' Money put in shows "bKash · credited to Maruf" and lists home fund payments with their purpose
+- [x] T7.1 web unit — `paidForText` and `methodText` in `utils/payments.ts` ✅ _(`paidForText`'s half passed on its first run: it came with T2.3)_
+- [x] T7.2 web integration — Recent payments shows "Rent · bKash" ✅
+- [x] T7.4 web integration — a payment recorded joins Recent payments ✅ _(added while building, as T5.2: `putMoneyIn` now puts the payment in the month on screen, as the other saves do)_
+- [x] T7.3 web integration — Funds' Money put in shows "bKash · credited to Maruf" and lists home fund payments with their purpose ✅ _(each fund under its own heading with its own total, as Who holds the funds does)_
 
 ### B8 — A waiting payment in is edited by its sender, the owner or a manager
 

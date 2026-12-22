@@ -613,4 +613,48 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     assert.dom('[data-test-fund-card="in"]').exists();
     assert.dom('[data-test-waiting-moves]').doesNotExist();
   });
+
+  test("Money put in lists each fund's money in, saying what for and how", async function (assert) {
+    // GIVEN December: Maruf put ৳2,000 in the grocery fund by bKash, and
+    //       paid ৳3,887.50 of rent into the home fund by bKash
+    // WHEN  the Funds tab shows December
+    // THEN  Money put in lists the grocery fund's money as "bKash ·
+    //       credited to Maruf", then the home fund's as "Rent · bKash ·
+    //       credited to Maruf", each fund with its own total
+    const groceryMoney = entry({
+      id: 'grocery-money',
+      kind: 'fund_in',
+      occurred_on: '2026-12-09',
+      amount: '2000.00',
+      fund: 'grocery',
+      method: 'bkash',
+      status: 'confirmed',
+    });
+    const rent = entry({
+      id: 'rent',
+      kind: 'fund_in',
+      occurred_on: '2026-12-12',
+      amount: '3887.50',
+      fund: 'home',
+      paid_for: 'rent',
+      method: 'bkash',
+      status: 'confirmed',
+    });
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({ put_in: [groceryMoney], put_in_total: '2000.00' }),
+      homeFund({ put_in: [rent], put_in_total: '3887.50' }),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    assert
+      .dom('[data-test-put-in="grocery-money"] [data-test-put-in-how]')
+      .hasText('bKash · credited to Maruf');
+    assert.dom('[data-test-put-in-total="grocery"]').hasText('Put in +৳2,000');
+    assert
+      .dom('[data-test-put-in="rent"] [data-test-put-in-how]')
+      .hasText('Rent · bKash · credited to Maruf');
+    assert.dom('[data-test-put-in-total="home"]').hasText('Put in +৳3,887.50');
+  });
 });

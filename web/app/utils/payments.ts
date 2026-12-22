@@ -1,3 +1,5 @@
+import { firstName } from './names';
+
 /** The ways to pay, in the design's order (WebIPaid.html, FR-16). */
 export const PAYMENT_METHODS = [
   { value: 'bkash', label: 'bKash' },
@@ -43,3 +45,31 @@ export const CATEGORIES = [
   { value: 'prepaid', label: 'Prepaid utility' },
   { value: 'postpaid', label: 'Postpaid utility' },
 ] as const;
+
+/** How a payment was made, as the Method list says it: "bKash" (B7). */
+export function methodText(method: string): string {
+  return PAYMENT_METHODS.find((each) => each.value === method)?.label ?? method;
+}
+
+/** A payment's category, as Record a payment says it: "Rent" (B7). */
+export function categoryText(paidFor: string): string {
+  return CATEGORIES.find((each) => each.value === paidFor)?.label ?? paidFor;
+}
+
+/**
+ * How money was put in, as Funds' Money put in says it: what for and how,
+ * if said, and whom it counts for: "Rent · bKash · credited to Maruf" (B7).
+ */
+export function putInText(entry: {
+  paid_for: string | null;
+  method: string | null;
+  member: { name: string };
+}): string {
+  const said = [
+    entry.paid_for && paidForText(entry.paid_for),
+    entry.method && methodText(entry.method),
+  ];
+  return [...said, `credited to ${firstName(entry.member.name)}`]
+    .filter(Boolean)
+    .join(' · ');
+}
