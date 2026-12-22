@@ -6,7 +6,12 @@ import type { ExpensesBillsModel } from '../../../routes/authenticated/expenses/
 /** Expenses · Bills (colivo-design/mobile/Bazar.html, WebExpenses.html). */
 const BillsTemplate: TOC<{ Args: { model: ExpensesBillsModel } }> = <template>
   <ExpensesHeader @month={{@model.month}} />
-  <BillsTab @categories={{@model.categories}} />
+  <BillsTab
+    @categories={{@model.categories}}
+    @members={{@model.members}}
+    @holders={{@model.holders}}
+    @contacts={{@model.contacts}}
+  />
 </template>;
 
 export default BillsTemplate;

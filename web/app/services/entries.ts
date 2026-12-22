@@ -9,11 +9,13 @@ import {
   getEntryUpdates,
   getWaitingEntries,
   rejectEntry,
+  saveBillPayment,
   saveFundIn,
   saveGive,
   saveGroceries,
   saveHandover,
   withdrawEntry,
+  type BillPaymentFields,
   type EntriesMonth,
   type DeleteFields,
   type Entry,
@@ -30,12 +32,14 @@ import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
 import { placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
+import type BillsService from './bills';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  BillPaymentFields,
   DeleteFields,
   EntriesMonth,
   Entry,
@@ -53,6 +57,7 @@ export type {
 
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
+  @service declare bills: BillsService;
   @service declare funds: FundsService;
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
@@ -300,6 +305,21 @@ export default class EntriesService extends Service {
     ]);
     this.showSaved(content.data);
     return content.data;
+  }
+
+  /**
+   * Record a bill paid (Phase 5, B11, B16): its cash leaves the funds at
+   * once, it joins the month on screen, and the bills and Home's summary
+   * are read again where shown.
+   */
+  async payBill(fields: BillPaymentFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveBillPayment(fields),
+    );
+    const saved = content.data;
+    await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
+    this.showSaved(saved);
+    return saved;
   }
 
   /**

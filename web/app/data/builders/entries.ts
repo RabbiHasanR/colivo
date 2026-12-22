@@ -31,6 +31,8 @@ export type PaymentMethod = Schemas['PaymentMethod'];
 export type GiveFields = Schemas['GiveIn'];
 /** A shopper's leftover handed back to a holder (B28). */
 export type HandoverFields = Schemas['HandoverIn'];
+/** A bill paid, on the spot or toward a bill the home owes (Phase 5, B11). */
+export type BillPaymentFields = Schemas['BillPaymentIn'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -58,6 +60,11 @@ export function saveFundIn(fields: FundInFields) {
 /** Give a shopper grocery money (B25): the answer is cached as an entry. */
 export function saveGive(fields: GiveFields) {
   return saveRequest('POST', 'entries/give', fields, ENTRY);
+}
+
+/** Record a bill paid (Phase 5, B11, B16): the answer is cached as an entry. */
+export function saveBillPayment(fields: BillPaymentFields) {
+  return saveRequest('POST', 'entries/bills', fields, ENTRY);
 }
 
 /** Hand money back (B28): the answer is cached as an entry. */

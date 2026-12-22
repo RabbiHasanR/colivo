@@ -105,8 +105,8 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - [x] T11.5 unit — `test_the_same_bill_payment_id_with_another_amount_is_refused` (409; the same values answer the saved entry) ✅
 - [x] T11.6 integration — `POST /api/v1/entries/bills` naming another home's category, member, contact or receipt returns 404 (parametrized) ✅
 - [x] T11.7 unit — `test_a_bill_payment_keeps_the_rules_of_an_entry` (parametrized → 400: a payer who doesn't hold the home fund paying from it, a payer who left, a date after today, a used receipt) ✅
-- [x] T11.8 web integration — add-bill, A member: the member, date, amount, what it was, Paid to (starting on the category's contact) and the receipt are sent from the pocket
-- [x] T11.9 web integration — add-bill, The home fund: only home fund holders are offered as payer; with my pocket, the shared part is sent
+- [x] T11.8 web integration — add-bill, A member: the member, date, amount, what it was, Paid to (starting on the category's contact) and the receipt are sent from the pocket ✅
+- [x] T11.9 web integration — add-bill, The home fund: only home fund holders are offered as payer; with my pocket, the shared part is sent ✅
 
 ### B12 — Expenses → Bills: owed bills with paid, waiting, left and status; bills paid on the spot; the month's total
 

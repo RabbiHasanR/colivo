@@ -28,6 +28,7 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
+import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { entriesApi, entry } from 'colivo-web/tests/helpers/entries';
 import { fundsApi } from 'colivo-web/tests/helpers/funds';
@@ -59,6 +60,7 @@ module('Acceptance | bills to pay', function (hooks) {
           [billCategory({ paid_to: paidToRahima }), ...startingBills],
           [paidToRahima],
         ),
+        ...contactsApi([]),
         ...fundsApi(),
         ...membersApi(),
         addBillApi((fields) => {

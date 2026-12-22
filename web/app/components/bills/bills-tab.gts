@@ -49,6 +49,10 @@ interface BillsTabSignature {
   Args: {
     /** The home's bills, for the owner's and managers' Add a bill (B10). */
     categories?: BillCategory[];
+    /** Who may have paid a bill, and whom to (B11). */
+    members?: Array<{ id: string; name: string }>;
+    holders?: Array<{ id: string; name: string }>;
+    contacts?: Array<{ id: string; name: string }>;
   };
 }
 
@@ -234,6 +238,9 @@ export default class BillsTab extends Component<BillsTabSignature> {
                   @categories={{this.categories}}
                   @months={{this.months}}
                   @month={{this.bills.month.month}}
+                  @members={{@members}}
+                  @holders={{@holders}}
+                  @contacts={{@contacts}}
                 />
               </div>
             </Card>
