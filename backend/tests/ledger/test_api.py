@@ -4271,3 +4271,69 @@ def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
     assert response.status_code == 403, response.text
     assert session.exec(select(Entry)).all() == []
     assert len(session.exec(select(Bill)).all()) == 1
+
+
+def test_a_months_bills_answer_200_and_a_month_not_offered_400(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Our Flat starts in November 2026
+    WHEN  Maruf (member) sends GET /api/v1/bills for November, then for
+          October
+    THEN  November answers 200 with the cook's bill and ৳2,500 in all;
+          October answers 400
+    """
+    cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    november = client.get("/api/v1/bills", params={"month": "2026-11-01"})
+    october = client.get("/api/v1/bills", params={"month": "2026-10-01"})
+
+    assert november.status_code == 200, november.text
+    answer = november.json()["data"]
+    assert [bill["bill_category"]["name"] for bill in answer["bills"]] == ["Cook"]
+    assert (answer["month"], answer["total"]) == ("2026-11-01", "2500.00")
+    assert october.status_code == 400
+
+
+def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi paid ৳1,000 of the cook's November bill, paid to Rahima
+          Begum, from the home fund cash he holds
+    WHEN  Maruf (member) sends GET /api/v1/entries for November
+    THEN  the bill paid is listed with its category (Cook, Postpaid), its
+          bill (November, "November salary") and Rahima Begum
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+
+    [paid] = [
+        each for each in response.json()["data"]["entries"] if each["kind"] == "bill"
+    ]
+    assert (paid["bill_category"]["name"], paid["bill_category"]["bill_class"]) == (
+        "Cook",
+        "postpaid",
+    )
+    assert paid["bill"] == {
+        "id": str(bill_id),
+        "month": "2026-11-01",
+        "note": "November salary",
+    }
+    assert paid["paid_to"]["name"] == "Rahima Begum"

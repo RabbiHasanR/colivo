@@ -25,6 +25,7 @@ from app.modules.ledger.schemas import (
     BillPageOut,
     BillPaymentIn,
     BillRemoveIn,
+    BillsOut,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -345,6 +346,19 @@ def remove_bill(
     bill = service.remove_bill(session, membership, bill_id, data, clock())
     set_response_message(request, "Bill removed")
     return bill
+
+
+@router.get("/bills")
+def month_bills(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> BillsOut:
+    """A month's bills the home owes, by its 1st; this month when none (B12)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.month_bills(session, membership, chosen, now)
 
 
 @router.get("/bills/{bill_id}")

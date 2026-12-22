@@ -98,6 +98,7 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRef,
     BillRemoveIn,
+    BillsOut,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
@@ -3146,3 +3147,69 @@ def bill_history_row(session: Session, change: ChangeLog) -> HistoryOut:
     return HistoryOut.model_validate(
         row | {"action": HistoryAction.EDITED, "changes": changes}
     )
+
+
+def month_bills(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> BillsOut:
+    """A month's bills the home owes, for Expenses → Bills (B12).
+
+    Bills paid on the spot are entries, read with the month's entries.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        The month's bills, not removed, in the order added, and its total.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    check_month(home.first_month, home_today(session, home.id, now), month)
+    bills = session.exec(
+        select(Bill)
+        .where(
+            Bill.home_id == home.id,
+            Bill.month == month,
+            col(Bill.removed_at).is_(None),
+        )
+        .order_by(col(Bill.created_at), col(Bill.id))
+    ).all()
+    return BillsOut(
+        month=month,
+        bills=bills_out(session, bills, viewer),
+        total=sum((bill.amount for bill in bills), Decimal("0.00"))
+        + bills_paid_on_the_spot(session, home.id, month),
+    )
+
+
+def bills_paid_on_the_spot(
+    session: Session, home_id: uuid.UUID, month: date
+) -> Decimal:
+    """A month's confirmed bills paid on the spot: no bill they pay (B12).
+
+    Payments toward a bill the home owes aren't in it: the bill is.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+
+    Returns:
+        Their whole amounts, 0 with none.
+    """
+    total = session.exec(
+        select(func.sum(Entry.amount)).where(
+            Entry.home_id == home_id,
+            Entry.kind == EntryKind.BILL,
+            col(Entry.bill_id).is_(None),
+            Entry.status == EntryStatus.CONFIRMED,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+    ).one()
+    return total or Decimal(0)

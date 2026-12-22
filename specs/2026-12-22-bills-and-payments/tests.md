@@ -110,10 +110,10 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B12 — Expenses → Bills: owed bills with paid, waiting, left and status; bills paid on the spot; the month's total
 
-- [x] T12.1 unit — `test_a_months_bills_show_what_is_paid_waiting_and_left` (৳2,500 with ৳1,000 confirmed and ৳500 waiting → Part paid, left ৳1,000; one paid in full → Paid; one untouched → Not paid; removed bills and other months' bills left out)
-- [x] T12.2 unit — `test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot` (a payment toward an owed bill isn't added again)
-- [x] T12.3 integration — `GET /api/v1/bills?month=` returns 200 `{bills, total}`; a month the page doesn't offer returns 400
-- [x] T12.4 integration — `GET /api/v1/entries` lists a bill paid with `bill_category`, `bill` and `paid_to`
+- [x] T12.1 unit — `test_a_months_bills_show_what_is_paid_waiting_and_left` (৳2,500 with ৳1,000 confirmed and ৳500 waiting → Part paid, left ৳1,000; one paid in full → Paid; one untouched → Not paid; removed bills and other months' bills left out) ✅
+- [x] T12.2 unit — `test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot` (a payment toward an owed bill isn't added again) ✅
+- [x] T12.3 integration — `GET /api/v1/bills?month=` returns 200 `{bills, total}`; a month the page doesn't offer returns 400 ✅
+- [x] T12.4 integration — `GET /api/v1/entries` lists a bill paid with `bill_category`, `bill` and `paid_to` ✅ _(passed on its first run: entries_out names a bill paid's category, bill and Paid to since T11.1; leaving the bill out made it fail)_
 - [x] T12.5 web unit — `billStatusText` in `utils/bills.ts` (Not paid, Part paid, Paid)
 - [x] T12.6 web integration — bills-tab: an owed bill reads "Paid ৳1,000 of ৳2,500" with Part paid and Payment waiting; a bill paid on the spot shows its status; the month's total from the server
 - [x] T12.7 web integration — bills-tab: an owed bill's row opens its bill page; a bill paid on the spot opens its entry page

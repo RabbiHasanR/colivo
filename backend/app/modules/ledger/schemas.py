@@ -721,3 +721,13 @@ class BillPageOut(BillOut):
     payments: list[EntryOut]
     # Added, changed, removed: latest first.
     history: list[HistoryOut]
+
+
+class BillsOut(BaseModel):
+    """A month's bills the home owes, and the month's bills total (B12)."""
+
+    month: date
+    # Not removed, in the order they were added.
+    bills: list[BillOut]
+    # The bills charged in the month and the bills paid on the spot, confirmed.
+    total: Decimal

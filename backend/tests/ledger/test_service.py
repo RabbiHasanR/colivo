@@ -6252,3 +6252,94 @@ def test_a_bill_paid_from_the_grocery_fund_is_refused(
         400,
         "Bills are paid from the home fund.",
     )
+
+
+def test_a_months_bills_show_what_is_paid_waiting_and_left(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November: the cook's ৳2,500 with Rabbi's ৳1,000 paid and
+          Shusil's ৳500 waiting; Gas ৳600 paid in full; the service charge
+          ৳581 untouched; a bill removed; and the cook's December bill
+    WHEN  November's bills are read
+    THEN  they are the cook's (Part paid, ৳1,000 left), Gas (Paid) and the
+          service charge (Not paid), in the order added
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    cook = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
+    )
+    service.record_bill_payment(
+        session, shusil, toward(session, shusil, cook, "500"), clock()
+    )
+    gas_category = a_category(session, flat.home_id, "Gas", BillClass.PREPAID)
+    gas, _ = service.add_bill(
+        session, flat.rabbi, bill_in(gas_category, amount=Decimal(600)), clock()
+    )
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, gas.id, "600"), clock()
+    )
+    service_charge = a_category(session, flat.home_id, "Service charge")
+    service.add_bill(
+        session, flat.rabbi, bill_in(service_charge, amount=Decimal(581)), clock()
+    )
+    mistake, _ = service.add_bill(session, flat.rabbi, bill_in(gas_category), clock())
+    service.remove_bill(session, flat.rabbi, mistake.id, BillRemoveIn(), clock())
+    cook_category = session.get_one(Bill, cook).bill_category_id
+    service.add_bill(
+        session,
+        flat.rabbi,
+        bill_in(session.get_one(BillCategory, cook_category), month=date(2026, 12, 1)),
+        clock(),
+    )
+
+    november = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert [
+        (bill.bill_category.name, bill.paid, bill.waiting, bill.left, bill.status)
+        for bill in november.bills
+    ] == [
+        ("Cook", Decimal(1000), Decimal(500), Decimal(1000), BillStatus.PART_PAID),
+        ("Gas", Decimal(600), Decimal(0), Decimal(0), BillStatus.PAID),
+        ("Service charge", Decimal(0), Decimal(0), Decimal(581), BillStatus.NOT_PAID),
+    ]
+
+
+def test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November: the cook's ৳2,500 with ৳1,000 of it paid; Rabbi's
+          ৳1,050 internet top-up paid on the spot; Shusil's ৳300 bulbs paid
+          on the spot, waiting
+    WHEN  November's bills are read
+    THEN  the total is ৳3,550: the cook's bill and the internet top-up; the
+          ৳1,000 toward the cook isn't added again, the waiting bulbs not yet
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    cook = cooks_bill(session, flat, clock)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
+    )
+    service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(a_receipt(session, flat.rabbi), an_internet_bill(session, flat)),
+        clock(),
+    )
+    household = a_category(session, flat.home_id, "Household", BillClass.OTHER)
+    service.record_bill_payment(
+        session,
+        shusil,
+        bill_paid(
+            a_receipt(session, shusil), household, amount=Decimal(300), note="Bulbs"
+        ),
+        clock(),
+    )
+
+    november = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert november.total == Decimal("3550.00")
