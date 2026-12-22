@@ -8,6 +8,8 @@ import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
+import type FundsService from '../../services/funds';
+import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import type UploadsService from '../../services/uploads';
 import { dayTime, formatDate } from '../../utils/dates';
@@ -19,10 +21,12 @@ import {
   paidParts,
   type PaidPart,
 } from '../../utils/entries';
+import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { paymentFactsText, purposeText } from '../../utils/payments';
+import PaymentForm from '../i-paid/payment-form';
 import Button from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -48,12 +52,15 @@ const when = (row: HistoryRow): string => dayTime(row.at, DEFAULT_TIME_ZONE);
  */
 export default class EntryPage extends Component {
   @service declare entries: EntriesService;
+  @service declare funds: FundsService;
   @service declare router: RouterService;
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
 
   /** The edit form is open (B41). */
   @tracked editing = false;
+  /** The fund a payment being edited went into: who can get it (B8). */
+  @tracked paidInto: Fund | undefined;
   /** The delete dialog is open (B42). */
   @tracked deleting = false;
 
@@ -111,7 +118,12 @@ export default class EntryPage extends Component {
   change = (row: HistoryRow): string =>
     historyText(row, this.entry?.member.id === this.myId);
 
-  @action edit(open: boolean): void {
+  /** A payment's form needs its fund's holders, read as it opens (B8). */
+  @action async edit(open: boolean): Promise<void> {
+    const fund = this.entry?.fund;
+    if (open && this.isPayment && fund) {
+      this.paidInto = fundOf(await this.funds.list(), fund);
+    }
     this.editing = open;
   }
 
@@ -293,9 +305,24 @@ export default class EntryPage extends Component {
         </div>
       </div>
       {{#if this.editing}}
-        <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>
-          <AddGroceries @entry={{this.entry}} @onSaved={{fn this.edit false}} />
-        </FormDialog>
+        {{#if this.isPayment}}
+          {{#if this.paidInto}}
+            <FormDialog @title="Edit payment" @onClose={{fn this.edit false}}>
+              <PaymentForm
+                @fund={{this.paidInto}}
+                @entry={{this.entry}}
+                @onSaved={{fn this.edit false}}
+              />
+            </FormDialog>
+          {{/if}}
+        {{else}}
+          <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>
+            <AddGroceries
+              @entry={{this.entry}}
+              @onSaved={{fn this.edit false}}
+            />
+          </FormDialog>
+        {{/if}}
       {{/if}}
       {{#if this.deleting}}
         <DeleteDialog

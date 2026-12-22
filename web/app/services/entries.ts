@@ -17,6 +17,7 @@ import {
   type EntriesMonth,
   type DeleteFields,
   type Entry,
+  type FundInEditFields,
   type FundInFields,
   type GiveFields,
   type GroceryEditFields,
@@ -38,6 +39,7 @@ export type {
   DeleteFields,
   EntriesMonth,
   Entry,
+  FundInEditFields,
   FundInFields,
   GiveFields,
   GroceryEditFields,
@@ -244,11 +246,15 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Edit waiting groceries (B41): they still wait, so no total changes.
-   * The entry moves to its new place in the month on screen (or out of
-   * it), and its page shows the answer, with no read.
+   * Edit waiting groceries (B41), or a waiting payment in (Phase 5 B8):
+   * they still wait, so no total changes. The entry moves to its new place
+   * in the month on screen (or out of it), and its page shows the answer,
+   * with no read.
    */
-  async edit(id: string, fields: GroceryEditFields): Promise<Entry> {
+  async edit(
+    id: string,
+    fields: GroceryEditFields | FundInEditFields,
+  ): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       editEntry(id, fields),
     );

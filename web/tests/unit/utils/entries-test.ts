@@ -373,6 +373,20 @@ module('Unit | Utils | entries', function () {
       '',
     ],
     [
+      "a payment's purpose, method, transaction ID and who got it",
+      {
+        action: 'edited',
+        changes: [
+          { field: 'paid_for', old: 'rent', new: 'general' },
+          { field: 'method', old: 'bkash', new: 'cash' },
+          { field: 'transaction_ref', old: '8F3K2Q', new: null },
+          { field: 'holder', old: 'Rabbi Hasan', new: 'Hijam Shusil' },
+        ],
+      },
+      'Purpose Rent → General payment · Method bKash → Cash · Transaction ID 8F3K2Q → — · Who got the money Rabbi Hasan → Hijam Shusil',
+      '',
+    ],
+    [
       'rejected',
       {
         action: 'rejected',

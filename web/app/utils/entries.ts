@@ -2,7 +2,7 @@ import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
 import { firstName } from './names';
-import { paidForText } from './payments';
+import { methodText, paidForText } from './payments';
 
 /** An entry as these helpers need it. */
 interface Dated {
@@ -384,6 +384,10 @@ const FIELD_WORDS: Record<string, string> = {
   amount: 'Amount',
   paid_from: 'Paid from',
   shared_part: 'Shared part',
+  paid_for: 'Purpose',
+  method: 'Method',
+  transaction_ref: 'Transaction ID',
+  holder: 'Who got the money',
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
@@ -405,6 +409,8 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
   if (field === 'occurred_on') return dayMonth(value);
   if (field === 'amount' || field === 'shared_part') return formatTaka(value);
   if (field === 'paid_from') return paidFromWords(value, mine);
+  if (field === 'paid_for') return paidForText(value);
+  if (field === 'method') return methodText(value);
   return value;
 }
 

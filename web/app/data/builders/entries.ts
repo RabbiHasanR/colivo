@@ -16,6 +16,8 @@ export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 /** Waiting groceries edited, as the form sends them (B41). */
 export type GroceryEditFields = Schemas['GroceryEditIn'];
+/** A waiting payment in edited, as the form sends it (Phase 5 B8). */
+export type FundInEditFields = Schemas['FundInEditIn'];
 /** Why groceries are deleted, and an optional note (B42). */
 export type DeleteFields = Schemas['DeleteIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
@@ -108,8 +110,14 @@ export function withdrawEntry(id: string) {
   return saveRequest('POST', `entries/${id}/withdraw`, undefined, ENTRY);
 }
 
-/** Edit waiting groceries (B41): the answer updates the cached entry. */
-export function editEntry(id: string, fields: GroceryEditFields) {
+/**
+ * Edit waiting groceries (B41) or a waiting payment in (Phase 5 B8): the
+ * answer updates the cached entry.
+ */
+export function editEntry(
+  id: string,
+  fields: GroceryEditFields | FundInEditFields,
+) {
   return saveRequest('PUT', `entries/${id}`, fields, ENTRY);
 }
 

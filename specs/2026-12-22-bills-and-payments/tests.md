@@ -67,8 +67,10 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 - [x] T8.4 integration — `PUT /api/v1/entries/{id}` returns 409 for a confirmed payment and for a body whose `kind` doesn't match (parametrized) ✅
 - [x] T8.5 integration — `PUT /api/v1/entries/{id}` with an unknown method returns 422 ✅ _(passed on its first run: Pydantic refuses the value through the union)_
 - [x] T8.8 unit — `test_a_payment_edit_keeps_the_rules_of_a_new_one` (a holder who doesn't hold the fund, a date after today, a used receipt, no purpose → 400) ✅ _(added while building: without it an edit could get around B1's and B3's rules)_
+- [x] T8.9 web unit — a payment edit's history row reads "Purpose Rent → General payment · Method bKash → Cash · Transaction ID 8F3K2Q → — · Who got the money Rabbi Hasan → Hijam Shusil" ✅ _(added while building: B8 says the history shows the old and new values; the row showed the raw field names; a new case in `entries-test.ts`' history table)_
+- [x] T8.10 unit — `test_a_waiting_payment_offers_edit_to_its_sender_the_owner_and_managers` ✅ _(added while building: T8.6 showed `may_edit` allowed groceries only, so the entry page never offered Edit on a payment)_
 - Changed: Phase 4's groceries edits send `kind: "grocery"` now that the `PUT` body is a tagged union: the `edited()` helper in `test_service.py` and five `PUT` bodies in `test_api.py`, nothing else.
-- [x] T8.6 web integration — entry page: Edit on a waiting payment opens the payment form filled in and saves it
+- [x] T8.6 web integration — entry page: Edit on a waiting payment opens the payment form filled in and saves it ✅
 - [x] T8.7 web integration — add-groceries' edit sends `kind: 'grocery'` _(changed test: Phase 4's edit test, `entry-page-test.gts` › Edit opens the form filled from the entry and sends the changes with why)_ ✅ _(built with the contract: the new types need it)_
 
 ### B9 — Removing a holder is refused while a payment waits for them

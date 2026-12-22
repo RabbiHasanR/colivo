@@ -8,11 +8,19 @@ import {
   HIJAM,
   ME_ID,
   RECEIPT_ID,
+  type FundInEditFields,
   type GroceryEditFields,
   editEntryApi,
   entry,
   historyRow,
 } from 'colivo-web/tests/helpers/entries';
+import {
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+} from 'colivo-web/tests/helpers/funds';
+import { owner } from 'colivo-web/tests/helpers/members';
 import EntryPage from 'colivo-web/components/expenses/entry-page';
 
 module('Integration | Component | expenses/entry-page', function (hooks) {
@@ -366,5 +374,73 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         '12 Dec 2026 · paid by Maruf to Hijam · bKash · Transaction ID 8F3K2Q',
       );
     assert.dom('[data-test-entry-paid]').doesNotExist();
+  });
+
+  test('Edit on a waiting payment opens the payment form filled in and sends the changes with why', async function (assert) {
+    // GIVEN my ৳3,887.50 of rent of 12 Dec to Hijam by bKash, transaction
+    //       ID 8F3K2Q, with a receipt, waits; Rabbi and Hijam hold the
+    //       home fund
+    // WHEN  I press Edit, choose Cash, clear the transaction ID, write
+    //       "wrong method" as why and press Save changes
+    // THEN  the form shows the date, amount, method, transaction ID and
+    //       Hijam as who got it, says nothing of who confirms, and sends
+    //       the payment with its purpose and "wrong method"; the popup
+    //       closes on the answer
+    const sent: Array<GroceryEditFields | FundInEditFields> = [];
+    const rent = entry({
+      kind: 'fund_in',
+      member: { id: ME_ID, name: 'Maruf' },
+      occurred_on: '2026-12-12',
+      amount: '3887.50',
+      pocket_part: '3887.50',
+      fund: 'home',
+      holder: { id: HIJAM.id, name: HIJAM.name },
+      paid_for: 'rent',
+      method: 'bkash',
+      transaction_ref: '8F3K2Q',
+      note: null,
+      lines: [],
+      can_edit: true,
+      history: [],
+    });
+    worker.use(
+      ...fundsApi([
+        groceryFund(),
+        homeFund({
+          holders: [holder(owner, '0.00', 'owner'), holder(HIJAM)],
+        }),
+      ]),
+      editEntryApi({ ...rent, method: 'cash', transaction_ref: null }, sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = rent;
+    await render(<template><EntryPage /></template>);
+
+    await click('[data-test-edit-entry]');
+    assert.dom('[data-test-payment-date]').hasValue('2026-12-12');
+    assert.dom('[data-test-payment-amount]').hasValue('3887.50');
+    assert.dom('[data-test-payment-method]').hasValue('bkash');
+    assert.dom('[data-test-payment-ref]').hasValue('8F3K2Q');
+    assert.dom(`[data-test-who-got-it="${HIJAM.id}"] input`).isChecked();
+    assert.dom('[data-test-payment-who-confirms]').doesNotExist();
+    assert.dom('[data-test-save-payment]').hasText('Save changes');
+    await fillIn('[data-test-payment-method]', 'cash');
+    await fillIn('[data-test-payment-ref]', '');
+    await fillIn('[data-test-payment-reason]', 'wrong method');
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(sent, [
+      {
+        kind: 'fund_in',
+        occurred_on: '2026-12-12',
+        amount: '3887.50',
+        receipt_id: RECEIPT_ID,
+        paid_for: 'rent',
+        method: 'cash',
+        holder_id: HIJAM.id,
+        reason: 'wrong method',
+      },
+    ]);
+    assert.dom('[data-test-payment-form]').doesNotExist();
   });
 });

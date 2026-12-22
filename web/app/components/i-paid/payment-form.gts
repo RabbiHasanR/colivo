@@ -1,4 +1,5 @@
 import Component from '@glimmer/component';
+import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { fn, get } from '@ember/helper';
@@ -12,6 +13,7 @@ import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
 import { holderRoleText, moneyInConfirmsText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
+import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { PAYMENT_METHODS } from '../../utils/payments';
@@ -41,6 +43,8 @@ interface PaymentFormSignature {
     fund: Fund;
     /** What money paid into the home fund is for; none for the grocery fund. */
     paidFor?: PaidFor;
+    /** A waiting payment to edit, its purpose kept (B8). */
+    entry?: Entry;
     /** The current time; tests fix it. */
     now?: Date;
     /** Told the payment as saved. */
@@ -53,7 +57,7 @@ interface PaymentFormSignature {
  * day, the amount, how it was paid and its transaction ID, the holder who
  * got it and a receipt (B1). It waits for that holder, or is saved right
  * away when that is me. Each new payment gets its own id, kept until it is
- * saved.
+ * saved. Given an entry, it edits that waiting payment instead (B8).
  */
 export default class PaymentForm extends Component<PaymentFormSignature> {
   @service declare entries: EntriesService;
@@ -68,12 +72,29 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
   @tracked holderId: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
+  /** Why an edit was made, for its history row (B8). */
+  @tracked reason = '';
 
   readonly receiptLabel = RECEIPT_LABEL;
   readonly methods: SelectOption[] = PAYMENT_METHODS.map((each) => ({
     ...each,
   }));
   readonly holderLabel = holderLabel;
+
+  /** An edit starts from the payment as it is (B8). */
+  constructor(owner: Owner, args: PaymentFormSignature['Args']) {
+    super(owner, args);
+    const { entry } = args;
+    if (!entry) return;
+    this.typedDate = entry.occurred_on;
+    this.amount = amountToType(entry.amount);
+    this.method = entry.method ?? 'bkash';
+    this.transactionRef = entry.transaction_ref ?? '';
+    this.holderId = entry.holder?.id ?? null;
+    this.receipt = entry.receipt_id
+      ? { id: entry.receipt_id, name: 'Current receipt' }
+      : null;
+  }
 
   get date(): string {
     return (
@@ -119,6 +140,10 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
     this.transactionRef = value;
   }
 
+  @action setReason(value: string): void {
+    this.reason = value;
+  }
+
   @action choose(id: string): void {
     this.holderId = id;
   }
@@ -140,19 +165,32 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
             ...(receipt ? {} : { receipt_id: [NO_RECEIPT] }),
           });
     if (!holderId || !receipt) return;
+    const fields = {
+      occurred_on: this.date,
+      amount: this.amount,
+      receipt_id: receipt.id,
+      method,
+      ...(transactionRef ? { transaction_ref: transactionRef } : {}),
+      holder_id: holderId,
+    };
+    const { entry } = this.args;
     let saved: Entry;
     try {
-      saved = await this.entries.putMoneyIn({
-        id: this.id,
-        fund_id: this.args.fund.id,
-        ...(this.args.paidFor ? { paid_for: this.args.paidFor } : {}),
-        method,
-        ...(transactionRef ? { transaction_ref: transactionRef } : {}),
-        holder_id: holderId,
-        occurred_on: this.date,
-        amount: this.amount,
-        receipt_id: receipt.id,
-      });
+      if (entry) {
+        saved = await this.entries.edit(entry.id, {
+          kind: 'fund_in',
+          ...fields,
+          paid_for: entry.paid_for,
+          reason: this.reason || null,
+        });
+      } else {
+        saved = await this.entries.putMoneyIn({
+          id: this.id,
+          fund_id: this.args.fund.id,
+          ...(this.args.paidFor ? { paid_for: this.args.paidFor } : {}),
+          ...fields,
+        });
+      }
     } catch (error) {
       // Not saved: the same id goes with the next try (NFR-08).
       this.refusal = refusalFrom(error);
@@ -276,11 +314,32 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
             data-test-payment-error
           >{{this.refusal.message}}</FormError>
         {{/if}}
-        <p
-          class="text-[13px] text-muted"
-          data-test-payment-who-confirms
-        >{{this.whoConfirms}}</p>
-        <Button type="submit" data-test-save-payment>{{this.saveLabel}}</Button>
+        {{#if @entry}}
+          <Field
+            @label="Why (optional)"
+            @errors={{get this.fieldErrors "reason"}}
+            data-test-field="reason"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. typo"
+              @value={{this.reason}}
+              @onInput={{this.setReason}}
+              data-test-payment-reason
+            />
+          </Field>
+          <Button type="submit" data-test-save-payment>Save changes</Button>
+        {{else}}
+          <p
+            class="text-[13px] text-muted"
+            data-test-payment-who-confirms
+          >{{this.whoConfirms}}</p>
+          <Button
+            type="submit"
+            data-test-save-payment
+          >{{this.saveLabel}}</Button>
+        {{/if}}
       </Stack>
     </form>
   </template>
